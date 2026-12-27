@@ -4,12 +4,12 @@ use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
 use talia_native_client::issues::{
-    self, Candidates, Comment, CommentsPage, Detail, Entry, Filter, IssueState, Link, LinkedThread,
-    Listing, Order, Part, Picks, Reference, Scope, Status, Who,
+    self, Candidates, Comment, CommentsPage, Cursors, Detail, Entry, Filter, IssueState, Link,
+    LinkedThread, Listing, Order, Part, Picks, Reference, Scope, Status, Who,
 };
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::time::{Millis, millis};
-use talia_native_client::{NOT_REACHED, Refusal, Store};
+use talia_native_client::{Call, NOT_REACHED, Refusal, Store};
 
 use super::Main;
 use super::pages::Page;
@@ -71,6 +71,16 @@ pub struct Choices {
     pub error: Option<String>,
 }
 
+type Depth = HashMap<String, u32>;
+
+/// A list that is being read again, page after page: as far as it is, and what the next page
+/// carries on.
+struct Again {
+    listing: Listing,
+    depth: Depth,
+    asked: Cursors,
+}
+
 #[derive(Default)]
 pub struct State {
     filter: Filter,
@@ -80,7 +90,11 @@ pub struct State {
     /// Which request for the first page is the newest.
     asked: u64,
     loading: bool,
+    /// The list is being read again though nobody asked for it.
+    quiet: bool,
     error: Option<String>,
+    /// How many pages "Load more" laid over the first one, by cursor.
+    depth: Depth,
     /// The host whose next page is being read.
     continuing: Option<String>,
     /// Why "Load more" failed, by host.
@@ -316,6 +330,11 @@ impl State {
         self.loading
     }
 
+    /// Whether an answer is on its way that the list waits for, for somebody or not.
+    pub(super) fn on_its_way(&self) -> bool {
+        self.loading || self.quiet || self.continuing.is_some()
+    }
+
     #[must_use]
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
@@ -445,6 +464,8 @@ impl Main {
         self.issues.asked += 1;
         let asked = self.issues.asked;
         self.issues.loading = true;
+        self.issues.quiet = false;
+        self.lists_watch.issues.asked();
         let call = issues::list(&self.issues.filter, refresh);
         self.call(call, move |main, answer| {
             let state = &mut main.issues;
@@ -461,9 +482,61 @@ impl Main {
                     state.listing = Some(listing);
                     state.error = None;
                     state.more_failed.clear();
+                    state.depth.clear();
                 }
                 Err(error) => state.error = Some(error),
             }
+        });
+    }
+
+    /// Reads the list again though nobody asked for it, as far down as it was read. What is on the
+    /// screen stays until all of that is there (`rereadIssuePage`).
+    pub(super) fn read_issues_again(&mut self) {
+        self.issues.asked += 1;
+        self.issues.quiet = true;
+        self.lists_watch.issues.asked();
+        let call = issues::list(&self.issues.filter, false);
+        self.read_issue_page_again(call, None);
+    }
+
+    fn read_issue_page_again(&mut self, call: Call, held: Option<Again>) {
+        let asked = self.issues.asked;
+        self.call(call, move |main, answer| {
+            let state = &mut main.issues;
+            if state.asked != asked {
+                return;
+            }
+            let Some(page) = answer.ok().and_then(|page| Listing::read(page).ok()) else {
+                state.quiet = false;
+                return;
+            };
+            let (listing, depth) = match held {
+                None => (page, Depth::new()),
+                Some(mut again) => {
+                    again.listing.add_page(page, &again.asked);
+                    deeper(&mut again.depth, &again.asked);
+                    (again.listing, again.depth)
+                }
+            };
+            let more: Cursors = { listing.next_cursors.iter() }
+                .filter(|(key, _)| depth.get(*key) < state.depth.get(*key))
+                .map(|(key, cursor)| (key.clone(), cursor.clone()))
+                .collect();
+            if more.is_empty() {
+                state.quiet = false;
+                state.listing = Some(listing);
+                state.depth = depth;
+                state.error = None;
+                state.more_failed.clear();
+                return;
+            }
+            let call = issues::more(&state.filter, &more);
+            let again = Again {
+                listing,
+                depth,
+                asked: more,
+            };
+            main.read_issue_page_again(call, Some(again));
         });
     }
 
@@ -713,6 +786,10 @@ impl Main {
         if cursors.is_empty() || self.issues.continuing.is_some() || self.issues.loading {
             return;
         }
+        if std::mem::take(&mut self.issues.quiet) {
+            // What is being read again does not know of this page.
+            self.issues.asked += 1;
+        }
         let asked = self.issues.asked;
         let host = host.to_owned();
         self.issues.continuing = Some(host.clone());
@@ -730,6 +807,7 @@ impl Main {
             match (page, &mut state.listing) {
                 (Ok(page), Some(listing)) => {
                     listing.add_page(page, &cursors);
+                    deeper(&mut state.depth, &cursors);
                     state.more_failed.remove(&host);
                 }
                 (Err(error), _) => {
@@ -1417,6 +1495,13 @@ impl Main {
             opened.url = link.url;
             self.load_issue(&id, false);
         }
+    }
+}
+
+/// One more page was laid over what these cursors carry on.
+fn deeper(depth: &mut Depth, asked: &Cursors) {
+    for key in asked.keys() {
+        *depth.entry(key.clone()).or_default() += 1;
     }
 }
 

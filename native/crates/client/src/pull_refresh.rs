@@ -55,8 +55,9 @@ impl Heard {
         } else {
             signal["scope"].clone()
         };
+        let turn = !missed && signal["reason"] == "turn";
         self.last = Some(signal);
-        Some(Told { scope })
+        Some(Told { scope, turn })
     }
 }
 
@@ -65,6 +66,8 @@ impl Heard {
 pub struct Told {
     /// Null for everything.
     scope: Value,
+    /// A turn ended without a push: the server's lists are what they were.
+    turn: bool,
 }
 
 fn lower(value: &Value) -> Option<String> {
@@ -113,6 +116,41 @@ impl Told {
                 && (same_repository(one, target) || self.names(target));
         }
         self.scope.is_null() || self.names(target) || self.has_project(target).unwrap_or(true)
+    }
+
+    /// Whether the list that was asked for with `input` may be another one now
+    /// (`pullRequestRefreshMatchesList`).
+    #[must_use]
+    pub fn covers_list(&self, input: &Value) -> bool {
+        let scope = &self.scope;
+        if self.turn || scope.is_null() {
+            return !self.turn;
+        }
+        if let Some(host) = lower(&input["host"]) {
+            let named = scope["repositories"].as_array();
+            let elsewhere = match named.filter(|named| !named.is_empty()) {
+                Some(named) => !named
+                    .iter()
+                    .any(|one| lower(&one["host"]).as_ref() == Some(&host)),
+                None => lower(&scope["reference"]["host"]).is_some_and(|its| its != host),
+            };
+            if elsewhere {
+                return false;
+            }
+        }
+        let lists = |project: &dyn Fn(&Value) -> bool| {
+            let one = &input["projectId"];
+            let all = input["projectIds"].as_array();
+            (one.is_null() || project(one)) && all.is_none_or(|all| all.iter().any(project))
+        };
+        if let Some(named) = scope["projectIds"].as_array() {
+            return lists(&|project| named.contains(project));
+        }
+        // Another checkout may be of the same repository.
+        if !scope["reference"].is_null() || scope["projectId"].is_null() {
+            return true;
+        }
+        lists(&|project| *project == scope["projectId"])
     }
 
     /// The same of the stack it is in, which another of its layers changes too
@@ -213,10 +251,29 @@ mod tests {
         for case in cases {
             let told = Told {
                 scope: case["scope"].clone(),
+                turn: false,
             };
             let target = &case["target"];
             assert_eq!(told.covers(target), case["one"] == true, "{case}");
             assert_eq!(told.covers_stack(target), case["stack"] == true, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_list_is_covered_as_upstream_does() {
+        let expected = expected();
+        let cases = rows(&expected["lists"]);
+        assert!(cases.len() > 100);
+        for case in cases {
+            let told = Told {
+                scope: case["scope"].clone(),
+                turn: case["reason"] == "turn",
+            };
+            assert_eq!(
+                told.covers_list(&case["input"]),
+                case["again"] == true,
+                "{case}"
+            );
         }
     }
 

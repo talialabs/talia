@@ -332,3 +332,45 @@ fn a_conversation_that_could_not_be_read_again_is_asked_for_with_the_next_read()
     pass(&mut runtime, SECOND);
     assert_eq!(since(&runtime, before)[..2], [2, 2]);
 }
+
+#[test]
+fn a_stack_that_could_not_be_read_again_is_asked_for_with_the_next_read() {
+    let mut runtime = open();
+    let mut detail = pulls_scenes::detail();
+    detail["capabilities"]["stacks"] = true.into();
+    detail["capabilities"]["stackActions"] = true.into();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    heard(&mut runtime, INVALIDATE, Value::Null);
+    heard(&mut runtime, DETAIL, detail.clone());
+    heard(&mut runtime, STACK, Value::Null);
+    let stacks = asked(&runtime, STACK).len();
+    told(&mut runtime, json!(1));
+    assert_eq!(asked(&runtime, STACK).len(), stacks + 1);
+    heard(&mut runtime, DETAIL, detail);
+    refuse(&mut runtime, STACK);
+    pass(&mut runtime, 64 * SECOND);
+    assert_eq!(asked(&runtime, STACK).len(), stacks + 1);
+    pass(&mut runtime, SECOND);
+    assert_eq!(asked(&runtime, STACK).len(), stacks + 2);
+}
+
+#[test]
+fn a_conversation_whose_refresh_failed_comes_back_with_the_page() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    heard(&mut runtime, INVALIDATE, Value::Null);
+    refuse(&mut runtime, DETAIL);
+    refuse(&mut runtime, ACTIVITY);
+    let page = main_of(&runtime).pull_page().expect("a page");
+    assert!(page.error.is_some() && page.said_error.is_some());
+    let before = counts(&runtime);
+    pass(&mut runtime, 65 * SECOND);
+    assert_eq!(since(&runtime, before)[..2], [1, 1]);
+    heard(&mut runtime, DETAIL, pulls_scenes::detail());
+    let nothing = json!({"comments": [], "reviewThreads": []});
+    heard(&mut runtime, ACTIVITY, nothing);
+    let page = main_of(&runtime).pull_page().expect("a page");
+    assert!(page.error.is_none() && page.said_error.is_none());
+}

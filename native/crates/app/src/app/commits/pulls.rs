@@ -838,6 +838,7 @@ impl Main {
             let known = matches!(page.stack, Stack::Alone | Stack::Stacked);
             if answer.is_err() && known && merge.is_none() {
                 // It could not be read again: it is what it was.
+                Self::note_stack_missed(page);
                 return;
             }
             page.lost = page.lost.or(lost);

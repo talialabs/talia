@@ -106,6 +106,7 @@ pub mod link_several;
 pub mod linked;
 pub mod linking;
 pub mod links;
+mod lists_watch;
 pub mod live_html;
 pub mod local_env;
 mod low_limits;
@@ -769,6 +770,7 @@ pub struct Main {
     recall: recall::State,
     pub glance: glance::State,
     issue_watch: issue_watch::State,
+    lists_watch: lists_watch::State,
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
@@ -1850,10 +1852,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let look = (app.in_use).look(rune::last_input(), tx.window_visible(), focused, now);
     let mut due = app.glance_tick(now, look.used);
     app.each_on_window(|app| {
-        let pulls = app
-            .main_mut()
-            .and_then(|main| main.pull_watch_tick(now, look));
-        due = [due, pulls].into_iter().flatten().min();
+        if let Some(main) = app.main_mut() {
+            let pull = main.pull_watch_tick(now, look);
+            let lists = main.lists_watch_tick(now, look);
+            due = [due, pull, lists].into_iter().flatten().min();
+        }
         false
     });
     if let Some(due) = due {
@@ -2279,6 +2282,7 @@ impl Main {
             recall: recall::State::default(),
             glance: glance::State::default(),
             issue_watch: issue_watch::State::default(),
+            lists_watch: lists_watch::State::default(),
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),

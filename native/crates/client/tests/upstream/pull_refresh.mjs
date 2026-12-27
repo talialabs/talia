@@ -12,9 +12,11 @@ const from = (path) =>
 const { EMPTY_PULL_REQUEST_REFRESH_LOG, appendPullRequestRefreshLog } = await from(
   "state/pullRequestRefreshes.ts",
 );
-const { pullRequestRefreshMatchesRef, pullRequestRefreshMatchesStack } = await from(
-  "state/pullRequests.ts",
-);
+const {
+  pullRequestRefreshMatchesList,
+  pullRequestRefreshMatchesRef,
+  pullRequestRefreshMatchesStack,
+} = await from("state/pullRequests.ts");
 const { pullRequestChecksRefreshIntervalMs, resolvePullRequestDetailChecks } = await from(
   "pullRequestChecks.ts",
 );
@@ -46,6 +48,22 @@ const scopes = [];
 const upper = { host: "GitHub.com", repository: "Keeper/Lamp" };
 const azure = { host: "dev.azure.com", repository: "keeper/light/_git/lamp" };
 const old = { host: "keeper.visualstudio.com", repository: "light/_git/lamp" };
+const abouts = [
+  undefined,
+  {},
+  { projectId: "p1" },
+  { projectIds: ["p2", "p3"] },
+  { projectIds: [] },
+  { projectId: "p1", projectIds: ["p2"] },
+  { repositories: [lamp] },
+  { repositories: [old], projectIds: ["p9"] },
+  { repositories: [horn], projectId: "p9" },
+  { reference: one("p1", lamp, 7) },
+  { reference: one("p1", { repository: "keeper/lamp" }, 8) },
+  { reference: one("p9", horn, 7), projectIds: ["p1"] },
+  { reference: one("p9", horn, 7), repositories: [horn, upper] },
+  { reference: one("p2", old, 7), projectId: "p2" },
+];
 for (const target of [
   one("p1", lamp, 7),
   one("p1", { repository: "keeper/lamp" }, 7),
@@ -53,22 +71,7 @@ for (const target of [
   one("p1", upper, 8),
   one("p3", azure, 7),
 ]) {
-  for (const about of [
-    undefined,
-    {},
-    { projectId: "p1" },
-    { projectIds: ["p2", "p3"] },
-    { projectIds: [] },
-    { projectId: "p1", projectIds: ["p2"] },
-    { repositories: [lamp] },
-    { repositories: [old], projectIds: ["p9"] },
-    { repositories: [horn], projectId: "p9" },
-    { reference: one("p1", lamp, 7) },
-    { reference: one("p1", { repository: "keeper/lamp" }, 8) },
-    { reference: one("p9", horn, 7), projectIds: ["p1"] },
-    { reference: one("p9", horn, 7), repositories: [horn, upper] },
-    { reference: one("p2", old, 7), projectId: "p2" },
-  ]) {
+  for (const about of abouts) {
     const signal = { revision: 1, ...(about && { scope: about }) };
     scopes.push({
       target,
@@ -76,6 +79,25 @@ for (const target of [
       one: pullRequestRefreshMatchesRef(signal, target, target.projectId),
       stack: pullRequestRefreshMatchesStack(signal, target, target.projectId),
     });
+  }
+}
+
+const lists = [];
+for (const input of [
+  {},
+  { host: "GitHub.com" },
+  { host: "dev.azure.com" },
+  { projectId: "p1" },
+  { projectId: "p2", host: "github.com" },
+  { projectIds: ["p1", "p3"] },
+  { projectIds: [] },
+]) {
+  for (const about of abouts) {
+    for (const reason of ["turn", "turn-pushed", undefined]) {
+      const signal = { revision: 1, ...(reason && { reason }), ...(about && { scope: about }) };
+      const again = pullRequestRefreshMatchesList(signal, input);
+      lists.push({ input, scope: about ?? null, reason: reason ?? null, again });
+    }
   }
 }
 
@@ -110,4 +132,4 @@ for (const [state, itsState] of [["open", "open"], ["merged", "open"], ["open", 
 
 const dir = join(import.meta.dirname, "expected");
 mkdirSync(dir, { recursive: true });
-writeFileSync(join(dir, "pull_refresh.json"), `${JSON.stringify({ logs, scopes, checks })}\n`);
+writeFileSync(join(dir, "pull_refresh.json"), `${JSON.stringify({ logs, scopes, lists, checks })}\n`);

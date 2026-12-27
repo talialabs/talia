@@ -11,6 +11,11 @@ and what is still different. Such a read never empties the page, never says that
 leaves a question a button asks alone unless something changed. It does not make the server forget
 what it holds (`pullRequests.invalidate`), as a press of Refresh does.
 
+The lists of pull requests and of issues are read again by themselves too (`app/lists_watch.rs`), as
+quietly: no "Loading", no error, and a row's question stays when the answer is the same. The issues
+are read as far down as "Load more" had gone, and shown when all of that is there; a press of "Load
+more" ends such a read.
+
 A field of the page finds its text by the pane it is drawn in, not by the pane with the keyboard:
 with two pages beside each other the words went to the other pull request (322).
 
