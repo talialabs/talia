@@ -9,7 +9,7 @@ use talia_native::app::{App, Main, poll};
 use talia_native::{issues_scenes, pulls_scenes, scenes};
 use talia_native_client::{Action, Event, News, Refusal};
 
-use crate::pulls::{asked, says};
+use crate::pulls::{asked, press, row, says};
 use crate::window::{actions, main_of};
 use crate::{scene_timed, settle};
 
@@ -185,6 +185,70 @@ fn a_list_is_read_when_the_server_says_that_it_changed() {
     assert_eq!(count(&runtime, PULLS), before + 6);
     change(&mut runtime, |main| main.open_page(Page::Pulls));
     assert_eq!(count(&runtime, PULLS), before + 9);
+}
+
+#[test]
+fn the_pages_of_load_more_stay_until_the_longer_one_is_there() {
+    let mut runtime = open("pulls");
+    let mut first = pulls_scenes::listing("all");
+    first["nextCursors"] = json!({"github.com Harbour/Lighthouse": "two"});
+    change(&mut runtime, |main| main.open_page(Page::Issues));
+    let known = count(&runtime, PULLS);
+    change(&mut runtime, |main| main.open_page(Page::Pulls));
+    answer_pulls(&mut runtime, known, &Ok(first));
+    press(&mut runtime, "pull-more");
+    let mut second = pulls_scenes::listing("all");
+    second["entries"].as_array_mut().expect("rows").truncate(1);
+    second["entries"][0]["number"] = json!(12);
+    second["nextCursors"] = json!({"github.com Harbour/Lighthouse": "three"});
+    let known = count(&runtime, PULLS) - 1;
+    answer_pulls(&mut runtime, known, &Ok(second));
+    let there = |runtime: &Runtime<App>| {
+        for key in [row(44), row(12), "pull-more".to_owned()] {
+            assert!(runtime.find(&key).is_some(), "no {key}");
+        }
+    };
+    there(&runtime);
+
+    let known = count(&runtime, PULLS);
+    pass(&mut runtime, 5 * MINUTE);
+    let sent = asked(&runtime, PULLS).split_off(known);
+    assert!(sent.iter().all(|one| one["cursors"].is_null()));
+    assert!(sent.iter().any(|one| one["limit"] == 198), "{sent:?}");
+    there(&runtime);
+    answer_pulls(&mut runtime, known, &Err(refusal()));
+    there(&runtime);
+    assert!(main_of(&runtime).pulls.error().is_none());
+
+    let known = count(&runtime, PULLS);
+    pass(&mut runtime, 5 * MINUTE);
+    let mut longer = pulls_scenes::listing("all");
+    longer["entries"][0]["title"] = json!("Keep the lamp lit in two places");
+    answer_pulls(&mut runtime, known, &Ok(longer));
+    assert!(says(&runtime, "Keep the lamp lit in two places"));
+    assert!(runtime.find(&row(12)).is_none());
+}
+
+#[test]
+fn a_row_goes_on_asking_when_the_list_is_what_it_was() {
+    let mut runtime = open("pulls-ready");
+    let known = count(&runtime, PULLS);
+    pass(&mut runtime, 5 * MINUTE);
+    let merge = "pull-need:github.com:Harbour/Lighthouse#42";
+    press(&mut runtime, merge);
+    assert!(says(&runtime, "Confirm merge #42?"));
+    change(&mut runtime, pulls_scenes::answer_ready);
+    assert_eq!(count(&runtime, PULLS), known + 3);
+    assert!(says(&runtime, "Confirm merge #42?"));
+
+    // Another list may say something else of that row.
+    pass(&mut runtime, 5 * MINUTE);
+    press(&mut runtime, merge);
+    assert!(says(&runtime, "Confirm merge #42?"));
+    let mut changed = pulls_scenes::ready_listing("all");
+    changed["entries"][0]["title"] = json!("Keep the lamp lit in two places");
+    answer_pulls(&mut runtime, known + 3, &Ok(changed));
+    assert!(!says(&runtime, "Confirm merge #42?"));
 }
 
 fn issue(number: u64, title: &str) -> Value {

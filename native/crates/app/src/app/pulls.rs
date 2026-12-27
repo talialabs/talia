@@ -348,16 +348,24 @@ impl State {
         self.before.clear();
     }
 
-    /// Pages gone on to are read again as one longer page, so none is left as it was.
-    fn one_longer_page(&mut self) {
-        if self.cursors.is_none() {
-            return;
-        }
+    /// The one longer page that has all the rows of the pages gone on to, where there are some:
+    /// they are read again as that, so none is left as it was.
+    fn longer_page(&self) -> Option<u64> {
+        self.cursors.as_ref()?;
         let read = self.active().data.as_ref();
         let rows = read.map_or(0, |data| data.entries.len() as u64);
-        let grown = rows.div_ceil(PAGE).max(1) * PAGE;
+        Some((rows.div_ceil(PAGE).max(1) * PAGE).min(MAX_PAGE))
+    }
+
+    fn take_longer_page(&mut self, grown: u64) {
         self.first_page();
-        self.grown = grown.min(MAX_PAGE);
+        self.grown = grown;
+    }
+
+    /// The list with the search that was sent.
+    fn searched(&self, limit: u64, cursors: Option<&Cursors>) -> Value {
+        let sent = (!self.sent.is_empty()).then(|| parse(&self.sent));
+        self.filter.request(sent.as_ref(), limit, cursors)
     }
 
     /// Authors and labels of the rows that were read, for the menu to offer.
@@ -405,8 +413,7 @@ impl State {
                 if self.sent.is_empty() && limit == PAGE && self.cursors.is_none() {
                     Value::Null
                 } else {
-                    let sent = (!self.sent.is_empty()).then(|| parse(&self.sent));
-                    filter.request(sent.as_ref(), limit, self.cursors.as_ref())
+                    self.searched(limit, self.cursors.as_ref())
                 }
             }
             Which::Authored | Which::Reviewing => {
@@ -606,7 +613,9 @@ impl Main {
     pub fn refresh_pulls(&mut self) {
         let call = Call::change(pulls::INVALIDATE, json!({}));
         self.call(call, |main, _| {
-            main.pulls.one_longer_page();
+            if let Some(grown) = main.pulls.longer_page() {
+                main.pulls.take_longer_page(grown);
+            }
             main.pulls.sizes.clear();
             main.pulls.sizing.clear();
             main.pull_review.forget_hosts();
@@ -621,9 +630,12 @@ impl Main {
     /// Reads every list again though nobody asked for it: the server says what it holds, and what
     /// is on the screen stays there until there is something else.
     pub(super) fn read_pulls_again(&mut self) {
-        self.pulls.one_longer_page();
-        for read in &mut self.pulls.reads {
-            read.request = Value::Null;
+        let longer = self.pulls.cursors.is_some();
+        for which in EVERY {
+            // The pages gone on to are what was asked for until the longer one is there.
+            if !(longer && which == Which::Searched) {
+                self.pulls.reads[which as usize].request = Value::Null;
+            }
         }
         self.lists_watch.pulls.all_asked();
         self.ask_pulls(true);
@@ -649,12 +661,21 @@ impl Main {
     /// `quiet`: nobody asked for it.
     fn ask_pulls(&mut self, quiet: bool) {
         for which in EVERY {
-            let wanted = self.pulls.wanted(which);
+            let longer = { self.pulls.longer_page() }
+                .filter(|_| quiet && which == Which::Searched)
+                // A single page would be the list without a search, which is read by itself.
+                .map(|grown| grown.max(2 * PAGE));
+            let wanted = match longer {
+                Some(grown) => self.pulls.searched(grown, None),
+                None => self.pulls.wanted(which),
+            };
             let read = &mut self.pulls.reads[which as usize];
-            if read.request == wanted {
-                continue;
+            if longer.is_none() {
+                if read.request == wanted {
+                    continue;
+                }
+                read.request = wanted.clone();
             }
-            read.request = wanted.clone();
             if !quiet {
                 read.error = None;
             }
@@ -681,7 +702,7 @@ impl Main {
                     return;
                 }
                 read.loading = false;
-                let same = quiet && read.answered == wanted;
+                let same = quiet && (longer.is_some() || read.answered == wanted);
                 if same && answer.is_err() {
                     // It could not be read again: it is what it was.
                     return;
@@ -708,10 +729,14 @@ impl Main {
                         if !wanted["cursors"].is_null() {
                             listing.entries = continued(&main.pulls.before, listing.entries);
                         }
+                        if let Some(grown) = longer {
+                            main.pulls.take_longer_page(grown);
+                        }
                         let stamp = main.pull_checks.stamp();
                         let read = &mut main.pulls.reads[which as usize];
                         read.stamp = stamp;
                         read.data = Some(listing);
+                        read.request = wanted.clone();
                         read.answered = wanted;
                         read.error = None;
                     }

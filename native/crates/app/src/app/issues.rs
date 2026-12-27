@@ -559,6 +559,12 @@ impl Main {
     pub(super) fn narrow_issues(&mut self, filter: Filter, read: bool) {
         self.issues.filter = filter;
         self.issues.views.follow(&self.issues.filter);
+        // Nor is it read again as the other one was.
+        self.issues.asked += 1;
+        self.issues.loading = false;
+        self.issues.quiet = false;
+        self.issues.continuing = None;
+        self.issues.depth.clear();
         // What the filters offer comes from the listing, so it stays up until the next one.
         if self.issues.sub.is_none() {
             self.issues.listing = None;

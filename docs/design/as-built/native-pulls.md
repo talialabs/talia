@@ -14,7 +14,10 @@ what it holds (`pullRequests.invalidate`), as a press of Refresh does.
 The lists of pull requests and of issues are read again by themselves too (`app/lists_watch.rs`), as
 quietly: no "Loading", no error, and a row's question stays when the answer is the same. The issues
 are read as far down as "Load more" had gone, and shown when all of that is there; a press of "Load
-more" ends such a read.
+more" ends such a read. The pull requests of several pages are read again as one longer page, as in
+T3 Code, of 500 at the most, and the pages stay until it is there. A repository or a tracker that
+the server could not read stands in its answer with its error in place of its rows, there too: that
+is an answer, and is shown.
 
 A field of the page finds its text by the pane it is drawn in, not by the pane with the keyboard:
 with two pages beside each other the words went to the other pull request (322).
