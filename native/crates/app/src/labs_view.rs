@@ -3,6 +3,8 @@
 
 use rune::{El, col, icon, row, text};
 use serde_json::json;
+use talia_native_client::connect::SignIn;
+use talia_native_client::preferences::TABLE;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::settings::Page;
@@ -14,11 +16,57 @@ use crate::preferences_view;
 /// This device has read what Labs is (`labsWarningAccepted`).
 pub(crate) const ACCEPTED: &str = "labsWarningAccepted";
 
-pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    if main.device().on(ACCEPTED) {
-        return preferences_view::page(look, main, layer, "labs");
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let page = col().key("settings-labs").gap(16.0);
+    if !main.device().on(ACCEPTED) {
+        return page.child(warning(look));
     }
-    col().key("settings-labs").gap(16.0).child(warning(look))
+    let mut sections: Vec<&str> = { TABLE.iter() }
+        .filter(|one| one.page == "labs")
+        .map(|one| one.section)
+        .collect();
+    sections.dedup();
+    page.children(sections.into_iter().map(|name| {
+        // "Guest links" is the last of them.
+        let rows = { name == "Beta" }.then(|| sign_in(look, app)).flatten();
+        let rows = rows.into_iter().collect();
+        preferences_view::section_then(look, main, layer, "labs", name, rows)
+    }))
+}
+
+/// Under "Guest links" while nobody is signed in to Talia Connect here.
+fn sign_in(look: &Look, app: &App) -> Option<El> {
+    let under = match app.connect_sign_in()? {
+        SignIn::Out { .. } => false,
+        SignIn::Under(_) => true,
+        SignIn::In { .. } | SignIn::Loading => return None,
+    };
+    let button = Button::new(if under { "Signing in…" } else { "Sign in" })
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .disabled(under)
+        .build(look.paint())
+        .label("Sign in to Talia Connect")
+        .on_press(|app: &mut App| app.sign_in_to_connect(|_, _, _| ()))
+        .key("guest-links-sign-in");
+    let words = "Guests come in through Talia Connect, and you are not signed in.";
+    Some(
+        row()
+            .key("guest-links-account")
+            .px(16.0)
+            .py(12.0)
+            .gap(12.0)
+            .items_center()
+            .child(
+                text(words)
+                    .font(SMALL.lh(18.0))
+                    .color(look.muted)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .wrap(),
+            )
+            .child(button),
+    )
 }
 
 fn warning(look: &Look) -> El {

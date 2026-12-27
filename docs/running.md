@@ -143,7 +143,10 @@ restart for a version alone. Then `pair` gives the code for the device. `status`
 also one that you started by hand, with `--json` for scripts.
 
 **From anywhere, with one command:** `talia connect` signs you in, runs talia in the background if it does not run
-yet, and waits until the machine can be reached. A talia that runs is not restarted. On a machine where you do not
+yet, and waits until other devices can reach the machine; when they cannot it says why and fails, but not for a
+new address that needs some minutes. Once they reach it, a terminal also shows a QR code for your phone, with the
+address of the page alone. `talia connect status` looks again at any time. A talia that runs is not
+restarted. On a machine where you do not
 want to sign in, such as a server or one that an agent sets up, `talia connect --for you@example.com` asks your
 account to add it: it prints a code, which you compare and approve on a device that is signed in, also hours later.
 The command does not wait for that. `talia connect request status` says how it stands, `talia connect unlink` ends
@@ -243,6 +246,11 @@ starts it by itself when the machine loses power meanwhile: start it again as yo
 server to the same release. An older one that cannot be asked is updated by its own `talia update`, which the app has
 the machine run. It goes on there when the connection breaks, and the version before runs again when the new one
 does not start.
+
+**When the two versions no longer fit together**, the app cannot connect, and its row of the machine under Settings →
+Environments says which side is the older one. An older server has "Update" there when the app reached it over SSH, and
+otherwise "Copy update command": run that on the machine and press "Reconnect". When the app is the older one it has
+"Update this app".
 
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
 new version is installed:
@@ -345,12 +353,14 @@ When a machine cannot be reached through Talia Connect:
   signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
-- Only the machine itself can reach talia. `--tailscale-serve` publishes it for your devices as
+- Only the machine itself can reach talia. `--tailscale-serve` (also of `service install`, and in the
+  desktop app Settings > Sharing & access > Tailscale HTTPS) publishes it for everyone on your tailnet as
   `https://<machine>.<tailnet>.ts.net` and takes that down when it stops; add
   `--tailscale-serve-port 8443` if T3 Code has the usual port. `talia serve` prints the link with
   that address, and in the app Settings > Connections makes links with it. A route on that port
   that leads to a program which is not listening just then is replaced, with a warning in the
-  log: give talia a port of its own if another app uses that one. (Tried with a scripted
+  log: give talia a port of its own if another app uses that one. Where Tailscale Funnel is on for the
+  port nothing is published, since talia would be open to the whole internet. (Tried with a scripted
   `tailscale`, not with Tailscale itself.)
 - With talia already running, `talia pair --tailscale` publishes it the same way and prints a
   link with that address. That route stays when the command and talia have ended, and then leads
@@ -378,7 +388,8 @@ When a machine cannot be reached through Talia Connect:
   any name. When you type a code, the page has "Auto" chosen: the assistant can start agents here that
   do routine things without asking you. Choose less if you want less. Revoking its access later shuts it out, but the threads
   it already started go on: stop those yourself.
-- **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
+- **Guest links** show one thread to somebody without an account for 24 hours, over
+  that tunnel or, on a machine that is linked to Talia Connect, over that one:
   switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
   A guest sees the thread as you do, only not the text of file changes: also what every tool was given
   and what every command printed, with any password or key in it, and the full paths on this machine.
@@ -393,10 +404,10 @@ A release on GitHub holds talia for those who do not build it. A Linux file is u
 
 **One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon):
 
-    curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh
+    curl -fsSL https://app.talialabs.dev/get | sh
 
-It runs [`scripts/get`](../scripts/get), which you can read first: save it in place of `| sh` (`-o get`),
-look, then `sh get`. It fetches the newest release over https, checks it against the release's
+The address leads to [`scripts/get`](../scripts/get) in `main` on GitHub, which you can read first: save it
+in place of `| sh` (`-o get`), look, then `sh get`. It fetches the newest release over https, checks it against the release's
 `SHA256SUMS`, unpacks it into a folder of its own, runs that package's `scripts/install`, removes the
 folder and says how to start talia. It also makes the command `talia` in `~/.local/bin`, as `talia install`
 does: a file of yours at that place stays, and when the folder is not on your `PATH` it prints the line that

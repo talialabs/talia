@@ -160,6 +160,13 @@ pub trait Environment: Send + Sync {
     async fn descriptor(&self) -> Result<Value, HookError>;
 }
 
+/// Whether this machine is usually on: the descriptor's `alwaysOn`. Provided by
+/// `talia-connect`.
+pub trait AlwaysOn: Send + Sync {
+    /// `None` until that is known.
+    fn always_on(&self) -> Option<bool>;
+}
+
 /// Why a request was refused or failed, in the extensions of its response. It is
 /// never sent: a command that answers its own request says it.
 #[derive(Clone, Debug)]

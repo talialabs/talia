@@ -27,7 +27,9 @@ impl Exposure {
     pub fn of(policy: Option<&str>, config: &Value) -> Self {
         match policy {
             Some("remote-reachable") => Self::Open,
-            Some("loopback-browser") if !endpoints(config).is_empty() => Self::Open,
+            Some("loopback-browser") if withheld(config) || !endpoints(config).is_empty() => {
+                Self::Open
+            }
             Some("loopback-browser") => Self::ThisMachine,
             _ => Self::Unknown,
         }
@@ -86,6 +88,23 @@ impl Endpoint {
         }
     }
 }
+
+/// What stands in a configuration in the place of the addresses, where the way that it came over is
+/// none to learn them over.
+pub(crate) const WITHHELD: &str = "directEndpointsWithheld";
+
+/// Whether the server lists addresses that this app shows only over another way to it.
+#[must_use]
+pub fn withheld(config: &Value) -> bool {
+    config[WITHHELD] == true
+}
+
+/// What stands on the page in their place.
+pub const WITHHELD_SAID: &str = "Shown when connected over Talia Connect, HTTPS or SSH.";
+
+/// The same for the address of the machine's Talia Connect tunnel, which the account has too.
+pub const TUNNEL_WITHHELD_SAID: &str = "Shown when connected over Talia Connect, HTTPS or SSH, or \
+     when you are signed in to the account that this machine is in.";
 
 /// The addresses the server lists, in its order.
 #[must_use]
@@ -198,6 +217,9 @@ mod tests {
             Exposure::Unknown
         );
         assert_eq!(of(None, &listed), Exposure::Unknown);
+        // Not as if there were none.
+        let withheld = json!({WITHHELD: true});
+        assert_eq!(of(Some("loopback-browser"), &withheld), Exposure::Open);
     }
 
     #[test]

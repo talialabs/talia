@@ -12,6 +12,20 @@ const GIB: u64 = 1 << 30;
 /// Less than this is not worth asking about.
 const WORTH_IT: u64 = GIB;
 
+/// The capability and the setting of the same name: the server deletes old tool calls.
+pub const DELETES_OLD: &str = "deleteOldToolCalls";
+
+/// How big the whole database is, as said: "8.0 GiB".
+#[must_use]
+pub fn size(status: &Value) -> Option<String> {
+    let all = status["databaseBytes"].as_u64()?;
+    Some(if all < GIB {
+        format!("{} MiB", all.div_ceil(1 << 20))
+    } else {
+        format!("{:.1} GiB", all as f64 / GIB as f64)
+    })
+}
+
 /// A database that is worth rewriting.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Storage {
@@ -92,6 +106,15 @@ mod tests {
         assert_eq!((one.amount(), one.minutes()), ("1.0 GiB".to_owned(), 2));
         let one = Storage::worth_it(&status(2 * GIB, GIB + GIB / 2)).expect("worth it");
         assert_eq!((one.amount(), one.minutes()), ("1.5 GiB".to_owned(), 1));
+    }
+
+    #[test]
+    fn its_size_is_said_in_words() {
+        let said = |all| size(&status(all, 0)).expect("a size");
+        assert_eq!(said(8 * GIB), "8.0 GiB");
+        assert_eq!(said(GIB - 1), "1024 MiB");
+        assert_eq!(said(3 << 20), "3 MiB");
+        assert_eq!(size(&Value::Null), None);
     }
 
     #[test]

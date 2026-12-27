@@ -8,7 +8,8 @@ use talia_prims::{Clock, ManualClock, SeededRandom, Uuids};
 use talia_tunnel::State;
 
 use super::*;
-use crate::files::Tunnel;
+use crate::files::{FileError, Tunnel};
+use crate::uptime::History;
 
 const TUNNEL: &str = "then";
 /// Each scenario begins with some good minutes, up to a regular check.
@@ -101,34 +102,80 @@ async fn idle(clock: &ManualClock) {
     assert!(waited.is_ok(), "{} sleeps", clock.sleepers());
 }
 
+/// The part of a server that looks, on a clock that the test moves.
+struct Minutes {
+    clock: ManualClock,
+    around: Arc<Around>,
+    lent: Arc<Lent>,
+    reach: Arc<Reach>,
+    files: Files,
+    dir: tempfile::TempDir,
+}
+
+impl Minutes {
+    fn new(link: Option<&Link>) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["secrets", "connect"] {
+            std::fs::create_dir(dir.path().join(folder)).unwrap();
+        }
+        let files = Files::of(dir.path());
+        if let Some(link) = link {
+            files.set_link(link).unwrap();
+        }
+        let clock = ManualClock::at(0);
+        let around = Arc::new(Around {
+            clock: clock.clone(),
+            answer: Mutex::new(GOOD_ANSWER),
+            looks: Mutex::default(),
+        });
+        let shared: Arc<dyn Clock> = Arc::new(clock.clone());
+        let random = Arc::new(SeededRandom::from_number(1));
+        let env = Env {
+            uuids: Arc::new(Uuids::new(random, Arc::clone(&shared))),
+            clock: shared,
+        };
+        let lent = Arc::new(Lent::default());
+        let outside: Arc<dyn Outside> = around.clone();
+        let reach = Reach::new(files.clone(), Arc::clone(&lent), env, outside);
+        Self {
+            clock,
+            around,
+            lent,
+            reach: Arc::new(reach),
+            files,
+            dir,
+        }
+    }
+
+    /// Lets it run for so many regular checks.
+    async fn pass(&self, checks: u32) {
+        let watching = Arc::clone(&self.reach);
+        let watches = tokio::spawn(async move { watching.watch().await });
+        for _ in 0..checks {
+            idle(&self.clock).await;
+            self.clock.advance(EVERY).await;
+        }
+        idle(&self.clock).await;
+        watches.abort();
+    }
+
+    fn kept(&self) -> Result<Value, FileError> {
+        Ok(serde_json::to_value(self.files.uptime()?).unwrap())
+    }
+}
+
 async fn plays(host: &str, scenario: &Value) {
     let name = scenario["name"].as_str().unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir(dir.path().join("secrets")).unwrap();
-    let files = Files::of(dir.path());
-    files.set_link(&link(host)).unwrap();
-    let clock = ManualClock::at(0);
-    let around = Arc::new(Around {
-        clock: clock.clone(),
-        answer: Mutex::new(GOOD_ANSWER),
-        looks: Mutex::default(),
-    });
-    let shared: Arc<dyn Clock> = Arc::new(clock.clone());
-    let random = Arc::new(SeededRandom::from_number(1));
-    let env = Env {
-        uuids: Arc::new(Uuids::new(random, Arc::clone(&shared))),
-        clock: shared,
-    };
-    let lent = Arc::new(Lent::default());
+    let server = Minutes::new(Some(&link(host)));
+    let (clock, around) = (&server.clock, &server.around);
+    let (lent, reach) = (&server.lent, &server.reach);
     let pid = Arc::new(AtomicU32::new(1));
-    let (outside, tunnel) = (Arc::clone(&around), Arc::clone(&lent));
-    let reach = Arc::new(Reach::new(files, tunnel, env, outside));
 
     // In place of talia-tunnel.
     let mut asked = lent.restarts();
     let restarts: Arc<Mutex<Vec<(u64, u32)>>> = Arc::default();
     let holds = {
-        let (lent, pid, around) = (Arc::clone(&lent), Arc::clone(&pid), Arc::clone(&around));
+        let (lent, pid, around) = (Arc::clone(lent), Arc::clone(&pid), Arc::clone(around));
         let restarts = Arc::clone(&restarts);
         let is_stuck = scenario["stuck"] == true;
         tokio::spawn(async move {
@@ -142,14 +189,14 @@ async fn plays(host: &str, scenario: &Value) {
             }
         })
     };
-    let watching = Arc::clone(&reach);
+    let watching = Arc::clone(reach);
     let watches = tokio::spawn(async move { watching.watch().await });
     lent.tell(held(1, 4));
     for part in [SETTLES, GOOD - SETTLES] {
-        idle(&clock).await;
+        idle(clock).await;
         clock.advance(part).await;
     }
-    idle(&clock).await;
+    idle(clock).await;
 
     let events = scenario["events"].as_array().unwrap();
     let mut points = times(&scenario["events"]);
@@ -165,7 +212,7 @@ async fn plays(host: &str, scenario: &Value) {
         clock
             .advance(Duration::from_millis(at - around.now()))
             .await;
-        idle(&clock).await;
+        idle(clock).await;
         for event in events.iter().filter(|event| event["at"] == at) {
             let answers = &event["answers"];
             if answers["network"] == false {
@@ -186,7 +233,7 @@ async fn plays(host: &str, scenario: &Value) {
                 reach.check().await;
             }
         }
-        idle(&clock).await;
+        idle(clock).await;
         let latest = reach.latest(Some(&link(host)));
         let latest = serde_json::to_value(latest).unwrap();
         let status = latest["status"].as_str().unwrap_or("none");
@@ -223,4 +270,80 @@ async fn looks_and_restarts_come_when_upstreams_do() {
     for scenario in scenarios {
         plays(recorded["host"].as_str().unwrap(), scenario).await;
     }
+}
+
+fn history(since: i64, slots: impl IntoIterator<Item = i64>) -> Value {
+    let slots: Vec<i64> = slots.into_iter().collect();
+    serde_json::json!({ "since": since, "slots": slots })
+}
+
+#[tokio::test]
+async fn a_machine_without_a_tunnel_is_on_while_its_server_runs() {
+    let mut without = link("unused");
+    without.tunnel = None;
+    for link in [None, Some(&without)] {
+        let server = Minutes::new(link);
+        server.pass(3).await;
+        assert_eq!(server.kept().unwrap(), history(1, 1..4));
+        // It did not look: nobody asked, and there is nothing to look at.
+        assert_eq!(server.reach.latest(link), None);
+    }
+}
+
+#[tokio::test]
+async fn one_with_a_tunnel_is_on_while_others_get_here() {
+    let link = link("one.example");
+    let server = Minutes::new(Some(&link));
+    // Nothing holds the tunnel open.
+    server.pass(2).await;
+    assert_eq!(server.kept().unwrap(), Value::Null);
+    server.lent.tell(held(1, 4));
+    server.pass(1).await;
+    let reached = server.kept().unwrap();
+    assert_eq!(reached["slots"].as_array().unwrap().last().unwrap(), 3);
+    *server.around.answer.lock().unwrap() = Endpoint::Late;
+    server.pass(2).await;
+    assert_eq!(server.kept().unwrap(), reached);
+}
+
+#[tokio::test]
+async fn what_was_written_down_counts_after_a_start() {
+    const TWO_DAYS: i64 = 576;
+    let server = Minutes::new(None);
+    let uptime = &server.reach.uptime;
+    let path = server.dir.path().join("connect/uptime.json");
+    uptime.load().await;
+    assert_eq!(uptime.always_on(), None);
+
+    let days: History = serde_json::from_value(history(0, 0..TWO_DAYS)).unwrap();
+    server.files.set_uptime(&days).unwrap();
+    let on = EVERY * u32::try_from(TWO_DAYS).unwrap();
+    server.clock.advance(on).await;
+    uptime.load().await;
+    assert_eq!(uptime.always_on(), Some(true));
+
+    // A file that cannot be read stays, and what is known too.
+    let aside = path.with_extension("aside");
+    std::fs::rename(&path, &aside).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    uptime.is_on().await;
+    assert!(server.kept().is_err());
+    assert_eq!(uptime.always_on(), Some(true));
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::rename(&aside, &path).unwrap();
+    uptime.is_on().await;
+    assert_eq!(server.kept().unwrap(), history(0, 0..=TWO_DAYS));
+
+    // Two days off.
+    server.clock.advance(on).await;
+    assert_eq!(uptime.always_on(), Some(false));
+
+    // One that makes no sense begins anew.
+    std::fs::write(&path, "half of i").unwrap();
+    uptime.is_on().await;
+    assert_eq!(
+        server.kept().unwrap(),
+        history(2 * TWO_DAYS, [2 * TWO_DAYS])
+    );
+    assert_eq!(uptime.always_on(), None);
 }

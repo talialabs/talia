@@ -104,6 +104,7 @@ impl Main {
         support.elsewhere = self.continue_elsewhere(row);
         support.find = self.pane_of(&row.id).is_some() && config["threadFind"] == true;
         support.groups = thread_groups::enabled(config);
+        support.guests = self.may_share_with_guests();
         support.read_only = self.session_denies_operate();
         support
     }
@@ -224,6 +225,7 @@ impl Main {
             Item::NewSideChat => return self.side_chat_of(thread),
             Item::ContinueElsewhere => return self.ask_move(thread),
             Item::Move => return self.open_move(thread),
+            Item::ShareWithGuest => return self.open_guest_share(thread),
             Item::TurnIntoProject => return self.turn_into_project(thread),
             Item::ProjectSettings => {
                 let project = self.listed(thread).map(|row| row.project_id.clone());

@@ -34,6 +34,9 @@ const LOOKS: Millis = 60_000;
 /// Why nothing is done on such a machine now. It is offered again by itself.
 const AWAY: &str = "Not connected. It is offered when it is back.";
 const OFF: &str = "Turned off. It is offered when it is on again.";
+/// How long a machine whose agents are waited for may be without a connection. A network that is gone
+/// for a moment, or a server that restarts, is no reason to give its update up.
+const BACK: Millis = 60_000;
 /// How long the machines may take to be there after a start, before it is said how the run went that
 /// the start before it began.
 const SOON: Millis = 10_000;
@@ -185,6 +188,8 @@ pub struct Step {
     pub interrupts: bool,
     /// What its restart waits for.
     pub after: Option<String>,
+    /// Until when its connection is waited for, while it is gone.
+    pub away: Option<Millis>,
     /// How far its server is.
     pub stage: Option<Stage>,
     /// What it says of that itself: "Its files are being published…".
@@ -210,6 +215,7 @@ impl Step {
             itself: Part::No,
             interrupts: false,
             after: None,
+            away: None,
             stage: None,
             note: None,
             handed: None,
@@ -326,6 +332,14 @@ pub struct Run {
 }
 
 impl Run {
+    /// Until when a connection is waited for. One of a machine that is through is not: its time would
+    /// be over, and wake the window again and again.
+    #[must_use]
+    pub fn waits_until(&self) -> Option<Millis> {
+        let open = self.steps.iter().filter(|step| step.is_open());
+        open.filter_map(|step| step.away).min()
+    }
+
     /// Something of it still goes on by itself.
     #[must_use]
     pub fn is_open(&self) -> bool {
@@ -434,7 +448,7 @@ pub enum Sign {
     Failed,
 }
 
-fn is_connected(main: &Main) -> bool {
+pub(super) fn is_connected(main: &Main) -> bool {
     matches!(main.view.connection, Connection::Connected { .. })
 }
 
@@ -927,9 +941,11 @@ impl App {
             changed = true;
         }
         let quiet = self.everything.waits.flatten().map(|since| since + QUIET);
+        let back = self.everything.run.as_ref().and_then(Run::waits_until);
         let due = [
             self.everything.looks,
             quiet,
+            back,
             self.everything.tells.flatten(),
             replaces,
         ];
@@ -1357,6 +1373,18 @@ impl Main {
             return;
         }
         step.after = self.what_installs();
+        if step.itself == Part::Waits && !is_connected(self) {
+            if now < *step.away.get_or_insert(now + BACK) {
+                step.after = Some("its connection".to_owned());
+                return;
+            }
+            // Also where its programs are still said to be installed: nobody hears the end of that.
+            step.away = None;
+            step.after = None;
+            step.itself = Part::Failed(self.why_not_update_server().unwrap_or_default());
+            return;
+        }
+        step.away = None;
         let works = is_connected(self) && self.running_threads() > 0;
         if works && step.itself == Part::Waits && !step.interrupts {
             step.after = Some("its agents".to_owned());

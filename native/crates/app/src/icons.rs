@@ -162,6 +162,7 @@ icons! {
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
     RESUME r#"<path d="M5 3.5v9l7.25-4.5z" fill="currentColor"/>"#
     PLUS r#"<path d="M8 3.25v9.5M3.25 8h9.5"/>"#
+    QR_CODE r#"<rect x="2.5" y="2.5" width="4" height="4" rx=".75"/><rect x="9.5" y="2.5" width="4" height="4" rx=".75"/><rect x="2.5" y="9.5" width="4" height="4" rx=".75"/><path d="M9.5 9.5v1.5M9.5 13.5h1.5M13.5 9.5h-1.25v1.75M13.5 13.5v-.01"/>"#
     SCAN r#"<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>"#
     CLOSE r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>"#
     WARNING r#"<path d="M8 3l5.75 10H2.25zM8 7v2.5M8 11.4v.1"/>"#

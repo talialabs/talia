@@ -24,7 +24,12 @@ case "$1 $2" in
     fi
     [ -f "$dir/after.json" ] && cp "$dir/after.json" "$dir/serve.json"
     ;;
-  *)
+  "serve --https="*)
+    # `off`, the only one that is called so.
     echo '{}' >"$dir/serve.json"
+    ;;
+  *)
+    # The server asks other things too, as `debug prefs`.
+    exit 1
     ;;
 esac

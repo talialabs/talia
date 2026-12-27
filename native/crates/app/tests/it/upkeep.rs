@@ -1105,6 +1105,64 @@ fn the_database_is_rewritten_only_after_the_question() {
     assert!(said(&runtime).contains("The last attempt failed: The disk is full."));
 }
 
+/// What it deletes does not come back: nothing is sent before the answer to the question.
+#[test]
+fn old_tool_calls_are_deleted_only_after_the_question() {
+    let mut runtime = scene("settings-maintenance-database");
+    show(&mut runtime, "old-tool-calls");
+    let words = said(&runtime);
+    assert!(words.contains("Database: 8.0 GiB."), "{words}");
+    click(&mut runtime, "old-tool-calls");
+    let words = said(&runtime);
+    for part in ["deleted for good", "30 days", "2 days"] {
+        assert!(words.contains(part), "{words}");
+    }
+    click(&mut runtime, "old-tool-calls-cancel");
+    assert!(runtime.find("old-tool-calls-question").is_none());
+
+    // The second press of a double click does not answer it.
+    show(&mut runtime, "old-tool-calls");
+    runtime.click("old-tool-calls");
+    runtime.frame(FRAME);
+    runtime.click("old-tool-calls-confirm");
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "old-tool-calls-confirm");
+    let patch = |on: bool| json!({"patch": {"deleteOldToolCalls": on}});
+    let sent = |runtime: &Runtime<App>| -> Vec<Value> {
+        { asked(runtime).into_iter() }
+            .map(|(_, method, payload)| {
+                assert_eq!(method, UPDATE);
+                payload
+            })
+            .collect()
+    };
+    assert_eq!(sent(&runtime), [patch(true)]);
+    // Off needs no question.
+    click(&mut runtime, "old-tool-calls");
+    assert!(runtime.find("old-tool-calls-question").is_none());
+    assert_eq!(sent(&runtime), [patch(true), patch(false)]);
+}
+
+#[test]
+fn a_server_that_cannot_delete_old_tool_calls_has_no_switch_for_it() {
+    let mut runtime = scene("settings-maintenance");
+    show(&mut runtime, "old-tool-calls");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({
+            "environment": {"environmentId": "environment-workshop", "label": "workshop"},
+            "settings": {},
+        }));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("old-tool-calls").is_none());
+    // A project's page has nothing of the whole machine.
+    let runtime = scene("settings-maintenance-project");
+    assert!(runtime.find("old-tool-calls").is_none());
+}
+
 #[test]
 fn a_database_the_session_cannot_rewrite_gives_the_command_and_can_be_put_away() {
     let mut runtime = scene("settings-maintenance-database");

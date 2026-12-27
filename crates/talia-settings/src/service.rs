@@ -368,7 +368,8 @@ impl SettingsService {
     /// # Errors
     ///
     /// A file, secret or database that is there and cannot be read, or a failed
-    /// write of a migrated file. The settings held stay as they were.
+    /// write of a migrated file. The settings held stay as they were, but old
+    /// tool calls are no longer deleted.
     pub async fn load(self: &Arc<Self>) -> Result<(), SettingsError> {
         let _writes = self.writes.lock().await;
         self.reload().await
@@ -376,6 +377,17 @@ impl SettingsService {
 
     /// [`Self::load`] for whoever holds `writes`.
     async fn reload(self: &Arc<Self>) -> Result<(), SettingsError> {
+        let read = self.read_file().await;
+        if read.is_err()
+            && let Some(state) = &mut *self.state.write().unwrap_or_else(PoisonError::into_inner)
+        {
+            // What it deletes does not come back: only what the file says now counts.
+            Arc::make_mut(&mut state.snapshot.typed).delete_old_tool_calls = None;
+        }
+        read
+    }
+
+    async fn read_file(self: &Arc<Self>) -> Result<(), SettingsError> {
         let rows = match &self.database {
             Some(database) => database::read(database).await?,
             None => Rows::default(),

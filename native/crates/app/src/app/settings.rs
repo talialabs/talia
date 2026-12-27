@@ -55,6 +55,8 @@ pub enum Page {
     Links,
     /// The person's Talia Connect account.
     Connect,
+    /// How a phone or any browser gets to the person's machines.
+    Phone,
 }
 
 impl Page {
@@ -91,6 +93,7 @@ impl Page {
             Self::Archived => "archived",
             Self::Links => "links",
             Self::Connect => "talia-connect",
+            Self::Phone => "phone",
         }
     }
 
@@ -126,6 +129,7 @@ impl Page {
             Self::Archived => "Archive",
             Self::Links => "Linked machines",
             Self::Connect => "Talia Connect",
+            Self::Phone => "Phone & browser",
         }
     }
 

@@ -93,7 +93,7 @@ const SENTENCES: &[(&str, &str, &str)] = &[
     ("GitManagerError", "", "Git manager failed in {operation}: {detail}"),
     ("GitPullRequestMaterializationError", "", "Failed to materialize pull request #{pullRequestNumber} branch {headBranch} as {localBranch}."),
     ("GuestShareCreateError", "disabled", "Guest links are off. Turn them on in Settings > Labs."),
-    ("GuestShareCreateError", "connect_unavailable", "Guest links need a running T3 Connect tunnel."),
+    ("GuestShareCreateError", "connect_unavailable", "Guest links need a running Talia Connect tunnel."),
     ("GuestShareCreateError", "read_failed", "Failed to read the shared thread."),
     ("GuestShareCreateError", "changed", "The guest link changed while it was being created."),
     ("GuestShareCreateError", "", "This thread cannot be shared."),
@@ -313,7 +313,11 @@ mod tests {
             let words = refusal_words(&refusal);
             // The one reason only an agent gets to read.
             let plain = words.starts_with("The server refused") && tag != "SecretRequestError";
-            let same = OWN.contains(&tag) || message == words.as_str();
+            // The service has another name here.
+            let named = message
+                .as_str()
+                .map(|said| said.replace("T3 Connect", "Talia Connect"));
+            let same = OWN.contains(&tag) || named.as_deref() == Some(words.as_str());
             if words.is_empty() || words.contains('{') || plain || !same {
                 wrong.push(format!("{tag}: {words} / {message}"));
             }

@@ -80,6 +80,7 @@ pub mod forges;
 pub mod forks;
 pub mod glance;
 pub mod group_icon;
+pub mod guest_share;
 pub mod handoff;
 pub mod handoff_link;
 pub mod handoff_request;

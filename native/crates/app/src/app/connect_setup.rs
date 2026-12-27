@@ -217,7 +217,8 @@ impl App {
         closed
     }
 
-    /// Has this computer's server asked how it stands, while the dialog needs it.
+    /// Has this computer's server asked how it stands, while the dialog or the page about phones
+    /// needs it.
     fn look_at_own_link(&mut self, now: Millis) {
         let state = &self.connect_setup;
         let wanted = match &state.open {
@@ -225,8 +226,10 @@ impl App {
             None if state.requested.is_some() => self.this_computer().map(str::to_owned),
             None => None,
         };
+        let on_page = self.main().and_then(Main::settings_page) == Some(Page::Phone);
+        let of_page = on_page.then(|| self.computer_for_phone().0.to_owned());
         for server in self.all_servers() {
-            let is = wanted.as_ref() == Some(&server);
+            let is = [&wanted, &of_page].contains(&&Some(server.clone()));
             if let Some(main) = self.server_mut(&server) {
                 main.want_connect_state(is, now);
             }
@@ -575,7 +578,7 @@ impl App {
             self.ask_account("link");
             return;
         };
-        main.switch_connect(account, true);
+        main.switch_connect(account, true, None);
         if main.switches_connect()
             && let Some(setup) = &mut self.connect_setup.open
         {

@@ -1,13 +1,19 @@
 //! The switch "Talia Connect" of a machine: made-up states for its pictures and tests.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
-use talia_native_client::connect::{Ask, Failure, Heard, Known, LinkStep, SignIn, Told};
+use talia_native_client::connect::{
+    Ask, Failure, Heard, Known, LinkState, LinkStep, Reach, SignIn, Told,
+};
 use talia_native_client::ssh::Target;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Machine};
 
 pub use crate::access_scenes::may_everything;
+use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::connect_devices_scenes::{requires, snapshot};
+use crate::connect_scenes::machine;
 use crate::scenes::Scene;
 use crate::{access_scenes, settings_scenes};
 
@@ -38,6 +44,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-switch-older", |app| older(app, false)),
     ("connect-switch-older-dark", |app| older(app, true)),
+    ("connect-switch-unencrypted", |app| unencrypted(app, false)),
+    ("connect-switch-unencrypted-dark", |app| {
+        unencrypted(app, true);
+    }),
     ("connect-switch-ssh", |app| over_ssh(app, false)),
     ("connect-switch-ssh-dark", |app| over_ssh(app, true)),
 ];
@@ -127,13 +137,33 @@ pub fn asked(main: &Main) -> Vec<(u64, Option<bool>)> {
 
 /// The machine says how it stands, when it was asked.
 pub fn says(main: &mut Main, state: &Value) {
-    let Ok(state) = serde_json::from_value(state.clone()) else {
+    says_over(main, state, true);
+}
+
+/// The same over a way over which its word for its addresses counts or does not.
+pub fn says_over(main: &mut Main, state: &Value, is_sure: bool) {
+    let Ok(state) = serde_json::from_value::<LinkState>(state.clone()) else {
         return;
     };
+    let state = state.heard(is_sure);
     let asks = asked(main).into_iter().rev();
     if let Some((number, _)) = asks.into_iter().find(|(_, switch)| switch.is_none()) {
         let heard = Heard::State(Known::Read(state));
         main.heard(Event::Connect { number, heard });
+    }
+}
+
+impl App {
+    /// The account has the shown machine, at this address.
+    pub fn list_shown(&mut self, origin: &str) {
+        let mut one = machine(
+            self.shown_server(),
+            "Machine",
+            "2026-12-20T09:00:00Z",
+            Reach::Online,
+        );
+        origin.clone_into(&mut one.linked.origin);
+        Arc::make_mut(&mut self.connect.roster).machines = vec![one];
     }
 }
 
@@ -174,6 +204,32 @@ pub fn no_place() -> Failure {
         trace: None,
         listed: false,
         otherwise: None,
+    }
+}
+
+/// The page about phones, of a machine that stands so. None: it has not answered.
+pub(crate) fn phone(app: &mut App, dark: bool, sign_in: SignIn, state: Option<&Value>) {
+    access_scenes::open(app, dark, "https://box.example.ts.net");
+    app.connect.shows(sign_in);
+    // The shown server is the one on this computer.
+    let id = app.shown_server().to_owned();
+    app.machines.known.retain(|one| one.environment_id != id);
+    app.machines.known.push(Machine {
+        environment_id: id,
+        label: "Box".to_owned(),
+        origin: "http://127.0.0.1:4773".to_owned(),
+        current: true,
+    });
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.set_config(&settings_scenes::config(46));
+        requires(main, false);
+        main.open_settings(Page::Phone);
+        main.want_connect_state(true, now);
+        main.ask_connect_state(now);
+        if let Some(state) = state {
+            says(main, state);
+        }
     }
 }
 
@@ -221,6 +277,14 @@ fn works(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &unlinked());
     if let Some(main) = app.main_mut() {
         main.show_connect_step(LinkStep::Opening);
+    }
+}
+
+/// A press found only a way that nothing encrypts.
+fn unencrypted(app: &mut App, dark: bool) {
+    page(app, dark, signed_in(), &unlinked());
+    if let Some(main) = app.main_mut() {
+        main.show_connect_question("http://192.168.1.20:3773");
     }
 }
 

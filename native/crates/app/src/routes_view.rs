@@ -3,6 +3,7 @@
 
 use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
+use talia_native_client::routes::RISK;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::App;
@@ -275,11 +276,10 @@ fn pair_directly(look: &Look, id: &str, saved: &str, label: &str, direct: Direct
 /// The question whether the addresses of a server at home are used that nothing encrypts, or how the
 /// yes is taken back.
 fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypted) -> El {
-    let risk = "Others in this network could read along and give commands.";
     let yes = !one.allowed;
     let words = match yes {
-        true => format!("Found at home, not encrypted. {risk}"),
-        false => risk.to_owned(),
+        true => format!("Found at home, not encrypted. {RISK}"),
+        false => RISK.to_owned(),
     };
     let (press, name) = if yes {
         ("Use it", format!("Use {label} without encryption"))

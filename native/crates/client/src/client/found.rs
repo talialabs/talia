@@ -4,16 +4,36 @@
 
 use super::*;
 use crate::connect::Yes;
+use crate::network;
 use crate::ssh::over_ssh;
+
+const ENDPOINTS: &str = "directEndpoints";
+
+/// Where an item of the configuration's stream has the machine's addresses.
+fn part(event: &Value) -> Option<&'static str> {
+    match event["type"].as_str()? {
+        "snapshot" => Some("config"),
+        "discoveryUpdated" => Some("payload"),
+        _ => None,
+    }
+}
 
 /// What an item of the configuration's stream says of the machine's addresses.
 fn endpoints(event: &Value) -> Option<&Value> {
-    let of = match event["type"].as_str()? {
-        "snapshot" => &event["config"],
-        "discoveryUpdated" => &event["payload"],
-        _ => return None,
-    };
-    { of.get("directEndpoints") }.filter(|told| told.is_array())
+    { event[part(event)?].get(ENDPOINTS) }.filter(|told| told.is_array())
+}
+
+/// Takes them out of the item.
+fn withhold(event: &mut Value) {
+    if let Some(part) = part(event)
+        && let Some(part) = event[part].as_object_mut()
+    {
+        let taken = part.remove(ENDPOINTS);
+        // The page says so, and not that there are none.
+        if taken.is_some_and(|all| all.as_array().is_some_and(|all| !all.is_empty())) {
+            part.insert(network::WITHHELD.to_owned(), true.into());
+        }
+    }
 }
 
 impl Worker {
@@ -150,10 +170,15 @@ impl Worker {
         self.publish_told();
     }
 
-    /// Items of the machine's configuration, which came over the way in use.
-    pub(super) fn hear_addresses(&mut self, events: &[Value]) {
+    /// Items of the machine's configuration, which came over the way in use. Those that stay in them
+    /// are what the app offers to others, in a link or to another machine: where the way is not sure
+    /// they are taken out, and the app offers the address that it reaches the machine at.
+    pub(super) fn hear_addresses(&mut self, events: &mut [Value]) {
         for told in events.iter().filter_map(endpoints) {
             self.hear_told(told);
+        }
+        if self.gate.active().is_plain() {
+            events.iter_mut().for_each(withhold);
         }
     }
 
@@ -162,7 +187,8 @@ impl Worker {
             return;
         };
         let active = self.gate.active();
-        if over_ssh(active.saved()) {
+        // What somebody in between can change says nothing of the addresses: none comes, none goes.
+        if over_ssh(active.saved()) || !active.is_sure() {
             return;
         }
         let opens = active.account().is_some() || active.is_found();
@@ -200,5 +226,36 @@ impl Worker {
             view.pairing = pairing;
             view.unencrypted = unencrypted;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn every_item_that_names_addresses_is_withheld() {
+        let all = json!([{"httpBaseUrl": "http://192.0.2.10:4773/", "kind": "lan"}]);
+        for (kind, part) in [("snapshot", "config"), ("discoveryUpdated", "payload")] {
+            let of = |inner: Value| json!({"type": kind, part: inner});
+            for (told, left) in [
+                (
+                    json!({ENDPOINTS: all, "x": 1}),
+                    json!({"x": 1, network::WITHHELD: true}),
+                ),
+                (json!({ENDPOINTS: [], "x": 1}), json!({"x": 1})),
+                (json!({"x": 1}), json!({"x": 1})),
+            ] {
+                let mut event = of(told);
+                withhold(&mut event);
+                assert_eq!(event, of(left));
+            }
+        }
+        let other = json!({"type": "settingsUpdated", "payload": {ENDPOINTS: all}});
+        let mut event = other.clone();
+        withhold(&mut event);
+        assert_eq!(event, other);
     }
 }

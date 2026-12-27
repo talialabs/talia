@@ -113,6 +113,7 @@ fn icon(item: Item) -> Option<&'static Icon> {
         Item::Retitle => &icons::TURN,
         Item::Move | Item::TurnIntoProject => &icons::FOLDER,
         Item::ContinueElsewhere => &icons::SERVER,
+        Item::ShareWithGuest => &icons::USER_PLUS,
         Item::AutoSettle => &icons::ALARM,
         Item::CopyLink => &icons::MESSAGES,
         Item::CopyOther => &icons::COPY,
@@ -272,7 +273,11 @@ fn header_item(
             }
             Item::Rename => pane_view::focus(main, tx, RENAME),
             // Their dialog takes the keyboard itself.
-            Item::Delete | Item::Move | Item::ContinueElsewhere | Item::ProjectSettings => {}
+            Item::Delete
+            | Item::Move
+            | Item::ShareWithGuest
+            | Item::ContinueElsewhere
+            | Item::ProjectSettings => {}
             _ => composer::focus(main, tx),
         }
     })

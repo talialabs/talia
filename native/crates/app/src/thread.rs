@@ -10,9 +10,11 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
+use crate::app::guest_share::MISSING;
 use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
 use crate::broadcast_view;
 use crate::group_box::{self, Lines, Places};
+use crate::guest_share_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
 use crate::rows::{self, Shown};
@@ -72,6 +74,7 @@ pub(crate) fn view(
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(pane_view::room(main))
+                .children(guest_share_view::mark(app, main, dark))
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark, room))
                 .children(not_synced)
@@ -197,15 +200,20 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             None if main.view.shell.loaded => "Choose a thread.",
             _ => "",
         };
-        return bare(look, main, words);
+        return bare(look, main, words, room);
     }
     // Without its messages only what went wrong can be shown.
     let problem = thread.filter(|thread| !thread.loaded);
     if let Some(problem) = problem.and_then(|thread| thread.problem.as_ref()) {
-        return bare(look, main, problem);
+        return bare(look, main, problem, room);
     }
     if main.rows.is_empty() {
-        return bare(look, main, "Nothing here yet. Write the first message.");
+        return bare(
+            look,
+            main,
+            "Nothing here yet. Write the first message.",
+            room,
+        );
     }
     // The setup of its worktree stands under the message that started the thread.
     let first_sent = main.rows.iter().position(
@@ -356,22 +364,41 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         ))
         .child(rows)
         .children(put_away(app, main, dark))
-        .children(missing_folder_view::view(look, main))
+        .children(guest_share_view::waiting(look, main))
+        .children(folder_is_gone(look, main))
         .child(el().w_full().h(room).min_h(room))
 }
 
-/// A conversation without rows. That its folder is gone holds messages back here too.
-fn bare(look: &Look, main: &Main, words: &str) -> El {
+/// A conversation without rows. That its folder is gone holds messages back here too, and a guest
+/// can write the first one, which may be longer than the pane. `room` as in [`conversation`].
+fn bare(look: &Look, main: &Main, words: &str, room: f32) -> El {
     let hint = hint(look, words);
-    match missing_folder_view::view(look, main) {
-        Some(missing) => col()
-            .grow(1.0)
-            .min_h(0.0)
-            .items_center()
-            .child(hint)
-            .child(missing),
-        None => hint,
-    }
+    let Some(guest) = guest_share_view::waiting(look, main) else {
+        let Some(missing) = missing_folder_view::view(look, main) else {
+            return hint;
+        };
+        let both = col().grow(1.0).min_h(0.0).items_center();
+        return both.child(hint).child(missing);
+    };
+    let pane = main.pane();
+    col()
+        .key(SCROLL)
+        .grow(1.0)
+        .min_h(0.0)
+        .items_center()
+        .scroll(ScrollSpec { stick_bottom: true })
+        .on_layout(navigate_view::laid_out)
+        .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
+        .child(hint)
+        .child(guest)
+        .children(folder_is_gone(look, main))
+        .child(el().w_full().h(room).min_h(room))
+}
+
+/// Below the messages of a guest that wait.
+fn folder_is_gone(look: &Look, main: &Main) -> Option<El> {
+    let missing = missing_folder_view::view(look, main)?;
+    Some(guest_share_view::measured(missing, main, MISSING))
 }
 
 /// Over the first message of a subagent's thread: whose it is, and the way there. A parent on another

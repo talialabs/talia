@@ -766,6 +766,12 @@ impl Main {
         all
     }
 
+    /// Whether "Reachable at" says that the addresses are shown over another way.
+    #[must_use]
+    pub fn withholds_addresses(&self) -> bool {
+        self.exposure() == Some(Exposure::Open) && network::withheld(self.server_config().value())
+    }
+
     /// The one "Reachable at" shows: the chosen one, else the first.
     #[must_use]
     pub fn reachable(&self) -> Option<Endpoint> {

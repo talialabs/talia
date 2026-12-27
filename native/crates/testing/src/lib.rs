@@ -266,6 +266,46 @@ pub fn server_path(home: &Home) -> OsString {
     std::env::join_paths(folders).expect("folders without a colon")
 }
 
+/// The scripted `tailscale` of `talia-tailscale`'s tests, in the folder that every server of `home`
+/// finds programs in first. It is on the tailnet as `desktop.invalid`, which leads nowhere.
+pub struct Tailscale(PathBuf);
+
+impl Tailscale {
+    #[must_use]
+    pub fn new(home: &Home) -> Self {
+        const STATUS: &str = r#"{"BackendState":"Running","Self":{"DNSName":"desktop.invalid.","CapMap":{"https":null}}}"#;
+        let folder = home.path().join("bin");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../crates/talia-tailscale/tests/it/fake-tailscale.sh");
+        std::os::unix::fs::symlink(script, folder.join("tailscale")).expect("a link");
+        let tailscale = Self(folder);
+        tailscale.answers("status.json", STATUS);
+        tailscale.answers("serve.json", "{}");
+        tailscale
+    }
+
+    /// What it says from now on: `status.json` or `serve.json`.
+    pub fn answers(&self, file: &str, text: &str) {
+        std::fs::write(self.0.join(file), text).expect("written");
+    }
+
+    /// The route of this https port to what listens on `target`.
+    pub fn leads(&self, port: u16, target: u16) {
+        let route = format!(
+            r#"{{"Web":{{"desktop.invalid:{port}":{{"Handlers":{{"/":{{"Proxy":"http://127.0.0.1:{target}"}}}}}}}}}}"#
+        );
+        self.answers("serve.json", &route);
+    }
+
+    /// Whether it was called with these words.
+    #[must_use]
+    pub fn was_told(&self, words: &str) -> bool {
+        let calls = std::fs::read_to_string(self.0.join("calls")).unwrap_or_default();
+        calls.lines().any(|call| call == words)
+    }
+}
+
 /// What a server under test is started with, apart from what its test adds: none may reach a host
 /// or this user's keys, whatever the machine has installed.
 #[must_use]

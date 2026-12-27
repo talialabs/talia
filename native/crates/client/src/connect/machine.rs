@@ -22,10 +22,9 @@ use super::device::DeviceKey;
 use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
-use crate::access::{self, Ask, Reply};
 use crate::failure::{Cause, Hop, Stop};
 use crate::http;
-use crate::keys::{Keys, OTHER_SERVER, Route};
+use crate::keys::{Keys, OTHER_SERVER};
 use crate::routes::Found;
 use crate::store::{Direct, Token};
 use crate::time::Millis;
@@ -315,6 +314,11 @@ impl Machine {
         self.0.at.as_ref().and_then(Found::over)
     }
 
+    /// See [`crate::keys::Route::is_sure`]. The account's own address is always encrypted.
+    pub(crate) fn is_sure(&self) -> bool {
+        self.over_what() != Some(Over::Home)
+    }
+
     /// What is believed of a connection to it.
     pub(crate) fn trust(&self, trust: &Trust) -> Trust {
         match self.over_what() {
@@ -553,7 +557,7 @@ impl Machine {
     /// (`pairDirectlyConnection` in upstream's `connection/onboarding.ts`). The code comes over
     /// `keys`, a connection to the machine that is up, and is good for this device's key alone. It
     /// is asked for once the machine is there at the address, and sent nowhere else. Once it is
-    /// `unwanted` nothing of it stays: neither here nor, as far as it can be told, at the machine.
+    /// `unwanted` nothing of it stays here, and a code that was not used goes back.
     pub(crate) async fn pairs(
         &self,
         keys: &Keys,
@@ -604,14 +608,12 @@ impl Machine {
             link: code.id,
             token: given.token,
             expires_at: given.expires_at,
+            sure: true,
         };
-        match self.keeps(&direct, account, unwanted).await {
-            Ok(()) => Ok(direct),
-            Err(refusal) => {
-                self.takes_back(keys, &direct, yes).await;
-                Err(refusal)
-            }
-        }
+        // Where it is not kept, the session stays in the machine's list of clients until its owner ends
+        // it there, or thirty days have passed: only the address itself could say which one it is.
+        self.keeps(&direct, account, unwanted).await?;
+        Ok(direct)
     }
 
     /// Writes down what pairing with an address gave.
@@ -647,17 +649,6 @@ impl Machine {
             return Err(Refusal::new(Kind::Blocked, words));
         }
         Ok(())
-    }
-
-    /// Ends the session that a pairing gave and that is not kept. It is asked at its address which
-    /// one it is, and ended over `keys`, as no session may end itself. Nothing is sent any more once
-    /// the person has signed out: its owner sees the device in the list then, and so they do when
-    /// this does not get there.
-    async fn takes_back(&self, keys: &Keys, direct: &Direct, yes: &Yes) {
-        let its = Keys::alone(Route::direct(direct, self, yes), keys.trust().clone());
-        if let Ok(Reply::Own { session_id, .. }) = access::ask(&its, &Ask::Own).await {
-            let _ = access::ask(keys, &Ask::RevokeClient { session_id }).await;
-        }
     }
 
     /// Asks the machine at `origin`, which said that it is this one, for a session with `fields`.

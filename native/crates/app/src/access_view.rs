@@ -25,6 +25,8 @@ use crate::sign_in_view::{alert, button, over_window, strong, words};
 
 /// The side of the QR code, in points, at most.
 const QR: f32 = 180.0;
+/// The link beside its QR code is at least this wide. Where there is less, the code goes under it.
+const LINK_LEAST: f32 = 240.0;
 /// Light modules around the code, as the standard asks, so that a camera finds it.
 const MARGIN: i32 = 4;
 /// The list of single permissions scrolls beyond this.
@@ -51,7 +53,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         return page;
     }
     page = page
-        .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
+        .children(crate::network_view::card_of(look, app, main).map(|one| one.key("network")))
         .children(
             crate::access_extras_view::section(look, main, layer)
                 .map(|part| around(look, main, "connections-environment", part)),
@@ -62,6 +64,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         let create = (write == Some(true)).then(|| {
             row()
                 .key("pairing-actions")
+                .flex_wrap()
+                .max_w_full()
                 .gap(8.0)
                 .child(button(
                     look,
@@ -120,15 +124,34 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     page
 }
 
+/// What does not fit beside the title goes on under it.
 fn section(look: &Look, key: &str, title: &str, action: Option<El>) -> El {
     row()
         .key(format!("{key}-head"))
+        .flex_wrap()
         .gap(8.0)
         .pt(8.0)
         .items_center()
         .child(heading(look, title))
         .child(el().grow(1.0))
         .children(action)
+}
+
+/// Every right there is, and whether these scopes have it.
+pub(crate) fn granted(look: &Look, scopes: &[String]) -> Vec<El> {
+    let list = SCOPES.iter().map(|option| {
+        let granted = scopes.iter().any(|scope| scope == option.scope);
+        row()
+            .key(format!("permission-{}", option.scope))
+            .gap(8.0)
+            .child(text(option.title).font(SMALL).color(look.text).grow(1.0))
+            .child(
+                text(if granted { "Allowed" } else { "Not granted" })
+                    .font(SMALL)
+                    .color(look.muted),
+            )
+    });
+    list.collect()
 }
 
 /// What this connection may do, folded away.
@@ -170,18 +193,6 @@ fn permissions(look: &Look, main: &Main) -> El {
                 .pb(12.0)
                 .child(words(look, "Checking permissions\u{2026}"));
         };
-        let list = SCOPES.iter().map(|option| {
-            let granted = scopes.iter().any(|scope| scope == option.scope);
-            row()
-                .key(format!("permission-{}", option.scope))
-                .gap(8.0)
-                .child(text(option.title).font(SMALL).color(look.text).grow(1.0))
-                .child(
-                    text(if granted { "Allowed" } else { "Not granted" })
-                        .font(SMALL)
-                        .color(look.muted),
-                )
-        });
         col()
             .px(16.0)
             .pb(12.0)
@@ -190,7 +201,7 @@ fn permissions(look: &Look, main: &Main) -> El {
                 look,
                 "These permissions apply to this client\u{2019}s current connection.",
             ))
-            .children(list.collect::<Vec<_>>())
+            .children(granted(look, scopes))
     });
     col()
         .key("permissions-card")
@@ -414,12 +425,19 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
     );
     let code_only = row().key("code-only").child(code_only);
     let chooses = choice.is_some();
-    let left = col().grow(1.0).min_w(0.0).gap(8.0).children(choice);
+    let left = col()
+        // The basis after `grow`, which sets it to nothing.
+        .grow(1.0)
+        .flex_basis(LINK_LEAST)
+        .min_w(0.0)
+        .gap(8.0)
+        .children(choice);
     let panel = |left: El, right: Option<El>| {
+        let both = row().gap(14.0).flex_wrap().child(left).children(right);
         col()
             .pt(10.0)
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-            .child(row().gap(14.0).child(left).children(right))
+            .child(both)
     };
     let (Some(address), Some(url)) = (address, url) else {
         let how = if chooses {
@@ -534,9 +552,13 @@ pub(crate) fn copy(
         .key(key.to_owned())
 }
 
-/// The modules of a QR code as rectangles, black on white in both looks: that is what cameras read.
 fn qr(url: &Secret) -> El {
-    let Ok(code) = QrCode::encode_text(url.reveal(), QrCodeEcc::Medium) else {
+    qr_code(url.reveal(), "Pairing link. Scan to open on another device").data(Mask::Private)
+}
+
+/// The modules of a QR code as rectangles, black on white in both looks: that is what cameras read.
+pub(crate) fn qr_code(words: &str, label: &str) -> El {
+    let Ok(code) = QrCode::encode_text(words, QrCodeEcc::Medium) else {
         return col();
     };
     let across = code.size() + 2 * MARGIN;
@@ -564,9 +586,8 @@ fn qr(url: &Secret) -> El {
     }
     let whole = at(across - MARGIN);
     el().key("qr")
-        .data(Mask::Private)
         .role("img")
-        .label("Pairing link. Scan to open on another device")
+        .label(label.to_owned())
         .size(whole, whole)
         .fill(Color::WHITE)
         .children(dark)
