@@ -11,6 +11,7 @@ use crate::app::link_several::{Failure, Outcome};
 use crate::app::linking::Pick;
 use crate::app::settings::Page;
 use crate::app::switched_off::Asked;
+use crate::link_scenes;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
 use crate::spread_scenes;
@@ -36,6 +37,22 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("link-one-list-dark", |app| one_list(app, true)),
     ("link-one-away", |app| one_away(app, false)),
     ("link-one-away-dark", |app| one_away(app, true)),
+    ("link-asked", |app| wanted(app, false, "my attic")),
+    ("link-asked-dark", |app| wanted(app, true, "my attic")),
+    ("link-asked-list", |app| wanted_list(app, false)),
+    ("link-asked-list-dark", |app| wanted_list(app, true)),
+    ("link-asked-linked", |app| wanted(app, false, "the tower")),
+    ("link-asked-linked-dark", |app| {
+        wanted(app, true, "the tower")
+    }),
+    ("link-asked-away", |app| {
+        wanted(app, false, "porch");
+        away(app);
+    }),
+    ("link-asked-address", |app| {
+        let url = "https://env-attic.example.ts.net/pair";
+        wanted_there(app, false, None, Some(url));
+    }),
     ("machines-map-forget", |app| {
         chosen(app, "env-tower");
         forget(app);
@@ -296,6 +313,34 @@ fn one_away(app: &mut App, dark: bool) {
     one_open(app, dark);
     away(app);
     pick(app, "env-porch", "Porch");
+}
+
+/// An agent on "Desk", which is linked to "Tower", asks for a machine: its card, with the dialog
+/// open.
+fn wanted_there(app: &mut App, dark: bool, hint: Option<&str>, url: Option<&str>) {
+    four(app, dark);
+    link_scenes::wanted(app, dark, hint, url);
+    let tower = linked("env-tower", "Tower", "full-access", "reachable", LATER);
+    answered(app, "env-desk", "Desk", std::slice::from_ref(&tower));
+    let Some(main) = app.main_mut() else { return };
+    main.environment = "Desk".into();
+    main.quotes.environment = "env-desk".into();
+    app.review_link("waits");
+    let Some(main) = app.main_mut() else { return };
+    scenes::answer_call(main, "peerLinks.list", json!({"links": [tower]}));
+}
+
+fn wanted(app: &mut App, dark: bool, hint: &str) {
+    wanted_there(app, dark, Some(hint), None);
+}
+
+/// The list of machines is open, and the agent's words name none of them.
+fn wanted_list(app: &mut App, dark: bool) {
+    wanted(app, dark, "something fast");
+    away(app);
+    if let Some(main) = app.main_mut() {
+        main.list_peer_machines(true);
+    }
 }
 
 /// Two machines are picked on the map, and how to use it is open.

@@ -18,7 +18,7 @@ use talia_native_client::offline::{awaiting, headline};
 use talia_native_client::settings::Machine as Sign;
 
 use super::link_several::{CHANGED, Failure, Step};
-use super::linking::{Form, Pick};
+use super::linking::Pick;
 use super::{App, Main};
 
 pub(super) const RELINKED: &str = "What is linked is not known to be the same since you pressed \
@@ -61,6 +61,16 @@ pub(crate) struct Away {
     pub detail: Option<String>,
     /// "Reconnect" may help.
     pub reconnect: bool,
+}
+
+/// What the person did about a code.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Hand {
+    /// This app could not make one there.
+    pub no_code: bool,
+    /// "Use a pairing code instead".
+    pub by_hand: bool,
+    pub typed: bool,
 }
 
 /// A machine of the list.
@@ -142,7 +152,7 @@ impl Main {
 impl App {
     /// The machines that `server` can be linked to: the saved ones in the order of their list, then
     /// those that only the account has (`linkableMachines`).
-    fn link_choices(&self, server: &str) -> Vec<Choice> {
+    pub(super) fn link_choices(&self, server: &str) -> Vec<Choice> {
         let links = { self.server_screen(server) }.and_then(|main| main.handoff.links.as_ref());
         let links = { links }.and_then(|links| links.as_ref().ok());
         let linked = |id: &str| {
@@ -197,11 +207,16 @@ impl App {
         let some = form.pick.is_some() || choices.is_empty();
         let address =
             some && { picked.as_ref() }.is_none_or(|one: &Choice| one.machine.urls.is_empty());
+        let hand = Hand {
+            no_code: form.no_code,
+            by_hand: form.by_hand,
+            typed: !form.code.text.trim().is_empty(),
+        };
         let links = main.links_since(form.lists);
         let way = some.then(|| match links {
             None => Way::Unlisted(None),
             Some(Err(why)) => Way::Unlisted(Some(why.clone())),
-            Some(Ok(_)) => self.link_way(form, picked.as_ref()),
+            Some(Ok(_)) => self.link_way(hand, picked.as_ref()),
         });
         let typed = if address {
             form.address.text.as_str()
@@ -227,7 +242,8 @@ impl App {
         })
     }
 
-    fn link_way(&self, form: &Form, picked: Option<&Choice>) -> Way {
+    /// How the picked machine gets its code. None is picked where an address is typed.
+    pub(super) fn link_way(&self, hand: Hand, picked: Option<&Choice>) -> Way {
         let known = { picked.filter(|one| !one.of_account) }
             .and_then(|one| self.known_for_link(&one.machine.environment_id));
         let Some(known) = known else {
@@ -245,15 +261,15 @@ impl App {
                 Way::Typed(Some(format!("{label} cannot create codes for links.")))
             }
             Some(_) => Way::Typed(None),
-            None if form.no_code => Way::Typed(None),
+            None if hand.no_code => Way::Typed(None),
             None => Way::Made,
         };
         match own {
             Way::Typed(_) => own,
             // One that was typed is used, whatever this app could do by now.
-            _ if !form.code.text.trim().is_empty() => Way::Typed(None),
+            _ if hand.typed => Way::Typed(None),
             Way::Made => own,
-            _ if form.by_hand => Way::Typed(None),
+            _ if hand.by_hand => Way::Typed(None),
             _ => own,
         }
     }
@@ -296,7 +312,7 @@ impl App {
                 form.by_hand &= !by_hand;
             }
         }
-        !all.is_empty()
+        !all.is_empty() | self.tend_asked_choices()
     }
 
     /// Why this app is not connected to a machine, as its row in "Environments" says it.

@@ -20,8 +20,18 @@ use crate::opened::opened;
 
 const ADDRESS: &str = "link-address";
 const CODE: &str = "link-code";
+/// A list of machines to pick from, and what it does.
+pub(crate) struct Machines<'a> {
+    pub choices: &'a [Choice],
+    pub current: Option<&'a str>,
+    pub open: bool,
+    pub busy: bool,
+    pub list: fn(&mut Main, bool),
+    pub pick: fn(&mut Main, Pick),
+}
+
 /// In the list of machines: what is not one of them.
-const ANOTHER: &str = "another-address";
+pub(crate) const ANOTHER: &str = "another-address";
 
 fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -178,19 +188,19 @@ fn labelled(look: &Look, key: &str, name: &str, field: El) -> El {
 }
 
 /// The machines to pick from, then "Another address…" (`LinkMachineSelect`).
-fn machines(look: &Look, form: &Form, shown: &Shown, over: &mut Vec<El>) -> El {
+pub(crate) fn machines(look: &Look, all: &Machines, over: &mut Vec<El>) -> El {
     let about = |one: &Choice| match (one.linked, one.of_account, one.connected) {
         (true, ..) => Some("Linked"),
         (_, true, _) => Some("Talia Connect"),
         (.., false) => Some("Not connected"),
         _ => None,
     };
-    let options = { shown.choices.iter() }.map(|one| {
+    let options = { all.choices.iter() }.map(|one| {
         // The list draws no second text, so it is said with the name.
         let mut label = one.machine.label.clone();
         // Two machines can have the same name.
-        let all = shown.choices.iter();
-        if all.filter(|other| other.machine.label == label).count() > 1 {
+        let others = all.choices.iter();
+        if others.filter(|other| other.machine.label == label).count() > 1 {
             let address = one
                 .machine
                 .urls
@@ -206,12 +216,7 @@ fn machines(look: &Look, form: &Form, shown: &Shown, over: &mut Vec<El>) -> El {
     let options: Vec<SelectOption> = options
         .chain([SelectOption::new(ANOTHER, "Another address…")])
         .collect();
-    let current = match (&form.pick, &shown.picked) {
-        (_, Some(one)) => Some(one.machine.environment_id.as_str()),
-        (Some(Pick::Address), None) => Some(ANOTHER),
-        _ => None,
-    };
-    let labels: Vec<(String, String)> = { shown.choices.iter() }
+    let labels: Vec<(String, String)> = { all.choices.iter() }
         .map(|one| {
             (
                 one.machine.environment_id.clone(),
@@ -219,11 +224,11 @@ fn machines(look: &Look, form: &Form, shown: &Shown, over: &mut Vec<El>) -> El {
             )
         })
         .collect();
-    let signs: Vec<_> = { shown.choices.iter() }
+    let signs: Vec<_> = { all.choices.iter() }
         .map(|one| (one.machine.environment_id.clone(), machine_sign(one.sign)))
         .collect();
     let muted = look.muted;
-    let open = form.choosing;
+    let (open, to_list, to_pick) = (all.open, all.list, all.pick);
     let list = Select::options("link-machine", options)
         .label("Machine")
         .placeholder("Choose a machine")
@@ -231,11 +236,11 @@ fn machines(look: &Look, form: &Form, shown: &Shown, over: &mut Vec<El>) -> El {
             let sign = { signs.iter() }.find(|(id, _)| id == one.id)?.1;
             Some(icon(sign, 14.0).color(muted))
         })
-        .current(current)
+        .current(all.current)
         .open(open)
-        .disabled(form.busy)
-        .on_toggle(move |app: &mut App| act(app, |main| main.list_link_machines(!open)))
-        .on_close(|app: &mut App| act(app, |main| main.list_link_machines(false)))
+        .disabled(all.busy)
+        .on_toggle(move |app: &mut App| act(app, |main| to_list(main, !open)))
+        .on_close(move |app: &mut App| act(app, |main| to_list(main, false)))
         .on_choose(move |app: &mut App, id, _: &mut Tx| {
             let of_list = { labels.iter() }.find(|one| one.0 == id);
             let pick = match of_list {
@@ -245,30 +250,37 @@ fn machines(look: &Look, form: &Form, shown: &Shown, over: &mut Vec<El>) -> El {
                 },
                 None => Pick::Address,
             };
-            act(app, |main| main.pick_link(pick));
+            act(app, |main| to_pick(main, pick));
         })
         .build(&look.kit, over);
     labelled(look, "link-machine-row", "Machine", row().child(list))
 }
 
 /// Why this app cannot make the code there now (`LinkPairingWait`).
-fn waits(look: &Look, form: &Form, id: &str, away: &Away) -> El {
+/// `by_hand`: "Use a pairing code instead", told the machine.
+pub(crate) fn waits(
+    look: &Look,
+    (id, away): (&str, &Away),
+    busy: bool,
+    by_hand: fn(&mut Main, &str),
+) -> El {
     let reconnect = away.reconnect.then(|| {
         let id = id.to_owned();
         Button::new("Reconnect")
             .variant(Variant::Secondary)
             .size(Size::Micro)
-            .disabled(form.busy)
+            .disabled(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| app.reconnect_machine(&id))
             .key("link-reconnect")
     });
+    let id = id.to_owned();
     let by_hand = Button::new("Use a pairing code instead")
         .variant(Variant::Ghost)
         .size(Size::Micro)
-        .disabled(form.busy)
+        .disabled(busy)
         .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::link_by_hand))
+        .on_press(move |app: &mut App| act(app, |main| by_hand(main, &id)))
         .key("link-by-hand");
     col()
         .key("link-away")
@@ -286,18 +298,39 @@ fn waits(look: &Look, form: &Form, id: &str, away: &Away) -> El {
         )
 }
 
+/// The app makes the code itself.
+pub(crate) fn made(look: &Look, label: &str) -> El {
+    said(
+        format!("This app gets the pairing code from {label} itself. There is nothing to paste."),
+        look.muted,
+    )
+    .key("link-made")
+}
+
+/// Whether it may is still asked.
+pub(crate) fn checking(look: &Look, label: &str) -> El {
+    said(format!("Checking access on {label}…"), look.muted)
+        .role("status")
+        .key("link-checking")
+}
+
 /// Every address that goes along with the code.
-fn goes(look: &Look, urls: &[String]) -> El {
+pub(crate) fn goes(look: &Look, urls: &[String]) -> El {
     let all = urls.iter().map(|url| said(url.clone(), look.muted));
     col().key("link-goes").gap(2.0).children(all)
 }
 
-/// A link that is there, which another one replaces.
-fn replaces(look: &Look, held: &Held) -> El {
-    let access = match held.access {
+/// What a link that is there lets agents do.
+pub(crate) fn access_of(held: &Held) -> &'static str {
+    match held.access {
         "" => "an access this app does not know",
         access => access,
-    };
+    }
+}
+
+/// A link that is there, which another one replaces.
+pub(crate) fn replaces(look: &Look, held: &Held) -> El {
+    let access = access_of(held);
     said(
         format!(
             "{} is linked already, with: {access}. Linking again replaces that with the access \
@@ -310,7 +343,7 @@ fn replaces(look: &Look, held: &Held) -> El {
 }
 
 /// Nothing is linked before it is known what is linked already.
-fn unlisted(look: &Look, why: Option<&str>) -> El {
+pub(crate) fn unlisted(look: &Look, why: Option<&str>) -> El {
     let Some(why) = why else {
         let words = "Looking at what is linked already…";
         return said(words, look.muted).role("status").key("link-unlisted");
@@ -472,29 +505,31 @@ fn form(
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link))
         .key("link-cancel");
-    let machines = (!shown.choices.is_empty()).then(|| machines(look, form, shown, &mut *over_all));
+    let all = Machines {
+        choices: &shown.choices,
+        current: match (picked, &form.pick) {
+            (Some(one), _) => Some(one.environment_id.as_str()),
+            (None, Some(Pick::Address)) => Some(ANOTHER),
+            _ => None,
+        },
+        open: form.choosing,
+        busy: form.busy,
+        list: Main::list_link_machines,
+        pick: Main::pick_link,
+    };
+    let machines = (!shown.choices.is_empty()).then(|| machines(look, &all, &mut *over_all));
     let address = shown
         .address
         .then(|| labelled(look, "link-address-row", "Address", address));
     let code = match &shown.way {
         None => None,
-        Some(Way::Made) => picked.map(|one| {
-            said(
-                format!(
-                    "This app gets the pairing code from {} itself. There is nothing to paste.",
-                    one.label
-                ),
-                look.muted,
-            )
-            .key("link-made")
-        }),
-        Some(Way::Checking) => picked.map(|one| {
-            said(format!("Checking access on {}…", one.label), look.muted)
-                .role("status")
-                .key("link-checking")
+        Some(Way::Made) => picked.map(|one| made(look, &one.label)),
+        Some(Way::Checking) => picked.map(|one| checking(look, &one.label)),
+        Some(Way::Away(away)) => picked.map(|one| {
+            let about = (one.environment_id.as_str(), away);
+            waits(look, about, form.busy, |main, _| main.link_by_hand())
         }),
         Some(Way::Unlisted(why)) => Some(unlisted(look, why.as_deref())),
-        Some(Way::Away(away)) => picked.map(|one| waits(look, form, &one.environment_id, away)),
         Some(Way::Typed(why)) => Some(
             labelled(look, "link-code-row", "Pairing code", code)
                 .children(why.clone().map(|why| said(why, look.muted)))

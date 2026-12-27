@@ -1942,8 +1942,9 @@ move is sent only after the link was confirmed. A lost answer ends it with the w
 and asks the lists again; nothing is sent twice. The window carries the code between the two
 screens (`relay_handoff_links`), and the move goes on if the user looks at something else.
 
-Not built, so hidden: "Add project and move", synced projects of a linked machine, and the
-machines' own icons. A connected server that offers no links itself is not listed to be linked
+"Add project and move" (`app/second_machine.rs`) stands where the chosen machine has no such project
+and can clone it. Not built, so hidden: the same for a machine that has to be linked first, synced
+projects of a linked machine, and the machines' own icons. A connected server that offers no links itself is not listed to be linked
 (the web app lists it).
 
 ### The card of a link to a machine
@@ -1957,8 +1958,17 @@ The machine the agent named is shown and goes back with the answer. The dialog, 
 it, goes on "Cancel", on a link made, when its card goes and when another thread or server is shown.
 A session without `access:write` gets a line.
 
-Not built: picking a machine that is already known, a code minted on a connected machine, and "use
-the existing link". The address and the code are typed by hand.
+Machines this app knows (`app/link_ask.rs`, `Shown`): where the agent named neither a machine nor an
+address, the dialog lists them, the best match for its words first. That one is picked once, when the dialog opens
+or the first machines are there (`App::settle_link_pick`), and not where two fit equally well. The
+list of links is asked for with every dialog, and before it is there nothing is linked (`lists`). An address the agent
+gave is a machine only where the app reaches exactly one there; the code then goes to the app's own
+addresses of it. For a machine the app is connected to it makes the code after "Link", as the dialog
+"Link a machine" does (`app/link_one.rs`), and ends it whatever the answer is: the server also says
+yes to a link that failed. One that is linked is answered with "Use this link", which says its access;
+where an address is linked already the dialog says what it replaces. The web app asks machine and
+access in two steps, here both are in one dialog. So more access than Supervised is not picked because
+the agent asked for it: that stands beside the list. Another machine begins with the first access again.
 
 ## The row of tabs
 
