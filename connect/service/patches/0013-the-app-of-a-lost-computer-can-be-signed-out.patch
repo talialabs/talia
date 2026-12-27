@@ -1,0 +1,1173 @@
+The app of a lost computer can be signed out from another device
+
+T3's desktop app has a session at Clerk, which a person can end in Clerk's own list. Ours signs in with
+OAuth (patch 0010): Clerk lists that nowhere, it has no end, and only the app itself can end it. So
+the service ends the app's key instead, which the app shows at each sign-in here anyway.
+
+ - One new table, relay_app_sign_ins: for each app of an account the thumbprint of its key, the
+   computer's name and system as the app says them, first and last use. No token, and of a code only the hash.
+ - POST /v1/client/app-sign-ins gives a code for one key, DELETE .../<key> signs one out: both only for the
+   page's session, never for the app's sign-in or the command line's. GET lists them, for page and app.
+ - A key that was ended is refused at the exchange and at each request with a token of this service,
+   so a token that is still good for half an hour brings nothing. It never comes back.
+ - Whoever copied the app's sign-in could come with a new key. So after the first "Sign out" an account
+   takes only keys that have shown a code (app_code at the exchange), and wants the key's
+   proof (DPoP) beside the app's sign-in where that alone was enough. The code is for one key, one use,
+   ten minutes; it goes through the browser's address, so without the key it is worth nothing. Each
+   "Sign out" ends all codes of the account.
+ - Before that nothing changes for an app that knows nothing of it: it is listed without a name. T3's page has
+   keys of its own and no row. The refusals are those of before, with one more field, appSignIn.
+ - A "Sign out" also takes back approvals of machines that have not come yet: the lost app may have given
+   them, and such a machine needs nothing but its own key afterwards.
+   One that is under way waits for Clerk in between, so the app's right is asked again in the transaction that
+   writes it, and an advisory lock for each account keeps that apart from a "Sign out": whichever comes second sees
+   what the first one did. Both take that lock before any row, so neither waits for the other's rows.
+ - When the table does not answer, the app is refused, and opening a machine fails for a page or a phone too.
+   Only what a page does with its session goes on: the list, linking, unlinking.
+
+The step for the table is our own, beside T3's. Steps are taken by name, so a later one of T3 does not
+collide with it. When the pin moves, leave its name as it is.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/migrations/postgres/20261227083757_app_sign_ins/migration.sql b/infra/relay/migrations/postgres/20261227083757_app_sign_ins/migration.sql
+new file mode 100644
+index 0000000000..44694f9b37
+--- /dev/null
++++ b/infra/relay/migrations/postgres/20261227083757_app_sign_ins/migration.sql
+@@ -0,0 +1,15 @@
++CREATE TABLE "relay_app_sign_ins" (
++	"user_id" varchar(255),
++	"key_thumbprint" varchar(64),
++	"name" varchar(80),
++	"system" varchar(40),
++	"first_used_at" varchar(64),
++	"last_used_at" varchar(64),
++	"confirmed_at" varchar(64),
++	"ended_at" varchar(64),
++	"code_hash" varchar(64),
++	"code_expires_at" varchar(64),
++	CONSTRAINT "relay_app_sign_ins_pkey" PRIMARY KEY("user_id","key_thumbprint")
++);
++--> statement-breakpoint
++CREATE INDEX "idx_relay_app_sign_ins_waiting" ON "relay_app_sign_ins" ("code_expires_at") WHERE "first_used_at" is null;
+\ No newline at end of file
+diff --git a/infra/relay/migrations/postgres/20261227083757_app_sign_ins/snapshot.json b/infra/relay/migrations/postgres/20261227083757_app_sign_ins/snapshot.json
+new file mode 100644
+index 0000000000..06b48a9717
+--- /dev/null
++++ b/infra/relay/migrations/postgres/20261227083757_app_sign_ins/snapshot.json
+@@ -0,0 +1,248 @@
++{
++  "type": "diff",
++  "version": "9",
++  "dialect": "postgres",
++  "id": "9273a466-6897-46ce-8093-679e220bb515",
++  "prevIds": ["3eba2a90-0b4f-475b-8d2f-9b7319f89202"],
++  "footprints": [
++    {
++      "statementType": "create_table",
++      "statementTarget": ["table", "public", "relay_app_sign_ins"],
++      "writes": [
++        "s|tbl|public.relay_app_sign_ins",
++        "n|tbl|public.relay_app_sign_ins",
++        "e|tbl|public.relay_app_sign_ins",
++        "n|rel|public.relay_app_sign_ins",
++        "n|type|public.relay_app_sign_ins",
++        "n|rel|public.relay_app_sign_ins_pkey"
++      ],
++      "reads": ["n|sch|public"]
++    },
++    {
++      "statementType": "create_index",
++      "statementTarget": [
++        "index",
++        "public",
++        "relay_app_sign_ins",
++        "idx_relay_app_sign_ins_waiting"
++      ],
++      "writes": [
++        "s|idx|public.idx_relay_app_sign_ins_waiting",
++        "n|idx|public.idx_relay_app_sign_ins_waiting",
++        "e|idx|public.idx_relay_app_sign_ins_waiting",
++        "n|rel|public.idx_relay_app_sign_ins_waiting"
++      ],
++      "reads": [
++        "n|tbl|public.relay_app_sign_ins",
++        "n|sch|public",
++        "n|col|public.relay_app_sign_ins.code_expires_at"
++      ]
++    }
++  ],
++  "deltas": [
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "name": "relay_app_sign_ins",
++        "isRlsEnabled": false,
++        "entityType": "tables"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "user_id",
++        "type": "varchar(255)",
++        "typeSchema": null,
++        "notNull": true,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "key_thumbprint",
++        "type": "varchar(64)",
++        "typeSchema": null,
++        "notNull": true,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "name",
++        "type": "varchar(80)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "system",
++        "type": "varchar(40)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "first_used_at",
++        "type": "varchar(64)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "last_used_at",
++        "type": "varchar(64)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "confirmed_at",
++        "type": "varchar(64)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "ended_at",
++        "type": "varchar(64)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "code_hash",
++        "type": "varchar(64)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "code_expires_at",
++        "type": "varchar(64)",
++        "typeSchema": null,
++        "notNull": false,
++        "dimensions": 0,
++        "default": null,
++        "generated": null,
++        "identity": null,
++        "entityType": "columns"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "idx_relay_app_sign_ins_waiting",
++        "nameExplicit": true,
++        "columns": [
++          {
++            "value": "code_expires_at",
++            "isExpression": false,
++            "asc": true,
++            "nullsFirst": false,
++            "opclass": null
++          }
++        ],
++        "isUnique": false,
++        "where": "\"first_used_at\" is null",
++        "with": "",
++        "method": "btree",
++        "concurrently": false,
++        "entityType": "indexes"
++      }
++    },
++    {
++      "op": "create",
++      "row": {
++        "schema": "public",
++        "table": "relay_app_sign_ins",
++        "name": "relay_app_sign_ins_pkey",
++        "columns": ["user_id", "key_thumbprint"],
++        "nameExplicit": false,
++        "entityType": "pks"
++      }
++    }
++  ]
++}
+diff --git a/infra/relay/src/accounts/AccountDeletion.ts b/infra/relay/src/accounts/AccountDeletion.ts
+index f3008f08b5..fc86d76240 100644
+--- a/infra/relay/src/accounts/AccountDeletion.ts
++++ b/infra/relay/src/accounts/AccountDeletion.ts
+@@ -26,6 +26,7 @@ import { unlinkEnvironmentRecord } from "../http/Api.ts";
+ import {
+   relayAccountDeletions,
+   relayAgentActivityRows,
++  relayAppSignIns,
+   relayDeliveryAttempts,
+   relayEnvironmentCredentials,
+   relayEnvironmentLinks,
+@@ -249,6 +250,7 @@ const make = Effect.gen(function* () {
+             .where(eq(relayHostRequestAddresses.userId, userId));
+           yield* db.delete(relayLiveActivities).where(eq(relayLiveActivities.userId, userId));
+           yield* db.delete(relayMobileDevices).where(eq(relayMobileDevices.userId, userId));
++          yield* db.delete(relayAppSignIns).where(eq(relayAppSignIns.userId, userId));
+           yield* db.delete(relayDeliveryAttempts).where(eq(relayDeliveryAttempts.userId, userId));
+           yield* db
+             .delete(relayManagedTunnelLimits)
+@@ -306,6 +308,7 @@ const make = Effect.gen(function* () {
+             has(relayHostRequests, relayHostRequests.approverUserId),
+             has(relayHostRequestAddresses, relayHostRequestAddresses.userId),
+             has(relayMobileDevices, relayMobileDevices.userId),
++            has(relayAppSignIns, relayAppSignIns.userId),
+             has(relayLiveActivities, relayLiveActivities.userId),
+           ),
+         ),
+diff --git a/infra/relay/src/accounts/AppSignIns.ts b/infra/relay/src/accounts/AppSignIns.ts
+new file mode 100644
+index 0000000000..396d8ebd41
+--- /dev/null
++++ b/infra/relay/src/accounts/AppSignIns.ts
+@@ -0,0 +1,380 @@
++import { and, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
++import type { RelayAppSignIn, RelayAppSignInRefusal } from "@t3tools/contracts/relay";
++import * as Context from "effect/Context";
++import * as Digest from "effect/crypto/Digest";
++import * as SecureRandom from "effect/crypto/SecureRandom";
++import * as DateTime from "effect/DateTime";
++import * as Duration from "effect/Duration";
++import * as Effect from "effect/Effect";
++import * as Base64Url from "effect/encoding/Base64Url";
++import * as Layer from "effect/Layer";
++import * as Schema from "effect/Schema";
++
++import * as RelayDb from "../db.ts";
++import { relayAppSignIns, relayHostRequests } from "../persistence/schema.ts";
++
++export class AppSignInPersistenceError extends Schema.TaggedError<AppSignInPersistenceError>()(
++  "AppSignInPersistenceError",
++  {
++    operation: Schema.Literals(["create-code", "sign-in", "check", "list", "end", "prune-waiting"]),
++    cause: Schema.Defect(),
++  },
++) {
++  override get message(): string {
++    return `Failed to ${this.operation} for the sign-ins of the desktop app`;
++  }
++}
++
++/** As long as the app waits for the person in the browser. */
++export const APP_SIGN_IN_CODE_TTL = Duration.minutes(10);
++/** Sign-ins of one account that wait for their code. A further one takes the place of the oldest. */
++const WAITING_LIMIT = 10;
++/** Without a code a token is all that a new key needs, so somebody with one could fill the table. */
++const UNCONFIRMED_LIMIT = 50;
++
++/** What the app says of its computer, as far as it can stand in a list: one line, and short. */
++export function appSignInText(value: string | undefined, limit: number): string | undefined {
++  const line = (value ?? "").replace(/[\p{C}\s]+/gu, " ").trim();
++  return Array.from(line).slice(0, limit).join("").trim() || undefined;
++}
++
++/**
++ * The computers that an account's desktop app is signed in on, so that a lost one can be signed out.
++ *
++ * The app's sign-in at Clerk cannot be ended by anybody but the app. So its key is ended here instead.
++ * Whoever has copied that sign-in could come back with a new key: once an account has ended one, a key
++ * counts only when it has shown a code, and only a page that the person is signed in on gets codes.
++ */
++export class AppSignIns extends Context.Service<
++  AppSignIns,
++  {
++    /** A code for this key, to be shown once. None for a key that was ended. */
++    readonly createCode: (input: {
++      readonly userId: string;
++      readonly key: string;
++    }) => Effect.Effect<string | null, AppSignInPersistenceError>;
++    /** The app has shown its key and its sign-in at Clerk. Says why it is not let in, if so. */
++    readonly signIn: (input: {
++      readonly userId: string;
++      readonly key: string;
++      readonly code?: string | undefined;
++      readonly name?: string | undefined;
++      readonly system?: string | undefined;
++    }) => Effect.Effect<RelayAppSignInRefusal | null, AppSignInPersistenceError>;
++    /** For a request with a token of this service. The keys of the page are not in the table. */
++    readonly refusalOfKey: (input: {
++      readonly userId: string;
++      readonly key: string;
++    }) => Effect.Effect<RelayAppSignInRefusal | null, AppSignInPersistenceError>;
++    /** Whether the app has to show its key where otherwise its sign-in at Clerk is enough. */
++    readonly wantsKey: (input: {
++      readonly userId: string;
++    }) => Effect.Effect<boolean, AppSignInPersistenceError>;
++    /** For such a request, with the key that it has shown. */
++    readonly refusalOfShownKey: (input: {
++      readonly userId: string;
++      readonly key: string;
++    }) => Effect.Effect<RelayAppSignInRefusal | null, AppSignInPersistenceError>;
++    /**
++     * For what such a request writes after it has waited for something else: whether the app is in at that
++     * moment. In the transaction that writes, and first. It waits for a "Sign out" that is under way, and a
++     * later one waits for the end of that transaction and sees what was written. `key` is the one that the
++     * app has shown, none when nobody had asked for it.
++     */
++    readonly refusalAtWrite: (input: {
++      readonly userId: string;
++      readonly key: string | undefined;
++    }) => Effect.Effect<RelayAppSignInRefusal | null, AppSignInPersistenceError>;
++    readonly list: (input: {
++      readonly userId: string;
++    }) => Effect.Effect<ReadonlyArray<RelayAppSignIn>, AppSignInPersistenceError>;
++    /** Ends a key for good, and what an app may have left open. False when the account has no such one. */
++    readonly end: (input: {
++      readonly userId: string;
++      readonly key: string;
++    }) => Effect.Effect<boolean, AppSignInPersistenceError>;
++    readonly pruneWaiting: Effect.Effect<void, AppSignInPersistenceError>;
++  }
++>()("t3code-relay/accounts/AppSignIns") {}
++
++const make = Effect.gen(function* () {
++  const db = yield* RelayDb.RelayDb;
++  const transactions = yield* RelayDb.RelayTransactions;
++  const random = yield* SecureRandom.SecureRandom;
++  const digest = yield* Digest.Digest;
++  const t = relayAppSignIns;
++
++  const failed = (operation: AppSignInPersistenceError["operation"]) =>
++    Effect.mapError((cause: unknown) => new AppSignInPersistenceError({ operation, cause }));
++  const hashOf = (code: string) =>
++    digest.digest(Digest.sha256, new TextEncoder().encode(code)).pipe(Effect.map(Base64Url.encode));
++  const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
++  const rowOf = (input: { readonly userId: string; readonly key: string }) =>
++    and(eq(t.userId, input.userId), eq(t.keyThumbprint, input.key));
++
++  /** One at a time for each account, until the transaction ends. Nothing else is locked before it. */
++  const oneAtATime = (userId: string) =>
++    db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`app-sign-ins:${userId}`}, 0))`);
++
++  /** What the account knows of this key, and whether it has ended any. */
++  const standing = (input: { readonly userId: string; readonly key: string }) =>
++    db
++      .select({
++        key: t.keyThumbprint,
++        firstUsedAt: t.firstUsedAt,
++        confirmedAt: t.confirmedAt,
++        endedAt: t.endedAt,
++      })
++      .from(t)
++      .where(
++        and(eq(t.userId, input.userId), or(eq(t.keyThumbprint, input.key), isNotNull(t.endedAt))),
++      )
++      .orderBy(desc(sql`${t.keyThumbprint} = ${input.key}`))
++      .limit(2)
++      .pipe(
++        Effect.map((rows) => {
++          const own = rows.find((row) => row.key === input.key);
++          return {
++            strict: rows.some((row) => row.endedAt !== null),
++            key:
++              own === undefined || (own.firstUsedAt === null && own.endedAt === null)
++                ? ("unknown" as const)
++                : own.endedAt !== null
++                  ? ("ended" as const)
++                  : own.confirmedAt !== null
++                    ? ("confirmed" as const)
++                    : ("unconfirmed" as const),
++          };
++        }),
++      );
++
++  const createCode = Effect.fn("relay.app_sign_ins.create_code")(function* (input: {
++    readonly userId: string;
++    readonly key: string;
++  }) {
++    const now = yield* DateTime.now;
++    const code = Base64Url.encode(yield* random.randomBytes(32));
++    const waiting = {
++      codeHash: yield* hashOf(code),
++      codeExpiresAt: DateTime.formatIso(DateTime.addDuration(now, APP_SIGN_IN_CODE_TTL)),
++    };
++    const rows = yield* db
++      .insert(t)
++      .values({ userId: input.userId, keyThumbprint: input.key, ...waiting })
++      .onConflictDoUpdate({
++        target: [t.userId, t.keyThumbprint],
++        set: waiting,
++        setWhere: isNull(t.endedAt),
++      })
++      .returning({ key: t.keyThumbprint });
++    yield* db.delete(t).where(
++      and(
++        eq(t.userId, input.userId),
++        isNull(t.firstUsedAt),
++        sql`${t.keyThumbprint} not in (
++          select key_thumbprint from relay_app_sign_ins
++          where user_id = ${input.userId} and first_used_at is null
++          order by code_expires_at desc nulls last limit ${WAITING_LIMIT}
++        )`,
++      ),
++    );
++    return rows.length > 0 ? code : null;
++  }, failed("create-code"));
++
++  const signIn = Effect.fn("relay.app_sign_ins.sign_in")(function* (input: {
++    readonly userId: string;
++    readonly key: string;
++    readonly code?: string | undefined;
++    readonly name?: string | undefined;
++    readonly system?: string | undefined;
++  }) {
++    const now = yield* nowIso;
++    const name = appSignInText(input.name, 80);
++    const system = appSignInText(input.system, 40);
++    if (input.code) {
++      const confirmed = yield* db
++        .update(t)
++        .set({
++          firstUsedAt: sql`coalesce(${t.firstUsedAt}, ${now})`,
++          lastUsedAt: now,
++          confirmedAt: now,
++          codeHash: null,
++          codeExpiresAt: null,
++          ...(name === undefined ? {} : { name }),
++          ...(system === undefined ? {} : { system }),
++        })
++        .where(
++          and(
++            rowOf(input),
++            eq(t.codeHash, yield* hashOf(input.code)),
++            gt(t.codeExpiresAt, now),
++            isNull(t.endedAt),
++          ),
++        )
++        .returning({ key: t.keyThumbprint });
++      if (confirmed.length > 0) return null;
++      // The code is of no use. An app that has shown it already, and lost the answer, is in all the same.
++    }
++    const { key, strict } = yield* standing(input);
++    if (key === "ended") return "ended" as const;
++    if (strict && key !== "confirmed") return "unconfirmed" as const;
++    if (key === "unknown") {
++      const others = yield* db.$count(
++        t,
++        and(
++          eq(t.userId, input.userId),
++          isNotNull(t.firstUsedAt),
++          isNull(t.confirmedAt),
++          isNull(t.endedAt),
++        ),
++      );
++      if (others >= UNCONFIRMED_LIMIT) return "unconfirmed" as const;
++    }
++    // The name stays as it was first said: somebody with a copied sign-in could change it otherwise.
++    yield* db
++      .insert(t)
++      .values({
++        userId: input.userId,
++        keyThumbprint: input.key,
++        firstUsedAt: now,
++        lastUsedAt: now,
++        name: name ?? null,
++        system: system ?? null,
++      })
++      .onConflictDoUpdate({
++        target: [t.userId, t.keyThumbprint],
++        set: {
++          firstUsedAt: sql`coalesce(${t.firstUsedAt}, excluded.first_used_at)`,
++          lastUsedAt: now,
++          name: sql`coalesce(${t.name}, excluded.name)`,
++          system: sql`coalesce(${t.system}, excluded.system)`,
++        },
++        setWhere: isNull(t.endedAt),
++      });
++    return null;
++  }, failed("sign-in"));
++
++  const refusalOfKey = Effect.fn("relay.app_sign_ins.refusal_of_key")(function* (input: {
++    readonly userId: string;
++    readonly key: string;
++  }) {
++    const { key, strict } = yield* standing(input);
++    if (key === "ended") return "ended" as const;
++    return key === "unconfirmed" && strict ? ("unconfirmed" as const) : null;
++  }, failed("check"));
++
++  const wantsKey = Effect.fn("relay.app_sign_ins.wants_key")(function* (input: {
++    readonly userId: string;
++  }) {
++    const ended = yield* db
++      .select({ key: t.keyThumbprint })
++      .from(t)
++      .where(and(eq(t.userId, input.userId), isNotNull(t.endedAt)))
++      .limit(1);
++    return ended.length > 0;
++  }, failed("check"));
++
++  const refusalOfShownKey = Effect.fn("relay.app_sign_ins.refusal_of_shown_key")(function* (input: {
++    readonly userId: string;
++    readonly key: string;
++  }) {
++    const { key } = yield* standing(input);
++    if (key === "ended") return "ended" as const;
++    return key === "confirmed" ? null : ("unconfirmed" as const);
++  }, failed("check"));
++
++  const refusalAtWrite = Effect.fn("relay.app_sign_ins.refusal_at_write")(function* (input: {
++    readonly userId: string;
++    readonly key: string | undefined;
++  }) {
++    yield* oneAtATime(input.userId);
++    const { key, strict } = yield* standing({ userId: input.userId, key: input.key ?? "" });
++    if (!strict) return null;
++    if (key === "ended") return "ended" as const;
++    return key === "confirmed" ? null : ("unconfirmed" as const);
++  }, failed("check"));
++
++  const list = Effect.fn("relay.app_sign_ins.list")(function* (input: { readonly userId: string }) {
++    const rows = yield* db
++      .select()
++      .from(t)
++      .where(and(eq(t.userId, input.userId), isNotNull(t.firstUsedAt)))
++      .orderBy(desc(t.lastUsedAt), t.keyThumbprint);
++    return rows.flatMap(({ firstUsedAt, lastUsedAt, ...row }) =>
++      firstUsedAt === null || lastUsedAt === null
++        ? []
++        : [
++            {
++              key: row.keyThumbprint,
++              name: row.name,
++              system: row.system,
++              firstUsedAt,
++              lastUsedAt,
++              confirmed: row.confirmedAt !== null,
++              endedAt: row.endedAt,
++            },
++          ],
++    );
++  }, failed("list"));
++
++  const end = Effect.fn("relay.app_sign_ins.end")(function* (input: {
++    readonly userId: string;
++    readonly key: string;
++  }) {
++    const now = yield* nowIso;
++    return yield* transactions.withTransaction(
++      Effect.gen(function* () {
++        yield* oneAtATime(input.userId);
++        const rows = yield* db
++          .update(t)
++          .set({ endedAt: now })
++          .where(and(rowOf(input), isNotNull(t.firstUsedAt), isNull(t.endedAt)))
++          .returning({ key: t.keyThumbprint });
++        // Pressed once more, and all of this is done, or there is no such app.
++        if (rows.length === 0) return (yield* standing(input)).key === "ended";
++        // Whoever has the lost computer may have asked for one just now.
++        yield* db
++          .update(t)
++          .set({ codeHash: null, codeExpiresAt: null })
++          .where(and(eq(t.userId, input.userId), isNotNull(t.codeHash)));
++        // Or have let a machine in that has not come yet: it needs nothing but its own key for that, for days.
++        // Nobody wrote down which sign-in approved it, so the person approves their own once more.
++        yield* db
++          .update(relayHostRequests)
++          .set({ status: "rejected", decidedAt: now })
++          .where(
++            and(
++              eq(relayHostRequests.approverUserId, input.userId),
++              eq(relayHostRequests.status, "approved"),
++            ),
++          );
++        return true;
++      }),
++    );
++  }, failed("end"));
++
++  const pruneWaiting = Effect.gen(function* () {
++    yield* db
++      .delete(t)
++      .where(
++        and(
++          isNull(t.firstUsedAt),
++          or(isNull(t.codeExpiresAt), lte(t.codeExpiresAt, yield* nowIso)),
++        ),
++      );
++  }).pipe(failed("prune-waiting"), Effect.withSpan("relay.app_sign_ins.prune_waiting"));
++
++  return AppSignIns.of({
++    createCode,
++    signIn,
++    refusalOfKey,
++    wantsKey,
++    refusalOfShownKey,
++    refusalAtWrite,
++    list,
++    end,
++    pruneWaiting,
++  });
++});
++
++export const layer = Layer.effect(AppSignIns, make);
+diff --git a/infra/relay/src/environments/HostRequests.ts b/infra/relay/src/environments/HostRequests.ts
+index e6f0d94123..2cf8369921 100644
+--- a/infra/relay/src/environments/HostRequests.ts
++++ b/infra/relay/src/environments/HostRequests.ts
+@@ -1,6 +1,7 @@
+ import { hmac } from "@noble/hashes/hmac";
+ import { sha256 } from "@noble/hashes/sha2";
+ import {
++  type RelayAuthInvalidError,
+   type RelayEnvironmentLinkResponse,
+   type RelayHostRequest,
+   RelayHostRequestActionProofPayload,
+@@ -35,6 +36,7 @@ import * as Redacted from "effect/Redacted";
+ import * as Result from "effect/Result";
+ import * as Schema from "effect/Schema";
+ 
++import type { AppSignInPersistenceError } from "../accounts/AppSignIns.ts";
+ import * as IdentityProvider from "../auth/IdentityProvider.ts";
+ import * as DpopProofs from "../auth/DpopProofs.ts";
+ import * as RelayTokens from "../auth/RelayTokens.ts";
+@@ -494,7 +496,17 @@ export class HostRequests extends Context.Service<
+       readonly userId: string;
+       readonly requestId: string;
+       readonly hostKeyThumbprint: string;
+-    }) => Effect.Effect<RelayHostRequest, HostRequestError | HostRequestDirectoryError>;
++      /** Asked in the transaction that approves, after the wait for the caller's addresses. */
++      readonly stillIn?:
++        | Effect.Effect<void, RelayAuthInvalidError | AppSignInPersistenceError>
++        | undefined;
++    }) => Effect.Effect<
++      RelayHostRequest,
++      | HostRequestError
++      | HostRequestDirectoryError
++      | RelayAuthInvalidError
++      | AppSignInPersistenceError
++    >;
+     readonly reject: (input: {
+       readonly userId: string;
+       readonly requestId: string;
+@@ -508,6 +520,7 @@ const decodeLinkPayload = Schema.decodeUnknownEffect(RelayEnvironmentLinkProofPa
+ 
+ const make = Effect.gen(function* () {
+   const store = yield* HostRequestStore;
++  const transactions = yield* RelayDb.RelayTransactions;
+   const addresses = yield* AccountAddresses;
+   const proofReplay = yield* DpopProofs.DpopProofReplay;
+   const relayTokens = yield* RelayTokens.RelayTokens;
+@@ -784,7 +797,7 @@ const make = Effect.gen(function* () {
+       const now = yield* DateTime.now;
+       const nowText = DateTime.formatIso(now);
+       // An approval gets a full lifetime of its own, so a host that is offline for a while still links.
+-      const approved = yield* store.transition({
++      const approval = store.transition({
+         requestId: row.requestId,
+         from: ["pending"],
+         to: "approved",
+@@ -796,6 +809,15 @@ const make = Effect.gen(function* () {
+           expiresAt: DateTime.formatIso(DateTime.add(now, REQUEST_LIFETIME)),
+         },
+       });
++      const approved = yield* input.stillIn === undefined
++        ? approval
++        : transactions
++            .withTransaction(input.stillIn.pipe(Effect.andThen(approval)))
++            .pipe(
++              Effect.catchTag("SqlError", (cause) =>
++                Effect.fail(new HostRequestPersistenceError({ operation: "approve", cause })),
++              ),
++            );
+       if (approved === null) return yield* conflict(row.requestId);
+       return toClientRecord(approved, nowText);
+     },
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index 8d39d35486..1f19e87379 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -36,6 +36,7 @@ import {
+   RelayEnvironmentStatusScope,
+   RelayMobileRegistrationScope,
+   RelayAuthInvalidError,
++  type RelayAppSignInRefusal,
+   type RelayAuthInvalidReason,
+   type RelayDpopFailureReason,
+   RelayEnvironmentAuth,
+@@ -71,6 +72,7 @@ import {
+ import * as DeliveryAttempts from "../agentActivity/DeliveryAttempts.ts";
+ import * as AgentActivityRows from "../agentActivity/AgentActivityRows.ts";
+ import * as Devices from "../agentActivity/Devices.ts";
++import * as AppSignIns from "../accounts/AppSignIns.ts";
+ import * as IdentityProvider from "../auth/IdentityProvider.ts";
+ import * as DpopProofs from "../auth/DpopProofs.ts";
+ import * as RelayTokens from "../auth/RelayTokens.ts";
+@@ -323,6 +325,20 @@ export const layerClientAuth = Layer.effect(
+   Effect.gen(function* () {
+     const config = yield* RelayConfiguration.RelayConfiguration;
+     const identityProvider = yield* IdentityProvider.IdentityProvider;
++    const appSignIns = yield* AppSignIns.AppSignIns;
++    const dpopProofs = yield* DpopProofs.DpopProofReplay;
++    /** The app's sign-in can be copied, and nobody but the app can end it. So its key has to be shown too. */
++    const refuseEndedApp = Effect.fnUntraced(function* (userId: string, token: string) {
++      if (!(yield* appSignIns.wantsKey({ userId }))) return undefined;
++      const { headers } = yield* HttpServerRequest.HttpServerRequest;
++      if (headers.dpop === undefined) return yield* refuseAppSignIn("unconfirmed");
++      const key = yield* requireDpopProof({ expectedAccessToken: token }).pipe(
++        Effect.provideService(DpopProofs.DpopProofReplay, dpopProofs),
++      );
++      const refusal = yield* appSignIns.refusalOfShownKey({ userId, key });
++      if (refusal !== null) return yield* refuseAppSignIn(refusal);
++      return key;
++    }, mapRelayCommonApiErrors("invalid_dpop"));
+     return {
+       clientBearer: Effect.fn("relay.auth.client.bearer")(function* (httpEffect, { credential }) {
+         const token = readHttpAuthorizationCredential(credential);
+@@ -345,12 +361,22 @@ export const layerClientAuth = Layer.effect(
+           "relay.auth.mode": verified.mode,
+           "relay.auth.subject": verified.sub,
+         });
++        const signedInWith =
++          verified.mode === "clerk_session_bearer"
++            ? "page"
++            : config.appOAuthClientId !== undefined && verified.clientId === config.appOAuthClientId
++              ? "app"
++              : "command";
++        const appKey =
++          signedInWith === "app" ? yield* refuseEndedApp(verified.sub, token) : undefined;
+ 
+         return yield* httpEffect.pipe(
+           withSpanAttributes({ "user.id": verified.sub }),
+           Effect.provideService(RelayClientPrincipal, {
+             userId: verified.sub,
+             token,
++            signedInWith,
++            ...(appKey === undefined ? {} : { appKey }),
+           }),
+         );
+       }),
+@@ -395,6 +421,7 @@ export const layerDpopClientAuth = Layer.effect(
+   RelayDpopClientAuth,
+   Effect.gen(function* () {
+     const relayTokens = yield* RelayTokens.RelayTokens;
++    const appSignIns = yield* AppSignIns.AppSignIns;
+     return {
+       relayDpop: Effect.fn("relay.auth.dpop_client")(function* (httpEffect, { credential }) {
+         yield* appendRelayDpopChallengeHeader;
+@@ -411,6 +438,11 @@ export const layerDpopClientAuth = Layer.effect(
+           "relay.auth.mode": "dpop",
+           "relay.auth.subject": verified.sub,
+         });
++        // The token of an app that was signed out is still good for half an hour otherwise.
++        const refusal = yield* appSignIns
++          .refusalOfKey({ userId: verified.sub, key: verified.cnf.jkt })
++          .pipe(Effect.catch(() => relayInternalErrorResponse("persistence_failed")));
++        if (refusal !== null) return yield* refuseAppSignIn(refusal);
+         return yield* httpEffect.pipe(
+           withSpanAttributes({ "user.id": verified.sub }),
+           Effect.provideService(RelayClientPrincipal, {
+@@ -1086,7 +1118,39 @@ export const layerClientApi = HttpApiBuilder.group(
+     const t3Chat = yield* T3ChatAccounts.T3ChatAccounts;
+     const tunnelLimits = yield* ManagedTunnelLimits.ManagedTunnelLimits;
+     const hostRequests = yield* HostRequests.HostRequests;
++    const appSignIns = yield* AppSignIns.AppSignIns;
+     return handlers
++      .handle(
++        "listAppSignIns",
++        Effect.fn("relay.api.client.listAppSignIns")(function* () {
++          yield* appendRelayCredentialResponseHeaders;
++          const { userId, signedInWith } = yield* RelayClientPrincipal;
++          // The command's sign-in lies on a server, where agents read files.
++          if (signedInWith !== "page" && signedInWith !== "app") {
++            return yield* new HttpApiError.Unauthorized({});
++          }
++          return { apps: yield* appSignIns.list({ userId }) };
++        }, mapRelayCommonApiErrors("not_authorized")),
++      )
++      .handle(
++        "createAppSignInCode",
++        Effect.fn("relay.api.client.createAppSignInCode")(function* ({ payload }) {
++          yield* appendRelayCredentialResponseHeaders;
++          const { userId, signedInWith } = yield* RelayClientPrincipal;
++          // A copied sign-in of the app could confirm a key of its own otherwise.
++          if (signedInWith !== "page") return yield* new HttpApiError.Unauthorized({});
++          return { code: yield* appSignIns.createCode({ userId, key: payload.key }) };
++        }, mapRelayCommonApiErrors("not_authorized")),
++      )
++      .handle(
++        "endAppSignIn",
++        Effect.fn("relay.api.client.endAppSignIn")(function* ({ params }) {
++          const { userId, signedInWith } = yield* RelayClientPrincipal;
++          // Whoever has the lost computer could sign the person out otherwise.
++          if (signedInWith !== "page") return yield* new HttpApiError.Unauthorized({});
++          return { ok: yield* appSignIns.end({ userId, key: params.key }) };
++        }, mapRelayCommonApiErrors("not_authorized")),
++      )
+       .handle(
+         "listHostRequests",
+         Effect.fn("relay.api.client.listHostRequests")(
+@@ -1102,11 +1166,22 @@ export const layerClientApi = HttpApiBuilder.group(
+         "approveHostRequest",
+         Effect.fn("relay.api.client.approveHostRequest")(
+           function* ({ params, payload }) {
+-            const { userId } = yield* RelayClientPrincipal;
++            const { userId, signedInWith, appKey } = yield* RelayClientPrincipal;
+             return yield* hostRequests.approve({
+               userId,
+               requestId: params.requestId,
+               hostKeyThumbprint: payload.hostKeyThumbprint,
++              // Clerk is asked in between, and the person may have signed this app out by its answer.
++              stillIn:
++                signedInWith === "app"
++                  ? appSignIns
++                      .refusalAtWrite({ userId, key: appKey })
++                      .pipe(
++                        Effect.flatMap((refusal) =>
++                          refusal === null ? Effect.void : refuseAppSignIn(refusal),
++                        ),
++                      )
++                  : undefined,
+             });
+           },
+           mapErrorTags(clientHostRequestErrorCases),
+@@ -1297,6 +1372,7 @@ export const layerTokenApi = HttpApiBuilder.group(
+     const random = yield* SecureRandom.SecureRandom;
+     const dpopProofs = yield* DpopProofs.DpopProofReplay;
+     const relayTokens = yield* RelayTokens.RelayTokens;
++    const appSignIns = yield* AppSignIns.AppSignIns;
+     return handlers.handle(
+       "exchangeDpopAccessToken",
+       Effect.fn("relay.api.token.exchangeDpopAccessToken")(function* (args) {
+@@ -1324,6 +1400,13 @@ export const layerTokenApi = HttpApiBuilder.group(
+         const proofKeyThumbprint = yield* requireDpopProof().pipe(
+           Effect.provideService(DpopProofs.DpopProofReplay, dpopProofs),
+         );
++        const { app_code: code, app_name: name, app_system: system } = args.payload;
++        const signIn = { userId: verified.sub, key: proofKeyThumbprint };
++        const refusal =
++          verified.mode === "clerk_app_oauth_token_exchange"
++            ? yield* appSignIns.signIn({ ...signIn, code, name, system })
++            : yield* appSignIns.refusalOfKey(signIn);
++        if (refusal !== null) return yield* refuseAppSignIn(refusal);
+         const now = yield* DateTime.now;
+         const expiresAt = DateTime.addDuration(now, RelayTokens.RELAY_DPOP_ACCESS_TOKEN_TTL);
+         const jti = yield* random.uuidV4();
+@@ -1833,6 +1916,7 @@ const RelayCommonPersistenceError = Schema.Union([
+   DeliveryAttempts.DeliveryAttemptRecordPersistenceError,
+   EnvironmentLinks.EnvironmentLinkEnvironmentLookupPersistenceError,
+   HookInbox.HookInboxError,
++  AppSignIns.AppSignInPersistenceError,
+ ]);
+ type RelayCommonPersistenceError = typeof RelayCommonPersistenceError.Type;
+ const isRelayCommonPersistenceError = Schema.is(RelayCommonPersistenceError);
+@@ -2155,3 +2239,18 @@ const relayAuthInvalidError = Effect.fnUntraced(function* (reason: RelayAuthInva
+   });
+   return yield* new RelayAuthInvalidError({ code: "auth_invalid", reason, traceId });
+ });
++
++const refuseAppSignIn = Effect.fnUntraced(function* (appSignIn: RelayAppSignInRefusal) {
++  const traceId = yield* currentTraceId;
++  yield* Effect.annotateCurrentSpan({
++    "relay.trace_id": traceId,
++    "relay.error.outbound_tag": "RelayAuthInvalidError",
++    "relay.error.outbound_reason": `app_sign_in_${appSignIn}`,
++  });
++  return yield* new RelayAuthInvalidError({
++    code: "auth_invalid",
++    reason: "invalid_bearer",
++    appSignIn,
++    traceId,
++  });
++});
+diff --git a/infra/relay/src/persistence/schema.ts b/infra/relay/src/persistence/schema.ts
+index 60532aa154..9809b238b5 100644
+--- a/infra/relay/src/persistence/schema.ts
++++ b/infra/relay/src/persistence/schema.ts
+@@ -264,3 +264,28 @@ export const relayHostRequestAddresses = pgTable("relay_host_request_addresses",
+   digests: jsonb("digests").notNull().$type<string[]>(),
+   expiresAt: varchar("expires_at", { length: 64 }).notNull(),
+ });
++
++// The computers that the desktop app is signed in on, each by the thumbprint of its app's key. No token
++// and no code is stored, of a code only its hash. A row without a first use waits for its code. One that
++// is ended stays as long as the account: the app's own sign-in at Clerk has no end.
++export const relayAppSignIns = pgTable(
++  "relay_app_sign_ins",
++  {
++    userId: varchar("user_id", { length: 255 }).notNull(),
++    keyThumbprint: varchar("key_thumbprint", { length: 64 }).notNull(),
++    name: varchar("name", { length: 80 }),
++    system: varchar("system", { length: 40 }),
++    firstUsedAt: varchar("first_used_at", { length: 64 }),
++    lastUsedAt: varchar("last_used_at", { length: 64 }),
++    confirmedAt: varchar("confirmed_at", { length: 64 }),
++    endedAt: varchar("ended_at", { length: 64 }),
++    codeHash: varchar("code_hash", { length: 64 }),
++    codeExpiresAt: varchar("code_expires_at", { length: 64 }),
++  },
++  (table) => [
++    primaryKey({ columns: [table.userId, table.keyThumbprint] }),
++    index("idx_relay_app_sign_ins_waiting")
++      .on(table.codeExpiresAt)
++      .where(sql`${table.firstUsedAt} is null`),
++  ],
++);
+diff --git a/infra/relay/src/runtime.ts b/infra/relay/src/runtime.ts
+index 3c9564d1af..1d756cb171 100644
+--- a/infra/relay/src/runtime.ts
++++ b/infra/relay/src/runtime.ts
+@@ -14,6 +14,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+ import { RelayApi } from "@t3tools/contracts/relay";
+ 
+ import * as AccountDeletion from "./accounts/AccountDeletion.ts";
++import * as AppSignIns from "./accounts/AppSignIns.ts";
+ import * as AgentActivityPublisher from "./agentActivity/AgentActivityPublisher.ts";
+ import * as AgentActivityRows from "./agentActivity/AgentActivityRows.ts";
+ import * as ApnsClient from "./agentActivity/ApnsClient.ts";
+@@ -135,7 +136,7 @@ export const layerRelayRuntime = Layer.empty.pipe(
+       ManagedTunnelLimits.layer,
+     ),
+   ),
+-  Layer.provideMerge(Layer.mergeAll(LiveActivities.layer, T3ChatAccounts.layer)),
++  Layer.provideMerge(Layer.mergeAll(LiveActivities.layer, T3ChatAccounts.layer, AppSignIns.layer)),
+   Layer.provideMerge(DeliveryAttempts.layer),
+   Layer.provideMerge(RelayTokens.layer.pipe(Layer.provideMerge(CloudMintSigner.layer))),
+   Layer.provideMerge(RelayDb.RelayTransactions.layer),
+@@ -182,6 +183,7 @@ export const runRelayCronPrune = Effect.partition(
+     AgentActivityRows.AgentActivityRows.use((rows) => rows.prune),
+     DeliveryAttempts.DeliveryAttempts.use((attempts) => attempts.pruneExpired),
+     HostRequests.HostRequests.use((requests) => requests.pruneExpired),
++    AppSignIns.AppSignIns.use((apps) => apps.pruneWaiting),
+     LiveActivities.LiveActivities.use((activities) => activities.clearExpiredAggregates),
+     Devices.Devices.use((devices) => devices.pruneTokenless),
+     EnvironmentLinks.EnvironmentLinks.use((links) => links.pruneRevoked),
+diff --git a/packages/contracts/src/relay.ts b/packages/contracts/src/relay.ts
+index 1b5b4e4f83..e1f5be43a7 100644
+--- a/packages/contracts/src/relay.ts
++++ b/packages/contracts/src/relay.ts
+@@ -438,12 +438,20 @@ export const RelayInternalErrorReason = Schema.Literals([
+ ]);
+ export type RelayInternalErrorReason = typeof RelayInternalErrorReason.Type;
+ 
++/**
++ * Why the desktop app is not let in: its key was signed out from another device and never comes back,
++ * or the account wants a key that a sign-in in the browser has confirmed.
++ */
++export const RelayAppSignInRefusal = Schema.Literals(["ended", "unconfirmed"]);
++export type RelayAppSignInRefusal = typeof RelayAppSignInRefusal.Type;
++
+ export class RelayAuthInvalidError extends Schema.TaggedError<RelayAuthInvalidError>()(
+   "RelayAuthInvalidError",
+   {
+     code: Schema.Literal("auth_invalid"),
+     reason: RelayAuthInvalidReason,
+     dpopFailureReason: Schema.optionalKey(RelayDpopFailureReason),
++    appSignIn: Schema.optionalKey(RelayAppSignInRefusal),
+     traceId: TrimmedNonEmptyString,
+   },
+   { httpApiStatus: 401 },
+@@ -742,6 +750,10 @@ export class RelayClientPrincipal extends Context.Service<
+   {
+     readonly userId: string;
+     readonly token: string;
++    /** Whose sign-in it is, at the routes that take one of Clerk's. */
++    readonly signedInWith?: "page" | "app" | "command";
++    /** The app's key, where it had to show it beside that. */
++    readonly appKey?: string;
+     readonly proofKeyThumbprint?: string;
+     readonly dpopScopes?: ReadonlyArray<RelayDpopAccessTokenScope>;
+   }
+@@ -766,7 +778,7 @@ export class RelayClientAuth extends HttpApiMiddleware.Service<
+   RelayClientAuth,
+   { provides: RelayClientPrincipal }
+ >()("RelayClientAuth", {
+-  error: RelayAuthInvalidError,
++  error: [RelayAuthInvalidError, RelayInternalError],
+   security: { clientBearer: RelayClientBearerAuthorization },
+ }) {}
+ 
+@@ -796,7 +808,7 @@ export class RelayDpopClientAuth extends HttpApiMiddleware.Service<
+   RelayDpopClientAuth,
+   { provides: RelayClientPrincipal }
+ >()("RelayDpopClientAuth", {
+-  error: RelayAuthInvalidError,
++  error: [RelayAuthInvalidError, RelayInternalError],
+   security: { relayDpop: RelayDpopAuthorization },
+ }) {}
+ 
+@@ -865,6 +877,15 @@ export const RelayDpopAccessTokenRequest = Schema.Struct({
+     description: "Space-separated relay scopes requested by the client.",
+   }),
+   client_id: RelayPublicClientId,
++  app_code: Schema.optionalKey(Schema.String).annotate({
++    description: "The desktop app's proof that its key comes from a sign-in in the browser.",
++  }),
++  app_name: Schema.optionalKey(Schema.String).annotate({
++    description: "The name of the computer that the desktop app runs on.",
++  }),
++  app_system: Schema.optionalKey(Schema.String).annotate({
++    description: "The system of the computer that the desktop app runs on.",
++  }),
+ })
+   .annotate({ description: "OAuth token exchange request for a DPoP-bound relay access token." })
+   .pipe(HttpApiSchema.asFormUrlEncoded());
+@@ -1170,8 +1191,49 @@ const RelayMobileGroup = HttpApiGroup.make("mobile")
+   .annotate(OpenApi.Description, "Mobile push-notification and Live Activity registration.")
+   .middleware(RelayDpopClientAuth);
+ 
++const RelayAppKeyThumbprint = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/u));
++
++/** A computer on which the desktop app is signed in, or was. */
++export const RelayAppSignIn = Schema.Struct({
++  key: RelayAppKeyThumbprint,
++  name: Schema.NullOr(Schema.String),
++  system: Schema.NullOr(Schema.String),
++  firstUsedAt: Schema.String,
++  lastUsedAt: Schema.String,
++  /** False for an app that has to sign in once more after the account's first "Sign out". */
++  confirmed: Schema.Boolean,
++  endedAt: Schema.NullOr(Schema.String),
++});
++export type RelayAppSignIn = typeof RelayAppSignIn.Type;
++
++export const RelayListAppSignInsResponse = Schema.Struct({ apps: Schema.Array(RelayAppSignIn) });
++export type RelayListAppSignInsResponse = typeof RelayListAppSignInsResponse.Type;
++
++export const RelayAppSignInParams = Schema.Struct({ key: RelayAppKeyThumbprint });
++
++/** `code` is null for a key that was signed out: the app has to make another one. */
++export const RelayAppSignInCodeResponse = Schema.Struct({ code: Schema.NullOr(Schema.String) });
++export type RelayAppSignInCodeResponse = typeof RelayAppSignInCodeResponse.Type;
++
+ const RelayClientGroup = HttpApiGroup.make("client")
+   .add(
++    HttpApiEndpoint.get("listAppSignIns", "/v1/client/app-sign-ins", {
++      headers: RelayBearerRequestHeaders,
++      success: RelayListAppSignInsResponse,
++      error: RelayAuthAndInternalErrors,
++    }).annotate(OpenApi.Summary, "List the computers that the desktop app is signed in on"),
++    HttpApiEndpoint.post("createAppSignInCode", "/v1/client/app-sign-ins", {
++      headers: RelayBearerRequestHeaders,
++      payload: RelayAppSignInParams,
++      success: RelayAppSignInCodeResponse,
++      error: RelayAuthAndInternalErrors,
++    }).annotate(OpenApi.Summary, "Confirm the key of a desktop app that signs in (page only)"),
++    HttpApiEndpoint.delete("endAppSignIn", "/v1/client/app-sign-ins/:key", {
++      headers: RelayBearerRequestHeaders,
++      params: RelayAppSignInParams,
++      success: RelayOkResponse,
++      error: RelayAuthAndInternalErrors,
++    }).annotate(OpenApi.Summary, "Sign a desktop app out (page only)"),
+     HttpApiEndpoint.get("listEnvironments", "/v1/environments", {
+       headers: RelayBearerRequestHeaders,
+       success: RelayListEnvironmentsResponse,

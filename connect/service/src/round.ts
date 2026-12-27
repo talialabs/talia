@@ -238,7 +238,7 @@ const makePage = () => {
       iat: seconds(),
       ...(accessToken ? { accessToken } : {}),
     });
-  const exchange = async (subject: string) => {
+  const exchange = async (subject: string, more: Record<string, string> = {}) => {
     const path = "/v1/client/dpop-token";
     const body = new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
@@ -248,6 +248,7 @@ const makePage = () => {
       resource: service.relayUrl,
       scope: "environment:connect environment:status",
       client_id: "t3-web",
+      ...more,
     });
     return await relay("POST", path, { headers: { dpop: proof("POST", path) }, body });
   };
@@ -256,7 +257,12 @@ const makePage = () => {
       headers: { authorization: `DPoP ${accessToken}`, dpop: proof("POST", path, accessToken) },
       body,
     });
-  return { thumbprint: key.thumbprint, exchange, call };
+  /** With the app's own token, and its key shown beside it. */
+  const ask = (method: string, path: string, bearer: string) =>
+    relay(method, path, {
+      headers: { authorization: `Bearer ${bearer}`, dpop: proof(method, path, bearer) },
+    });
+  return { thumbprint: key.thumbprint, exchange, call, ask };
 };
 
 /** A request by a machine's public name, as a browser would send it. */
@@ -284,9 +290,12 @@ const token = (form: Record<string, string>) => oauth("token", form);
 const scope = "openid profile email offline_access";
 
 /** Code with PKCE. Answers with what the token endpoint gave, and with a code that is still unused. */
-const signIn = async (clientId: string, redirectUri: string) => {
+const signIn = async (
+  clientId: string,
+  redirectUri: string,
+  state: string = Crypto.randomUUID(),
+) => {
   const verifier = Crypto.randomBytes(32).toString("base64url");
-  const state = Crypto.randomUUID();
   const authorize = new URL("/oauth/authorize", clerk.frontendUrl);
   authorize.search = new URLSearchParams({
     client_id: clientId,
@@ -697,6 +706,50 @@ const main = async () => {
     await control("/switches", { maximumTunnels: 6 });
     expect(await late.link(theirs), 200);
     await control("/switches", { maximumTunnels: 900 });
+  });
+
+  await step("the app of a lost computer is signed out from the page", async () => {
+    const path = "/v1/client/app-sign-ins";
+    const headers = { authorization: `Bearer ${session}` };
+    // As the app and the page do it together: the page's code comes back beside the app's own part.
+    const signInWithCode = async (app: ReturnType<typeof makePage>, name: string) => {
+      const asked = { headers, body: { key: app.thumbprint } };
+      const { code } = expect(await relay("POST", path, asked), 200);
+      const state = `${Crypto.randomUUID()}.${code}`;
+      const { tokens } = await signIn(clerk.app.clientId, clerk.app.redirectUris[0]!, state);
+      const more = { app_code: code, app_name: name, app_system: "Linux" };
+      return {
+        token: tokens.access_token as string,
+        access: expect(await app.exchange(tokens.access_token, more), 200).access_token as string,
+      };
+    };
+    const [lost, desk] = [makePage(), makePage()];
+    const [atLost, atDesk] = [
+      await signInWithCode(lost, "Lost laptop"),
+      await signInWithCode(desk, "Desk"),
+    ];
+    const status = `/v1/environments/${machine.id}/status`;
+    expect(await lost.call(atLost.access, status), 200);
+    const { apps } = expect(await relay("GET", path, { headers }), 200);
+    const { name } = apps.find((app: { readonly key: string }) => app.key === lost.thumbprint);
+    Assert.equal(name, "Lost laptop");
+
+    const own = { headers: { authorization: `Bearer ${atLost.token}` } };
+    expect(await relay("DELETE", `${path}/${desk.thumbprint}`, own), 401);
+    expect(await relay("DELETE", `${path}/${lost.thumbprint}`, { headers }), 200);
+
+    const refused = (answer: Answer, why: string) =>
+      Assert.equal(expect(answer, 401).appSignIn, why);
+    refused(await lost.call(atLost.access, status), "ended");
+    refused(await lost.exchange(atLost.token), "ended");
+    refused(await lost.ask("GET", "/v1/environments", atLost.token), "ended");
+    refused(await makePage().exchange(atLost.token), "unconfirmed");
+    refused(await list(atLost.token), "unconfirmed");
+    expect(await desk.call(atDesk.access, status), 200);
+    expect(await desk.exchange(atDesk.token), 200);
+    expect(await desk.ask("GET", "/v1/environments", atDesk.token), 200);
+    for (const other of [session, bearer]) expect(await list(other), 200);
+    expect(await page.call(access, status), 200);
   });
 
   await step("a closed service refuses sign-ins, links and connections, and says why", async () => {
