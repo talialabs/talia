@@ -1149,19 +1149,25 @@ async fn settled_after_a_wake(written: bool) -> Option<String> {
     };
     stage.sink.get().write(write).await.unwrap();
 
-    // The wait is over once its timer is gone.
+    let settled = async || {
+        let read = stage.stack.store.read(|conn| {
+            let sql = "SELECT json_extract(payload_json, '$.settledOverride') \
+                 FROM orchestration_v2_projection_threads WHERE thread_id = 't-running'";
+            let found = conn.query_row(sql, [], |row| row.get::<_, Option<String>>(0))?;
+            Ok::<_, talia_store::Error>(found)
+        });
+        read.await.unwrap()
+    };
+    // The wait is over once its timer is gone. It reads the store on another
+    // thread, so each round waits for the store too.
     let mut looked = 0;
     while clock.sleepers() > before {
         looked += 1;
         assert!(looked < 1000, "it still waits for the turn");
         clock.advance(Duration::from_secs(1)).await;
+        settled().await;
     }
-    let read = stage.stack.store.read(|conn| {
-        let sql = "SELECT json_extract(payload_json, '$.settledOverride') \
-             FROM orchestration_v2_projection_threads WHERE thread_id = 't-running'";
-        Ok::<_, talia_store::Error>(conn.query_row(sql, [], |row| row.get(0))?)
-    });
-    read.await.unwrap()
+    settled().await
 }
 
 /// Upstream's `settleAfterRun` was run on both and does the same.
