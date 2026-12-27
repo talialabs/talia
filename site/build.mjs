@@ -49,7 +49,8 @@ add("archivo.woff2");
 // Under one name each: the worker puts the newest version's light and dark in their place. The others are close-ups.
 mkdirSync(join(out, "app"), { recursive: true });
 for (const file of readdirSync(join(src, "app"))) copyFileSync(join(src, "app", file), join(out, "app", file));
-// Without the comments and the space at the start of lines
+// Without the comments and the space at the start of lines. It does not know strings: no /* in one in the style, no line of one
+// that begins with // in the script.
 const inside = (tag, text, attributes = "") => {
   if (text.includes(`</${tag}`)) throw new Error(`${tag}: ends too early`);
   return { html: `<${tag}${attributes}>${text}</${tag}>`, hash: `'sha256-${createHash("sha256").update(text).digest("base64")}'` };

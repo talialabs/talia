@@ -27,6 +27,6 @@ The page needs no script to be read. Its numbers have a date: `numbers.json` for
 
 `robots.txt` and `sitemap.xml` tell search engines about the page, and the block `application/ld+json` in `src/index.html` gives them its name. Cloudflare can put its own lines in front of `robots.txt`; look at the live file after a deploy.
 
-The style and the script are inside of each page, so the first picture needs one answer of the server; `_headers` allows them by their hash, which `build.mjs` writes. So a page that is changed by hand in `public/` has no style.
+The style and the script are inside of each page, so the first picture needs one answer of the server; `_headers` allows them by their hash, which `build.mjs` writes. So a style or script that is changed by hand in `public/` is blocked.
 
 The font is Archivo, under the SIL Open Font License (`src/archivo-LICENSE.txt`), cut down to what the pages use: ASCII and a few signs (© · × é – — ‘ ’ “ ” …), weight 450 to 800, width 100 to 125 %. Another letter or weight needs a new cut from the whole font: `fonttools varLib.instancer Archivo.ttf wght=450:800 wdth=100:125`, then `pyftsubset` with `--flavor=woff2 --layout-features=kern,liga,mark,mkmk,ccmp,locl,tnum,rvrn`. Leave its hinting in: without it the text runs wider.
