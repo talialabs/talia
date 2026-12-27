@@ -133,6 +133,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(main) = app.main_mut() {
             main.open_palette(now);
         }
+        // The clock of a scene stands, so the window is looked at once, before the palette is drawn.
+        app.window_looked(Some(Stands::Open));
+        app.updater.versions.takes_a_look();
     }),
     ("updates-restart-away", |app| {
         restarts(app, false, true);
