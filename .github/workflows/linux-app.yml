@@ -126,7 +126,7 @@ jobs:
           [ -e src/native/scripts/cut/fetch ] || exit 0
           echo "KEEP=true" >>"$GITHUB_ENV"
           before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/linux.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=20" \
-            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")
+            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id") || before=
           for run in $before; do
             tools/native/scripts/cut/fetch "$run" warm-linux-app "$RUNNER_TEMP/warm" || continue
             src/native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"

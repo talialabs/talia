@@ -82,7 +82,8 @@ P
     ls -l "$3" ;;
   unpack)
     if [ -e "$3" ] && zstd -q -dc "$3" | (cd / && tar -xpf -); then mark; else
-      rm -rf "$target"
+      # The crates came last: half an archive among them would end the build.
+      rm -rf "$target" "$HOME/.cargo/registry/index" "$HOME/.cargo/registry/cache" "$HOME/.cargo/git"
       echo "::warning::the build folder of the $area could not be unpacked: it is built from nothing"
     fi ;;
   mark) mark ;;

@@ -8,6 +8,7 @@ top=$(mktemp -d); trap 'rm -rf "${top:?}"' EXIT
 # Nothing of the settings of whoever runs it: a build folder elsewhere would not be packed.
 export RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup} CARGO_INCREMENTAL=1
 export HOME=$top/home CARGO_HOME=$top/home/.cargo
+RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$here/../../../rust-toolchain.toml"); export RUSTUP_TOOLCHAIN
 unset CARGO_TARGET_DIR CARGO_BUILD_BUILD_DIR
 mkdir -p "$top/repo/native/scripts/cut" "$top/repo/one/src" "$top/repo/two/src" "$top/home/.cargo/registry/index" "$top/home/.cargo/registry/cache" "$top/home/.cargo/git"
 cd "$top/repo"
