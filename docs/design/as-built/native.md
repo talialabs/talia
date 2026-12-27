@@ -566,6 +566,16 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   number and not the page's name, 1 GB at most, and to where the person saves it only when they press "Save".
 - After a load that failed WebKit is at the page before. The tab stays where it failed: every place
   carries the number of the load it is of.
+- No website without a sandbox, on Linux. Whether there is one only a trial tells: the programs can be there and the system
+  refuse them (Ubuntu since 24.04, by AppArmor), and in some containers WebKit leaves the sandbox out and says nothing. So
+  `web-linux/box.c` runs a page of ours in one, and looks whether the process that has it is in a space of processes of its own and
+  has a filter for its calls. Once a run of the app, when the setting is on or a tab needs it, on a thread of its own
+  (`display/src/boxed.rs`); it takes half a second. Tabs opened meanwhile wait (`waits_for_engine`), and the server hears of this
+  app only after it. The program for tabs asks for the sandbox always and ends without it; the person's variable that switches it off is taken away.
+  - Without one new tabs are the server's. Why, and what to do, stands under the setting, in a tab from before, and
+    once in a message (`browserOnThisComputerTold`). "Check again" tries it anew.
+  - A trial in a container needs `docker run --privileged` and a `bwrap` that is setuid or run as root. In the images of
+    before without `xdg-dbus-proxy` tabs ran with no sandbox.
 - Light or dark counts for all tabs of a profile on Linux: GTK has one setting for the process.
 - On a Mac the page's view has the keyboard, not the window. A key with ⌘ or Ctrl is handed to the window
   first (`View::offers`): a shortcut that works on a page runs, ⌘W, ⌘N, ⌘J and ⌥⌘B are the app's, and what is left
@@ -3493,8 +3503,9 @@ thread and the width of the list stay.
 - WebKitGTK scrolls four pixels for one of the wheel's; `seat.rs` takes that back.
 - The program has the clipboard only with a paste or a right press; what is copied in it is asked for
   at once. Choosing a file or a colour, printing and dragging out are left out, since each opens a window.
-- WebKit's own sandbox is on where `bwrap` and `xdg-dbus-proxy` work, which is tried first: it ends the
-  program where they do not, as in a container.
+- For a file and an MCP app WebKit's own sandbox is on where `bwrap` works, which is tried first: it ends the
+  program where it does not, as in a container. There they run without one. A website does not: see "No website
+  without a sandbox".
 - Without a graphics card for it, about 40 pictures a second at 800 by 600.
 - `native/web-linux/try <program>` does with a page what a person does, and needs no screen.
 
