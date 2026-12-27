@@ -2,6 +2,7 @@
 //! does to it and what its page asks. The engine is a scripted one.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -1025,7 +1026,7 @@ fn an_agent_has_a_page_recorded_that_nobody_looks_at() {
     };
     let frame = |shade: u8| {
         News::Frame(Some(Frame {
-            rgba: [shade, shade, shade, 255].repeat(64 * 48),
+            rgba: Arc::new([shade, shade, shade, 255].repeat(64 * 48)),
             size: (64, 48),
             points: (64.0, 48.0),
         }))
