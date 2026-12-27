@@ -54,6 +54,7 @@ fn every_row_drawn_here_is_found_and_gone_to() {
             &[
                 "sidebar-row-layout",
                 "open-source-licenses",
+                "welcome-page",
                 "git-fetch-interval",
                 "project-actions",
                 "project-repositories",

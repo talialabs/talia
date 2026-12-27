@@ -546,7 +546,7 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     }
     let part = row().key("end").items_center().gap(12.0);
     // "Back": it was opened from the settings, and leaves without importing.
-    let back = welcome.review.then(|| {
+    let back = (welcome.review || welcome.reopened).then(|| {
         Button::new("Back")
             .variant(Variant::Ghost)
             .size(Size::Micro)

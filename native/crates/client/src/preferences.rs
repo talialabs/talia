@@ -187,6 +187,7 @@ pub const BUILT: &[&str] = &[
     "source-control",
     "issue-trackers",
     "app-version",
+    "welcome-page",
     "archive",
     // Appearance
     "sidebar-row-layout",

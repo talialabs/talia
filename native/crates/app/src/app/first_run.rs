@@ -68,6 +68,8 @@ pub struct Welcome {
     /// Opened from the settings to import projects: the list is there without a ready agent,
     /// and it can be left.
     pub review: bool,
+    /// Opened again from Settings, About: the whole of it, and it can be left.
+    pub reopened: bool,
     /// A search is under way, and another is due after it.
     pub searching: bool,
     again: bool,
@@ -124,6 +126,7 @@ impl Default for Welcome {
             started: false,
             listing: Listing::default(),
             review: false,
+            reopened: false,
             searching: false,
             again: false,
             setup: VecDeque::new(),
@@ -772,13 +775,34 @@ impl App {
         self.tell_menu_bar();
     }
 
+    /// Settings, About, "Welcome page": the welcome again, from its agents.
+    pub fn open_welcome(&mut self) {
+        let kept = self.kept_import();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.close_settings();
+        // One that is still there, behind the settings, is come back to.
+        if main.first_run.welcome.is_none() {
+            main.first_run.decided = true;
+            main.first_run.welcome = Some(Welcome {
+                reopened: true,
+                ..Welcome::with(kept)
+            });
+            main.welcome_opened();
+        }
+        self.tell_menu_bar();
+    }
+
     /// "Back" and Escape of a welcome that was opened from the settings. True when it was left.
     pub(crate) fn leave_welcome(&mut self) -> bool {
         let Some(main) = self.main_mut() else {
             return false;
         };
         let welcome = main.first_run.welcome.as_ref();
-        if !welcome.is_some_and(|one| one.review && !one.importing) {
+        // The pages after the agents have their own way on, also where it was opened again.
+        let leaves = |one: &Welcome| one.review || one.reopened && one.place == Place::Agents;
+        if !welcome.is_some_and(|one| leaves(one) && !one.importing) {
             return false;
         }
         main.first_run.welcome = None;

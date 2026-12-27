@@ -12,6 +12,7 @@ use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::preferences_view;
 use crate::settings_page::{card, heading, setting, setting_noted};
 
 const SEARCH: &str = "licenses-search";
@@ -153,6 +154,21 @@ pub(crate) fn command_row(look: &Look, app: &App) -> Option<El> {
         )
         .key("command-row"),
     )
+}
+
+/// "Welcome page": the way back to the first start.
+pub(crate) fn welcome_row(look: &Look, main: &Main) -> El {
+    let open = small(look, "about-welcome", "Open", true, |app| {
+        app.open_welcome()
+    });
+    let row = setting(
+        look,
+        "Welcome page",
+        "See your agents, import projects, and set up your phone.",
+        None,
+        vec![open],
+    );
+    preferences_view::marked(look, main, "welcome-page", row)
 }
 
 /// The "Legal" section.
