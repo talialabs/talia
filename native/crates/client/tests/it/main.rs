@@ -8,6 +8,8 @@ mod composer_tokens;
 mod connect;
 mod device_settings;
 mod dictation;
+#[cfg(unix)]
+mod dock_icon;
 mod door;
 mod first_run;
 mod folders;

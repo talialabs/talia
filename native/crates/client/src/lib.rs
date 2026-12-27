@@ -57,6 +57,7 @@ pub mod device_settings_clouds;
 pub mod devices;
 pub mod dictation;
 pub mod directives;
+pub mod dock_icon;
 pub mod doing;
 pub mod earlier;
 pub mod effort_button;

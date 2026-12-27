@@ -16,6 +16,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("notices-undo", |app| undo(app, false)),
     ("notices-undo-dark", |app| undo(app, true)),
     ("notices-thread", thread),
+    ("dock-icon", |app| dock_icon(app, false, false)),
+    ("dock-icon-dark", |app| dock_icon(app, true, false)),
+    ("dock-icon-failed", |app| dock_icon(app, false, true)),
+    ("dock-icon-failed-dark", |app| dock_icon(app, true, true)),
 ];
 
 fn start(app: &mut App, dark: bool) {
@@ -37,6 +41,12 @@ fn notices(app: &mut App, dark: bool) {
     main.notify(
         Notice::error("Failed to rename thread").text("The server did not confirm it in time."),
     );
+}
+
+/// The Dock still has the icon from before the letter t.
+fn dock_icon(app: &mut App, dark: bool, failed: bool) {
+    start(app, dark);
+    app.show_dock_icon(failed);
 }
 
 /// An error behind which Settings is open.

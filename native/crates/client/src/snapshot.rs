@@ -315,7 +315,12 @@ pub fn png_size(png: &[u8]) -> Option<(u32, u32)> {
 
 /// Runs a program to its end, with `input` for it to read, and gives what it printed. It is
 /// stopped when it has not ended in `limit`.
-fn run(program: &Path, args: &[&str], input: &str, limit: Duration) -> Result<String, String> {
+pub(crate) fn run(
+    program: &Path,
+    args: &[&str],
+    input: &str,
+    limit: Duration,
+) -> Result<String, String> {
     let name = program.display();
     let mut child = Command::new(program)
         .args(args)
