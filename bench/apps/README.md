@@ -9,9 +9,9 @@ gh workflow run bench-apps.yml -R talialabs/talia -f talia=<tag> -f t3=<tag> -f 
 ```
 
 The table is in the run's summary; the artifact `bench-apps` has `results.md`, every single value (`results.ndjson`), the
-machine (`machine.json`) and pictures of every step: its end, the moment that
-counts as shown, and the one before it. `run.mjs` presses keys for the whole system and replaces
-the apps' data in the home folder, so it starts on a GitHub's Mac only, and nowhere where there is data of either app already.
+machine (`machine.json`) and pictures of every step: its end, the moment that counts as shown, and the one before it.
+`run.mjs` presses keys for the whole system and replaces the apps' data in the home folder, so it starts on GitHub's Macs
+only, and not where there is data of either app already.
 
 ## How a time is taken
 
