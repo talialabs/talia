@@ -25,8 +25,12 @@ const TOOLS: f32 = 48.0;
 /// The button beside the address. None where an annotation has nowhere to go or no page to be on.
 pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let live = main.page.live.as_ref().filter(|live| live.tab == tab)?;
-    live.size?;
-    if !main.takes_drawing() || main.browser_tab(tab)?.url.is_empty() {
+    let is_drawn = if live.here {
+        main.shows_page_here()
+    } else {
+        live.size.is_some()
+    };
+    if !is_drawn || !main.takes_drawing() || main.browser_tab(tab)?.url.is_empty() {
         return None;
     }
     let on = main.picking_element();
@@ -58,18 +62,22 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
     Some(if on { button.fill(look.hover) } else { button })
 }
 
+/// The cursor of the tool in the hand.
+pub(crate) fn pointed(page: El, main: &Main) -> El {
+    match main.mark_tool() {
+        None | Some(MarkTool::Select) => page,
+        Some(_) => page.cursor(Cursor::Crosshair),
+    }
+}
+
 /// What stands over the page while it is marked: the boxes and lines, the tools at the top and
 /// the panel at the bottom.
 pub fn over(room: El, look: &Look, main: &Main, tab: &str) -> El {
     let Some(tool) = main.mark_tool() else {
         return room;
     };
-    let room = if tool == MarkTool::Select {
-        room
-    } else {
-        room.cursor(Cursor::Crosshair)
-    };
-    room.children(shapes(main))
+    pointed(room, main)
+        .children(shapes(main))
         .child(tools(look, main, tool))
         .children(panel(look, main, tab))
 }

@@ -14,8 +14,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{Color, Waker};
+use rune::{Color, El, Waker};
 use talia_native_client::browser::driver::{self, Order};
+use talia_native_client::browser::marks::Script;
 use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser_extras::Scheme;
 
@@ -208,6 +209,11 @@ pub enum Does {
     Size(u16, u16),
     /// Has it say [`News::Frame`]; with true also when nothing has changed.
     Frame(bool),
+    /// Has it say [`News::Shot`].
+    Shot,
+    /// Runs a script of the app's in the page, which then says [`News::Looked`]. For the page it is no
+    /// press of anybody's.
+    Look(Script),
 }
 
 impl From<Order> for Does {
@@ -361,6 +367,10 @@ pub enum News {
     /// What the page shows, or that it shows what it did the last time. Only the page: what the app or
     /// the system draws over it is not in it, nor an agent's pointer.
     Frame(Option<Frame>),
+    /// The same with all pixels that it has, or none where it cannot be had.
+    Shot(Option<Frame>),
+    /// What came of the script of this number.
+    Looked(u64, Result<String, String>),
     /// What the person's pointer did on the page, said before the frame that was asked for after it.
     Hand(Hand),
     /// Of a tab that agents work in: what its page's script says, what came of an order, and when a
@@ -501,6 +511,9 @@ pub trait Tab: Web {
     fn names(&self) -> Option<StandIn> {
         None
     }
+    /// The page at this place, below what the app draws over it: that takes all that is pressed there,
+    /// and the page none of it.
+    fn below(&self, place: El) -> El;
     /// Draws an agent's pointer on the page, or takes it away. False where the app is to draw it: over a
     /// view of the system's, what the app draws would also take the person's presses at that place.
     fn marks(&self, _mark: Option<Mark>) -> bool {

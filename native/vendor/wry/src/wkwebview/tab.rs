@@ -67,6 +67,10 @@ const LONGEST_ADDRESS: usize = 16384;
 const LONGEST_QUESTION: usize = 4096;
 /// A click that a script made up has none of the person's before it.
 const PRESS_COUNTS: Duration = Duration::from_secs(2);
+/// So long WebKit may take a script of the app's for a press on the page.
+const LOOK_COUNTS: Duration = Duration::from_secs(6);
+/// Signs of an answer that the page's own scripts may have made.
+const LONGEST_ANSWER: usize = 256 * 1024;
 /// Sites tell a browser by this, and give one they do not know a page for old ones.
 const NAME: &str = "Version/17.4 Safari/605.1.15";
 /// The keys that say where a page is.
@@ -369,6 +373,10 @@ pub enum Said {
   Pictured(u64, Result<String, String>),
   /// What [`Tab::frame`] got.
   Frame(Option<Frame>),
+  /// What [`Tab::shot`] got.
+  Shot(Option<Frame>),
+  /// What came of [`Tab::looks`].
+  Looked(u64, Result<String, String>),
   /// A page begins to load in a tab that is driven, and is there.
   Begun {
     begun: u32,
@@ -407,6 +415,8 @@ impl Said {
       | Self::Ran(..)
       | Self::Pictured(..)
       | Self::Frame(_)
+      | Self::Shot(_)
+      | Self::Looked(..)
       | Self::Begun { .. }
       | Self::Fetches(_)
       | Self::Came { .. } => return None,
@@ -472,6 +482,8 @@ pub(super) struct State {
   running: RefCell<Vec<Running>>,
   opened: Cell<(Option<Instant>, u32)>,
   pressed: Cell<Option<Instant>>,
+  /// When a script of the app's ran here last, if nobody pressed since: WebKit takes it for a press.
+  looked: Cell<Option<Instant>>,
   new: Cell<Option<New>>,
   ended: Cell<bool>,
   /// The page that is there, not the one that is to come, is of the other computer.
@@ -536,6 +548,7 @@ impl State {
       running: RefCell::default(),
       opened: Cell::new((None, 0)),
       pressed: Cell::new(None),
+      looked: Cell::new(None),
       new: Cell::new(None),
       ended: Cell::new(false),
       is_there: Cell::new(false),
@@ -677,6 +690,17 @@ impl State {
   /// Whether an agent, and not the person, did the last thing here.
   fn is_agents(&self) -> bool {
     self.drive.get().is_some_and(|drive| drive.is_agents())
+  }
+
+  /// The person or an agent pressed.
+  fn is_pressed(&self) {
+    self.pressed.set(Some(Instant::now()));
+    self.looked.set(None);
+  }
+
+  /// Whether what WebKit takes for the work of a press can only be that of a script of the app's.
+  fn is_unasked(&self) -> bool {
+    self.looked.get().is_some_and(|at| at.elapsed() < LOOK_COUNTS)
   }
 
   /// One press of the person's, once.
@@ -1091,7 +1115,7 @@ define_class!(
         return Bool::YES;
       }
       // Return on a link, with ⌘, is a press on it.
-      state.pressed.set(Some(Instant::now()));
+      state.is_pressed();
       if chord.pastes_words() && self.respondsToSelector(sel!(pasteAsPlainText:)) {
         let (): () = unsafe { msg_send![self, pasteAsPlainText: None::<&AnyObject>] };
         return Bool::YES;
@@ -1138,7 +1162,7 @@ define_class!(
       let state = self.ivars();
       self.shifts(event);
       if state.drive.get().is_some_and(|drive| drive.types.get()) {
-        state.pressed.set(Some(Instant::now()));
+        state.is_pressed();
         return unsafe { msg_send![super(self), keyDown: event] };
       }
       if self.came_back(event) {
@@ -1153,7 +1177,7 @@ define_class!(
       if state.holds() {
         return;
       }
-      state.pressed.set(Some(Instant::now()));
+      state.is_pressed();
       self.gives(event);
       unsafe { msg_send![super(self), keyDown: event] }
     }
@@ -1274,7 +1298,7 @@ impl View {
   }
 
   fn person_presses(&self) {
-    self.ivars().pressed.set(Some(Instant::now()));
+    self.ivars().is_pressed();
     if let Some(drive) = self.ivars().drive.get() {
       drive.presses.set(false);
     }
@@ -1625,7 +1649,7 @@ define_class!(
     ) {
       let state = self.ivars();
       state.gives(&[]);
-      if state.ended.get() {
+      if state.ended.get() || state.is_unasked() {
         return done.call((null_mut(),));
       }
       state.chooser.replace(Some(done.copy()));
@@ -1681,7 +1705,7 @@ fn popup(
 ) -> Option<Retained<WKWebView>> {
   let to = address(unsafe { action.request() }.URL());
   // WebKit asks only after a press, since scripts may not open windows by themselves.
-  if state.ended.get() || !(to.is_empty() || may_go(&to)) || !state.may_open() {
+  if state.ended.get() || state.is_unasked() || !(to.is_empty() || may_go(&to)) || !state.may_open() {
     return None;
   }
   let new = New::one_more()?;
@@ -1965,6 +1989,8 @@ impl Tab {
   /// [`Said::Ran`] with this number.
   pub fn runs(&self, number: u64, body: &str) {
     if let Some(drive) = self.state.drive.get() {
+      // Such a one may do what a press may.
+      self.state.looked.set(None);
       drive.runs(&self.state, number, body);
     }
   }
@@ -1978,7 +2004,44 @@ impl Tab {
 
   /// What the page shows, of at most so many pixels: see [`Said::Frame`].
   pub fn frame(&self, most: u32) {
-    super::frame::takes(&self.view, &self.state, most);
+    super::frame::takes(&self.view, &self.state, Some(most));
+  }
+
+  /// All of it: see [`Said::Shot`].
+  pub fn shot(&self) {
+    super::frame::takes(&self.view, &self.state, None);
+  }
+
+  /// Runs a script of the app's in the page: the body of an asynchronous function that returns a text, in
+  /// a world where the page's own do not reach, or among them. It is no press of anybody's.
+  /// [`Said::Looked`] has this number then.
+  pub fn looks(&self, number: u64, is_apart: bool, body: &str) {
+    self.state.looked.set(Some(Instant::now()));
+    let state = Rc::downgrade(&self.state);
+    let done = RcBlock::new(move |value: *mut AnyObject, _: *mut NSError| {
+      let Some(state) = state.upgrade() else { return };
+      // SAFETY: WebKit gives a value that is there while the block runs, or none.
+      let words = unsafe { value.as_ref() }.and_then(|value| value.downcast_ref::<NSString>());
+      let words = words.filter(|words| is_apart || words.length() <= LONGEST_ANSWER);
+      let came = words.map(ToString::to_string);
+      state.say(Said::Looked(number, came.ok_or_else(|| "The page did not answer".to_owned())));
+    });
+    let mtm = self.view.mtm();
+    // SAFETY: on the main thread, and without arguments.
+    unsafe {
+      let world = if is_apart {
+        WKContentWorld::worldWithName(ns_string!("talia-marks"), mtm)
+      } else {
+        WKContentWorld::pageWorld(mtm)
+      };
+      self.view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
+        &NSString::from_str(body),
+        None,
+        None,
+        &world,
+        Some(&done),
+      );
+    }
   }
 
   /// Shows where an agent's pointer is, or takes it away. No picture of the page has it.

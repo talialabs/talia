@@ -420,6 +420,7 @@ impl Main {
         let yours = live.control.as_ref().is_some_and(Control::yours);
         let number = live.number();
         self.end_marking_elsewhere();
+        self.page_keys_anew();
         if !yours {
             self.mark_without_picking(NOT_YOURS);
             return;
@@ -533,8 +534,12 @@ impl Main {
     /// not this one's to end.
     pub fn end_element_pick(&mut self) {
         let (marking, asked) = (self.picking_element(), self.asked_to_pick());
-        if asked || self.mark_selects() {
+        // One that runs here may have been asked for its picture.
+        if asked || self.mark_selects() || marking && self.watches_here() {
             self.tell_browser(&Input::Pick(false));
+        }
+        if marking || asked {
+            self.page_keys_anew();
         }
         if marking {
             self.browser_mark.on = None;
@@ -550,6 +555,9 @@ impl Main {
         let on = self.browser_mark.on.take().map(|on| on.socket);
         let asked = self.browser_mark.asked.take().map(|(socket, _)| socket);
         for number in on.into_iter().chain(asked) {
+            if self.unmarks_watched_by(number) {
+                continue;
+            }
             self.act(Action::Tell {
                 number,
                 message: off.clone().into(),
@@ -697,6 +705,8 @@ impl Main {
         }
         if self.mark_selects() {
             self.send_browser(&json!({"type": "pick", "op": "submit", "try": attempt}));
+        } else if self.watches_here() {
+            self.pictures_here(attempt);
         } else {
             // Boxes and lines are all here: there is nothing to ask the page.
             self.element_picked(Some(&json!({"try": attempt})));

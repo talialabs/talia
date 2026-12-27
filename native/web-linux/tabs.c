@@ -13,14 +13,16 @@
  *      sign <n> [<name> <password>], give <n> [<file>...], find <n> <words>, next <n>,
  *      previous <n>, unfind <n>, drop 0 <download>, scheme 0 <light|dark>, clear 0 <cookies|cache|all>,
  *      here 0 <0|1>, door 0 <wish> [<proxy>], drives 0 <script of a world of its own> <script>,
- *      kept <n> <0|1>, and those of drive.c
+ *      kept <n> <0|1>, look <n> <number> <1, where the page's scripts do not reach> <body of a function>,
+ *      and those of drive.c
  * Out: at <n> <loads begun> <address> <title> <loading> <back> <forward>,
  *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>,
  *      popup <n> <new n> <a window of its own> <by an agent>, opens <n> <address> <by an agent>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
  *      auth <n> <host> <realm> <again>, authed <n>, files <n> <several> <kinds>, filed <n>,
  *      downloaded <n> <id> <bytes> <name> <url> <ms>, broken <n> <name> <url> <ms>, found <n> <count>, cursor <n> <name>,
  *      local <n> <wish> <|proxy|rules>, free 0 <wish>, begun <n> <loads begun> <address>,
- *      came <n> <loads begun> <address> <status> <back> <forward>, fetches <n> <loads begun>, and those of drive.c
+ *      came <n> <loads begun> <address> <status> <back> <forward>, fetches <n> <loads begun>,
+ *      looked <n> <number> <0|1> <text>, and those of drive.c
  *
  * A page may say and do anything. So nothing here grows with what it does: its state is told at
  * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
@@ -71,6 +73,12 @@
 #define LONGEST_LINGER 120
 /* So many times a page of another site has the door opened without a press. */
 #define MOST_LEADS 3
+/* Seconds for which the engine may count a script of the app's as a press on the page. */
+#define COUNTS 6
+/* Bytes of an answer that the page's own scripts may have made. */
+#define LONGEST_ANSWER (256 * 1024)
+/* The world of the app's scripts, which the page's do not reach. */
+#define MARKS "talia-marks"
 /* Nothing listens there, and only the system's own programs can. */
 #define NOWHERE "socks5://127.0.0.1:1"
 
@@ -90,6 +98,8 @@ typedef struct {
   gboolean is_at_local;
   guint leads;
   gint64 led;
+  /* When a script of the app's ran here last, if nobody pressed since. */
+  gint64 looked;
   /* Where it, or a frame of it, was not let. */
   char *refused;
 } Tab;
@@ -740,6 +750,44 @@ static gboolean may_open(Tab *tab) {
   return ++tab->opened <= MOST_OPENED;
 }
 
+/* Whether the person or an agent pressed: the engine takes a script of the app's for a press too. */
+static gboolean is_pressed(const Tab *tab, gboolean is_gesture) {
+  return is_gesture &&
+         (!tab->looked || g_get_monotonic_time() - tab->looked > COUNTS * G_USEC_PER_SEC);
+}
+
+static gboolean pressed(GtkWidget *view, GdkEvent *event, gpointer data) {
+  ((Tab *)data)->looked = 0;
+  return FALSE;
+}
+
+typedef struct {
+  guint tab;
+  gboolean is_apart;
+  char *number;
+} Look;
+
+static void looked(GObject *of, GAsyncResult *result, gpointer data) {
+  Look *look = data;
+  JSCValue *value = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(of), result, NULL);
+  char *text = value && jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
+  gboolean is = text && (look->is_apart || strlen(text) <= LONGEST_ANSWER);
+  tell("looked", look->tab, look->number, yes(is), is ? text : "The page did not answer", NULL);
+  g_free(text);
+  g_clear_object(&value);
+  g_free(look->number);
+  g_free(look);
+}
+
+/* Runs a script of the app's in the page. It is no press of anybody's. */
+static void looks_at(Tab *tab, const char *number, gboolean is_apart, const char *body) {
+  tab->looked = g_get_monotonic_time();
+  Look *look = g_new(Look, 1);
+  *look = (Look){tab->number, is_apart, g_strdup(number)};
+  webkit_web_view_call_async_javascript_function(tab->view, body, -1, NULL, is_apart ? MARKS : NULL, NULL,
+                                                 NULL, looked, look);
+}
+
 static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
                        WebKitPolicyDecisionType type, gpointer data) {
   Tab *tab = data;
@@ -768,7 +816,7 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
   /* What is a new window comes as one ("create"). A link with Ctrl or the wheel's button is a tab too. */
   if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
       webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED &&
-      webkit_navigation_action_is_user_gesture(action) && is_web(address) &&
+      is_pressed(tab, webkit_navigation_action_is_user_gesture(action)) && is_web(address) &&
       (webkit_navigation_action_get_mouse_button(action) == 2 ||
        webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK)) {
     if (may_open(tab)) {
@@ -780,7 +828,7 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
     return TRUE;
   }
   if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && !is_here && is_local(address)) {
-    if (!may_lead(tab, webkit_navigation_action_is_user_gesture(action))) {
+    if (!may_lead(tab, is_pressed(tab, webkit_navigation_action_is_user_gesture(action)))) {
       webkit_policy_decision_ignore(decision);
       return TRUE;
     }
@@ -843,7 +891,7 @@ static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpoin
   gpointer one;
   g_hash_table_iter_init(&each, all);
   while (g_hash_table_iter_next(&each, NULL, &one)) unknown += ((Tab *)one)->is_new;
-  if (!webkit_navigation_action_is_user_gesture(action) || unknown >= MOST_NEW || !may_open(tab))
+  if (!is_pressed(tab, webkit_navigation_action_is_user_gesture(action)) || unknown >= MOST_NEW || !may_open(tab))
     return NULL;
   gboolean is_tab = !tab->drive || is_tabs(tab, action);
   Tab *new = g_new0(Tab, 1);
@@ -939,6 +987,10 @@ static gboolean signs_in(WebKitWebView *of, WebKitAuthenticationRequest *request
 
 static gboolean chooses(WebKitWebView *of, WebKitFileChooserRequest *request, gpointer data) {
   Tab *tab = data;
+  if (!is_pressed(tab, TRUE)) {
+    webkit_file_chooser_request_cancel(request);
+    return TRUE;
+  }
   end_chooser(tab, NULL);
   tab->chooser = g_object_ref(request);
   const char *const *kinds = webkit_file_chooser_request_get_mime_types(request);
@@ -1154,6 +1206,8 @@ static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives) {
   g_signal_connect(view, "permission-request", G_CALLBACK(refuse), NULL);
   g_signal_connect(view, "context-menu", G_CALLBACK(shows_menu), tab);
   g_signal_connect(view, "realize", G_CALLBACK(realized), tab);
+  g_signal_connect(view, "button-press-event", G_CALLBACK(pressed), tab);
+  g_signal_connect(view, "key-press-event", G_CALLBACK(pressed), tab);
   WebKitFindController *find = webkit_web_view_get_find_controller(view);
   g_signal_connect(find, "found-text", G_CALLBACK(counted), tab);
   g_signal_connect(find, "failed-to-find-text", G_CALLBACK(not_found), tab);
@@ -1265,8 +1319,11 @@ static void told(char *line) {
   } else if (IS("kept")) {
     tab->is_kept = is;
     see(tab);
+  } else if (IS("look")) {
+    looks_at(tab, with, !strcmp(more, "1"), count > 4 ? words[4] : "");
   } else if (tab->drive && drive_told(tab->drive, what, count - 2, words + 2)) {
-    /* An agent's. */
+    /* An agent's. Its scripts may do what a press may. */
+    if (IS("run")) tab->looked = 0;
   } else if (IS("close")) {
     /* The app shuts the door with the last tab, which still says goodbye to its server. */
     if (g_hash_table_size(all) == 1) loses_door();

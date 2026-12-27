@@ -136,6 +136,10 @@ impl Tab for Rc<Browsed> {
         self.says.take()
     }
 
+    fn below(&self, place: El) -> El {
+        shows(place, &self.picture)
+    }
+
     fn marks(&self, mark: Option<tab::Mark>) -> bool {
         self.mark.set(mark);
         self.draws_mark.get()
@@ -165,7 +169,11 @@ impl Web for Rc<Browsed> {
 }
 
 fn drawn(place: El, picture: &Pixels) -> El {
-    place.focusable(true).child(
+    shows(place.focusable(true), picture)
+}
+
+fn shows(place: El, picture: &Pixels) -> El {
+    place.child(
         el().absolute(0.0, 0.0)
             .w_full()
             .h_full()

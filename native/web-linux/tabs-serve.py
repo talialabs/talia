@@ -146,6 +146,8 @@ of('select').onpointerdown = () => document.title = 'opens';
 of('input').setCustomValidity('w\\n'.repeat(3000));
 of('input').onpointerenter = () => { document.title = 'wrong'; of('input').reportValidity(); };</script>""",
     "/unasked": "<title>unasked",
+    # Takes whatever counts as a press for what it may do then.
+    "/greedy": "<!doctype html><title>greedy</title><style>*{margin:0}</style><button style='width:200px;height:200px' onclick='greedy()'>x</button><input type=file id=files hidden><a id=out href=/child target=_blank></a><script>function greedy(){document.title='took '+(greedy.n=(greedy.n||0)+1);window.open('/two');out.click();files.click()}addEventListener('poke',()=>{greedy();setTimeout(greedy,50)})</script>",
     "/flood": "<title>flood</title><script>let n=0;setInterval(()=>{for(let i=0;i<500;i++)document.title='flood '+(++n)},1);</script>",
     "/dark": "<title>?</title><script>const q=matchMedia('(prefers-color-scheme: dark)');const t=()=>document.title='dark '+q.matches;q.onchange=t;t()</script>",
     "/size": "<title>?</title><script>const t=()=>document.title=innerWidth+'x'+innerHeight+' '+document.visibilityState;onresize=document.onvisibilitychange=t;t()</script>",

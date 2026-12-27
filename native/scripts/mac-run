@@ -466,6 +466,27 @@ SWIFT
   touch_ 60 305
   keys 'keystroke "a z"'
   shows "typed words are the page's" '"typed a z"'
+  # The button to the left of the round one. The page is below the app's drawing then, and gets no press and no key.
+  touch_ $((${room% *} - 122)) -25
+  shows "the page is marked" "marks=Some\\(\\(0, Select\\)\\)"
+  touch_ 60 25
+  shows "a press chooses a link and does not follow it" "marks=Some\\(\\(1, Select\\)\\)"
+  shows "and the page is where it was" "/ \"typed a z\" "
+  keys 'keystroke "Blue"'; sleep 1
+  picture tab-marked
+  keys 'key code 36'
+  shows "with its words it goes into the message" "marks=None"
+  sleep 1
+  picture tab-marks-added
+  touch_ $((${room% *} - 122)) -25
+  shows "the page is marked again" "marks=Some\\(\\(0, Select\\)\\)"
+  keys 'keystroke "d"'
+  shows "a letter takes a tool" "marks=Some\\(\\(0, Draw\\)\\)"
+  picture tab-marks-draws
+  keys 'key code 53'
+  shows "Escape ends it" "marks=None"
+  touch_ 60 305
+  shows "and the page has the keyboard again" "keys=true"
   echo nothing | within 10 pbcopy
   keys 'keystroke "a" using command down'; sleep 1
   keys 'keystroke "c" using command down'; sleep 1
