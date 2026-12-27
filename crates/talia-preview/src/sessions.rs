@@ -24,6 +24,8 @@ pub struct Open {
     pub color_scheme: Option<ColorScheme>,
     pub zoom_factor: Option<f64>,
     pub reveal: Option<bool>,
+    /// The server's own browser is to have it, also where the app could draw it.
+    pub headless: bool,
     /// The agent session that opened it and may drive it.
     pub automation_owner: Option<String>,
     pub opener_tab_id: Option<String>,
@@ -167,7 +169,7 @@ impl Sessions {
             zoom_factor: open.zoom_factor,
             profile_id: open.profile_id,
             runtime: open.runtime,
-            headless: None,
+            headless: (server && open.headless).then_some(true),
             automation_owner: open.automation_owner.filter(|_| server),
             reveal: open.reveal,
             reveal_request: None,

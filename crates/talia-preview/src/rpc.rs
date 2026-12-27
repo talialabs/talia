@@ -74,6 +74,9 @@ struct OpenInput {
     color_scheme: Option<ColorScheme>,
     zoom_factor: Option<f64>,
     reveal: Option<bool>,
+    /// talia's own: the native app says that a tab stays with the server's browser.
+    #[serde(default)]
+    headless: Option<bool>,
 }
 
 impl Input for OpenInput {
@@ -267,6 +270,7 @@ fn open(sessions: &Sessions, near: &str, payload: Value) -> Result<Value, RpcErr
             color_scheme: input.color_scheme,
             zoom_factor: input.zoom_factor,
             reveal: input.reveal,
+            headless: input.headless == Some(true),
             automation_owner: None,
             opener_tab_id: None,
         })

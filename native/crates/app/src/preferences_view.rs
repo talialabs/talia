@@ -412,7 +412,11 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let value = main.setting_value(one);
     let server = one.held == Held::Server;
     // A row that hangs on its own key has its arrow on the row above.
-    let changed = !preferences::is_default(one, &value) && one.with != Some(one.key)
+    let usual = match one.held {
+        Held::Server => preferences::is_default(one, &value),
+        Held::Device => value == main.device().at_first(one.key),
+    };
+    let changed = !usual && one.with != Some(one.key)
         || one.key == browser_settings::ENGINE
             && main.device().value(browser_settings::CUSTOM_URL).as_str() > Some("");
     // The writing style's arrow also stands for its own instructions, drawn under it.

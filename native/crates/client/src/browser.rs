@@ -94,6 +94,12 @@ impl Tab {
         })
     }
 
+    /// The server's own browser has its page, and what that is signed in to.
+    #[must_use]
+    pub fn is_of_servers_browser(&self) -> bool {
+        self.is_servers && !self.for_app
+    }
+
     /// What its tab in the panel says (`surfaceTabLabels.ts`).
     #[must_use]
     pub fn label(&self) -> String {

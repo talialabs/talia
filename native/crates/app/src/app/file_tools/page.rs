@@ -585,6 +585,10 @@ mod tests {
     fn with_a_web_engine_the_page_runs_there_and_a_change_loads_it_anew_at_its_place() {
         let mut app = drawn();
         let main = app.main_mut().expect("the main screen");
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("talia"));
+        store.settle_browser().expect("settled");
+        main.load_preferences(store.clone());
         let told = Rc::new(Told::default());
         main.set_web_engine(Some(Rc::new(MadeUp(Rc::clone(&told)))), None);
         main.close_file_page();
@@ -611,6 +615,8 @@ mod tests {
             "show http://127.0.0.1:1/b/index.html",
         ];
         assert_eq!(*told.0.borrow(), wanted);
+        // By that folder it is known who had browser's tabs on this computer.
+        assert!(!store.browser_folder().exists());
         // It ends: the person is told, and may try again.
         *told.1.borrow_mut() = Some(Lost::Page("It ended.".into()));
         assert_eq!(main.tick_file_web(0), (true, None));

@@ -25,6 +25,7 @@ use crate::{enter, goes_on, later, scene_timed, settle};
 
 mod boxes;
 mod marks;
+mod usual;
 
 struct Trial {
     runtime: Runtime<App>,
@@ -49,16 +50,24 @@ fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
 }
 
 fn on() -> Trial {
+    with(|store| {
+        let on = |_| json!(true);
+        store.change_device("browserOnThisComputer", on).unwrap();
+    })
+}
+
+/// With what `keeps` has put into the app's folder before it starts.
+fn with(keeps: impl FnOnce(&Store)) -> Trial {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = scene_timed("browser", goes_on);
     let engine = Scripted::default();
     let store = Store::new(folder.path().join("talia"));
+    keeps(&store);
     let mine = engine.clone();
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
         main.load_preferences(store);
         main.set_web_engine(Some(Rc::new(mine)), None);
-        main.keep_preference("browserOnThisComputer", json!(true));
     });
     settle(&mut runtime);
     Trial {

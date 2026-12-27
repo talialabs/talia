@@ -46,6 +46,16 @@ const NO_PICTURE_AFTER_MS: Millis = 10_000;
 /// A JPEG of this size is the largest that is read.
 const DECODE: u32 = 8192;
 
+/// Where a tab goes on that opens as another one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Goes {
+    Here,
+    /// Which has the app draw it, or its own browser, as any new tab of its.
+    ToTheServer,
+    /// Its own browser in any case.
+    ToTheServersBrowser,
+}
+
 /// The room for the page, in points, and the window's scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Area {
@@ -533,12 +543,20 @@ impl Main {
 
     /// A page lost to a restart of the server opens again, in its tab's place.
     fn reopen_lost(&mut self, thread: &str, lost: Tab) {
-        let here = lost.here && self.why_not_here().is_none();
-        self.open_as_another(thread, lost, here);
+        let goes = if lost.here && self.why_not_here().is_none() {
+            Goes::Here
+        } else if lost.is_of_servers_browser() {
+            // With its sign-ins, also when new tabs run here by now.
+            Goes::ToTheServersBrowser
+        } else {
+            Goes::ToTheServer
+        };
+        self.open_as_another(thread, lost, goes);
     }
 
-    /// The page of a tab opens as another one, in its place and `here` or in the server's browser.
-    fn open_as_another(&mut self, thread: &str, old: Tab, here: bool) {
+    /// The page of a tab opens as another one, in its place.
+    fn open_as_another(&mut self, thread: &str, old: Tab, goes: Goes) {
+        let here = goes == Goes::Here;
         if !self.browser.reopening.insert(old.id.clone()) {
             return;
         }
@@ -549,6 +567,9 @@ impl Main {
         browser_settings::open_with(&mut call, self.device());
         if here && !(old.is_servers && self.will_draw_for_server()) {
             browser::here::runs(&mut call);
+        }
+        if goes == Goes::ToTheServersBrowser {
+            call.payload["headless"] = true.into();
         }
         if let Some(profile) = profile {
             call.payload["profileId"] = profile.into();

@@ -453,7 +453,7 @@ with a real page in `app/tests/it/browser.rs`.
 - Missing: sound and input methods.
 - Missing too: the empty tab's list of pages used before.
 
-**A tab in this computer's web engine** ("Open pages on this computer", off by default). The page runs
+**A tab in this computer's web engine** ("Open pages on this computer", on by default). The page runs
 in the system's engine and no picture comes from the server: `app/browser/here.rs`, `web_engine/tab.rs`;
 on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Mac WKWebView by
 `web_engine/mac_tabs.rs` and `vendor/wry/src/wkwebview/tab.rs`.
@@ -461,6 +461,16 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - For the panel it is a tab like the others. What its page asks and hands out is put into the words of
   the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
   and the address row are drawn by the same code.
+- It is on for whoever has chosen nothing (`browser_settings::starts_on`), but not before macOS 14, whose WebKit keeps no
+  sign-ins for a profile. Off was the default once, and then a switch that was put back left nothing in `preferences.json`.
+  So the first start of a version with the new default settles it, once and in one write, before a page can run
+  (`Store::settle_browser`): `browser/profiles` is there and no value means that somebody had it on and switched it off, and
+  stays off. Only a browser's tab makes that folder. Until it is settled it counts as off. From then on the switch is
+  always kept, also as what is the default; the row's arrow and "Restore device defaults" forget it.
+- The tabs of a server on another computer run here only where that server lets others reach its ports
+  (`may_forward`), as in upstream's `previewRuntimeFor`: else all of them are in its browser, not only its `localhost`.
+- A tab that is in the server's browser stays there with its sign-ins, also when the server starts again: the app
+  asks for the new one with `headless: true`, talia's own field of `preview.open`. A server without it lets the app draw it.
 - With the server on this computer new tabs are the server's own and agents work in them too: see "An agent in a
   tab on this computer". Of a server elsewhere, and before the server knows this app, it is so:
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,

@@ -28,6 +28,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::browser_settings;
 use crate::navigation_entries;
 use crate::settings;
 use crate::shell::groups;
@@ -1624,11 +1625,12 @@ pub const TABLE: &[Setting] = &[
         section: "Browser defaults",
         key: "browserOnThisComputer",
         held: Held::Device,
-        about: "New tabs run in this computer's own web engine instead of the server's browser. Cookies and downloads stay here, and you sign in anew: the sign-ins of the server's browser don't come along. If the server is on this computer, agents work in these tabs too, with the sign-ins you made in them. Agents of a server on another computer keep to that server's browser.",
+        about: "New tabs run in this computer's own web engine instead of the server's browser. Cookies and downloads stay here, and you sign in anew: the sign-ins of the server's browser don't come along. If the server is on this computer, agents work in these tabs too, with the sign-ins you made in them. Agents of a server on another computer keep to that server's browser, and your tabs too if it lets no other device reach its ports.",
         label: "Open pages on this computer",
         reset: "Reset where pages open to default",
         control: Control::Switch,
-        default: Val::Bool(false),
+        // Not on every system, see `Device::at_first`.
+        default: Val::Bool(true),
         with: None,
     },
     Setting {
@@ -1715,8 +1717,18 @@ impl Device {
         self.0
             .get(key)
             .cloned()
-            .or_else(|| setting(key).map(|one| one.default.json()))
-            .unwrap_or_default()
+            .unwrap_or_else(|| self.at_first(key))
+    }
+
+    /// What holds for a key that nothing was chosen for.
+    #[must_use]
+    pub fn at_first(&self, key: &str) -> Value {
+        if key == browser_settings::ON_THIS_COMPUTER {
+            // Off as before until what was chosen earlier is settled.
+            let is_settled = self.0.contains_key(browser_settings::SETTLED);
+            return json!(is_settled && browser_settings::starts_on());
+        }
+        setting(key).map_or(Value::Null, |one| one.default.json())
     }
 
     #[must_use]
@@ -1735,9 +1747,11 @@ impl Device {
         self.0.get(key)
     }
 
-    /// Keeps `value`, or forgets the key when it is what it would be anyway.
+    /// Keeps `value`, or forgets the key when it is what it would be anyway. Where a page opens is
+    /// kept also then: what somebody chose holds when the default changes.
     pub fn set(&mut self, key: &str, value: Value) {
-        if setting(key).is_some_and(|one| one.default.json() == value) || value.is_null() {
+        let is_usual = key != browser_settings::ON_THIS_COMPUTER && value == self.at_first(key);
+        if is_usual || value.is_null() {
             self.0.remove(key);
         } else {
             self.0.insert(key.to_owned(), value);
@@ -1770,9 +1784,41 @@ impl Store {
         let _lock = self.hold_choices()?;
         let mut device = self.device();
         device.set(key, change(device.value(key)));
-        let text = Value::Object(device.0.clone()).to_string();
-        self.put_choice(DEVICE, text.as_bytes())?;
+        self.put_device(&device)?;
         Ok(device)
+    }
+
+    fn put_device(&self, device: &Device) -> io::Result<()> {
+        let text = Value::Object(device.0.clone()).to_string();
+        self.put_choice(DEVICE, text.as_bytes())
+    }
+
+    /// New tabs run on this computer by default, but not for somebody who had that on once and
+    /// switched it off when off was the default, of which only the pages' folder is left. Done once
+    /// for all time and in one write, before a page can run and make that folder.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written: it stays off, and is done at the next start.
+    pub fn settle_browser(&self) -> io::Result<()> {
+        if self.device().0.contains_key(browser_settings::SETTLED) {
+            return Ok(());
+        }
+        let _lock = self.hold_choices()?;
+        // Not over a file that this app cannot read.
+        let mut device = match std::fs::read(self.folder().join(DEVICE)) {
+            Ok(text) => Device(serde_json::from_slice(&text)?),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Device::default(),
+            Err(error) => return Err(error),
+        };
+        if device.0.contains_key(browser_settings::SETTLED) {
+            return Ok(());
+        }
+        let key = browser_settings::ON_THIS_COMPUTER;
+        if device.kept(key).is_none() && self.browser_folder().join("profiles").is_dir() {
+            device.set(key, json!(false));
+        }
+        device.set(browser_settings::SETTLED, json!(true));
+        self.put_device(&device)
     }
 }
 
@@ -2071,7 +2117,6 @@ pub fn queues(device: &Device, running: bool, approval: bool, other: bool) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::browser_settings;
 
     #[test]
     fn every_built_setting_is_one_the_web_app_knows() {
@@ -2249,6 +2294,77 @@ mod tests {
             .change_device("diffLayout", |_| json!("stacked"))
             .unwrap();
         assert_eq!(left, Device::default());
+    }
+
+    fn kept(store: &Store) -> Option<Value> {
+        let device = store.device();
+        device.kept(browser_settings::ON_THIS_COMPUTER).cloned()
+    }
+
+    fn opens_here(store: &Store) -> bool {
+        browser_settings::on_this_computer(&store.device())
+    }
+
+    #[test]
+    fn where_pages_open_is_settled_once_for_who_had_chosen_before() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let profiles = store.browser_folder().join("profiles");
+        // Nothing was done yet, and a start that ended before this leaves it so.
+        assert!(!opens_here(&store));
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), None);
+        assert_eq!(opens_here(&store), browser_settings::starts_on());
+        // The first page makes the folder, and the app may end in the middle of anything after.
+        std::fs::create_dir_all(&profiles).unwrap();
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), None);
+
+        // Somebody had it on, and switched it off, which left no trace but the folder.
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        std::fs::create_dir_all(store.browser_folder().join("profiles")).unwrap();
+        store.change_device("diffLayout", |_| json!("split")).unwrap();
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), Some(json!(false)));
+        assert_eq!(store.device().value("diffLayout"), "split");
+        // The arrow forgets also that, and it stays forgotten.
+        store
+            .change_device(browser_settings::ON_THIS_COMPUTER, |_| Value::Null)
+            .unwrap();
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), None);
+
+        // On is on. Its folder says nothing then.
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        std::fs::create_dir_all(store.browser_folder().join("profiles")).unwrap();
+        store
+            .change_device(browser_settings::ON_THIS_COMPUTER, |_| json!(true))
+            .unwrap();
+        store.settle_browser().unwrap();
+        assert!(opens_here(&store));
+        // Downloads and the like in the folder beside it are none.
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        std::fs::create_dir_all(store.browser_folder().join("downloads")).unwrap();
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), None);
+    }
+
+    #[test]
+    fn a_file_that_can_not_be_read_is_not_settled_over() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        store.settle_browser().unwrap();
+        let file = store.folder().join(DEVICE);
+        std::fs::write(&file, "{\"diffLayout\": \"spl").unwrap();
+        assert!(store.settle_browser().is_err());
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "{\"diffLayout\": \"spl"
+        );
+        assert!(!opens_here(&store));
     }
 
     fn device(pairs: &[(&str, &str)]) -> Device {

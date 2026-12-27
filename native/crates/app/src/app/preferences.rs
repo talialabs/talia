@@ -401,7 +401,12 @@ impl Main {
             {
                 self.change_setting(own, own.default.json());
             }
-            self.change_setting(setting, setting.default.json());
+            // Forgotten, and not chosen anew as what is the default now.
+            let first = match setting.held {
+                Held::Server => setting.default.json(),
+                Held::Device => Value::Null,
+            };
+            self.change_setting(setting, first);
         }
     }
 

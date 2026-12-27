@@ -4,6 +4,8 @@
 
 pub mod profiles;
 
+use std::sync::OnceLock;
+
 use serde_json::{Value, json};
 use url::Url;
 
@@ -22,6 +24,8 @@ pub const CUSTOM_URL: &str = "browserCustomSearchUrl";
 pub const AUTO_SHOW: &str = "browserAutoShowFloatingPreview";
 /// talia's own: new tabs run in this computer's web engine.
 pub const ON_THIS_COMPUTER: &str = "browserOnThisComputer";
+/// What was chosen before that was on by default is settled ([`crate::store::Store::settle_browser`]).
+pub const SETTLED: &str = "browserOnThisComputerSettled";
 /// Why they do not, as the person was told last.
 pub const TOLD_WHY_NOT: &str = "browserOnThisComputerTold";
 
@@ -97,6 +101,29 @@ pub fn floats_by_itself(device: &Device) -> bool {
 #[must_use]
 pub fn on_this_computer(device: &Device) -> bool {
     device.value(ON_THIS_COMPUTER) == true
+}
+
+/// Whether they do so for somebody who has not chosen. Before macOS 14 the system keeps no sign-ins
+/// for a profile, so there it is only for those who ask for it.
+#[must_use]
+pub fn starts_on() -> bool {
+    static IS_ON: OnceLock<bool> = OnceLock::new();
+    *IS_ON.get_or_init(|| {
+        if cfg!(target_os = "macos") {
+            let version = "/System/Library/CoreServices/SystemVersion.plist";
+            std::fs::read_to_string(version).is_ok_and(|text| mac_of(&text) >= Some(14))
+        } else {
+            cfg!(target_os = "linux")
+        }
+    })
+}
+
+/// The first number of macOS's version, by the system's own list.
+fn mac_of(list: &str) -> Option<u32> {
+    let (_, version) = list.split_once("<key>ProductVersion</key>")?;
+    let (_, version) = version.split_once("<string>")?;
+    let (version, _) = version.split_once("</string>")?;
+    version.trim().split('.').next()?.parse().ok()
 }
 
 /// Gives a new tab (`preview.open`) what is chosen for new tabs.
@@ -461,6 +488,20 @@ pub fn address_for(typed: &str, template: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_number_of_macos_is_read() {
+        let list = |version: &str| {
+            format!(
+                "<dict>\n\t<key>ProductBuildVersion</key>\n\t<string>22G1</string>\n\t\
+                <key>ProductVersion</key>\n\t<string>{version}</string>\n</dict>"
+            )
+        };
+        assert_eq!(mac_of(&list("13.7.8")), Some(13));
+        assert_eq!(mac_of(&list("26.1")), Some(26));
+        assert_eq!(mac_of(&list("14")), Some(14));
+        assert_eq!(mac_of("<dict></dict>"), None);
+    }
 
     #[test]
     fn the_address_bar_is_the_web_apps() {

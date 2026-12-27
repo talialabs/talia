@@ -22,12 +22,13 @@ use talia_native_client::browser_extras::{Adjust, Download, Scheme};
 use talia_native_client::browser_files::{self, Job, safe_name};
 use talia_native_client::browser_record::Tap;
 use talia_native_client::browser_settings;
+use talia_native_client::details_card::may_forward;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Store};
 
 use super::driven::Hosting;
 use super::films::{Camera, Filming, Lent};
-use super::{Live, PAGE, refused};
+use super::{Goes, Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
@@ -364,12 +365,20 @@ impl App {
 }
 
 impl Main {
-    /// New tabs run in this computer's web engine.
+    /// New tabs run in this computer's web engine. Those of another computer only where its
+    /// `localhost` leads there too, as upstream has it (`previewRuntimeFor`).
     #[must_use]
     pub fn opens_here(&self) -> bool {
         browser_settings::on_this_computer(self.device())
+            && self.leads_to_the_server()
             && self.why_not_here().is_none()
             && self.kept_store().is_some()
+    }
+
+    /// Whether the server is this computer's, or lets this app reach its ports.
+    fn leads_to_the_server(&self) -> bool {
+        let config = self.server_config().value();
+        self.browser.here.with_server || !config.is_null() && may_forward(config)
     }
 
     /// Why no page runs in this computer's web engine.
@@ -1079,7 +1088,7 @@ impl Main {
         if let Some(url) = url {
             old.url = url;
         }
-        self.open_as_another(&thread, old, false);
+        self.open_as_another(&thread, old, Goes::ToTheServersBrowser);
     }
 
     /// Whether the server could draw the page instead.
