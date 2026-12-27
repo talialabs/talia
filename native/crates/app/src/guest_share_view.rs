@@ -17,7 +17,7 @@ use crate::app::guest_share::{Dialog, Step};
 use crate::app::{App, Main};
 use crate::broadcast_view::Mask;
 use crate::look::{BODY, Look, SMALL, TINY, TITLE};
-use crate::{composer, glance_view, icons, media, recording_view, row_menu};
+use crate::{composer, glance_view, icons, keys, media, recording_view, row_menu};
 
 /// The entry of the menu of a thread's row, for a session that may make the link.
 pub(crate) fn menu_item(main: &Main, server: &Arc<str>, thread: &ThreadRow) -> Option<MenuItem> {
@@ -122,6 +122,10 @@ fn terms(main: &Main, open: &Dialog, app: &App) -> &'static str {
     if matches!(open.step, Step::Created(_)) {
         return "The link works once and expires in 24 hours. It is shown only here: copy it now.";
     }
+    // The server would refuse it.
+    if main.guest_messages_wait(&open.thread) {
+        return "Answer the waiting messages first. Then you can make a new link.";
+    }
     match main.guest_share_of(&open.thread) {
         Some(Some(share)) if !share.expired(app.now) => {
             "The link works once and expires in 24 hours. A new link ends the current one."
@@ -193,6 +197,7 @@ fn actions(look: &Look, main: &Main, open: &Dialog, server: &Arc<str>) -> Vec<El
     if matches!(open.step, Step::Created(_)) {
         return vec![leaves("Done", Variant::Default, "guest-done")];
     }
+    let waits = main.guest_messages_wait(&open.thread);
     let of = Arc::clone(server);
     let create = Button::new(if creating {
         "Creating…"
@@ -201,7 +206,7 @@ fn actions(look: &Look, main: &Main, open: &Dialog, server: &Arc<str>) -> Vec<El
     })
     .variant(Variant::Default)
     .size(Size::Xs)
-    .disabled(creating || !main.can_make_guest_link())
+    .disabled(creating || waits || !main.can_make_guest_link())
     .build(look.paint())
     .on_press(move |app: &mut App| {
         if let Some(main) = app.server_mut(&of) {
@@ -252,7 +257,7 @@ pub(crate) fn mark(app: &App, main: &Main, dark: bool) -> Option<El> {
             .child(icon(&icons::USER, 14.0).color(guest))
             .child(
                 row().role("status").min_w(0.0).child(
-                    text(share.said(app.now))
+                    text(share.said(app.now, main.guest_links_paused()))
                         .font(TINY)
                         .color(look.muted)
                         .truncate(),
@@ -301,18 +306,23 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
     );
     let answer = |words: &str, send: bool, variant| {
         let id = message.id.clone();
-        Button::new(words)
+        let key = if send { "guest-send" } else { "guest-dismiss" };
+        let button = Button::new(words)
             .variant(variant)
             .size(Size::Xs)
             .disabled(main.guest_busy(&message.id) || !main.can_answer_guests())
             .build(look.paint())
             .label(format!("{words} message from {name}"))
-            .on_press(move |app: &mut App| {
+            .key(key);
+        // The next message's button comes to where this one was: a press that was for this one must
+        // not send what nobody has read.
+        keys::comes(button, format!("{}:{id}:{key}", main.pane_key())).on_press(keys::meant_here(
+            move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_with_mut(pane) {
                     main.in_pane(pane, |main| main.resolve_guest_message(&id, send));
                 }
-            })
-            .key(if send { "guest-send" } else { "guest-dismiss" })
+            },
+        ))
     };
     let answers = main.may_operate().then(|| {
         row()
@@ -330,7 +340,9 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
             .wrap_anywhere()
             .selectable(true)
     });
-    col()
+    // Nor does the keyboard go on to the next one's.
+    let card = format!("guest-message:{}:{}", main.pane_key(), message.id);
+    keys::hands_on_nothing(col(), card)
         .key(format!("guest-message:{}", message.id))
         .role("listitem")
         .label(format!("{name} (guest)"))

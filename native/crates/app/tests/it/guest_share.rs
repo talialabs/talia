@@ -1,17 +1,23 @@
 //! Sharing a thread with a guest: who is offered it, the link, which is a secret, the mark over
 //! the thread, and the guest's messages.
 
-use rune::{Runtime, clipboard};
+use rune::{Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native::guest_share_scenes::{LINK, OWNER, active, messages, offered, say};
 use talia_native::scenes::NOW;
+use talia_native_client::alerts::Facts;
+use talia_native_client::attached::Source;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::usage::SESSION;
 use talia_native_client::{Action, Event, Refusal};
 
+use crate::access::polled;
+use crate::double_press::{self, has, middle, wait};
+use crate::no_second_approve::tab_to;
 use crate::threads::right_click;
 use crate::window::{actions, main_of, toasted};
-use crate::{scene, settle};
+use crate::{goes_on, later, scene, scene_timed, settle};
 
 /// The calls of this method, with their numbers.
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
@@ -336,6 +342,215 @@ fn a_guests_message_is_sent_or_dismissed_once() {
     assert_eq!(commands(&runtime).len(), 3);
 }
 
+/// Two messages of one height, and what is left when one of them is answered.
+fn alike(without: &str) -> Value {
+    let mut share = messages();
+    let list = share["messages"].as_array_mut().expect("messages");
+    list.retain(|one| one["id"] == "guest-1");
+    let mut other = list[0].clone();
+    other["id"] = json!("guest-2");
+    list.push(other);
+    list.retain(|one| one["id"] != without);
+    share
+}
+
+/// The path of a button of this message, and where it is.
+fn button(runtime: &Runtime<App>, message: &str, key: &str) -> Option<(String, [f32; 4])> {
+    let path = format!("guest-message:{message}/answers/{key}");
+    { runtime.elements().into_iter() }
+        .find(|one| !one.exiting && one.path.ends_with(&path))
+        .map(|one| (one.path, one.rect))
+}
+
+/// When a message is answered, the button of another one comes to where the pressed one was. A
+/// press that was not meant for that one sends nothing that nobody has read.
+#[test]
+fn a_press_right_after_the_messages_moved_answers_no_other_one() {
+    let mut hits = 0;
+    for (answered, next) in [("guest-1", "guest-2"), ("guest-2", "guest-1")] {
+        for key in ["guest-send", "guest-dismiss"] {
+            // A double click, and one press long after the first.
+            for (news, pause) in [(0.1, 0.05), (0.9, 0.1), (0.9, 0.4)] {
+                crate::still::forget();
+                let mut runtime = scene_timed("guest-messages", goes_on);
+                change(&mut runtime, |main| say(main, &alike("")));
+                let (_, place) = button(&runtime, answered, key).expect("its button");
+                let at = middle(place);
+                double_press::press(&mut runtime, at);
+                assert_eq!(commands(&runtime).len(), 1, "{answered}, {key}");
+                wait(&mut runtime, news);
+                let left = alike(answered);
+                runtime.update(move |app, _| say(app.main_mut().expect("a screen"), &left));
+                wait(&mut runtime, pause);
+                let under = |runtime: &Runtime<App>| {
+                    button(runtime, next, key).is_some_and(|(_, place)| has(place, at))
+                };
+                if !under(&runtime) {
+                    continue;
+                }
+                hits += 1;
+                double_press::press(&mut runtime, at);
+                let sent = commands(&runtime);
+                assert_eq!(
+                    sent.len(),
+                    1,
+                    "{next}, {key}, {news} s, {pause} s: {sent:?}"
+                );
+                // Once it has stood there, the same press counts.
+                wait(&mut runtime, 1.2);
+                assert!(under(&runtime), "{next}, {key}");
+                double_press::press(&mut runtime, at);
+                let sent = commands(&runtime);
+                assert_eq!(
+                    sent.len(),
+                    2,
+                    "{next}, {key}, {news} s, {pause} s: {sent:?}"
+                );
+                assert_eq!(sent[1].1["guestMessageId"], next);
+            }
+        }
+    }
+    assert!(hits > 0, "no button comes under the pointer");
+}
+
+#[test]
+fn a_second_key_answers_no_other_message() {
+    for key in ["guest-send", "guest-dismiss"] {
+        crate::still::forget();
+        let mut runtime = scene("guest-messages");
+        let (path, _) = button(&runtime, "guest-1", key).expect("its button");
+        tab_to(&mut runtime, &path);
+        let press = |runtime: &mut Runtime<App>, key: Key| {
+            runtime.key(KeyEvent::from(key));
+            settle(runtime);
+        };
+        press(&mut runtime, Key::Text(" ".to_owned()));
+        assert_eq!(commands(&runtime).len(), 1, "{key}");
+        press(&mut runtime, Key::Text(" ".to_owned()));
+        change(&mut runtime, |main| {
+            let mut left = messages();
+            left["messages"][1]["status"] = json!("sent");
+            say(main, &left);
+        });
+        press(&mut runtime, Key::Text(" ".to_owned()));
+        press(&mut runtime, Key::Enter);
+        assert_eq!(commands(&runtime).len(), 1, "{key}");
+    }
+}
+
+/// The server hands the agent all that the guest wrote: so all of it is on the screen.
+#[test]
+fn what_a_guest_hides_in_a_message_a_name_or_a_file_is_shown() {
+    let runtime = scene("guest-hidden");
+    let all = said(&runtime);
+    for shown in [
+        "Looks good, thanks!U+E0068U+E0069\nThe timesU+200B are in here.",
+        "AU+200Bda is a guest",
+        "AU+200Bda (guest)",
+        "Send message from AU+200Bda",
+        "timesU+202Evsc.sh",
+    ] {
+        assert!(all.contains(shown), "{shown}: {all}");
+    }
+    for hidden in ['\u{200B}', '\u{202E}', '\u{E0068}'] {
+        assert!(!all.contains(hidden), "{hidden:?}");
+    }
+}
+
+#[test]
+fn the_mark_says_that_the_switch_is_off() {
+    let mut runtime = scene("guest-link-paused");
+    assert!(words(&runtime).contains("Guest link paused"));
+    // The share is still there, and can be ended.
+    assert!(!disabled(&runtime, "stop-sharing"));
+    change(&mut runtime, |main| offered(main, &OWNER));
+    assert!(words(&runtime).contains("Guest link active"));
+}
+
+/// The server refuses a new link while a guest waits for an answer.
+#[test]
+fn no_new_link_is_made_while_messages_wait() {
+    let first = "Answer the waiting messages first";
+    let mut runtime = scene("guest-link-waits");
+    assert!(words(&runtime).contains(first));
+    assert!(disabled(&runtime, "guest-create"));
+    change(&mut runtime, Main::create_guest_link);
+    assert_eq!(calls(&runtime, "guestShare.create"), []);
+    change(&mut runtime, |main| say(main, &active()));
+    assert!(!words(&runtime).contains(first));
+    assert!(!disabled(&runtime, "guest-create"));
+
+    // Of a thread that no pane shows the list tells it.
+    crate::still::forget();
+    let mut runtime = menu(&OWNER, |_| ());
+    let shown = main_of(&runtime).view.shell.threads.clone();
+    let other = { shown.iter().find(|row| row.id != "t1") }.expect("another thread");
+    let id = other.id.clone();
+    change(&mut runtime, move |main| {
+        main.close_title_menu();
+        main.open_guest_share(&id);
+    });
+    assert!(!disabled(&runtime, "guest-create"));
+    let id = other.id.clone();
+    change(&mut runtime, move |main| {
+        let told = json!({"id": id, "status": "idle", "pendingGuestMessageCount": 1});
+        let told = serde_json::from_value(told).expect("a thread");
+        let mut view = main.view.clone();
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == id);
+        std::sync::Arc::make_mut(row.expect("its row")).facts = Facts::of(&told);
+        main.show_at_once(view);
+    });
+    assert!(disabled(&runtime, "guest-create"));
+    assert!(words(&runtime).contains(first));
+}
+
+/// Without an answer to what this session may do the buttons are missing, so it is asked again.
+#[test]
+fn what_the_session_may_do_is_asked_again_after_a_failure() {
+    let asked = |runtime: &Runtime<App>| -> Vec<u64> {
+        { actions(runtime).iter() }
+            .filter_map(|action| match action {
+                Action::Fetch {
+                    number,
+                    source: Source::Own(path),
+                    ..
+                } if path == SESSION => Some(*number),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut runtime = scene_timed("tools", goes_on);
+    change(&mut runtime, |main| say(main, &active()));
+    for _ in 0..2 {
+        let before = asked(&runtime);
+        let number = *before.last().expect("it is asked");
+        change(&mut runtime, move |main| {
+            let file = Err(Refusal {
+                tag: String::new(),
+                text: "The machine did not answer.".into(),
+            });
+            main.heard(Event::Fetched { number, file });
+        });
+        assert!(runtime.find("guest-share").is_some());
+        assert!(runtime.find("stop-sharing").is_none());
+        polled(&mut runtime);
+        // Not at once.
+        later(3.0);
+        polled(&mut runtime);
+        assert_eq!(asked(&runtime), before);
+        later(3.0);
+        polled(&mut runtime);
+        assert_eq!(asked(&runtime).len(), before.len() + 1);
+    }
+    change(&mut runtime, |main| offered(main, &OWNER));
+    assert!(!disabled(&runtime, "stop-sharing"));
+    let done = asked(&runtime);
+    later(60.0);
+    polled(&mut runtime);
+    assert_eq!(asked(&runtime), done);
+}
+
 #[test]
 fn a_session_that_only_reads_sees_the_messages_without_buttons() {
     let mut runtime = scene("tools");
@@ -377,6 +592,11 @@ fn labs_says_what_guest_links_need() {
     let runtime = scene("guest-labs");
     let page = words(&runtime);
     assert!(page.contains("Needs Talia Connect"), "{page}");
+    assert!(
+        page.contains("Links that have not expired work again"),
+        "{page}"
+    );
+    assert!(!page.contains('`'), "{page}");
     assert!(!page.contains("T3 Connect"), "{page}");
     assert!(!disabled(&runtime, "guest-links-sign-in"));
     crate::still::forget();

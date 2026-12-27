@@ -1331,7 +1331,7 @@ pub const TABLE: &[Setting] = &[
         section: "Beta",
         key: "guestSharingEnabled",
         held: Held::Server,
-        about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs Talia Connect: sign in and link this machine in Sharing & access. A tunnel of your own (`talia tunnel setup`) works too. Turning it off stops every guest link.",
+        about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs Talia Connect: sign in and link this machine in Sharing & access. A tunnel of your own (talia tunnel setup) works too. Turning it off shuts guests out. Links that have not expired work again when you turn it on; use Stop sharing to end one.",
         label: "Guest links",
         reset: "Reset guest links to default",
         control: Control::Switch,

@@ -21,6 +21,9 @@ pub(super) const WAKE: WakeKey = WakeKey::new(295);
 /// How long the button says "Copied".
 const COPIED_FOR: Millis = 2_000;
 
+/// How long after a question about this session's rights that had no answer it is asked again.
+const ASK_AGAIN: Millis = 5_000;
+
 #[derive(Default)]
 pub struct State {
     dialog: Option<Dialog>,
@@ -29,6 +32,8 @@ pub struct State {
     /// The shares that are being ended and the messages that are being answered, by their ids. One
     /// the server took stays here: its news may come after its answer.
     busy: HashSet<String>,
+    /// When to ask again what this session may do.
+    ask_at: Option<Millis>,
     /// The time of the last look.
     now: Millis,
 }
@@ -92,6 +97,23 @@ impl Main {
         self.may_share_with_guests() && self.hears_guests()
     }
 
+    /// The switch in Labs is off: no guest is let in.
+    #[must_use]
+    pub fn guest_links_paused(&self) -> bool {
+        guest_share::paused(self.server_config().value())
+    }
+
+    /// Messages of a guest wait in this thread: until they are answered the server makes no new
+    /// link. The list tells it of a thread that no pane shows.
+    #[must_use]
+    pub fn guest_messages_wait(&self, thread: &str) -> bool {
+        if let Some(share) = self.guest_share_of(thread) {
+            return share.is_some_and(|share| !share.waiting.is_empty());
+        }
+        let row = self.listed(thread);
+        row.is_some_and(|row| row.facts.guests() > 0)
+    }
+
     /// A share can be ended and a message answered now. For a session that may not, there are no
     /// buttons at all.
     #[must_use]
@@ -139,7 +161,9 @@ impl Main {
     }
 
     pub fn create_guest_link(&mut self) {
-        if !self.can_make_guest_link() {
+        let waits = { self.guest_share.dialog.as_ref() }
+            .is_some_and(|dialog| self.guest_messages_wait(&dialog.thread));
+        if waits || !self.can_make_guest_link() {
             return;
         }
         let Some(dialog) = &mut self.guest_share.dialog else {
@@ -223,9 +247,30 @@ impl Main {
         }
     }
 
+    /// While a thread that is shared shows, and the question what this session may do had no answer:
+    /// without one the buttons are missing. Asks again when the moment has come, and says when to
+    /// look again.
+    fn ask_again_for_guests(&mut self, now: Millis) -> Option<Millis> {
+        let shared = |main: &Self| main.thread().is_some_and(|thread| thread.shared.is_some());
+        let missing = self.check_failed() && self.hears_guests();
+        if !missing || !self.of_panes(shared).contains(&true) {
+            self.guest_share.ask_at = None;
+            return None;
+        }
+        let at = *self.guest_share.ask_at.get_or_insert(now + ASK_AGAIN);
+        if now < at {
+            return Some(at);
+        }
+        self.guest_share.ask_at = None;
+        self.check_again();
+        self.ask_what_is_allowed();
+        None
+    }
+
     /// Whether something is drawn otherwise now, and when to look again: "Copied" is over, a link
-    /// has expired.
+    /// has expired, the session's rights are asked for again.
     pub(super) fn guest_share_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let ask = self.ask_again_for_guests(now);
         let before = std::mem::replace(&mut self.guest_share.now, now);
         let ends = self.of_panes(|main| main.thread()?.shared.as_ref()?.expires);
         let ends: Vec<Millis> = ends.into_iter().flatten().collect();
@@ -244,6 +289,6 @@ impl Main {
             *copied
         });
         let later = ends.into_iter().filter(|end| *end > now);
-        (changed, later.chain(copied).min())
+        (changed, later.chain(copied).chain(ask).min())
     }
 }

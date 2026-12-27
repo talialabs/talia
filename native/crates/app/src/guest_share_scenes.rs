@@ -25,8 +25,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("guest-link-expired-dark", |app| {
         shared(app, true, &expired());
     }),
+    ("guest-link-paused", |app| paused(app, false)),
+    ("guest-link-paused-dark", |app| paused(app, true)),
+    ("guest-link-waits", |app| waits(app, false)),
+    ("guest-link-waits-dark", |app| waits(app, true)),
     ("guest-messages", |app| shared(app, false, &messages())),
     ("guest-messages-dark", |app| shared(app, true, &messages())),
+    ("guest-hidden", |app| shared(app, false, &hidden())),
+    ("guest-hidden-dark", |app| shared(app, true, &hidden())),
     ("guest-labs", |app| labs(app, false)),
     ("guest-labs-dark", |app| labs(app, true)),
 ];
@@ -91,6 +97,23 @@ pub fn messages() -> Value {
     )
 }
 
+/// A guest whose message, name and file have characters that a screen does not draw.
+#[must_use]
+pub fn hidden() -> Value {
+    share(
+        "2026-12-22T09:00:00.000Z",
+        Some("A\u{200B}da"),
+        &json!([{
+            "id": "guest-1", "status": "pending", "submittedAt": "2026-12-21T11:58:00.000Z",
+            "text": "Looks good, thanks!\u{E0068}\u{E0069}\nThe times\u{200B} are in here.",
+            "attachments": [{
+                "type": "file", "id": "guest-file", "name": "times\u{202E}vsc.sh",
+                "mimeType": "text/plain", "sizeBytes": 2_048,
+            }],
+        }]),
+    )
+}
+
 /// Guest links are on, and the session may do what `scopes` says.
 pub fn offered(main: &mut Main, scopes: &[&str]) {
     let mut config = main.server_config().value().clone();
@@ -116,6 +139,24 @@ fn shared(app: &mut App, dark: bool, share: &Value) {
         // As soon as it is shown, the app asks what the session may.
         say(main, share);
         offered(main, &OWNER);
+    }
+}
+
+/// Guest links are switched off while a thread is shared.
+fn paused(app: &mut App, dark: bool) {
+    shared(app, dark, &active());
+    if let Some(main) = app.main_mut() {
+        let mut config = main.server_config().value().clone();
+        config["settings"]["guestSharingEnabled"] = json!(false);
+        main.set_config(&config);
+    }
+}
+
+/// A new link is wanted while a guest's messages wait.
+fn waits(app: &mut App, dark: bool) {
+    shared(app, dark, &messages());
+    if let Some(main) = app.main_mut() {
+        main.open_guest_share("t1");
     }
 }
 

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::access::{Secret, WRITE};
+use crate::approval_text;
 use crate::client::Call;
 use crate::details_card;
 use crate::time::{self, Millis};
@@ -18,6 +19,10 @@ use crate::time::{self, Millis};
 pub const SETTING: &str = "guestSharingEnabled";
 /// What making a link takes beside [`WRITE`]: to see the thread.
 const READ: &str = "orchestration:read";
+
+/// The longest names that are shown, in characters.
+const NAME: usize = 80;
+const FILE_NAME: usize = 255;
 
 /// "Share with guest" stands in a thread's menu: the session may make the link, the switch is on,
 /// and no policy of the machine turns Talia Connect off (`canShareWithGuestAtom`). A session that is
@@ -31,7 +36,14 @@ pub fn offered(config: &Value, session: Option<&Value>) -> bool {
         && config["managedPolicy"]["limits"]["connect"] != json!(false)
 }
 
-/// The share of a thread, as its record carries it.
+/// The switch is off: the server lets no guest in, and does so again once it is on.
+#[must_use]
+pub fn paused(config: &Value) -> bool {
+    config["settings"][SETTING] == json!(false)
+}
+
+/// The share of a thread, as its record carries it. What the guest wrote goes to the agent as it
+/// is, so each character that a screen would not draw stands here by its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Share {
     pub id: String,
@@ -61,16 +73,16 @@ impl Share {
             .filter_map(|message| {
                 Some(Waiting {
                     id: message["id"].as_str()?.to_owned(),
-                    text: message["text"].as_str().unwrap_or_default().to_owned(),
+                    text: approval_text::named(message["text"].as_str().unwrap_or_default()),
                     attachments: { message["attachments"].as_array() }
-                        .cloned()
+                        .map(|files| files.iter().map(file).collect())
                         .unwrap_or_default(),
                 })
             });
         Some(Self {
             id: value["id"].as_str()?.to_owned(),
             expires: value["expiresAt"].as_str().and_then(time::millis),
-            guest: value["guestName"].as_str().map(str::to_owned),
+            guest: { value["guestName"].as_str() }.map(|name| approval_text::line(name, NAME)),
             waiting: waiting.collect(),
         })
     }
@@ -81,11 +93,14 @@ impl Share {
         self.expires.is_some_and(|at| at <= now)
     }
 
-    /// What the mark over the thread says.
+    /// What the mark over the thread says; `paused`: the switch is off.
     #[must_use]
-    pub fn said(&self, now: Millis) -> String {
+    pub fn said(&self, now: Millis, paused: bool) -> String {
         if self.expired(now) {
             return "Guest link expired".to_owned();
+        }
+        if paused {
+            return "Guest link paused".to_owned();
         }
         match &self.guest {
             Some(name) => format!("{name} is a guest"),
@@ -98,6 +113,15 @@ impl Share {
     pub fn from(&self) -> &str {
         self.guest.as_deref().unwrap_or("Guest")
     }
+}
+
+/// A file of a guest's message, its name as it is shown.
+fn file(stored: &Value) -> Value {
+    let mut file = stored.clone();
+    if let Some(name) = stored["name"].as_str() {
+        file["name"] = json!(approval_text::line(name, FILE_NAME));
+    }
+    file
 }
 
 /// "1 guest message waiting".
@@ -234,19 +258,69 @@ mod tests {
         let waiting: Vec<&str> = share.waiting.iter().map(|one| one.id.as_str()).collect();
         assert_eq!(waiting, ["m2"]);
         assert_eq!(
-            (share.said(end - 1).as_str(), share.from()),
+            (share.said(end - 1, false).as_str(), share.from()),
             ("Guest link active", "Guest")
         );
-        assert_eq!(share.said(end), "Guest link expired");
+        assert_eq!(share.said(end, false), "Guest link expired");
         value["guestName"] = json!("Ada");
         let share = Share::read(&value).expect("a share");
         assert_eq!(
-            (share.said(end - 1).as_str(), share.from()),
+            (share.said(end - 1, false).as_str(), share.from()),
             ("Ada is a guest", "Ada")
         );
+        // The switch is off; an expired link does not work again when it is on.
+        assert_eq!(share.said(end - 1, true), "Guest link paused");
+        assert_eq!(share.said(end, true), "Guest link expired");
         assert_eq!(Share::read(&Value::Null), None);
         assert_eq!(waiting_words(1), "1 guest message waiting");
         assert_eq!(waiting_words(2), "2 guest messages waiting");
+    }
+
+    #[test]
+    fn only_a_switch_that_is_off_pauses_the_links() {
+        assert!(paused(&json!({"settings": {"guestSharingEnabled": false}})));
+        assert!(!paused(&json!({"settings": {"guestSharingEnabled": true}})));
+        // The settings are not here yet.
+        assert!(!paused(&Value::Null));
+    }
+
+    #[test]
+    fn what_a_guest_wrote_shows_every_character_that_a_screen_would_not_draw() {
+        let share = |name: &str, text: &str, file: &str| {
+            let value = json!({
+                "id": "share-1", "guestName": name,
+                "messages": [{"id": "m1", "text": text, "status": "pending",
+                    "attachments": [{"type": "file", "id": "f1", "name": file, "sizeBytes": 3}]}],
+            });
+            Share::read(&value).expect("a share")
+        };
+        // Tags, a character without width, one that turns the direction, a bell.
+        let hidden = share(
+            "A\u{200B}da",
+            "Thanks!\u{E0068}\u{E0069}\nNow\u{200B} \u{202E}go\u{7}",
+            "notes\u{202E}txt.exe",
+        );
+        assert_eq!(hidden.from(), "AU+200Bda");
+        assert_eq!(hidden.said(0, false), "AU+200Bda is a guest");
+        assert_eq!(
+            hidden.waiting[0].text,
+            "Thanks!U+E0068U+E0069\nNowU+200B U+202EgoU+0007"
+        );
+        let files = crate::attached::attached(&hidden.waiting[0].attachments);
+        assert_eq!(files[0].name, "notesU+202Etxt.exe");
+        assert_eq!((files[0].id.as_str(), files[0].size), ("f1", 3));
+        // A name is one line and has an end.
+        let long = share(&format!("Ada\nis {}", "x".repeat(90)), "", "a.csv");
+        assert_eq!(long.from(), format!("Ada is {}…", "x".repeat(73)));
+        // Everything else stays as it was written.
+        let plain = "Ein Schiff, 船, ein Leuchtturm \u{1F469}\u{200D}\u{1F52C}\n\tund Zeilen";
+        let shown = share("Zoë", plain, "Zeiten für März.csv");
+        assert_eq!(
+            (shown.from(), shown.waiting[0].text.as_str()),
+            ("Zoë", plain)
+        );
+        let files = crate::attached::attached(&shown.waiting[0].attachments);
+        assert_eq!(files[0].name, "Zeiten für März.csv");
     }
 
     #[test]
