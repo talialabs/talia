@@ -81,7 +81,12 @@ async fn a_new_talia_is_not_there_when_writing_fails() {
         failed.push(at.lock().unwrap().clone());
         bytes += bytes / 4;
     }
-    for step in ["Copying the database", "Copying attachments"] {
+    // A file that is cloned is not written, and macOS does not limit it.
+    let steps = match cfg!(target_os = "macos") {
+        true => &["Copying the database"][..],
+        false => &["Copying the database", "Copying attachments"],
+    };
+    for step in steps {
         let is_at = |at: &String| at.starts_with(step);
         assert!(failed.iter().any(is_at), "{step}: {failed:?}");
     }
