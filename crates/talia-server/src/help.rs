@@ -120,11 +120,141 @@ Examples:
 The options of install are those of `talia serve`: see `talia --help`.
 ";
 
+pub const UPDATE: &str = "\
+Usage: talia update [--channel <channel>] [--allow-downgrade] [--yes]
+                    [--github-token <token>] [--base-dir <dir>]
+
+Fetches the newest release of talia from GitHub, checks it, installs it and
+restarts the service with it. When that does not start, the version from before
+runs again. A talia that you started by hand goes on until you start it again.
+
+Examples:
+  talia update
+      Install the newest version of the channel you have.
+  talia update --yes
+      The same, and restart the service without asking.
+  talia update --channel nightly
+      Go to the nightly versions.
+
+  --channel <channel>  stable, nightly or preview. Default: that of the
+                   installed version
+  --allow-downgrade  also install a version that is older than the installed
+                   one, or when that is no release
+  --yes, -y        restart the service without asking
+  --github-token <token>  for releases that are not public. Others on this
+                   machine can see it while this runs: better set GH_TOKEN or
+                   GITHUB_TOKEN, which are read too
+  --base-dir <dir>  the data directory. Default: ~/.talia
+";
+
+pub const INSTALL: &str = "\
+Usage: talia install
+
+Makes the command `talia` in ~/.local/bin for the installed version. It installs
+no version: `talia update` does, or `scripts/install <package>` in a checkout.
+
+Examples:
+  talia install
+      Make it, or lead it to the installed version again.
+";
+
+pub const UNINSTALL: &str = "\
+Usage: talia uninstall [--yes]
+
+Removes the service, the command `talia` and every installed version. Your data
+stays. It asks first.
+
+Examples:
+  talia uninstall
+      Show what goes, and ask.
+  talia uninstall --yes
+      Remove it without asking, as a script has to.
+
+  --yes, -y        ask nothing
+";
+
+pub const TUNNEL: &str = "\
+Usage: talia tunnel setup --token-file <file> --address https://<host>
+       talia tunnel setup --domain <domain> [--name <name>]
+                          [--api-token-file <file>]
+       talia tunnel status
+       talia tunnel remove [--api-token-file <file>]
+
+Lets you reach talia from anywhere through a Cloudflare tunnel of your own, which
+leads https://<host> to http://127.0.0.1:4773 (talia's port). talia keeps a copy
+of the tunnel's run token and holds the tunnel open itself, now and whenever it
+runs. `talia connect` does the same without a domain of your own.
+
+Examples:
+  talia tunnel setup --token-file token --address https://talia.example.org
+      Take up a tunnel that you made at Cloudflare.
+  talia tunnel setup --domain example.org --api-token-file key
+      Make one, with its DNS record, for https://talia.example.org.
+  talia tunnel status
+      Whether it is open.
+  talia tunnel remove
+      End it and forget its token.
+
+  --token-file <file>  has the run token, and is not needed afterwards
+  --address <url>  the public address, as it is set at Cloudflare
+  --domain <domain>  a domain in your Cloudflare account
+  --name <name>    for https://<name>.<domain>. Default: talia
+  --api-token-file <file>  an API token with Account > Cloudflare Tunnel > Edit
+                   and Zone > DNS > Edit; - or none reads standard input. It is
+                   not kept. With it `remove` also takes the tunnel and its DNS
+                   record out of Cloudflare
+  --base-dir <dir>  the data directory. Default: ~/.talia
+";
+
+pub const IMPORT: &str = "\
+Usage: talia import [--from <dir>] [--to <dir>] [--replace]
+
+Copies the projects, threads and settings of an installed app, to try talia with
+them. That app may go on running; nothing of it is changed.
+
+Examples:
+  talia import
+      Copy ~/.t3 to ~/.talia, where nothing is yet.
+  talia import --replace
+      Keep what is in ~/.talia as a backup, and import over it.
+
+  --from <dir>     the app's data directory. Default: ~/.t3
+  --to <dir>       the new data directory. Default: ~/.talia
+  --replace        keep what is in it as a backup, and import over it
+";
+
+pub const METHODS: &str = "\
+Usage: talia methods [--missing] [--placeholder]
+
+Lists the calls of the web app as built, placeholder (a fixed, empty or refusing
+answer) or missing.
+
+Examples:
+  talia methods --missing
+      Only those that nothing answers.
+
+  --missing        only calls that nothing answers
+  --placeholder    only calls with a placeholder's answer
+";
+
+/// The commands with a help here.
+pub(crate) const OWN: [&str; 10] = [
+    "connect",
+    "up",
+    "status",
+    "service",
+    "update",
+    "install",
+    "uninstall",
+    "tunnel",
+    "import",
+    "methods",
+];
+
 /// The command that shows the help for one that begins with `first`.
 #[must_use]
 pub fn of(first: Option<&OsStr>) -> String {
-    let own = ["connect", "up", "status", "service"];
-    let own = own.into_iter().find(|own| first == Some(OsStr::new(own)));
+    let own = OWN.into_iter().find(|own| first == Some(OsStr::new(own)));
     own.map_or_else(
         || "talia --help".to_owned(),
         |own| format!("talia {own} --help"),
