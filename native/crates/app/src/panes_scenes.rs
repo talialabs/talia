@@ -8,14 +8,14 @@ use serde_json::{Value, json};
 use talia_native_client::Beside;
 use talia_native_client::catalog::Catalog;
 use talia_native_client::requests::Reply;
-use talia_native_client::shell::{Access, Section, ThreadRow, ThreadState};
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ThreadView, Tool, ToolKind};
 use talia_native_client::time::Millis;
 
-use crate::app::{App, Main};
+use crate::app::App;
 use crate::first_run_scenes;
 use crate::scenes::{self, NOW, Scene, answer, item, thread_of, tool, user};
+use crate::shop_list::{self, Doing, Entry, Place};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("four-agents", |app| four(app, false)),
@@ -32,17 +32,19 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("opencode-agents-dark", |app| pair(app, true, &opencode())),
     ("kiro-agents", |app| pair(app, false, &kiro())),
     ("kiro-agents-dark", |app| pair(app, true, &kiro())),
+    ("shop", |app| shop(app, false)),
+    ("shop-dark", |app| shop(app, true)),
     ("shop-sessions", |app| sessions(app, false)),
     ("shop-sessions-dark", |app| sessions(app, true)),
 ];
 
 const SECOND: Millis = 1_000;
-const MINUTE: Millis = 60 * SECOND;
 
 /// The projects of the list, by the ids that the scenes give them.
-const PROJECTS: [(&str, &str); 2] = [("p1", "Storefront"), ("p2", "API")];
+pub(crate) const PROJECTS: [(&str, &str); 2] = [("p1", "Storefront"), ("p2", "API")];
 
 /// One agent's thread: how long it is at work, and what it did.
+#[derive(Clone, Copy)]
 struct Work {
     id: &'static str,
     title: &'static str,
@@ -53,7 +55,8 @@ struct Work {
     model: &'static str,
     model_called: &'static str,
     seconds: Millis,
-    state: ThreadState,
+    /// It asks before it goes on.
+    asks: bool,
     items: fn() -> Vec<Arc<Item>>,
 }
 
@@ -68,7 +71,7 @@ const WORK: [Work; 4] = [
         model: "claude-opus-5-5",
         model_called: "Claude Opus 5.5",
         seconds: 134,
-        state: ThreadState::Working,
+        asks: false,
         items: charge,
     },
     Work {
@@ -81,7 +84,7 @@ const WORK: [Work; 4] = [
         model: "gpt-6-sol",
         model_called: "GPT-6 Sol",
         seconds: 201,
-        state: ThreadState::Working,
+        asks: false,
         items: search,
     },
     Work {
@@ -94,7 +97,7 @@ const WORK: [Work; 4] = [
         model: "glm-5",
         model_called: "GLM-5",
         seconds: 372,
-        state: ThreadState::Working,
+        asks: false,
         items: vitest,
     },
     Work {
@@ -107,7 +110,7 @@ const WORK: [Work; 4] = [
         model: "auto",
         model_called: "Auto",
         seconds: 48,
-        state: ThreadState::Working,
+        asks: false,
         items: dark_mode,
     },
 ];
@@ -122,7 +125,7 @@ const CLAUDE: Work = Work {
     model: "claude-opus-5-5",
     model_called: "Claude Opus 5.5",
     seconds: 0,
-    state: ThreadState::Working,
+    asks: false,
     items: charge,
 };
 
@@ -139,7 +142,7 @@ const SESSIONS: [Work; 3] = [
         title: "Release 2.4 to production",
         branch: "release/2.4",
         seconds: 95,
-        state: ThreadState::NeedsApproval,
+        asks: true,
         items: release,
         ..CLAUDE
     },
@@ -212,31 +215,6 @@ fn kiro() -> [Work; 2] {
     [first(dark), release]
 }
 
-/// A thread that is not open, only in the list: its id, title, project, state and age in minutes.
-type Listed = (&'static str, &'static str, usize, ThreadState, Millis);
-
-const SAFARI: Listed = (
-    "safari",
-    "Fix the login on Safari",
-    0,
-    ThreadState::Completed,
-    11,
-);
-const LIMITS: Listed = (
-    "limits",
-    "Rate limits for the public API",
-    1,
-    ThreadState::Completed,
-    26,
-);
-const RELEASE: Listed = (
-    "release",
-    "Release 2.4 to production",
-    0,
-    ThreadState::NeedsApproval,
-    3,
-);
-
 /// A thread in each quarter of the window, all of them at work, and in the list one that waits for
 /// the person and two that are done.
 fn four(app: &mut App, dark: bool) {
@@ -249,7 +227,8 @@ fn four(app: &mut App, dark: bool) {
     main.focus_pane(left);
     main.open_beside("dark", Direction::Down);
     main.focus_pane(left);
-    fill(main, &WORK, &[RELEASE, SAFARI, LIMITS]);
+    let also = ["release", "invoices", "gifts", "safari", "limits"];
+    fill(app, dark, &WORK, &also);
 }
 
 /// One session on the left, and two on the right, of which the upper one asks.
@@ -261,7 +240,8 @@ fn claude(app: &mut App, dark: bool) {
     main.open_beside("release", Direction::Right);
     main.open_beside("safari", Direction::Down);
     main.focus_pane(left);
-    fill(main, &SESSIONS, &[LIMITS]);
+    let also = ["sale", "invoices", "gifts", "tables", "icons"];
+    fill(app, dark, &SESSIONS, &also);
 }
 
 /// Two agents beside each other, at the same task.
@@ -269,7 +249,7 @@ fn two(app: &mut App, dark: bool) {
     pair(app, dark, &SAME);
 }
 
-/// Two agents beside each other. Those of the list that are open already are not listed twice.
+/// Two agents beside each other.
 fn pair(app: &mut App, dark: bool, works: &[Work; 2]) {
     scenes::streaming(app, dark);
     let Some(main) = app.main_mut() else { return };
@@ -277,10 +257,61 @@ fn pair(app: &mut App, dark: bool, works: &[Work; 2]) {
     let left = main.pane();
     main.open_beside(works[1].id, Direction::Right);
     main.focus_pane(left);
-    let mut others = vec![RELEASE, SAFARI, LIMITS];
-    others.retain(|(id, ..)| works.iter().all(|work| work.id != *id));
-    fill(main, works, &others);
+    fill(app, dark, works, &["release", "sale", "invoices", "gifts"]);
 }
+
+/// One thread that is done, and the list with all that goes on beside it.
+fn shop(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&config());
+    let mut view = main.view.clone();
+    view.catalog = Arc::new(Catalog::read(&config()));
+    if let Some(changes) = &mut view.changes {
+        changes.branch = Some("perf/search".into());
+        (changes.insertions, changes.deletions) = (6, 0);
+    }
+    let items = vec![
+        user(
+            "ask",
+            "r1",
+            "Product search takes almost two seconds. Get it under 100 ms.",
+        ),
+        ran("explain", "psql -f explain-search.sql", Status::Done),
+        edited("index", "migrations/0042_search_index.sql", (6, 0)),
+        ran("test", "pnpm test search", Status::Done),
+        answer("answer", "r1", FASTER),
+    ];
+    view.thread = Some(Arc::new(thread_of(items, &[("r1", RunStatus::Completed)])));
+    main.show_at_once(view);
+    let open = Entry {
+        doing: Doing::Seen(60),
+        place: Place::Plain,
+        pulls: (3, true),
+        ..entry(0, &first(WORK[1]))
+    };
+    let also = ["release", "sale", "postgres", "invoices", "gifts", "safari"];
+    shop_list::list(app, dark, &[open], &also);
+}
+
+const FASTER: &str = "Search answers in under 50 ms now. The query read all 480,000 products each \
+time. With an index on the search words it reads only the matches:
+
+```sql
+alter table products
+  add column search tsvector
+  generated always as (to_tsvector('english', name)) stored;
+
+create index products_search on products using gin (search);
+```
+
+| Search | Before | Now |
+| --- | --- | --- |
+| shoes | 1,840 ms | 31 ms |
+| red shoes 42 | 1,910 ms | 44 ms |
+| gift card | 1,790 ms | 12 ms |
+
+All 412 tests pass, and the column stays right by itself when a name changes.";
 
 /// Earlier sessions of Claude Code and Codex, to choose which ones come.
 fn sessions(app: &mut App, dark: bool) {
@@ -324,26 +355,13 @@ fn sessions(app: &mut App, dark: bool) {
     app.dark = Some(dark);
 }
 
-/// Puts these threads into the panes that are open, and the others into the list only.
-fn fill(main: &mut Main, works: &[Work], others: &[Listed]) {
-    main.turn_shelf(Section::Working, true);
+/// Puts these threads into the panes that are open, and those of `also` beside them into the list.
+fn fill(app: &mut App, dark: bool, works: &[Work], also: &[&str]) {
+    let Some(main) = app.main_mut() else { return };
     let mut view = main.view.clone();
     view.catalog = Arc::new(Catalog::read(&config()));
     if let Some(changes) = &mut view.changes {
         changes.branch = works.first().map(|work| work.branch.into());
-    }
-    let shell = Arc::make_mut(&mut view.shell);
-    for project in &mut shell.projects {
-        if let Some((_, title)) = PROJECTS.iter().find(|(id, _)| *id == project.id) {
-            Arc::make_mut(project).title = (*title).into();
-        }
-    }
-    shell.threads = { works.iter() }.map(|work| Arc::new(row(work))).collect();
-    for &(id, title, project, state, minutes) in others {
-        let (project_id, project) = PROJECTS[project];
-        let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
-        row.project_id = project_id.into();
-        shell.threads.push(Arc::new(row));
     }
     let mut shown = HashMap::new();
     for work in works {
@@ -362,26 +380,31 @@ fn fill(main: &mut Main, works: &[Work], others: &[Listed]) {
     }
     view.beside = Arc::new(shown);
     main.show_at_once(view);
+    let open: Vec<Entry> = { works.iter().enumerate() }
+        .map(|(at, work)| entry(at, work))
+        .collect();
+    shop_list::list(app, dark, &open, also);
 }
 
-fn row(work: &Work) -> ThreadRow {
-    let (project_id, project) = PROJECTS[work.project];
-    let at = NOW - work.seconds * SECOND;
-    let mut row = ThreadRow::sample(work.id, work.title, project, work.state, at);
-    row.provider = work.agent.into();
-    row.model = work.model_called.into();
-    row.selection.instance_id = work.agent.into();
-    row.selection.model = work.model.into();
-    row.project_id = project_id.into();
-    row.branch = Some(work.branch.into());
-    row.cwd = format!("/work/{}", work.id);
-    row.root = format!("/work/{}", project.to_lowercase());
-    row.worktree = true;
-    // With full access nothing is asked.
-    if work.state == ThreadState::NeedsApproval {
-        row.access = Access::Supervised;
+/// What the list says of the thread in pane `at`: the open ones are pinned, in their order.
+fn entry(at: usize, work: &Work) -> Entry {
+    let seconds = work.seconds;
+    Entry {
+        id: work.id,
+        title: work.title,
+        project: work.project,
+        branch: work.branch,
+        agent: work.agent,
+        model: work.model,
+        doing: if work.asks {
+            Doing::Asks(seconds)
+        } else {
+            Doing::Works(seconds)
+        },
+        place: Place::Pinned(['a', 'b', 'c', 'd'][at % 4]),
+        pulls: ([3, 0, 2, 0][at % 4], false),
+        agents: [0, 2, 0, 0][at % 4],
     }
-    row
 }
 
 fn thread(work: &Work) -> ThreadView {
@@ -610,12 +633,24 @@ Nothing is saved yet. I'm adding a check that",
     ]
 }
 
-fn config() -> Value {
+/// The accounts: two of Claude's, told apart by their letters, and one of each other agent.
+pub(crate) fn config() -> Value {
     let one = |work: &Work| {
         json!({"instanceId": work.agent, "driver": work.agent, "displayName": work.called,
             "enabled": true, "installed": true, "status": "ready",
             "auth": {"status": "authenticated"},
             "models": [{"slug": work.model, "name": work.model_called, "isDefault": true}]})
     };
-    json!({ "providers": WORK.iter().chain([&PRICES]).map(one).collect::<Vec<_>>() })
+    let mut providers: Vec<Value> = WORK.iter().chain([&PRICES]).map(one).collect();
+    let mut spare = providers[0].clone();
+    for (account, id, name, colour) in [
+        (&mut providers[0], "claudeAgent", "Work", "#16a34a"),
+        (&mut spare, "claude_spare", "Spare", "#2563eb"),
+    ] {
+        account["instanceId"] = json!(id);
+        account["displayName"] = json!(name);
+        account["accentColor"] = json!(colour);
+    }
+    providers.push(spare);
+    json!({ "providers": providers })
 }
