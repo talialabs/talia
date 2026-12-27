@@ -882,6 +882,15 @@ impl App {
         }
     }
 
+    /// How many tunnels of the account are in use, and how many it may have. None until the service
+    /// has said both.
+    pub(crate) fn tunnels(&self) -> Option<(usize, usize)> {
+        let roster = &self.connect.roster;
+        roster.sign_in.as_ref()?;
+        let used = { roster.machines.iter() }.filter(|one| one.linked.tunnel);
+        Some((used.count(), roster.tunnels?))
+    }
+
     /// Whether the account is being asked for its machines at this moment.
     #[must_use]
     pub fn asks_connect(&self) -> bool {
@@ -942,7 +951,16 @@ impl App {
             Ok(()) => Notice::success("Server deregistered")
                 .text("Talia Connect access was revoked and a host space is now available."),
             Err(refusal) => {
-                Notice::error("Could not deregister server").text(refusal.short().to_owned())
+                let notice =
+                    Notice::error("Could not deregister server").text(refusal.short().to_owned());
+                match refusal.trace().map(str::to_owned) {
+                    // It is what a report needs: one button to copy, not two.
+                    Some(trace) => {
+                        let copy = move |_: &mut Main, tx: &mut Tx| tx.copy(trace);
+                        notice.no_copy().action_tx("Copy trace ID", copy)
+                    }
+                    None => notice,
+                }
             }
         };
         self.refresh_connect();

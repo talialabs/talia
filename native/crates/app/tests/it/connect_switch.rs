@@ -435,6 +435,34 @@ fn webhooks_are_held_for_a_machine_with_a_tunnel() {
     assert_eq!(held_presses(&runtime), [true, false, true]);
 }
 
+#[test]
+fn how_many_tunnels_are_in_use_stands_at_the_switch_before_a_press() {
+    let stage = Stage::new();
+    let runtime = without(&stage, &unlinked());
+    assert!(!shows(&runtime, "tunnels in use"), "nobody is signed in");
+    drop(runtime);
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    until(&mut runtime, "what the service says", |runtime| {
+        shows(runtime, "0 of 5 tunnels in use")
+    });
+    assert!(!shows(&runtime, "Manage tunnels"), "there is room");
+
+    let mut runtime = scene_timed("connect-switch-no-room", goes_on);
+    settle(&mut runtime);
+    assert!(shows(&runtime, "5 of 5 tunnels in use"));
+    assert!(shows(&runtime, "Manage tunnels"));
+    press(&mut runtime, SETTINGS);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Connect));
+
+    // After a press that failed for that, the way there stands under its words alone.
+    let mut runtime = scene_timed("connect-switch-full", goes_on);
+    settle(&mut runtime);
+    assert!(shows(&runtime, "5 of 5 tunnels in use"));
+    assert!(!shows(&runtime, "Manage tunnels"));
+    assert!(runtime.find(SETTINGS).is_some());
+}
+
 const COMMAND: &str = "talia-connect-command";
 const LINE: &str = "~/.local/share/talia-app/talia connect";
 
