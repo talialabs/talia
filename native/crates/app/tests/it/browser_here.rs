@@ -164,6 +164,12 @@ impl Trial {
             .map(|one| one.path.clone())
     }
 
+    fn rect(&self, key: &str) -> [f32; 4] {
+        let all = self.runtime.elements();
+        let one = { all.iter() }.find(|one| one.path.ends_with(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect
+    }
+
     fn has_keys(&self, key: &str) -> bool {
         self.focused().is_some_and(|path| path.contains(key))
     }
@@ -986,9 +992,9 @@ fn an_agents_pointer_takes_no_press_of_the_persons() {
     trial.agents("resized", "tab_7", &small);
     trial.tick();
     trial.points();
-    let page = trial.runtime.find(PAGE).expect("the page").rect;
-    let mark = trial.runtime.find("browser-agent-pointer").expect("a mark");
-    let tip = (mark.rect[0] + 3.0, mark.rect[1] + 3.0);
+    let page = trial.rect(PAGE);
+    let mark = trial.rect("browser-agent-pointer");
+    let tip = (mark[0] + 3.0, mark[1] + 3.0);
     assert_eq!(tip, (page[0] + 50.0, page[1] + 40.0));
     // It is over the page, which has the press all the same.
     assert!(!trial.has_keys(PAGE));
