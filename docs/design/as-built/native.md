@@ -3070,6 +3070,7 @@ app does not update itself).
 - "Navigation entries" (General) keeps what is hidden under `hiddenNavigationEntries`, the web app's
   three names and `workflows`, which only talia has. Workflows count only while the server has them
   on: hidden and switched off, it is "3 of 3 on" without the arrow, and still hidden when they are on.
+  "Restore device defaults" names it then too, and forgets it.
 - The web app's words say that hold mode quits on two quick presses; its code
   and its test say that it does not (`QuitHold.ts`). Words and behaviour are
   both kept as there.

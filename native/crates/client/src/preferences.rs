@@ -418,6 +418,7 @@ fn also(id: &str) -> &'static [&'static str] {
     match id {
         "connect-device-approval" => &["talia connect devices"],
         "hold-webhooks-while-offline" => &["talia connect"],
+        navigation_entries::ID => &["workflows"],
         _ => &[],
     }
 }
@@ -2227,6 +2228,8 @@ mod tests {
         for words in ["thread list", "cards", "short"] {
             assert!(search(words).iter().any(|item| item.id == THREAD_LIST));
         }
+        let found = search("workflows");
+        assert!(found.iter().any(|item| item.id == navigation_entries::ID));
     }
 
     #[test]
