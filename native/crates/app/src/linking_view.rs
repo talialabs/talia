@@ -9,13 +9,12 @@ use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::link_one::{Away, Choice, Shown, Way};
+use crate::app::link_one::{Away, Choice, Held, Shown, Way};
 use crate::app::linking::{Form, Pick, Question};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::glance_view::machine_sign;
 use crate::handoff_view::said;
-use crate::link_several_view::addresses;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 
@@ -188,10 +187,20 @@ fn machines(look: &Look, form: &Form, shown: &Shown, over: &mut Vec<El>) -> El {
     };
     let options = { shown.choices.iter() }.map(|one| {
         // The list draws no second text, so it is said with the name.
-        let label = match about(one) {
-            Some(about) => format!("{} · {about}", one.machine.label),
-            None => one.machine.label.clone(),
-        };
+        let mut label = one.machine.label.clone();
+        // Two machines can have the same name.
+        let all = shown.choices.iter();
+        if all.filter(|other| other.machine.label == label).count() > 1 {
+            let address = one
+                .machine
+                .urls
+                .first()
+                .map_or("no address", String::as_str);
+            label.push_str(&format!(" · {address}"));
+        }
+        if let Some(about) = about(one) {
+            label.push_str(&format!(" · {about}"));
+        }
         SelectOption::new(one.machine.environment_id.clone(), label)
     });
     let options: Vec<SelectOption> = options
@@ -277,6 +286,51 @@ fn waits(look: &Look, form: &Form, id: &str, away: &Away) -> El {
         )
 }
 
+/// Every address that goes along with the code.
+fn goes(look: &Look, urls: &[String]) -> El {
+    let all = urls.iter().map(|url| said(url.clone(), look.muted));
+    col().key("link-goes").gap(2.0).children(all)
+}
+
+/// A link that is there, which another one replaces.
+fn replaces(look: &Look, held: &Held) -> El {
+    let access = match held.access {
+        "" => "an access this app does not know",
+        access => access,
+    };
+    said(
+        format!(
+            "{} is linked already, with: {access}. Linking again replaces that with the access \
+             you pick.",
+            held.label
+        ),
+        look.waiting,
+    )
+    .key("link-renews")
+}
+
+/// Nothing is linked before it is known what is linked already.
+fn unlisted(look: &Look, why: Option<&str>) -> El {
+    let Some(why) = why else {
+        let words = "Looking at what is linked already…";
+        return said(words, look.muted).role("status").key("link-unlisted");
+    };
+    let again = Button::new("Try again")
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
+        .on_press(|app: &mut App| act(app, Main::ask_links_anew))
+        .key("link-lists-again");
+    let words = format!("Could not see what is linked already. {why}");
+    col()
+        .key("link-unlisted")
+        .role("alert")
+        .label(words.clone())
+        .gap(4.0)
+        .child(said(words, look.failed))
+        .child(row().child(again))
+}
+
 fn form(
     look: &Look,
     main: &Main,
@@ -286,8 +340,8 @@ fn form(
 ) -> El {
     let picked = shown.picked.as_ref().map(|one| &one.machine);
     let send = {
-        let (server, drawn) = (server.to_owned(), picked.cloned());
-        move |app: &mut App| app.link_from_form(&server, drawn.as_ref())
+        let (server, drawn) = (server.to_owned(), shown.drawn());
+        move |app: &mut App| app.link_from_form(&server, &drawn)
     };
     let (on_address, on_code) = (send.clone(), send.clone());
     let address = TextInput::new(&form.address)
@@ -369,14 +423,17 @@ fn form(
         Some((_, to)) => format!("on {to}"),
         None => "there".to_owned(),
     };
-    let linked = shown.picked.as_ref().is_some_and(|one| one.linked);
-    let renews = (linked || form.renews()).then(|| {
-        said(
-            "Already linked. Linking again renews it with the access you pick.",
-            look.muted,
-        )
-        .key("link-renews")
-    });
+    let renews = match &shown.held {
+        Some(held) => Some(replaces(look, held)),
+        // One that has expired.
+        None => form.renews().then(|| {
+            said(
+                "Already linked. Linking again renews it with the access you pick.",
+                look.muted,
+            )
+            .key("link-renews")
+        }),
+    };
     let lacks = shown.address && form.lacks_address();
     let lacking = form.to().filter(|_| lacks).map(|(_, to)| {
         said(
@@ -436,6 +493,7 @@ fn form(
                 .role("status")
                 .key("link-checking")
         }),
+        Some(Way::Unlisted(why)) => Some(unlisted(look, why.as_deref())),
         Some(Way::Away(away)) => picked.map(|one| waits(look, form, &one.environment_id, away)),
         Some(Way::Typed(why)) => Some(
             labelled(look, "link-code-row", "Pairing code", code)
@@ -453,8 +511,7 @@ fn form(
         ),
     };
     // Where the code goes is there to be read, whoever makes it.
-    let goes = { picked.filter(|_| !shown.address) }
-        .map(|one| said(addresses(&one.urls), look.muted).key("link-goes"));
+    let goes = { picked.filter(|_| !shown.address) }.map(|one| goes(look, &one.urls));
     let card = card(look, "link-dialog", "dialog", &title)
         .modal(true, |app: &mut App| act(app, Main::close_link))
         .child(said(

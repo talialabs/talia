@@ -29,7 +29,7 @@ fn title(look: &Look, words: impl Into<String>) -> El {
 }
 
 /// Where a machine is tried, the first with how many come after it.
-pub(crate) fn addresses(urls: &[String]) -> String {
+fn addresses(urls: &[String]) -> String {
     let mut to = urls.first().cloned().unwrap_or_default();
     match urls.len() {
         0 | 1 => {}

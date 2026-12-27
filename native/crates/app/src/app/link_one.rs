@@ -3,19 +3,26 @@
 //! code there itself. Then nothing is typed.
 //!
 //! The code is made for the machine that was picked, goes into one `peerLinks.link` that names it,
-//! and is kept nowhere. What is kept is its id, which ends it when the link fails or the dialog is
-//! gone. The steps go through the errands of `app/link_several.rs`.
+//! and is kept nowhere. What is kept is its id. A code that was not sent yet when the dialog goes is
+//! ended; one that was sent is ended only if the link fails. A link that is there already is
+//! replaced, so nothing is made before the list of links is known, and the dialog says which one it
+//! is. The steps go through the errands of `app/link_several.rs`.
 
 use talia_native_client::connection::State as Connection;
+use talia_native_client::handoff::Link;
 use talia_native_client::handoff_link::{Machine, urls};
 use talia_native_client::link_batch::{Blocked, Known, Links, blocked};
+use talia_native_client::linking::destination;
 use talia_native_client::offline::details::advice;
 use talia_native_client::offline::{awaiting, headline};
 use talia_native_client::settings::Machine as Sign;
 
-use super::App;
 use super::link_several::{CHANGED, Failure, Step};
 use super::linking::{Form, Pick};
+use super::{App, Main};
+
+pub(super) const RELINKED: &str = "What is linked is not known to be the same since you pressed \
+                                   Link, so nothing was linked. Look at it and link it again.";
 
 /// How the machine that was picked gets its code (`LinkPairing`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +35,24 @@ pub(crate) enum Way {
     Away(Away),
     /// The person brings one, with the reason where there is one to say.
     Typed(Option<String>),
+    /// It is not known what is linked already: the list is awaited, or failed for this reason.
+    Unlisted(Option<String>),
+}
+
+/// A link that is there, which another one replaces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Held {
+    pub id: String,
+    pub label: String,
+    /// In words.
+    pub access: &'static str,
+}
+
+/// What stood in the dialog when a button was pressed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub machine: Option<Machine>,
+    pub held: Option<Held>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,11 +80,22 @@ pub(crate) struct Choice {
 pub(crate) struct Shown {
     pub choices: Vec<Choice>,
     pub picked: Option<Choice>,
+    /// The link to it that is there.
+    pub held: Option<Held>,
     /// None until something is picked.
     pub way: Option<Way>,
     /// The address is typed.
     pub address: bool,
     pub ready: bool,
+}
+
+impl Shown {
+    pub(crate) fn drawn(&self) -> Drawn {
+        Drawn {
+            machine: self.picked.as_ref().map(|one| one.machine.clone()),
+            held: self.held.clone(),
+        }
+    }
 }
 
 /// A link that waits for its code, or for its answer.
@@ -69,7 +105,38 @@ pub(super) struct One {
     from: String,
     form: u64,
     to: Machine,
+    /// The link that it replaces, as the dialog said.
+    held: Option<Held>,
     access: &'static str,
+}
+
+impl Main {
+    /// The link of this server to a machine, or to what answers at an address.
+    pub(super) fn link_held(&self, id: Option<&str>, address: &str) -> Option<Held> {
+        let links = self.handoff.links.as_ref()?.as_ref().ok()?;
+        let goes = destination(address);
+        let there = |one: &&Link| {
+            let same = one.urls.iter().any(|url| destination(url) == goes);
+            one.status != "expired"
+                && (id == Some(one.environment_id.as_str()) || (!goes.is_empty() && same))
+        };
+        links.iter().find(there).map(|one| Held {
+            id: one.environment_id.clone(),
+            label: one.label.clone(),
+            access: one.access_words(),
+        })
+    }
+
+    /// Whether the link to a machine is the one that was drawn, or none as it was then.
+    pub(super) fn still_held(&self, id: &str, drawn: Option<&Held>) -> bool {
+        matches!(self.handoff.links, Some(Ok(_))) && self.link_held(Some(id), "").as_ref() == drawn
+    }
+
+    /// "Try again" where the list of links failed.
+    pub fn ask_links_anew(&mut self) {
+        self.handoff.links = None;
+        self.ask_links();
+    }
 }
 
 impl App {
@@ -130,7 +197,17 @@ impl App {
         let some = form.pick.is_some() || choices.is_empty();
         let address =
             some && { picked.as_ref() }.is_none_or(|one: &Choice| one.machine.urls.is_empty());
-        let way = some.then(|| self.link_way(form, picked.as_ref()));
+        let way = some.then(|| match &main.handoff.links {
+            None => Way::Unlisted(None),
+            Some(Err(why)) => Way::Unlisted(Some(why.clone())),
+            Some(Ok(_)) => self.link_way(form, picked.as_ref()),
+        });
+        let typed = if address {
+            form.address.text.as_str()
+        } else {
+            ""
+        };
+        let held = main.link_held(form.to().map(|(id, _)| id), typed);
         let ready = !form.busy
             && main.may_link()
             && match &way {
@@ -141,6 +218,7 @@ impl App {
         Some(Shown {
             choices,
             picked,
+            held,
             way,
             address,
             ready,
@@ -216,16 +294,14 @@ impl App {
         }
     }
 
-    /// "Link" of the dialog. `drawn`: the machine that stood there when it was pressed. One that is
-    /// called or reached otherwise by now has to be looked at first.
-    pub(crate) fn link_from_form(&mut self, server: &str, drawn: Option<&Machine>) {
-        let Some(shown) = self.link_form(server).filter(|shown| shown.ready) else {
+    /// "Link" of the dialog. `drawn`: what stood there when it was pressed. A machine that is called
+    /// or reached otherwise by now, or linked otherwise, has to be looked at first.
+    pub(crate) fn link_from_form(&mut self, server: &str, drawn: &Drawn) {
+        let shown = self.link_form(server);
+        let Some(shown) = shown.filter(|shown| shown.ready && shown.drawn() == *drawn) else {
             return;
         };
-        let machine = shown.picked.map(|one| one.machine);
-        if machine.as_ref() != drawn {
-            return;
-        }
+        let (machine, held) = (shown.picked.map(|one| one.machine), shown.held);
         let made = shown.way == Some(Way::Made);
         let Some(main) = self.server_mut(server) else {
             return;
@@ -240,6 +316,7 @@ impl App {
                     from: server.to_owned(),
                     form,
                     to,
+                    held,
                     access,
                 };
                 self.send_errand(&maker, 0, Step::CodeOfOne(one), |main, errand| {
@@ -270,10 +347,13 @@ impl App {
                 return;
             }
         };
-        if !waits || !same {
+        let linked = { self.server_screen(&one.from) }
+            .is_some_and(|main| main.still_held(&maker, one.held.as_ref()));
+        if !waits || !same || !linked {
             self.end_code(&maker, id);
+            let why = if same { RELINKED } else { CHANGED };
             if let Some(main) = self.server_mut(&one.from).filter(|_| waits) {
-                main.link_came(one.form, &one.to.label, Err(Failure::not_linked(CHANGED)));
+                main.link_came(one.form, &one.to.label, Err(Failure::not_linked(why)));
             }
             return;
         }
