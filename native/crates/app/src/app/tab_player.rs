@@ -84,9 +84,9 @@ impl Main {
             }
             return;
         }
-        match self.seen.played.get(&key) {
+        match self.seen.is_placed(&key) {
             None => self.play_from(key, media, call),
-            Some(Some(_)) if anew => self.ask_for_change(key, media, call),
+            Some(true) if anew => self.ask_for_change(key, media, call),
             Some(_) => {}
         }
     }
@@ -98,8 +98,8 @@ impl Main {
             let now = answer["fileRevision"].as_str();
             let changed = now.is_some() && now != main.seen.players.revision(&key);
             // Its tab may have been closed since.
-            if changed && main.seen.played.contains_key(&key) {
-                main.seen.players.forget(&key);
+            if changed && main.seen.is_placed(&key).is_some() {
+                main.seen.forget_player(&key);
                 main.play_from(key, media, call);
             }
         });
@@ -112,8 +112,7 @@ impl Main {
         };
         self.every_pane(|main| {
             if main.tab_player().as_deref() != Some(&key) {
-                main.seen.played.remove(&key);
-                main.seen.players.forget(&key);
+                main.seen.forget_player(&key);
             }
         });
     }

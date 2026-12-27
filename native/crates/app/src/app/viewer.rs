@@ -366,6 +366,17 @@ impl Seen {
         self.played.get(source)?.as_deref()
     }
 
+    /// None when nobody asked for its address, else whether that is here.
+    pub(super) fn is_placed(&self, key: &str) -> Option<bool> {
+        self.played.get(key).map(Option::is_some)
+    }
+
+    /// Lets go of a player and of where it had its file from.
+    pub(super) fn forget_player(&mut self, key: &str) {
+        self.played.remove(key);
+        self.players.forget(key);
+    }
+
     /// The player of a video or a sound, by the same key.
     #[must_use]
     pub fn player(&self, source: &str) -> Option<players::Shown> {
@@ -790,6 +801,8 @@ impl Main {
                 }
                 None => then(self, Err(no_file())),
             },
+            // A video or a sound, never a picture.
+            Origin::Tab(_) => then(self, Err(no_file())),
         }
     }
 
