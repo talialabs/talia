@@ -405,19 +405,8 @@ const DOWNLOADS: &str = "/home/keeper/Downloads";
 fn every_video_and_sound_has_a_button_that_saves_its_file() {
     let (mut runtime, _made) = ready(|| scenes::NOW);
     runtime.state.downloads = Some(DOWNLOADS.into());
-    for (at, name) in [(0, "horn.mp3"), (1, "run.mp4"), (2, "quay.mp4")] {
-        let label = format!("Download {name}");
-        let elements = runtime.elements();
-        let button = { elements.iter() }.find(|one| one.label.as_deref() == Some(&label));
-        assert!(button.is_some_and(|one| one.focusable), "{name}");
-        press(&mut runtime, at, "download");
-        let (_, path, saved) = saves(&mut runtime);
-        assert_eq!(
-            (path, saved.as_str()),
-            (format!("/api/assets/t/{name}"), name)
-        );
-    }
-    // One that was sent with a message is asked for by its number.
+    // One that was sent with a message is asked for by its number. It comes first: it stands
+    // at the top, where the notices of the others would lie over it.
     runtime.click_by_role("button", "Download Lamp hum.m4a");
     settle(&mut runtime);
     let asked = format!("{:?}", actions(&runtime).last());
@@ -434,6 +423,18 @@ fn every_video_and_sound_has_a_button_that_saves_its_file() {
     });
     settle(&mut runtime);
     assert_eq!(toasted(&runtime), toast("File downloaded", path));
+    for (at, name) in [(0, "horn.mp3"), (1, "run.mp4"), (2, "quay.mp4")] {
+        let label = format!("Download {name}");
+        let elements = runtime.elements();
+        let button = { elements.iter() }.find(|one| one.label.as_deref() == Some(&label));
+        assert!(button.is_some_and(|one| one.focusable), "{name}");
+        press(&mut runtime, at, "download");
+        let (_, path, saved) = saves(&mut runtime);
+        assert_eq!(
+            (path, saved.as_str()),
+            (format!("/api/assets/t/{name}"), name)
+        );
+    }
 }
 
 #[test]
