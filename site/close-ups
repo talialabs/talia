@@ -4,7 +4,7 @@
 # On Linux, with gcc and an ffmpeg that writes WebP. By hand, when these parts of the app look different; then look at
 # each picture, because the places below are where things stood on 27 December 2026.
 set -euo pipefail
-[ $# = 1 ] || { sed -n 2,6p "$0" >&2; exit 2; }
+[ $# = 1 ] || { sed -n 2,5p "$0" >&2; exit 2; }
 app=$(realpath "$1") out=$(cd "$(dirname "$0")" && pwd)/src/app
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 # The scenes have a day of their own. Without it, what happened "4m" ago happened weeks ago.

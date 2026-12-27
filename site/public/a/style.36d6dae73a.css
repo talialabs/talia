@@ -151,7 +151,7 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 .agents { padding: clamp(90px, 12vw, 210px) var(--side) clamp(70px, 9vw, 160px); display: grid; gap: clamp(40px, 5vw, 90px); }
 .agents h2 { font-size: clamp(22px, 2.05vw, 42px); line-height: 1.12; }
 .agents ul { list-style: none; padding: 0; font: 800 min(10.4vw, 200px)/.98 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.045em; margin-left: -.05em; white-space: nowrap; }
-.agents a { text-decoration: none; }
+.agents a { text-decoration-thickness: .035em; text-underline-offset: .07em; }
 .agents a:hover { color: var(--pink); }
 @media (min-width: 900px) { .agents { grid-template-columns: 1fr 3.6fr; } .agents ul { font-size: min(9.1vw, 200px); } .agents h2 { padding-top: .5em; } }
 
@@ -242,7 +242,7 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 .read pre code { overflow-wrap: normal; }
 
 .read tbody td { font-size: clamp(17px, 1.7vw, 26px); }
-.read th, .read td { padding: 12px 14px 12px 0; }
+@media (min-width: 641px) { .read th, .read td { padding: 12px 14px 12px 0; } }
 
 /* The page that is not there: the halves have slipped along the cut, and nobody looks out. */
 .lost .geo { --open: 0; }
