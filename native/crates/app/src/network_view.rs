@@ -7,7 +7,7 @@
 //! starts the server. This one has that of Tailscale, for the server on this computer
 //! (`app/tailnet.rs`); of the rest it says what is so and where it is changed.
 
-use rune::{Color, El, TextEdit, Tx, col, el, row, text};
+use rune::{Color, El, TextEdit, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::access::Secret;
 use talia_native_client::first_run::{Left, Stands, Starts};
@@ -276,7 +276,7 @@ fn switched_row(
         .chain([control])
         .collect();
     let below =
-        |key: &'static str, why: &str| el().key(key).px(16.0).pb(14.0).child(alert(look, why));
+        |key: &'static str, why: &str| col().key(key).px(16.0).pb(14.0).child(alert(look, why));
     let left = shown.left.filter(|_| !state.working());
     let left = left.map(|left| below("tailscale-left", &stands(left, shown.on)));
     let problem = { state.problem() }.map(|why| below("tailscale-problem", why));
