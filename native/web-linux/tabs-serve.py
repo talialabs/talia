@@ -71,7 +71,7 @@ document.addEventListener('keydown', (e) => { if (e.target !== ship) say('key ' 
 berth.onchange = () => say('berth ' + berth.value);
 box.onscroll = () => { box.onscroll = null; say('scrolled'); };
 ask.onclick = () => say('answered ' + confirm('Light the lamp?'));
-apart.onclick = () => window.open('/quay', 'gate', 'width=420,height=300');
+apart.addEventListener("click", () => window.open('/quay', 'gate', 'width=420,height=300'));
 stuck.onclick = () => setTimeout(() => { for (;;); });
 addEventListener('message', (e) => say('frame ' + e.data));
 console.log('the desk is open');

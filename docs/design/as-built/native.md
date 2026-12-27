@@ -607,8 +607,15 @@ never an agent's; its agents have that server's Chromium, as upstream.
   nobody drives share one set of rules, and the set of each driven one stays and is kept up to date (`contents`).
 - Still the server's Chromium: a tab while no app is connected, or with the switch off; the tabs of another computer's
   server; a tab the app did not take within ten seconds.
-- Not there yet: a window that a page opens while an agent works is the person's and not the agent's; downloads, files for a page and
-  recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
+- A tab that such a page opens is one of the server's too, with the page that already runs. As in upstream's desktop app it
+  is of no agent: the list of tabs names it, and any agent works in it. It stays behind what is shown when an agent's press or script
+  opened it. A window of its own (`window.open` with a size, a place or no toolbar), as one to sign in is, is the person's
+  alone, as there. WebKit does not say `popup` or `resizable` alone, so such a window counts as a tab.
+- On Linux a page's new tab has the scripts and the ways to the app of the page that opened it, whatever it is made with (since
+  WebKitGTK 2.46), and a message does not say of which tab it is. So a frame that is not known is asked to load
+  `talia-driver:<its name>`, which nobody else can guess, and WebKit says of a load which tab asks (`web-linux/drive.c`).
+  These tabs share a process as well: a script without an end in one ends the others with it.
+- Not there yet: downloads, files for a page and recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the
