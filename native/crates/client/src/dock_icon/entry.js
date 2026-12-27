@@ -108,9 +108,11 @@ function renew(app) {
   } catch (error) {
     why = String(error);
   }
-  if (why) {
+  // The Dock may write what it was about to add when it is told to end, over what is put back: then once more.
+  for (let i = 0; why && i < 3; i++) {
     write(before);
     anew();
+    if (entries().isEqual(before)) break;
   }
   return { done: !why, why };
 }

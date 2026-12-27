@@ -23,7 +23,7 @@ pub const GIVEN_FROM: Millis = 1_798_380_600_000;
 
 const SCRIPT: &str = include_str!("dock_icon/entry.js");
 const LOOK: Duration = Duration::from_secs(20);
-/// The script waits for the Dock to come back, twice at most, some twelve seconds each.
+/// The script waits for the Dock to come back, four times at most, some twelve seconds each.
 const RENEW: Duration = Duration::from_secs(90);
 
 /// What the Dock has of this app.
