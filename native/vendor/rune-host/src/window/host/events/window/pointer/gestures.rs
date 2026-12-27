@@ -26,6 +26,8 @@ impl Host {
         #[cfg(target_os = "macos")]
         if let winit::event::MouseScrollDelta::PixelDelta(moved) = delta
             && let Some(period) = l.native.pacing.as_ref().map(|pacing| pacing.hw_period())
+            && crate::input::even_scroll::EvenScroll::<()>::suits(period)
+            && self.life.uncovered()
             && crate::input::time::gliding()
         {
             self.even_scroll.push(crate::input::even_scroll::Movement {
@@ -41,7 +43,10 @@ impl Host {
             return;
         }
         #[cfg(target_os = "macos")]
-        self.release_scroll(None);
+        {
+            self.even_scroll.end();
+            self.release_scroll(None);
+        }
         self.wheel_moved(delta, phase, cancelled, source, self.mods);
     }
 

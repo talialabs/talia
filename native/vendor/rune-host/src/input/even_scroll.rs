@@ -60,18 +60,32 @@ pub struct EvenScroll<T> {
     newest: Option<Instant>,
     /// How far the frames have come, and the time the last one asked for.
     played: Option<(Instant, Instant)>,
-    step: Duration,
+    period: Duration,
 }
 
 impl<T> Default for EvenScroll<T> {
     fn default() -> Self {
-        Self { waiting: VecDeque::new(), newest: None, played: None, step: REPORT }
+        Self { waiting: VecDeque::new(), newest: None, played: None, period: REPORT }
     }
 }
 
 impl<T: Copy + PartialEq> EvenScroll<T> {
     pub fn is_empty(&self) -> bool {
         self.waiting.is_empty()
+    }
+
+    /// Whether a screen with this time between two frames can be glided on evenly: macOS's reports
+    /// go into it a whole number of times, or it into them. On others the steps would not fit.
+    pub fn suits(period: Duration) -> bool {
+        let reports = period.as_secs_f64() / REPORT.as_secs_f64();
+        let whole = if reports < 1.0 { 1.0 / reports } else { reports };
+        (whole - whole.round()).abs() < 0.03
+    }
+
+    /// The fingers scroll: whatever glided has ended, also when its end was not told.
+    pub fn end(&mut self) {
+        self.newest = None;
+        self.played = None;
     }
 
     /// Whether the page glides: more is waiting here, or more is to come.
@@ -85,10 +99,9 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
         let each = (period.as_secs_f64() / REPORT.as_secs_f64()).round().max(1.0);
         let step = period.div_f64(each);
         if movement.phase == GesturePhase::Began {
-            self.newest = None;
-            self.played = None;
+            self.end();
         }
-        self.step = step;
+        self.period = period;
         let (from, at) = match self.newest {
             Some(newest) => straightened(newest, movement.at, step),
             None => (movement.at.checked_sub(step).unwrap_or(movement.at), movement.at),
@@ -104,7 +117,7 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
         let (Some(first), Some(last)) = (self.waiting.front(), self.waiting.back()) else {
             return until;
         };
-        let (played, asked) = self.played.unwrap_or_else(|| (first.from, until.checked_sub(self.step).unwrap_or(until)));
+        let (played, asked) = self.played.unwrap_or_else(|| (first.from, until.checked_sub(self.period).unwrap_or(until)));
         let gone = until.saturating_duration_since(asked).mul_f64(AT_FIRST);
         let to = until.max((played + gone).min(last.movement.at));
         self.played = Some((to, until));
@@ -173,5 +186,6 @@ fn straightened(newest: Instant, written: Instant, step: Duration) -> (Instant, 
     } else {
         expected - (expected - written).min(step).mul_f64(PULL)
     };
-    (newest, at)
+    // Never far ahead of what is written, however often the reports come.
+    (newest, at.min(written + step).max(newest))
 }

@@ -245,11 +245,37 @@ fn a_slower_screen_glides_evenly_too() {
         scroll.push(movement(start, report), FRAME * 2);
     }
     for n in 0..90 {
-        let moved: f64 = std::iter::from_fn(|| scroll.take(Some(start + FRAME * 2 * n)))
+        let until = scroll.frame(start + FRAME * 2 * n);
+        let moved: f64 = std::iter::from_fn(|| scroll.take(Some(until)))
             .map(|moved| moved.y)
             .sum();
         assert!(n < 3 || (moved - 20.0).abs() < 1.0, "{moved} in frame {n}");
     }
+}
+
+/// Only where the reports fit into the frames; and wherever they come more often than that, what
+/// waits does not grow.
+#[test]
+fn a_screen_that_does_not_fit_is_left_alone() {
+    let suits = |hertz: f64| EvenScroll::<()>::suits(Duration::from_secs_f64(1.0 / hertz));
+    assert!([59.94, 60.0, 119.88, 120.0, 240.0].into_iter().all(suits));
+    assert!(![50.0, 75.0, 100.0, 144.0, 165.0].into_iter().any(suits));
+
+    let start = Instant::now() + Duration::from_secs(1);
+    let mut scroll = EvenScroll::default();
+    let often = Duration::from_micros(6_900);
+    for n in 0..300 {
+        let report = Report {
+            at: often * n,
+            heard: often * n,
+            y: 1.0,
+            phase: if n == 0 { Began } else { Moved },
+        };
+        scroll.push(movement(start, &report), FRAME);
+    }
+    let last = start + often * 299;
+    while scroll.take(Some(last + FRAME)).is_some() {}
+    assert!(scroll.is_empty());
 }
 
 /// The fingers leave the trackpad: the page goes on in the next frame already.

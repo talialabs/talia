@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# Rune's crate with two repairs; see its README.md.
+# Rune's crate with three repairs; see its README.md.
 exclude = ["vendor"]
 
 [workspace.package]
@@ -205,8 +205,8 @@ incremental = true
 debug = false
 strip = "symbols"
 
-# Without it a covered window burns a core, and on Linux a start can die in libXau. Delete when Rune has
-# both repairs.
+# Without it a covered window burns a core, and on Linux a start can die in libXau, and a flick on a
+# Mac's trackpad scrolls unevenly. Delete when Rune has all three repairs.
 [patch."https://github.com/anomalyco/rune"]
 rune-host = { path = "vendor/rune-host" }
 # Long words, line numbers and unknown rests in diffs, and room under a line of the editor. Delete

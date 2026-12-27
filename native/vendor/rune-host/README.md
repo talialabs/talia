@@ -22,7 +22,7 @@ moves, copy the crate again.
   `set_var`, which the app's crates may not have: it runs only while the process has one thread.
 - `src/input/even_scroll.rs` (new, talia's own code) and what uses it, each behind `target_os = "macos"`:
   what macOS reports after the fingers have left the trackpad (`gliding` in `src/input/time.rs`) waits in a
-  queue, and each frame takes what belongs to its own time (`on_wheel` and
+  queue on screens of 60, 120 or 240 Hz, and each frame takes what belongs to its own time (`on_wheel` and
   `release_scroll` in `src/window/host/events/window/pointer/gestures.rs`, called from `gate` in
   `src/window/host/draw/frame.rs`). While the queue holds something, frames keep coming
   (`settle_pace.rs`, `any_host.rs`, `events/paint.rs`), and any other input takes all of it first
