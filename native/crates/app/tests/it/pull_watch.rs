@@ -22,6 +22,7 @@ const MINUTE: i64 = 60 * SECOND;
 const DETAIL: &str = "pullRequests.detail";
 const ACTIVITY: &str = "pullRequests.activity";
 const CHECKS: &str = "pullRequests.checks";
+const STACK: &str = "pullRequests.stack";
 const INVALIDATE: &str = "pullRequests.invalidate";
 const REFRESHES: &str = "pullRequests.subscribeRefreshes";
 
@@ -276,4 +277,58 @@ fn a_refresh_that_was_pressed_is_not_doubled() {
     assert_eq!(since(&runtime, before), [1, 1, 0]);
     pass(&mut runtime, 0);
     assert_eq!(since(&runtime, before), [1, 1, 0]);
+}
+
+#[test]
+fn a_page_that_is_opened_after_a_long_rest_is_not_read_twice() {
+    let mut runtime = open();
+    let before = counts(&runtime);
+    // Nothing woke the app until somebody pressed.
+    PASSED.set(PASSED.get() + 2 * MINUTE);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    crate::pulls::heard(&mut runtime, INVALIDATE, Value::Null);
+    crate::pulls::heard(&mut runtime, DETAIL, pulls_scenes::detail());
+    pass(&mut runtime, 0);
+    assert_eq!(since(&runtime, before), [1, 1, 0]);
+}
+
+#[test]
+fn a_page_that_comes_back_after_a_failed_refresh_asks_for_its_stack() {
+    let mut runtime = open();
+    let mut detail = pulls_scenes::detail();
+    detail["capabilities"]["stacks"] = true.into();
+    detail["capabilities"]["stackActions"] = true.into();
+    let refresh = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.refresh_pull();
+        heard(runtime, INVALIDATE, Value::Null);
+    };
+    refresh(&mut runtime);
+    heard(&mut runtime, DETAIL, detail.clone());
+    heard(&mut runtime, STACK, Value::Null);
+    refresh(&mut runtime);
+    refuse(&mut runtime, DETAIL);
+    let page = main_of(&runtime).pull_page().expect("a page");
+    assert!(page.error.is_some());
+    let stacks = asked(&runtime, STACK).len();
+    // The same as before the failure.
+    pass(&mut runtime, 65 * SECOND);
+    heard(&mut runtime, DETAIL, detail);
+    let page = main_of(&runtime).pull_page().expect("a page");
+    assert!(page.error.is_none() && page.fresh);
+    assert_eq!(asked(&runtime, STACK).len(), stacks + 1);
+}
+
+#[test]
+fn a_conversation_that_could_not_be_read_again_is_asked_for_with_the_next_read() {
+    let mut runtime = open();
+    let before = counts(&runtime);
+    told(&mut runtime, json!(1));
+    heard(&mut runtime, DETAIL, pulls_scenes::detail());
+    refuse(&mut runtime, ACTIVITY);
+    pass(&mut runtime, 64 * SECOND);
+    assert_eq!(since(&runtime, before)[..2], [1, 1]);
+    pass(&mut runtime, SECOND);
+    assert_eq!(since(&runtime, before)[..2], [2, 2]);
 }

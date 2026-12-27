@@ -27,7 +27,9 @@ const JUST_READ: Millis = 10_000;
 
 #[derive(Default)]
 pub(super) struct State {
-    now: Millis,
+    /// During a look. What is asked for between two is as old as the next one says: the last can be
+    /// long ago.
+    now: Option<Millis>,
     /// The pages that were on the screen at the last look.
     shown: HashSet<String>,
     /// Which connection it was at the last look (`Main::handoff`): it can go and come between two.
@@ -43,24 +45,22 @@ struct Part {
     waiting: bool,
     /// The server said that it may have changed.
     told: bool,
+    /// It could not be read again: once more with the next read of the page.
+    missed: bool,
 }
 
 impl Part {
-    fn ask(&mut self, now: Millis) {
+    fn ask(&mut self, now: Option<Millis>) {
         *self = Self {
-            asked: Some(now),
+            asked: now,
             waiting: true,
-            told: false,
+            ..Self::default()
         };
     }
 
-    /// Since it was asked for. What was asked before the first look at the clock was asked now.
-    fn age(&mut self, now: Millis) -> Millis {
-        let asked = self.asked.get_or_insert(now);
-        if *asked == 0 {
-            *asked = now;
-        }
-        now - *asked
+    /// Since it was asked for.
+    fn age(&self, now: Millis) -> Millis {
+        self.asked.map_or(0, |asked| now - asked)
     }
 }
 
@@ -96,6 +96,18 @@ impl Reads {
     pub(super) fn keep_newer_checks(&self, detail: &mut Detail) {
         if let Some(checks) = &self.alone {
             checks.put(detail, false);
+        }
+    }
+
+    /// What was asked for since the last look was asked for now.
+    fn date(&mut self, now: Millis) {
+        for part in [
+            &mut self.detail,
+            &mut self.activity,
+            &mut self.stack,
+            &mut self.checks,
+        ] {
+            part.asked.get_or_insert(now);
         }
     }
 
@@ -149,7 +161,8 @@ impl Page {
             let changed = read.updated_at.clone().unwrap_or_default();
             let moved = *reads.talked.get_or_insert_with(|| changed.clone()) != changed;
             let age = reads.activity.age(now);
-            due.activity = reads.activity.told || moved || stale(age, FRESH);
+            let again = reads.activity.told || reads.activity.missed && detail;
+            due.activity = again || moved || stale(age, FRESH);
         }
         if read.may_be_stacked() && !reads.stack.waiting {
             let age = reads.stack.age(now);
@@ -174,9 +187,18 @@ impl Page {
 impl Main {
     /// Reads of the pull requests on the screen what is due. Returns when to look again.
     pub(crate) fn pull_watch_tick(&mut self, now: Millis, look: Look) -> Option<Millis> {
+        self.commits.pulls.watch.now = Some(now);
+        let next = self.read_due_pulls(now, look);
+        self.commits.pulls.watch.now = None;
+        next
+    }
+
+    fn read_due_pulls(&mut self, now: Millis, look: Look) -> Option<Millis> {
         let connection = self.handoff.connections;
         let pulls = &mut self.commits.pulls;
-        pulls.watch.now = now;
+        for page in pulls.pages.values_mut() {
+            page.reads.date(now);
+        }
         let before = pulls.watch.connection.replace(connection);
         if before.is_some_and(|before| before != connection) {
             // A page that is being read is read on it already.
@@ -278,7 +300,7 @@ impl Main {
             page.reads.detail.ask(now);
             page.reads.detail.waiting = false;
             // They come along.
-            page.reads.checks.asked = Some(now);
+            page.reads.checks.asked = now;
         }
     }
 
@@ -316,12 +338,13 @@ impl Main {
             return;
         };
         page.error = None;
+        page.lost = None;
         page.reads.keep_newer_checks(&mut read);
         if let Some(held) = &mut page.detail {
             held.observed_at = read.observed_at;
-            // Nothing new: what a button asks may still be answered.
-            if *held == read {
-                page.fresh = true;
+            // Nothing new: what a button asks may still be answered. After a read that failed the
+            // stack is not known either.
+            if *held == read && page.fresh {
                 return;
             }
         }
@@ -379,6 +402,7 @@ impl Main {
             if let Some(page) = main.read_page(&key, number) {
                 page.reads.activity.waiting = false;
                 if again && answer.is_err() && page.talk.is_some() {
+                    page.reads.activity.missed = true;
                     return;
                 }
                 main.heard_activity(&key, number, answer);

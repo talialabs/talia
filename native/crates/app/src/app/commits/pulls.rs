@@ -835,12 +835,12 @@ impl Main {
                 return;
             };
             Self::note_stack_heard(page);
-            page.lost = page.lost.or(lost);
             let known = matches!(page.stack, Stack::Alone | Stack::Stacked);
             if answer.is_err() && known && merge.is_none() {
                 // It could not be read again: it is what it was.
                 return;
             }
+            page.lost = page.lost.or(lost);
             page.stack_number = answer.as_ref().ok().and_then(|one| one["number"].as_u64());
             let layers = answer
                 .as_ref()

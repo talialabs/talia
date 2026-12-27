@@ -158,7 +158,7 @@ fn a_connection_that_came_back_between_two_looks_is_a_new_one_too() {
 }
 
 #[test]
-fn a_page_that_is_read_again_as_it_was_lost_is_not_read_twice() {
+fn a_page_that_is_on_its_way_when_the_connection_goes_is_not_read_twice() {
     let mut runtime = scene("pulls-chosen");
     let main = runtime.state.main_mut().expect("main");
     main.open_page(Page::Pulls);
@@ -166,22 +166,17 @@ fn a_page_that_is_read_again_as_it_was_lost_is_not_read_twice() {
     looked(&mut runtime);
     let main = runtime.state.main_mut().expect("main");
     main.refresh_pull();
-    connected(&mut runtime, false);
-    lose(&mut runtime, INVALIDATE);
-    lose(&mut runtime, "pullRequests.detail");
-    lose(&mut runtime, "pullRequests.activity");
+    heard(&mut runtime, INVALIDATE, Value::Null);
     looked(&mut runtime);
     let read = ["pullRequests.detail", "pullRequests.activity"];
     let before = read.map(|one| count(&runtime, one));
+    // The client asks the same again on the new connection.
+    connected(&mut runtime, false);
     connected(&mut runtime, true);
     looked(&mut runtime);
-    heard(&mut runtime, INVALIDATE, Value::Null);
     answer_page(&mut runtime);
     looked(&mut runtime);
-    assert_eq!(
-        read.map(|one| count(&runtime, one)),
-        before.map(|one| one + 1)
-    );
+    assert_eq!(read.map(|one| count(&runtime, one)), before);
 }
 
 #[test]
