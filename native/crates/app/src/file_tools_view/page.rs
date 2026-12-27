@@ -8,7 +8,8 @@ use crate::app::file_tools::At;
 use crate::app::html::{Place, Spot};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
-use crate::{html_view, own_page_view};
+use crate::web_engine::tab::{Tabs, Unfit};
+use crate::{browser_here_view, html_view, own_page_view};
 
 /// How tall a page stands before it is laid out.
 const ROOM: f32 = 400.0;
@@ -49,6 +50,7 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
                 .min_h(0.0)
                 .child(room)
                 .children(lacks.map(|lacks| lacks.px(12.0).pb(8.0)))
+                .children(boxless(look, main))
         }
         Some(At::Web) => {
             let place = el()
@@ -81,6 +83,24 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
             said(look, words, None, None)
         }
     }
+}
+
+/// Why the app draws the page itself on a computer whose web engine has no sandbox, and what the person can do.
+fn boxless(look: &Look, main: &Main) -> Option<El> {
+    let tabs = main.tabs_run_here();
+    if matches!(&tabs, Tabs::Not(unfit) if !unfit.is_boxless) {
+        return None;
+    }
+    let words = |unfit: &Unfit| {
+        let why = &unfit.why;
+        format!(
+            "talia draws this page itself: it has no internet, and some of its scripts may not work. \
+             This computer's web engine would run it only inside a sandbox, which keeps it away from \
+             your files. {why}"
+        )
+    };
+    let note = browser_here_view::boxless(look, &tabs, words)?;
+    Some(note.key("file-page-boxless").px(12.0).pt(4.0).pb(10.0))
 }
 
 /// Words in the middle of the room for the page.

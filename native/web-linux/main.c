@@ -228,20 +228,6 @@ static void crashed(WebKitWebView *of, WebKitWebProcessTerminationReason why, gp
   exit(3);
 }
 
-/* The engine keeps a page in a box where the system can make one. Where it cannot, it would end. For a file of the
- * project and an MCP app, which run without one then; a browser's tab does not. */
-static gboolean has_box(void) {
-  char *proxy = g_find_program_in_path("xdg-dbus-proxy");
-  char *test[] = {"bwrap", "--unshare-all", "--ro-bind", "/", "/", "true", NULL};
-  int status = 1;
-  gboolean ran = proxy && g_spawn_sync(NULL, test, NULL,
-                                       G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL |
-                                           G_SPAWN_STDERR_TO_DEV_NULL,
-                                       NULL, NULL, NULL, NULL, &status, NULL);
-  g_free(proxy);
-  return ran && status == 0;
-}
-
 /* What GTK shows over a page (the picture of what is dragged, a tooltip, a list of choices, what a form says is
  * wrong) is as large as the page likes, and GTK ends this program, with all its tabs, when it gets no memory
  * for one. Each says here how large it is to be, by what is in it and by what was asked for. What is beyond is
@@ -320,7 +306,9 @@ int main(int count, char **words) {
   is_app = count > 2 && !strcmp(words[2], "app");
 
   WebKitWebContext *context = webkit_web_context_new_ephemeral();
-  webkit_web_context_set_sandbox_enabled(context, has_box());
+  /* The app has tried whether there is one (box.c). Only an MCP app runs without, and the person is told. */
+  gboolean is_bare = is_app && count > 3 && !strcmp(words[3], "bare");
+  webkit_web_context_set_sandbox_enabled(context, !is_bare);
   g_signal_connect(context, "download-started", G_CALLBACK(no_download), NULL);
 
   WebKitUserContentManager *content = webkit_user_content_manager_new();

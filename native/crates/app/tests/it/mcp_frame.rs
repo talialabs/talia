@@ -12,6 +12,7 @@ use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native::web_engine::mcp::Said;
 use talia_native::web_engine::scripted::{Page, Scripted};
+use talia_native::web_engine::tab::{Tabs, Unfit};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::client::View;
 use talia_native_client::send::Outgoing;
@@ -99,6 +100,14 @@ fn is_closed(page: &Rc<Page>) -> bool {
 /// The server and this machine say where the document of the app that was just run is.
 fn opens(runtime: &mut Runtime<App>, asked: &mut Asked, attachment: &str) -> Rc<Page> {
     let engine = Scripted::default();
+    located(runtime, asked, attachment, &engine);
+    let page = engine.0.borrow().last().cloned().expect("it runs");
+    says_it(runtime, &page, Said::Born);
+    page
+}
+
+/// The same, on a computer with this engine, until it is to run.
+fn located(runtime: &mut Runtime<App>, asked: &mut Asked, attachment: &str, engine: &Scripted) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_web_engine(Some(Rc::new(engine.clone())), None);
     // Icons and the like are asked for too.
@@ -131,9 +140,6 @@ fn opens(runtime: &mut Runtime<App>, asked: &mut Asked, attachment: &str) -> Rc<
         decoded: None,
     });
     heard(runtime, Event::Fetched { number, file });
-    let page = engine.0.borrow().last().cloned().expect("it runs");
-    says_it(runtime, &page, Said::Born);
-    page
 }
 
 fn request(id: u32, method: &str, params: Value) -> Value {
@@ -839,6 +845,58 @@ fn an_app_writes_the_clipboard_once_for_a_press_and_only_if_it_declared_that() {
     press_in(&mut runtime, &page);
     LATER.set(LATER.get() + 6_000);
     assert_eq!(writes(&mut runtime, &page), refused);
+}
+
+fn turns(runtime: &mut Runtime<App>, engine: &Scripted, tabs: Tabs) {
+    engine.5.borrow_mut().0 = Some(tabs);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.tick_live(clock());
+    settle(runtime);
+}
+
+#[test]
+fn without_a_sandbox_an_app_runs_and_says_so_until_it_is_started_in_one() {
+    const TOLD: &str = "This app runs without a sandbox, which would keep it away from your files. \
+                        It needs bubblewrap.";
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    settle(&mut runtime);
+    let engine = Scripted::default();
+    engine.5.borrow_mut().0 = Some(Tabs::Untried);
+    located(&mut runtime, &mut asked, "scene-0f8fad5b", &engine);
+    // Whether there is a sandbox is found out first.
+    assert_eq!(engine.5.borrow().1, 1);
+    assert!(engine.0.borrow().is_empty());
+    let unfit = Unfit {
+        why: "It needs bubblewrap.".into(),
+        command: Some("sudo apt install bubblewrap".into()),
+        is_boxless: true,
+    };
+    turns(&mut runtime, &engine, Tabs::Not(unfit.clone()));
+    assert_eq!(engine.0.borrow().len(), 1);
+    assert!(!engine.0.borrow()[0].is_boxed);
+    assert!(says(&runtime, TOLD));
+    // What runs goes on while that is looked at again, and after.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.tries_tabs_again();
+    settle(&mut runtime);
+    turns(&mut runtime, &engine, Tabs::Trying);
+    assert!(says(&runtime, "Checking…"));
+    turns(&mut runtime, &engine, Tabs::Not(unfit));
+    assert!(says(&runtime, TOLD));
+    turns(&mut runtime, &engine, Tabs::Run);
+    assert_eq!(engine.0.borrow().len(), 1);
+    assert!(says(
+        &runtime,
+        "This app still runs without a sandbox. One works now."
+    ));
+    press(&mut runtime, "app-again");
+    located(&mut runtime, &mut asked, "scene-0f8fad5b", &engine);
+    assert_eq!(engine.0.borrow().len(), 2);
+    assert!(engine.0.borrow()[1].is_boxed);
+    assert!(is_closed(&engine.0.borrow()[0].clone()));
+    let elements = runtime.elements().into_iter();
+    assert!(!{ elements }.any(|one| one.key.as_deref() == Some("app-again")));
 }
 
 #[test]

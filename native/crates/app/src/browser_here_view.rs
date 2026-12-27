@@ -75,7 +75,7 @@ pub(crate) fn with_keys(place: El, main: &Main) -> El {
 }
 
 /// The command that lets pages run here, where there is one, and a way to have that tried again.
-fn can_be_done(look: &Look, unfit: &Unfit) -> Vec<El> {
+pub(crate) fn can_be_done(look: &Look, unfit: &Unfit) -> Vec<El> {
     let command = { unfit.command.as_deref() }
         .map(|command| {
             [
@@ -94,31 +94,39 @@ fn can_be_done(look: &Look, unfit: &Unfit) -> Vec<El> {
     command.chain([tries]).collect()
 }
 
+/// Under what this computer's web engine has no sandbox for: `words` say what comes of it and why, then what the person can
+/// do. Nothing where it has one.
+pub(crate) fn boxless(look: &Look, tabs: &Tabs, words: impl Fn(&Unfit) -> String) -> Option<El> {
+    let said = |words: String| text(words).font(SMALL).color(look.text).wrap();
+    let children = match tabs {
+        Tabs::Not(unfit) => {
+            let mut all = vec![said(words(unfit))];
+            all.extend(can_be_done(look, unfit));
+            all
+        }
+        Tabs::Trying => vec![said("Checking…".to_owned())],
+        Tabs::Untried | Tabs::Run => return None,
+    };
+    Some(
+        col()
+            .role("status")
+            .gap(8.0)
+            .items_start()
+            .children(children),
+    )
+}
+
 /// Under the setting that has pages run here: why they do not, and what the person can do.
 pub(crate) fn under_setting(look: &Look, main: &Main) -> Option<El> {
     if !on_this_computer(main.device()) {
         return None;
     }
-    let words = |words: String| text(words).font(SMALL).color(look.text).wrap();
-    let children = match main.tabs_run_here() {
-        Tabs::Not(unfit) => {
-            let why = format!("New tabs open in the server's browser. {}", unfit.why);
-            let mut all = vec![words(why)];
-            all.extend(can_be_done(look, &unfit));
-            all
-        }
-        Tabs::Trying => vec![words("Checking…".to_owned())],
-        Tabs::Untried | Tabs::Run => return None,
+    let words = |unfit: &Unfit| {
+        let why = unfit.of_websites();
+        format!("New tabs open in the server's browser. {why}")
     };
-    Some(
-        col()
-            .key("browser-why-not-here")
-            .role("status")
-            .gap(8.0)
-            .pt(4.0)
-            .items_start()
-            .children(children),
-    )
+    let note = boxless(look, &main.tabs_run_here(), words)?;
+    Some(note.key("browser-why-not-here").pt(4.0))
 }
 
 /// Why there is no page to see, or none but the engine's own error page.

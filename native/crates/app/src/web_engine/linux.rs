@@ -67,6 +67,7 @@ impl Engine for System {
             told: Arc::default(),
             app: Some(McpApp {
                 copies: app.copies,
+                is_boxed: app.is_boxed,
                 ground: Cell::new(app.ground),
                 key: app.key,
             }),
@@ -96,6 +97,7 @@ impl Engine for System {
             *boxed = Tabs::Not(Unfit {
                 why: error.to_string(),
                 command: None,
+                is_boxless: false,
             });
         }
     }
@@ -103,7 +105,7 @@ impl Engine for System {
     fn browse(&self, opened: OpenedTab) -> Result<Rc<dyn Tab>, Lost> {
         match self.tabs() {
             Tabs::Run => self.browsers.open(opened),
-            Tabs::Not(unfit) => Err(Lost::Page(unfit.why)),
+            Tabs::Not(unfit) => Err(Lost::Page(unfit.of_websites())),
             // Nobody opens one before that is known.
             Tabs::Untried | Tabs::Trying => Err(Lost::Page("It is not ready yet.".to_owned())),
         }
@@ -166,6 +168,7 @@ impl Drop for Runs {
 
 struct McpApp {
     copies: bool,
+    is_boxed: bool,
     ground: Cell<[u8; 3]>,
     /// The element that holds it.
     key: String,
@@ -208,35 +211,38 @@ fn not_started() -> Lost {
 /// Ubuntu has this profile and does not use it by itself.
 const LETS_BWRAP: &str = "sudo apt install apparmor-profiles && sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo systemctl reload apparmor";
 
-/// What the person is told where a website would have no sandbox.
+/// What the person is told where a page would have no sandbox.
 fn unfit(why: &Boxless) -> Unfit {
-    const FOR: &str = "Websites run on this computer only inside a sandbox, which keeps them away from your files.";
+    let is_boxless = *why != Boxless::NoEngine;
     let (why, command) = match why {
         Boxless::NoEngine => (format!("{NOT_STARTED}."), None),
         Boxless::Missing(packages) => {
             let them = if packages.len() == 1 { "it" } else { "them" };
             let packages = packages.join(" and ");
             (
-                format!("{FOR} It needs {packages}. Install {them}, then check again."),
+                format!("It needs {packages}. Install {them}, then check again."),
                 None,
             )
         }
         Boxless::AppArmor => (
-            format!("{FOR} This system does not let it start."),
+            "This system does not let it start.".to_owned(),
             Some(LETS_BWRAP.to_owned()),
         ),
         Boxless::Refused => (
-            format!(
-                "{FOR} This system does not let it start: programs may not use user namespaces here."
-            ),
+            "This system does not let it start: programs may not use user namespaces here."
+                .to_owned(),
             None,
         ),
         Boxless::Unknown => (
-            format!("{FOR} It did not start, and talia could not find out why. Check again."),
+            "It did not start, and talia could not find out why. Check again.".to_owned(),
             None,
         ),
     };
-    Unfit { why, command }
+    Unfit {
+        why,
+        command,
+        is_boxless,
+    }
 }
 
 fn lock<T>(told: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -294,10 +300,10 @@ impl Inner {
         let app = self.app.as_ref().map(|app| {
             let (script, secret) = script(app.copies);
             lock(&self.told).words = Words::new(secret);
-            script
+            (script, app.is_boxed)
         });
         let does = match &app {
-            Some(script) => Does::App(script),
+            Some((script, is_boxed)) => Does::App(script, *is_boxed),
             None => Does::Page(LEAVES),
         };
         let (child, line) = program::start(theirs, does)?;

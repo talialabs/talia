@@ -396,7 +396,7 @@ impl Main {
         };
         let gone = self.browser.here.gone.clone();
         gone.or_else(|| match engine.tabs() {
-            Tabs::Not(unfit) => Some(unfit.why),
+            Tabs::Not(unfit) => Some(unfit.of_websites()),
             _ => None,
         })
     }
@@ -469,12 +469,13 @@ impl Main {
         let Tabs::Not(unfit) = self.tabs_run_here() else {
             return;
         };
+        let why = unfit.of_websites();
         if !browser_settings::on_this_computer(self.device())
-            || self.device().value(browser_settings::TOLD_WHY_NOT) == unfit.why.as_str()
+            || self.device().value(browser_settings::TOLD_WHY_NOT) == why.as_str()
         {
             return;
         }
-        self.keep_preference(browser_settings::TOLD_WHY_NOT, unfit.why.as_str().into());
+        self.keep_preference(browser_settings::TOLD_WHY_NOT, why.as_str().into());
         let more = if unfit.command.is_some() {
             " One command in a terminal changes that."
         } else {
@@ -482,7 +483,7 @@ impl Main {
         };
         self.notify(
             Notice::warning("New tabs open in the server's browser")
-                .text(format!("{}{more}", unfit.why))
+                .text(format!("{why}{more}"))
                 .action_tx("Show", |main, tx| {
                     main.open_setting("browser-on-this-computer", tx);
                 })

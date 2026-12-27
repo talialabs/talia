@@ -18,6 +18,8 @@ pub struct Opened {
     pub address: String,
     /// The server of its tool declared that it writes the clipboard.
     pub copies: bool,
+    /// It runs in the engine's sandbox. Without only where there is none, and the person is told.
+    pub is_boxed: bool,
     /// What it stands on.
     pub ground: [u8; 3],
     /// The element that holds it, and has the keys.

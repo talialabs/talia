@@ -24,6 +24,7 @@ impl Trial {
         self.is(Tabs::Not(Unfit {
             why: WHY.to_owned(),
             command: Some(RUN.to_owned()),
+            is_boxless: true,
         }));
     }
 
@@ -95,7 +96,12 @@ fn without_a_sandbox_tabs_open_in_the_servers_browser_and_it_is_said_once() {
     assert!(trial.named(title) && trial.named(WHY));
     // Once, also over a start of the app: it is kept.
     let kept = trial.runtime.state.main().expect("main").device();
-    assert_eq!(kept.value("browserOnThisComputerTold"), WHY);
+    let told = kept.value("browserOnThisComputerTold");
+    let told = told.as_str().expect("words");
+    assert!(
+        told.starts_with("Websites run on this computer only inside a sandbox")
+            && told.ends_with(WHY)
+    );
     trial.runtime.click("notice-1/close");
     crate::later(1.0);
     trial.tick();

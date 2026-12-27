@@ -22,6 +22,7 @@ pub struct Page {
     pub ends: RefCell<Option<Lost>>,
     pub ground: Cell<[u8; 3]>,
     pub picture: Pixels,
+    pub is_boxed: bool,
 }
 
 impl Page {
@@ -91,10 +92,11 @@ pub struct Scripted(
 );
 
 impl Scripted {
-    fn page(&self, address: &str, ground: [u8; 3]) -> Rc<dyn Web> {
+    fn page(&self, address: &str, ground: [u8; 3], is_boxed: bool) -> Rc<dyn Web> {
         let page = Rc::new(Page {
             address: address.to_owned(),
             ground: Cell::new(ground),
+            is_boxed,
             ..Page::default()
         });
         self.0.borrow_mut().push(Rc::clone(&page));
@@ -104,11 +106,11 @@ impl Scripted {
 
 impl Engine for Scripted {
     fn open(&self, address: &str, _: Option<Waker>) -> Rc<dyn Web> {
-        self.page(address, [255; 3])
+        self.page(address, [255; 3], true)
     }
 
     fn run(&self, app: Opened) -> Rc<dyn Web> {
-        self.page(&app.address, app.ground)
+        self.page(&app.address, app.ground, app.is_boxed)
     }
 
     fn tabs(&self) -> Tabs {

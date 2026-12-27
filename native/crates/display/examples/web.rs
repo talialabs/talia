@@ -1,7 +1,7 @@
 //! Runs the web engine's program on this display and does with a page what a person does. Each line
 //! of the input is one thing to do; what comes from the page is printed.
 //!
-//!     TALIA_WEB_ENGINE=<program> cargo run --example web -- <script file> <address> < steps
+//!     TALIA_WEB_ENGINE=<program> cargo run --example web -- <script file> <address> [app [bare]] < steps
 //!
 //! `wait <ms>`, `at <x> <y>`, `press`, `right`, `wheel <down>`, `type <text>`, `key <name>`,
 //! `run <script>` (an app's), `ctrl <sign>`, `clipboard <text>`, `size <w> <h> <scale>`, `keep <file>` (a PPM picture).
@@ -54,7 +54,7 @@ mod linux {
         })
         .expect("a display");
         let does = match std::env::args().nth(3) {
-            Some(_) => Does::App(&script),
+            Some(_) => Does::App(&script, std::env::args().nth(4).is_none()),
             None => Does::Page(&script),
         };
         let (mut child, ours) = start(theirs, does).expect("the program");
