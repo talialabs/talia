@@ -312,7 +312,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const setCalm = () => root.classList.toggle("moves", !calm.matches);
 setCalm();
 if (!calm.matches) root.classList.add("closed", "opening");
-if (performance.getEntriesByType("navigation")[0]?.type === "navigate" && !location.hash) root.classList.add("fresh");
+const came = performance.getEntriesByType("navigation")[0];
+if (came?.type === "navigate" && !location.hash && !came.name.includes("#")) root.classList.add("fresh");
 document.addEventListener("DOMContentLoaded", () => {
 const cut = document.getElementById("cut");
 const stage = cut.querySelector(".stage");
@@ -333,8 +334,8 @@ let big;
 let at = null; // where the pointer is, in the window
 const place = () => {
 const bolted = bolt.getBoundingClientRect();
-const [right, down = 0] = getComputedStyle(bolt).translate.split(" ").map((n) => parseFloat(n) || 0); // by the scroll
-big = { x: bolted.left - right + bolted.width * .65, y: bolted.top - down + bolted.height * .45, size: bolted.width };
+const [right, down = 0] = (getComputedStyle(bolt).translate ?? "").split(" ").map((n) => parseFloat(n) || 0); // by the scroll, as is the top of the stage
+big = { x: bolted.left - right + bolted.width * .65, y: bolted.top - down - stage.getBoundingClientRect().top + bolted.height * .45, size: bolted.width };
 };
 const cos = .8944, sin = -.4472;
 const toward = (eye, x, y, reach) => {

@@ -8,7 +8,8 @@
   if (!calm.matches) root.classList.add("closed", "opening");
   // What is further down is laid out once somebody does something (style.css). Not for who comes back, reloads or wants a part of the
   // page: the browser has to find that place.
-  if (performance.getEntriesByType("navigation")[0]?.type === "navigate" && !location.hash) root.classList.add("fresh");
+  const came = performance.getEntriesByType("navigation")[0];
+  if (came?.type === "navigate" && !location.hash && !came.name.includes("#")) root.classList.add("fresh");
 
   document.addEventListener("DOMContentLoaded", () => {
     const cut = document.getElementById("cut");
@@ -34,8 +35,8 @@
     let at = null; // where the pointer is, in the window
     const place = () => {
       const bolted = bolt.getBoundingClientRect();
-      const [right, down = 0] = getComputedStyle(bolt).translate.split(" ").map((n) => parseFloat(n) || 0); // by the scroll
-      big = { x: bolted.left - right + bolted.width * .65, y: bolted.top - down + bolted.height * .45, size: bolted.width };
+      const [right, down = 0] = (getComputedStyle(bolt).translate ?? "").split(" ").map((n) => parseFloat(n) || 0); // by the scroll, as is the top of the stage
+      big = { x: bolted.left - right + bolted.width * .65, y: bolted.top - down - stage.getBoundingClientRect().top + bolted.height * .45, size: bolted.width };
     };
     // How far the iris goes along the cut and across it, in units of the drawing, to look from an eye at a point
     const cos = .8944, sin = -.4472;
