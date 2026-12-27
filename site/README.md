@@ -21,6 +21,8 @@ The picture of the app is the app's own drawing of its scenes `light` and `dark`
 
 The close-ups (`src/app/panes-*.webp` and so on) do not follow by themselves: `site/close-ups <talia-desktop>` draws them anew.
 
+Scrolling stays smooth on slow devices as long as what follows the scroll only slides or stretches (`translate`, `transform`): the browser then moves finished layers by itself, even while the page is busy. A `clip-path`, a size or a colour that follows the scroll is painted again at each step. Browsers without `animation-timeline` get the same movement from `page.js`. Each close-up has a `-small` one for phones and plain screens, because a picture takes 4 bytes a pixel once it is unpacked.
+
 The page needs no script to be read. Its numbers have a date: `numbers.json` for the calls, the table in `src/pages/t3-code.html`, the bars on the front page (their lengths are in `style.css`) and the table in the README of the repository for the speed, all from a run of `bench/apps`; name both versions and the rows where talia is slower. When one is counted or measured again, change it, its date and its heading.
 
 `robots.txt` and `sitemap.xml` tell search engines about the page, and the block `application/ld+json` in `src/index.html` gives them its name. Cloudflare can put its own lines in front of `robots.txt`; look at the live file after a deploy.
