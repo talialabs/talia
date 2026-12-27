@@ -207,3 +207,24 @@ async fn a_socket_needs_a_session() {
     assert_eq!(response.status().as_u16(), 401);
     server.stop().await;
 }
+
+/// One thread that was at work and has a record that nobody can read.
+#[tokio::test]
+async fn it_starts_with_a_thread_that_cannot_be_read() {
+    let home = Home::new();
+    Server::start(&home).await.stop().await;
+    let database = home.state_dir().join("statev2.sqlite");
+    let conn = talia_store::rusqlite::Connection::open(database).unwrap();
+    conn.execute_batch(
+        "INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title,
+           payload_json, default_provider, runtime_mode, interaction_mode, created_at, updated_at)
+         VALUES ('t', 'p', 't', '{}', '', '', '', '', '');
+         INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+           requested_at, payload_json) VALUES ('r', 't', 1, 'codex', 'running', '', '{}');",
+    )
+    .unwrap();
+    drop(conn);
+    let server = Server::start(&home).await;
+    assert!(server.log.text().contains("was left as it is"));
+    server.stop().await;
+}
