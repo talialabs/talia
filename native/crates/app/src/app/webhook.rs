@@ -174,6 +174,29 @@ impl Main {
         webhook::address(&self.scheduled_task(id)?.raw, &self.origin)
     }
 
+    /// Whether the edited task's webhook has an address that the whole internet can call: what
+    /// becomes of its requests while the machine is off is then up to Talia Connect.
+    pub(super) fn webhook_is_public(&self) -> bool {
+        let task = { self.task_editor() }.and_then(|editor| editor.form.editing());
+        let task = task.and_then(|id| self.scheduled_task(id));
+        task.is_some_and(|task| task.raw["webhook"]["url"].is_string())
+    }
+
+    /// What becomes of a request while the machine is off (`WebhookDeliveryMode`). Upstream's words
+    /// end in a link, which would lose what is typed in the dialog: here they name the place.
+    pub(crate) fn webhook_delivery(&self) -> Option<&'static str> {
+        if !self.webhook_is_public() {
+            return None;
+        }
+        Some(if self.webhooks_are_held()? {
+            "Held for up to 24 hours while this environment is offline. You can change that in \
+             Sharing & access."
+        } else {
+            "Forwarded live. Requests fail while this environment is offline. You can change that \
+             in Sharing & access."
+        })
+    }
+
     /// Copies the address: it holds the webhook's secret, and goes nowhere else.
     pub(crate) fn copy_webhook_address(&mut self, server: String, tx: &mut Tx) {
         let Some(address) = self.webhook_address().filter(|one| one.copyable) else {

@@ -6,6 +6,7 @@ use talia_native::app::App;
 use talia_native::app::schedule_form::Field;
 use talia_native::app::settings::Page;
 use talia_native::app::webhook::Hook;
+use talia_native::connect_switch_scenes;
 use talia_native::scheduled_scenes::{delivery, delivery_list, list};
 use talia_native::{SIZE, host_with};
 use talia_native_client::scheduled::Schedule;
@@ -14,7 +15,7 @@ use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
 
 const SUBSCRIBE: &str = "scheduledTasks.subscribe";
 
@@ -644,6 +645,44 @@ fn the_address_is_copied_on_a_press_and_is_in_no_words_of_the_page() {
         Some(url)
     );
     assert!(said(&runtime).contains("Copied"));
+}
+
+#[test]
+fn a_public_address_says_what_becomes_of_requests_while_the_machine_is_off() {
+    let (held, live) = ("Held for up to 24 hours", "Requests fail while");
+    for (name, holds, words, other) in [
+        ("scheduled-webhook-held", true, held, live),
+        ("scheduled-webhook-live", false, live, held),
+    ] {
+        let mut runtime = scene_timed(name, goes_on);
+        settle(&mut runtime);
+        assert!(said(&runtime).contains(words), "{name}: {}", said(&runtime));
+        assert!(!said(&runtime).contains(other), "{name}");
+        // The machine is asked again while the dialog is open, and not after it.
+        let asks = |runtime: &Runtime<App>| connect_switch_scenes::asked(main_of(runtime)).len();
+        let mut state = connect_switch_scenes::linked();
+        state["holdWebhooksWhileOffline"] = holds.into();
+        let main = runtime.state.main_mut().expect("the main screen");
+        connect_switch_scenes::says(main, &state);
+        settle(&mut runtime);
+        let before = asks(&runtime);
+        later(31.0);
+        settle(&mut runtime);
+        assert_eq!(asks(&runtime), before + 1, "{name}");
+        let main = runtime.state.main_mut().expect("the main screen");
+        connect_switch_scenes::says(main, &connect_switch_scenes::unlinked());
+        settle(&mut runtime);
+        assert!(runtime.find("webhook-copy").is_some());
+        assert!(!said(&runtime).contains("Sharing & access."), "{name}");
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.close_task_editor();
+        settle(&mut runtime);
+        later(31.0);
+        settle(&mut runtime);
+        assert_eq!(asks(&runtime), before + 1, "{name}");
+    }
+    // One at home has nobody who could hold its requests.
+    assert!(!said(&hooked()).contains("while this environment is offline"));
 }
 
 #[test]

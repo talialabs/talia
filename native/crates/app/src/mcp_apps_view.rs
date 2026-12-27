@@ -238,7 +238,7 @@ fn cloud_way(look: &Look, main: &Main) -> El {
     let needs = format!(
         "Apps like Poke and Claude run in the cloud. They need a public address to reach {name}."
     );
-    let way = connect_row(look, main).map(|connect| {
+    let way = connect_row(look, main, None).map(|connect| {
         let gives =
             format!("Talia Connect gives {name} that address. Each app still needs your approval.");
         let again = main.looks_again().map(|ready| {

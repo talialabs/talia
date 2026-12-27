@@ -3445,7 +3445,9 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
   and an outcome's name and colour are compared with the web app's code (`tests/upstream/webhook.mjs`). The address
   and a signing secret are in no log; a delivery is plain text and in no `Debug`. Left out: the hosted service's
-  address setting and its notes, and an administrator's ban of webhooks.
+  address setting and its notes, and an administrator's ban of webhooks. Under an address that comes by Talia
+  Connect stands whether requests are held while the machine is off (`Main::webhook_delivery`); the machine is asked
+  for that as long as the dialog is open. Upstream's link to the switch is words here: it would lose what is typed.
 - A session without `orchestration:operate` (or one not heard of yet) finds New, the switch, the row's menu, Save
   and "Rotate" locked.
 - Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
@@ -5286,7 +5288,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   for it at a new sign-in, when Environments or the account's page opens, and by their button. It is
   of one sign-in and empty after it. How many tunnels the account may have comes with it, from
   `GET /v1/client/t3chat-link`: only for "2 of 5 tunnels in use", which is not there until the service has
-  answered. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
+  answered. It stands on the account's page and, for whoever is signed in, at the switch in Sharing & access. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
 
 ### What is seen of it
 

@@ -556,6 +556,52 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
     assert_eq!(saved(&stage).len(), 2);
 }
 
+#[test]
+fn a_refused_deregister_gives_its_trace_id_to_copy() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the machine", |_| saved(&stage).len() == 2);
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    let main = runtime.state.main_mut().expect("the workshop's");
+    main.open_settings(Page::Connect);
+    let ask = format!("connect-deregister:{MACHINE}");
+    until(&mut runtime, "the page", |runtime| {
+        runtime.find(&ask).is_some()
+    });
+    let no = serde_json::json!({"_tag": "RelayInternalError", "traceId": "trace-1"});
+    let delete = format!("/v1/client/environment-links/{MACHINE}");
+    let mut instead = stage.there.instead.lock().expect("the answers");
+    instead.insert(delete, (500, no));
+    drop(instead);
+    runtime.click(&ask);
+    crate::double_press::wait(&mut runtime, 0.6);
+    runtime.click("connect-deregister-confirm");
+    let copy = |runtime: &Runtime<App>| {
+        let mut all = (1..9).map(|at| format!("notice-{at}/content/words/actions/action"));
+        all.find(|key| runtime.find(key).is_some())
+    };
+    until(&mut runtime, "the refusal", |runtime| {
+        copy(runtime).is_some()
+    });
+    let main = runtime.state.main_mut().expect("the workshop's");
+    let said = main.notices_said().into_iter();
+    let said: Vec<_> = said.map(|(_, title, words)| (title, words)).collect();
+    let words = "Talia Connect is unavailable. Try again.".to_owned();
+    let refused = ("Could not deregister server".to_owned(), Some(words));
+    assert!(said.contains(&refused), "{said:?}");
+    let mut all = runtime.elements().into_iter();
+    assert!(all.any(|one| one.text.as_deref() == Some("Copy trace ID")));
+    let copy = copy(&runtime).expect("the button");
+    crate::double_press::wait(&mut runtime, 0.6);
+    runtime.click(&copy);
+    let copied = board.text().map(|text| text.to_string());
+    assert_eq!(copied.as_deref(), Some("trace-1"));
+    // It is still of the account.
+    assert!(runtime.find(&ask).is_some());
+}
+
 /// Another copy of the app signs out, and this one hears of it as it asks the service.
 fn signed_out_elsewhere(stage: &Stage, runtime: &mut Runtime<App>) {
     std::fs::remove_file(stage.folder.path().join("app/connect.json")).expect("signed out");

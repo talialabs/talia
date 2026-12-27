@@ -13,6 +13,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::about_view::link_button;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
+use crate::connect_view::meter;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
 use crate::rows::copy_button;
@@ -149,7 +150,8 @@ pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
 }
 
 /// Whether the machine is in the person's account. None where the app has no Talia Connect.
-pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
+/// `tunnels`: how many of the account are in use and how many it may have, where the page says it.
+pub(crate) fn connect_row(look: &Look, main: &Main, tunnels: Option<(usize, usize)>) -> Option<El> {
     let shown = main.connect_row()?;
     let button = |key: &'static str, words: &str, press: fn(&mut App)| {
         Button::new(words)
@@ -160,6 +162,24 @@ pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
             .key(key)
             .press_on_return()
     };
+    let manage = |words: &str| {
+        button("talia-connect-settings", words, |app| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Connect);
+            }
+        })
+    };
+    // Only beside a switch, as upstream: without a sign-in, or the right to it, it helps nobody.
+    let tunnels = tunnels.filter(|_| matches!(shown.control, Control::Switch { .. }));
+    let tunnels = tunnels.map(|(used, limit)| {
+        // Where the last press failed for that, the button stands under its words.
+        let full = used >= limit && !shown.in_account;
+        col()
+            .py(3.0)
+            .gap(6.0)
+            .child(meter(look, used, limit))
+            .children(full.then(|| row().child(manage("Manage tunnels"))))
+    });
     let control = match shown.control {
         Control::Nothing => vec![],
         Control::Unknown => vec![text("Not known").font(SMALL).color(look.muted)],
@@ -205,16 +225,16 @@ pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
         if !shown.in_account {
             return words;
         }
-        let there = button("talia-connect-settings", "Talia Connect settings", |app| {
-            if let Some(main) = app.main_mut() {
-                main.open_settings(Page::Connect);
-            }
-        });
+        let there = manage("Talia Connect settings");
         col().gap(6.0).items_start().child(words).child(there)
     });
     let command = shown.command.as_ref();
     let note = match command.map(|one| command_block(look, "talia-connect-command", one)) {
         Some(command) => Some(col().gap(3.0).child(command).children(note)),
+        None => note,
+    };
+    let note = match tunnels {
+        Some(tunnels) => Some(col().gap(3.0).child(tunnels).children(note)),
         None => note,
     };
     let row = setting_noted(look, "Talia Connect", &shown.words, note, None, control);
@@ -314,7 +334,7 @@ pub(crate) fn machine_heading(look: &Look, main: &Main) -> El {
 }
 
 /// The card, for a server that has said what it is.
-pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
+pub(crate) fn section(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     main.server_config().loaded().then(|| {
         let icon = icon_row(look, main, layer);
         let mut rows = vec![around(look, main, "environment-icon", icon)];
@@ -323,7 +343,10 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
             rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }
         // What is of Talia Connect stands together, at the end.
-        rows.extend(connect_row(look, main).map(|row| around(look, main, TALIA_CONNECT, row)));
+        rows.extend(
+            connect_row(look, main, app.tunnels())
+                .map(|row| around(look, main, TALIA_CONNECT, row)),
+        );
         rows.extend(
             hold_row(look, main).map(|row| around(look, main, "hold-webhooks-while-offline", row)),
         );

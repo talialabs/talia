@@ -323,6 +323,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("scheduled-webhook", |app| {
         scheduled_scenes::webhook(app, false)
     }),
+    ("scheduled-webhook-live", |app| {
+        scheduled_scenes::webhook_public(app, false, false)
+    }),
+    ("scheduled-webhook-held", |app| {
+        scheduled_scenes::webhook_public(app, true, true)
+    }),
     ("scheduled-read-only", |app| {
         let allowed = ["orchestration:read"];
         scheduled_scenes::page_for(app, false, &scheduled_scenes::list(), &allowed)

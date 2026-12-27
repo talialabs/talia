@@ -180,6 +180,10 @@ fn address(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
         .child(shown)
         .child(buttons)
         .children(address.note.map(|note| hint(look, note)))
+        .children(
+            main.webhook_delivery()
+                .map(|words| hint(look, words).key("webhook-delivery")),
+        )
 }
 
 fn signature_switch(look: &Look, editor: &Editor) -> El {

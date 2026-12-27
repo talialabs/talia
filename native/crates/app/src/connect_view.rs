@@ -572,10 +572,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
             .key("connect-registered")
             .gap(12.0)
             .child(head)
-            .children(roster.tunnels.filter(|_| known).map(|limit| {
-                let used = roster.machines.iter().filter(|one| one.linked.tunnel);
-                meter(look, used.count(), limit)
-            }))
+            .children(app.tunnels().map(|(used, limit)| meter(look, used, limit)))
             .child(card(look, rows).key("connect-registered-rows")),
     )
 }
@@ -661,7 +658,7 @@ fn nothing(look: &Look, title: &str, words: &str) -> El {
 const PARTS: usize = 10;
 
 /// "2 of 5 tunnels in use", with one part of the bar for each. The service says how many there are.
-fn meter(look: &Look, used: usize, limit: usize) -> El {
+pub(crate) fn meter(look: &Look, used: usize, limit: usize) -> El {
     let words = format!("{used} of {limit} tunnels in use");
     let full = used >= limit;
     let ink = if full { look.waiting } else { look.text };

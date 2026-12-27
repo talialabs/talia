@@ -165,6 +165,15 @@ impl Main {
         Hold::of(&self.connect_facts()?, holding.map(|one| one.on))
     }
 
+    /// Whether the service keeps webhook requests while the machine is away, as the machine last
+    /// said it. None where it has not, or where they do not come through the service.
+    pub(super) fn webhooks_are_held(&self) -> Option<bool> {
+        match &self.connect_switch.known {
+            Known::Read(state) if !self.connect_switch.stale => state.holds_webhooks(),
+            _ => None,
+        }
+    }
+
     fn connect_facts(&self) -> Option<Facts<'_>> {
         let state = &self.connect_switch;
         let sign_in = state.sign_in.as_ref()?;
