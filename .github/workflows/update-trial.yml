@@ -1,14 +1,20 @@
 # The Mac app replaces itself out of ~/talia-signed, on a Mac of GitHub's (native/scripts/mac-update-trial).
-# By a push to ci-update/<name>, and by version.yml when it is due: a build for the trial, one for a person, and the server.
+# By a push to ci-update/<name>, and by version.yml when it is due: a build for the trial, one for a person, and the server (the version's own, when it is beside one).
 name: Update trial
 
 on:
   push:
     branches: ["ci-update/**"]
   workflow_call:
+    inputs:
+      server:
+        description: Take the server that the job `server` of the same run makes, as the version will have it, and build none
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read # the server of this run
 
 env:
   CARGO_TERM_COLOR: always
@@ -25,36 +31,43 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      # A round that changes only a script has its programs already. All three are built out of this commit,
-      # never taken from another run: whether a version is made hangs on what this says of its code.
-      - id: programs
-        uses: actions/cache/restore@v4
+      # All of talia's own code is built out of this commit, never taken from another run: whether a version is made hangs on what this
+      # says of it. What others wrote (Rune and the rest of native/Cargo.lock) comes compiled out of GitHub's cache, which only
+      # `main` writes for `main`; it took 14 of 18 minutes.
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: programs
-          key: update-trial-own-${{ hashFiles('native/**', '!native/scripts/**', '!native/looks/**', 'crates/**', 'scripts/install', 'Cargo.*', '.cargo/**', 'rust-toolchain.toml', '.github/workflows/update-trial.yml') }}
-      - name: The usual app and the server
-        if: steps.programs.outputs.cache-hit != 'true'
+          shared-key: update-trial
+          workspaces: native
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/version-try/') }}
+      - name: The usual app
+        working-directory: native
         env:
           TALIA_RELEASE_VERSION: 0.1.0-rehearsal.91
         run: |
-          mkdir -p programs
-          rustup show
-          cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
-          (cd native && cargo build --locked -p talia-native --bin talia-native) && cp native/target/debug/talia-native programs/usual
+          mkdir -p ../programs
+          cargo build --locked -p talia-native --bin talia-native && cp target/debug/talia-native ../programs/usual
       - name: The app for the trial
-        if: steps.programs.outputs.cache-hit != 'true'
         working-directory: native
-        run: |
-          rustup show
-          cargo build --locked -p talia-native --bin talia-native && cp target/debug/talia-native ../programs/trial
         env:
           TALIA_TRIAL_SIGNATURES: "yes"
           TALIA_RELEASE_VERSION: 0.1.0-rehearsal.91
-      - uses: actions/cache/save@v4
-        if: steps.programs.outputs.cache-hit != 'true'
-        with:
-          path: programs
-          key: ${{ steps.programs.outputs.cache-primary-key }}
+        run: cargo build --locked -p talia-native --bin talia-native && cp target/debug/talia-native ../programs/trial
+      - name: The server
+        if: ${{ !inputs.server }}
+        run: cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
+      # When it does not come, one is built here: a red trial stops the versions after this one too, and would say something about the app.
+      - name: The server of the version
+        if: inputs.server
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if native/scripts/cut/await server server "$RUNNER_TEMP/server"; then
+            cp "$RUNNER_TEMP/server/talia" programs/server
+          else
+            cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
+          fi
+          chmod +x programs/server
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -68,10 +81,9 @@ jobs:
           path: out
           if-no-files-found: warn
 
-  # After it and on its own, so that the log of the trial can be read as soon as that has ended.
+  # On its own, so that the log of the trial can be read as soon as that has ended.
   tests:
     name: The tests that ask this system's own programs
-    needs: mac
     runs-on: macos-15
     timeout-minutes: 45
     steps:

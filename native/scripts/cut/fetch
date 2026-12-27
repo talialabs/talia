@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Takes an artifact of a run, in eight pieces at once: the large ones came at 25 MB/s in one, and once at 9.
+#
+#   native/scripts/cut/fetch <run> <artifact> <folder>
+#
+# What arrives is compared with GitHub's own sum of it. Exit code 1: there is none, or it did not come whole.
+set -euo pipefail
+run=$1 name=$2 to=$3
+work=$(mktemp -d); trap 'rm -rf "${work:?}"' EXIT
+read -r id size digest < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100&name=$name" \
+  --jq '[.artifacts[] | select(.expired | not)] | sort_by(.id) | last | select(.) | [.id, .size_in_bytes, .digest] | @tsv') ||
+  { echo "fetch: run $run has no artifact $name"; exit 1; }
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "fetch: GitHub gives no sum of $name"; exit 1; }
+# The address holds a key for some minutes. It is not printed, and GitHub's token is not sent to it.
+url=$(curl -sSf --retry 3 -o /dev/null -w '%{redirect_url}' -K - "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" \
+  <<<"header = \"Authorization: Bearer $GH_TOKEN\"")
+begin=$SECONDS part=$((size / 8 + 1)) all=()
+for i in 0 1 2 3 4 5 6 7; do
+  [ $((i * part)) -lt "$size" ] || break
+  curl -sSf --retry 5 --retry-all-errors -r "$((i * part))-$(((i + 1) * part - 1))" -o "$work/$i" "$url" & all+=($!)
+done
+for one in "${all[@]}"; do wait "$one" || { echo "fetch: a piece of $name did not come"; exit 1; }; done
+for i in 0 1 2 3 4 5 6 7; do [ ! -e "$work/$i" ] || { cat "$work/$i"; rm "$work/$i"; }; done >"$work/zip"
+[ "$( { sha256sum "$work/zip" 2>/dev/null || shasum -a 256 "$work/zip"; } | cut -c1-64)" = "${digest#sha256:}" ] ||
+  { echo "fetch: $name is not what GitHub says"; exit 1; }
+mkdir -p "$to"
+unzip -q -o "$work/zip" -d "$to"
+echo "fetch: $name of run $run, $((size / 1000000)) MB in $((SECONDS - begin)) s"

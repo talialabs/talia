@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Makes talia.app and talia.zip from a program built on macOS:
-#   scripts/mac-app <program> <folder> [talia's server program]
+#   scripts/mac-app [--no-zip] <program> <folder> [talia's server program]
 #
 # It is signed for this machine only ("ad hoc"), not by a known developer. Whoever downloads it has
 # to allow it once:  xattr -dr com.apple.quarantine talia.app
 set -euo pipefail
+zip=yes
+[ "$1" != --no-zip ] || { zip=no; shift; }
 program=$1
 out=$2
 server=${3:-}
@@ -88,6 +90,7 @@ cp "$rune/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
 [ -z "$server" ] || codesign --force --sign - "$app/Contents/MacOS/talia"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
+[ "$zip" = yes ] || exit 0
 # Not the archive of the upload, which forgets that the program can be run.
 ditto -c -k --keepParent "$app" "$out/talia.zip"
 du -sh "$app" "$out/talia.zip"
