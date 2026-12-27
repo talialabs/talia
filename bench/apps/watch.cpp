@@ -3,7 +3,8 @@
 //   g++ -O3 -std=c++20 -o watch watch.cpp -lX11 -lXext -lXdamage -lXtst -lpthread    needs nlohmann-json3-dev, tesseract, imagemagick
 // It takes one thing more: "server": [parts of command lines], whose processes, with what they started, are also counted
 // by themselves. A step {"launch": [program, words], "environment": {...}} starts a program, {"click": [0.5, 0.6]} presses
-// there, in parts of the window; "cmd" is the control key.
+// there, in parts of the window; "cmd" is the control key. "counter": a file with a number of bytes that grows; "received"
+// is then how many MB it had grown by, after so many ms.
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -301,11 +302,20 @@ int main(int count, char** words) try {
       peak = std::max(peak, one.all.anon); serverPeak = std::max(serverPeak, one.server.anon);
     }
   });
-  // Here two threads run: an error has to be said before they are left.
+  string counter = given.value("counter", "");
+  auto counted = [&] { double bytes = 0; std::ifstream(counter) >> bytes; return bytes; };
+  json received = json::array();
+  std::thread counts([&, from = counter.empty() ? 0 : counted()] {
+    for (double said = 0; !counter.empty() && looking; rest(20)) {
+      double bytes = counted() - from;
+      if (bytes - said >= 10'000) { said = bytes; received.push_back({std::round(now() - start), std::round(bytes / 1e4) / 100}); }
+    }
+  });
+  // Here three threads run: an error has to be said before they are left.
   for (auto& step : steps) try { perform(step); } catch (const std::exception& error) { std::cerr << error.what() << std::endl; _exit(1); }
   double done = now();
   rest(seconds * 1000 - (now() - start));
-  looking = false; looks.join();
+  looking = false; looks.join(); counts.join();
   double took = now() - start;
   tape.stop();
   Use after = use(true);
@@ -323,6 +333,8 @@ int main(int count, char** words) try {
   json out{{"name", name}, {"window", std::to_string(whole.w) + "x" + std::to_string(whole.h)}, {"seconds", round1(took / 1000)}, {"cpu_ms", std::round(after.all.cpu)},
     {"mb_before", std::round(before.all.whole)}, {"mb_after", std::round(after.all.whole)}, {"mb_peak", most(peak, after.all)}, {"read_mb", round1(after.all.read)}, {"processes", after.one}};
   out["server"] = {{"cpu_ms", std::round(after.server.cpu)}, {"mb_after", std::round(after.server.whole)}, {"mb_peak", most(serverPeak, after.server)}};
+
+  if (!counter.empty()) out["received"] = received;
 
   auto& frames = tape.frames;
   int W = tape.W, H = tape.H;

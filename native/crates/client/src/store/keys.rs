@@ -50,6 +50,7 @@ use crate::connect::{ByKey, DeviceKey, Kind, Machine, Pass, Refusal, Yes};
 use crate::connection::WayOut;
 use crate::failure::{self, Cause, Failure, Hop, Stop, Via};
 use crate::http::{HttpError, PROTOCOL};
+use crate::packed::{self, Unpacked};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
 use crate::store::{Direct, Session};
@@ -906,6 +907,14 @@ impl Keys {
         self.fixed(self.way())
     }
 
+    /// Whether the server in use runs on this computer. Not said of a way that is fixed.
+    fn is_here(&self) -> bool {
+        match &self.by {
+            By::Now(active) => active.borrow().route.kind == routes::Kind::Loopback,
+            By::Always(_) => false,
+        }
+    }
+
     /// Whether nothing encrypts what goes over the way in use ([`Way::is_plain`]). Then the app offers
     /// to nobody, in a link or to another machine, the addresses of itself that the machine tells over it.
     pub(crate) fn is_plain(&self) -> bool {
@@ -975,7 +984,8 @@ impl Keys {
         // Before the time for the socket begins: it may take a word of the account service.
         let pass = self.pass().await?;
         let address = socket_url(pass.origin());
-        let opening = self.upgrade(&address, true, Some(PROTOCOL));
+        let packed = route.kind != routes::Kind::Loopback;
+        let opening = self.upgrade(&address, packed);
         let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
             .await
             .unwrap_or_else(|_| Err(Unopened::Failed(silent())));
@@ -1308,6 +1318,12 @@ impl Keys {
         body: Bytes,
         signed: bool,
     ) -> Result<(StatusCode, Bytes), HttpError> {
+        let packed = signed && request.method_ref() == Some(&Method::GET) && !self.is_here();
+        let request = if packed {
+            request.header(header::ACCEPT_ENCODING, "gzip")
+        } else {
+            request
+        };
         let exchange = async {
             let answer = self.request(request, body, signed).await;
             let answer = answer.map_err(|error| match error {
@@ -1315,11 +1331,21 @@ impl Keys {
                 Unanswered::Lost(why) => HttpError::Unreachable(self.origin(), why),
             })?;
             let status = answer.status();
+            let encoding = answer.headers().get(header::CONTENT_ENCODING).cloned();
             let body = Limited::new(answer.into_body(), LARGEST_ANSWER)
                 .collect()
                 .await
                 .map_err(|error| HttpError::Unreadable(error.to_string()))?
                 .to_bytes();
+            if packed {
+                let body = packed::body(encoding.as_ref(), body, LARGEST_ANSWER).await;
+                return match body {
+                    Ok(body) => Ok((status, body)),
+                    // What a refusal says is lost, but not that it is one.
+                    Err(_) if !status.is_success() => Ok((status, Bytes::new())),
+                    Err(error) => Err(HttpError::Unreadable(error.to_string())),
+                };
+            }
             Ok((status, body))
         };
         tokio::time::timeout(patience, exchange)
@@ -1334,7 +1360,7 @@ impl Keys {
         let keys = self.pinned();
         // `http` to `ws`, `https` to `wss`.
         let address = format!("{}{path}", keys.origin().replacen("http", "ws", 1));
-        let (socket, _) = keys.upgrade_while(&address, signed, None, true).await?;
+        let (socket, _) = { keys.upgrade_while(&address, signed, None, true, false) }.await?;
         Ok(socket)
     }
 
@@ -1390,10 +1416,10 @@ impl Keys {
     async fn upgrade(
         &self,
         address: &str,
-        signed: bool,
-        version: Option<i64>,
+        packed: bool,
     ) -> Result<(Socket, Capabilities), Unopened> {
-        self.upgrade_while(address, signed, version, false).await
+        let version = Some(PROTOCOL);
+        { self.upgrade_while(address, true, version, false, packed) }.await
     }
 
     async fn upgrade_while(
@@ -1402,6 +1428,7 @@ impl Keys {
         signed: bool,
         version: Option<i64>,
         while_up: bool,
+        packed: bool,
     ) -> Result<(Socket, Capabilities), Unopened> {
         let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string().into());
         let (mut parts, ()) = address
@@ -1411,6 +1438,12 @@ impl Keys {
         // The connection is the server's already: the request names only the path.
         let path = parts.uri.path_and_query().map_or("/", |path| path.as_str());
         parts.uri = path.parse().map_err(|error| failed(&error))?;
+        if packed {
+            let offer = HeaderValue::from_static(packed::OFFER);
+            parts
+                .headers
+                .insert(header::SEC_WEBSOCKET_EXTENSIONS, offer);
+        }
         let key = parts.headers.get(header::SEC_WEBSOCKET_KEY);
         let accept = derive_accept_key(key.map_or(&[][..], HeaderValue::as_bytes));
         let path = parts.uri.to_string();
@@ -1461,10 +1494,16 @@ impl Keys {
         if accepted.map(HeaderValue::as_bytes) != Some(accept.as_bytes()) {
             return Err(Unopened::Failed("The server opened no socket.".into()));
         }
+        let packed = packed && packed::is_agreed(answer.headers()).map_err(|why| failed(&why))?;
         let upgraded = hyper::upgrade::on(&mut answer)
             .await
             .map_err(|error| failed(&error))?;
-        let stream: Box<dyn transport::Stream> = Box::new(TokioIo::new(upgraded));
+        let stream = TokioIo::new(upgraded);
+        let stream: Box<dyn transport::Stream> = if packed {
+            Box::new(Unpacked::new(stream))
+        } else {
+            Box::new(stream)
+        };
         let socket = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
         Ok((socket, environment.capabilities))
     }
