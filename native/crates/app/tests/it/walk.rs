@@ -594,6 +594,12 @@ const EXPECTED_ON: &[(&str, &str, &str)] = &[
         "button \"Last 30 days\"",
         "those are ticked already when the list opens",
     ),
+    ("shop-sessions", "button \"Last 30 days\"", "the same"),
+    (
+        "shop-sessions",
+        "button \"All\"",
+        "every session of it is from the last days, so all are ticked already",
+    ),
 ];
 
 /// The message about a device that asks another server lies over the machine of the new thread in
