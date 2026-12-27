@@ -18,9 +18,9 @@
  *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>,
  *      popup <n> <new n> <a window of its own> <by an agent>, opens <n> <address> <by an agent>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
  *      auth <n> <host> <realm> <again>, authed <n>, files <n> <several> <kinds>, filed <n>,
- *      downloaded <n> <id> <name> <bytes>, broken <n> <name>, found <n> <count>, cursor <n> <name>,
+ *      downloaded <n> <id> <bytes> <name> <url> <ms>, broken <n> <name> <url> <ms>, found <n> <count>, cursor <n> <name>,
  *      local <n> <wish> <|proxy|rules>, free 0 <wish>, begun <n> <loads begun> <address>,
- *      came <n> <loads begun> <address> <status> <back> <forward>, and those of drive.c
+ *      came <n> <loads begun> <address> <status> <back> <forward>, fetches <n> <loads begun>, and those of drive.c
  *
  * A page may say and do anything. So nothing here grows with what it does: its state is told at
  * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
@@ -98,6 +98,7 @@ typedef struct {
   guint of, id;
   gboolean has_ended;
   guint64 bytes;
+  gint64 began;
   char *name, *file;
 } Download;
 
@@ -747,6 +748,11 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
     if (webkit_response_policy_decision_is_mime_type_supported(answer) &&
         !is_attachment(webkit_response_policy_decision_get_response(answer)))
       return FALSE;
+    if (tab->drive && webkit_response_policy_decision_is_main_frame_main_resource(answer)) {
+      char *begun = g_strdup_printf("%u", tab->begun);
+      tell("fetches", tab->number, begun, NULL);
+      g_free(begun);
+    }
     webkit_policy_decision_download(decision);
     return TRUE;
   }
@@ -1009,12 +1015,27 @@ static void received(WebKitDownload *of, guint64 bytes, gpointer data) {
   if (download->bytes > LARGEST_DOWNLOAD) webkit_download_cancel(of);
 }
 
+/* Where it came from in the end, after what it was led through. */
+static char *came_from(WebKitDownload *of) {
+  WebKitURIResponse *response = webkit_download_get_response(of);
+  const char *from = response ? webkit_uri_response_get_uri(response) : NULL;
+  if (!from || !*from) from = webkit_uri_request_get_uri(webkit_download_get_request(of));
+  return cut(from ? from : "", LONGEST_ADDRESS);
+}
+
+static char *lasted(const Download *download) {
+  return g_strdup_printf("%" G_GINT64_FORMAT, (g_get_monotonic_time() - download->began) / 1000);
+}
+
 static void broke(WebKitDownload *of, GError *error, gpointer data) {
   Download *download = data;
   /* "finished" comes after this too. */
   download->has_ended = TRUE;
   if (download->file) g_unlink(download->file);
-  tell("broken", download->of, download->name ? download->name : "", NULL);
+  char *from = came_from(of), *took = lasted(download);
+  tell("broken", download->of, download->name ? download->name : "", from, took, NULL);
+  g_free(took);
+  g_free(from);
 }
 
 static void finished(WebKitDownload *of, gpointer data) {
@@ -1023,7 +1044,10 @@ static void finished(WebKitDownload *of, gpointer data) {
   download->has_ended = TRUE;
   char *id = g_strdup_printf("%u", download->id);
   char *bytes = g_strdup_printf("%" G_GUINT64_FORMAT, download->bytes);
-  tell("downloaded", download->of, id, download->name, bytes, NULL);
+  char *from = came_from(of), *took = lasted(download);
+  tell("downloaded", download->of, id, bytes, download->name, from, took, NULL);
+  g_free(took);
+  g_free(from);
   g_free(bytes);
   g_free(id);
   g_hash_table_insert(kept, GUINT_TO_POINTER(download->id), g_steal_pointer(&download->file));
@@ -1044,7 +1068,9 @@ static void downloads_it(WebKitWebContext *of, WebKitDownload *download, gpointe
       g_hash_table_size(running) + g_hash_table_size(kept) >= MOST_DOWNLOADS) {
     char *last = g_path_get_basename(address ? address : "");
     char *name = cut(last, LONGEST_TITLE);
-    if (tab) tell("broken", tab->number, name, NULL);
+    char *from = cut(address ? address : "", LONGEST_ADDRESS);
+    if (tab) tell("broken", tab->number, name, from, "0", NULL);
+    g_free(from);
     g_free(name);
     g_free(last);
     webkit_download_cancel(download);
@@ -1053,6 +1079,7 @@ static void downloads_it(WebKitWebContext *of, WebKitDownload *download, gpointe
   Download *one = g_new0(Download, 1);
   one->of = tab->number;
   one->id = next_download++;
+  one->began = g_get_monotonic_time();
   g_hash_table_insert(running, download, one);
   g_object_weak_ref(G_OBJECT(download), forget_download, one);
   g_signal_connect(download, "decide-destination", G_CALLBACK(destined), one);

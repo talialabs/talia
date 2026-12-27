@@ -216,6 +216,32 @@ ${valued(Function, script)}`;
     },
     prepare: ({ script }) => prepare(script),
     ping: () => null,
+    // Files of this computer's for a field, a part at a time.
+    takes({ object, files }) {
+      const input = held(object);
+      if (!isPicker(input)) throw new Lost("Node is not a file input element");
+      return hold({ input, files: files.map((file) => ({ ...file, parts: [] })) });
+    },
+    part({ upload, file, bytes }) {
+      const words = atob(bytes);
+      const part = new Uint8Array(words.length);
+      for (let at = 0; at < words.length; at++) part[at] = words.charCodeAt(at);
+      held(upload).files[file].parts.push(new Blob([part]));
+    },
+    gives({ upload }) {
+      const { input, files } = held(upload);
+      objects.delete(upload);
+      const all = new DataTransfer();
+      for (const { name, type, changed, parts } of files)
+        all.items.add(new File(parts, name, { type, lastModified: changed ?? Date.now() }));
+      input.files = all.files;
+      input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    drops: ({ upload }) => void objects.delete(upload),
+    hides() {
+      hides = performance.now() + 2000;
+    },
   };
 
   const act = async (order) => {
@@ -308,6 +334,28 @@ ${valued(Function, script)}`;
       },
       true,
     );
+  // A picker that an agent is to answer ends in the engine with nothing chosen, which the engine tells
+  // the field it was for. So it is known which one that is, whatever else the page does meanwhile, and
+  // the page is not told.
+  let hides = 0;
+  // One in no document may be held by nobody else, and would be gone before the agent answers.
+  let [watched, picked] = [null, null];
+  const isPicker = (one) => one?.localName === "input" && one.type === "file";
+  const ends = (event) => {
+    // That of a dialog in the field passes here too, and a page can have one end when it likes.
+    if (!event.isTrusted || event.target !== event.currentTarget || performance.now() > hides) return;
+    hides = 0;
+    event.stopImmediatePropagation();
+    picked = event.currentTarget;
+    say({ picks: numberOf(picked) });
+  };
+  const watches = (one) => {
+    if (!isPicker(one)) return;
+    watched = one;
+    one.addEventListener("cancel", ends, true);
+  };
+  addEventListener("click", (event) => watches(event.composedPath()[0]), true);
+
   // `console.js` has the other end of it.
   const MARK = "talia-opens";
   let line = document.lastChild;
@@ -316,6 +364,8 @@ ${valued(Function, script)}`;
   line.addEventListener(MARK, ({ detail }) =>
     opens(detail === null ? "none" : isHeld ? "window" : isTab(detail) ? "tab" : "none"),
   );
+  // Of a field in no document, or without a click, nothing else tells.
+  line.addEventListener("talia-picks", ({ relatedTarget }) => watches(relatedTarget));
 
   if (window === window.parent)
     addEventListener("resize", (event) => event.isTrusted && say({ sized: true }));

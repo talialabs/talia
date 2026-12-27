@@ -11,14 +11,14 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use talia_native_client::Action;
 use talia_native_client::browser::Seen;
-use talia_native_client::browser::driver::{Driver, Heard, Order};
+use talia_native_client::browser::driver::{Came, Driver, Heard, Order};
 use talia_native_client::browser::here;
 use talia_native_client::browser::host::{Host, Said};
 use talia_native_client::browser_settings;
 
 use super::here::{BLANK, Page, framed};
 use crate::app::Main;
-use crate::web_engine::tab::{Does, News};
+use crate::web_engine::tab::{Does, Fetched, News};
 
 type Key = (String, String);
 
@@ -383,13 +383,23 @@ impl Main {
         self.is_at(key);
     }
 
-    /// What the engine says of the page, for the server.
-    pub(super) fn tells_driver(&mut self, key: &Key, driver: &Driver, news: &News) {
+    /// What the engine says of the page, for the server. True when it is not for the person as well.
+    pub(super) fn tells_driver(&mut self, key: &Key, driver: &Driver, news: &News) -> bool {
         let here = &self.browser.here;
         let Some(page) = here.pages.get(key) else {
-            return;
+            return false;
+        };
+        let came = |what: &'_ Fetched, path| {
+            driver.downloaded(&Came {
+                url: &what.url,
+                name: &what.name,
+                path,
+                took: what.took,
+            })
         };
         driver.hears(match news {
+            News::Downloaded { what, file, .. } => return came(what, Some(&file.path)),
+            News::Broken(what) => return came(what, None),
             News::Driven(heard) => heard.clone(),
             News::At(at) => {
                 let is_blocked = at.url == BLANK && here::blocked_port(&page.place.url).is_some();
@@ -425,7 +435,9 @@ impl Main {
                 default: question.default.clone(),
             },
             News::Asked => Heard::Asked,
-            _ => return,
+            News::Files(several, _) => return driver.wants_files(*several),
+            _ => return false,
         });
+        false
     }
 }

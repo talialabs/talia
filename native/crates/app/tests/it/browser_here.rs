@@ -2,6 +2,7 @@
 //! does to it and what its page asks. The engine is a scripted one.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
@@ -9,11 +10,12 @@ use talia_native::app::browser::PAGE;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Server, poll};
 use talia_native::web_engine::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, News, Place, Profile, Question, Way,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, News, Place, Profile, Question, Way,
 };
 use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
 use talia_native_client::browser::Seen;
 use talia_native_client::browser::door::Door;
+use talia_native_client::browser::host::Host;
 use talia_native_client::{Action, Event, NOT_REACHED, News as Said, Refusal, Store};
 use tempfile::TempDir;
 
@@ -334,9 +336,13 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
 
     let held = Rc::new(());
     let file = Downloaded::new(trial.folder.path().join("7"), Rc::clone(&held));
-    let name = "../lamp.csv".to_owned();
+    let what = Fetched {
+        name: "../lamp.csv".to_owned(),
+        url: "https://a.example/lamp.csv".to_owned(),
+        took: Duration::ZERO,
+    };
     let size = 12;
-    trial.says(0, vec![News::Downloaded { name, size, file }]);
+    trial.says(0, vec![News::Downloaded { what, size, file }]);
     assert!(trial.named("lamp.csv"));
     assert_eq!(Rc::strong_count(&held), 2);
     trial.runtime.update(|app, _| {
@@ -851,8 +857,7 @@ impl Trial {
         self.hears(Said::Values(vec![event]));
     }
 
-    /// An agent presses at 50, 40 of the page of `tab_7`.
-    fn points(&mut self) {
+    fn host(&self) -> Host {
         let main = self.runtime.state.main().expect("main");
         let Server::Scripted(actions) = &main.server else {
             panic!("a scripted server");
@@ -861,9 +866,14 @@ impl Trial {
             Action::Host { host, .. } => Some(host.clone()),
             _ => None,
         });
+        host.expect("a host")
+    }
+
+    /// An agent presses at 50, 40 of the page of `tab_7`.
+    fn points(&mut self) {
         let said = json!({"type": "pointer", "threadId": self.thread(), "tabId": "tab_7",
             "phase": "click", "x": 50, "y": 40});
-        host.expect("a host").hears(&said.to_string());
+        self.host().hears(&said.to_string());
         self.tick();
     }
 
@@ -918,6 +928,77 @@ fn a_tab_that_an_agent_opens_runs_here_and_nobody_has_to_look() {
     trial.host_says(number, over);
     trial.agents("opened", "tab_8", &json!({}));
     assert_eq!(trial.engine.1.borrow().len(), 1);
+}
+
+/// As in upstream's desktop app: a picker is the agent's while one acts, and a download when it began
+/// just after that.
+#[test]
+fn files_of_a_page_are_the_persons_unless_an_agent_acts_in_it() {
+    let mut trial = on();
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_7".into()));
+    });
+    trial.tick();
+    let mut serves = tokio::runtime::Builder::new_current_thread();
+    let serves = serves.enable_time().build().expect("a runtime");
+    let host = trial.host();
+    let drives = host.clone();
+    serves.spawn(async move { drives.drivers().await });
+    let thread = trial.thread();
+    let says = |method: &str, params: Value| {
+        let message = json!({"id": 1, "method": method, "params": params}).to_string();
+        let said = json!({"type": "cdp", "threadId": thread, "tabId": "tab_7", "message": message});
+        host.hears(&said.to_string());
+        serves.block_on(async {
+            for _ in 0..10 {
+                tokio::task::yield_now().await;
+            }
+        });
+    };
+    let picks = |on: bool| says("Page.setInterceptFileChooserDialog", json!({"enabled": on}));
+    let asked = |trial: &Trial| trial.named("Choose file");
+    let files = || News::Files(false, String::new());
+
+    trial.says(0, vec![files()]);
+    assert!(asked(&trial));
+    // The page opens another one for an agent, and the engine ends the person's for it. Of the two
+    // it says only the last.
+    picks(true);
+    trial.says(0, vec![files()]);
+    assert!(!asked(&trial));
+    picks(false);
+    trial.says(0, vec![files()]);
+    assert!(asked(&trial));
+
+    let mut downloads = |is_broken: bool| {
+        let what = Fetched {
+            name: "lamp.csv".to_owned(),
+            url: "https://a.example/lamp.csv".to_owned(),
+            took: Duration::ZERO,
+        };
+        let path = trial.folder.path().join("7");
+        let news = match is_broken {
+            true => News::Broken(what),
+            false => News::Downloaded {
+                what,
+                size: 12,
+                file: Downloaded::new(path, Rc::new(())),
+            },
+        };
+        trial.says(0, vec![news]);
+        let main = trial.runtime.state.main().expect("main");
+        main.browser_extras.offered.len()
+    };
+    let folder = json!({"behavior": "allowAndName", "downloadPath": "/nowhere",
+        "eventsEnabled": true});
+    says("Browser.setDownloadBehavior", folder);
+    assert_eq!(downloads(false), 1);
+    says("Input.insertText", json!({"text": "a"}));
+    assert_eq!(downloads(false), 1);
+    assert_eq!(downloads(true), 1);
 }
 
 #[test]

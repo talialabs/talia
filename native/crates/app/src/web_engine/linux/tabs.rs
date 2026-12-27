@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use rune::{El, Pixels, SurfaceFit, Tx, Waker, el};
 use talia_native_client::browser::driver::{self, Order, Press};
@@ -21,8 +22,8 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab,
-    Way, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, News, Opened, Place, Profile,
+    Question, Tab, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -186,11 +187,16 @@ enum Words {
     SignedIn,
     Files(bool, String),
     Filed,
-    Downloaded(u32, String, u64),
-    Broken(String),
+    Downloaded(u32, Fetched, u64),
+    Broken(Fetched),
     Found(u32),
     Local(u64, Option<Cannot>),
     Driven(driver::Heard),
+}
+
+fn fetched(name: String, url: String, took: &str) -> Fetched {
+    let took = Duration::from_millis(took.parse().unwrap_or_default());
+    Fetched { name, url, took }
 }
 
 impl Words {
@@ -531,13 +537,13 @@ impl Told {
             "files" => Words::Files(yes(field()), field()),
             "filed" => Words::Filed,
             "downloaded" => {
-                let (number, name, size) = (field(), field(), field());
+                let (number, size) = (field(), field());
                 let (Ok(number), Ok(size)) = (number.parse(), size.parse()) else {
                     return;
                 };
-                Words::Downloaded(number, name, size)
+                Words::Downloaded(number, fetched(field(), field(), &field()), size)
             }
-            "broken" => Words::Broken(field()),
+            "broken" => Words::Broken(fetched(field(), field(), &field())),
             "found" => Words::Found(field().parse().unwrap_or_default()),
             "local" => {
                 let Ok(wish) = field().parse() else {
@@ -604,6 +610,7 @@ fn driven(word: &str, field: &mut dyn FnMut() -> String) -> Option<driver::Heard
             back: field() == "1",
             forward: field() == "1",
         },
+        "fetches" => driver::Heard::Fetches(begun),
         _ => return None,
     })
 }
@@ -687,7 +694,8 @@ impl Inner {
             | Order::Forward
             | Order::Stop
             | Order::Reload { .. }
-            | Order::Answer(..) => {}
+            | Order::Answer(..)
+            | Order::NoFiles => {}
         }
     }
 
@@ -724,15 +732,15 @@ impl Inner {
                 Words::SignedIn => News::SignedIn,
                 Words::Files(several, kinds) => News::Files(several, kinds),
                 Words::Filed => News::Filed,
-                Words::Downloaded(number, name, size) => News::Downloaded {
-                    name,
+                Words::Downloaded(number, what, size) => News::Downloaded {
+                    what,
                     size,
                     file: Downloaded::new(
                         self.browser.downloads.join(number.to_string()),
                         File(Rc::clone(&self.browser), number),
                     ),
                 },
-                Words::Broken(name) => News::Broken(name),
+                Words::Broken(what) => News::Broken(what),
                 Words::Found(0) => News::Found(Found::Nowhere),
                 Words::Found(count) => News::Found(Found::In(count)),
                 Words::Local(wish, cannot) => News::Local { wish, cannot },
@@ -925,7 +933,7 @@ mod tests {
             "opens 1 file%3A%2F%2F%2Fetc%2Fpasswd",
             "ask 1 prompt Your%0Aname%3F lamp",
             "ask 1 shout words ",
-            "downloaded 1 4 ..%2Fa.txt 17",
+            "downloaded 1 4 17 ..%2Fa.txt http%3A%2F%2Fa.example%2F4 1500",
             "local 1 70",
             "local 1 80 proxy",
             "local 1 x",
@@ -967,7 +975,12 @@ mod tests {
             default: "lamp".to_owned(),
         };
         assert_eq!(*asks, Words::Asks(question));
-        assert_eq!(*file, Words::Downloaded(4, "../a.txt".to_owned(), 17));
+        let what = Fetched {
+            name: "../a.txt".to_owned(),
+            url: "http://a.example/4".to_owned(),
+            took: Duration::from_millis(1500),
+        };
+        assert_eq!(*file, Words::Downloaded(4, what, 17));
         // Of the wishes only the last counts.
         assert_eq!(*local, Words::Local(80, Some(Cannot::Proxy)));
         let heard = driver::Heard::Came {
@@ -1001,7 +1014,7 @@ mod tests {
             told.hear("asked 1");
         }
         told.hear("ask 1 alert last ");
-        told.hear("downloaded 1 7 a.txt 3");
+        told.hear("downloaded 1 7 3 a.txt http%3A%2F%2Fa.example%2F7 0");
         told.hear("popup 1 1073741824");
         assert!(told.tabs[&1].asks && told.tabs[&1].signs_in);
         told.hear("asked 1");
@@ -1017,7 +1030,7 @@ mod tests {
             ]
         ));
         // A tab that was closed meanwhile wants its file no more.
-        told.hear("downloaded 9 8 a.txt 3");
+        told.hear("downloaded 9 8 3 a.txt http%3A%2F%2Fa.example%2F8 0");
         told.hear("popup 9 1073741825");
         assert_eq!(told.unwanted, ["drop 0 8", "close 1073741825"]);
     }

@@ -3,7 +3,7 @@
 // claude.mjs writes the config where LOOKS_AGENT says. Every line says what holds or what does not, and the last
 // one is "done" once everything was tried. With "call <tool> <json> …" in the place of the address it only calls these.
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const [config, site, out, ...rest] = process.argv.slice(2);
@@ -180,6 +180,41 @@ await run("addEventListener('pagehide', () => { for (;;); }), 0");
 const bye = await call("preview_navigate", { url: `${site}/two` });
 if (!arrived(bye)) await call("preview_navigate", { url: `${site}/two` });
 await comes("a page whose farewell never ends is left too", () => run("document.title"), (title) => title === "Two");
+// Files. The server runs on this computer too: what a page downloads lies where the list says, and it is given what lies here.
+await call("preview_navigate", { url: `${site}/agent` });
+const listed = async () => (await call("preview_status")).value?.downloads ?? [];
+// The tab may have been worked in before, and its list goes on.
+const earlier = (await listed()).map((one) => one.path);
+const saved = async () => (await listed()).filter((one) => !earlier.includes(one.path));
+await call("preview_act", { action: "click", selector: "#tide" });
+await comes("what a page downloads is listed", saved, (all) => all.length === 1 && all[0].fileName === "tide.csv" && all[0].url === `${site}/tide.csv`);
+const table = (await saved())[0]?.path;
+holds("and lies where the list says", table && readFileSync(table, "utf8") === "noon,4.2", table);
+const papers = [["lamp.csv", "oil,3"], ["log.txt", "all well"]].map(([name, words]) => {
+  const path = resolve(out, name);
+  writeFileSync(path, words);
+  return path;
+});
+await act("a page is given two files", { action: "upload", selector: "#papers", paths: papers }, "given lamp.csv text/csv oil,3, log.txt text/plain all well");
+const large = resolve(out, "large.bin");
+writeFileSync(large, Buffer.alloc(20_000_000, 7));
+await act("and a large one", { action: "upload", selector: "#papers", paths: [large] }, "given large.bin application/octet-stream 20000000");
+const nothing = await call("preview_act", { action: "upload", selector: "#papers", paths: [resolve(out, "none.txt")] });
+holds("one that is not there is told", nothing.failed && nothing.text.includes("ENOENT"), nothing.text);
+const chooser = async () => (await call("preview_status")).value?.fileChooser ?? null;
+await call("preview_act", { action: "click", selector: "#choose" });
+await comes("a picker that the page opens is told", chooser, (is) => is?.multiple === false && is.accept === ".csv");
+const both = await call("preview_act", { action: "upload", paths: papers });
+holds("and takes no more than it asks for", both.failed && both.text.includes("one file"), both.text);
+await act("but one", { action: "upload", paths: papers.slice(0, 1) }, "Choose true|given lamp.csv text/csv oil,3");
+holds("the page did not hear how", !String(await said()).includes("none chosen"), await said());
+await call("preview_act", { action: "click", selector: "#choose" });
+await comes("another one is told", chooser, Boolean);
+await call("preview_act", { action: "upload", paths: [] });
+await comes("and left without a file", chooser, (is) => is === null);
+const file = await call("preview_navigate", { url: `${site}/leads-tide` });
+holds("going to a file says that it was downloaded", file.failed && file.text.includes("lists it under downloads"), file.text);
+await comes("which it was", saved, (all) => all.length === 2);
 // A page's new tab is of no agent: the list of tabs names it, and this one works in it. A window of its own is the person's.
 await call("preview_navigate", { url: `${site}/agent` });
 const others = async () => ((await call("preview_status")).value?.tabs ?? []).filter((one) => one.tabId !== tab);

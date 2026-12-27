@@ -586,6 +586,30 @@ impl ServerBrowser {
         }
     }
 
+    /// Has the app give what its page downloads and hears of it, until the app has
+    /// the page no more. Its session stays then, unlike those of a browser that
+    /// ends. The tab does not wait for the folder to be there.
+    fn follow_downloads(&self, browser: &Arc<Running>) {
+        let mut events = browser.connection.events(BROWSER);
+        let (server, browser) = (self.me.clone(), Arc::downgrade(browser));
+        tokio::spawn(async move {
+            if let (Some(server), Some(browser)) = (server.upgrade(), browser.upgrade()) {
+                server.accept_downloads(&browser, None).await;
+            }
+            while let Some(event) = events.recv().await {
+                let (Some(server), Some(browser)) = (server.upgrade(), browser.upgrade()) else {
+                    break;
+                };
+                if event.method.starts_with("Browser.download") {
+                    server.hear(browser, Some(event)).await;
+                }
+            }
+            if let Some(server) = server.upgrade() {
+                server.downloads.lose(&browser);
+            }
+        });
+    }
+
     async fn downloaded(&self, tab: &Tab, finished: downloads::Finished) {
         let stamp = (self.uuids.v4(), DateTimeUtc::now(&*self.clock).format_iso());
         match self.downloads.keep(&finished, tab, stamp).await {
@@ -806,6 +830,7 @@ impl ServerBrowser {
                 .find(|target| target["type"] == "page")
                 .and_then(|target| target["targetId"].as_str())
                 .ok_or_else(|| failed("The desktop tab has no page."))?;
+            self.follow_downloads(&browser);
             let place = Place {
                 browser: Arc::clone(&browser),
                 context: None,
@@ -993,7 +1018,7 @@ impl ServerBrowser {
         }
         if let Some(held) = browsers.remove(home) {
             held.browser.close().await;
-            self.downloads.lose(&held.browser);
+            self.downloads.lose(&Arc::downgrade(&held.browser));
             self.windows.lose(&held.browser);
             let directory = profiles::scratch_directory(&self.config.state_dir);
             let _ = tokio::fs::remove_dir_all(directory).await;
@@ -1219,7 +1244,7 @@ impl ServerBrowser {
             }
         }
         // Ended, it writes no more.
-        self.downloads.lose(browser);
+        self.downloads.lose(&Arc::downgrade(browser));
         self.windows.lose(browser);
         let gone: Vec<(Key, Arc<Slot>)> = self
             .tabs()

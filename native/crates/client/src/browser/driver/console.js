@@ -54,4 +54,17 @@
       }
     },
   });
+  const Picks = FocusEvent;
+  for (const [of, name] of [
+    [HTMLElement.prototype, "click"],
+    [HTMLInputElement.prototype, "showPicker"],
+  ])
+    of[name] = new Proxy(of[name], {
+      apply(own, self, all) {
+        try {
+          tells(line, new Picks("talia-picks", { __proto__: null, relatedTarget: self }));
+        } catch {}
+        return apply(own, self, all);
+      },
+    });
 })();

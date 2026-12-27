@@ -278,8 +278,8 @@ async fn only_addresses_of_the_web_are_gone_to() {
 async fn what_is_not_known_is_refused() {
     let mut stage = Stage::on_a_page();
     for (id, method) in [
-        (1, "Browser.setDownloadBehavior"),
-        (2, "DOM.setFileInputFiles"),
+        (1, "Browser.grantPermissions"),
+        (2, "DOM.setAttributeValue"),
         (3, "Network.getAllCookies"),
         (4, "Target.createTarget"),
         (5, "Page.printToPDF"),
@@ -781,4 +781,357 @@ fn a_key_has_the_numbers_of_both_systems() {
     // The person's clipboard stays theirs.
     assert_eq!(key("KeyC", "c", 4).and_then(|key| key.mac_edit()), None);
     assert_eq!(key("Power", "Power", 0), None);
+}
+
+/// The page of a tab whose downloads go into this folder.
+async fn that_downloads(folder: &std::path::Path) -> Stage {
+    let mut stage = Stage::on_a_page();
+    let into = json!({"behavior": "allowAndName", "downloadPath": folder, "eventsEnabled": true});
+    stage.asks(1, "Browser.setDownloadBehavior", into);
+    let answer = stage.answer(1, |_, _| Value::Null).await;
+    assert_eq!(answer["result"], json!({}));
+    stage.events();
+    stage
+}
+
+fn came(path: Option<&std::path::Path>, took: u64) -> Came<'_> {
+    Came {
+        url: "https://a.example/tide.csv",
+        name: "../tide.csv",
+        path,
+        took: Duration::from_secs(took),
+    }
+}
+
+/// How the next download began and ended.
+async fn a_download(stage: &mut Stage) -> (Value, Value) {
+    let mut both = Vec::new();
+    while both.len() < 2 {
+        // It is written beside this thread.
+        let said = stage.from_driver.recv().await.expect("more");
+        let said: Value = serde_json::from_str(&said).expect("JSON");
+        if text(&said, "method").starts_with("Browser.") {
+            assert_eq!(said.get("sessionId"), None);
+            both.push(said["params"].clone());
+        }
+    }
+    let ended = both.pop().expect("its end");
+    (both.pop().expect("its beginning"), ended)
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_page_downloads_goes_where_the_server_wants_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("7");
+    std::fs::write(&file, "words").expect("a file");
+    // Without a word of the server's it is the person's alone.
+    let stage = Stage::on_a_page();
+    assert!(!stage.driver.downloaded(&came(Some(&file), 0)));
+    let into = folder.path().join("into");
+    std::fs::create_dir(&into).expect("a folder");
+    let mut stage = that_downloads(&into).await;
+    // Nobody but the person did anything.
+    assert!(!stage.driver.downloaded(&came(Some(&file), 0)));
+    let (begun, ended) = a_download(&mut stage).await;
+    let guid = text(&begun, "guid");
+    assert!(
+        guid.chars()
+            .all(|sign| sign.is_ascii_alphanumeric() || sign == '-')
+    );
+    assert_eq!(
+        (
+            &begun["url"],
+            &begun["suggestedFilename"],
+            &begun["frameId"]
+        ),
+        (
+            &json!("https://a.example/tide.csv"),
+            &json!("../tide.csv"),
+            &json!(MAIN)
+        )
+    );
+    assert_eq!(
+        (&ended["guid"], &ended["state"]),
+        (&begun["guid"], &json!("completed"))
+    );
+    let there = into.join(guid);
+    assert_eq!(std::fs::read_to_string(&there).expect("the file"), "words");
+    let mode = std::os::unix::fs::PermissionsExt::mode(
+        &std::fs::metadata(&there).expect("the file").permissions(),
+    );
+    assert_eq!(mode & 0o777, 0o600);
+    // One that broke off leaves nothing there.
+    assert!(!stage.driver.downloaded(&came(None, 0)));
+    let (begun, ended) = a_download(&mut stage).await;
+    assert_eq!(
+        (&ended["guid"], &ended["state"]),
+        (&begun["guid"], &json!("canceled"))
+    );
+    assert_eq!(std::fs::read_dir(&into).expect("the folder").count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_an_agent_downloads_is_told_from_what_the_person_does() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("7");
+    std::fs::write(&file, "words").expect("a file");
+    let mut stage = that_downloads(folder.path()).await;
+    stage.asks(2, "Input.insertText", json!({"text": "a"}));
+    stage.answer(2, |_, _| json!({})).await;
+    let mut is_agents = |took| {
+        let is = stage.driver.downloaded(&came(Some(&file), took));
+        assert!(stage.from_driver.try_recv().is_ok());
+        is
+    };
+    tokio::time::advance(Duration::from_secs(4)).await;
+    assert!(is_agents(0) && is_agents(3));
+    // The person's, which was under way when the agent began.
+    assert!(!is_agents(60));
+    tokio::time::advance(Duration::from_secs(60)).await;
+    // The agent's took a minute, and the next is the person's.
+    assert!(is_agents(60) && !is_agents(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_page_gets_the_files_that_the_server_names() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let name = |name: &str| folder.path().join(name).display().to_string();
+    let long = vec![7u8; 4 * 1024 * 1024];
+    std::fs::write(name("tide.csv"), "1,2").expect("a file");
+    std::fs::write(name("long.bin"), &long).expect("a file");
+    let mut stage = Stage::on_a_page();
+    let mut given = |files: Vec<String>, id: u64| {
+        let files = json!({"files": files, "objectId": "top:3"});
+        stage.asks(id, "DOM.setFileInputFiles", files);
+        id
+    };
+    let id = given(vec![name("tide.csv"), name("long.bin")], 1);
+    let (mut named, mut bytes, mut ended) = (Value::Null, [Vec::new(), Vec::new()], false);
+    // Files are read beside this thread.
+    let answer = loop {
+        tokio::task::spawn_blocking(|| {}).await.expect("a turn");
+        Stage::rest().await;
+        stage.hear();
+        if let Some(at) = stage.kept.iter().position(|one| one["id"] == id) {
+            break stage.kept.remove(at);
+        }
+        for order in stage.driver.orders() {
+            stage.plays(order, &mut |of, order| {
+                assert_eq!(of, "top");
+                match text(order, "do") {
+                    "takes" => {
+                        named = order["files"].clone();
+                        return json!("top:9");
+                    }
+                    "part" => {
+                        use base64::Engine as _;
+                        let engine = base64::engine::general_purpose::STANDARD;
+                        let part = engine.decode(text(order, "bytes")).expect("base64");
+                        let file = order["file"].as_u64().expect("a number");
+                        bytes[usize::from(file == 1)].extend(part);
+                    }
+                    "gives" => ended = true,
+                    other => panic!("{other}"),
+                }
+                assert_eq!(order["upload"], "top:9");
+                Value::Null
+            });
+        }
+    };
+    assert_eq!(answer["result"], json!({}));
+    assert_eq!(
+        (&named[0]["name"], &named[0]["type"]),
+        (&json!("tide.csv"), &json!("text/csv"))
+    );
+    assert!(named[1]["changed"].is_u64());
+    assert!(ended && bytes[0] == b"1,2" && bytes[1] == long);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_page_gets_nothing_that_is_no_file() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut stage = Stage::on_a_page();
+    let all = [
+        ("tide.csv".to_owned(), "not a whole path"),
+        (folder.path().display().to_string(), "Folders"),
+        (folder.path().join("none").display().to_string(), "none: "),
+        ("/dev/zero".to_owned(), "not a file"),
+    ];
+    for (id, (path, why)) in (1..).zip(all) {
+        let files = json!({"files": [path], "objectId": "top:3"});
+        stage.asks(id, "DOM.setFileInputFiles", files);
+        let answer = loop {
+            tokio::task::spawn_blocking(|| {}).await.expect("a turn");
+            Stage::rest().await;
+            stage.hear();
+            if let Some(at) = stage.kept.iter().position(|one| one["id"] == id) {
+                break stage.kept.remove(at);
+            }
+        };
+        assert!(text(&answer["error"], "message").contains(why), "{answer}");
+        assert!(
+            stage
+                .driver
+                .orders()
+                .iter()
+                .all(|order| *order == Order::Reply(0, String::new())
+                    || matches!(order, Order::Reply(..)))
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_picker_is_the_servers_while_it_wants_it() {
+    let mut stage = Stage::on_a_page();
+    stage.comes("frame", &[0], "https://b.example/");
+    let is_on = |on: bool| json!({"enabled": on});
+    // The person's, of which the server hears nothing.
+    assert!(!stage.driver.wants_files(true));
+    stage.asks(1, "Page.setInterceptFileChooserDialog", is_on(true));
+    stage.answer(1, |_, _| Value::Null).await;
+    stage.events();
+    // A frame cannot say that it was asked for.
+    stage.said(json!({"of": "frame", "picks": 5}));
+    assert!(stage.named().is_empty());
+
+    assert!(stage.driver.wants_files(true));
+    let mut hides = Vec::new();
+    let mut ended = false;
+    for _ in 0..10 {
+        Stage::rest().await;
+        for order in stage.driver.orders() {
+            if order == Order::NoFiles {
+                assert_eq!(
+                    hides.len(),
+                    2,
+                    "each document knows before the engine's own ends"
+                );
+                ended = true;
+                continue;
+            }
+            stage.plays(order, &mut |of, order| {
+                assert_eq!(order["do"], "hides");
+                hides.push(of.to_owned());
+                Value::Null
+            });
+        }
+    }
+    assert!(ended);
+    stage.said(json!({"of": "frame", "picks": 5}));
+    stage.said(json!({"of": "top", "picks": 6}));
+    let events = stage.events();
+    let [(method, opened)] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(method, "Page.fileChooserOpened");
+    assert_eq!(
+        (&opened["frameId"], &opened["mode"]),
+        (&json!("frame"), &json!("selectMultiple"))
+    );
+    assert_eq!(
+        opened["backendNodeId"].as_i64().map(|node| node % NODES),
+        Some(5)
+    );
+
+    stage.asks(2, "Page.setInterceptFileChooserDialog", is_on(false));
+    stage.answer(2, |_, _| Value::Null).await;
+    assert!(!stage.driver.wants_files(true));
+    // The person opens one while the server's is about to end: that is not ended, and nobody hears.
+    stage.asks(4, "Page.setInterceptFileChooserDialog", is_on(true));
+    stage.answer(4, |_, _| Value::Null).await;
+    assert!(stage.driver.wants_files(false));
+    Stage::rest().await;
+    stage.asks(5, "Page.setInterceptFileChooserDialog", is_on(false));
+    Stage::rest().await;
+    assert!(!stage.driver.wants_files(false));
+    stage.answer(5, |_, _| Value::Null).await;
+    tokio::time::advance(Duration::from_secs(1)).await;
+    Stage::rest().await;
+    assert!(!stage.driver.orders().contains(&Order::NoFiles));
+    stage.said(json!({"of": "top", "picks": 7}));
+    assert!(stage.events().is_empty());
+    // The server goes while one is open: the page is not left with it.
+    stage.asks(3, "Page.setInterceptFileChooserDialog", is_on(true));
+    stage.answer(3, |_, _| Value::Null).await;
+    assert!(stage.driver.wants_files(false));
+    let (nobody, _) = mpsc::unbounded_channel();
+    stage.to_page = nobody;
+    Stage::rest().await;
+    assert!(stage.driver.orders().contains(&Order::NoFiles));
+    assert!(!stage.driver.wants_files(false));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_page_gets_only_the_last_that_it_was_given() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("tide.csv");
+    std::fs::write(&path, "1,2").expect("a file");
+    let mut stage = Stage::on_a_page();
+    let files = json!({"files": [path], "objectId": "top:3"});
+    stage.asks(1, "DOM.setFileInputFiles", files.clone());
+    let (mut is_again, mut gives, mut uploads) = (false, 0, 0);
+    // The page is slow with the first, and the agent does not wait for it.
+    let answers = loop {
+        tokio::task::spawn_blocking(|| {}).await.expect("a turn");
+        Stage::rest().await;
+        stage.hear();
+        let ended = |one: &&Value| one["id"] == 1 || one["id"] == 2;
+        if stage.kept.iter().filter(ended).count() == 2 {
+            break std::mem::take(&mut stage.kept);
+        }
+        for order in stage.driver.orders() {
+            stage.plays(order, &mut |_, order| match text(order, "do") {
+                "takes" => {
+                    uploads += 1;
+                    json!(format!("top:{uploads}"))
+                }
+                "gives" => {
+                    gives += 1;
+                    Value::Null
+                }
+                _ => Value::Null,
+            });
+            if uploads == 1 && !is_again {
+                is_again = true;
+                stage.asks(2, "DOM.setFileInputFiles", files.clone());
+                Stage::rest().await;
+            }
+        }
+    };
+    let of = |id: u64| {
+        answers
+            .iter()
+            .find(|one| one["id"] == id)
+            .expect("an answer")
+    };
+    assert!(
+        text(&of(1)["error"], "message").contains("other files"),
+        "{answers:?}"
+    );
+    assert_eq!((&of(2)["result"], gives), (&json!({}), 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn who_goes_to_a_file_is_told_that_it_is_one() {
+    let mut stage = Stage::on_a_page();
+    for (id, begun) in [(1, 2), (2, 3)] {
+        let url = "https://a.example/tide.csv";
+        stage.asks(id, "Page.navigate", json!({"url": url}));
+        Stage::rest().await;
+        let url = url.to_owned();
+        stage.driver.hears(Heard::Begun { begun, url });
+        if id == 1 {
+            stage.driver.hears(Heard::Fetches(begun));
+        }
+        stage.driver.hears(Heard::At {
+            begun,
+            url: PAGE_OF.into(),
+            loading: false,
+            back: false,
+            forward: false,
+        });
+        let answer = stage.answer(id, |_, _| Value::Null).await;
+        assert_eq!(answer["result"]["errorText"], "net::ERR_ABORTED");
+        assert_eq!(answer["result"]["isDownload"], id == 1, "{answer}");
+    }
 }

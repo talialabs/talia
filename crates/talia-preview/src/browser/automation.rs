@@ -902,16 +902,17 @@ impl ServerBrowser {
             }
             _ => {
                 let tab = self.require(request).await?;
+                let reads = matches!(request.operation, Operation::Snapshot | Operation::WaitFor);
                 let acting = async {
                     self.in_time(deadline, request.timeout_ms)?;
                     if tab.dialog().is_some() {
                         return Err(pending_dialog());
                     }
+                    let _operates = (!reads).then(|| tab.operates());
                     self.act(&tab, request, deadline).await
                 };
                 // Reading a tab somebody else holds waits for nothing and
                 // takes nothing.
-                let reads = matches!(request.operation, Operation::Snapshot | Operation::WaitFor);
                 if reads && !tab.control.agent_can_act(agent) {
                     if tab.dialog().is_some() {
                         return Err(HostError::interrupted(

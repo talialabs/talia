@@ -91,6 +91,19 @@ struct State {
     open: Option<Chooser>,
     /// The offers whose answers are being read.
     reading: Vec<String>,
+    /// How many of an agent's actions are being done.
+    operated: usize,
+    /// Whether the app was told that the pickers of its page are answered here.
+    intercepted: bool,
+}
+
+pub(super) struct Operates(Arc<Tab>);
+
+impl Drop for Operates {
+    fn drop(&mut self) {
+        self.0.chooser_state().operated -= 1;
+        self.0.intercept_when_asked();
+    }
 }
 
 /// One answer to an offer, being read.
@@ -142,6 +155,29 @@ impl Tab {
             tab: Arc::clone(self),
             id: id.to_owned(),
         })
+    }
+
+    /// A page that the app draws has its pickers answered here only while an
+    /// agent acts on it or a viewer holds it; else the person at the app picks
+    /// (`updateFileChooserInterception`).
+    pub(crate) fn intercept_when_asked(&self) {
+        if self.drawn().is_none() {
+            return;
+        }
+        // Held while it is sent: the last thing said is what holds.
+        let mut state = self.chooser_state();
+        let wanted = state.operated > 0 || self.control.viewer().is_some();
+        if std::mem::replace(&mut state.intercepted, wanted) != wanted {
+            let intercept = json!({ "enabled": wanted });
+            self.tell("Page.setInterceptFileChooserDialog", intercept);
+        }
+    }
+
+    /// An agent acts on the tab for as long as this is there.
+    pub(super) fn operates(self: &Arc<Self>) -> Operates {
+        self.chooser_state().operated += 1;
+        self.intercept_when_asked();
+        Operates(Arc::clone(self))
     }
 
     /// Has a frame kept apart say when it opens a picker, as the page does.

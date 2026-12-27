@@ -130,13 +130,16 @@ async fn a_tab_the_app_draws_is_driven_through_it() -> anyhow::Result<()> {
                 continue;
             }
             let asked = message["message"].as_str().unwrap_or_default();
-            // None of these is asked of a page that is the app's own.
+            // None of these is asked of a page that is the app's own, and its pickers are the
+            // person's while no agent acts.
             for never in [
                 "Target.closeTarget",
                 "Emulation.setDeviceMetrics",
+                "Page.setInterceptFileChooserDialog",
                 "Browser.",
             ] {
-                anyhow::ensure!(!asked.contains(never), "asked for {asked}");
+                let is_download = asked.contains("Browser.setDownloadBehavior");
+                anyhow::ensure!(is_download || !asked.contains(never), "asked for {asked}");
             }
             message["message"] = app_page(asked)?.1.into();
             app.send(Message::text(message.to_string())).await?;

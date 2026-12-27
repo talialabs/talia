@@ -6,7 +6,8 @@
 //! does what is done in a page. The page cannot reach that world.
 //!
 //! Only what the server needs is understood, and all else is refused: an order is for this page
-//! alone, and none names a file, an address that is not of the web, or another tab.
+//! alone, and none names an address that is not of the web, or another tab. Files it names for a page
+//! to be given and a folder for what a page downloads (`driver/files.rs`).
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
@@ -18,10 +19,12 @@ use futures_util::stream::FuturesUnordered;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
+mod files;
 mod keys;
 #[cfg(test)]
 mod tests;
 
+pub use files::Came;
 pub use keys::{Key, MacEdit};
 
 /// For every frame, in the world [`WORLD`], when its document begins.
@@ -94,6 +97,8 @@ pub enum Order {
     },
     /// The answer to what the page asks the person.
     Answer(bool, String),
+    /// No files for the picker that the page has open.
+    NoFiles,
     /// Ends the page's process, which holds on to a script.
     Kill,
 }
@@ -138,6 +143,8 @@ pub enum Heard {
         default: String,
     },
     Asked,
+    /// What this load leads to is a file, and is downloaded. Told before the load ends.
+    Fetches(u32),
 }
 
 type Answer = Result<Value, String>;
@@ -180,6 +187,8 @@ struct Load {
     /// The last one that ended without a page, and why.
     lost: u32,
     why: String,
+    /// The last one that turned out to be a file.
+    file: u32,
     /// The last one that has loaded wholly.
     done: u32,
     url: String,
@@ -217,6 +226,7 @@ struct State {
     leaves: usize,
     /// The page asks the person something, which holds its scripts and is not being stuck.
     asks: bool,
+    files: files::Files,
     orders: VecDeque<Order>,
 }
 
@@ -228,6 +238,8 @@ struct Shared {
     wake: Box<dyn Fn() + Send + Sync>,
     /// Held while the page is given a press or a key: the next waits for what it does.
     input: tokio::sync::Mutex<()>,
+    /// The page has opened a picker that is the server's to answer.
+    picks: tokio::sync::Notify,
 }
 
 /// A page that the server may drive. Its clones are the same one.
@@ -359,6 +371,7 @@ impl Driver {
             to_server: Box::new(to_server),
             wake: Box::new(wake),
             input: tokio::sync::Mutex::default(),
+            picks: tokio::sync::Notify::new(),
         }))
     }
 
@@ -387,7 +400,9 @@ impl Driver {
 
     /// Answers what the server sends, a message each, until its sender is dropped.
     pub(crate) async fn run(self, mut messages: mpsc::UnboundedReceiver<String>) {
+        let _served = self.serves_files();
         let mut doing = FuturesUnordered::new();
+        let mut picking = FuturesUnordered::new();
         loop {
             tokio::select! {
                 biased;
@@ -398,6 +413,8 @@ impl Driver {
                     None => return,
                 },
                 Some(()) = doing.next() => {}
+                () = self.0.picks.notified() => picking.push(self.picked()),
+                Some(()) = picking.next() => {}
             }
         }
     }
@@ -407,6 +424,7 @@ impl Driver {
             return;
         };
         let id = &message["id"];
+        self.notes(&message);
         let answer = self
             .does(text(&message, "method"), &message["params"])
             .await;
@@ -438,9 +456,18 @@ impl Driver {
             | "Runtime.enable"
             | "Log.enable"
             | "Page.setLifecycleEventsEnabled"
-            | "Page.setInterceptFileChooserDialog"
             | "Emulation.setFocusEmulationEnabled"
             | "Emulation.setEmulatedMedia" => done(),
+            "Page.setInterceptFileChooserDialog" => {
+                self.lock().files.intercepts = given["enabled"] == true;
+                done()
+            }
+            "Browser.setDownloadBehavior" => self.downloads_into(given),
+            "Browser.cancelDownload" => {
+                self.gives_up(text(given, "guid"));
+                done()
+            }
+            "DOM.setFileInputFiles" => self.gives(given).await,
             "Page.addScriptToEvaluateOnNewDocument" => Ok(json!({ "identifier": "1" })),
             // What came before it was said before it.
             "Page.enable" => {
@@ -1117,6 +1144,7 @@ impl Driver {
                         _ => "ERR_ABORTED",
                     };
                     answer["errorText"] = format!("net::{why}").into();
+                    answer["isDownload"] = (state.load.file == load).into();
                     return Ok(answer);
                 }
             }
@@ -1157,6 +1185,7 @@ impl Driver {
                 back,
                 forward,
             } => self.at(begun, url, loading, (back, forward)),
+            Heard::Fetches(begun) => self.lock().load.file = begun,
             Heard::Failed { begun, description } => self.lost(begun, &description),
             Heard::Crashed => self.ended(),
             Heard::Asks {
@@ -1240,6 +1269,9 @@ impl Driver {
             let response = json!({ "url": loads["url"], "status": loads["status"] });
             let loaded = json!({ "requestId": format!("part-{number}"), "response": response });
             self.says("Network.responseReceived", &loaded);
+        } else if let Some(input) = said["picks"].as_i64() {
+            let frame = if is_main { MAIN } else { of };
+            self.picks(frame, context * NODES + input % NODES);
         } else if said["sized"] == true && is_main {
             self.says("Page.frameResized", &json!({}));
         } else if let Some(stage) = said["stage"].as_u64().filter(|_| is_main) {

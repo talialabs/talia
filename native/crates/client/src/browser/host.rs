@@ -416,8 +416,10 @@ impl Host {
         self.0.came.notify_one();
     }
 
-    /// Answers for the pages, also while there is no connection: the engine speaks on.
-    async fn drivers(&self) {
+    /// Answers for the pages, also while there is no connection: the engine speaks on. Public for the
+    /// app's tests.
+    #[doc(hidden)]
+    pub async fn drivers(&self) {
         let mut all = JoinSet::new();
         loop {
             let new = std::mem::take(&mut self.lock().new);
@@ -470,6 +472,8 @@ impl Host {
                         state.out = None;
                         state.why = Some("the connection to the server ended".into());
                     }
+                    // The pages are the person's again, with their pickers and downloads.
+                    self.begins_anew();
                     tell(Seen::Lost);
                 }
                 Err(why) => {

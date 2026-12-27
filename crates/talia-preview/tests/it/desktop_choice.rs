@@ -23,6 +23,10 @@ struct Told {
     released: Vec<String>,
     /// Its pages are only on their way.
     loads: bool,
+    /// Each time it was said whether the pickers of a page are the server's to answer.
+    pickers: Vec<bool>,
+    /// Where downloads are to go.
+    folder: String,
 }
 
 fn be_the_app(desktop: &Arc<Desktop>) -> (Arc<Line>, Arc<Mutex<Told>>) {
@@ -39,9 +43,21 @@ fn be_the_app(desktop: &Arc<Desktop>) -> (Arc<Line>, Arc<Mutex<Told>>) {
                     if telling.lock().expect("told").loads {
                         answer = answer.replace("complete", "loading");
                     }
-                    if method == "Target.getTargets" {
-                        telling.lock().expect("told").pages += 1;
+                    let asked: Value = serde_json::from_str(asked).expect("JSON");
+                    let given = &asked["params"];
+                    let mut told = telling.lock().expect("told");
+                    match method.as_str() {
+                        "Target.getTargets" => told.pages += 1,
+                        "Page.setInterceptFileChooserDialog" => {
+                            told.pickers.push(given["enabled"] == true);
+                        }
+                        "Browser.setDownloadBehavior" => {
+                            let folder = given["downloadPath"].as_str().unwrap_or_default();
+                            folder.clone_into(&mut told.folder);
+                        }
+                        _ => {}
                     }
+                    drop(told);
                     message["message"] = answer.into();
                     assert!(answering.hear(&message.to_string()));
                 }
@@ -586,6 +602,84 @@ async fn an_agent_is_answered_when_the_app_has_loaded_the_page() -> anyhow::Resu
             assert_eq!(opened["loading"], false);
         }
     }
+    Ok(())
+}
+
+/// An agent reads what the app put where it was told to, and answers a page's
+/// picker only while it acts: else the person at the app does.
+#[tokio::test]
+async fn files_of_a_page_the_app_draws() -> anyhow::Result<()> {
+    let world = World::start("files", None)?;
+    let (line, told) = be_the_app(&world.desktop);
+    let opening = one_more(&world, "agent");
+    let tab = taken(&world, &line, &[], opening).await?;
+    let asks = async |operation, input| {
+        let ask = Ask {
+            timeout_ms: Some(60_000),
+            ..Ask::new(operation, input, Some(tab.clone()))
+        };
+        let scope = Scope {
+            environment_id: "environment-1".to_owned(),
+            thread_id: "thread-1".to_owned(),
+            provider_session_id: "agent".to_owned(),
+            provider_instance_id: "codex".to_owned(),
+        };
+        let answer = tokio::time::timeout(PATIENCE, world.broker.invoke(&scope, ask)).await?;
+        let answer = answer.result;
+        answer.map_err(|error| anyhow::anyhow!("{error:?}"))
+    };
+    let pickers = || std::mem::take(&mut told.lock().expect("told").pickers);
+    // An opening presses nothing: a picker meanwhile is the person's.
+    until("the folder", || {
+        !told.lock().expect("told").folder.is_empty()
+    })
+    .await?;
+    world.settle().await;
+    assert_eq!(pickers(), [false; 0]);
+    asks(Operation::Evaluate, json!({ "expression": "1" })).await?;
+    until("the person's turn", || {
+        told.lock().expect("told").pickers.len() == 2
+    })
+    .await?;
+    assert_eq!(pickers(), [true, false]);
+    asks(Operation::Status, json!({})).await?;
+    world.settle().await;
+    assert_eq!(pickers(), [false; 0]);
+
+    let folder = std::path::PathBuf::from(&told.lock().expect("told").folder);
+    std::fs::write(folder.join("app-1"), "noon,4.2")?;
+    for (method, params) in [
+        (
+            "Browser.downloadWillBegin",
+            json!({ "guid": "app-1", "frameId": "page", "url": "http://localhost:5173/tide.csv",
+                "suggestedFilename": "../tide.csv" }),
+        ),
+        (
+            "Browser.downloadProgress",
+            json!({ "guid": "app-1", "state": "completed" }),
+        ),
+    ] {
+        let mut said = attached(&tab);
+        said["type"] = "cdp".into();
+        said["message"] = json!({ "method": method, "params": params })
+            .to_string()
+            .into();
+        assert!(line.hear(&said.to_string()));
+    }
+    let listed = async {
+        loop {
+            let status = asks(Operation::Status, json!({})).await?;
+            if let Some(file) = status["downloads"].get(0) {
+                return anyhow::Ok(file.clone());
+            }
+            world.settle().await;
+        }
+    };
+    let file = tokio::time::timeout(PATIENCE, listed).await??;
+    assert_eq!(file["url"], "http://localhost:5173/tide.csv");
+    let path = file["path"].as_str().expect("a path");
+    assert!(path.ends_with(".csv") && !path.contains("tide"), "{path}");
+    assert_eq!(std::fs::read_to_string(path)?, "noon,4.2");
     Ok(())
 }
 
