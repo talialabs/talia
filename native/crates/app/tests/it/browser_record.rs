@@ -253,6 +253,28 @@ fn a_device_screen_is_recorded_and_saved_when_it_is_no_longer_watched() {
     panic!("{:?}", saved(folder.path()));
 }
 
+/// The server's tabs are closed one after another: with the last one it goes, and the other is shown.
+fn closes_the_tabs(runtime: &mut Runtime<App>) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        ..Mods::default()
+    };
+    for _ in 0..6 {
+        if runtime.state.main().expect("one").environment == "Tower" {
+            break;
+        }
+        runtime.key(KeyEvent {
+            key: Key::Command('w'),
+            mods,
+        });
+        settle(runtime);
+    }
+    assert_eq!(runtime.state.main().expect("one").environment, "Tower");
+}
+
 #[test]
 fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is() {
     static CLOCK: AtomicI64 = AtomicI64::new(0);
@@ -265,28 +287,36 @@ fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is()
     picture(&runtime, 90);
     runtime.click("browser-record");
     settle(&mut runtime);
-    let mac = cfg!(target_os = "macos");
-    let mods = Mods {
-        cmd: true,
-        ctrl: !mac,
-        logo: mac,
-        ..Mods::default()
-    };
-    // Its tabs are closed one after another: with the last one it goes.
-    for _ in 0..6 {
-        if runtime.state.main().expect("one").environment == "Tower" {
-            break;
-        }
-        runtime.key(KeyEvent {
-            key: Key::Command('w'),
-            mods,
-        });
-        settle(&mut runtime);
-    }
+    closes_the_tabs(&mut runtime);
     assert_eq!(saved(folder.path()).len(), 1);
-    assert_eq!(runtime.state.main().expect("one").environment, "Tower");
     // Whether it was written before that server went, and said there, or after.
     finished(&mut runtime, &CLOCK, "Recording saved");
+}
+
+#[test]
+fn where_a_movie_is_goes_along_when_its_server_is_taken_off_the_window() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    CLOCK.store(scenes::NOW, Ordering::SeqCst);
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_timed("two-servers-browser", || CLOCK.load(Ordering::SeqCst));
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    picture(&runtime, 90);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    runtime.click("browser-record");
+    finished(&mut runtime, &CLOCK, "Recording saved");
+    // It is said in a thread of the server that goes now.
+    closes_the_tabs(&mut runtime);
+    assert!(shows(&runtime, "Recording saved"));
+    // Closed by nobody, it goes by itself, and is not said again.
+    for _ in 0..40 {
+        CLOCK.fetch_add(500, Ordering::SeqCst);
+        runtime.update(|_, _| ());
+        runtime.frame(0.5);
+    }
+    assert!(!shows(&runtime, "Recording saved"));
 }
 
 /// What is done on the page while it is recorded.
