@@ -41,11 +41,12 @@ fn small(look: &Look, words: impl Into<String>) -> El {
 /// `column`: how wide the page is.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
     let (id, here) = app.computer_for_phone();
-    let subject = app.server_screen(id).unwrap_or(main);
+    // None: the app has no connection to it. The shown machine says nothing about it.
+    let subject = app.server_screen(id);
     let name = if here {
         "this computer".to_owned()
     } else {
-        subject.environment.clone()
+        subject.unwrap_or(main).environment.clone()
     };
     let title = if here { "This computer" } else { &name };
     col()
@@ -145,9 +146,9 @@ fn way(look: &Look, app: &App, column: f32) -> El {
 }
 
 /// Whether a phone gets to the machine now, or what is still to do for that.
-fn reach(look: &Look, app: &App, subject: &Main, name: &str) -> El {
+fn reach(look: &Look, app: &App, subject: Option<&Main>, name: &str) -> El {
     let is_in = matches!(app.connect_sign_in(), Some(SignIn::In { .. }));
-    let way = subject.phone_way();
+    let way = subject.map_or(PhoneWay::Unknown, Main::phone_way);
     let is_there = matches!(way, PhoneWay::Reached | PhoneWay::On);
     let same = if is_in {
         "Sign in there with the same account."
@@ -198,7 +199,7 @@ fn reach(look: &Look, app: &App, subject: &Main, name: &str) -> El {
         ),
         PhoneWay::Unknown => (
             format!("The app cannot tell now whether your phone can reach {name}."),
-            Some(settings("Check Talia Connect")),
+            subject.map(|_| settings("Check Talia Connect")),
         ),
     };
     let why = match &way {

@@ -48,8 +48,10 @@ pub struct State {
     /// It was heard over the connection there is now, and the page was not closed since: an address
     /// of the time before may lead nowhere.
     fresh: bool,
-    /// The setup after a sign-in needs it, whatever page is shown.
+    /// The setup after a sign-in needs it, or the page about phones, whatever page is shown.
     wanted: bool,
+    /// When it is asked again what this session may do, where that was refused.
+    verify: Option<Millis>,
     /// The press under way.
     switching: Option<Switching>,
     /// The press on "Hold webhooks while offline" that is under way.
@@ -312,7 +314,7 @@ impl Main {
             return;
         }
         // One that could not be asked is asked again when the page is opened.
-        if self.may(READ).is_none() && self.session_unverified().is_none() {
+        if self.may(READ).is_none() && (new || self.session_unverified().is_none()) {
             self.ask_session();
         }
         if new {
@@ -368,7 +370,8 @@ impl Main {
     #[must_use]
     pub fn phone_way(&self) -> PhoneWay {
         let state = &self.connect_switch;
-        if !self.connect_there() || self.may(READ) == Some(false) {
+        let refused = self.may(READ).is_none() && self.session_unverified().is_some();
+        if !self.connect_there() || self.may(READ) == Some(false) || refused {
             return PhoneWay::Unknown;
         }
         if !state.fresh || state.stale || state.switching.is_some() {
@@ -549,6 +552,24 @@ impl Main {
         true
     }
 
+    /// Whoever waits for the state waits for what this session may do first. Where that was refused,
+    /// it is asked again after a while: nothing else would.
+    fn verify_again(&mut self, now: Millis) -> Option<Millis> {
+        let refused = self.may(READ).is_none() && self.session_unverified().is_some();
+        let state = &mut self.connect_switch;
+        if !refused || !state.wanted {
+            state.verify = None;
+            return None;
+        }
+        let due = *state.verify.get_or_insert(now + SOON);
+        if due > now {
+            return Some(due);
+        }
+        state.verify = Some(now + SOON);
+        self.ask_session();
+        Some(now + SOON)
+    }
+
     /// What there is to do now, with when to look again.
     fn tend_connect_link(&mut self, now: Millis) -> Option<Millis> {
         let shown = self.own_settings_page() == Some(Page::Access);
@@ -582,7 +603,7 @@ impl Main {
             return None;
         }
         if self.may(READ) != Some(true) && ended.is_none() {
-            return None;
+            return self.verify_again(now);
         }
         // Somebody waits for it in "Use in another app (MCP)", too.
         let runs = self.connect_row().is_some_and(|row| row.command.is_some())
