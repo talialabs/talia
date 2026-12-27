@@ -4110,6 +4110,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   page in its place is refused. The web app has only "Save video" in the menu of a right press. How far a download
   is, is not told, only that it is under way. A playlist (HLS) is no player here, so there is none for it.
 - Not there: picture in picture, volume, captions.
+- What a video nobody has played downloads, at 62 ms and 20 Mbit/s. On a Mac 0.03 to 0.3 MB of 4 or 14 MB, in about
+  0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
+  read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
+  recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
+  `ring-buffer-max-size` brings the first to 0.16 s, but Rune makes the player and has no word for it. Left as it is.
 
 ## When a picture is got, and what is kept
 
