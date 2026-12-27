@@ -33,6 +33,10 @@ const WIDTH: f32 = 256.0;
 const LONE_HEIGHT: f32 = 192.0;
 const LONE_SIDE: f32 = 24.0;
 const RADIUS: f32 = 16.0;
+/// How far above and below the window a row is near: as far as the web app's list makes its rows in
+/// the direction somebody scrolls (one and a half times the 250 of `drawDistance`), and its pictures
+/// with them. What lies behind was seen.
+const NEAR: f32 = 375.0;
 
 /// Past this many files, a message shows one fewer and folds the rest (`USER_FILE_CARDS_FOLD_AT`).
 const FOLD_AT: usize = 4;
@@ -71,12 +75,67 @@ pub(crate) fn in_sight(
     )
 }
 
-/// The pictures of a sent message, or one that is shown apart from it: got once `shown` is seen.
+/// Has `want` run also when `shown` is only near the window, once nothing that is seen is on its way
+/// ([`Main::get_near_pictures`]): who scrolls on finds the picture there. For what stands in the
+/// conversation; elsewhere nothing is near.
+pub(crate) fn near(
+    main: &Main,
+    shown: El,
+    names: &[String],
+    want: impl Fn(&mut Main) + 'static,
+) -> El {
+    let Some(name) = names.first().cloned() else {
+        return shown;
+    };
+    let (pane, gone, want) = (main.pane(), name.clone(), Rc::new(want) as viewer::Want);
+    let margin = [NEAR, 0.0, NEAR, 0.0];
+    // An element has one observer, and that of `shown` tells what is seen.
+    let edge = el()
+        .key("near")
+        .size(0.0, 0.0)
+        .absolute(0.0, 0.0)
+        .on_intersection(
+            IntersectionSpec::new()
+                .root(crate::thread::SCROLL)
+                .root_margin(margin),
+            move |app: &mut App, entry: IntersectionEntry, tx: &mut Tx| {
+                let want = entry.is_intersecting.then(|| Rc::clone(&want));
+                // Not now: rows further down, which are seen, are told after this one.
+                if want.is_some() {
+                    tx.wake_at_unix_key(viewer::NEAR, app.time());
+                }
+                pane_view::act_in(app, pane, |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.seen_mut().set_near(&name, want);
+                    }
+                });
+            },
+        )
+        // Nobody is told that a row left the screen in one leap.
+        .on_unmount(move |app: &mut App, _: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.seen_mut().set_near(&gone, None);
+                }
+            });
+        });
+    shown.child(edge)
+}
+
+/// The pictures of a sent message, or one that is shown apart from it: got once `shown` is seen, or
+/// is near.
 pub(crate) fn sent_in_sight(main: &Main, shown: El, ids: Vec<String>) -> El {
-    let names = ids.iter().map(|id| viewer::attached_key(id)).collect();
-    in_sight(main, shown, names, move |main| {
-        main.want_sent_pictures(&ids)
-    })
+    let names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
+    let want = |ids: &[String]| {
+        let ids = ids.to_vec();
+        move |main: &mut Main| main.want_sent_pictures(&ids)
+    };
+    in_sight(
+        main,
+        near(main, shown, &names, want(&ids)),
+        names,
+        want(&ids),
+    )
 }
 
 /// The pictures, the players of the voice messages, then the cards of the other files. `all`:
@@ -560,9 +619,9 @@ pub fn of_tool(
                 }
             }
         });
-    in_sight(main, shown, vec![name], move |main| {
-        main.want_tool_media_of(seen_beside.as_deref(), &seen);
-    })
+    let names = vec![name];
+    let want = move |main: &mut Main| main.want_tool_media_of(seen_beside.as_deref(), &seen);
+    in_sight(main, near(main, shown, &names, want.clone()), names, want)
 }
 
 /// The pictures a run of steps looked at, under its line, opened or not
@@ -622,9 +681,12 @@ pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>
                 main.retry_pictures(of.as_deref(), &again);
             }
         });
-    let pictures = in_sight(main, pictures, Vec::new(), move |main| {
-        main.want_pictures(beside.as_deref(), &entries);
-    });
+    let name = entries.first().map(|entry| viewer::tool_key(&entry.origin));
+    let name = name.map(|name| viewer::kept(beside.as_deref(), &format!("strip:{name}")));
+    let names = Vec::from_iter(name);
+    let want = move |main: &mut Main| main.want_pictures(beside.as_deref(), &entries);
+    let pictures = near(main, pictures, &names, want.clone());
+    let pictures = in_sight(main, pictures, names, want);
     col().pb(8.0).child(pictures)
 }
 

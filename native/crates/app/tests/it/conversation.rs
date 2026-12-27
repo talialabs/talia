@@ -439,13 +439,17 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     assert!(!first.contains(&"shot-0".to_owned()), "{first:?}");
     assert!(first.contains(&"shot-11".to_owned()), "{first:?}");
 
-    // Nor are they when those are here.
+    // When those are here, the next ones above follow, which are near the window, and no others.
     let served = |runtime: &mut Runtime<App>| {
         runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
         settle(runtime);
     };
     served(&mut runtime);
-    assert_eq!(pictures_asked(&runtime).split_off(before), first);
+    let near = pictures_asked(&runtime).split_off(before + first.len());
+    let place = |id: &String| id["shot-".len()..].parse::<usize>().expect("its place");
+    let top = first.iter().map(place).min().expect("one that is seen");
+    assert!(near.contains(&format!("shot-{}", top - 1)), "{near:?}");
+    assert!(near.iter().all(|id| place(id) + 2 >= top), "{near:?}");
 
     // Each once, as somebody scrolls to it.
     let to_the_top = |runtime: &mut Runtime<App>| {

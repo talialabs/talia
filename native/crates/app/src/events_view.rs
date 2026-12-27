@@ -757,9 +757,10 @@ fn written(
                 main.want_answer_media_of(laid_beside.as_deref(), &laid);
             }
         });
-    media::in_sight(main, part, vec![name], move |main| {
-        main.want_answer_media_of(shown_beside.as_deref(), &id);
-    })
+    let names = vec![name];
+    let want = move |main: &mut Main| main.want_answer_media_of(shown_beside.as_deref(), &id);
+    let part = media::near(main, part, &names, want.clone());
+    media::in_sight(main, part, names, want)
 }
 
 /// What a chip opens, as [`opened`] reads it; none when a press would do nothing.

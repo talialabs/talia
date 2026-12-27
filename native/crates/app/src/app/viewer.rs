@@ -6,9 +6,10 @@ mod closer;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::Image;
+use rune::{Image, WakeKey};
 use serde_json::Value;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
@@ -148,6 +149,11 @@ impl Open {
     }
 }
 
+/// Has the pictures near the window got, unless some that are seen are still on their way.
+pub(crate) const NEAR: WakeKey = WakeKey::new(702);
+/// Gets the pictures of a row.
+pub(crate) type Want = Rc<dyn Fn(&mut Main)>;
+
 /// A picture an answer names, shown in it.
 pub enum Answer {
     Loading,
@@ -187,6 +193,8 @@ pub struct Seen {
     rooms: HashMap<String, f32>,
     /// What is on the screen of what names or brings pictures (`media::in_sight`).
     sight: HashSet<String>,
+    /// What is near it and waits (`media::near`).
+    near: Vec<(String, Want)>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -358,6 +366,17 @@ impl Seen {
         } else {
             self.sight.remove(name);
         }
+    }
+
+    /// What gets the pictures of the row of this name while it is near the window.
+    pub(crate) fn set_near(&mut self, name: &str, want: Option<Want>) {
+        self.near.retain(|(one, _)| one != name);
+        self.near.extend(want.map(|want| (name.to_owned(), want)));
+    }
+
+    /// Whether a picture that was asked for is not here yet.
+    pub(super) fn awaits_picture(&self) -> bool {
+        { self.answers.values() }.any(|one| matches!(one, Answer::Loading))
     }
 
     /// The pictures that are here, by what they are kept under, with their sizes.
@@ -1319,6 +1338,20 @@ impl Main {
         arrived
     }
 
+    /// Asks for the pictures of the rows near the window, in all panes, while none is on its way: a
+    /// slow line belongs to what is looked at.
+    pub(super) fn get_near_pictures(&mut self) {
+        let mut busy = false;
+        self.every_pane(|main| busy |= main.seen.awaits_picture() || main.awaits_sent_picture());
+        if !busy {
+            self.every_pane(|main| {
+                for (_, want) in std::mem::take(&mut main.seen.near) {
+                    want(main);
+                }
+            });
+        }
+    }
+
     /// Another thread is open in the pane: its pictures are forgotten, they are large.
     pub(super) fn forget_viewed(&mut self) {
         let pane = self.pane();
@@ -1334,6 +1367,7 @@ impl Main {
         self.seen.files.clear();
         self.seen.rooms.clear();
         self.seen.coming.clear();
+        self.seen.near.clear();
     }
 
     // What is done with the shown one.

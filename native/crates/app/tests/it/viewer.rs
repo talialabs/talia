@@ -650,7 +650,7 @@ fn a_thread_opened_again_has_its_answers_pictures_and_asks_whether_they_changed(
 }
 
 #[test]
-fn a_picture_of_an_answer_nobody_scrolled_to_is_not_got() {
+fn a_picture_of_an_answer_far_from_the_window_is_not_got() {
     let mut runtime = scene("answer-pictures");
     main_mut(&mut runtime, |main| {
         let mut view = main.view.clone();
@@ -685,7 +685,7 @@ fn a_picture_of_an_answer_nobody_scrolled_to_is_not_got() {
     let seen = (0..12).filter(|at| times(&runtime, &format!("far-{at}.png")) > 0);
     let seen: Vec<usize> = seen.collect();
     assert_eq!(seen.last(), Some(&11), "{seen:?}");
-    assert!(!seen.contains(&0) && seen.len() < 4, "{seen:?}");
+    assert!(!seen.contains(&0) && seen.len() < 5, "{seen:?}");
     for _ in 0..40 {
         runtime.wheel(800.0, 450.0, 200.0);
         settle(&mut runtime);
