@@ -6,8 +6,6 @@
 //! Only the server's own words change. What a person or an agent wrote, a file,
 //! a diff or a page stays as it is, whatever it says.
 
-use std::borrow::Cow;
-
 use serde_json::Value;
 use talia_agent_names::{shown_call, text, texts};
 
@@ -105,11 +103,10 @@ fn own_words(value: &mut Value, shows_others: bool) {
         Value::Object(fields) => {
             for (key, value) in fields {
                 match value {
-                    // How a call of another agent is named, or of its own.
-                    Value::String(name) if key == "toolName" => {
-                        if let Cow::Owned(new) = shown_call(name) {
-                            *name = new;
-                        }
+                    // How a call of another agent is named, or of its own. Work
+                    // in the background without words of its own has it too.
+                    Value::String(name) if key == "toolName" || key == "description" => {
+                        *name = shown_call(name).into_owned();
                     }
                     Value::String(_) | Value::Array(_)
                         if key == "next" || !shows_others && OWN_WORDS.contains(&key.as_str()) =>
@@ -136,6 +133,9 @@ mod tests {
             "items": [
                 {"toolName": "mcp__t3-code__t3_thread_send", "text": "T3 Code and t3_thread_send"},
                 {"toolName": "Bash", "note": "in T3 Code"},
+                {"toolName": "t3_thread_wait"},
+                {"description": "t3_thread_wait"},
+                {"description": "use t3_thread_wait"},
             ],
             "next": "Call t3_thread_wait again; T3 wakes you.",
         });
@@ -146,6 +146,9 @@ mod tests {
                 "items": [
                     {"toolName": "mcp__talia__thread_send", "text": "T3 Code and t3_thread_send"},
                     {"toolName": "Bash", "note": "in T3 Code"},
+                    {"toolName": "thread_wait"},
+                    {"description": "thread_wait"},
+                    {"description": "use t3_thread_wait"},
                 ],
                 "next": "Call thread_wait again; talia wakes you.",
             })

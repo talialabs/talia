@@ -125,9 +125,10 @@ impl Own {
     /// Codex joins an override with what the user's configuration has under the
     /// same name, and refuses the thread when the two do not go together. Next
     /// to a server of the user's that is called as talia's, talia's keep the
-    /// names they have on the wire.
+    /// names they have on the wire. So they do when Codex could not say what it
+    /// has: then what the user forbade by those names still goes on.
     fn beside(config: Option<&Config>) -> Self {
-        match is_name_taken(config) {
+        match config.is_none() || is_name_taken(config) {
             true => Self::STORED,
             false => Self::TALIA,
         }
@@ -664,10 +665,11 @@ mod tests {
             "t3-code": {
                 "url": "http://127.0.0.1:1",
                 "enabled_tools": ["t3_thread_list", "preview_open"],
+                "disabled_tools": ["t3_thread_launch"],
                 "default_tools_approval_mode": "prompt",
                 "tools": { "t3_thread_launch": { "approval_mode": "prompt" } },
             },
-            "t3-code-direct": { "url": "http://127.0.0.1:1", "enabled": false },
+            "t3-code-direct": { "enabled": false, "disabled_tools": ["delegate_task"] },
         } } });
         let config = Config::read(&answer);
         let params = thread_params(&ThreadParams {
@@ -688,6 +690,7 @@ mod tests {
         assert_ne!(own["url"], "http://127.0.0.1:1");
         let direct = &params["config"]["mcp_servers.talia-direct"];
         assert_eq!(direct["enabled"], false);
+        assert_eq!(direct["disabled_tools"], json!(["delegate_task"]));
         assert_eq!(
             direct["enabled_tools"],
             json!(["thread_wait", "delegate_task"])

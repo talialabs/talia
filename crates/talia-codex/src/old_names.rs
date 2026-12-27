@@ -12,16 +12,17 @@ use talia_claude::old_names::hooks::{Places, in_hooks};
 use talia_claude::old_names::{Found, Kind, Told, files_below};
 
 /// The settings of an MCP server that say what of it may be used.
-const RESTRICTS: [&str; 4] = [
+const RESTRICTS: [&str; 5] = [
     "enabled",
     "enabled_tools",
+    "disabled_tools",
     "default_tools_approval_mode",
     "tools",
 ];
 
 /// What a configuration says of talia's servers, by their old names, about what
-/// of them may be used. The tools have their new names in it. `disabled_tools`
-/// never counted: talia has a list of its own there.
+/// of them may be used. The tools have their new names in it. What talia sets
+/// itself counts before it, as with Codex's own way to join the two.
 pub fn restrictions(config: &Value) -> BTreeMap<&'static str, Map<String, Value>> {
     let servers = [names::STORED_SERVER, names::STORED_DIRECT_SERVER];
     let restrictions = servers.map(|name| {

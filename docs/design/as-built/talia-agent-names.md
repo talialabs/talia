@@ -17,7 +17,7 @@ What agents call talia and its tools. Upstream has "T3 Code", the server `t3-cod
 | --- | --- |
 | any, set up in talia's settings | is given as `talia-2` (`agent_tools::rename_reserved`); the same for `t3-code`, the two `-direct` names and names that begin with `talia_`. A person's rules in Claude's settings for such a server need the new name |
 | Claude, in the person's own files | the session does not start beside it and says what to do |
-| Codex, in `config.toml` | keeps its name; this server is given as `t3-code`, and only the names the thread was loaded with are trusted |
+| Codex, in `config.toml` | keeps its name; this server is given as `t3-code`, and only the names the thread was loaded with are trusted. The same when Codex cannot say what its configuration has: it then goes on applying what the person restricted by that name |
 | Antigravity | the same; every server that agy ever named counts, also one that is gone |
 
 Rules of a person's Claude settings for `mcp__t3-code__…` count for the new names too, denials first of all: settings that cannot be read are said to the person. Hooks, agents and skills are not rewritten, and **a hook that forbids by an old name does not stop the call until its owner changes it**. The person is told so once for each file, before the first turn that is given the new names (`talia-claude/src/old_names.rs`, `talia-codex/src/old_names.rs`). Looked through are:
