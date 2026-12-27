@@ -278,6 +278,49 @@ fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
     assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
 }
 
+/// The steps of a finished turn are one line, so no row tells that a page of them has come.
+#[test]
+fn a_long_turn_of_a_linked_thread_loads_on_by_itself() {
+    let (mut runtime, number) = opened();
+    let steps = |from: i64| -> Vec<Value> {
+        let step = |n: i64| {
+            let input = json!({"input": format!("make month-{n}")});
+            item(&format!("step-{n}"), "command_execution", 100 + n, input)
+        };
+        (from..from + 60).map(step).collect()
+    };
+    let words = json!({"text": "All tables are drawn."});
+    let mut items = steps(120);
+    items.push(item("drawn", "assistant_message", 900, words));
+    let visible: Vec<Value> = items.iter().map(listed).collect();
+    let mut snapshot = snapshot();
+    snapshot["projection"]["runs"][0]["status"] = "completed".into();
+    snapshot["projection"]["turnItems"] = items.into();
+    snapshot["projection"]["visibleTurnItems"] = visible.into();
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    frames(&mut runtime);
+    let method = "peerLinks.threadHistoryPage";
+    assert_eq!(calls(&runtime, method).len(), 1);
+    assert!(!says(&runtime, "make month-120"), "the turn is one line");
+    for (page, from, next) in [(1, 60, json!("further")), (2, 0, Value::Null)] {
+        let asked = calls(&runtime, method);
+        assert_eq!(asked.len(), page);
+        assert!(says(&runtime, "Loading earlier turns…"));
+        let older: Vec<Value> = steps(from).iter().map(listed).collect();
+        let more = next.is_string();
+        let answer = json!({"items": older, "nextCursor": next, "hasMoreHistory": more,
+            "snapshotSequence": 7});
+        let number = asked[page - 1].0;
+        let answer = Ok(answer);
+        heard(&mut runtime, Event::Answered { number, answer });
+        frames(&mut runtime);
+    }
+    let asked = calls(&runtime, method);
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1].1["cursor"], "further");
+    assert!(says(&runtime, "All tables are drawn."));
+}
+
 /// The line of what a turn does right now, or the step in it, by its words.
 fn named_beginning(runtime: &Runtime<App>, beginning: &str, line: bool) -> String {
     let elements = runtime.elements();
