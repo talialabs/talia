@@ -483,8 +483,16 @@ impl Page {
                 })
             }
             Said::Crashed(begun) => News::Crashed(begun),
-            Said::Popup(view) => News::Popup(Page::with(view, &self.store, &self.names)),
-            Said::Opens(address) => News::Opens(address),
+            Said::Popup {
+                tab,
+                is_window,
+                by_agent,
+            } => News::Popup {
+                tab: Page::with(tab, &self.store, &self.names),
+                is_window,
+                by_agent,
+            },
+            Said::Opens(url, by_agent) => News::Opens { url, by_agent },
             Said::Closed => News::Closed,
             Said::Asks {
                 kind,

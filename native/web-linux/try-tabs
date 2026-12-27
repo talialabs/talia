@@ -31,12 +31,12 @@ heard 'at\|1\|1\|BASE/\|Home\|0\|0\|0'
 heard 'at\|1\|2\|BASE/two\|Two\|0\|1\|0'
 heard 'at\|1\|3\|BASE/\|Home\|0\|0\|1'
 # Tabs of the page's: by a link, by its script after a press, and by its menu. Never unasked.
-for new in 1073741824 1073741825; do heard "popup\|1\|$new"; done
+for new in 1073741824 1073741825; do heard "popup\|1\|$new\|0\|0"; done
 never 'popup\|1\|1073741826|unasked'
 heard 'at\|1073741824\|1\|BASE/two\|Two\|0\|0\|0'
 heard 'at\|1\|3\|BASE/\|from the child\|0\|0\|1'
 heard 'closed\|1073741825'
-[ "$(grep -cx 'opens|1|BASE/two' "$work/heard")" = 2 ] || fail 'a link is not opened by the middle button and the menu'
+[ "$(grep -cx 'opens|1|BASE/two|0' "$work/heard")" = 2 ] || fail 'a link is not opened by the middle button and the menu'
 heard 'ask\|1\|prompt\|Name\?\|lamp'
 heard 'at\|1\|3\|BASE/\|zwei wörter\|0\|0\|1'
 heard 'at\|1\|.*\|confirmed false\|0\|1\|0'
@@ -83,7 +83,7 @@ heard 'at\|1\|1\|BASE/cookie\|had none\|0\|0\|0'
 # The way to localhost of a server on another computer.
 # What the server does in a tab for an agent. The page has no way to the app, and a tab that is not driven has none either.
 run "" "$here/drive-steps"
-for one in '1\|top' '2\|frame'; do heard "said\|1\|$one"; done
+for one in '1 top' '2 frame'; do heard "said\|1\|${one% *}\|.*\"is\":\"${one#* }\"\}"; done
 never '^said\|2\|'
 heard 'ran\|1\|7\|1\|undefined 1 well said visible'
 heard 'ran\|1\|8\|0\|.*broken.*'
@@ -92,6 +92,14 @@ heard 'ran\|1\|12\|1\|ship z true,Log it true'
 heard 'pictured\|1\|13\|iVBOR.*'
 heard 'crashed\|1\|1'
 heard 'ran\|1\|15\|1\|Harbour desk'
+# A tab that such a page opens is driven as well, with its frames, and a window is told from a tab.
+run "" "$here/drive-popup-steps"
+heard 'popup\|1\|1073741824\|0\|1'
+heard 'popup\|1\|1073741825\|1\|1'
+says() { heard "said\|$1\|[0-9]*\|\{\"of\":\"[a-z0-9]*\",\"is\":\"$2\"\}"; }
+for one in '1 /agent' '1 /agent-frame' '107374182[45] /quay' '107374182[45] /quay-frame' '1073741824 /two'; do says $one; done
+never '^said\|1\|.*(quay|two)'
+[ "$(grep -c '^said.*"/quay-frame"' "$work/heard")" = 2 ] || fail 'a tab of a page is not heard once'
 
 other=$(python3 -c 'import socket; s = socket.socket(type=socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
 python3 "$here/tabs-door.py" "$other" >"$work/asked" 2>&1 & doors=$!

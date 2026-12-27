@@ -299,9 +299,17 @@ pub enum News {
     /// again.
     Crashed(u32),
     /// The page opened another tab, which runs already.
-    Popup(Rc<dyn Tab>),
-    /// The person wants this address in a tab of its own.
-    Opens(String),
+    Popup {
+        tab: Rc<dyn Tab>,
+        /// It asked for a window of its own, as one to sign in is.
+        is_window: bool,
+        by_agent: bool,
+    },
+    /// Whoever pressed wants this address in a tab of its own.
+    Opens {
+        url: String,
+        by_agent: bool,
+    },
     /// The page closed itself.
     Closed,
     Asks(Question),

@@ -219,6 +219,8 @@ ${valued(Function, script)}`;
   };
 
   const act = async (order) => {
+    // The program on Linux asks this, and hears of which tab the load is. Nothing is there.
+    if (order.do === "name") return void fetch(`talia-driver:${me}`, { mode: "no-cors" }).catch(() => {});
     let answer;
     try {
       answer = { did: (await does[order.do](order)) ?? null };

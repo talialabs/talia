@@ -57,7 +57,8 @@ AGENT = """<!doctype html><title>Harbour desk</title><meta name=color-scheme con
 <h1>Harbour desk</h1>
 <label>Ship <input id=ship></label> <label>Password <input type=password id=secret value="lamp oil"></label><br>
 <select id=berth aria-label=Berth><option>North<option>South<option>East</select>
-<button id=log>Log it</button> <button id=ask>Ask</button> <button id=stuck>Never end</button><br>
+<button id=log>Log it</button> <button id=ask>Ask</button> <button id=stuck>Never end</button>
+<a id=beside href="/quay" target=_blank>Quay</a> <button id=apart>Gate</button><br>
 <button id=hover>Tide</button> <span id=tip>High water at noon</span>
 <div id=box><div style="height:400px">Notes</div></div>
 <iframe src="/agent-frame" width=300 height=60 title="Signals"></iframe>
@@ -70,6 +71,7 @@ document.addEventListener('keydown', (e) => { if (e.target !== ship) say('key ' 
 berth.onchange = () => say('berth ' + berth.value);
 box.onscroll = () => { box.onscroll = null; say('scrolled'); };
 ask.onclick = () => say('answered ' + confirm('Light the lamp?'));
+apart.onclick = () => window.open('/quay', 'gate', 'width=420,height=300');
 stuck.onclick = () => setTimeout(() => { for (;;); });
 addEventListener('message', (e) => say('frame ' + e.data));
 console.log('the desk is open');
@@ -145,6 +147,15 @@ class Site(http.server.BaseHTTPRequestHandler):
             at = "style='position:absolute;left:10px;top:"
             self.answer(200, f"<title>leads</title><a {at}10px' href='http://{to}'>there</a><a {at}50px' href='https://{to}'>"
                              f"with TLS</a><a {at}90px' download href='/led'>file</a>".encode())
+        elif self.path == "/quay":
+            # As strict as a page can be, with a frame that belongs to nobody.
+            self.answer(200, b"<!doctype html><title>Quay</title><h1>Quay</h1><button onclick='1'>Moor</button>"
+                             b"<iframe sandbox=allow-scripts src=/quay-frame title=Crane></iframe>",
+                        Content_Security_Policy="default-src 'none'; frame-src 'self'",
+                        Cross_Origin_Embedder_Policy="require-corp", Cross_Origin_Resource_Policy="same-origin")
+        elif self.path == "/quay-frame":
+            self.answer(200, b"<!doctype html><title>Crane</title><p>Crane", Cross_Origin_Resource_Policy="cross-origin",
+                        Cross_Origin_Embedder_Policy="require-corp", Content_Security_Policy="default-src 'none'")
         elif self.path == "/led":
             print("led", flush=True)
             self.answer(302, b"", Location=f"http://localhost:{self.server.server_port}/own")

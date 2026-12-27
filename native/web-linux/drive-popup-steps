@@ -1,0 +1,21 @@
+# Tabs that a driven page opens. In WebKit they share its way to the program, which is to know them apart: each
+# frame loads an address with its name when it is asked to. (`driver/page.js` does the same.)
+> here 0 1
+> drives 0 const%20port%3Dwebkit.messageHandlers.taliaDriver%2Cof%3DMath.random().toString(36).slice(2)%2Csay%3D(words)%3D%3Eport.postMessage(JSON.stringify(%7Bof%2C...words%7D)).catch(()%3D%3E%7B%7D)%3B%0Asay(%7Bis:location.pathname%7D)%3B%0A(async()%3D%3E%7Bfor(%3B%3B)for(const%20order%20of%20JSON.parse(await%20port.postMessage(JSON.stringify(%7Bof%2Cwaits:true%7D))))if(order.do%3D%3D%3D'name')fetch('talia-driver:'%2Bof%2C%7Bmode:'no-cors'%7D).catch(()%3D%3E%7B%7D)%7D)() window.own=1
+size 1 640 480 1
+> open 1 BASE/agent 1
+> kept 1 1
+wait 2500
+> run 1 5 beside.click()%3B%20return%20'a%20tab'
+wait 1200
+> take 1073741824
+> run 1 6 apart.click()%3B%20return%20'a%20window'
+wait 1200
+> take 1073741825
+# Any page can load such an address, and it says nothing of another's frame.
+> run 1073741825 7 fetch('talia-driver:guess').catch(()%20%3D%3E%20%7B%7D)%3B%20return%20document.title
+# The one that opened them goes, and they go on.
+> close 1
+wait 300
+> run 1073741824 8 location.href%20%3D%20'/two'%3B%20return%20'on'
+wait 1500
