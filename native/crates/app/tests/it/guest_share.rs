@@ -122,6 +122,9 @@ fn who_may_make_a_link_is_offered_it_in_both_menus() {
     assert_eq!(calls(&runtime, "guestShare.create"), []);
 }
 
+/// What the session may do, and what is changed at the server.
+type Case = (&'static [&'static str], fn(&mut Main));
+
 #[test]
 fn nobody_else_is_offered_it() {
     let off = |main: &mut Main| {
@@ -134,7 +137,7 @@ fn nobody_else_is_offered_it() {
         config["managedPolicy"] = json!({"limits": {"connect": false}});
         main.set_config(&config);
     };
-    let cases: [(&'static [&'static str], fn(&mut Main)); 5] = [
+    let cases: [Case; 5] = [
         (&["orchestration:read", "orchestration:operate"], |_| ()),
         (&["access:write"], |_| ()),
         (&[], |_| ()),
