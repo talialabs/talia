@@ -167,7 +167,8 @@ mod tests {
         let id = record["contextId"].as_str().expect("an id");
         assert!(id.starts_with("response_message-1-"), "{id}");
         assert_eq!(record["label"], "Done The lamp is lit .");
-        assert_eq!(record["citation"]["text"], "Done\nThe lamp is [lit].");
+        // As upstream's own reader has it (`tests/upstream/quotes.mjs`).
+        assert_eq!(record["citation"]["text"], "Done\n\n\nThe lamp is [lit].");
         assert_eq!(record["citation"]["start"], 0);
         assert_eq!(record["itemId"], "item:1");
         assert_eq!(record["subagents"], Value::Null);

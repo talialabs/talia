@@ -5104,6 +5104,134 @@
      }
     }
    ]
+  },
+  {
+   "markdown": "## Done\n\nThe **lamp** is [lit].",
+   "read": "Done\n\n\nThe lamp is [lit].",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "Done",
+       "from": 0,
+       "len": 4,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Done",
+      "start": 0,
+      "end": 4,
+      "prefix": "",
+      "suffix": " The lamp is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ne",
+       "from": 2,
+       "len": 4,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ne",
+      "start": 2,
+      "end": 4,
+      "prefix": "Do",
+      "suffix": " The lamp is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "The l",
+       "from": 0,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "\n\nThe l",
+      "start": 4,
+      "end": 10,
+      "prefix": "Done",
+      "suffix": "amp is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "The lamp is [lit].",
+       "from": 0,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "The lamp is [lit].",
+      "start": 5,
+      "end": 23,
+      "prefix": "Done ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e lamp ",
+       "from": 2,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e lamp ",
+      "start": 7,
+      "end": 14,
+      "prefix": "Done Th",
+      "suffix": "is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "one",
+       "from": 1,
+       "len": 4,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "The lamp is [lit].",
+       "from": 0,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "one\n\n\nThe lamp is [lit].",
+      "start": 1,
+      "end": 23,
+      "prefix": "D",
+      "suffix": ""
+     }
+    }
+   ]
   }
  ]
 }

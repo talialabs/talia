@@ -32,7 +32,7 @@ fn reply(runtime: &mut Runtime<App>) {
 
 #[test]
 fn the_next_message_after_reply_names_the_answer() {
-    let mut runtime = scene("tools");
+    let mut runtime = scene("cite");
     assert!(!shows(&runtime, "Cancel reply"));
     reply(&mut runtime);
     assert!(shows(&runtime, "Cancel reply"));
@@ -57,7 +57,7 @@ fn the_next_message_after_reply_names_the_answer() {
 
 #[test]
 fn a_cancelled_reply_is_not_sent() {
-    let mut runtime = scene("tools");
+    let mut runtime = scene("cite");
     reply(&mut runtime);
     runtime.click("reply-cancel");
     settle(&mut runtime);
@@ -75,7 +75,7 @@ fn a_cancelled_reply_is_not_sent() {
 
 #[test]
 fn a_reply_waits_with_its_thread_and_goes_with_a_stashed_prompt() {
-    let mut runtime = scene("tools");
+    let mut runtime = scene("cite");
     reply(&mut runtime);
     runtime.update(|app, _| app.main_mut().expect("a screen").open_thread("t2"));
     settle(&mut runtime);
@@ -99,7 +99,7 @@ fn a_reply_waits_with_its_thread_and_goes_with_a_stashed_prompt() {
 
 #[test]
 fn a_reply_that_waits_for_its_file_goes_with_it_after_the_thread_is_left() {
-    let mut runtime = scene("tools");
+    let mut runtime = scene("cite");
     reply(&mut runtime);
     let upload = ways::attaching(&mut runtime);
     enter(&mut runtime, "See this.");
@@ -124,7 +124,7 @@ fn a_reply_that_waits_for_its_file_goes_with_it_after_the_thread_is_left() {
 
 #[test]
 fn a_stashed_reply_does_not_follow_its_words_into_another_thread() {
-    let mut runtime = scene("tools");
+    let mut runtime = scene("cite");
     reply(&mut runtime);
     runtime.update(|app, _| {
         app.main_mut().expect("a screen").stash_key();
