@@ -11,13 +11,16 @@ use talia_provider::RuntimePolicy;
 use crate::catalog::DEFAULT_VARIANT;
 use crate::session::{option_of, parse_model};
 
-/// The name T3's own server has for a thread, one per thread because OpenCode
+/// The name talia's own server has for a thread, one per thread because OpenCode
 /// shares registrations among the sessions of a folder.
 pub(crate) fn mcp_server_name(thread: &str) -> String {
     let digest = Sha256::digest(thread.as_bytes());
     let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
-    format!("t3-code-{hex}")
+    format!("{}-{hex}", talia_provider::MCP_SERVER)
 }
+
+/// The tools of [`mcp_server_name`], of any thread.
+const OF_ANY_THREAD: &str = "talia-????????????????_*";
 
 fn rule(action: &str, resource: &str, effect: &str) -> Value {
     json!({ "action": action, "resource": resource, "effect": effect })
@@ -62,7 +65,11 @@ pub(crate) fn session_rules(
         rules.push(rule("edit", "*", "deny"));
     }
     rules.extend_from_slice(paths);
+    // The servers of the folder's other threads, as an older version named them
+    // and as they are named now. Not `talia-*`, which a server of the person's
+    // own may be called.
     rules.push(rule("t3-code-*", "*", "deny"));
+    rules.push(rule(OF_ANY_THREAD, "*", "deny"));
     rules.push(rule(&format!("{server}_*"), "*", "allow"));
     rules.push(rule("t3u-*", "*", "deny"));
     // Only what the settings give the thread is allowed, so that one which

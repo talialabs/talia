@@ -4,13 +4,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
+use talia_agent_names as names;
 use talia_model::*;
 use talia_provider::{EnsureThread, McpSession, ResumeThread, StartTurn};
 
 use super::{Failed, Shared, built, required_native_id};
 use crate::adapter::{DRIVER, driver, protocol};
 use crate::events::{Step, time_of};
-use crate::params::{self, Config, ThreadParams, load_permissions, thread_params};
+use crate::params::{self, Config, Own, ThreadParams, load_permissions, thread_params};
 
 const RESUME: &str = "thread/resume";
 const IN_USE: &str = "This conversation is open in another Codex client, such as the Codex app, the Codex CLI, or an IDE extension. Codex lets one client write to a conversation at a time. Quit that client, then send your message again.";
@@ -23,9 +24,20 @@ impl Load {
                 .flat_map(|config| config.servers.iter().cloned())
                 .collect(),
             background_compaction: params.get("config").is_some_and(background),
-            own_mcp: params::has_own_mcp(params),
+            own: Own::of(params),
+            is_config_unread: config.is_none(),
         }
     }
+}
+
+/// Whether the agent of this rollout called talia's tools by their old names,
+/// and may do so again.
+async fn called_old_names(rollout: String) -> bool {
+    let read = tokio::task::spawn_blocking(move || {
+        regex!(CALLED, r#"mcp__t3_code|"server":\s?"t3-code"#);
+        talia_claude::old_names::has_line(rollout.as_ref(), &CALLED)
+    });
+    matches!(read.await, Ok(Ok(true)))
 }
 
 impl Failed {
@@ -54,8 +66,10 @@ pub(super) struct Load {
     /// The MCP servers of the config then.
     servers: HashSet<String>,
     background_compaction: bool,
-    /// This server's own tools.
-    pub own_mcp: bool,
+    /// What this server's own MCP servers are called there, if it has them.
+    pub own: Option<Own>,
+    /// Codex could not say what is configured, and the person does not know it.
+    pub is_config_unread: bool,
 }
 
 /// The thread the user sees waits for a resume, until this is dropped.
@@ -352,6 +366,14 @@ impl Shared {
             self.lock().archived.remove(native);
         }
         if let Some(id) = answer["thread"]["id"].as_str() {
+            // Under the old names of the servers the old calls are right.
+            let has_new_names = load.own.is_some_and(|own| own.has(names::SERVER));
+            if has_new_names
+                && let Some(path) = answer["thread"]["path"].as_str()
+                && called_old_names(path.to_owned()).await
+            {
+                self.lock().old_names.insert(id.to_owned());
+            }
             self.loaded(id, load);
         }
         Ok(answer)

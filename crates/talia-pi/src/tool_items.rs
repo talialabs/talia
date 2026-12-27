@@ -1,6 +1,8 @@
 //! What a tool call of Pi's is shown as (`emitToolItem` and `piToolOutput` of
 //! `adapter.ts`).
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value, json};
 use talia_claude_events::shared::{is_own_server, is_own_tool, normalize, words};
 use talia_prims::js;
@@ -322,6 +324,17 @@ pub fn describe(item: &mut Map<String, Value>, call: &Call<'_>) {
     }
     if let Some(image) = image {
         set("viewedImagePath", image.into());
+    }
+}
+
+/// The question of the extension, with the tool's name as it is stored.
+pub fn asked_title(title: &str) -> Cow<'_, str> {
+    let tool = title
+        .strip_prefix("Allow ")
+        .and_then(|rest| rest.strip_suffix('?'));
+    match tool.map(talia_agent_names::stored_call) {
+        Some(Cow::Owned(tool)) => Cow::Owned(format!("Allow {tool}?")),
+        _ => Cow::Borrowed(title),
     }
 }
 

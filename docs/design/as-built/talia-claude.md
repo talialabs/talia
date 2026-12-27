@@ -199,7 +199,7 @@ comes from reading the code; none of it was run.
 
 ## Questions of the server's own tools
 
-An elicitation of the `t3-code` server whose message `McpSessions::approvals`
+An elicitation of the server `talia` whose message `McpSessions::approvals`
 holds for the thread is talia's own: the card carries `pushHooks` instead of an
 app name, offers no choice for the session, and the person's answer is left with
 the request before the CLI gets one. The MCP request carries no tool name, so it

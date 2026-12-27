@@ -39,7 +39,7 @@ use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::{Options, StateDir, Store};
 
 use crate::linked::Links;
-use crate::support::{World, fixture};
+use crate::support::{World, fixture, told};
 
 /// Where the made-up projects are.
 struct Projects(String);
@@ -876,6 +876,9 @@ async fn replay(name: &str, settings: Value) -> Replay {
         let client = recorded["client"].as_str();
         if client.is_some_and(|client| client.starts_with("client-")) {
             as_on_the_web(&mut expected);
+        }
+        if client.is_none() {
+            expected = told(&expected);
         }
         let (seen, expected) = (each_side_its_own(seen), each_side_its_own(expected));
         // A digest over the caller's part of the ids, which each side has its own.

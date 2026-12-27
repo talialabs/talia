@@ -8,14 +8,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use talia_claude::launch::tokenize;
+use talia_claude::old_names::renamed_rules;
 use talia_contracts::strings::trim_unescaped_cli_arg_edges;
 use talia_provider::{McpCapability, McpSession};
 
+use crate::extension;
+
 pub type Env = BTreeMap<OsString, OsString>;
 
-/// `PI_T3_MCP_EXTENSION_SOURCE`: Supervised mode asks through it, and the
-/// server's own tools come with it.
-const EXTENSION: &str = include_str!("../data/t3-mcp-extension.ts");
 const EXTENSION_FILE: &str = "pi-t3-mcp-extension.ts";
 
 const MCP_URL: &str = "T3_MCP_URL";
@@ -192,6 +192,33 @@ fn without_extensions(args: &[String]) -> Vec<String> {
     kept
 }
 
+/// The tools that the person gives or takes in the launch arguments: talia's
+/// by the names they had stand there by the new ones too. Pi has a name of its
+/// own for the server they had, and `*` for what is left open, as Claude does.
+fn rename_selected_tools(args: &mut [String]) {
+    let renamed = |list: &str| {
+        let mut tools: Vec<String> = list.split(',').map(str::to_owned).collect();
+        let named = tools.clone();
+        for tool in &named {
+            let old = tool.trim().replacen("mcp__t3_code__", "mcp__t3-code__", 1);
+            tools.extend(renamed_rules(&old));
+        }
+        tools.join(",")
+    };
+    let mut is_list = false;
+    for arg in args {
+        let selects = |name: &str| ["--tools", "-t", "--exclude-tools", "-xt"].contains(&name);
+        if std::mem::replace(&mut is_list, selects(arg)) {
+            is_list = false;
+            *arg = renamed(arg);
+        } else if let Some((name, list)) = arg.split_once('=')
+            && selects(name)
+        {
+            *arg = format!("{name}={}", renamed(list));
+        }
+    }
+}
+
 fn without_tool_selection(args: Vec<String>) -> Vec<String> {
     let mut kept = Vec::new();
     let mut args = args.into_iter();
@@ -226,6 +253,7 @@ pub fn build(launch: &Launch<'_>, environment: &Env) -> (Vec<String>, Env) {
     if launch.disable_tools {
         own = without_tool_selection(own);
     }
+    rename_selected_tools(&mut own);
     let mut args = vec!["--mode".to_owned(), "rpc".to_owned()];
     if launch.ephemeral {
         args.push("--no-session".to_owned());
@@ -284,12 +312,12 @@ pub fn build(launch: &Launch<'_>, environment: &Env) -> (Vec<String>, Env) {
 pub fn materialize_extension(dir: &Path, unique: &str) -> io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let destination = dir.join(EXTENSION_FILE);
-    if std::fs::read_to_string(&destination).is_ok_and(|held| held == EXTENSION) {
+    if std::fs::read_to_string(&destination).is_ok_and(|held| held == extension::source()) {
         return Ok(destination);
     }
     // Several launches read the file: none may see half of it.
     let staging = dir.join(format!("{EXTENSION_FILE}.{unique}"));
-    std::fs::write(&staging, EXTENSION)?;
+    std::fs::write(&staging, extension::source())?;
     std::fs::rename(&staging, &destination)?;
     Ok(destination)
 }

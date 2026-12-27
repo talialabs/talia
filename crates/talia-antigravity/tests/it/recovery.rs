@@ -76,7 +76,7 @@ impl Run {
     }
 
     fn start_call(&self, id: &str, tool: &str, input: Value) {
-        self.call(id, &format!("Run mcp_t3-code_{tool}"), input);
+        self.call(id, &format!("Run mcp_talia_{tool}"), input);
     }
 
     fn update(&self, id: &str, status: &str, extra: Value) {
@@ -212,13 +212,13 @@ async fn a_page_is_shown_when_agy_reports_only_a_summary() {
 
     let mut summed = telemetry.clone();
     summed["toolSummary"] = json!("Render telemetry");
-    run.call("agy-1.5.8", "Run mcp_t3-code_html_render", summed);
+    run.call("agy-1.5.8", "Run mcp_talia_html_render", summed);
     publish(&telemetry, "agy-1.5.8");
     run.completed("agy-1.5.8");
     let proxy = json!({
         "name": "html_render", "arguments": proxied, "toolSummary": "Render proxied",
     });
-    run.call("tool-call-proxy", "Run mcp_t3-code_tool_call", proxy);
+    run.call("tool-call-proxy", "Run mcp_talia_tool_call", proxy);
     publish(&proxied, "tool-call-proxy");
     run.completed("tool-call-proxy");
     run.end().await;

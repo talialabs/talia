@@ -196,7 +196,7 @@ async fn a_tool_that_waits_ends_with_its_turn_and_a_monitor_does_not() {
     play.start("go", ROOT.1).await;
     let wait = |id: &str, status: &str| {
         json!({
-            "type": "mcpToolCall", "id": id, "server": "t3-code", "tool": "t3_thread_wait",
+            "type": "mcpToolCall", "id": id, "server": "talia", "tool": "thread_wait",
             "status": status, "arguments": { "threadId": id },
             "result": { "content": [{ "type": "text", "text": "idle" }] },
         })

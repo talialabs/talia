@@ -61,7 +61,8 @@ fn the_prompt_is_upstreams() {
             instructions: input["instructions"].as_str(),
             linked_context: input["linkedContext"].as_str(),
         });
-        assert_eq!(built, text(&case["prompt"]), "{input}");
+        let upstreams = talia_agent_names::text(text(&case["prompt"]));
+        assert_eq!(built, upstreams, "{input}");
     }
 }
 
@@ -242,7 +243,8 @@ async fn claude_is_run_as_upstream_runs_it() {
             let argv = read("argv");
             let argv: Vec<&str> = argv.split_terminator('\0').collect();
             assert_eq!(json!(argv), start["argv"], "{name}, start {n}");
-            assert_eq!(read("stdin"), text(&start["stdin"]), "{name}, start {n}");
+            let asked = talia_agent_names::text(text(&start["stdin"]));
+            assert_eq!(read("stdin"), asked, "{name}, start {n}");
             // Upstream's base folder is inside the root.
             let shown = match run.get("naming") {
                 Some(_) => "$ROOT",

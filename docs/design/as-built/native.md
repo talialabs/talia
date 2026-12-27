@@ -5047,7 +5047,7 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   picked before is through, with "Import" and "Skip for now"; a row in Settings, Projects;
   and a card in the welcome that is opened from there. On that page "Import" is written down and begins after the last page, whose place its
   thread would take otherwise; the page is forgotten before it begins, so it begins once. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
-  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. It is one agent on this machine, in the project's
+  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`, which it knows as `import_from_t3_code`. It is one agent on this machine, in the project's
   own folder on the branch that is there, whatever new threads usually get: a new worktree would wait for a branch, and
   "Auto balance" for a machine. The thread takes the default model if that is one of
   Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.

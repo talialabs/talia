@@ -80,7 +80,7 @@ async fn talia_s_own_question_waits_for_a_person_in_full_access() {
         ("decline", "decline", false),
         ("cancel", "cancel", false),
     ] {
-        let mut play = asks("t3-code", true).await;
+        let mut play = asks("talia", true).await;
         let (card, id) = card(&mut play).await;
         assert_eq!(card["pushHooks"]["files"][0], ".git/hooks/pre-push");
         assert_eq!(card.get("appName"), None);
@@ -104,14 +104,14 @@ async fn talia_s_own_question_waits_for_a_person_in_full_access() {
 
 #[tokio::test]
 async fn a_card_nobody_answers_approves_nothing() {
-    let mut play = asks("t3-code", true).await;
+    let mut play = asks("talia", true).await;
     card(&mut play).await;
     assert_eq!(kept(&play), None);
 }
 
 #[tokio::test]
 async fn every_other_question_in_full_access_is_answered_as_before() {
-    for (server, recorded) in [("tickets", true), ("t3-code", false)] {
+    for (server, recorded) in [("tickets", true), ("talia", false)] {
         let mut play = asks(server, recorded).await;
         assert_eq!(told(&mut play).await, "accept", "{server}");
         if recorded {

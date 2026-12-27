@@ -21,7 +21,7 @@ use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
 
-use crate::support::{World, fixture};
+use crate::support::{World, fixture, told};
 
 pub(crate) struct Projects(pub Vec<OrchestrationProjectShell>);
 
@@ -120,7 +120,7 @@ async fn pull_requests_are_linked_and_listed_as_upstream_does() {
         world.clock.advance(Duration::from_secs(1)).await;
         let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
         let answer = world.ask(session, "tools/call", params).await;
-        let (seen, expected) = (said(&answer), said(call));
+        let (seen, expected) = (said(&answer), told(&said(call)));
         if seen != expected {
             let label = format!("{} {}", call["tool"], call["label"]);
             wrong.push(format!(

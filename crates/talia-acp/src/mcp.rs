@@ -2,6 +2,7 @@
 //! `t3McpToolPresentation.ts`).
 
 use serde_json::{Value, json};
+use talia_agent_names as names;
 use talia_prims::js::{to_lower_case, trim, utf16_len};
 
 use crate::js::{Object, filled, present, put, regex};
@@ -18,30 +19,43 @@ regex!(COMPLETED, r"(?i)\s+(?:complete|completed)\s*$");
 regex!(QUALIFIED, r"(?i)^mcp__(.+?)__(.+)$");
 regex!(
     NAMESPACED,
-    r"(?i)^(?:t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|\s*·\s*)(.+)$"
+    r"(?i)^(?:t3[-_]code[-_]direct|t3-code|t3_code|t3code|talia[-_]direct|talia)(?:[.:/]|\s*·\s*)(.+)$"
 );
 regex!(
     PREFIXED,
-    r"(?i)^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])(.+)$"
+    r"(?i)^(?:mcp[-_]{1,2})?(?:t3[-_ ]?code|talia)(?:__|[-_.:/ ])(.+)$"
 );
+// OpenCode's names of this server, which a hash of the thread ends.
+regex!(OF_A_THREAD, r"(?i)^(?:t3-code-|talia-[0-9a-f]{16}_)");
 regex!(DASHES, r"[_-]+");
 regex!(SPACES, r"\s+");
 
-/// `isT3McpServerName`
+/// `isT3McpServerName`, and the names that agents here are given.
 #[must_use]
 pub fn is_own_server(server: &str) -> bool {
     matches!(
         to_lower_case(server).as_str(),
-        "t3-code" | "t3_code" | "t3code" | "t3-code-direct" | "t3_code_direct"
+        "t3-code"
+            | "t3_code"
+            | "t3code"
+            | "t3-code-direct"
+            | "t3_code_direct"
+            | "talia"
+            | "talia-direct"
+            | "talia_direct"
     )
 }
 
-/// The tool of this server a name means (`resolveT3McpToolId`).
+/// The tool of this server a name means (`resolveT3McpToolId`), by the name it
+/// is stored with.
 #[must_use]
 pub fn own_tool(name: &str) -> Option<&'static str> {
     let label = COMPLETED.replace(name, "");
     let label = trim(&label);
-    let known = |name: &str| OWN_TOOLS.iter().copied().find(|tool| *tool == name);
+    let known = |name: &str| {
+        let stored = names::stored(name);
+        OWN_TOOLS.iter().copied().find(|tool| *tool == stored)
+    };
     if let Some(found) = QUALIFIED.captures(label) {
         return known(&found[2]).filter(|_| is_own_server(&found[1]));
     }
@@ -56,17 +70,15 @@ pub fn own_tool(name: &str) -> Option<&'static str> {
         return Some(tool);
     }
     // Some agents put the thread into the name: the longest known end counts.
-    if !label
-        .get(..8)
-        .is_some_and(|start| start.eq_ignore_ascii_case("t3-code-"))
-    {
+    if !OF_A_THREAD.is_match(label) {
         return None;
     }
     let mut longest: Option<&'static str> = None;
     for tool in OWN_TOOLS.iter() {
-        let ends = label
-            .strip_suffix(tool)
-            .is_some_and(|rest| rest.ends_with('_'));
+        let ends = [tool, names::shown(tool)].iter().any(|name| {
+            let rest = label.strip_suffix(name);
+            rest.is_some_and(|rest| rest.ends_with('_'))
+        });
         if ends && tool.len() > longest.map_or(0, str::len) {
             longest = Some(tool);
         }

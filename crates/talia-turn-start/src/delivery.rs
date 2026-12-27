@@ -234,7 +234,7 @@ fn coverage(pending: &[ContextHandoff], thread_id: &ThreadId, budget: i64) -> St
         let covered = covered.unwrap_or_else(|| {
             let runs = &handoff.covered_run_ordinals;
             format!(
-                "From thread {}, runs {}-{}. Recover history with t3_thread_read, view=activity, afterPosition=-1; paginate with afterPosition=nextPosition, and use itemId/textOffset for long items.",
+                "From thread {}, runs {}-{}. Recover history with thread_read, view=activity, afterPosition=-1; paginate with afterPosition=nextPosition, and use itemId/textOffset for long items.",
                 handoff.thread_id, runs.from, runs.to
             )
         });
@@ -253,7 +253,7 @@ fn coverage(pending: &[ContextHandoff], thread_id: &ThreadId, budget: i64) -> St
         }
     }
     format!(
-        "Context handoff ({}). {} handoff records; detailed coverage references omitted. Recover an omitted item only when the request needs it, with t3_thread_read({{threadId:\"{thread_id}\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}}); continue long text with textOffset=nextTextOffset until null. Follow fork/handoff source references in activity. Items included below need no read.",
+        "Context handoff ({}). {} handoff records; detailed coverage references omitted. Recover an omitted item only when the request needs it, with thread_read({{threadId:\"{thread_id}\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}}); continue long text with textOffset=nextTextOffset until null. Follow fork/handoff source references in activity. Items included below need no read.",
         strategies.join(", "),
         pending.len()
     )

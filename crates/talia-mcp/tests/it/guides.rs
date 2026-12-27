@@ -20,7 +20,7 @@ use talia_shell::ProjectShells;
 use talia_store::{Options, StateDir, Store};
 
 use crate::links::{Projects, said};
-use crate::support::{World, fixture};
+use crate::support::{World, fixture, told};
 
 struct Guides {
     projects: Vec<OrchestrationProjectShell>,
@@ -148,7 +148,7 @@ async fn guides_are_started_and_read_as_upstream_does() {
         }
         let asked = json!({ "name": call["tool"], "arguments": call["arguments"] });
         let answer = world.ask(&agent.0, "tools/call", asked).await;
-        let (answered, expected) = (said(&answer), said(call));
+        let (answered, expected) = (said(&answer), told(&said(call)));
         let mut questions = std::mem::take(&mut *guides.asked.lock().unwrap());
         let mut upstream = call["asked"].as_array().cloned().unwrap_or_default();
         // Both start several at once.

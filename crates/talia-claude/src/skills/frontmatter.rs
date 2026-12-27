@@ -22,16 +22,10 @@ pub(super) struct Frontmatter {
 
 /// `None` when Claude would refuse the file. A file without any is fine.
 pub(super) fn read(contents: &str) -> Option<Frontmatter> {
-    static BLOCK: LazyLock<Regex> =
-        LazyLock::new(|| regex(r"^---\r?\n((?s:.*?))\r?\n---(?:\r?\n|$)"));
-    let Some(block) = BLOCK.captures(contents) else {
+    let Some(block) = block(contents) else {
         return Some(Frontmatter::default());
     };
-    let block = &block[1];
-    let parsed = parse(block).or_else(|| {
-        let repaired = quote_colons(block);
-        parse(&repaired).or_else(|| parse(&quote_special(&repaired)))
-    })?;
+    let parsed = parse_block(block)?;
     let fields = match &parsed {
         Yaml::Hash(fields) => fields,
         Yaml::Array(_) => return Some(Frontmatter::default()),
@@ -48,6 +42,24 @@ pub(super) fn read(contents: &str) -> Option<Frontmatter> {
         user_invocation_only: field("disable-model-invocation").and_then(boolean) == Some(true),
         not_user_invocable: field("user-invocable").and_then(boolean) == Some(false),
     })
+}
+
+fn block(contents: &str) -> Option<&str> {
+    static BLOCK: LazyLock<Regex> =
+        LazyLock::new(|| regex(r"^---\r?\n((?s:.*?))\r?\n---(?:\r?\n|$)"));
+    Some(BLOCK.captures(contents)?.get(1)?.as_str())
+}
+
+fn parse_block(block: &str) -> Option<Yaml> {
+    parse(block).or_else(|| {
+        let repaired = quote_colons(block);
+        parse(&repaired).or_else(|| parse(&quote_special(&repaired)))
+    })
+}
+
+/// All that stands at the top of a file, also of one that defines an agent.
+pub(crate) fn fields(contents: &str) -> Option<Yaml> {
+    parse_block(block(contents)?)
 }
 
 fn parse(text: &str) -> Option<Yaml> {

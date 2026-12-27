@@ -305,7 +305,11 @@ async fn the_tools_answer_as_upstream_does() -> anyhow::Result<()> {
         let answered = tools
             .call(tool, &grant(&shell.id, &shell, access), &arguments)
             .await;
-        assert_eq!(wire(answered), case["result"], "{name}");
+        // Both as an agent of a thread here reads them.
+        let (mut told, mut expected) = (wire(answered), case["result"].clone());
+        talia_agent_names::texts(&mut told);
+        talia_agent_names::texts(&mut expected);
+        assert_eq!(told, expected, "{name}");
     }
     Ok(())
 }

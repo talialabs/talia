@@ -35,7 +35,7 @@ use tempfile::TempDir;
 use tokio::sync::Notify;
 
 use crate::links::{Projects, said};
-use crate::support::{World, fixture};
+use crate::support::{World, fixture, told};
 use crate::threads::NoClients;
 
 /// What the fake opener's push hook is approved by.
@@ -504,7 +504,7 @@ async fn replay(name: &str, skipped: &[&str]) {
                 "{tool} {label}: asks to open\n  talia    {opened:?}\n  upstream {expected:?}"
             ));
         }
-        let (mut seen, mut expected) = (said(&answer), said(call));
+        let (mut seen, mut expected) = (said(&answer), told(&said(call)));
         // Once a merge was sent, talia says it may be running where upstream
         // calls the answer unreadable.
         if ["an answer that is none", "a wait that has no name"].contains(&label) {

@@ -48,6 +48,7 @@ url.workspace = true
 
 [dev-dependencies]
 regex.workspace = true
+talia-agent-names = { path = "../talia-agent-names" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
 tracing-subscriber.workspace = true

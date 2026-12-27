@@ -18,7 +18,7 @@ use crate::records::{latest_started_run, latest_turn_of_attempt, ran_after};
 const MAX_LABEL: usize = 160;
 const MAX_ENTRIES: usize = 10;
 
-pub(crate) const SERVER_FAILURE_INTERRUPT: &str = "Note: T3 Code stopped your previous turn because of a server error, not because of the user. A tool call reported as rejected or interrupted by the user in that turn was cut short by that error; no person asked you to stop.";
+pub(crate) const SERVER_FAILURE_INTERRUPT: &str = "Note: talia stopped your previous turn because of a server error, not because of the user. A tool call reported as rejected or interrupted by the user in that turn was cut short by that error; no person asked you to stop.";
 
 fn list(first: &str, entries: impl ExactSizeIterator<Item = String>) -> String {
     let omitted = entries.len().saturating_sub(MAX_ENTRIES);
@@ -33,7 +33,7 @@ fn list(first: &str, entries: impl ExactSizeIterator<Item = String>) -> String {
 /// `restartCancelledBackgroundWorkNote`
 pub(crate) fn restart_cancelled(work: &[Work]) -> String {
     list(
-        "Note: the T3 server restarted, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:",
+        "Note: the talia server restarted, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:",
         work.iter()
             .map(|entry| format!("- {}: {}", entry.kind.as_str(), entry.label)),
     )
@@ -57,7 +57,7 @@ pub(crate) fn stopped_tasks(tasks: &[&Subagent]) -> String {
 /// `stoppedPullRequestWatchesNote`
 pub(crate) fn stopped_watches(links: &[&PullRequestLink]) -> String {
     list(
-        "Note: Stop on this thread also stopped watching these pull requests. T3 Code will not wake you on their changes unless you call watch_pull_request again:",
+        "Note: Stop on this thread also stopped watching these pull requests. talia will not wake you on their changes unless you call watch_pull_request again:",
         links
             .iter()
             .map(|link| format!("- #{} ({})", link.number, link.url)),

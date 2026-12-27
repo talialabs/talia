@@ -28,3 +28,28 @@ fn a_call_of_a_server_tool_is_told_as_upstream_tells_it() {
         assert_eq!(read, case["identity"], "{case}");
     }
 }
+
+/// The same calls by an agent that was given talia's names: they are stored
+/// with upstream's.
+#[test]
+fn a_call_by_talias_names_is_the_same_call() {
+    for (title, tool) in [
+        ("mcp__talia__thread_send", "t3_thread_send"),
+        ("talia.preview_open", "preview_open"),
+        ("Run mcp_talia_thread_queue", "t3_queue"),
+        ("thread_list (talia MCP Server)", "t3_thread_list"),
+    ] {
+        let mut call = ToolCall::default();
+        call.data.insert("title".to_owned(), title.into());
+        let identity = mcp_identity(&call).unwrap_or_else(|| panic!("{title}"));
+        let read = (identity.server.as_str(), identity.tool.as_str());
+        assert_eq!(read, ("t3-code", tool), "{title}");
+    }
+    // Another server's, however much it sounds like this one's.
+    let mut call = ToolCall::default();
+    let title = "mcp__talia-notes__thread_send";
+    call.data.insert("title".to_owned(), title.into());
+    let identity = mcp_identity(&call).unwrap();
+    assert_eq!(identity.server, "talia-notes");
+    assert_eq!(identity.tool, "thread_send");
+}

@@ -8,6 +8,8 @@
 // numbers that count events are left out for the whole scenario.
 const LEFT_OUT = "<racing>";
 
+import { readFileSync } from "node:fs";
+
 // What is written for one run says nothing about when another's is, nor does a
 // tool call's about the run itself.
 const writer = ({ runId = "", kind = "" } = {}) => `${runId} ${kind}`;
@@ -149,6 +151,98 @@ const unsaid = (value) => {
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, unsaid(item)]));
 };
+
+// What an agent is told: talia calls itself and its tools by its own names there (talia-agent-names), and says in one
+// sentence whose they are. Both sides are read in talia's names. Everything else, the wire and what is stored, has
+// upstream's names on both sides and is compared as it is, but for two things that follow from what an agent is told:
+// the texts for agents that are stored too (SAID_TO_AGENTS), and how many bytes of texts Claude was sent.
+const TOLD = /^(?:claude|codex|agy) conversations$|^claude one-shot calls$|^(?:what|how) .* (?:asked|told|sent|given|read|wrote)\b|^the servers opencode was told of$/;
+const TOOLS = new Map(
+  readFileSync(new URL("../../../crates/talia-agent-names/data/tools.txt", import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => line.includes(" "))
+    .map((line) => line.split(" ")),
+);
+const WHOSE = "The tools of the MCP server `talia` are talia's own,[^\n]*";
+const WHOSE_TOOLS = new RegExp(`\n\n${WHOSE}|\n${WHOSE}\n|${WHOSE}\n\n`, "g");
+const inTalias = (text) =>
+  text
+    .replace(WHOSE_TOOLS, "")
+    .replace(/\bmcp__t3-code(?=(?:-direct)?__)|\bmcp_servers\.t3-code\b/g, (name) => name.replace("t3-code", "talia"))
+    .replace(/\bt3_[a-z_]+/g, (name) => TOOLS.get(name) ?? (name.endsWith("_") ? name.slice(3) : name))
+    .replace(/\bt3_code_(?=\w+)/g, "talia_")
+    .replace(/(?<![\w.-]|(?<!\/mcp)\/)t3-code(?=-direct|-[0-9a-f]{16}|(?![\w-]))/g, "talia")
+    .replace(/(?<![\w.])T3(?: Code)?(?![\w-])(?! for GitHub)/g, "talia");
+const renamed = (value) => {
+  if (typeof value === "string") return inTalias(value);
+  if (Array.isArray(value)) return value.map(renamed);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [inTalias(key), renamed(item)]));
+};
+
+// Whole texts for an agent, or by one, by how they begin: what was said before in the thread, what happened while it was
+// away, why a command was refused (an agent repeats it), and Codex asking whether it may use a tool.
+const SAID_TO_AGENTS = new RegExp(
+  [
+    "Provider context handoff\\. ",
+    "Note: the (?:T3|talia) server restarted, ",
+    "(?:It did not run: )?The active (?:T3|talia) runtime policy ",
+    "Allow the (?:t3-code|talia) MCP server to run tool ",
+  ]
+    .map((start) => `^${start}`)
+    .join("|"),
+);
+const mapped = (value, change) => {
+  if (Array.isArray(value)) return value.map((item) => mapped(item, change));
+  if (value === null || typeof value !== "object") return change(value);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, change(mapped(item, change), key)]));
+};
+
+// `claudeAttachmentBudget.bytesUsed` is the sum of the messages a session was sent, as JSON, over all of its processes.
+// Each sum of a side, with what it is once the messages are in talia's names: worked out and not let pass, so that a
+// wrong sum still shows.
+const bytes = (text) => Buffer.byteLength(JSON.stringify(text));
+export function sentBytes(records) {
+  const sums = new Map();
+  const sessions = new Map();
+  for (const conversation of records.find(({ label }) => label === "claude conversations")?.value ?? []) {
+    const args = conversation.find((entry) => entry.args)?.args ?? [];
+    const session = args.map((arg) => /^--(?:resume|session-id)=(.+)$/.exec(arg)?.[1]).find(Boolean);
+    let [sum, now] = sessions.get(session) ?? [0, 0];
+    for (const { prompt } of conversation.filter((entry) => entry.prompt !== undefined)) {
+      sum += bytes(prompt);
+      now += bytes(inTalias(prompt));
+      if (sum !== now) sums.set(sum, now);
+    }
+    sessions.set(session, [sum, now]);
+  }
+  return sums;
+}
+
+// Two rules that talia has beyond upstream's, and which only forbid. A thread of OpenCode may not call the server's own
+// tools under the names of other threads, as upstream says too, and as an older version named them. And Claude is not
+// given a server that has the name which talia's had.
+const isOwnRule = (rule) => rule?.action === "talia-????????????????_*" && rule.effect === "deny";
+const FORMER = '{"serverName":"t3-code"}';
+const withoutFormer = (text) =>
+  text.replace(`"deniedMcpServers":[${FORMER}],`, "").replace(`"deniedMcpServers":[${FORMER}]`, "").replace(`,${FORMER}]`, "]");
+const withoutOwnRules = (value) =>
+  mapped(value, (item, key) => {
+    if (key === "permissions" && Array.isArray(item)) return item.filter((rule) => !isOwnRule(rule));
+    return typeof item === "string" ? withoutFormer(item) : item;
+  });
+
+/** A side with what its agents were told in talia's names. */
+export function inTaliasNames(side) {
+  const sums = sentBytes(side.records);
+  const stored = (value, key) => {
+    if (key === "bytesUsed") return sums.get(value) ?? value;
+    // An approval's card has the server's name beside Codex's question.
+    return typeof value === "string" && (key === "appName" || SAID_TO_AGENTS.test(value)) ? inTalias(value) : value;
+  };
+  const read = (record) => (TOLD.test(record.label) ? renamed(withoutOwnRules(record.value)) : mapped(record.value, stored));
+  return { ...side, records: side.records.map((record) => ({ ...record, value: read(record) })) };
+}
 
 /** A side without what talia leaves out of the agents' instructions. */
 export const withoutFeedback = (side) => ({

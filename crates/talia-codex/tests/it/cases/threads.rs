@@ -247,21 +247,21 @@ async fn a_thread_gets_the_servers_of_its_session() {
             }),
         ),
         (
-            "t3-code",
+            "talia",
             json!({
                 "url": own, "tool_timeout_sec": 3900,
                 "http_headers": { "Authorization": "Bearer secret-codex-token" },
-                "disabled_tools": ["t3_thread_wait", "delegate_task"],
+                "disabled_tools": ["thread_wait", "delegate_task"],
             }),
         ),
         (
-            "t3-code-direct",
+            "talia-direct",
             json!({
                 "url": own, "tool_timeout_sec": 3900,
                 "http_headers": {
                     "Authorization": "Bearer secret-codex-token", "t3-direct-tools": "1",
                 },
-                "enabled_tools": ["t3_thread_wait", "delegate_task"],
+                "enabled_tools": ["thread_wait", "delegate_task"],
                 "omit_tools_from": ["code_mode", "deferred"],
             }),
         ),
@@ -274,6 +274,37 @@ async fn a_thread_gets_the_servers_of_its_session() {
     assert_eq!(config.get("mcp_servers"), None);
     let skills = json!({ "config": [{ "name": "grill-me", "enabled": false }] });
     assert_eq!(config["skills"], skills);
+}
+
+#[tokio::test]
+async fn a_person_hears_once_that_codex_did_not_read_its_config() {
+    let mut play = Play::with(Path::new("/nowhere"), |host| {
+        host.mcp.set(mcp_session(McpTools::default()));
+    })
+    .await;
+    let started = does(&play, |runtime, _| async move {
+        runtime.ensure_thread(ensure()).await
+    });
+    play.codex
+        .refuses_with("config/read", -32001, "Server overloaded")
+        .await;
+    let asked = {
+        let unread = json!({ "thread": { "id": "unread", "createdAt": 1, "updatedAt": 1 } });
+        play.codex.takes("thread/start", unread).await
+    };
+    play.thread = soon(started).await.unwrap().unwrap();
+    // Codex joins these with what the person has under the same names.
+    let servers = asked["config"].as_object().unwrap();
+    assert!(servers.contains_key("mcp_servers.t3-code"));
+    assert!(!servers.contains_key("mcp_servers.talia"));
+    for turn in ["one", "two"] {
+        play.start(turn, turn).await;
+        play.ends("unread", turn, "completed", Value::Null).await;
+    }
+    let notices = play.latest("system_notice").await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let text = notices[0]["message"].as_str().unwrap();
+    assert!(text.contains("could not say"), "{text}");
 }
 
 // 2453

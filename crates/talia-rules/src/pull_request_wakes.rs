@@ -218,8 +218,8 @@ pub fn is_stale_pull_request_watch_wake(records: &ThreadRecords, run: &Run) -> b
 }
 
 /// What ends a wake of a watch that goes on (`pullRequestWatch.ts`).
-pub const PULL_REQUEST_WATCHING_CLOSING: &str = "Look into each item and act on it as your task requires. This PR stays linked and watched, so do not link, watch, or list it again. End your turn when you are done, and T3 Code wakes you on the next change. When you hand the work back to the user, call unwatch_pull_request first so the thread returns to their inbox.";
-const WATCHING_CLOSING_PLURAL: &str = "Look into each item and act on it as your task requires. Each PR T3 Code still watches stays linked and watched, so do not link, watch, or list them again. End your turn when you are done, and T3 Code wakes you on the next change. When you hand the work back to the user, call unwatch_pull_request for each first so the thread returns to their inbox.";
+pub const PULL_REQUEST_WATCHING_CLOSING: &str = "Look into each item and act on it as your task requires. This PR stays linked and watched, so do not link, watch, or list it again. End your turn when you are done, and talia wakes you on the next change. When you hand the work back to the user, call unwatch_pull_request first so the thread returns to their inbox.";
+const WATCHING_CLOSING_PLURAL: &str = "Look into each item and act on it as your task requires. Each PR talia still watches stays linked and watched, so do not link, watch, or list them again. End your turn when you are done, and talia wakes you on the next change. When you hand the work back to the user, call unwatch_pull_request for each first so the thread returns to their inbox.";
 
 /// A queued wake covering several pull requests, rebuilt from the ones still
 /// current, or `None` when it needs no change
@@ -284,18 +284,19 @@ pub fn combine_pull_request_watch_wakes(
         return Some((only.text.clone(), only.outcome, only.summary.clone()));
     }
     let closing = format!("\n\n{PULL_REQUEST_WATCHING_CLOSING}");
+    // A wake that was queued before the agents were told of talia by its name.
+    let older = closing.replace("talia wakes", "T3 Code wakes");
     let mut watching = false;
     let mut parts: Vec<&str> = sections
         .iter()
-        .map(
-            |section| match section.text.strip_suffix(closing.as_str()) {
-                Some(text) => {
-                    watching = true;
-                    text
-                }
-                None => &section.text,
-            },
-        )
+        .map(|section| {
+            let text = section.text.as_str();
+            let ending = [&closing, &older]
+                .into_iter()
+                .find_map(|closing| text.strip_suffix(closing.as_str()));
+            watching |= ending.is_some();
+            ending.unwrap_or(text)
+        })
         .collect();
     if watching {
         parts.push(WATCHING_CLOSING_PLURAL);

@@ -46,8 +46,8 @@ async fn uses(play: &mut Play, turn: &str, tool: &str) -> Option<Value> {
     play.start_with(input, turn).await;
     let before = play.requests().await.len();
     let params = json!({
-        "threadId": ROOT.0, "turnId": turn, "serverName": "t3-code-direct", "mode": "form",
-        "message": format!("Allow the t3-code-direct MCP server to run tool \"{tool}\"?"),
+        "threadId": ROOT.0, "turnId": turn, "serverName": "talia-direct", "mode": "form",
+        "message": format!("Allow the talia-direct MCP server to run tool \"{tool}\"?"),
         "_meta": {
             "codex_approval_kind": "mcp_tool_call", "tool_name": tool,
             "persist": ["session", "always"],
@@ -97,7 +97,7 @@ async fn a_tool_of_the_app_is_remembered_for_the_project() {
     let mut second = play(Arc::clone(&settings)).await;
     assert_eq!(uses(&mut second, "b", "delegate_task").await, None);
     hears(&mut second, "b", "accept").await;
-    let asked = uses(&mut second, "c", "t3_thread_wait").await.unwrap();
+    let asked = uses(&mut second, "c", "thread_wait").await.unwrap();
     second.decides(&asked, "cancel").await;
     hears(&mut second, "c", "cancel").await;
     *settings.0.lock().unwrap() = Some(Vec::new());

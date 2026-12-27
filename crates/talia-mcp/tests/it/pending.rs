@@ -16,7 +16,7 @@ use talia_reads::ReadsFeature;
 use talia_store::{Options, StateDir, Store};
 
 use crate::links::said;
-use crate::support::{World, fixture};
+use crate::support::{World, fixture, told};
 
 struct Stack {
     store: Arc<Store>,
@@ -81,7 +81,7 @@ async fn questions_are_read_and_answered_as_upstream_does() {
         let (session, _lease) = &signed_in[thread];
         let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
         let answer = world.ask(session, "tools/call", params).await;
-        let (seen, expected) = (comparable(&answer), comparable(call));
+        let (seen, expected) = (comparable(&answer), told(&comparable(call)));
         if seen != expected {
             let label = &call["label"];
             wrong.push(format!(

@@ -86,7 +86,7 @@ fn initial(project_title: Option<&str>, has_instructions: bool) -> String {
         "quotes, labels, filler, and trailing punctuation",
     );
     format!(
-        r#"Generate a title that will help the user recognize this T3 Code thread weeks later.
+        r#"Generate a title that will help the user recognize this talia thread weeks later.
 Return JSON with keys title and needsRefinement.
 Set needsRefinement to true only if the subject is still unknown, such as an unresolved link, "fix this", or an unexplained attachment. Otherwise set it to false.
 
@@ -124,7 +124,7 @@ fn regenerate(previous: &str, project_title: Option<&str>, has_instructions: boo
         "PR numbers, quotes, labels, filler, and trailing punctuation",
     );
     format!(
-        r#"Regenerate the title for an existing T3 Code thread so the user can recognize it weeks later.
+        r#"Regenerate the title for an existing talia thread so the user can recognize it weeks later.
 The previous title was {previous}.
 Return JSON with keys title and needsRefinement. Set needsRefinement to false.
 

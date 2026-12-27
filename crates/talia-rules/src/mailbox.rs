@@ -104,23 +104,23 @@ pub fn with_message_sender_note<'t>(sender: Sender<'_>, text: &'t str) -> Cow<'t
     let agent = sender.created_by == Actor::Agent;
     let note = if let Some(linked) = sender.linked_sender.filter(|_| agent) {
         Some(format!(
-            "[T3 Code: the agent in T3 thread {} on linked environment {} sent this message, not the user.]",
+            "[talia: the agent in talia thread {} on linked environment {} sent this message, not the user.]",
             quoted(linked.thread_id.as_str()),
             quoted(linked.environment_id.as_str()),
         ))
     } else if let Some(thread) = sender.sender_thread_id.filter(|_| agent) {
         Some(format!(
-            "[T3 Code: the agent in T3 thread {} sent this message, not the user.]",
+            "[talia: the agent in talia thread {} sent this message, not the user.]",
             quoted(thread.as_str())
         ))
     } else if let Some(task) = sender.scheduled_task_id {
         Some(format!(
-            "[T3 Code: scheduled task {} sent this prompt, not the user typing in this chat.]",
+            "[talia: scheduled task {} sent this prompt, not the user typing in this chat.]",
             quoted(task)
         ))
     } else if agent && sender.creation_source == CreationSource::Mcp {
         Some(
-            "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]"
+            "[talia: this message came through talia's tools, not from the user typing in this chat.]"
                 .to_owned(),
         )
     } else {
@@ -182,7 +182,7 @@ pub fn message_reference(message: PromptMessage<'_>, opens_thread: bool) -> Opti
         PromptMessage::Item(item) => item.id.clone(),
     };
     let reference = format!(
-        "Read the message with t3_thread_read {{\"threadId\":{},\"itemId\":{},\"maxCharsPerItem\":20000}}",
+        "Read the message with thread_read {{\"threadId\":{},\"itemId\":{},\"maxCharsPerItem\":20000}}",
         quoted(thread_id.as_str()),
         quoted(item_id.as_str()),
     );

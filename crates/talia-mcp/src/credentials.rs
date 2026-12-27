@@ -347,7 +347,9 @@ impl Inner {
     async fn through_gateway(&self, session: Prepared<'_>, tools: McpTools) -> McpTools {
         let settings = self.deps.settings.get().map(|reader| reader.current());
         let enabled = settings.is_some_and(|settings| settings.mcp_gateway_enabled);
-        self.deps.gateway.route(enabled, session, tools).await
+        let mut tools = self.deps.gateway.route(enabled, session, tools).await;
+        agent_tools::rename_reserved(&mut tools);
+        tools
     }
 
     fn session(&self, grant: &Grant, token: &Secret, access: Access) -> McpSession {

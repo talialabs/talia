@@ -2,7 +2,7 @@
 
 Two ways in, one copy. `talia import [--from ~/.t3] [--to ~/.talia] [--replace]` makes a new talia of another server's
 home, in which nothing goes on that the other server still does. `merge/` brings what is not here yet from such a copy into
-a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: `docs/running.md`.
+a talia in use, asked for by an agent (`talia_import` in `talia-mcp`, which agents know as `import_from_t3_code`). For users: `docs/running.md`.
 
 | File | |
 |---|---|

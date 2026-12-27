@@ -132,7 +132,20 @@ pub fn check(cases: &str, answer: impl Fn(&Case) -> Value) {
             thread: thread.map(|index| &threads[index]),
             capabilities: &capabilities,
         });
-        if found != expected {
+        // What an agent is told has talia's names, and none of upstream's.
+        let told = |value: &Value| {
+            let mut told = value.clone();
+            talia_agent_names::told(&mut told);
+            told
+        };
+        let alike = match function.as_str() {
+            // For a person or stored. An agent that asks for it is told by talia-mcp.
+            "constants" | "database_error_message" | "pending_background_work" => found == expected,
+            // A message that was stored before keeps its own.
+            "current_pull_request_watch_wake" => told(&found) == told(&expected),
+            _ => found == told(&expected),
+        };
+        if !alike {
             failures.entry(function).or_default().push(format!(
                 "thread {thread:?} args {args}\n  upstream {expected}\n  talia    {found}"
             ));

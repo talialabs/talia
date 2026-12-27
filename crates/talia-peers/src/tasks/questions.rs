@@ -55,7 +55,7 @@ fn notice(task: &NodeId, environment: &str, thread: &ThreadId, request: &str) ->
         "requestId": request,
     });
     format!(
-        "Delegated task {task} is blocked on a question. Use t3_pending_request with {} for both actions. Read it with action read. If still pending, answer with action respond when the answer follows from the task or the user's instructions. Otherwise ask the user first.",
+        "Delegated task {task} is blocked on a question. Use pending_request with {} for both actions. Read it with action read. If still pending, answer with action respond when the answer follows from the task or the user's instructions. Otherwise ask the user first.",
         talia_json::stringify(&question)
     )
 }

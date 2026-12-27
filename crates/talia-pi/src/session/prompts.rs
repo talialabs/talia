@@ -11,7 +11,7 @@ use tokio::task::AbortHandle;
 
 use super::{Shared, State, record};
 use crate::ask::{self, CustomAnswer};
-use crate::tool_items::approval_kind;
+use crate::tool_items::{approval_kind, asked_title};
 
 /// A dialog of Pi's that waits for its answer.
 pub(super) struct Pending {
@@ -340,6 +340,7 @@ impl Shared {
             .and_then(|turn| ask::single_select(native, title, event, turn.tool_args.values()));
         let (tool_question, custom) = asked_by_tool.unzip();
         if confirm {
+            let title = &*asked_title(title);
             item["type"] = "approval_request".into();
             item["requestKind"] = approval_kind(title).into();
             item["prompt"] = text(event, "message").unwrap_or(title).into();

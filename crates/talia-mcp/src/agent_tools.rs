@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use indexmap::{IndexMap, IndexSet};
+use talia_agent_names::{DIRECT_SERVER, SERVER, STORED_DIRECT_SERVER, STORED_SERVER};
 use talia_contracts::{
     McpServerTransport, McpStartupFailure, McpStartupFailureDefinedBy, ThreadToolOverrides,
 };
@@ -290,6 +291,35 @@ fn for_each_value(transport: &mut McpServerTransport, change: &mut dyn FnMut(&mu
     }
 }
 
+/// Gives a server of the person's another name if agents know this server by
+/// it: one saved as `talia` before agents called this server so would take its
+/// place, and with it its trust. `talia_<rest>` is as bad, for agents that name
+/// a call `mcp_talia_<tool>`. The settings keep the name.
+pub fn rename_reserved(tools: &mut McpTools) {
+    let is_reserved = |name: &str| {
+        let ours = [SERVER, DIRECT_SERVER, STORED_SERVER, STORED_DIRECT_SERVER];
+        ours.iter().any(|own| {
+            let rest = name.strip_prefix(own);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+        })
+    };
+    let mut taken: BTreeSet<String> = { tools.servers.iter() }
+        .map(|server| server.name.clone())
+        .collect();
+    for server in &mut tools.servers {
+        if !is_reserved(&server.name) {
+            continue;
+        }
+        let base = server.name.replace('_', "-");
+        let free = (2..).map(|number| format!("{base}-{number}"));
+        let mut free = free.filter(|name| !taken.contains(name));
+        if let Some(name) = free.next() {
+            taken.insert(name.clone());
+            server.name = name;
+        }
+    }
+}
+
 /// `expandEnvironmentReferences`: a server that names a variable that is not
 /// set is left out, because it would start without its credential. Returns
 /// what was missing, as `<server> <variable>`.
@@ -327,6 +357,39 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_server_of_the_persons_never_has_this_servers_name() {
+        let transport = json!({ "type": "stdio", "command": "x", "args": [], "env": [] });
+        let names = [
+            "docs",
+            "t3-code",
+            "talia",
+            "talia-2",
+            "talia-notes",
+            "talia_thread",
+        ];
+        let mut tools = McpTools {
+            servers: { names.iter() }
+                .map(|name| McpServer {
+                    name: (*name).to_owned(),
+                    transport: serde_json::from_value(transport.clone()).unwrap(),
+                })
+                .collect(),
+            ..McpTools::default()
+        };
+        rename_reserved(&mut tools);
+        let given: Vec<_> = tools.servers.iter().map(|it| it.name.as_str()).collect();
+        let wanted = [
+            "docs",
+            "t3-code-2",
+            "talia-3",
+            "talia-2",
+            "talia-notes",
+            "talia-thread-2",
+        ];
+        assert_eq!(given, wanted);
+    }
 
     /// What upstream's `environmentReferenceNames` answers for the same texts.
     #[test]

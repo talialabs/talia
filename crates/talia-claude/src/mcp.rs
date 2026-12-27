@@ -7,6 +7,7 @@ use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
+use talia_agent_names as names;
 use talia_claude_cli::{HandlerError, HookCallback, HookInput};
 use talia_contracts::{McpHttpTransport, McpServerTransport, McpServerVariable};
 use talia_provider::{
@@ -30,15 +31,17 @@ struct Texts {
     feedback: std::collections::BTreeMap<String, String>,
 }
 
+/// As upstream has them: [`names::text`] makes them talia's once it is known
+/// which tools are missing.
 static TEXTS: LazyLock<Texts> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/mcp-instructions.json"))
         .expect("the embedded texts are generated and tested")
 });
 
 /// What a CLI with the server's tools is told about sending feedback.
-pub fn feedback_line(mode: &str) -> Option<&'static str> {
+pub fn feedback_line(mode: &str) -> Option<Cow<'static, str>> {
     let line = TEXTS.feedback.get(mode)?;
-    (!line.is_empty()).then_some(line.as_str())
+    (!line.is_empty()).then(|| names::text(line))
 }
 
 /// What a CLI with an MCP session is started with.
@@ -74,12 +77,15 @@ impl Mcp {
         let users = session.tools.servers.iter();
         let mut servers: Vec<(String, Value)> = users
             .map(|server| (server.name.clone(), user_server(&server.transport)))
-            .filter(|(name, _)| name != MCP_SERVER)
+            .filter(|(name, _)| name != MCP_SERVER && name != names::STORED_SERVER)
             .collect();
         servers.push((MCP_SERVER.to_owned(), own));
         Self {
             allowed_tools: if is_read_only(policy) {
-                TEXTS.read_only_tools.clone()
+                let tools = TEXTS.read_only_tools.iter();
+                tools
+                    .map(|tool| names::shown_call(tool).into_owned())
+                    .collect()
             } else {
                 vec![format!("mcp__{MCP_SERVER}__*")]
             },
@@ -93,7 +99,8 @@ impl Mcp {
 
     /// What goes after the runtime instructions, in the same paragraph.
     pub fn instructions(&self) -> String {
-        let mut text = offered(&TEXTS.general, &self.missing).into_owned();
+        let mut text = format!("\n\n{}", names::WHOSE_TOOLS);
+        text.push_str(&offered(&TEXTS.general, &self.missing));
         for part in self.for_subagents() {
             text.push_str(&format!("\n{part}\n"));
         }
@@ -101,7 +108,7 @@ impl Mcp {
         if !own.is_empty() {
             text.push_str(&format!("\n{own}\n"));
         }
-        text
+        names::text(&text).into_owned()
     }
 
     fn for_subagents(&self) -> impl Iterator<Item = Cow<'static, str>> {
@@ -116,7 +123,10 @@ impl Mcp {
     /// system prompt, so a hook tells them.
     pub fn subagent_hook(&self) -> Option<Arc<dyn HookCallback>> {
         let parts: Vec<_> = self.for_subagents().collect();
-        (!parts.is_empty()).then(|| Arc::new(SubagentStart(parts.join("\n\n"))) as _)
+        (!parts.is_empty()).then(|| {
+            let text = parts.join("\n\n");
+            Arc::new(SubagentStart(names::text(&text).into_owned())) as _
+        })
     }
 
     /// The launch arguments' settings with the switches on top
@@ -198,7 +208,7 @@ fn heading(line: &str) -> Option<usize> {
 /// Whether a code span of the line names one of the tools. `preview_*` stands
 /// for every tool that starts so.
 fn names_one_of(line: &str, tools: &BTreeSet<&str>) -> bool {
-    let prefix = format!("mcp__{MCP_SERVER}__");
+    let prefix = format!("mcp__{}__", names::STORED_SERVER);
     let spans = line.split('`').skip(1).step_by(2);
     spans
         .flat_map(|span| span.split(|c: char| !(c.is_ascii_alphanumeric() || "_*-".contains(c))))
@@ -218,7 +228,9 @@ fn switches(tools: &McpTools) -> Option<Map<String, Value>> {
         settings.insert("skillOverrides".into(), Value::Object(off.collect()));
     }
     if !tools.disabled_agent_servers.is_empty() {
+        // Talia's own takes the place of the agent's server of that name.
         let denied = tools.disabled_agent_servers.iter();
+        let denied = denied.filter(|name| *name != MCP_SERVER);
         let denied = denied.map(|name| json!({ "serverName": name }));
         settings.insert("deniedMcpServers".into(), denied.collect());
     }
@@ -323,7 +335,7 @@ mod tests {
                 let left = offered(text, &missing);
                 assert!(!left.contains(&format!("`{tool}`")), "{tool}: {left}");
                 assert!(
-                    !left.contains(&format!("mcp__{MCP_SERVER}__{tool}")),
+                    !left.contains(&format!("mcp__{}__{tool}", names::STORED_SERVER)),
                     "{tool}"
                 );
             }
@@ -336,6 +348,8 @@ mod tests {
         assert!(!general.contains("### "), "{general}");
         assert!(!general.contains("\n\n\n\n"), "{general}");
         assert!(general.starts_with("\n\n## T3 Code orchestration\n\nOrdinary coding"));
+        let shown = names::text(&general);
+        assert!(shown.starts_with("\n\n## talia orchestration\n\nOrdinary coding"));
     }
 
     /// Upstream says it with its `home_widgets` flag, which is when the tool is there.
@@ -355,5 +369,17 @@ mod tests {
         let general = offered(&TEXTS.general, &missing);
         assert!(general.contains("### Background work you wait on\n\nTo wait for"));
         assert!(!general.contains("### Visuals and preview"));
+    }
+
+    #[test]
+    fn a_session_is_told_no_old_name() {
+        let texts = &*TEXTS;
+        let mut told = vec![&texts.general, &texts.browser, &texts.device];
+        told.extend(texts.feedback.values());
+        let own = USER_ACTION_INSTRUCTIONS.to_owned();
+        told.push(&own);
+        for text in told {
+            assert_eq!(names::old_name(&names::text(text)), None, "{text}");
+        }
     }
 }

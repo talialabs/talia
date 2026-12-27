@@ -655,6 +655,7 @@ async fn a_session_that_finds_the_login_no_good_has_the_instance_checked() {
         catalog: world.catalog(),
         attachments_dir: world.path("attachments"),
         random: Arc::new(SystemRandom),
+        theirs: Default::default(),
     };
     // `AUTH_REQUIRED` of the protocol.
     let refused = AcpError::Request {

@@ -39,7 +39,8 @@ pub(crate) fn orchestration(device: bool, browser: bool, missing: &BTreeSet<&str
             text.push_str(&format!("\n{part}\n"));
         }
     }
-    text
+    let text = talia_agent_names::text(&text);
+    format!("{}\n\n{text}", talia_agent_names::WHOSE_TOOLS)
 }
 
 /// The largest file OpenCode takes as a part.
@@ -97,4 +98,15 @@ pub(crate) fn file_parts(attachments: &[ChatAttachment], dir: &Path) -> Vec<Valu
             }))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_is_told_no_old_name() {
+        let told = orchestration(true, true, &BTreeSet::new());
+        assert_eq!(talia_agent_names::old_name(&told), None, "{told}");
+    }
 }

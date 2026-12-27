@@ -18,7 +18,7 @@ pub const ALLOW_KEYS: &str = "appImport.allowKeys";
 
 /// The first message of the thread.
 pub const PROMPT: &str = "Help me bring everything from T3 Code, the app on this computer, into \
-talia. Use the tool `talia_import`: look first, and tell me in a few sentences what would come. \
+talia. Use the tool `import_from_t3_code` (an older talia calls it `talia_import`): look first, and tell me in a few sentences what would come. \
 Then start the import, which asks me for a yes. Afterwards tell me what came, what did not and \
 why, and go with me through what is left to do, one thing at a time. At the end ask me whether I \
 go on using T3 Code beside talia or move over. Do not touch the databases of T3 Code or talia \

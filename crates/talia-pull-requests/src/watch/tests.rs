@@ -160,7 +160,8 @@ fn same_wake(
     theirs: &Value,
     index: usize,
 ) {
-    assert_eq!(ours.text, theirs["text"], "case {index}");
+    let text = theirs["text"].as_str().expect("a text");
+    assert_eq!(ours.text, talia_agent_names::text(text), "case {index}");
     assert_eq!(
         json!([ours.outcome, ours.summary]),
         json!([

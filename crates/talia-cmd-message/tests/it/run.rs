@@ -32,7 +32,14 @@ pub fn answer(name: &str) -> Value {
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-    serde_json::from_str(&text).unwrap()
+    let mut answer: Value = serde_json::from_str(&text).unwrap();
+    // A refusal is put into talia's words where it goes out.
+    let refused = answer["result"].get("error").cloned();
+    talia_agent_names::told(&mut answer);
+    if let Some(refused) = refused {
+        answer["result"]["error"] = refused;
+    }
+    answer
 }
 
 /// Hands out the ids upstream drew, in its order.

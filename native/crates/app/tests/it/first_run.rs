@@ -852,7 +852,7 @@ fn t3_code_is_imported_by_an_agent_in_a_new_thread() {
     assert_eq!(main_of(&runtime).settings_page(), None);
     let launch = the_launch(&runtime);
     let words = launch["initialMessage"]["text"].as_str().expect("words");
-    assert!(words.contains("`talia_import`"), "{words}");
+    assert!(words.contains("`import_from_t3_code`"), "{words}");
     assert_eq!(launch["modelSelection"]["instanceId"], "codex");
     assert_eq!(launch["modelSelection"]["model"], "codex-model");
 }

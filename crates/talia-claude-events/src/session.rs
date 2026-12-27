@@ -735,6 +735,19 @@ impl ClaudeEvents {
         self.take()
     }
 
+    /// Tells the person something at the start of a turn. `key` names the
+    /// notice within the turn. Without a turn nobody is told.
+    pub fn tell(&mut self, key: &str, text: &str, now: Timestamp) -> Step {
+        self.now = now;
+        let mut turn = self.active.take();
+        if let Some(turn) = &mut turn {
+            let native_item = format!("{key}:{}", turn.id);
+            self.notice(turn, &native_item, text);
+        }
+        self.put_back(turn);
+        self.take()
+    }
+
     /// The ordinal of an item of the running turn, new or known
     /// (`resolveItemOrdinal`). `None` without a turn.
     pub fn item_ordinal(&mut self, native_item_id: &str) -> Option<u64> {

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_agent_names::{stored_label, stored_server};
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_prims::UuidSource;
@@ -330,7 +331,8 @@ impl Shared {
         let Some(Ok(Value::Object(servers))) = answer else {
             return;
         };
-        let names = servers.keys().cloned().collect();
+        let names = servers.keys().map(|name| stored_server(name).to_owned());
+        let names = names.collect();
         if let Some(thread) = self.lock().threads.get_mut(native)
             && let Some(turn) = thread.turn.as_mut()
         {
@@ -751,7 +753,8 @@ impl State {
         }
         if kind == "tool" {
             if let (Some(call), Some(tool)) = (part["callID"].as_str(), part["tool"].as_str()) {
-                turn.tool_names.insert(call.to_owned(), tool.to_owned());
+                let tool = stored_label(tool).into_owned();
+                turn.tool_names.insert(call.to_owned(), tool);
             }
             records::settle_retry(turn, out);
             let tool = part["tool"].as_str().unwrap_or_default();

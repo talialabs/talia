@@ -39,7 +39,8 @@ async fn offers(stage: &Stage, authorization: &str) -> bool {
     let listed = stage.world.ask_as(authorization, "tools/list", json!({}));
     let listed = stage.passing_time(listed).await;
     let mut tools = listed["result"]["tools"].as_array().unwrap().iter();
-    tools.any(|tool| tool["name"] == TOOL)
+    let names = [TOOL, talia_agent_names::shown(TOOL)];
+    tools.any(|tool| names.iter().any(|name| tool["name"] == *name))
 }
 
 async fn call(stage: &Stage, authorization: &str, action: &str) -> Value {

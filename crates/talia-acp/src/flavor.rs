@@ -635,6 +635,11 @@ pub trait Flavor: Send + Sync {
     async fn loaded_mcp_servers(&self) -> BTreeSet<String> {
         BTreeSet::new()
     }
+    /// What this server is called in a session. Another name than the usual one
+    /// where the agent loads a server of the person's that has it.
+    fn own_mcp_server(&self) -> &'static str {
+        talia_provider::MCP_SERVER
+    }
 
     /// Whether the session was opened with the instructions about linking.
     fn session_carries_linking(&self, _initialized: &Value) -> bool {

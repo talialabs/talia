@@ -570,14 +570,14 @@ impl Drop for Terminals {
 /// The answer to a command that the thread does not allow.
 #[must_use]
 pub fn not_allowed() -> AcpError {
-    failed("The active T3 runtime policy does not allow terminal/create.".to_owned())
+    failed("The active talia runtime policy does not allow terminal/create.".to_owned())
 }
 
 /// The answer to one that the user was not asked for.
 #[must_use]
 pub fn needs_approval() -> AcpError {
     failed(
-        "The active T3 runtime policy requires approval for terminal/create. Request permission with session/request_permission before retrying."
+        "The active talia runtime policy requires approval for terminal/create. Request permission with session/request_permission before retrying."
             .to_owned(),
     )
 }

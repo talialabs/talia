@@ -184,12 +184,25 @@ fn has_image(content: &Value) -> bool {
     })
 }
 
+/// The server and the tool of an MCP call as they are stored: talia's own have
+/// other names for the agent.
+fn stored(item: &Value) -> (&str, &str) {
+    let (server, tool) = (str_of(item, "server"), str_of(item, "tool"));
+    match talia_agent_names::stored_server(server) {
+        known if is_own_server(known) => (known, talia_agent_names::stored(tool)),
+        server => (server, tool),
+    }
+}
+
 /// `projectCodexDynamicToolItem`, without the status.
 pub(super) fn dynamic(item: &Value) -> Value {
     let is_mcp = item["type"] == "mcpToolCall";
     let arguments = &item["arguments"];
     let name = match (is_mcp, text_of(&item["namespace"])) {
-        (true, _) => format!("{}.{}", str_of(item, "server"), str_of(item, "tool")),
+        (true, _) => {
+            let (server, tool) = stored(item);
+            format!("{server}.{tool}")
+        }
         (false, Some(namespace)) => format!("{namespace}.{}", str_of(item, "tool")),
         (false, None) => str_of(item, "tool").to_owned(),
     };
@@ -478,8 +491,9 @@ fn integration(item: &Value, metadata: &Value, logo: Option<Value>) -> Map<Strin
     let mut shown = Map::new();
     let connector = Some(&app["connectorId"]).filter(|id| !id.is_null());
     let display = label(&app["appName"]);
-    let server = label(connector.unwrap_or(&item["server"]));
-    let tool = label(&item["tool"]);
+    let (server, tool) = stored(item);
+    let server = label(connector.unwrap_or(&Value::from(server)));
+    let tool = label(&Value::from(tool));
     if let (Some(server), Some(tool)) = (&server, &tool)
         && is_own_tool(server, tool)
     {

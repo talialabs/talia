@@ -1,6 +1,7 @@
 //! What a line of the CLI means for the turn.
 
 use serde_json::Value;
+use talia_agent_names::stored_call;
 use talia_contracts::{
     ContextBreakdownEntry, OrchestrationV2NotificationSource,
     OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as NotificationOutcome,
@@ -700,19 +701,19 @@ impl ClaudeEvents {
                 ) {
                     return self.stream_text(turn, event);
                 }
-                let name = str_of(block, "name").unwrap_or("");
+                let name = stored_call(str_of(block, "name").unwrap_or(""));
                 let id = str_of(block, "id").unwrap_or("");
-                if matches!(name, "Agent" | "TodoWrite") {
+                if matches!(&*name, "Agent" | "TodoWrite") {
                     return;
                 }
                 let tool = StreamedTool {
                     id: id.to_owned(),
-                    name: name.to_owned(),
+                    name: name.clone().into_owned(),
                     json: String::new(),
                 };
                 turn.stream_tools.insert(index, tool);
                 let input = block.get("input").unwrap_or(&Value::Null);
-                self.ensure_tool_call(turn, id, name, input, None, None, true);
+                self.ensure_tool_call(turn, id, &name, input, None, None, true);
             }
             "content_block_delta" => {
                 let delta = event.get("delta").unwrap_or(&Value::Null);
@@ -1416,8 +1417,8 @@ impl ClaudeEvents {
                 self.show_todo_list(turn, id, input);
             }
             let meta = tool_use_meta(&message.raw, id);
-            let presentation = mcp_presentation(Some(name), meta);
-            self.ensure_tool_call(turn, id, name, input, parent, Some(presentation), false);
+            let presentation = mcp_presentation(Some(&name), meta);
+            self.ensure_tool_call(turn, id, &name, input, parent, Some(presentation), false);
             if let Some(markdown) = self.held_plans.remove(id) {
                 self.show_proposed_plan(turn, id, markdown);
             }

@@ -23,8 +23,7 @@ const QUESTION: &str =
 const KEY: &str = "push-hooks";
 
 const DECLINED: &str = "The person declined to run this repository's push hooks.";
-const UNCONFIRMED: &str =
-    "T3 Code has no approval from the person for this repository's push hooks.";
+const UNCONFIRMED: &str = "talia has no approval from the person for this repository's push hooks.";
 
 pub fn post(authorization: &str, headers: &Value, body: &Value) -> Request<Body> {
     let mut request = Request::post("/mcp")

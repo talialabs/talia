@@ -18,6 +18,7 @@ macro_rules! regex {
 mod adapter;
 pub mod ask;
 pub mod commands;
+mod extension;
 mod feature;
 pub mod history;
 mod host;

@@ -36,6 +36,7 @@ pub mod manifest;
 pub mod mcp;
 pub mod models;
 mod native;
+pub mod old_names;
 pub mod online;
 pub mod policy;
 pub mod prompt;

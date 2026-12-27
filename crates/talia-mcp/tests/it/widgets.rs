@@ -7,7 +7,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::support::fixture;
+use crate::support::{fixture, told};
 use crate::threads::{stage, stage_of};
 
 /// A widget's id is random: the n-th one created is `home-widget:$n` on both sides.
@@ -60,8 +60,12 @@ async fn the_widget_tools_answer_as_upstreams() {
             Some(error) => (&answer["error"], error),
             None => (&answer["result"], &call["result"]),
         };
+        let expected = match authorization.starts_with("Bearer link") {
+            true => expected.clone(),
+            false => told(expected),
+        };
         let seen = named(&talia_json::stringify(seen), &ids);
-        let expected = named(&talia_json::stringify(expected), &ids);
+        let expected = named(&talia_json::stringify(&expected), &ids);
         if seen != expected {
             wrong.push(format!(
                 "{}:\n  talia    {seen}\n  upstream {expected}",
@@ -87,13 +91,17 @@ async fn without_the_flag_they_are_neither_listed_nor_called() {
             let names = listed["result"]["tools"].as_array().unwrap().iter();
             let names: Vec<&str> = names.filter_map(|tool| tool["name"].as_str()).collect();
             assert!(!names.is_empty());
-            assert!(!names.iter().any(|name| name.starts_with("t3_widget_")));
+            assert!(!names.iter().any(|name| name.contains("widget_")));
             for tool in ["t3_widget_set", "t3_widget_list", "t3_widget_delete"] {
                 let params = json!({ "name": tool, "arguments": {} });
                 let asked = stage.world.ask_as(authorization, "tools/call", params);
                 let answer = stage.passing_time(asked).await;
                 let message = answer["error"]["message"].as_str().unwrap();
-                assert_eq!(message, format!("Tool '{tool}' not found"), "{flags:?}");
+                let named = match authorization.starts_with("Bearer link") {
+                    true => tool,
+                    false => talia_agent_names::shown(tool),
+                };
+                assert_eq!(message, format!("Tool '{named}' not found"), "{flags:?}");
             }
         }
     }

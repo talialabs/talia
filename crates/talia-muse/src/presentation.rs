@@ -1,6 +1,7 @@
 //! How a tool call of Muse's is shown (`itemPresentation.ts`).
 
 use serde_json::{Map, Value, json};
+use talia_agent_names::stored_label;
 use url::Url;
 
 use crate::protocol::Item;
@@ -50,7 +51,8 @@ pub fn tool_presentation(item: &Item, status: &str) -> Map<String, Value> {
         let args = args.as_ref()?;
         keys.iter().find_map(|key| args[*key].as_str())
     };
-    let tool_name = item.tool.as_deref().unwrap_or(&item.kind);
+    let tool_name = stored_label(item.tool.as_deref().unwrap_or(&item.kind));
+    let tool_name = &*tool_name;
     let title = match item.kind.as_str() {
         "subagent" => filled(item.objective.as_deref())
             .or_else(|| filled(item.role.as_deref()))

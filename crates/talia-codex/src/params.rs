@@ -1,10 +1,12 @@
 //! What Codex is asked with: the parameters of `thread/start` and
 //! `turn/start`, and the texts that go along with a turn.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use talia_agent_names as names;
 use talia_claude::instructions::workspace_instructions;
 use talia_claude::mcp::{offered, variables};
 use talia_contracts::{
@@ -14,11 +16,12 @@ use talia_model::*;
 use talia_prims::js;
 use talia_provider::{MCP_SERVER, McpCapability, McpSession, RuntimePolicy, StartTurn};
 
+use crate::old_names;
+
 /// One tool of the server waits up to an hour for a person.
 const TOOL_TIMEOUT_SECS: u32 = 65 * 60;
-/// The server again, with the tools Codex must not call from its code mode,
-/// where the model would ask again and again whether they are done.
-const DIRECT_SERVER: &str = "t3-code-direct";
+/// Tools Codex must not call from its code mode, where the model would ask
+/// again and again whether they are done. A second server has them alone.
 const DIRECT_TOOLS: [&str; 2] = ["t3_thread_wait", "delegate_task"];
 const THREAD_ENV: &str = "T3CODE_THREAD_ID";
 const SERVER_ENV: &str = "T3CODE_MCP_SERVER";
@@ -34,6 +37,8 @@ struct Texts {
     device: String,
 }
 
+/// As upstream has them: [`names::text`] makes them talia's once it is known
+/// which tools are missing.
 static TEXTS: LazyLock<Texts> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/instructions.json"))
         .expect("the embedded texts are generated and tested")
@@ -48,6 +53,9 @@ pub struct Config {
     pub servers: Vec<String>,
     /// Codex compacts when it finds best.
     pub default_compact_limit: bool,
+    /// What it says of talia's servers by their old names: which of their tools
+    /// may be used, and how. By the name on the wire, the tools by the new ones.
+    pub restricted: BTreeMap<&'static str, Map<String, Value>>,
     pub summary: Option<String>,
 }
 
@@ -67,6 +75,7 @@ impl Config {
                 .map(|(name, _)| (*name).clone())
                 .collect(),
             servers: servers.iter().map(|(name, _)| (*name).clone()).collect(),
+            restricted: old_names::restrictions(config),
             default_compact_limit: config["model_auto_compact_token_limit"].is_null(),
             summary: config["model_reasoning_summary"]
                 .as_str()
@@ -95,15 +104,61 @@ pub struct ThreadParams<'a> {
     pub compaction: Compaction,
 }
 
-/// Whether a thread that is loaded with these has the server's own MCP tools.
-pub fn has_own_mcp(params: &Map<String, Value>) -> bool {
-    let config = params.get("config");
-    config.is_some_and(|config| !config[format!("mcp_servers.{MCP_SERVER}")].is_null())
+/// The names of the server's own two MCP servers in a thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Own {
+    server: &'static str,
+    direct: &'static str,
+}
+
+impl Own {
+    const TALIA: Self = Self {
+        server: MCP_SERVER,
+        direct: names::DIRECT_SERVER,
+    };
+    /// Their names on the wire.
+    const STORED: Self = Self {
+        server: names::STORED_SERVER,
+        direct: names::STORED_DIRECT_SERVER,
+    };
+
+    /// Codex joins an override with what the user's configuration has under the
+    /// same name, and refuses the thread when the two do not go together. Next
+    /// to a server of the user's that is called as talia's, talia's keep the
+    /// names they have on the wire. So they do when Codex could not say what it
+    /// has: then what the user set for the whole server still goes on.
+    fn beside(config: Option<&Config>) -> Self {
+        match config.is_none() || is_name_taken(config) {
+            true => Self::STORED,
+            false => Self::TALIA,
+        }
+    }
+
+    /// Of a thread that is loaded with these parameters; `None` for one
+    /// without the server's own tools.
+    pub fn of(params: &Map<String, Value>) -> Option<Self> {
+        let config = params.get("config")?;
+        [Self::TALIA, Self::STORED].into_iter().find(|own| {
+            let server = &config[format!("mcp_servers.{}", own.server)];
+            server["http_headers"]["Authorization"].is_string()
+        })
+    }
+
+    pub fn has(self, server: &str) -> bool {
+        [self.server, self.direct].contains(&server)
+    }
+}
+
+/// Whether the user's configuration has a server under a name of talia's.
+pub fn is_name_taken(config: Option<&Config>) -> bool {
+    let mut servers = config.into_iter().flat_map(|config| &config.servers);
+    servers.any(|name| Own::TALIA.has(name))
 }
 
 /// `codexThreadRuntimeParams`.
 pub fn thread_params(input: &ThreadParams<'_>) -> Map<String, Value> {
     let mut servers = Map::new();
+    let own_names = Own::beside(input.config);
     if let Some(mcp) = input.mcp {
         for server in &mcp.tools.servers {
             let key = format!("mcp_servers.{}", server.name);
@@ -115,12 +170,23 @@ pub fn thread_params(input: &ThreadParams<'_>) -> Map<String, Value> {
             "http_headers": { "Authorization": mcp.authorization.reveal() },
         });
         let mut direct = own.clone();
-        own["disabled_tools"] = json!(DIRECT_TOOLS);
+        let tools = DIRECT_TOOLS.map(names::shown);
+        own["disabled_tools"] = json!(tools);
         direct["http_headers"]["t3-direct-tools"] = json!("1");
-        direct["enabled_tools"] = json!(DIRECT_TOOLS);
+        direct["enabled_tools"] = json!(tools);
         direct["omit_tools_from"] = json!(["code_mode", "deferred"]);
-        servers.insert(format!("mcp_servers.{MCP_SERVER}"), own);
-        servers.insert(format!("mcp_servers.{DIRECT_SERVER}"), direct);
+        for (stored, name, mut server) in [
+            (Own::STORED.server, own_names.server, own),
+            (Own::STORED.direct, own_names.direct, direct),
+        ] {
+            let restricted = input.config.and_then(|it| it.restricted.get(stored));
+            for (key, value) in restricted.into_iter().flatten() {
+                if server[key].is_null() {
+                    server[key] = value.clone();
+                }
+            }
+            servers.insert(format!("mcp_servers.{name}"), server);
+        }
     }
 
     let mut config = json!({
@@ -159,9 +225,15 @@ pub fn thread_params(input: &ThreadParams<'_>) -> Map<String, Value> {
     }
     if let Some(mcp) = input.mcp {
         let known = input.config.map(|config| config.servers.as_slice());
-        for name in &mcp.tools.disabled_agent_servers {
+        // A server of the user's under any name of talia's would look like
+        // talia's to the agent and to the user.
+        let alike = [Own::TALIA, Own::STORED];
+        let alike = alike.iter().flat_map(|own| [own.server, own.direct]);
+        let off = { mcp.tools.disabled_agent_servers.iter() }.map(String::as_str);
+        for name in off.chain(alike) {
             let key = format!("mcp_servers.{name}");
-            if known.unwrap_or_default().contains(name) && !servers.contains_key(&key) {
+            if known.unwrap_or_default().iter().any(|it| it == name) && !servers.contains_key(&key)
+            {
                 config[format!("{key}.enabled")] = json!(false);
             }
         }
@@ -388,6 +460,7 @@ fn additional_context(
     mcp: Option<&McpSession>,
     effort: Option<&str>,
     shares: bool,
+    knows_old_names: bool,
 ) -> Map<String, Value> {
     let mut context = Map::new();
     if let Some(mcp) = mcp {
@@ -400,13 +473,18 @@ fn additional_context(
         for (index, section) in sections.iter().enumerate() {
             let text = offered(section, missing);
             if !text.is_empty() {
-                let key = format!("t3_code_orchestration_{:02}", index + 1);
-                context.insert(key, application(&text));
+                let key = format!("talia_orchestration_{:02}", index + 1);
+                context.insert(key, application(&names::text(&text)));
             }
         }
         let model = turn.model_selection.model.as_str();
         let runtime = runtime_text(model, effort, turn.agent_feedback.as_deref());
-        context.insert("t3_code_runtime".into(), application(&runtime));
+        context.insert("talia_runtime".into(), application(&names::text(&runtime)));
+        context.insert("talia_own_tools".into(), application(names::WHOSE_TOOLS));
+        if knows_old_names {
+            let note = application(names::OLD_NAMES_NOTE);
+            context.insert("talia_renamed_tools".into(), note);
+        }
         let has = |capability| mcp.capabilities.contains(&capability);
         let tools: Vec<_> = [
             (McpCapability::Preview, TEXTS.browser.as_str()),
@@ -418,7 +496,8 @@ fn additional_context(
         .filter(|text| !text.is_empty())
         .collect();
         if !tools.is_empty() {
-            context.insert("t3_code_tools".into(), application(&tools.join("\n\n")));
+            let text = tools.join("\n\n");
+            context.insert("talia_tools".into(), application(&names::text(&text)));
         }
     }
     let policy = &turn.runtime_policy;
@@ -426,7 +505,7 @@ fn additional_context(
         && !workspace.folders.is_empty()
     {
         let text = workspace_instructions(policy.cwd.as_deref(), workspace);
-        context.insert("t3_code_workspace".into(), application(&text));
+        context.insert("talia_workspace".into(), application(&text));
     }
     // Apps write these, so they are quoted and are no instructions.
     for note in &turn.app_context {
@@ -437,7 +516,8 @@ fn additional_context(
 }
 
 /// `buildCodexTurnStartParams`, without the input. `shares`: the login is a
-/// subscription that is shared with this app.
+/// subscription that is shared with this app. `knows_old_names`: the agent
+/// called talia's tools as they were called before.
 pub fn turn_params(
     native_thread: &str,
     turn: &StartTurn,
@@ -445,6 +525,7 @@ pub fn turn_params(
     mcp: Option<&McpSession>,
     config: Option<&Config>,
     shares: bool,
+    knows_old_names: bool,
 ) -> Map<String, Value> {
     let selection = &turn.model_selection;
     let policy = &turn.runtime_policy;
@@ -454,7 +535,7 @@ pub fn turn_params(
         reviewer,
         sandbox,
     } = permissions(policy);
-    let context = additional_context(turn, mcp, effort.as_deref(), shares);
+    let context = additional_context(turn, mcp, effort.as_deref(), shares, knows_old_names);
     // Every turn names both modes, or the plan mode would stay on.
     let mut settings = json!({ "model": selection.model });
     let mut params = json!({
@@ -505,5 +586,128 @@ pub fn turn_trigger(turn: &StartTurn) -> Option<&'static str> {
         "agent" if source == "server" => Some("automation"),
         "user" if matches!(source, "web" | "mobile") => Some("user"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use talia_provider::{McpTools, Secret};
+
+    use super::*;
+
+    fn session() -> McpSession {
+        McpSession {
+            thread_id: serde_json::from_value(json!("thread")).unwrap(),
+            instance_id: serde_json::from_value(json!("codex")).unwrap(),
+            credential_id: "one".to_owned(),
+            endpoint: "http://127.0.0.1:1/mcp".to_owned(),
+            authorization: Secret::new("Bearer a".to_owned()),
+            capabilities: BTreeSet::new(),
+            subagent: false,
+            tools: McpTools::default(),
+            project: None,
+            missing_tools: BTreeSet::new(),
+        }
+    }
+
+    fn servers(users: &[&str]) -> (Map<String, Value>, Option<Own>) {
+        let config = Config {
+            servers: users.iter().map(|name| (*name).to_owned()).collect(),
+            ..Config::default()
+        };
+        let params = thread_params(&ThreadParams {
+            thread: None,
+            mcp: Some(&session()),
+            config: Some(&config),
+            model: None,
+            policy: None,
+            effort: None,
+            compaction: Compaction::default(),
+        });
+        let servers = params["config"].as_object().unwrap().iter();
+        let servers = servers.filter(|(key, _)| key.starts_with("mcp_servers."));
+        let servers = servers.map(|(key, value)| (key.clone(), value.clone()));
+        (servers.collect(), Own::of(&params))
+    }
+
+    /// A lasting yes is only for what the thread was loaded with, so a server
+    /// of the user's never has it.
+    #[test]
+    fn a_server_of_the_users_with_talia_s_name_gets_nothing_of_talia_s() {
+        let (known, own) = servers(&["notes"]);
+        assert_eq!(
+            known.keys().collect::<Vec<_>>(),
+            ["mcp_servers.talia", "mcp_servers.talia-direct"]
+        );
+        assert!(own.unwrap().has("talia"));
+        assert!(!own.unwrap().has("t3-code"));
+
+        let (known, own) = servers(&["talia"]);
+        assert_eq!(known["mcp_servers.talia.enabled"], false);
+        assert_eq!(known.get("mcp_servers.talia"), None);
+        assert!(known["mcp_servers.t3-code"]["url"].is_string());
+        assert!(known["mcp_servers.t3-code-direct"]["url"].is_string());
+        assert!(own.unwrap().has("t3-code-direct"));
+        assert!(!own.unwrap().has("talia"));
+
+        // The old name is somebody else's now.
+        let (known, own) = servers(&["t3-code"]);
+        assert_eq!(known["mcp_servers.t3-code.enabled"], false);
+        assert!(known["mcp_servers.talia"]["url"].is_string());
+        assert!(own.unwrap().has("talia-direct"));
+    }
+
+    #[test]
+    fn what_the_user_forbade_by_the_old_name_goes_on() {
+        let answer = json!({ "config": { "mcp_servers": {
+            "t3-code": {
+                "url": "http://127.0.0.1:1",
+                "enabled_tools": ["t3_thread_list", "preview_open"],
+                "disabled_tools": ["t3_thread_launch"],
+                "default_tools_approval_mode": "prompt",
+                "tools": { "t3_thread_launch": { "approval_mode": "prompt" } },
+            },
+            "t3-code-direct": { "enabled": false, "disabled_tools": ["delegate_task"] },
+        } } });
+        let config = Config::read(&answer);
+        let params = thread_params(&ThreadParams {
+            thread: None,
+            mcp: Some(&session()),
+            config: Some(&config),
+            model: None,
+            policy: None,
+            effort: None,
+            compaction: Compaction::default(),
+        });
+        let own = &params["config"]["mcp_servers.talia"];
+        assert_eq!(own["enabled_tools"], json!(["thread_list", "preview_open"]));
+        assert_eq!(own["default_tools_approval_mode"], "prompt");
+        let tools = json!({ "thread_launch": { "approval_mode": "prompt" } });
+        assert_eq!(own["tools"], tools);
+        assert_eq!(own.get("enabled"), None);
+        assert_ne!(own["url"], "http://127.0.0.1:1");
+        let direct = &params["config"]["mcp_servers.talia-direct"];
+        assert_eq!(direct["enabled"], false);
+        assert_eq!(direct["disabled_tools"], json!(["delegate_task"]));
+        assert_eq!(
+            direct["enabled_tools"],
+            json!(["thread_wait", "delegate_task"])
+        );
+    }
+
+    #[test]
+    fn a_thread_is_told_no_old_name() {
+        let texts = &*TEXTS;
+        let mut told = vec![&texts.runtime, &texts.browser, &texts.device];
+        told.extend(&texts.orchestration);
+        told.extend(&texts.orchestration_alone);
+        for text in told {
+            assert_eq!(names::old_name(&names::text(text)), None, "{text}");
+        }
+        for text in texts.feedback.values().filter_map(Value::as_str) {
+            assert_eq!(names::old_name(&names::text(text)), None, "{text}");
+        }
     }
 }

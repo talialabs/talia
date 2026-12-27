@@ -3,6 +3,7 @@
 //! shown with, so nothing shows twice.
 
 use serde_json::{Value, json};
+use talia_agent_names::stored_label;
 
 use super::{Running, Since, Turn};
 use crate::session::Out;
@@ -65,7 +66,7 @@ impl Turn {
         let state = &part["state"];
         let status = state["status"].as_str();
         let tool = self.tools.entry(id.to_owned()).or_insert_with(|| Running {
-            name: part["name"].as_str().unwrap_or_default().to_owned(),
+            name: stored_label(part["name"].as_str().unwrap_or_default()).into_owned(),
             input: json!({}),
             started: Some(out.now),
             can_background: false,

@@ -20,7 +20,13 @@ impl Steps {
 
     fn compare(&mut self, step: &str, key: &str, got: &Value) {
         let got: Value = serde_json::from_str(&plain(&got.to_string(), &self.names)).unwrap();
-        assert_eq!(got, self.expected.take(step)[key], "{step}");
+        let upstreams = self.expected.take(step)[key].clone();
+        // What an agent is told has talia's names.
+        let mut told = upstreams.clone();
+        talia_agent_names::told(&mut told);
+        if got != told {
+            assert_eq!(got, upstreams, "{step}");
+        }
     }
 }
 

@@ -106,7 +106,7 @@ impl Relay {
         if let Err(error) = self.exchange(line, message).await
             && let Some(id) = id
         {
-            let text = format!("T3 Code MCP bridge request failed: {error}");
+            let text = format!("talia MCP bridge request failed: {error}");
             self.fail(id, &text, -32603);
         }
     }
@@ -149,7 +149,7 @@ impl Relay {
         if !response.status().is_success() {
             if let Some(id) = message.get("id") {
                 let status = response.status().as_u16();
-                let text = format!("T3 Code MCP endpoint responded with HTTP {status}.");
+                let text = format!("talia MCP endpoint responded with HTTP {status}.");
                 self.fail(id, &text, -32603);
             }
             return Ok(());

@@ -222,7 +222,9 @@ impl State {
         let Some(call) = event["toolCallId"].as_str() else {
             return;
         };
-        let name = event["toolName"].as_str().unwrap_or("tool");
+        // As it is stored, whatever Pi's model called.
+        let name = talia_agent_names::stored_call(event["toolName"].as_str().unwrap_or("tool"));
+        let name = &*name;
         // Pi tags every phase of a call made through another call.
         let parent = event["parentToolCallId"].as_str();
         if phase != Phase::Stream {

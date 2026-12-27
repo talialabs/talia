@@ -202,7 +202,7 @@ fn show(
                 .flatten()
                 .filter_map(Value::as_str)
                 .collect::<Vec<_>>();
-            item["title"] = json!(permission);
+            item["title"] = json!(talia_agent_names::stored_label(permission));
             item["type"] = json!("approval_request");
             item["requestKind"] = json!(if pending.kind == "user_input" {
                 "command"

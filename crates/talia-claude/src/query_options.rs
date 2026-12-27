@@ -11,6 +11,7 @@ use crate::catalog::Selection;
 use crate::instructions::runtime_instructions;
 use crate::launch;
 use crate::mcp::Mcp;
+use crate::old_names::Carried;
 use crate::policy::QueryPolicy;
 use crate::settings::ClaudeSettings;
 
@@ -29,6 +30,10 @@ pub struct Input<'a> {
     pub launch_settings: Option<Map<String, Value>>,
     pub append_file: Option<String>,
     pub mcp: Option<&'a Mcp>,
+    /// What the person's settings say of talia's tools by their old names.
+    pub carried: &'a Carried,
+    /// The agent of this session called tools by their old names.
+    pub knows_old_names: bool,
     /// The setting for feedback to the server's makers.
     pub agent_feedback: Option<&'a str>,
     pub tool_search_override: bool,
@@ -86,9 +91,12 @@ pub fn build(input: Input<'_>) -> Options {
     ];
     let feedback = input.agent_feedback.filter(|_| input.mcp.is_some());
     let feedback = feedback.and_then(crate::mcp::feedback_line);
-    let mut instructions = runtime_instructions(input.runtime, feedback);
+    let mut instructions = runtime_instructions(input.runtime, feedback.as_deref());
     if let Some(mcp) = input.mcp {
         instructions.push_str(&mcp.instructions());
+        if input.knows_old_names {
+            instructions.push_str(&format!("\n{}\n", talia_agent_names::OLD_NAMES_NOTE));
+        }
     }
     let mut prompt = vec![instructions];
     prompt.extend(append.into_iter().flatten().filter(|text| !text.is_empty()));
@@ -105,7 +113,11 @@ pub fn build(input: Input<'_>) -> Options {
         input.settings,
         input.selection,
         match input.mcp {
-            Some(mcp) => mcp.over(input.launch_settings),
+            Some(mcp) => {
+                let mut settings = mcp.over(input.launch_settings).unwrap_or_default();
+                input.carried.into_settings(&mut settings);
+                Some(settings)
+            }
             None => input.launch_settings,
         },
         input.tool_search_override,

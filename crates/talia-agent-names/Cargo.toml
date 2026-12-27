@@ -1,0 +1,15 @@
+[package]
+name = "talia-agent-names"
+version = "0.0.0"
+description = "What agents call talia and its tools, and upstream's names for the same"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+regex.workspace = true
+serde_json.workspace = true

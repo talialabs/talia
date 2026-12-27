@@ -20,8 +20,8 @@ const SIGN_IN_START: &str = "mcpGateway.signIn.start";
 const SIGN_IN_COMPLETE: &str = "mcpGateway.signIn.complete";
 const SIGN_OUT: &str = "mcpGateway.signOut";
 
-/// The names that are the server's own.
-const RESERVED: [&str; 2] = ["t3-code", "t3-code-direct"];
+/// The names that are the server's own, for agents now and before.
+const RESERVED: [&str; 4] = ["talia", "talia-direct", "t3-code", "t3-code-direct"];
 const NAME_MAX: usize = 48;
 
 /// The environment's servers with their state. It asks each server, so it can take a while.

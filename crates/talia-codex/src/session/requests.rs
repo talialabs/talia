@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Map, Value, json};
+use talia_agent_names::{stored, stored_server};
 use talia_codex_client::{Error, RequestError};
 use talia_contracts::CodexMcpToolApproval;
 use talia_model::*;
@@ -387,9 +388,11 @@ impl Shared {
     ) -> Option<CodexMcpToolApproval> {
         let tool = elicitation::lasting_tool(params)?;
         let state = self.lock();
-        let is_ours = elicitation::is_own(server)
-            && state.loads.get(thread).is_some_and(|load| load.own_mcp)
-            && talia_claude_events::shared::is_own_tool(server, tool);
+        let own = state.loads.get(thread).and_then(|load| load.own);
+        // Kept under the names of the wire, which older versions wrote too.
+        let is_ours = own.is_some_and(|own| own.has(server));
+        let (server, tool) = (stored_server(server), stored(tool));
+        let is_ours = is_ours && talia_claude_events::shared::is_own_tool(server, tool);
         let project = state.events.project_of(turn).filter(|_| is_ours)?;
         serde_json::from_value(json!({
             "projectId": project,

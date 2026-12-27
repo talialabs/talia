@@ -187,7 +187,7 @@ pub fn with_context_sources(item: &TurnItem) -> Cow<'_, TurnItem> {
                 .replace('&', "\\u0026")
                 .replace('<', "\\u003c")
                 .replace('>', "\\u003e");
-            text.push_str(&format!("\n[{name} {id}: t3_thread_read({source})]"));
+            text.push_str(&format!("\n[{name} {id}: thread_read({source})]"));
         }
     }
     if text == message.text {
@@ -580,7 +580,7 @@ pub fn coverage(
         format!("Provider context handoff. Thread: {thread}. Covered app runs: {from}-{to}."),
         format!("Source item range: {} through {}.", id(first), id(last)),
         format!(
-            "Recover an omitted item only when the request needs it, with t3_thread_read({{threadId:\"{thread}\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed."
+            "Recover an omitted item only when the request needs it, with thread_read({{threadId:\"{thread}\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed."
         ),
     ]
     .join("\n")

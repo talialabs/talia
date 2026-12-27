@@ -17,7 +17,7 @@ use talia_kernel::{Cause, cause};
 use talia_model::ThreadId;
 use talia_prims::js;
 use talia_provider::failure::UserFacing;
-use talia_provider::{AdapterError, RuntimePolicy, StartTurn, find_cause};
+use talia_provider::{AdapterError, MCP_SERVER, RuntimePolicy, StartTurn, find_cause};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -31,6 +31,7 @@ use crate::launch::{self, LaunchError};
 use crate::lookup::{adopt_task_list, task_list_id};
 use crate::mcp::Mcp;
 use crate::native::Recorded;
+use crate::old_names::{self, Carried, Told};
 use crate::policy::{PolicyKey, QueryPolicy, permission_mode, query_policy};
 use crate::prompt::{Budget, Draft, PromptError, compose, resume_message, with_effort};
 use crate::query_options;
@@ -76,6 +77,10 @@ enum RegistrationTimeout {
     )]
     Initialize,
     #[error(
+        "Another MCP server in Claude's configuration is called `talia`, which is the name of talia's own, and talia's did not start. If you added it, give it another name. If not, send the message again; if it keeps failing, check the server logs."
+    )]
+    NameTaken,
+    #[error(
         "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs."
     )]
     Register,
@@ -119,6 +124,9 @@ struct Reads {
     append_file: Option<String>,
     tool_search_override: bool,
     subagent_cache_ttl: Option<String>,
+    carried: Carried,
+    told: Told,
+    knows_old_names: bool,
 }
 
 /// The CLI a turn was given.
@@ -317,6 +325,7 @@ impl Shared {
         })
         .map_err(cause)?;
 
+        self.tell_old_names().await;
         // Claude speaks already, or said all while no turn took it.
         if continuation || self.lock().events.active_turn().is_none() {
             return Ok(());
@@ -568,9 +577,10 @@ impl Shared {
         let reads = {
             let instance = Arc::clone(&self.adapter.instance);
             let (cwd, subagent) = (cwd.clone(), is_subagent(input));
+            let memory = mcp.is_some().then(|| self.told_names());
             blocking(move || match only_reads {
                 true => Ok(Reads::default()),
-                false => read(&instance, cwd.as_deref(), subagent),
+                false => read(&instance, cwd.as_deref(), subagent, memory.as_deref()),
             })
             .await?
             .map_err(cause)?
@@ -579,7 +589,11 @@ impl Shared {
             Some(mcp) if mcp.has_browser() => self.claude_in_chrome(cwd.clone()).await,
             _ => false,
         };
-        let reads = Reads { chrome, ..reads };
+        let reads = Reads {
+            chrome,
+            knows_old_names: mcp.is_some() && self.called_old_names(native, cwd.as_deref()).await,
+            ..reads
+        };
         let resumes = || {
             head.is_some()
                 || self.lock().opened.contains(native)
@@ -632,6 +646,7 @@ impl Shared {
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
+        self.lock().to_tell = reads.told.clone();
         let mut lost = Lost {
             session: self,
             native: replaced.then_some(native),
@@ -922,6 +937,9 @@ impl Shared {
             tracing::warn!(error = %late, "starting Claude again");
             query.close();
             talia_prims::clock::timeout(&*host.env.clock, TEN_SECONDS, query.wait_exit()).await;
+            if late == RegistrationTimeout::NameTaken {
+                return Err(cause(late));
+            }
             tries += 1;
             match tries {
                 1 => {}
@@ -970,8 +988,66 @@ impl Shared {
         };
         if !failed.is_empty() && !ended {
             tracing::warn!(servers = ?failed, "Claude cannot use these MCP servers");
+            if failed.iter().any(|name| name == MCP_SERVER) && self.name_is_taken(query).await {
+                return Err(RegistrationTimeout::NameTaken);
+            }
         }
         Ok(ended)
+    }
+
+    /// Whether somebody else's server answers to the name of talia's, which did
+    /// not start: what is allowed talia's tools would be allowed that one's.
+    /// Yes where Claude does not say.
+    async fn name_is_taken(&self, query: &Query) -> bool {
+        let clock = &*self.adapter.host.env.clock;
+        let asked = talia_prims::clock::timeout(clock, TEN_SECONDS, query.mcp_server_status());
+        let Some(Ok(servers)) = asked.await else {
+            return true;
+        };
+        servers.iter().any(|server| {
+            let ours = server["scope"] == "dynamic" && server["status"] == "failed";
+            server["name"] == MCP_SERVER && !ours
+        })
+    }
+
+    /// Whether the agent of this session called talia's tools by their old
+    /// names, and so has to be told.
+    async fn called_old_names(&self, native: &str, cwd: Option<&str>) -> bool {
+        let cwd = Path::new(cwd.unwrap_or_default());
+        let Some(file) = self.transcripts.locate(native, cwd).await else {
+            return false;
+        };
+        let called = blocking(move || old_names::were_called(&file)).await;
+        called.is_ok_and(|called| called.unwrap_or(false))
+    }
+
+    /// Where it is kept what the person was told of old tool names.
+    fn told_names(&self) -> PathBuf {
+        let attachments = &self.adapter.host.attachments_dir;
+        attachments.with_file_name("old-tool-names-told.json")
+    }
+
+    /// Tells the person of the running turn what they wrote of old names.
+    async fn tell_old_names(self: &Arc<Self>) {
+        let mut told = Told::default();
+        self.update(|state, now| {
+            if state.events.active_turn().is_none() {
+                return Default::default();
+            }
+            told = std::mem::take(&mut state.to_tell);
+            told.warnings
+                .retain(|warning| state.warned.insert(warning.clone()));
+            let texts = told.warnings.iter().cloned().chain(told.text());
+            let text = texts.collect::<Vec<_>>().join("\n\n");
+            match text.is_empty() {
+                true => Default::default(),
+                false => state.events.tell("old-tool-names", &text, now),
+            }
+        });
+        if told.is_kept && !told.found.is_empty() {
+            let memory = self.told_names();
+            blocking(move || told.remember(&memory)).await.ok();
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1025,6 +1101,8 @@ impl Shared {
             launch_settings: reads.launch_settings.as_ref().map(sdk_settings),
             append_file: reads.append_file.clone(),
             mcp,
+            carried: &reads.carried,
+            knows_old_names: reads.knows_old_names,
             agent_feedback: input.agent_feedback.as_deref(),
             tool_search_override: reads.tool_search_override,
             prompt_suggestions: suggestions,
@@ -1087,15 +1165,32 @@ impl Live {
     }
 }
 
-fn read(instance: &Instance, cwd: Option<&str>, subagent: bool) -> Result<Reads, LaunchError> {
+/// `memory` is the file that says what the person was told of old tool names,
+/// `None` for a CLI without talia's tools.
+fn read(
+    instance: &Instance,
+    cwd: Option<&str>,
+    subagent: bool,
+    memory: Option<&Path>,
+) -> Result<Reads, LaunchError> {
     let (args, home) = (&instance.settings.launch_args, &instance.places.home);
     let launch_settings = launch::settings(args, cwd, home)?;
+    let (carried, told) = memory.map_or_else(Default::default, |memory| {
+        let (carried, mut told) = old_names::read(instance, cwd, launch_settings.as_ref());
+        told.only_new(memory);
+        // A person may never look at the thread of a subagent.
+        told.is_kept = !subagent;
+        (carried, told)
+    });
     Ok(Reads {
         chrome: false,
         append_file: launch::append_file(args, cwd, home)?,
         tool_search_override: instance.tool_search_override(cwd, launch_settings.as_ref()),
         subagent_cache_ttl: subagent.then(|| instance.subagent_cache_ttl(cwd)).flatten(),
         launch_settings,
+        carried,
+        told,
+        knows_old_names: false,
     })
 }
 

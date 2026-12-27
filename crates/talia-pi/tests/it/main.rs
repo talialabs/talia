@@ -184,6 +184,33 @@ fn pi_is_started_as_upstream_starts_it() {
 }
 
 #[test]
+fn tools_that_are_switched_off_by_an_old_name_stay_off() {
+    let started = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let launch = Launch {
+            launch_args: &args,
+            ..Launch::default()
+        };
+        let (args, _) = build(&launch, &inherited());
+        args[2..].join(" ")
+    };
+    assert_eq!(
+        started(&["--exclude-tools", "bash,mcp__t3-code__t3_thread_launch"]),
+        "--exclude-tools bash,mcp__t3-code__t3_thread_launch,mcp__talia__thread_launch"
+    );
+    assert_eq!(
+        started(&["-t=mcp__t3_code__t3_queue"]),
+        "-t=mcp__t3_code__t3_queue,mcp__talia__thread_queue"
+    );
+    assert_eq!(
+        started(&["-xt", "mcp__t3-code__*", "--name", "mcp__t3-code__*"]),
+        "-xt mcp__t3-code__*,mcp__talia__* --name mcp__t3-code__*"
+    );
+    let all = "mcp__*,read,mcp__notes__t3_queue";
+    assert_eq!(started(&["--tools", all]), format!("--tools {all}"));
+}
+
+#[test]
 fn models_offer_what_upstream_offers() {
     let rules = rules();
     for case in cases(&rules, "models") {

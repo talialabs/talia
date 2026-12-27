@@ -204,6 +204,7 @@ impl DriverFactory for Driver {
             catalog,
             attachments_dir: host.attachments_dir.clone(),
             random: Arc::clone(&host.random),
+            theirs: Default::default(),
         };
         Ok(Arc::new(Adapter(AcpAdapter::new(
             instance.clone(),

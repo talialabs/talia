@@ -196,7 +196,7 @@ async fn bridged(case: &Value) {
 
 #[tokio::test]
 async fn the_bridge_relays_as_upstream_does() {
-    let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
+    let fixture: Value = talia_agent_names::recorded(FIXTURE).unwrap();
     let cases = list(&fixture["bridges"]);
     assert_eq!(cases.len(), 6);
     for case in cases {
@@ -206,7 +206,7 @@ async fn the_bridge_relays_as_upstream_does() {
 
 #[tokio::test]
 async fn one_call_goes_as_upstream_does() {
-    let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
+    let fixture: Value = talia_agent_names::recorded(FIXTURE).unwrap();
     let cases = list(&fixture["calls"]);
     assert_eq!(cases.len(), 15);
     for case in cases {

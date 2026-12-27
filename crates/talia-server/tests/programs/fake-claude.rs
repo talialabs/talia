@@ -126,7 +126,7 @@ fn record_user_servers(servers: &Value) {
     let Some(others) = theirs.as_object_mut() else {
         return;
     };
-    others.remove("t3-code");
+    others.remove(talia_agent_names::SERVER);
     if !others.is_empty() {
         let path = config_folder().join("mcp-servers.json");
         let _ = std::fs::create_dir_all(config_folder());
@@ -298,22 +298,24 @@ impl Cli {
         );
     }
 
-    /// Calls a tool of the server and answers with what it returned.
+    /// Calls a tool of the server and answers with what it returned. The tests
+    /// have the stored names; the call has the one that an agent is shown.
     fn call_server(&mut self, tool: &str, arguments: Value) {
         let text = self.use_server(tool, arguments);
         self.answer(&format!("{tool} returned: {text}"));
     }
 
     fn use_server(&mut self, tool: &str, arguments: Value) -> String {
+        let shown = talia_agent_names::shown(tool);
         let id = format!("toolu_{}_{}", std::process::id(), self.lines);
         self.assistant(json!({"type": "tool_use", "id": id,
-            "name": format!("mcp__t3-code__{tool}"), "input": arguments}));
+            "name": format!("mcp__talia__{shown}"), "input": arguments}));
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {},
             "clientInfo": {"name": "claude-code", "version": "2.1.353"}}});
         let (session, _) = mcp_request(&self.tools, "", &hello);
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": tool, "arguments": arguments}});
+            "params": {"name": shown, "arguments": arguments}});
         let (_, answer) = mcp_request(&self.tools, &session.unwrap_or_default(), &call);
         let result = &answer["result"];
         let failed = result["isError"] == true || result.is_null();
@@ -335,16 +337,17 @@ impl Cli {
     /// Calls a tool of the server as a client that can put a question to a
     /// person. A question it asks goes on to the server as the CLI's own.
     fn call_asking(&mut self, tool: &str, arguments: Value) {
+        let shown = talia_agent_names::shown(tool);
         let call = format!("toolu_{}_{}", std::process::id(), self.lines);
         self.assistant(json!({"type": "tool_use", "id": call,
-            "name": format!("mcp__t3-code__{tool}"), "input": arguments}));
+            "name": format!("mcp__talia__{shown}"), "input": arguments}));
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {"elicitation": {}},
             "clientInfo": {"name": "claude-code", "version": "2.1.353"}}});
         let (session, _) = mcp_request(&self.tools, "", &hello);
         let session = session.unwrap_or_default();
         let asked = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": tool, "arguments": arguments}});
+            "params": {"name": shown, "arguments": arguments}});
         let socket = mcp_post(&self.tools, &session, &asked);
         let mut stream = std::io::BufReader::new(socket);
         let question = mcp_event(&mut stream).expect("a question or an answer");
@@ -353,7 +356,7 @@ impl Cli {
         }
         say(
             &json!({"type": "control_request", "request_id": format!("elicit-{call}"),
-            "request": {"subtype": "elicitation", "mcp_server_name": "t3-code", "mode": "form",
+            "request": {"subtype": "elicitation", "mcp_server_name": talia_agent_names::SERVER, "mode": "form",
                 "message": question["params"]["message"],
                 "requested_schema": question["params"]["requestedSchema"]}}),
         );
@@ -456,7 +459,7 @@ impl Cli {
         self.record(&stored);
         let prompt = prompt.rsplit("User message:\n").next().unwrap_or_default();
         // A task comes with a line about its sender before it. A wake only quotes one.
-        let task = { prompt.strip_prefix("[T3 Code: ") }
+        let task = { prompt.strip_prefix("[talia: ") }
             .and_then(|rest| rest.split_once("]\n\n"))
             .map_or(prompt, |(_, task)| task);
         self.init();
@@ -555,7 +558,7 @@ impl Cli {
     /// True when the process ends.
     fn control(&mut self, message: &Value) -> bool {
         let request = &message["request"];
-        if let Some(own) = request["servers"].get("t3-code") {
+        if let Some(own) = request["servers"].get(talia_agent_names::SERVER) {
             self.tools = own.clone();
         }
         if request["subtype"] == "mcp_set_servers" {

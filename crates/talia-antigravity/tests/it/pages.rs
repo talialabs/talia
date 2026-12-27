@@ -16,7 +16,7 @@ fn call(id: &str, status: &str, arguments: &Value, output: &Value) -> Value {
         "toolCallId": id,
         "title": "MCP Tool html_render",
         "status": status,
-        "rawInput": {"ServerName": "t3-code", "ToolName": "html_render", "Arguments": arguments},
+        "rawInput": {"ServerName": "talia", "ToolName": "html_render", "Arguments": arguments},
         "rawOutput": output,
     })
 }

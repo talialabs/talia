@@ -77,7 +77,7 @@ async fn talia_s_own_question_shows_its_hooks_and_keeps_the_answer() {
         ("decline", false),
         ("cancel", false),
     ] {
-        let (card, kept) = asked("t3-code", Ends::With(decision)).await;
+        let (card, kept) = asked("talia", Ends::With(decision)).await;
         assert_eq!(kept, Some(approved), "{decision}");
         assert_eq!(card["pushHooks"]["files"][0], ".git/hooks/pre-push");
         assert_eq!(card.get("appName"), None);
@@ -89,7 +89,7 @@ async fn talia_s_own_question_shows_its_hooks_and_keeps_the_answer() {
 
 #[tokio::test]
 async fn a_withdrawn_card_means_no() {
-    let (_, kept) = asked("t3-code", Ends::Withdrawn).await;
+    let (_, kept) = asked("talia", Ends::Withdrawn).await;
     assert_eq!(kept, Some(false));
 }
 

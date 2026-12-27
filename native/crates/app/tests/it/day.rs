@@ -940,7 +940,7 @@ fn a_scheduled_task_is_written_and_run() {
     day.press("button", "Close settings");
     day.press("listitem", "Count");
     // The agent hears who sent the prompt, too.
-    day.sees("You said: [T3 Code: scheduled task");
+    day.sees("You said: [talia: scheduled task");
     day.rests();
     day.end();
 }

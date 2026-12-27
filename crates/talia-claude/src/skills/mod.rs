@@ -2,7 +2,7 @@
 //! message that names one with `$name` becomes (`ClaudeSkillDispatch.ts`).
 
 mod discover;
-mod frontmatter;
+pub(crate) mod frontmatter;
 mod mention;
 mod plugins;
 

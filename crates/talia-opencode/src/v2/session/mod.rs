@@ -77,6 +77,8 @@ const CLEAR_REJECTIONS: [&str; 5] = [
 const TOOLS_SETTLE: Duration = Duration::from_millis(250);
 /// The reads that only decorate a turn.
 const INVENTORY: Duration = Duration::from_secs(5);
+/// An entry of an older session is written over, so that nothing stays of the
+/// names that agents had before.
 const INSTRUCTIONS_KEY: &str = "t3-code";
 const DECLINED: &str = "The user declined this request.";
 const BACKGROUND_WAIT: &str = "To wait for a background shell you started (tests, a build), call `t3_background_wait` with `taskIds: [\"<shellId>\"]` before you end your turn. If it ends only after the user acts, such as approving a sign-in link you sent, also pass `needsUserAction: true`. Do not mark work you leave running, or PRs.";
@@ -1554,10 +1556,11 @@ impl Shared {
             )
         });
         let wait = available.then(|| {
-            format!(
+            let words = format!(
                 "{BACKGROUND_WAIT} {}",
                 talia_provider::USER_ACTION_INSTRUCTIONS
-            )
+            );
+            talia_agent_names::text(&words).into_owned()
         });
         let instructions = [Some(runtime), orchestration, wait]
             .into_iter()

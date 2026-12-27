@@ -923,7 +923,7 @@ function sessionRoute(method, path, body, query) {
     if (method === "PUT" && !body.config) return undefined;
     // The user's own servers begin `t3u-`; only T3's is called.
     const name = decodeURIComponent(added[1]);
-    if (method === "PUT" && name.startsWith("t3-code-")) tools = { name, url: body.config.url, headers: body.config.headers };
+    if (method === "PUT" && /^(t3-code|talia)-/.test(name)) tools = { name, url: body.config.url, headers: body.config.headers };
     return null;
   }
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);

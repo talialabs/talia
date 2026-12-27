@@ -995,7 +995,7 @@ async fn compact_needs_the_command_and_says_that_it_compacted() {
     let turn = session.next_turn("go on");
     let prompt = session.start(turn).await;
     let said = prompt.params()["prompt"].to_string();
-    assert!(said.contains("t3_code_instructions"), "{said}");
+    assert!(said.contains("<talia_instructions>"), "{said}");
 }
 
 /// An agent that may say it takes HTTP servers.
@@ -1077,7 +1077,7 @@ async fn the_server_is_reached_through_the_bridge_unless_http_is_offered_and_tak
         })
     };
     let bridges = [
-        bridged("t3-code", "http://127.0.0.1:4321/mcp"),
+        bridged("talia", "http://127.0.0.1:4321/mcp"),
         bridged("notes", "http://127.0.0.1:4321/mcp/up/notes"),
     ];
     // Without HTTP, and with an agent that says it has it but is not trusted to.

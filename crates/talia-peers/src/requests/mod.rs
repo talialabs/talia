@@ -97,7 +97,7 @@ fn notice(asked: &Value, outcome: &Value) -> (String, Value) {
             let id = text("linkedEnvironmentId").unwrap_or_default();
             (
                 format!(
-                    "The user linked {label} with {access} access. Pass environmentId {id} to act there: to run a task there and report back in this conversation, use delegate_task with target.environmentId {id}. Use t3_thread_handoff only when the user asks to move this conversation there."
+                    "The user linked {label} with {access} access. Pass environmentId {id} to act there: to run a task there and report back in this conversation, use delegate_task with target.environmentId {id}. Use thread_handoff only when the user asks to move this conversation there."
                 ),
                 "completed",
                 format!("Linked {label}"),
@@ -107,7 +107,7 @@ fn notice(asked: &Value, outcome: &Value) -> (String, Value) {
             let why = text("failure").unwrap_or("the other environment refused");
             (
                 format!(
-                    "Linking {target} failed: {why}. Call t3_environment_link again if the user still wants it."
+                    "Linking {target} failed: {why}. Call environment_link again if the user still wants it."
                 ),
                 "failed",
                 format!("Could not link {target}"),

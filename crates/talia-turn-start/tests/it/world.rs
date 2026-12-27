@@ -120,7 +120,24 @@ impl Scenario {
             serde_json::from_str(include_str!("../upstream/capabilities.json")).unwrap();
         let mut json: Value = serde_json::from_str(text).unwrap();
         expand(&mut json, &capabilities);
+        for_agents(&mut json);
         serde_json::from_value(json).unwrap()
+    }
+}
+
+/// Upstream's recording in the names talia's agents read. Why a turn failed is
+/// told to a person, and stays as upstream has it.
+fn for_agents(json: &mut Value) {
+    match json {
+        Value::Array(items) => items.iter_mut().for_each(for_agents),
+        Value::Object(fields) => {
+            let failure = fields.remove("failure");
+            fields.values_mut().for_each(for_agents);
+            if let Some(failure) = failure {
+                fields.insert("failure".to_owned(), failure);
+            }
+        }
+        value => talia_agent_names::texts(value),
     }
 }
 

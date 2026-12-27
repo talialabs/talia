@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -20,6 +20,7 @@ use talia_acp::policy::{Disposition, Policy};
 use talia_acp::prompt::linking_instructions;
 use talia_acp::regex;
 use talia_acp::runtime::{Runtime, Startup, choices, offers};
+use talia_agent_names::STORED_SERVER;
 use talia_claude_cli::Command;
 use talia_contracts::ChatAttachment;
 use talia_model::*;
@@ -46,7 +47,7 @@ const CLIENT_VERSION: &str = "0.1.17";
 const IDLE_MS: u64 = 30 * 60 * 1000;
 const NO_BROWSER: &str = "No browser is available here";
 
-regex!(OWN_TITLE, r"^Run mcp_t3-code_([A-Za-z0-9_]+)\??$");
+regex!(OWN_TITLE, r"^Run mcp_(talia|t3-code)_([A-Za-z0-9_]+)\??$");
 regex!(PROXIED_TITLE, r"^MCP Tool ([A-Za-z0-9_]+)\??$");
 
 /// `AntigravityProviderCapabilities`
@@ -63,6 +64,18 @@ pub struct Antigravity {
     pub catalog: Arc<Catalog>,
     pub attachments_dir: PathBuf,
     pub random: Arc<dyn Random>,
+    /// Every name of a server that `agy` was seen to load from its own files.
+    /// None is ever taken out: an open session may still have it.
+    pub theirs: Mutex<BTreeSet<String>>,
+}
+
+/// Whether `agy` could name a call of `theirs` as one of the server `own`:
+/// `mcp_<server>_<tool>` does not say where the server's name ends.
+fn is_taken(own: &str, theirs: &BTreeSet<String>) -> bool {
+    theirs.iter().any(|name| {
+        let rest = name.strip_prefix(own);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+    })
 }
 
 pub fn client_info() -> Value {
@@ -102,8 +115,9 @@ fn is_own_tool(tool: &str, arguments: Option<&Object>) -> bool {
     }
 }
 
-/// `isAntigravityT3McpRequest`: only calls that name this server.
-fn is_own_request(request: &Object) -> bool {
+/// `isAntigravityT3McpRequest`: only calls that name this server, by the name
+/// `own` that it has in this instance's sessions.
+fn is_own_request(request: &Object, own: &str) -> bool {
     let call = object(request.get("toolCall"));
     let title = call
         .and_then(|call| trimmed(call.get("title")))
@@ -112,7 +126,7 @@ fn is_own_request(request: &Object) -> bool {
     if let Some(found) = PROXIED_TITLE.captures(title) {
         let tool = &found[1];
         return input.is_some_and(|input| {
-            text(input, "ServerName") == Some(MCP_SERVER)
+            text(input, "ServerName") == Some(own)
                 && text(input, "ToolName") == Some(tool)
                 && is_own_tool(tool, object(input.get("Arguments")))
         });
@@ -122,7 +136,7 @@ fn is_own_request(request: &Object) -> bool {
     }
     OWN_TITLE
         .captures(title)
-        .is_some_and(|found| is_own_tool(&found[1], input))
+        .is_some_and(|found| &found[1] == own && is_own_tool(&found[2], input))
 }
 
 /// `agy` 1.5.29 dropped `oauth-business`; its Google sign-in offers Gemini
@@ -193,6 +207,18 @@ fn child_selection(
         "options": [{"id": thinking, "value": level}],
     }))
     .ok()
+}
+
+impl Antigravity {
+    /// This server's name in the sessions. The person's own server that has the
+    /// usual one, or upstream's, keeps it and never gets this server's trust;
+    /// with both taken no call has it.
+    fn trusted_server(&self) -> Option<&'static str> {
+        let theirs = self.theirs.lock().unwrap_or_else(PoisonError::into_inner);
+        [MCP_SERVER, STORED_SERVER]
+            .into_iter()
+            .find(|own| !is_taken(own, &theirs))
+    }
 }
 
 #[async_trait]
@@ -294,7 +320,7 @@ impl Flavor for Antigravity {
             );
         }
         if version::is_at_least(version::of_agent(initialized), version::EAGER_MCP_SERVERS) {
-            own.insert("eagerMcpServers".to_owned(), json!([MCP_SERVER]));
+            own.insert("eagerMcpServers".to_owned(), json!([self.own_mcp_server()]));
         }
         (!own.is_empty()).then(|| json!({"antigravity": own}))
     }
@@ -447,7 +473,9 @@ impl Flavor for Antigravity {
             general
         } else if (auto || policy.runtime_mode == "auto-accept-edits")
             && by_default
-            && is_own_request(request)
+            && self
+                .trusted_server()
+                .is_some_and(|own| is_own_request(request, own))
         {
             Disposition::Allow
         } else if auto {
@@ -486,9 +514,16 @@ impl Flavor for Antigravity {
 
     async fn loaded_mcp_servers(&self) -> BTreeSet<String> {
         let profile = self.instance.profile.clone();
-        tokio::task::spawn_blocking(move || profile_mcp::names(&profile))
+        let names = tokio::task::spawn_blocking(move || profile_mcp::names(&profile))
             .await
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let mut theirs = self.theirs.lock().unwrap_or_else(PoisonError::into_inner);
+        theirs.extend(names.iter().cloned());
+        names
+    }
+
+    fn own_mcp_server(&self) -> &'static str {
+        self.trusted_server().unwrap_or(MCP_SERVER)
     }
 
     fn tool_exposure(&self) -> Option<&'static str> {

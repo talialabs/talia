@@ -1,4 +1,5 @@
-//! The server's own MCP server ("t3-code"), which every agent of a thread is
+//! The server's own MCP server (`talia` to agents, `t3-code` on
+//! the wire), which every agent of a thread is
 //! connected to: the agents' credentials, the `/mcp` endpoint and its tools.
 //!
 //! Any feature adds a tool with [`add_tool`]. The definitions agents read are
@@ -40,6 +41,7 @@ mod tool;
 mod tool_list;
 mod tools;
 mod webhooks;
+mod words;
 
 pub use agent_tools::{expand_references, resolve as resolve_agent_tools};
 pub use caller::{Caller, OutsideClient, Who};

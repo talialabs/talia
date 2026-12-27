@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use talia_agent_names as names;
 use talia_claude::instructions::workspace_instructions;
 use talia_claude::mcp::offered;
 use talia_claude::prompt::{attachment_path, sniff_image};
@@ -76,6 +77,7 @@ impl Instructions {
             .clone(),
         ];
         if self.mcp {
+            parts.push(names::WHOSE_TOOLS.to_owned());
             let mut add = |text: &str| {
                 let text = offered(text, &self.missing);
                 if !text.is_empty() {
@@ -95,8 +97,9 @@ impl Instructions {
             parts.push(texts.fallback.clone());
         }
         let parts = parts.join("\n\n");
+        let parts = names::text(&parts);
         format!(
-            "<t3_code_instructions>\n{parts}\n</t3_code_instructions>\n\n<user_request>\n{prompt}\n</user_request>"
+            "<talia_instructions>\n{parts}\n</talia_instructions>\n\n<user_request>\n{prompt}\n</user_request>"
         )
     }
 }
@@ -138,12 +141,12 @@ pub fn runtime_instructions(harness: Harness<'_>) -> String {
         String::new()
     };
     let mut text = format!(
-        "<runtime_info>In case you're asked: you are running in T3 Code through the {} harness{model}{effort}. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>",
+        "<runtime_info>In case you're asked: you are running in talia through the {} harness{model}{effort}. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in talia's files viewer.</runtime_info>",
         one_line(harness.name)
     );
     if harness.linking {
         text.push_str("\n\n");
-        text.push_str(&TEXTS.linking);
+        text.push_str(linking_instructions());
     }
     if let Some(line) = TEXTS
         .feedback
@@ -151,7 +154,7 @@ pub fn runtime_instructions(harness: Harness<'_>) -> String {
         .filter(|line| !line.is_empty())
     {
         text.push('\n');
-        text.push_str(line);
+        text.push_str(&names::text(line));
     }
     if let Some(policy) = harness.policy
         && let Some(workspace) = &policy.workspace
@@ -167,7 +170,8 @@ pub fn runtime_instructions(harness: Harness<'_>) -> String {
 /// system prompt.
 #[must_use]
 pub fn linking_instructions() -> &'static str {
-    &TEXTS.linking
+    static LINKING: LazyLock<String> = LazyLock::new(|| names::text(&TEXTS.linking).into_owned());
+    &LINKING
 }
 
 /// `formatAcpAppContextEntry`
@@ -183,8 +187,14 @@ pub fn note(entry: &AppContext) -> String {
 
 regex!(
     ENVELOPE,
-    r"^<t3_code(?:_orchestration)?_instructions>(?s:.*?)</t3_code(?:_orchestration)?_instructions>\s*<user_request>(?:\r?\n((?s:.*))\r?\n|((?s:.*)))</user_request>\s*(?:$|<runtime_info>)"
+    r"^<(?:t3_code(?:_orchestration)?|talia)_instructions>(?s:.*?)</(?:t3_code(?:_orchestration)?|talia)_instructions>\s*<user_request>(?:\r?\n((?s:.*))\r?\n|((?s:.*)))</user_request>\s*(?:$|<runtime_info>)"
 );
+
+/// How the last block of a prompt begins, now and in older threads.
+const RUNTIME_INFO: [&str; 2] = [
+    "<runtime_info>In case you're asked: you are running in talia",
+    "<runtime_info>In case you're asked: you are running in T3 Code",
+];
 
 /// The user's own words in a prompt the agent repeats
 /// (`stripT3PromptInstructions`).
@@ -196,7 +206,8 @@ pub fn strip_instructions(text: &str) -> &str {
             .or(found.get(2))
             .map_or(text, |own| own.as_str());
     }
-    match text.rfind("<runtime_info>In case you're asked: you are running in T3 Code") {
+    let start = RUNTIME_INFO.iter().filter_map(|info| text.rfind(info));
+    match start.max() {
         Some(start) => {
             let own = &text[..start];
             own.strip_suffix('\n')

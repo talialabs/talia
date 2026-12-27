@@ -92,8 +92,8 @@ async fn run(agent: &Agent, native: &str, command: &str) -> Result<Value, String
     Ok(agent.ask(0, "terminal/output", at).await["result"].clone())
 }
 
-const NEEDS_APPROVAL: &str = "The active T3 runtime policy requires approval for terminal/create. Request permission with session/request_permission before retrying.";
-const NOT_ALLOWED: &str = "The active T3 runtime policy does not allow terminal/create.";
+const NEEDS_APPROVAL: &str = "The active talia runtime policy requires approval for terminal/create. Request permission with session/request_permission before retrying.";
+const NOT_ALLOWED: &str = "The active talia runtime policy does not allow terminal/create.";
 
 /// The agent asks with a card and the user answers. Returns the option that the
 /// agent is told.

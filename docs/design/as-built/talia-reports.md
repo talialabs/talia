@@ -1,6 +1,6 @@
 # talia-reports
 
-Reports of faults in talia itself, which upstream does not have. An agent files one with the tool `talia_report`, a person with `talia report`. Each is one JSON file in `<state>/reports`. **Nothing is sent**: the crate has no way to the network. `talia-report-sender` sends one when its user presses for that one.
+Reports of faults in talia itself, which upstream does not have. An agent files one with the tool `talia_report` (agents know it as `report_app_fault`), a person with `talia report`. Each is one JSON file in `<state>/reports`. **Nothing is sent**: the crate has no way to the network. `talia-report-sender` sends one when its user presses for that one.
 
 - `lib.rs`: what a report holds (fixed lists for kind and place, the name of one of talia's tools or commands (`data/tools.txt`, `data/commands.txt`; `talia-mcp` and `talia-cli` test that none is missing), three short texts), and `clean`, the filter.
 - `scrub.rs`: upstream's `scrubFeedback.ts`, moved here from `talia-feedback`, which uses it for `t3_feedback`.
