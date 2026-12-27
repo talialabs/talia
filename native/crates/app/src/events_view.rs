@@ -570,7 +570,7 @@ fn own(
             shown.pictures,
             &item.id,
             shown.aside.events.files,
-            shown.seen,
+            shown.links,
             |file, total| recording_view::sent(look, shown.links, thread, file, total),
         ))
         .children(bubble)
@@ -704,15 +704,7 @@ fn written(
     };
     let written = links_view::wire_with(look, main, stands, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
-    let written = media::inline(
-        look,
-        written,
-        &item.id,
-        markdown,
-        main.seen(),
-        beside,
-        folder,
-    );
+    let written = media::inline(look, written, &item.id, markdown, main, beside, folder);
     let written = match lined {
         Some(lined) => lined.written(look, written, main.seen(), &item.id, beside, folder),
         None => written,
