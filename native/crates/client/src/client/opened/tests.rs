@@ -11,6 +11,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 
 use super::super::*;
 use crate::client::calls::tests::{Server, held, link, worker};
+use crate::pictures;
 
 /// The next request for this method: its id and what it asks.
 async fn asked(server: &mut Server, method: &str) -> (String, Value) {
@@ -50,6 +51,102 @@ fn snapshot() -> Value {
         "runs": [{"id": "run", "status": "completed"}],
         "turnItems": [first], "visibleTurnItems": [row],
     }})
+}
+
+/// The thread `t` as the server has it, with these items.
+fn with(items: &[Value]) -> crate::wire::ThreadItem {
+    let row = |item: &Value| {
+        json!({"position": 0, "visibility": "local", "sourceThreadId": "t",
+            "sourceItemId": item["id"], "item": item})
+    };
+    serde_json::from_value(
+        json!({"kind": "snapshot", "snapshotSequence": 10, "projection": {
+            "runs": [{"id": "run", "status": "completed"}],
+            "turnItems": items, "visibleTurnItems": items.iter().map(row).collect::<Vec<_>>(),
+        }}),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_thread_that_comes_on_the_screen_brings_pictures_once() {
+    let (mut worker, _actions, _said) = worker();
+    let holds = |worker: &mut Worker, thread: &str, words: &str| {
+        let one = worker.opened(Some(thread)).unwrap();
+        one.fold.apply(with(&[answer("one", 1, words)])).unwrap();
+        worker.publish_thread(thread);
+    };
+    assert!(!worker.brings_pictures());
+    // Only loaded ahead.
+    worker.load_ahead(vec!["plain".to_owned(), "shots".to_owned()]);
+    assert!(!worker.brings_pictures());
+    // Nothing is known of it yet.
+    worker.open(Some("new".to_owned()));
+    assert!(worker.brings_pictures());
+    assert!(!worker.brings_pictures());
+
+    holds(&mut worker, "plain", "Done.");
+    holds(&mut worker, "shots", "![A page](/tmp/page.png)");
+    worker.open(Some("plain".to_owned()));
+    assert!(!worker.brings_pictures());
+    // In a second pane.
+    worker.watch(vec!["shots".to_owned()]);
+    assert!(worker.brings_pictures());
+    assert!(!worker.brings_pictures());
+    // It is gone from there, and is opened again.
+    worker.watch(Vec::new());
+    assert!(!worker.brings_pictures());
+    worker.open(Some("shots".to_owned()));
+    assert!(worker.brings_pictures());
+}
+
+#[test]
+fn a_thread_has_pictures_when_the_server_is_asked_for_one() {
+    let item = |kind: &str, more: Value| {
+        let mut item = json!({"id": "one", "type": kind, "runId": "run", "nodeId": "node",
+            "ordinal": 1, "status": "completed"});
+        for (key, value) in more.as_object().unwrap() {
+            item[key] = value.clone();
+        }
+        item
+    };
+    let has = |item: Value| {
+        let mut fold = ThreadFold::new("t".to_owned());
+        fold.apply(with(&[item])).unwrap();
+        let view = fold.view();
+        assert_eq!(view.items.len(), 1);
+        pictures::are_in(&view)
+    };
+    let sent = |kind: &str, mime: &str| {
+        let file = json!({"type": kind, "id": "a", "name": "a", "mimeType": mime, "sizeBytes": 1});
+        has(item(
+            "user_message",
+            json!({"text": "See", "attachments": [file]}),
+        ))
+    };
+    let words = json!({"text": "See ![a page](/tmp/page.png)"});
+    assert!(has(item("user_message", words)));
+    assert!(sent("image", "image/png"));
+    assert!(sent("file", "video/mp4"));
+    assert!(!sent("file", "application/pdf"));
+    for (words, yes) in [
+        ("![A page](/tmp/page.png)", true),
+        ("![A film](film.mp4)", true),
+        ("![A song](song.mp3)", false),
+        ("![A page](https://example.invalid/page.png)", false),
+        ("`![A page](/tmp/page.png)`", false),
+        ("[A page](/tmp/page.png)", false),
+    ] {
+        assert_eq!(has(answer("one", 1, words)), yes, "{words}");
+    }
+    let output = |output: Value| {
+        let call = json!({"toolName": "look", "input": {}, "output": output});
+        has(item("dynamic_tool", call))
+    };
+    assert!(output(
+        json!([{"type": "image", "mimeType": "image/png", "data": "AA"}])
+    ));
+    assert!(!output(json!("Nothing to see.")));
 }
 
 const THREAD: &str = "orchestration.subscribeThread";
