@@ -18,7 +18,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, places::link};
 
 use super::Main;
 use super::notices::Notice;
-use super::quotes::{links_to_chips, put, written};
+use super::quotes::{put, written};
 use super::right::Surface;
 use crate::browse_view::EXPLORER_WIDTH;
 
@@ -798,13 +798,15 @@ impl Main {
         });
     }
 
-    /// The same in what is written for the side chat `thread`.
+    /// The same in the field of the side chat `thread`, as it is shown: while a question waits
+    /// there, in the answer.
     pub fn add_to_side_message(&mut self, thread: &str, path: &str) {
-        self.in_side_words(thread, |field| {
-            let next = Self::mentioned_after(&written(field), path);
-            put(field, &next);
-            links_to_chips(field);
-        });
+        let Some(field) = self.side_field(thread) else {
+            return;
+        };
+        let next = Self::mentioned_after(&written(field), path);
+        put(field, &next);
+        self.chips_in_side(thread);
     }
 
     fn mentioned_after(draft: &str, path: &str) -> String {

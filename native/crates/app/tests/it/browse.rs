@@ -470,6 +470,7 @@ fn a_row_of_the_tree_dragged_to_the_field_is_mentioned_there() {
         runtime.pointer_down(x, y);
         runtime.pointer_move(x + 20.0, y);
         runtime.pointer_move(to_x, to_y);
+        settle(runtime);
         // The field shows that it takes it.
         assert!(runtime.find("takes-path").is_some());
         runtime.pointer_up(to_x, to_y);
