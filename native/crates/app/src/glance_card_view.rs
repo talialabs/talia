@@ -515,6 +515,7 @@ fn issues_card(look: &Look, screen: &Main, server: &Arc<str>, it: &ThreadRow) ->
         thread: it.id.clone(),
     };
     let rows = it.issues.iter().take(PREVIEW).map(|link| {
+        screen.sees_issue(&link.reference(), false);
         let (sign, color) = screen
             .row_issue_state(link)
             .map_or((&icons::CIRCLE_DOT, look.muted), |state| {

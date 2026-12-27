@@ -257,6 +257,8 @@ impl Feature for IssuesFeature {
             "issueLinkedThreads",
             "issueTrackerAccounts",
             "gitLabIssueSummaries",
+            // talia's own: `issues.summaries` reads GitHub's too.
+            "gitHubIssueSummaries",
         ]);
     }
 }

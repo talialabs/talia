@@ -230,52 +230,5 @@
     }
    }
   ]
- },
- {
-  "name": "a tracker without batched summaries",
-  "projects": [
-   {
-    "id": "app",
-    "title": "app",
-    "workspaceRoot": "/work/app",
-    "repositoryIdentity": {
-     "canonicalKey": "github.com/acme/app",
-     "locator": {
-      "source": "git-remote",
-      "remoteName": "origin",
-      "remoteUrl": "https://github.com/Acme/App.git"
-     },
-     "provider": "github",
-     "owner": "Acme",
-     "name": "App",
-     "displayName": "Acme/App"
-    },
-    "defaultModelSelection": null,
-    "scripts": [],
-    "createdAt": "2026-01-01T00:00:00.000Z",
-    "updatedAt": "2026-01-01T00:00:00.000Z"
-   }
-  ],
-  "steps": [
-   {
-    "method": "summaries",
-    "input": {
-     "projectId": "app",
-     "tracker": "github",
-     "scope": "Acme/App",
-     "keys": [
-      "7"
-     ]
-    },
-    "answer": {
-     "error": {
-      "_tag": "IssueOperationError",
-      "operation": "summaries",
-      "detail": "This tracker does not support reading linked issues together."
-     }
-    }
-   }
-  ],
-  "exchanges": []
  }
 ]

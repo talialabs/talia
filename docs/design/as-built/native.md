@@ -1050,16 +1050,33 @@ task).
   page; where the badge stands for several, and on the issues, with the
   "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
-  the branch, until it is merged, and `issues.detail` once for a drawn issue
-  (of closed shelves only the open thread's row is asked about). An issue whose question got no
-  answer is asked again on a new connection. The worktree is not on the row
+  the branch, until it is merged (of closed shelves only the open thread's row is
+  asked about). The worktree is not on the row
   by default there either: only in its hover card. A press on a mark of a row of
   another server shows that server.
-  A server with `gitLabIssueSummaries` is asked for GitLab's issues together
-  (`issues.summaries`, a tracker project at a time, 64 keys). An issue read on
-  its page updates its row's mark. Until the server's configuration is heard a
-  GitLab issue is not asked about at all (read by itself it would never be read
-  with the others). `tests/it/served.rs` holds this, the hover card and the
+- Where linked issues stand (`app/src/app/issue_watch.rs`): whatever draws an
+  issue says so while it draws (`Main::sees_issue`), and one read serves the
+  row, its card, the details card, "Linked items", the tabs and the open page.
+  As in the web app an issue is read when it comes on the screen, or the window
+  comes back, and what is known is 30 s old. Unlike there, one that stays in
+  sight is read again: each minute while open, every ten minutes when closed,
+  but only from a server that reads many in one request (`issues.summaries`, 64
+  keys of one tracker project: `gitLabIssueSummaries`, and talia's own
+  `gitHubIssueSummaries`). When one is due the others of its project in sight go
+  along, so a repository costs at most 60 requests an hour, however many issues.
+  Without that capability each is read whole and there is no clock. Rows beyond
+  the list's edge, a hidden window, a lost connection and an app without a key or
+  the pointer for six minutes (`app/src/app/in_use.rs`, the web app's
+  `useLiveRefresh.ts`) ask nothing; the next key counts as coming back.
+  Until the server's configuration is heard, issues of GitLab and GitHub wait. A
+  tracker that refused for too many requests is left alone until the time it
+  named; after another failure the wait is 1, 2, 4 ... 10 minutes. One without an
+  answer too, and at once on a new connection. Where many are read together, a
+  whole read that failed sets no such wait. The last state stays meanwhile, and
+  an answer with an older `updatedAt` never replaces a newer one. A page or a
+  details card whose issue changed is read whole again, once. A failure of a
+  read nobody asked for is not said. `tests/it/issue_watch.rs`;
+  `tests/it/served.rs` holds GitLab's, the hover card and the
   screen reader's turn against talia's own server.
 - "Waiting to sync" (`client/src/threads/outbox.rs`, `app/src/app/outbox.rs`;
   upstream `threadTriageOutboxStore`): only settle and snooze wait, and only when the
@@ -1070,8 +1087,7 @@ task).
 - A card, of a thread or a draft, names its server with the icon of its kind of
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
-  Missing: another server's drafts (only the shown server's are listed), issue
-  states read again from time to time.
+  Missing: another server's drafts (only the shown server's are listed).
 - The hover card (`app/glance/card.rs`, `glance_card_view.rs`; upstream
   `SidebarThreadTooltip`): a row under a resting pointer (600 ms, at once within
   400 ms of the last) says title, project, machine, branch, worktree, the note of

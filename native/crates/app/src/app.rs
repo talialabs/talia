@@ -86,7 +86,9 @@ pub mod handoff;
 pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
+pub mod in_use;
 pub mod issue_links;
+mod issue_watch;
 pub mod issues;
 mod keeping;
 mod kept_list;
@@ -399,6 +401,8 @@ pub struct App {
     pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
     /// A capture is under way.
     pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Whether the clocks that read from outside may run.
+    pub in_use: in_use::InUse,
     /// The About page's own state.
     pub about: about::State,
     /// The switch that publishes this computer's server on the tailnet.
@@ -764,6 +768,7 @@ pub struct Main {
     pub ways: ways::State,
     recall: recall::State,
     pub glance: glance::State,
+    issue_watch: issue_watch::State,
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
@@ -1023,6 +1028,7 @@ impl App {
             updater: updater::State::default(),
             presence: presence::Presence::default(),
             everything: everything::State::default(),
+            in_use: in_use::InUse::default(),
             about: about::State::default(),
             tailnet: tailnet::State::default(),
             local_env: local_env::State::default(),
@@ -1328,6 +1334,7 @@ impl App {
         main.set_picture_waker(self.waker.clone());
         main.set_pull_media_waker(self.waker.clone());
         main.set_page_waker(self.waker.clone());
+        main.set_issue_waker(self.waker.clone());
         main.load_page_heights(self.store.clone());
         if self.pages_here {
             main.draw_pages_here();
@@ -1839,7 +1846,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(PRESSURE, due);
     }
     app.follow_ahead(now, tx);
-    if let Some(due) = app.glance_tick(now) {
+    if let Some(due) = app.glance_tick(now, tx.window_visible()) {
         tx.wake_at_unix_key(MARKS, due);
     }
     changed |= app.each_on_window(|app| {
@@ -2261,6 +2268,7 @@ impl Main {
             ways: ways::State::default(),
             recall: recall::State::default(),
             glance: glance::State::default(),
+            issue_watch: issue_watch::State::default(),
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),

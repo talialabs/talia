@@ -15,8 +15,8 @@ use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::palette_view::keys_of;
 use crate::{
-    composer, drag_view, file_icons, file_tools_view, icons, new_thread, pages_view, pane_view,
-    project_setup_view, strip_view, surfaces,
+    composer, drag_view, file_icons, file_tools_view, icons, issues_view, new_thread, pages_view,
+    pane_view, project_setup_view, strip_view, surfaces,
 };
 
 /// The list of a new tab, which has the keyboard when it opens.
@@ -167,6 +167,15 @@ pub fn sign(look: &Look, main: &Main, tab: &Tab, name: &Name) -> El {
         _ if let Content::Page { kind, .. } = &tab.content => {
             let sign = Page::of(*kind).map(pages_view::sign);
             el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
+        }
+        // As its row says it (`IssueSurfaceIcon`).
+        _ if let Some(Surface::Issue { id, .. }) = held.as_ref().map(|held| &held.surface) => {
+            main.sees_issue_of(id);
+            let state = main.issue_state(id);
+            let (sign, color) = state.map_or((&icons::CIRCLE_DOT, look.muted), |state| {
+                issues_view::state_sign(look, state)
+            });
+            icon(sign, 14.0).color(color).key(sign.name)
         }
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if held.is_some() => {

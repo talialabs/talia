@@ -285,11 +285,6 @@ const comments = [
     github: reads({ IssueComments: graphql({ viewer: { login: "octo" }, repository: { issue: null } }) }),
     steps: [["comments", { ...ref, cursor: "x" }]],
   },
-  {
-    name: "a tracker without batched summaries",
-    github: reads({}),
-    steps: [["summaries", { projectId: "app", tracker: "github", scope: "Acme/App", keys: ["7"] }]],
-  },
 ];
 
 const scope = { projectId: "app", tracker: "github", scope: "Acme/App" };

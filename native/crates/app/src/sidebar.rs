@@ -658,6 +658,7 @@ fn cards(
         };
         let snoozable = thread.can_snooze(app.now);
         let marks = main.row_marks(thread);
+        app.sees_issues_of(main, thread);
         let layout = app.main().map(Main::row_layout).unwrap_or_default();
         // While the times are open from the row's clock, its buttons stay.
         let held = { main.row_menu() }

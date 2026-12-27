@@ -512,6 +512,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
     }),
+    ("issue-tabs", |app| issue_links_scenes::tabs(app, false)),
+    ("issue-tabs-dark", |app| issue_links_scenes::tabs(app, true)),
     ("issue-hover", |app| issue_links_scenes::hover(app, false)),
     ("issue-hover-dark", |app| {
         issue_links_scenes::hover(app, true)

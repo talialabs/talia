@@ -1,19 +1,20 @@
 //! What a row of the thread list says at a glance beyond its word: its pull request, its issues and
 //! its running terminals. What the server has to be asked for them, and what a press does.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashMap;
 
+use talia_native_client::Call;
 use talia_native_client::glance::Link;
 use talia_native_client::glance::marks::{
     Badge, IssueBadge, SUMMARY, SUMMARY_EVERY, State as PullState, Summary, issue_badge,
 };
-use talia_native_client::issues::{self, Detail, IssueState};
+use talia_native_client::issues::IssueState;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED};
 
 pub mod card;
 
+use super::issues::id as issue_id;
 use super::right::Surface;
 use crate::app::Main;
 
@@ -24,10 +25,6 @@ const SHELF_ASKED: usize = 30;
 pub struct State {
     /// By project and pull request: what the host answered, and when it was asked.
     pulls: HashMap<String, (Millis, Option<Summary>)>,
-    /// By issue: where it stands, once somebody has said. An issue is asked for once.
-    issues: HashMap<String, Option<IssueState>>,
-    /// The issues whose question got no answer: they are asked again on a new connection.
-    unanswered: HashSet<String>,
     card: card::Card,
     pub(crate) editor: crate::app::row_layout::Editor,
 }
@@ -45,14 +42,6 @@ fn pull_key(project: &str, repository: &str, number: u64) -> String {
     format!("{project}\n{repository}#{number}")
 }
 
-fn issue_key(link: &issues::Link) -> String {
-    issue_key_of(&link.tracker, &link.host, &link.scope, &link.key)
-}
-
-fn issue_key_of(tracker: &str, host: &str, scope: &str, key: &str) -> String {
-    format!("{tracker}\n{host}\n{scope}\n{key}")
-}
-
 impl Main {
     #[must_use]
     pub fn row_marks(&self, row: &ThreadRow) -> Marks {
@@ -62,7 +51,7 @@ impl Main {
             self.glance.pulls.get(&key)?.1.as_ref()
         });
         let states: Vec<Option<&IssueState>> = { row.issues.iter() }
-            .map(|link| self.glance.issues.get(&issue_key(link))?.as_ref())
+            .map(|link| self.issue_state(&issue_id(&link.reference())))
             .collect();
         Marks {
             pull: pulls.badge(answered),
@@ -77,7 +66,8 @@ impl Main {
         self.glance.pulls.insert(key, (Millis::MAX / 2, Some(it)));
     }
 
-    /// Asks what the rows that are drawn need and nobody has. Returns when to look again.
+    /// Asks what the rows that are drawn need and nobody has, but for their issues
+    /// (`issue_watch`). Returns when to look again.
     pub fn glance_tick(&mut self, now: Millis) -> Option<Millis> {
         self.drafts_tick();
         if !self.view.shell.loaded || Link::of(&self.view.connection).is_some() {
@@ -102,12 +92,6 @@ impl Main {
             .cloned()
             .collect();
         let mut due = None;
-        // A server that can is asked about GitLab's issues together, a tracker project at a time.
-        let config = self.server_config().value();
-        // Before the server has said, a GitLab issue waits: read by itself it is never read again.
-        let unsaid = config.is_null();
-        let batches = config["environment"]["capabilities"]["gitLabIssueSummaries"] == true;
-        let mut together: BTreeMap<[String; 3], Vec<(issues::Reference, String)>> = BTreeMap::new();
         for row in rows {
             if let Some(branch) = &row.glance.pull.branch {
                 let key = pull_key(&row.project_id, &branch.repository, branch.number);
@@ -139,86 +123,8 @@ impl Main {
                     due = [due, next].into_iter().flatten().min();
                 }
             }
-            for link in row.issues.iter() {
-                let key = issue_key(link);
-                let reference = link.reference();
-                let early = unsaid && reference.tracker == "gitlab";
-                if early || self.glance.issues.contains_key(&key) {
-                    continue;
-                }
-                self.glance.issues.insert(key.clone(), None);
-                if batches && reference.tracker == "gitlab" {
-                    let of = [
-                        reference.project_id.clone(),
-                        reference.host.clone(),
-                        reference.scope.clone(),
-                    ];
-                    together.entry(of).or_default().push((reference, key));
-                    continue;
-                }
-                let call = issues::detail(&reference, false);
-                self.call(call, move |main, answer| match answer {
-                    Ok(answer) => {
-                        if let Ok(read) = Detail::read(answer) {
-                            main.glance.issues.insert(key, Some(read.entry.state));
-                        }
-                    }
-                    Err(refusal) if refusal.tag == NOT_REACHED => {
-                        main.glance.unanswered.insert(key);
-                    }
-                    // The server's own no stands.
-                    Err(_) => {}
-                });
-            }
-        }
-        for asked in together.into_values() {
-            for batch in asked.chunks(issues::SUMMARY_BATCH) {
-                self.ask_issue_states(batch);
-            }
         }
         due.filter(|&due| due > now)
-    }
-
-    /// One read for the issues of one tracker project. One that is not in the answer stays unknown.
-    fn ask_issue_states(&mut self, batch: &[(issues::Reference, String)]) {
-        let Some((scope, _)) = batch.first() else {
-            return;
-        };
-        let keys: Vec<String> = batch.iter().map(|(one, _)| one.key.clone()).collect();
-        let call = issues::summaries(scope, &keys);
-        let asked: Vec<(String, String)> = { batch.iter() }
-            .map(|(one, known)| (one.key.clone(), known.clone()))
-            .collect();
-        self.call(call, move |main, answer| match answer {
-            Ok(answer) => {
-                for (key, state) in issues::read_summaries(&answer) {
-                    if let Some((_, known)) = asked.iter().find(|(one, _)| *one == key) {
-                        main.glance.issues.insert(known.clone(), Some(state));
-                    }
-                }
-            }
-            Err(refusal) if refusal.tag == NOT_REACHED => {
-                let missed = asked.into_iter().map(|(_, known)| known);
-                main.glance.unanswered.extend(missed);
-            }
-            // The server's own no stands.
-            Err(_) => {}
-        });
-    }
-
-    /// An issue that was read elsewhere, on its page: its row's mark follows.
-    pub(crate) fn note_issue_state(&mut self, entry: &issues::Entry) {
-        let key = issue_key_of(&entry.tracker, &entry.host, &entry.scope, &entry.key);
-        if let Some(held) = self.glance.issues.get_mut(&key) {
-            *held = Some(entry.state.clone());
-        }
-    }
-
-    /// The connection is there anew: what got no answer is asked again.
-    pub(super) fn glance_reconnected(&mut self) {
-        for key in self.glance.unanswered.drain() {
-            self.glance.issues.remove(&key);
-        }
     }
 
     /// A press on the pull request of a row: the thread, with its page beside it, or with the list

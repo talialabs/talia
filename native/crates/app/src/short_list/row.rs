@@ -399,6 +399,7 @@ impl It<'_> {
         let words = line.words(asked, project);
         let bright = self.chosen || calls || self.picked() || self.swept.is_some();
         let marks = self.main.row_marks(self.thread);
+        self.app.sees_issues_of(self.main, self.thread);
         let badges = glance_view::marks(look, (self.server, &self.thread.id), &marks, 0);
         let badges: Vec<El> = { [badges.pull, badges.issues].into_iter() }
             .flatten()
@@ -684,6 +685,7 @@ impl It<'_> {
         let (look, now) = (self.look, self.app.now);
         let layout = self.app.main().map(Main::row_layout).unwrap_or_default();
         let marks = self.main.row_marks(self.thread);
+        self.app.sees_issues_of(self.main, self.thread);
         let when = if self.deleting {
             DELETING.to_owned()
         } else {

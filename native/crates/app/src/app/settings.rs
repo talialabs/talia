@@ -693,6 +693,7 @@ impl Main {
             self.approval_heard();
             // Also when nothing of it is new: the connection is.
             self.check_connect_devices();
+            self.issues_reconnected();
         }
         let before = self.settings.config.value()["environment"]["label"]
             .as_str()
@@ -751,7 +752,6 @@ impl Main {
                 // A new connection: an open page of links asks again.
                 self.recheck_session();
                 self.links_opened();
-                self.glance_reconnected();
             }
             // A host that was turned off is left for the next one.
             if self.publish.dialog.is_some() {

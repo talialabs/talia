@@ -3,6 +3,7 @@
 
 mod replies;
 mod shape;
+mod summaries;
 mod templates;
 
 use std::collections::HashSet;
@@ -497,6 +498,18 @@ impl IssueTracker for GitHubIssues {
 
     async fn link(&self, at: At<'_>) -> Option<Result<Value, TrackerError>> {
         Some(self.title(at).await)
+    }
+
+    fn reads_summaries(&self) -> bool {
+        true
+    }
+
+    async fn summaries(
+        &self,
+        at: Scope<'_>,
+        keys: &[&str],
+    ) -> Result<Vec<Map<String, Value>>, TrackerError> {
+        self.read_summaries(at, keys).await
     }
 
     async fn issue(&self, at: At<'_>) -> Result<IssueDetail, TrackerError> {

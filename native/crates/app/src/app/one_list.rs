@@ -643,13 +643,17 @@ impl App {
 
     /// Asks what the rows need and nobody has, of every server that is connected. Returns when to
     /// look again.
-    pub(super) fn glance_tick(&mut self, now: Millis) -> Option<Millis> {
+    pub(super) fn glance_tick(&mut self, now: Millis, visible: bool) -> Option<Millis> {
+        let looked_at = self.in_use.look(rune::last_input(), visible, now);
         let shown = match &mut self.screen {
             Screen::Main(main) => Some(&mut **main),
             Screen::Pairing(_) => None,
         };
         { shown.into_iter().chain(self.machines.every_parked()) }
-            .filter_map(|main| main.glance_tick(now))
+            .filter_map(|main| {
+                let issues = main.issue_watch_tick(now, looked_at);
+                [main.glance_tick(now), issues].into_iter().flatten().min()
+            })
             .min()
     }
 }

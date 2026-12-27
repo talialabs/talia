@@ -14,7 +14,7 @@ use talia_pull_requests::github::{Endpoints, GhProcess, GitHub, GitHubConfig, No
 use crate::fake::{Answer, Fake, Seen};
 use crate::projects::Projects;
 
-struct Client(GitHub);
+pub struct Client(GitHub);
 
 impl GitHubClient for Client {
     fn github(&self) -> &GitHub {
@@ -23,7 +23,7 @@ impl GitHubClient for Client {
 }
 
 /// A client whose requests have the paths they would have at GitHub.
-fn client(fake: &Fake) -> Client {
+pub fn client(fake: &Fake) -> Client {
     let base = fake.base.clone();
     Client(GitHub::new(GitHubConfig {
         gh: GhProcess {
@@ -185,7 +185,7 @@ async fn an_issue_reads_as_upstream_reads_it() {
 
 #[tokio::test]
 async fn older_comments_read_as_upstream_reads_them() {
-    replay("comments", 3).await;
+    replay("comments", 2).await;
 }
 
 #[tokio::test]
