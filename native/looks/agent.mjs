@@ -208,6 +208,11 @@ for (const [at, asked] of ["menubar=no,status=no", "popup", "scrollbars=yes", "w
   const listed = await fresh();
   holds(`a window with ${asked} is the person's alone`, listed.length === 2, JSON.stringify(listed));
 }
+await run("beside.focus()", tab);
+const struck = await call("preview_act", { tabId: tab, action: "press", key: "Enter", modifiers: ["Shift"] });
+await delay(1500);
+const shifted = await fresh();
+holds("and so is a link pressed with Shift", !struck.failed && shifted.length === 2, struck.text + JSON.stringify(shifted));
 const status = await call("preview_status");
 holds("it is the same tab all the time", status.value?.tabId === tab, status.text);
 console.log("done");
