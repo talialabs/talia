@@ -355,6 +355,7 @@ impl Gate {
                 route: first.clone(),
                 only: true,
                 others: Vec::new(),
+                idle: Idle::default(),
             }),
             routes: Vec::new(),
             trust,
