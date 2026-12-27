@@ -354,7 +354,7 @@ impl FrameHost for WindowFrame<'_> {
             self.state.deferred = deferred;
             self.state.shown = shown;
         }
-        // Each frame moves by what the trackpad did in its own stretch of time.
+        // A glide moves each frame by what belongs to its own stretch of time.
         #[cfg(target_os = "macos")]
         {
             let until = target.and_then(|target| {

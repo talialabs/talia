@@ -1,5 +1,5 @@
 //! A glide on the trackpad moves by the same in every frame (`rune_host::input::even_scroll`),
-//! though its reports do not come in step with the screen.
+//! though its reports do not come in step with the screen and the times written on them are off.
 
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,7 @@ use rune_host::input::even_scroll::{BEHIND, EvenScroll, Movement};
 const FRAME: Duration = Duration::from_nanos(8_333_333);
 
 struct Report {
+    /// The time written on it.
     at: Duration,
     /// When the app hears of it.
     heard: Duration,
@@ -16,11 +17,13 @@ struct Report {
     phase: GesturePhase,
 }
 
-/// `count` reports of 10 points, a little less often than the screen draws, each 0.5 to 1.5 ms on its way.
+/// `count` reports of 10 points, one to each frame, written up to 4 ms late and then 0.5 to
+/// 1.5 ms on their way.
 fn glide(count: u32) -> Vec<Report> {
     (0..count)
         .map(|n| {
-            let at = Duration::from_micros(8_400) * n;
+            let late = [0, 700, 200, 4_000, 0, 400, 1_100][n as usize % 7];
+            let at = FRAME * n + Duration::from_micros(late);
             let phase = match n {
                 0 => Began,
                 n if n + 1 == count => Ended,
@@ -60,7 +63,7 @@ fn both_ways(reports: &[Report], drawn: &[Duration]) -> (Vec<f64>, Vec<f64>) {
             let mut came = 0.0;
             while let Some(report) = coming.next_if(|report| report.heard <= *now) {
                 came += report.y;
-                scroll.push(movement(start, report));
+                scroll.push(movement(start, report), FRAME);
             }
             let until = now.checked_sub(BEHIND).map(|until| start + until);
             let mut even = 0.0;
@@ -75,24 +78,30 @@ fn both_ways(reports: &[Report], drawn: &[Duration]) -> (Vec<f64>, Vec<f64>) {
 
 #[test]
 fn a_glide_moves_by_the_same_in_every_frame() {
-    let drawn: Vec<_> = (0..240).map(|n| FRAME * n).collect();
-    let (even, came) = both_ways(&glide(300), &drawn);
-    // The first frames begin the glide.
-    let step = 10.0 * FRAME.as_secs_f64() / 0.0084;
-    for moved in &even[4..] {
-        assert!((moved - step).abs() < 0.001, "{moved} instead of {step}");
+    // Wherever between two reports the frames fall.
+    for after in 0..8 {
+        let drawn: Vec<_> = (0..240)
+            .map(|n| FRAME * n + Duration::from_millis(after))
+            .collect();
+        let (even, came) = both_ways(&glide(300), &drawn);
+        // The first frames begin the glide.
+        for moved in &even[4..] {
+            assert!((moved - 10.0).abs() < 0.7, "{moved} instead of 10");
+        }
+        // As they come, some frames stand still and some move by twice as much.
+        if after == 1 {
+            assert!(came[4..].contains(&0.0));
+            assert!(came[4..].contains(&20.0));
+        }
     }
-    // As they come, some frames stand still and some move by twice as much.
-    assert!(came[4..].contains(&0.0));
-    assert!(came[4..].contains(&20.0));
 }
 
 #[test]
 fn a_frame_that_comes_late_moves_by_what_it_missed() {
     let drawn: Vec<_> = (0..60).filter(|n| *n != 30).map(|n| FRAME * n).collect();
     let (even, _) = both_ways(&glide(80), &drawn);
-    assert!((even[30] - 2.0 * even[29]).abs() < 0.001);
-    assert!((even[31] - even[29]).abs() < 0.001);
+    assert!((even[30] - 20.0).abs() < 1.0);
+    assert!((even[31] - 10.0).abs() < 0.7);
 }
 
 #[test]
@@ -101,7 +110,7 @@ fn everything_arrives_once_and_in_order() {
     let start = Instant::now();
     let mut scroll = EvenScroll::default();
     for report in &reports {
-        scroll.push(movement(start, report));
+        scroll.push(movement(start, report), FRAME);
     }
     let mut moves = Vec::new();
     for frame in 0..40 {
@@ -139,7 +148,7 @@ fn all_of_it_can_be_taken_at_once() {
             },
         );
         report.cancelled = phase == Ended;
-        scroll.push(report);
+        scroll.push(report, FRAME);
     }
     assert!(scroll.take(Some(start + FRAME / 2)).is_some());
     let rest: Vec<_> = std::iter::from_fn(|| scroll.take(None)).collect();
@@ -150,7 +159,7 @@ fn all_of_it_can_be_taken_at_once() {
 
 /// The first report after a rest is not spread over the whole rest.
 #[test]
-fn a_rest_of_the_fingers_is_not_part_of_the_next_movement() {
+fn a_rest_is_not_part_of_the_next_movement() {
     let start = Instant::now();
     let mut scroll = EvenScroll::default();
     let report = |at: Duration, phase| {
@@ -164,16 +173,16 @@ fn a_rest_of_the_fingers_is_not_part_of_the_next_movement() {
             },
         )
     };
-    scroll.push(report(Duration::from_secs(1), Began));
+    scroll.push(report(Duration::from_secs(1), Began), FRAME);
     while scroll.take(None).is_some() {}
-    scroll.push(report(Duration::from_secs(2), Moved));
+    scroll.push(report(Duration::from_secs(2), Moved), FRAME);
     assert!(
         scroll
             .take(Some(start + Duration::from_millis(1_980)))
             .is_none()
     );
     let half = scroll
-        .take(Some(start + Duration::from_secs(2) - FRAME))
+        .take(Some(start + Duration::from_secs(2) - FRAME / 2))
         .expect("a part of it");
     assert!((half.y - 3.0).abs() < 0.001);
 }
@@ -184,17 +193,57 @@ fn movement_with_other_keys_is_not_added_up() {
     let start = Instant::now();
     let mut scroll = EvenScroll::default();
     for (n, with) in [(1, "none"), (2, "none"), (3, "shift")] {
-        scroll.push(Movement {
+        let moved = Movement {
             at: start + FRAME * n,
             x: 1.0,
             y: 0.0,
             phase: Moved,
             cancelled: false,
             with,
-        });
+        };
+        scroll.push(moved, FRAME);
     }
     let taken: Vec<_> = std::iter::from_fn(|| scroll.take(None))
         .map(|moved| (moved.x, moved.with))
         .collect();
     assert_eq!(taken, [(2.0, "none"), (1.0, "shift")]);
+}
+
+/// macOS makes one report of three when the app was busy: it goes into three frames.
+#[test]
+fn a_report_that_stands_for_three_is_spread_over_three() {
+    let start = Instant::now() + Duration::from_secs(1);
+    let mut scroll = EvenScroll::default();
+    for (n, y, phase) in [(0, 10.0, Began), (1, 10.0, Moved), (4, 30.0, Moved)] {
+        let report = Report {
+            at: FRAME * n,
+            heard: FRAME * n,
+            y,
+            phase,
+        };
+        scroll.push(movement(start, &report), FRAME);
+    }
+    for n in 0..=4 {
+        let moved: f64 = std::iter::from_fn(|| scroll.take(Some(start + FRAME * n)))
+            .map(|moved| moved.y)
+            .sum();
+        assert!((moved - 10.0).abs() < 0.001, "{moved} in frame {n}");
+    }
+    assert!(scroll.is_empty());
+}
+
+/// A screen of 60 frames a second gets two reports to each.
+#[test]
+fn a_slower_screen_glides_evenly_too() {
+    let start = Instant::now() + Duration::from_secs(1);
+    let mut scroll = EvenScroll::default();
+    for report in &glide(200) {
+        scroll.push(movement(start, report), FRAME * 2);
+    }
+    for n in 0..90 {
+        let moved: f64 = std::iter::from_fn(|| scroll.take(Some(start + FRAME * 2 * n)))
+            .map(|moved| moved.y)
+            .sum();
+        assert!(n < 3 || (moved - 20.0).abs() < 1.0, "{moved} in frame {n}");
+    }
 }

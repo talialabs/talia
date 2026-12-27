@@ -25,7 +25,8 @@ impl Host {
         let (phase, cancelled) = gesture_step(phase);
         #[cfg(target_os = "macos")]
         if let winit::event::MouseScrollDelta::PixelDelta(moved) = delta
-            && l.native.pacing.is_some()
+            && let Some(period) = l.native.pacing.as_ref().map(|pacing| pacing.hw_period())
+            && crate::input::time::gliding()
         {
             self.even_scroll.push(crate::input::even_scroll::Movement {
                 at: crate::input::time::current().unwrap_or(wheel_now),
@@ -34,7 +35,7 @@ impl Host {
                 phase,
                 cancelled,
                 with: (source, self.mods),
-            });
+            }, period);
             l.request_redraw();
             let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
             return;
@@ -44,7 +45,7 @@ impl Host {
         self.wheel_moved(delta, phase, cancelled, source, self.mods);
     }
 
-    /// Hands the runtime the trackpad movement up to `until`, or all of it. While some is left
+    /// Hands the runtime the movement of a glide up to `until`, or all of it. While some is left
     /// another frame comes for it.
     #[cfg(target_os = "macos")]
     #[doc(hidden)] pub fn release_scroll(&mut self, until: Option<crate::time::Instant>) {

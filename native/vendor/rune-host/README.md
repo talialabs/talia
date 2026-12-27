@@ -21,7 +21,8 @@ moves, copy the crate again.
   `crates/app/src/main.rs` and the app's `rune-host` dependency go then too. It is talia's own code and has one `unsafe` block,
   `set_var`, which the app's crates may not have: it runs only while the process has one thread.
 - `src/input/even_scroll.rs` (new, talia's own code) and what uses it, each behind `target_os = "macos"`:
-  trackpad movement waits in a queue, and each frame takes what belongs to its own time (`on_wheel` and
+  what macOS reports after the fingers have left the trackpad (`gliding` in `src/input/time.rs`) waits in a
+  queue, and each frame takes what belongs to its own time (`on_wheel` and
   `release_scroll` in `src/window/host/events/window/pointer/gestures.rs`, called from `gate` in
   `src/window/host/draw/frame.rs`). While the queue holds something, frames keep coming
   (`settle_pace.rs`, `any_host.rs`, `events/paint.rs`), and any other input takes all of it first

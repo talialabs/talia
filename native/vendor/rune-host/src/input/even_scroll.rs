@@ -1,10 +1,14 @@
-//! talia's own code, not Rune's: trackpad movement in even steps.
+//! talia's own code, not Rune's: a glide of the trackpad in even steps.
 //!
-//! macOS reports a trackpad about as often as the screen draws, but not in step with it. Drawn as
-//! it arrives, an even glide moves by nothing in one frame and by two reports in the next. Here
-//! the movement waits a moment, and each frame takes what belongs to its own time, a part of a
-//! report where the time falls inside one. Nothing is guessed ahead and nothing is lost: what
-//! comes out adds up to what went in, in the same order.
+//! After the fingers have left the trackpad macOS goes on reporting movement, each report a little
+//! smaller than the one before, about as often as the screen draws, but not in step with it. Drawn
+//! as it arrives, the glide moves by nothing in one frame and by two reports in the next. Here a
+//! glide waits a moment, and each frame takes what belongs to its own time, a part of a report
+//! where the time falls inside one. Nothing is guessed ahead and nothing is lost: what comes out
+//! adds up to what went in, in the same order.
+//!
+//! The steps of a glide are even, but the times written on them are not (up to 5 ms off), so the
+//! times are straightened first. What the fingers do does not come here: it must not wait.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -12,13 +16,19 @@ use std::time::Duration;
 use crate::GesturePhase;
 use crate::time::Instant;
 
-/// How far behind the moment a frame is drawn its movement is taken from: one report of the
-/// trackpad (120 a second) and what it needs to reach the app. Less, and the newest report is
-/// often not there yet; more only makes the scroll later.
-pub const BEHIND: Duration = Duration::from_millis(10);
+/// How far behind the moment a frame is drawn its movement is taken from: one report of a glide
+/// (120 a second) and what it may come late by. Less, and the newest report is often not there yet.
+pub const BEHIND: Duration = Duration::from_millis(14);
 
-/// The longest time one report's movement is spread over. The first one after a rest covers no more.
-const LONGEST: Duration = Duration::from_micros(16_667);
+/// How often macOS reports a glide on most screens.
+const REPORT: Duration = Duration::from_nanos(8_333_333);
+
+/// How much of the difference between the straightened time and the written one each report takes
+/// away, so that the two never drift apart.
+const PULL: f64 = 0.05;
+
+/// The most reports one is counted as. macOS puts several into one when the app was busy.
+const MOST: f64 = 4.0;
 
 /// One report of the trackpad, or a frame's part of some. `T` is what has to stay as it was
 /// (modifier keys, kind of device).
@@ -57,16 +67,18 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
         self.waiting.is_empty()
     }
 
-    pub fn push(&mut self, mut movement: Movement<T>) {
-        let earliest = movement.at.checked_sub(LONGEST).unwrap_or(movement.at);
-        let from = match self.newest {
-            Some(newest) => {
-                movement.at = movement.at.max(newest);
-                newest.max(earliest)
-            }
-            None => earliest,
+    /// `period`: the time between two frames of the screen.
+    pub fn push(&mut self, mut movement: Movement<T>, period: Duration) {
+        // A slower screen gets a whole number of reports to each of its frames.
+        let each = (period.as_secs_f64() / REPORT.as_secs_f64()).round().max(1.0);
+        let step = period.div_f64(each);
+        let newest = self.newest.filter(|_| movement.phase != GesturePhase::Began);
+        let (from, at) = match newest {
+            Some(newest) => straightened(newest, movement.at, step),
+            None => (movement.at.checked_sub(step).unwrap_or(movement.at), movement.at),
         };
-        self.newest = Some(movement.at);
+        movement.at = at;
+        self.newest = Some(at);
         self.waiting.push_back(Waiting { from, movement });
     }
 
@@ -115,4 +127,22 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
         }
         Some(taken)
     }
+}
+
+/// From when to when the movement of a report goes that was written at `written`, after one that
+/// went until `newest`.
+fn straightened(newest: Instant, written: Instant, step: Duration) -> (Instant, Instant) {
+    let since = written.saturating_duration_since(newest);
+    let reports = (since.as_secs_f64() / step.as_secs_f64()).round().max(1.0);
+    if reports > MOST {
+        // The glide stood still or the app did: it goes on from here.
+        return (written.checked_sub(step).unwrap_or(written), written);
+    }
+    let expected = newest + step.mul_f64(reports);
+    let at = if written >= expected {
+        expected + (written - expected).mul_f64(PULL)
+    } else {
+        expected - (expected - written).min(step).mul_f64(PULL)
+    };
+    (newest, at)
 }
