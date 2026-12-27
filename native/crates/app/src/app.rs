@@ -1830,7 +1830,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
-    changed |= app.tailnet_tick();
+    changed |= app.tailnet_tick(now);
+    if let Some(due) = app.tailnet_due() {
+        tx.wake_at_unix_key(tailnet::WAKE, due);
+    }
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     // Once, with the server that has the keyboard in front: never from one on the window to the next.

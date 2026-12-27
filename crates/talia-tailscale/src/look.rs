@@ -27,6 +27,10 @@ pub struct Look {
     /// and would be replaced.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+    /// What a change does to lines of somebody's own in the service's unit file,
+    /// published or not any more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rewrites: Option<String>,
 }
 
 /// Without a port `tailscale` is not run: on a Mac that alone can bring up a

@@ -275,14 +275,20 @@ fn switched_row(
         .chain(why)
         .chain([control])
         .collect();
-    let problem = state.problem().map(|why| {
-        el().key("tailscale-problem")
-            .px(16.0)
-            .pb(14.0)
-            .child(alert(look, why))
+    let below =
+        |key: &'static str, why: &str| el().key(key).px(16.0).pb(14.0).child(alert(look, why));
+    let left = shown.left.filter(|_| !state.working()).map(|port| {
+        let said = format!(
+            "The Tailscale route on port {port} could not be taken down yet, so everyone on your \
+             tailnet may still reach this server. It is tried again every half minute. To take it \
+             down yourself: tailscale serve --https={port} --set-path=/ off"
+        );
+        below("tailscale-left", &said)
     });
+    let problem = { state.problem() }.map(|why| below("tailscale-problem", why));
     col()
         .child(setting(look, TAILSCALE, said, None, controls))
+        .children(left)
         .children(problem)
 }
 
@@ -306,8 +312,11 @@ fn button(
 
 /// The question before the server restarts to be published, or not to be any more.
 pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
-    app.tailnet_of(app.shown_server())?;
+    let shown = app.tailnet_of(app.shown_server())?;
     let question = app.tailnet.question()?;
+    let rewrites = { question.look() }.and_then(|answer| answer.rewrites.as_ref());
+    let rewrites = rewrites.or(shown.rewrites.as_ref());
+    let rewrites = rewrites.map(|said| words(look, said.clone()).key("tailscale-rewrites"));
     let (running, continues) = app.interrupted_here();
     let restarts = words(look, restarts(running, continues)).key("tailscale-restarts");
     let (title, body, yes, variant) = match question {
@@ -359,6 +368,7 @@ pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El>
         .modal(true, App::close_tailnet_question)
         .child(strong(look, title))
         .children(body)
+        .children(rewrites)
         .child(restarts)
         .child(
             row()

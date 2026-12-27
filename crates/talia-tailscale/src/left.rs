@@ -60,7 +60,14 @@ fn read(note: &Path) -> io::Result<Option<Note>> {
     }
 }
 
-pub(crate) fn forget(note: &Path) {
+/// Forgets the route of `publication`, and no other that the note may name.
+pub(crate) fn forget_own(publication: &Publication) {
+    if read(&publication.note).is_ok_and(|note| note == Some(Note::of(publication))) {
+        forget(&publication.note);
+    }
+}
+
+fn forget(note: &Path) {
     if let Err(error) = std::fs::remove_file(note)
         && error.kind() != io::ErrorKind::NotFound
     {
@@ -69,7 +76,8 @@ pub(crate) fn forget(note: &Path) {
 }
 
 /// Whether the root route of `serve_port` surely leads to `target` alone. None
-/// when the routes cannot be read.
+/// when that cannot be told now: until Tailscale has connected, its program says
+/// without an error that there are no routes, and they come back.
 pub(crate) async fn is_ours(
     tailscale: &Tailscale,
     serve_port: u16,
@@ -82,26 +90,35 @@ pub(crate) async fn is_ours(
     let Ok(status) = status else {
         return only_ours(&routes, serve_port, target);
     };
-    let name = status.magic_dns_name.map(|name| name.to_lowercase());
+    if status.running != Some(true) {
+        return None;
+    }
+    let name = status.magic_dns_name?.to_lowercase();
     let leading_here = parse::routes_to(&routes, target)?;
     Some(leading_here.iter().any(|route| {
         route.serve_port == i64::from(serve_port)
             && route.mount.as_deref() == Some("/")
             && route.owner.is_none()
             && route.ambiguous.is_none()
-            && route.host.as_ref().map(|host| host.to_lowercase()) == name
+            && route.host.as_ref().map(|host| host.to_lowercase()) == Some(name.clone())
     }))
 }
 
-/// Whether there are handlers at the root of `serve_port` and every one of them
-/// is surely this server's.
+/// The same without the machine's name: only where every handler at the root of
+/// `serve_port` is this server's, or none is.
 fn only_ours(routes: &str, serve_port: u16, target: &Target) -> Option<bool> {
     let holders = parse::root_holders(routes, serve_port, target)?;
     let leading_here = parse::routes_to(routes, target)?;
     let unsure = leading_here
         .iter()
         .any(|route| route.serve_port == i64::from(serve_port) && route.ambiguous.is_some());
-    Some(!unsure && !holders.is_empty() && holders.iter().all(|holder| *holder == Holder::Ours))
+    let ours = holders.iter().filter(|holder| **holder == Holder::Ours);
+    match ours.count() {
+        _ if unsure || holders.is_empty() => None,
+        0 => Some(false),
+        count if count == holders.len() => Some(true),
+        _ => None,
+    }
 }
 
 /// Takes down the route that `note` names, unless `next`, which is about to be
@@ -109,7 +126,7 @@ fn only_ours(routes: &str, serve_port: u16, target: &Target) -> Option<bool> {
 /// leads where the note says, and nobody else has taken that port since.
 ///
 /// `own_port` is the one this server listens on. `false` when Tailscale did not
-/// answer: then it is to be tried again.
+/// answer or is not connected: then it is to be tried again.
 pub async fn clear(
     tailscale: &Tailscale,
     note: &Path,

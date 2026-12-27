@@ -34,9 +34,26 @@ pub struct Look {
     pub address: Option<String>,
     /// What of a program that does not run would be replaced.
     pub replaces: Option<String>,
+    /// What a change does to lines of somebody's own in the service's file.
+    pub rewrites: Option<String>,
+}
+
+/// The server's note of what it published, until that was taken down.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Note {
+    serve_port: u16,
 }
 
 impl Local {
+    /// The https port of a route that a server of this data folder set and did not take down yet.
+    #[must_use]
+    pub fn left_on_tailnet(&self) -> Option<u16> {
+        let note = self.base_dir.join("userdata/tailscale-serve.json");
+        let note: Note = serde_json::from_str(&std::fs::read_to_string(note).ok()?).ok()?;
+        Some(note.serve_port)
+    }
+
     /// Whether the server may be published at this https port, and where; without a port only
     /// whether the administrator lets it be, for which `tailscale` is not run. It takes a while.
     ///

@@ -37,9 +37,9 @@ use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
-/// How long a stopping server waits for its sockets to have said goodbye.
 /// What `--tailscale-serve` published, beside the data (`talia_tailscale::clear`).
 const SERVE_NOTE: &str = "tailscale-serve.json";
+/// How long a stopping server waits for its sockets to have said goodbye.
 const SOCKETS_CLOSE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, thiserror::Error)]

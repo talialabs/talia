@@ -69,6 +69,10 @@ const APP: &str = ".local/share/talia-app";
 /// asks the new version before anything stops.
 pub const LAST_MIGRATION: [&str; 2] = ["service", "last-migration"];
 
+/// The look of the app's switch, of which only a version that watches Funnel
+/// knows.
+const TAILSCALE: [&str; 2] = ["service", "tailscale"];
+
 /// How often a server that starts is looked at, and for how long. One that
 /// changes a large database goes on after that.
 const LOOK: Duration = Duration::from_millis(500);
@@ -385,6 +389,32 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
     }
 }
 
+/// What there is to know before [`Command::Tailscale`] for this data folder:
+/// what becomes of lines of the unit file that are somebody's own. Nothing for a
+/// server that no service runs. It changes nothing.
+///
+/// # Errors
+/// Why the service may not be published, if it is to be.
+pub async fn before_tailscale(
+    base_dir: &Path,
+    publishes: bool,
+    around: &Around,
+) -> Result<Option<String>, Refused> {
+    let Ok(manager) = Manager::reach(around).await else {
+        return Ok(None);
+    };
+    let service = Service::new(around, manager).await;
+    let installed = service.installed().ok().flatten();
+    let Some(before) = installed.filter(|it| it.base_dir == base_dir) else {
+        return Ok(None);
+    };
+    if publishes {
+        service.check_watches_funnel().await?;
+    }
+    let old = std::fs::read_to_string(service.manager.unit()).unwrap_or_default();
+    Ok(service.rewritten(&before, &old))
+}
+
 /// How a start ended.
 enum Started {
     Ready(server::Running),
@@ -581,7 +611,26 @@ impl Service<'_> {
             };
             return Err(self.other_folder(&before, &now, "service status"));
         }
+        if port.is_some() {
+            self.check_watches_funnel().await?;
+        }
         self.install(&options, true).await
+    }
+
+    /// Refuses to have a server published that would go on when Tailscale Funnel
+    /// opens it to the internet. The installed program may be older than this one,
+    /// which is the app's: it is asked for the words that came with that watch.
+    async fn check_watches_funnel(&self) -> Result<(), Refused> {
+        let said = self.around.ask_program(&self.program(), &TAILSCALE).await;
+        if said.is_some_and(|said| said.trim_start().starts_with('{')) {
+            return Ok(());
+        }
+        let version = self.installed_version();
+        Err(Refused(format!(
+            "Update the server first. The service runs {}, which does not see when Tailscale \
+             Funnel opens it to the whole internet.",
+            version.as_deref().unwrap_or("another version of talia")
+        )))
     }
 
     /// `words` is the command that was meant for `before`'s folder, maybe.

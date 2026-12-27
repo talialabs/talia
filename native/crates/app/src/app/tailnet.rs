@@ -7,17 +7,20 @@
 
 use std::sync::mpsc;
 
-use rune::TextEdit;
+use rune::{TextEdit, WakeKey};
 use talia_native_client::first_run::{self, Local, Look, Marker, Starts, Status, record};
 use talia_native_client::network::{self, EndpointKind};
 use talia_native_client::updates::continues;
 
-use super::App;
 use super::everything::is_connected;
 use super::settings::Page;
+use super::{App, Main};
 
 /// The port that nobody has to name in the address, as upstream's.
 const USUAL_PORT: &str = "443";
+/// Between two looks whether a route is still there that could not be taken down, in milliseconds.
+const LOOK: i64 = 2_000;
+pub(super) const WAKE: WakeKey = WakeKey::new(295);
 const WRONG_PORT: &str = "Enter a port from 1 to 65535.";
 
 /// What is known of the server on this computer while the page is open.
@@ -28,6 +31,24 @@ pub struct Shown {
     pub on: Option<u16>,
     /// The administrator does not let it be, with the reason.
     pub managed: Option<String>,
+    /// What a change does to lines of somebody's own in the service's file.
+    pub rewrites: Option<String>,
+    /// It is off, and the route at this port could not be taken down yet.
+    pub left: Option<u16>,
+}
+
+impl Shown {
+    /// As a server of `starts` is at first.
+    #[must_use]
+    pub fn new(starts: Starts, on: Option<u16>) -> Self {
+        Self {
+            starts,
+            on,
+            managed: None,
+            rewrites: None,
+            left: None,
+        }
+    }
 }
 
 /// The question before the server restarts.
@@ -43,7 +64,7 @@ pub enum Question {
 }
 
 enum Said {
-    Managed(Option<String>),
+    First(Look),
     Port(u16, Look),
     /// Why a server that is to be published is not.
     Why(Look),
@@ -61,6 +82,8 @@ pub struct State {
     problem: Option<String>,
     /// How the server was when it was last looked at: another one is started with other options.
     seen: Option<(Option<Status>, bool)>,
+    /// When to look again whether the route is gone.
+    due: Option<i64>,
     tell: mpsc::Sender<Said>,
     heard: mpsc::Receiver<Said>,
 }
@@ -75,6 +98,7 @@ impl Default for State {
             asking_why: false,
             problem: None,
             seen: None,
+            due: None,
             tell,
             heard,
         }
@@ -159,7 +183,7 @@ impl App {
 
     /// Reads how the server is published when the page comes up and whenever the server is another,
     /// and forgets it with the page. True when there is something new to draw.
-    pub(super) fn tailnet_tick(&mut self) -> bool {
+    pub(super) fn tailnet_tick(&mut self, now: i64) -> bool {
         let mut changed = self.hear_tailnet();
         let open = self
             .main()
@@ -169,6 +193,7 @@ impl App {
             changed |= state.question.take().is_some() || state.shown.take().is_some();
             state.problem = None;
             state.seen = None;
+            state.due = None;
             return changed;
         }
         let Some(local) = self.here.config.clone() else {
@@ -178,9 +203,10 @@ impl App {
         let Some(id) = id.filter(|id| self.is_this_computer(id)) else {
             return changed | self.tailnet.shown.take().is_some();
         };
-        let connected = self.screen_of(&id).is_some_and(is_connected);
+        let connected = self.screen_here(&id).is_some_and(is_connected);
         let seen = Some((self.here.status.clone(), connected));
-        if self.tailnet.seen == seen {
+        let is_due = self.tailnet.due.is_some_and(|due| due <= now);
+        if self.tailnet.seen == seen && !is_due {
             return changed;
         }
         self.tailnet.seen = seen;
@@ -201,24 +227,26 @@ impl App {
             Starts::App => Marker::read(&self.store).serve_port,
             Starts::Service | Starts::ByHand => runs_with,
         };
+        let left = local.left_on_tailnet().filter(|_| on.is_none());
+        self.tailnet.due = left.map(|_| now + LOOK);
         let before = self.tailnet.shown.take();
+        let is_first = before.is_none();
         self.tailnet.shown = local.program.is_some().then(|| Shown {
             starts,
             on,
-            managed: before.as_ref().and_then(|one| one.managed.clone()),
+            left,
+            ..before.unwrap_or_else(|| Shown::new(starts, on))
         });
-        if before.is_none() && self.tailnet.shown.is_some() {
+        if is_first && self.tailnet.shown.is_some() {
             // Without an answer the question before the switch asks again.
-            self.ask_tailnet(|local| {
-                Said::Managed(
-                    local
-                        .look_at_tailnet(None)
-                        .ok()
-                        .and_then(|look| look.managed),
-                )
-            });
+            self.ask_tailnet(|local| Said::First(local.look_at_tailnet(None).unwrap_or_default()));
         }
         true
+    }
+
+    /// When [`Self::tailnet_tick`] looks again by itself.
+    pub(super) fn tailnet_due(&self) -> Option<i64> {
+        self.tailnet.due
     }
 
     fn hear_tailnet(&mut self) -> bool {
@@ -227,9 +255,9 @@ impl App {
         let state = &mut self.tailnet;
         for said in said {
             match said {
-                Said::Managed(why) => {
+                Said::First(look) => {
                     if let Some(shown) = &mut state.shown {
-                        shown.managed = why;
+                        (shown.managed, shown.rewrites) = (look.managed, look.rewrites);
                     }
                 }
                 Said::Port(of, look) => {
@@ -253,6 +281,10 @@ impl App {
                 Said::Done(done) => {
                     state.working = false;
                     state.seen = None;
+                    // The file is written anew now.
+                    if let Some(shown) = state.shown.as_mut().filter(|_| done.is_ok()) {
+                        shown.rewrites = None;
+                    }
                     state.problem = done.err();
                 }
             }
@@ -286,12 +318,19 @@ impl App {
         }
     }
 
+    /// The screen of this computer's server, shown or not.
+    fn screen_here(&self, id: &str) -> Option<&Main> {
+        // One that a scene shows is not among the paired ones.
+        let front = self.main().filter(|_| self.is_front_machine(id));
+        front.or_else(|| self.screen_of(id))
+    }
+
     /// Whether the switch can be pressed now: on this computer, by a session with the right that
     /// upstream asks for, for a server that something of talia starts.
     #[must_use]
     pub fn may_publish(&self) -> bool {
         let id = self.here.environment_id().unwrap_or_default();
-        let screen = self.screen_of(id).filter(|main| is_connected(main));
+        let screen = self.screen_here(id).filter(|main| is_connected(main));
         let shown = self.tailnet_of(id);
         !self.tailnet.working
             && screen.is_some_and(|main| main.may(network::MAINTAIN) == Some(true))
@@ -403,7 +442,7 @@ impl App {
     #[must_use]
     pub fn interrupted_here(&self) -> (usize, bool) {
         let id = self.here.environment_id().unwrap_or_default();
-        self.screen_of(id).map_or((0, false), |main| {
+        self.screen_here(id).map_or((0, false), |main| {
             let config = main.server_config().value();
             (main.running_threads(), continues(config))
         })
@@ -419,7 +458,7 @@ impl App {
     #[must_use]
     pub fn is_on_tailnet(&self) -> bool {
         let id = self.here.environment_id().unwrap_or_default();
-        self.screen_of(id).is_some_and(|main| {
+        self.screen_here(id).is_some_and(|main| {
             let mut all = main.server_endpoints().into_iter();
             all.any(|one| one.kind == EndpointKind::TailscaleHttps)
         })

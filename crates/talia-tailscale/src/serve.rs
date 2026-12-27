@@ -12,6 +12,10 @@ use crate::{Diagnostic, Error, RootHolder, Tailscale, left};
 /// `TAILSCALE_SERVE_REPAIR_INTERVAL`.
 const REPAIR: Duration = Duration::from_secs(30);
 
+/// The failed look in a row at which a route goes: whether Funnel is on for it is
+/// not known any more. Fewer are a Tailscale that starts anew.
+const UNREAD: u32 = 3;
+
 /// What is published where.
 #[derive(Clone, Debug)]
 pub struct Publication {
@@ -43,6 +47,8 @@ struct Route<'a> {
     may_own: bool,
     /// What an earlier run left somewhere else is dealt with.
     cleared: bool,
+    /// How many looks in a row could not read the routes, or Funnel.
+    unread: u32,
 }
 
 /// Why nothing is published on the port.
@@ -52,6 +58,9 @@ enum Closed {
     Funnel,
     /// Whether that is so could not be read.
     FunnelUnread,
+    /// The route of an earlier run at another port is not down yet. The note has
+    /// room for one: with another route set, nobody would know of it.
+    Left,
 }
 
 impl Route<'_> {
@@ -65,24 +74,28 @@ impl Route<'_> {
             .tailscale
             .port(self.publication.serve_port, &self.target)
             .await;
-        let holder = match looked {
-            // Another's port is left alone, on Funnel or not.
-            Ok((holder, funnel)) if holder == RootHolder::Other || funnel == Some(false) => {
-                Ok(holder)
-            }
-            Ok((_, Some(_))) => return Err(Closed::Funnel),
-            Ok((_, None)) => return Err(Closed::FunnelUnread),
-            Err(error) => Err(error),
-        };
-        // Where it cannot be told which route is under this machine's name, one
-        // of them is ours all the same, and the release looks again.
-        if matches!(
-            holder,
-            Ok(RootHolder::Nobody | RootHolder::Ours | RootHolder::Dead(_)) | Err(Error::Unnamed)
-        ) {
+        // Before Funnel is judged: a route of ours that is on it has to go. Where it
+        // cannot be told which route is under this machine's name, one of them is
+        // ours all the same, and the release looks again.
+        if matches!(looked, Ok((RootHolder::Ours, _)) | Err(Error::Unnamed)) {
             self.may_own = true;
         }
-        holder.map_err(Closed::Unread)
+        self.unread = match looked {
+            Ok((_, Some(_)) | (RootHolder::Other, _)) => 0,
+            Ok((_, None)) | Err(_) => self.unread.saturating_add(1),
+        };
+        match looked {
+            // Another's port is left alone, on Funnel or not.
+            Ok((RootHolder::Other, _)) => Ok(RootHolder::Other),
+            Ok((_, Some(true))) => Err(Closed::Funnel),
+            Ok((_, None)) => Err(Closed::FunnelUnread),
+            Ok(_) if !self.cleared => Err(Closed::Left),
+            Ok((holder, Some(false))) => {
+                self.may_own = true;
+                Ok(holder)
+            }
+            Err(error) => Err(Closed::Unread(error)),
+        }
     }
 
     async fn ensure(&self) -> Result<(), Error> {
@@ -129,11 +142,16 @@ impl Route<'_> {
                     Closed::Funnel => {
                         "Tailscale Funnel is on for its port, which would open talia to the internet"
                     }
+                    Closed::Left => {
+                        "the route that an earlier run left at another port is not down yet"
+                    }
                     _ => "whether Tailscale Funnel is on for its port could not be read",
                 };
                 tracing::warn!(local_port, serve_port, "Tailscale Serve left off; {why}");
                 // One that a crash left is on Funnel with the port.
-                left::clear(self.tailscale, &self.publication.note, local_port, None).await;
+                if self.may_own && !matches!(closed, Closed::Left) {
+                    self.may_own = !self.release().await;
+                }
                 return Some(false);
             }
             Ok(holder) => holder,
@@ -185,6 +203,17 @@ impl Route<'_> {
                 self.may_own = !self.release().await;
                 return;
             }
+            Err(Closed::Unread(_) | Closed::FunnelUnread)
+                if self.may_own && self.unread >= UNREAD =>
+            {
+                tracing::warn!(
+                    serve_port = self.publication.serve_port,
+                    "Tailscale Serve is taken down; whether Tailscale Funnel is on for its port \
+                     cannot be read any more"
+                );
+                self.may_own = !self.release().await;
+                return;
+            }
             Err(_) => return,
         };
         if matches!(holder, RootHolder::Nobody | RootHolder::Dead(_)) && self.ensure().await.is_ok()
@@ -211,13 +240,13 @@ impl Route<'_> {
             );
             // Unread, the next start looks once more.
             if ours == Some(false) {
-                left::forget(&self.publication.note);
+                left::forget_own(&self.publication);
             }
             return ours.is_some();
         }
         match self.tailscale.disable_serve(serve_port).await {
             Ok(()) => {
-                left::forget(&self.publication.note);
+                left::forget_own(&self.publication);
                 tracing::info!(serve_port, "Tailscale Serve disabled");
                 true
             }
@@ -257,6 +286,7 @@ pub async fn manage(
         target,
         may_own: false,
         cleared: false,
+        unread: 0,
     };
     // Not interrupted: a publish that was cut may still have taken effect.
     let Some(up) = route.publish().await else {

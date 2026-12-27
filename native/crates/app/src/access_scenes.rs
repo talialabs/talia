@@ -60,7 +60,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("access-tailscale-disable", |app| {
         tailscale(app, false, Some(443), Some(Question::Off));
     }),
+    ("access-tailscale-disable-dark", |app| {
+        tailscale(app, true, Some(443), Some(Question::Off));
+    }),
     ("access-tailscale-managed", managed),
+    ("access-tailscale-left", left),
+    ("access-tailscale-own-lines", own_lines),
     ("access-mcp", |app| {
         agent(app, false, "https://talia.example.com", 0)
     }),
@@ -278,12 +283,7 @@ fn tailscale(app: &mut App, dark: bool, on: Option<u16>, question: Option<Questi
         main.set_config(&config);
         main.access_event(&snapshot());
     }
-    let shown = Shown {
-        starts: Starts::App,
-        on,
-        managed: None,
-    };
-    app.show_tailnet(shown, question);
+    app.show_tailnet(Shown::new(Starts::App, on), question);
 }
 
 fn setup(funnel: bool) -> Question {
@@ -312,11 +312,34 @@ fn setup(funnel: bool) -> Question {
 fn managed(app: &mut App) {
     tailscale(app, false, None, None);
     let shown = Shown {
-        starts: Starts::Service,
-        on: None,
         managed: Some("Example's policy does not allow connecting from other devices.".to_owned()),
+        ..Shown::new(Starts::Service, None)
     };
     app.show_tailnet(shown, None);
+}
+
+/// Off, with a route that Tailscale did not take down yet.
+fn left(app: &mut App) {
+    tailscale(app, false, None, None);
+    let shown = Shown {
+        left: Some(443),
+        ..Shown::new(Starts::App, None)
+    };
+    app.show_tailnet(shown, None);
+}
+
+/// A service whose file has a line of somebody's own.
+fn own_lines(app: &mut App) {
+    tailscale(app, false, Some(443), None);
+    let shown = Shown {
+        rewrites: Some(
+            "Note: the unit file is written anew. Lines that go: Nice=5. Lines of your own belong \
+             into `systemctl --user edit talia.service`: those are kept."
+                .to_owned(),
+        ),
+        ..Shown::new(Starts::Service, Some(443))
+    };
+    app.show_tailnet(shown, Some(Question::Off));
 }
 
 /// "Use in another app (MCP)" after so many presses of "Next", the last with a code.

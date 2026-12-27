@@ -11,9 +11,9 @@ use talia_service::{
     Answer, Around, Choice, Command, Connect, Interrupted, Picked, SelfUpdateFeature, Serves,
     Start, Terminal,
 };
-use talia_tailscale::Tailscale;
 use talia_tailscale::parse::Target;
 use talia_tailscale::policy::Places;
+use talia_tailscale::{Look, Tailscale};
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{access, connect, version};
@@ -232,7 +232,7 @@ pub fn self_update(serves: Serves) -> SelfUpdateFeature {
 
 /// Says as JSON what stands in the way of publishing the server of `base_dir` on
 /// the tailnet, and where it would be. Changes nothing.
-pub fn look_at_tailscale(base_dir: &Path, port: Option<u16>) -> ExitCode {
+pub fn look_at_tailscale(base_dir: &Path, port: Option<u16>, program: Option<PathBuf>) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
@@ -246,7 +246,19 @@ pub fn look_at_tailscale(base_dir: &Path, port: Option<u16>) -> ExitCode {
     let target = server_at(base_dir);
     let look = runtime.block_on(async {
         let tailscale = Tailscale::new(Arc::new(SystemClock::new()));
-        talia_tailscale::look(&tailscale, &Places::default(), port, &target).await
+        let look = talia_tailscale::look(&tailscale, &Places::default(), port, &target).await;
+        let Some(home) = std::env::home_dir().filter(|home| home.is_absolute()) else {
+            return look;
+        };
+        let around = around(home, program);
+        match talia_service::before_tailscale(base_dir, port.is_some(), &around).await {
+            Ok(rewrites) => Look { rewrites, ..look },
+            Err(why) => Look {
+                managed: look.managed,
+                refused: Some(why.to_string()),
+                ..Look::default()
+            },
+        }
     });
     match talia_json::to_string(&look) {
         Ok(said) => {
