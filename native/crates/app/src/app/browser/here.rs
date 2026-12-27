@@ -1110,10 +1110,9 @@ impl Main {
         };
         if let Some(driver) =
             { self.browser.here.pages.get(key) }.and_then(|page| page.driver.clone())
+            && self.tells_driver(key, &driver, &news)
         {
-            if self.tells_driver(key, &driver, &news) {
-                return;
-            }
+            return;
         }
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;

@@ -333,7 +333,8 @@ impl Driver {
             let before = files.under_way.len();
             files.under_way.retain(|one| one != guid);
             let is_known = files.under_way.len() < before;
-            (is_known, files.given_up.iter().any(|one| one == guid))
+            let gone = files.given_up.extract_if(.., |one| one == guid);
+            (is_known, gone.count() > 0)
         };
         let is_wanted = is_known && !is_given_up;
         if let Some(path) = file.filter(|_| !is_wanted) {

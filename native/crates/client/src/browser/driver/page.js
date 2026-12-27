@@ -337,15 +337,20 @@ ${valued(Function, script)}`;
   // the field it was for. So it is known which one that is, whatever else the page does meanwhile, and
   // the page is not told.
   let hides = 0;
+  // One in no document may be held by nobody else, and would be gone before the agent answers.
+  let [watched, picked] = [null, null];
   const isPicker = (one) => one?.localName === "input" && one.type === "file";
   const ends = (event) => {
     if (!event.isTrusted || performance.now() > hides) return;
     hides = 0;
     event.stopImmediatePropagation();
-    say({ picks: numberOf(event.currentTarget) });
+    picked = event.currentTarget;
+    say({ picks: numberOf(picked) });
   };
   const watches = (one) => {
-    if (isPicker(one)) one.addEventListener("cancel", ends, true);
+    if (!isPicker(one)) return;
+    watched = one;
+    one.addEventListener("cancel", ends, true);
   };
   addEventListener("click", (event) => watches(event.composedPath()[0]), true);
 
