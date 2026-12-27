@@ -419,7 +419,7 @@ fn the_same_picture_at_two_paths_is_drawn_for_a_machine_without_one() {
     }
 }
 
-/// The settings say it is one icon, and the button takes it from a machine that has it.
+/// The settings say it is one icon, and name a machine only when its picture is a different one.
 #[test]
 fn the_settings_know_the_same_picture_at_two_paths() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -430,11 +430,11 @@ fn the_settings_know_the_same_picture_at_two_paths() {
     let page = written(&runtime);
     assert!(page.contains("icons/lamp.svg."), "{page}");
     assert!(!page.contains("Another icon on"), "{page}");
-    assert!(page.contains("Chosen on Quay and Tower only."), "{page}");
+    assert!(page.contains("Chosen on Tower and Quay only."), "{page}");
     // A machine with a different one is named.
     picks(&mut runtime, DESK, "/work/icons/buoy.svg", BUOY);
     let page = written(&runtime);
-    assert!(page.contains("Another icon on Quay and Tower."), "{page}");
+    assert!(page.contains("Another icon on Tower and Quay."), "{page}");
     picks(&mut runtime, DESK, "/work/icons/lamp.svg", LAMP);
     let page = written(&runtime);
     assert!(!page.contains("Another icon on"), "{page}");
