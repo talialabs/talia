@@ -23,14 +23,14 @@ fn answers(view: &View) -> bool {
 }
 
 /// Where these lead, and whether Tailscale is on.
-fn leading(names: &[&str], door: &Door, here_is_tailscale: bool) -> Trust {
+pub(super) fn leading(names: &[&str], door: &Door, here_is_tailscale: bool) -> Trust {
     let there = door.origin.strip_prefix("http://").expect("plain");
     let there: std::net::SocketAddr = there.parse().expect("an address");
     let tailscale = here_is_tailscale.then(|| there.ip());
     Trust::leading(names, there, tailscale.as_slice())
 }
 
-fn port(door: &Door) -> &str {
+pub(super) fn port(door: &Door) -> &str {
     door.origin.rsplit_once(':').expect("a port").1
 }
 
@@ -66,10 +66,9 @@ async fn nothing_that_opens_it_is_sent_before_the_yes_or_after_its_end() {
     let second = Door::to(&both.stage.there.machine, true).await;
     let other = told_as(&second.origin);
     tells(&both.stage.there, &[&other]);
-    both.hears(2);
-    both.until("the other one", |view| found(view) == [&*other])
-        .await;
     both.door.open.send_replace(false);
+    both.over(ACCOUNT).await;
+    both.hears(1);
     both.over(&other).await;
 
     // Taken back, the connection ends at once, and there is none there after the next start.
@@ -199,24 +198,6 @@ async fn an_encrypted_address_at_home_is_tried_without_a_question() {
     assert_eq!(first.expect("in time"), 0x16, "a TLS handshake");
     let view = both.until("it is told", |view| !found(view).is_empty());
     assert_eq!(view.await.unencrypted, Unencrypted::default());
-}
-
-#[tokio::test]
-async fn taken_back_it_also_ends_where_the_machine_tells_the_address_no_longer() {
-    let stage = Stage::new().await;
-    let door = Door::to(&stage.there.machine, true).await;
-    let near = told_as(&door.origin);
-    tells(&stage.there, &[&near]);
-    let mut both = Both::over_these(None, door, stage, false).await;
-    both.over(ACCOUNT).await;
-    both.hears(1);
-    both.over(&near).await;
-    tells(&both.stage.there, &[]);
-    both.hears(2);
-    both.until("it is gone", |view| found(view).is_empty())
-        .await;
-    both.says(false, false);
-    both.over(ACCOUNT).await;
 }
 
 const SESSION: &str = "machine/oauth/token";

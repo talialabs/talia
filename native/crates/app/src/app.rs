@@ -49,7 +49,7 @@ pub mod connect;
 mod connect_devices;
 pub(crate) mod connect_requests;
 pub(crate) mod connect_setup;
-mod connect_switch;
+pub(crate) mod connect_switch;
 pub mod continuation;
 pub mod conversation;
 pub mod deliveries;
@@ -104,6 +104,7 @@ pub mod links;
 pub mod live_html;
 pub mod local_env;
 mod low_limits;
+pub mod machine_menu;
 pub mod machines;
 pub mod machines_map;
 pub mod many;
@@ -2556,6 +2557,7 @@ impl Main {
             self.own_sign_in_lost();
             self.forget_runs();
         } else if !was {
+            self.row_session_reconnected();
             self.ask_refused_again();
             self.trackers_reconnected();
             self.forget_credit_question();

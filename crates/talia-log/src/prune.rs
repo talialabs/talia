@@ -50,8 +50,9 @@ const PRUNABLE: &str = "CASE
     WHEN event.event_type = 'run.updated'
       AND json_extract(event.payload_json, '$.status') = 'running' THEN 0
     -- The newest row keeps each stream's version and the sequence of its snapshot.
-    WHEN event.sequence = (
-      SELECT MAX(newer.sequence) FROM orchestration_events AS newer
+    -- By its version, for which there is an index: versions grow as sequences do.
+    WHEN event.stream_version = (
+      SELECT MAX(newer.stream_version) FROM orchestration_events AS newer
       WHERE newer.aggregate_kind = event.aggregate_kind
         AND newer.stream_id = event.stream_id
     ) THEN 0
@@ -121,7 +122,7 @@ const STREAM_HEADS: &str = "WITH RECURSIVE heads(aggregate_kind, stream_id, sequ
     SELECT * FROM (
       SELECT aggregate_kind, stream_id, sequence, 1 FROM orchestration_events
       WHERE ?1 IS NULL
-      ORDER BY aggregate_kind DESC, stream_id DESC, sequence DESC
+      ORDER BY aggregate_kind DESC, stream_id DESC, stream_version DESC
       LIMIT 1
     )
     UNION ALL
@@ -130,10 +131,10 @@ const STREAM_HEADS: &str = "WITH RECURSIVE heads(aggregate_kind, stream_id, sequ
     JOIN orchestration_events AS event ON event.sequence = coalesce(
       (SELECT sequence FROM orchestration_events
         WHERE aggregate_kind = heads.aggregate_kind AND stream_id < heads.stream_id
-        ORDER BY stream_id DESC, sequence DESC LIMIT 1),
+        ORDER BY stream_id DESC, stream_version DESC LIMIT 1),
       (SELECT sequence FROM orchestration_events
         WHERE aggregate_kind < heads.aggregate_kind
-        ORDER BY aggregate_kind DESC, stream_id DESC, sequence DESC LIMIT 1)
+        ORDER BY aggregate_kind DESC, stream_id DESC, stream_version DESC LIMIT 1)
     )
     WHERE heads.n < ?3
   )";

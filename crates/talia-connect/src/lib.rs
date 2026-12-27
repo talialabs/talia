@@ -21,6 +21,7 @@ mod dead;
 mod desk;
 mod feature;
 mod files;
+mod guide;
 mod hooks;
 mod http;
 mod internet;
@@ -33,6 +34,7 @@ mod request;
 mod service;
 mod sign_in;
 mod signatures;
+mod uptime;
 mod waker;
 mod web;
 

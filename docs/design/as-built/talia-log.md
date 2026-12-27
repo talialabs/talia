@@ -39,6 +39,22 @@ and needs the `Store` and the `Env`.
   | version 1 events and `legacy` receipts of threads | the thread's old messages were imported | those of threads not imported, and of projects |
   | effects | done or cancelled a week ago | failed, waiting and running ones; the continuation an unfinished run goes on from |
 
+- Old tool calls (`steps.rs`, upstream's `StepRetention.ts` of 82b9c8121 and its repairs, all after the pin), only where
+  the setting `deleteOldToolCalls` is on and more than 1 GiB of the database is in use, at the end of the same pass. The
+  setting is asked before every write; without a reader, a readable file or the key it is off, also when the file stops
+  being readable while the server runs.
+
+  | What | Goes when | Stays |
+  | --- | --- | --- |
+  | commands, file edits, searches, other tool calls, reasoning | their thread was not touched for 30 days, a subagent's for 2 | messages, answers, plans, checkpoints, failed and unfinished ones, what is shown inline, a stopped recording's call |
+  | long input and output of commands and other tool calls (over 4 KiB) | 2 days after a compaction later in the same conversation | the call, how it ended, both ends of the input, the last 2,000 characters a command printed |
+
+  Nothing goes from a thread at work, a side chat, a thread that a live fork or a waiting merge-back reads, or one whose
+  row is damaged, and no step whose row is damaged (upstream deletes that). Upstream also deletes the nodes of finished calls in threads that go on, and makes them up again in
+  every reader; talia keeps them. The mark `deleted-steps:<thread>` in `orchestration_v2_projection_metadata` tells
+  `talia-timeline` that rows went, and `expired-output:<thread>` until where output did; both go with the thread. An
+  import of T3 Code's settings leaves this one off. Upstream's limit of 128 KiB for each value of a new call is not here either.
+
   All other receipts stay for ever. A pass runs a minute after the start and
   every six hours (`compacted-at-v2` beside the database says when the last one
   ended, as upstream's does), effects every hour. A restart in the middle loses
@@ -57,7 +73,7 @@ Here (`maintain.rs`):
   was written meanwhile, on the writer's connection. Without this the log
   reaches the 20,000 frames at which a person's commit copies it. Where a
   reader holds the log, the pass goes on and waits again after as much more.
-- Each of the 19 writes of a purged thread is paced the same way.
+- Each of the 20 writes of a purged thread is paced the same way.
 
 At info level a walk says when its first row is about to go, how far it is every
 five minutes (percent by sequence), whether it deletes or only reads, and at the
@@ -154,6 +170,10 @@ thread whose message has no id ("accepted without a durable run"). None sends tw
 - Where a row's JSON or date cannot be read, upstream's pass fails and deletes
   nothing older. Here the pass goes on and the row stays. If it is one that may
   borrow a prompt, every old event of its thread stays, older and newer.
+- The purge of deleted threads passes over a damaged row since upstream's 8af222f42, after the pin: the other
+  threads are purged, and a deleted thread whose own row is damaged stays whole. One thing more than upstream:
+  a live fork whose row is damaged still keeps the deleted thread that it shows, by the transfer that made
+  it. Upstream looks there only for the deleted forks in between, and would delete that thread's messages.
 - The pace above.
 
 ## What surprised us

@@ -12,9 +12,11 @@ use serde::{Deserialize, Deserializer};
 use url::{Host, Url};
 
 use super::account::SignIn;
+use super::guide::Section;
 use super::link::{ELSEWHERE, Failure, Step};
 use super::place::origin;
 use super::saved::over_connect;
+use crate::routes::RISK;
 use crate::ssh::Target;
 
 /// What the machine says of its link (`EnvironmentCloudLinkStateResult`).
@@ -77,6 +79,7 @@ pub enum Reachability {
         protocol: Option<String>,
     },
     Unreachable {
+        cause: Option<String>,
         reason: String,
         hint: Option<String>,
         fix: String,
@@ -140,6 +143,12 @@ impl LinkState {
         !self.linked || !self.is_on()
     }
 
+    /// Whether a press to link it comes to something with this session: it may link it or be given the
+    /// right to, or there is nothing to do.
+    pub(super) fn goes_on_here(&self) -> bool {
+        !self.needs_link() || self.linkable_here() || self.is_given_right()
+    }
+
     /// Whether it is on for another account than `user`'s.
     #[must_use]
     pub fn is_anothers(&self, user: Option<&str>) -> bool {
@@ -201,7 +210,9 @@ impl Reachability {
                 parts.extend(protocol.map(str::to_uppercase));
                 parts.join(" · ")
             }
-            Self::Unreachable { reason, hint, fix } => {
+            Self::Unreachable {
+                reason, hint, fix, ..
+            } => {
                 let hint = hint.as_deref().unwrap_or_default();
                 let fix = format!("Fix: {fix}");
                 let parts = [reason.as_str(), hint, &fix];
@@ -257,6 +268,8 @@ pub struct Facts<'a> {
     pub doing: Option<Step>,
     /// How the last press ended, when not well.
     pub failure: Option<&'a Failure>,
+    /// The last press sent nothing, as nothing encrypts the way there, which is to this address.
+    pub unencrypted: Option<&'a str>,
     /// There is no connection to the machine.
     pub away: bool,
     /// The app goes by a sign-in of its own there, and not over the account.
@@ -312,6 +325,10 @@ pub struct Row {
     pub bad: bool,
     /// It is put right on the page of the account.
     pub in_account: bool,
+    /// The line below asks whether to go on over a way that nothing encrypts.
+    pub asks: bool,
+    /// The address of what helps with it.
+    pub more: Option<String>,
     pub control: Control,
     /// Shown for copying, between the words and the line below.
     pub command: Option<Command>,
@@ -351,8 +368,18 @@ const UNREADABLE: &str = "Whether Talia Connect is on is not known: the tunnel m
 const WAITS: &str = "Finish the sign-in in the browser. The machine is linked right after it.";
 const ANOTHERS: &str = "Talia Connect is on for another account than yours. Turn it off to link \
     this environment to your account.";
+const STAYS_VALID: &str = "What is sent stays valid until you turn Talia Connect off.";
 const SIGNED_OUT: &str = "You are not signed in to Talia Connect here. Turning it off closes the \
     tunnel, and the account goes on listing this machine.";
+
+/// Names the machine by its address, without the port: a second question about another address is
+/// then seen to be another one.
+fn unencrypted(address: &str) -> String {
+    let url = Url::parse(address).ok();
+    let there = { url.as_ref().and_then(Url::host_str) }.map(|host| format!(" at {host}"));
+    let there = there.unwrap_or_default();
+    format!("Nothing encrypts the way from this app to the machine{there}.")
+}
 
 impl Hold {
     /// `wanted`: what a press that is not answered yet turns it to. None where there is nothing to
@@ -392,6 +419,8 @@ impl Row {
             note: None,
             bad: false,
             in_account: false,
+            asks: false,
+            more: None,
             control,
             command: None,
         }
@@ -453,6 +482,17 @@ impl Row {
             Known::Read(_) if facts.away => Self::new(AWAY, Control::Unknown),
             Known::Read(state) => Self::read(facts, state),
         };
+        let is_off = Control::Switch {
+            on: false,
+            ready: true,
+        };
+        if let Some(address) = facts.unencrypted.filter(|_| row.control == is_off) {
+            let words = format!("{} {RISK} {STAYS_VALID}", unencrypted(address));
+            return Self {
+                asks: true,
+                ..row.noted(words, false)
+            };
+        }
         match facts.failure {
             Some(failure) => Self {
                 in_account: failure.full.is_some() || failure.listed,
@@ -524,7 +564,13 @@ impl Row {
             return row.noted(NO_WRITE, false);
         }
         match &state.reachability {
-            Some(looked @ Reachability::Unreachable { .. }) => row.noted(looked.line(), true),
+            Some(looked @ Reachability::Unreachable { cause, .. }) => {
+                let section = cause.as_deref().and_then(Section::of_look);
+                Self {
+                    more: section.map(Section::address),
+                    ..row.noted(looked.line(), true)
+                }
+            }
             _ if matches!(facts.sign_in, SignIn::Out { .. }) => row.noted(SIGNED_OUT, false),
             Some(looked) => row.noted(looked.line(), false),
             None => row,
@@ -645,6 +691,7 @@ pub(super) mod tests {
         doing: Option<Step>,
         away: bool,
         own: bool,
+        unencrypted: Option<&'static str>,
         this_computer: bool,
         name: Option<&'static str>,
         ssh: Option<Target>,
@@ -659,6 +706,7 @@ pub(super) mod tests {
             doing: None,
             away: false,
             own: true,
+            unencrypted: None,
             this_computer: false,
             name: None,
             ssh: None,
@@ -672,6 +720,7 @@ pub(super) mod tests {
             waits: case.waits,
             doing: case.doing,
             failure: None,
+            unencrypted: case.unencrypted,
             away: case.away,
             own: case.own,
             this_computer: case.this_computer,
@@ -716,6 +765,9 @@ pub(super) mod tests {
         assert_eq!(shown.words, NOT_REACHED);
         let note = "Port 7844 is blocked. Fix: Open it.";
         assert_eq!((shown.note.as_deref(), shown.bad), (Some(note), true));
+        assert_eq!(shown.more, None);
+        away["reachability"]["cause"] = json!("edge_unreachable");
+        assert_eq!(row(&away, |_| {}).more, Some(Section::Port.address()));
         // A look of a later kind hides nothing of the rest.
         away["reachability"] = json!({"status": "sleeping"});
         assert_eq!(row(&away, |_| {}).words, UNCHECKED);
@@ -902,6 +954,35 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn it_asks_only_where_the_switch_can_be_pressed() {
+        let asks = |state: &Value, change: fn(&mut Case)| {
+            row(state, |case| {
+                case.unencrypted = Some("http://192.168.1.20:3773");
+                change(case);
+            })
+        };
+        let shown = asks(&off(), |_| {});
+        assert_eq!((shown.asks, shown.bad, shown.control), (true, false, OFF));
+        let note = shown.note.expect("a question");
+        assert!(note.contains(RISK) && note.ends_with(STAYS_VALID), "{note}");
+        // It names the address, so that the question about another one is seen to be another.
+        let first = "Nothing encrypts the way from this app to the machine at 192.168.1.20. ";
+        assert!(note.starts_with(first), "{note}");
+        for (address, there) in [
+            ("http://tower.local:3773/", " at tower.local"),
+            ("http://[fd00::20]:3773", " at [fd00::20]"),
+            ("nowhere", ""),
+        ] {
+            let words = format!("Nothing encrypts the way from this app to the machine{there}.");
+            assert_eq!(unencrypted(address), words);
+        }
+        assert!(!row(&off(), |_| {}).asks);
+        assert!(!asks(&on(), |_| {}).asks);
+        assert!(!asks(&off(), |case| case.away = true).asks);
+        assert!(!asks(&off(), |case| case.sign_in = SignIn::Out { why: None }).asks);
+    }
+
+    #[test]
     fn webhooks_are_held_only_for_a_machine_with_a_tunnel() {
         let hold = |state: &Value, wanted: Option<bool>, change: fn(&mut Facts<'_>)| {
             let (known, sign_in) = (Known::Read(read(state.clone())), signed_in());
@@ -913,6 +994,7 @@ pub(super) mod tests {
                 waits: false,
                 doing: None,
                 failure: None,
+                unencrypted: None,
                 away: false,
                 own: true,
                 this_computer: false,

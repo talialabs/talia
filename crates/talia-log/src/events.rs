@@ -220,9 +220,12 @@ pub(crate) fn read(
             conditions.push_str(&format!(" AND {column} = ?{}", values.len()));
         }
     }
-    // Otherwise the sequence index wins and a command lookup scans every event.
+    // Otherwise the sequence index wins, and the events of a command or of a
+    // thread are looked for among all.
     let index = if command_id.is_some() {
         " INDEXED BY idx_orch_events_command_id"
+    } else if thread_id.is_some() {
+        " INDEXED BY idx_orchestration_events_agent_stream_sequence"
     } else {
         ""
     };

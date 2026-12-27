@@ -3157,6 +3157,10 @@ thread and the width of the list stay.
     closed notice alone (`Said::brief`).
   - What is copied leaves out words that another program wrote (`Failure::foreign`), and goes over the
     rest word by word: it hides rather too much. It has no steps, as they may hold the code.
+  - "More info" leads to a heading of `docs/connect-troubleshooting.md` on GitHub (`connect/guide.rs`),
+    for a way over Talia Connect only. It has three headings for upstream's one about sign-in, account
+    and link. Whoever renames a heading changes its link too: a test compares them, and versions that are
+    out keep the old one.
 - A machine that waits for approval says so in the list of threads and on the map (`Main::link`), where the
   web app says "Reconnecting".
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
@@ -3642,6 +3646,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   lists in `directEndpoints`; a loopback address gets no QR code, as the web
   app. The code is made by `qrcodegen` (MIT), as the server's is; a test reads
   it back with `rqrr` (dev-dependency, MIT or Apache-2.0, and ISC).
+- Settings, "Phone & browser" (`phone_view.rs`): the page of Talia Connect as a QR code, the steps on the phone,
+  and whether this computer is reached there. It is `PhoneSection` of the web app's welcome, where the code leads to
+  upstream's own app. The code holds the page's address alone. While the page is open, this computer's server is
+  asked as for the setup after a sign-in (`look_at_own_link`), and nothing heard before that is shown as now.
 - Not upstream's: a link can also name the machine's Talia Connect address
   (`tunnelHostname` of the link state, which the server says only while the
   tunnel is open; asked every 30 seconds while the page is shown). It is offered
@@ -4480,6 +4488,10 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
+- "Delete old tool calls" in the same section, where the server has the capability of that name: for the shown machine
+  alone, named where there is more than one, also under "All environments". On asks first and says what goes and when;
+  off does not. The words are short on purpose; when a pass runs and what else stays is in `talia-log.md`. Not under Labs, as
+  upstream has it: there it would be for all machines, and away from the size of the database.
 - One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
   cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
   rule written with the whole set as the web app does. A setting only all projects share says "Set
@@ -5433,9 +5445,18 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that
-  is told no longer goes, also over a paired way; over SSH nothing is heard. They are no saved ways: the client alone
+  is told no longer goes, also over a paired HTTPS way; over SSH nothing is heard. They are no saved ways: the client alone
   puts them between those the app tells of, the app only shows them, and they are in no question of who is trusted
   with pull requests (upstream leaves them out there too).
+  - **What a machine tells counts only over a connection that nobody in between can change** (`Route::is_sure`): over the
+    account's own way, HTTPS, and a found plain address of Tailscale's, which is held to its interface. Over any other
+    plain HTTP, a found one at home or one that was paired by hand (also with a number of Tailscale's, as that one is
+    not held to the interface), no address comes and none goes.
+  - The `found.json` of an app from before has no `sure`. Of what is in it only the plain addresses at home stay, with the
+    order and the yes; the first start takes the others off the disk, and the machine tells them again over the account.
+    In `direct.json` each entry has `sure`, and the same holds for one without it (`Store::settle`): the person pairs
+    the others once more. An app from before that writes these files drops the mark, so after going back and forth the
+    same happens again.
   - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
     that machine, then the account is asked for a code, and the code is changed for a session at that address.
     Upstream has one session for all addresses. So a renewal asks the account once more, and "Authorized clients" has
@@ -5557,6 +5578,24 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - This computer's own server has no switch, as upstream's has none, and an entry for it in the file does nothing.
 - With none on there is no window to have the settings in, so the pairing screen offers to switch each on.
 
+### The version of a machine in its row (`updates_view::in_row`)
+
+- A machine that is behind has its version after its address, and "Update" in its row: it updates that machine alone.
+  Its press runs on that machine's screen (`pane_view::own_machine`), which need not be the shown one. How it goes, and
+  why it failed, stands under the row.
+- The server that this app replaces with itself has no "Update" there: it comes with the app.
+- While a server restarts for its update the row says "Restarting", and neither the failure nor "Pair again".
+- The question before a desktop app restarts is drawn for whichever machine asks it.
+- "Version" on "Sharing & access" is the row of the About page.
+
+### The menu and the permissions of a machine's row (`app/machine_menu.rs`, `machine_menu_view.rs`)
+
+- "…" has the machine's sign and "Copy MCP URL". "Rename…", "Remove…" and the pin stay buttons of the row, where the
+  web app has them in the menu.
+- What the session may do at a machine is read when its menu or "Permissions" is opened, and again after a new
+  connection. The page "Sharing & access" reads its own, and forgets it when it closes.
+- The menu is drawn over the window, only while the page is open: the row has the button alone.
+
 ### Linking a machine (`connect/link.rs`)
 
 The service gives a challenge, the machine signs it, the service makes the tunnel, the machine takes
@@ -5572,6 +5611,20 @@ check on every connection that it is that one.
   long as for a word to the sign-in service (`asides`), so that it never takes the time that a
   token's renewal needs. A link cut off there may leave the machine in the list of the account; the
   next press replaces it.
+- All of a new link goes to the machine over one protected way (`Keys::protected`): `https`, this
+  computer (SSH ends here too), Talia Connect, or a plain address for as long as the connection is held to
+  Tailscale's interface. The one in use is first, then the others in their order, and the first whose sign-in
+  may link the machine is taken, whichever the app is connected over.
+- Where there is none, the press sends nothing and the row asks (`Told::Unencrypted`), in the words that an
+  address found at home has. "Use it" is a yes for that one link and for the address that was asked about: it is not
+  kept, the row asks again when the app goes over another plain one by then, and the yes to use a found address does
+  not count for it. Nor does a yes count for a number of Tailscale's: when the connection cannot be
+  held to Tailscale, the row says that the machine did not answer over it. All ways are asked at once who is
+  there and how the link stands, and the search ends after 8 s, also when one of them
+  stops answering in between. The question comes with the press, as only a try says whether a way answers and what its
+  sign-in may do. The setup after a sign-in leads to the settings for it. Upstream does not ask.
+- Ending a link and asking how it stands go over the way in use, as before. The app renews no link: a new
+  one is always a press on the switch.
 - The proof has to name the machine that was pressed before the service gets it. Should the service
   name another one all the same, the link of that one is taken back.
 - What the service has given is handed to the machine or taken back: also after signing out in between

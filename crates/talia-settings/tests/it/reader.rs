@@ -276,6 +276,67 @@ fn a_redacted_secret_is_read_from_its_file() {
     );
 }
 
+/// What it deletes does not come back, so only a plain yes counts.
+#[tokio::test]
+async fn old_tool_calls_are_deleted_only_where_the_file_says_so() {
+    for (file, is_on) in [
+        (None, false),
+        (Some("{}"), false),
+        (Some(r#"{"deleteOldToolCalls":false}"#), false),
+        (Some(r#"{"deleteOldToolCalls":true}"#), true),
+        (Some(r#"{"deleteOldToolCalls":null}"#), false),
+        (Some(r#"{"deleteOldToolCalls":"yes"}"#), false),
+        (Some(r#"{"deleteOldToolCalls":true"#), false),
+        (
+            Some(r#"{"deleteOldToolCalls":true,"textGenerationModelSelection":7}"#),
+            false,
+        ),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        let path = state.path().join("settings.json");
+        if let Some(file) = file {
+            fs::write(&path, file).unwrap();
+        }
+        let settings = SettingsService::new(state.path()).settings();
+        assert_eq!(
+            settings.delete_old_tool_calls == Some(true),
+            is_on,
+            "{file:?}"
+        );
+    }
+    // Not a file at all.
+    let state = tempfile::tempdir().unwrap();
+    fs::create_dir(state.path().join("settings.json")).unwrap();
+    let settings = SettingsService::new(state.path()).settings();
+    assert_eq!(settings.delete_old_tool_calls, None);
+
+    // Nor once it cannot be read any more.
+    let state = tempfile::tempdir().unwrap();
+    let path = state.path().join("settings.json");
+    let on = r#"{"deleteOldToolCalls":true}"#;
+    fs::write(&path, on).unwrap();
+    let service = Arc::new(SettingsService::new(state.path()));
+    service.load().await.unwrap();
+    assert_eq!(service.settings().delete_old_tool_calls, Some(true));
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    service.revalidate().await.unwrap_err();
+    assert_eq!(service.settings().delete_old_tool_calls, None);
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, on).unwrap();
+    service.revalidate().await.unwrap();
+    assert_eq!(service.settings().delete_old_tool_calls, Some(true));
+
+    let state = tempfile::tempdir().unwrap();
+    let started = Started::new(state.path()).await;
+    let writer = started.server.writer.lock().unwrap().clone().unwrap();
+    for on in [true, false] {
+        let patch = json!({ "deleteOldToolCalls": on });
+        writer.get().update(patch).await.unwrap();
+        assert_eq!(started.reader().current().delete_old_tool_calls, Some(on));
+    }
+}
+
 #[tokio::test]
 async fn a_lasting_yes_to_a_tool_is_kept_for_its_project() {
     let state = tempfile::tempdir().unwrap();

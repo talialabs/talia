@@ -33,19 +33,32 @@ const TYPES = {
   ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
 };
-const headers = Object.fromEntries(
-  [...readFileSync(join(dist, "_headers"), "utf8").matchAll(/^ {2}([\w-]+): (.+)$/gm)].map(
-    ([, name, value]) => [name, value],
-  ),
-);
+// The two files that Cloudflare reads, without the lines that only say something.
+const linesOf = (file) =>
+  readFileSync(join(dist, file), "utf8").split("\n").filter((line) => line.trim() && !line.startsWith("#"));
+const headers = {};
+let own;
+for (const line of linesOf("_headers")) {
+  const [, name, value] = /^ {2}([\w-]+): (.+)$/.exec(line) ?? [];
+  if (name) own[name] = value;
+  else own = headers[line] = {};
+}
+const redirects = new Map(linesOf("_redirects").map((line) => line.split(" ")).map(([from, ...leads]) => [from, leads]));
 
-// As Cloudflare serves it: the file, or for any other address the page itself.
+// As Cloudflare serves it: where _redirects leads, else the file, or for any other address the page itself.
 const server = createServer((request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+  const sent = { ...headers["/*"], ...headers[path] };
+  if (redirects.has(path)) {
+    const [location, code] = redirects.get(path);
+    response.writeHead(Number(code), { ...sent, location });
+    response.end();
+    return;
+  }
   let file = join(dist, path);
   if (!existsSync(file) || !statSync(file).isFile()) file = join(dist, "index.html");
   response.writeHead(200, {
-    ...headers,
+    ...sent,
     "content-type": TYPES[extname(file)] ?? "application/octet-stream",
   });
   response.end(readFileSync(file));
@@ -68,14 +81,21 @@ const { userAgent } = devices["iPhone 13"];
 const SIZES = [
   ["phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent }],
   ["laptop", { viewport: { width: 1280, height: 800 } }],
+  ["phone-dark", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent, colorScheme: "dark" }],
+  ["laptop-dark", { viewport: { width: 1280, height: 800 }, colorScheme: "dark" }],
 ];
+// What the page without a computer says to run there.
+const GET = "curl -fsSL https://app.talialabs.dev/get | sh";
+const FIRST = [`$${GET}`, "$talia connect",
+  "Skip the install if you already have talia.", "Or download the desktop app"];
 const expected = /clerk|talia\.invalid|relay\.talialabs\.dev|ERR_FAILED|ERR_NAME_NOT_RESOLVED|failed_to_load_clerk/i;
 
 mkdirSync(pictures, { recursive: true });
 const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
 const problems = [];
-for (const [size, device] of SIZES) {
-  for (const [name, path] of PAGES) {
+// The sizes at the same time: most of it is waiting.
+await Promise.all(SIZES.map(async ([size, device]) => {
+  for (const [name, path] of size.endsWith("-dark") ? PAGES.slice(0, 1) : PAGES) {
     const context = await browser.newContext(device);
     await context.route(
       (url) => url.hostname !== "127.0.0.1",
@@ -98,9 +118,36 @@ for (const [size, device] of SIZES) {
     await page.screenshot({ path: join(pictures, `${size}-${name}.png`) });
     const text = await page.evaluate(() => document.body.innerText);
     console.log(`--- ${size} ${name} (${page.url().replace(base, "")})\n${text.slice(0, 700)}`);
+    if (name === "home") {
+      const said = text.replace(/\s+/g, " ").replaceAll("$ ", "$");
+      for (const words of FIRST) if (!said.includes(words)) problems.push(`${size} ${name}: it does not say: ${words}`);
+      // Who reads it on a phone types it at the computer: it may break, and nothing of it may be cut off.
+      const isWhole = await page.evaluate((line) => {
+        const shown = [...document.querySelectorAll("span")].filter((one) => one.textContent.endsWith(line));
+        return shown.length > 0 && shown.every((one) => {
+          const { left, right } = one.getBoundingClientRect();
+          return one.scrollWidth <= one.clientWidth && left >= 0 && right <= document.documentElement.clientWidth;
+        });
+      }, GET);
+      if (!isWhole) problems.push(`${size} ${name}: the install line is cut off`);
+      if (/powershell/i.test(said)) problems.push(`${size} ${name}: a line for Windows, which talia has no version for`);
+    }
     await context.close();
   }
+}));
+// The install line's address leads to the script on GitHub, and the page does not answer in its place.
+const SCRIPT = "302 https://raw.githubusercontent.com/talialabs/talia/main/scripts/get no-store";
+for (const path of ["/get", "/get/"]) {
+  const answer = await fetch(base + path, { redirect: "manual" });
+  const said = [answer.status, answer.headers.get("location"), answer.headers.get("cache-control")].join(" ");
+  console.log(`--- ${path}: ${said}`);
+  if (said !== SCRIPT) problems.push(`${path} answers "${said}"`);
 }
+if (!existsSync(join(here, "../../scripts/get"))) problems.push("scripts/get is not where the install line leads");
+// What a phone draws on its home screen.
+const { icons } = JSON.parse(readFileSync(join(dist, "manifest.webmanifest"), "utf8"));
+for (const { src } of icons) if (!existsSync(join(dist, src))) problems.push(`the manifest names ${src}, which is not there`);
+if (!icons.some(({ purpose }) => purpose === "maskable")) problems.push("no icon that Android can cut");
 
 // As much of Clerk's script as the page asks of it before it sends a signed-in person on.
 const SIGNED_IN = `(() => {

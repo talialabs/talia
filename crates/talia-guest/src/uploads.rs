@@ -8,8 +8,7 @@ use http_body_util::{BodyExt as _, Limited};
 use multer::{Constraints, Multipart, SizeLimit};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use talia_json::utf16::lone_surrogate;
-use talia_prims::js::{is_js_whitespace, slice, trim, utf16_len};
+use talia_prims::js::{is_js_whitespace, trim, utf16_len};
 
 use crate::images::matches_signature;
 use crate::refusal::Refusal;
@@ -23,6 +22,10 @@ const MAX_FIELD_BYTES: u64 = 1024 * 1024;
 const FORM_BYTES: u64 = 64 * 1024;
 const MAX_TEXT: usize = 4_000;
 const MAX_NAME: usize = 40;
+/// The longest name of a file, and the longest ending with its dot, in characters.
+/// Upstream takes 255.
+const MAX_FILE_NAME: usize = 80;
+const MAX_ENDING: usize = 16;
 /// A name or one message. Anybody on the internet can send one.
 const MAX_JSON_BYTES: usize = 64 * 1024;
 
@@ -224,14 +227,27 @@ fn safe_name(name: &str, otherwise: &str) -> String {
             c => c,
         })
         .collect();
-    let cut = slice(cleaned.trim_matches(is_js_whitespace), 0, Some(255)).into_owned();
-    // Half of a character that did not fit goes too.
-    let halved = { cut.chars().last() }.is_some_and(|last| lone_surrogate(last).is_some());
-    match cut.as_str() {
-        "" => otherwise.to_owned(),
-        _ if halved => slice(&cut, 0, Some(254)).into_owned(),
-        _ => cut,
+    match cut(cleaned.trim_matches(is_js_whitespace)) {
+        name if name.is_empty() => otherwise.to_owned(),
+        name => name,
     }
+}
+
+/// A long name loses its middle: what is left can be read at a glance, and its
+/// ending still says what the file is. Counted in characters, so none is halved.
+fn cut(name: &str) -> String {
+    let length = name.chars().count();
+    if length <= MAX_FILE_NAME {
+        return name.to_owned();
+    }
+    let ending = { name.rfind('.') }.map_or("", |dot| &name[dot..]);
+    let ending = match ending.chars().count() {
+        2..=MAX_ENDING if !ending.contains(is_js_whitespace) => ending,
+        _ => "",
+    };
+    let room = MAX_FILE_NAME - 1 - ending.chars().count();
+    let start: String = name.chars().take(room).collect();
+    format!("{}…{ending}", start.trim_end_matches(is_js_whitespace))
 }
 
 /// What the files become (`classifyGuestUploads`). A picture must be what its
@@ -321,6 +337,35 @@ mod tests {
                 (false, "file", "application/octet-stream"),
             ]
         );
+    }
+
+    #[test]
+    fn a_long_name_is_cut_and_keeps_its_ending() {
+        let named = |name: &str| safe_name(name, "file");
+        let fits = format!("{}.pdf", "a".repeat(MAX_FILE_NAME - 4));
+        assert_eq!(named(&fits), fits);
+        assert_eq!(
+            named(&format!("a{fits}")),
+            format!("{}….pdf", "a".repeat(MAX_FILE_NAME - 5))
+        );
+        // Characters are counted, and stay whole.
+        let wide = named(&format!("{}.pdf", "\u{1f600}".repeat(200)));
+        assert_eq!(wide.chars().count(), MAX_FILE_NAME);
+        assert!(wide.ends_with("\u{1f600}….pdf"));
+        // What is no ending goes with the rest.
+        for name in [
+            "a".repeat(300),
+            format!("a.{}", "b".repeat(300)),
+            format!("{}.", "a".repeat(300)),
+            format!("{}. and more", "a".repeat(300)),
+        ] {
+            let cut = named(&name);
+            assert_eq!(cut.chars().count(), MAX_FILE_NAME, "{name}");
+            assert!(cut.ends_with('…'), "{cut}");
+        }
+        // No space is left before the mark.
+        let spaced = format!("{}{}b.txt", "a".repeat(60), " ".repeat(100));
+        assert_eq!(named(&spaced), format!("{}….txt", "a".repeat(60)));
     }
 
     #[test]

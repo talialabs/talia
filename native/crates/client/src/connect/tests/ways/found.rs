@@ -6,9 +6,11 @@ use std::collections::{HashMap, HashSet};
 use super::*;
 use crate::Follow;
 use crate::keys::Gate;
+use crate::offline::Keeper;
 use crate::settings;
 
 mod direct;
+mod sure;
 mod unencrypted;
 
 const DESCRIPTION: &str = "machine/.well-known/t3/environment";
@@ -102,8 +104,9 @@ impl Both {
         let mut ways: Vec<Route> = own.map(|own| own.paired(PAIRED)).into_iter().collect();
         ways.push(account);
         let others = ways.split_off(1);
-        let kept = kept.then_some((&session, store));
-        let client = Client::start_over(ways.remove(0), others, kept, || {});
+        let kept = kept.then(|| Keeper::new(store, &session));
+        let gate = Gate::by(ways.remove(0), others, self.stage.trust.clone());
+        let client = Client::launch_by(gate, kept, || {});
         self.client = client.expect("a thread");
     }
 
@@ -174,16 +177,12 @@ async fn an_address_the_machine_tells_is_used_and_forgotten() {
     assert_eq!(both.each_has_its_own(), 2);
     assert_eq!(both.stage.times("machine/oauth/token"), 2);
 
-    // It is told no longer: it goes, and the connection stays while it holds.
-    let sockets = both.stage.times("machine/ws");
+    // It is told no longer: it goes at the next connection over the account.
     tells(&both.stage.there, &[]);
-    both.hears(2);
-    let gone = |view: &View| view.found.found.is_empty();
-    let view = both.until("it is gone", gone).await;
-    assert!(matches!(view.connection, State::Connected { .. }));
-    assert_eq!(both.stage.times("machine/ws"), sockets);
     both.door.open.send_replace(false);
     both.over(ACCOUNT).await;
+    let gone = |view: &View| view.found.found.is_empty();
+    both.until("it is gone", gone).await;
 }
 
 #[tokio::test]

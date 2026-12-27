@@ -66,6 +66,12 @@ impl Place {
         format!("{} {} {}", self.service, self.sign_in, self.client)
     }
 
+    /// Where a person's machines are in any browser, for a picture without an account.
+    #[must_use]
+    pub const fn usual_page() -> &'static str {
+        BUILT_IN[1].1
+    }
+
     /// The settings of the page, which have the menu of the account at their foot: the name, the
     /// addresses, where somebody is signed in, and signing out of the browser.
     pub(super) fn manage(&self) -> String {
@@ -141,6 +147,7 @@ mod tests {
         let own = read(&[(SERVICE, " ")]).expect("talia's own");
         assert_eq!(own.service, "https://relay.talialabs.dev");
         assert_eq!(own.manage(), "https://app.talialabs.dev/settings");
+        assert_eq!(own.page, Place::usual_page());
         assert_eq!(
             own.sign_in,
             "https://coherent-insect-3144.clerk.accounts.dev"
