@@ -10,11 +10,12 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use rune::{ElementInfo, Env, Runtime};
+use talia_native::app::pill::About;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 
-use crate::settle;
+use crate::{FRAME, settle};
 
 const CONTROLS: [&str; 8] = [
     "button",
@@ -254,6 +255,36 @@ fn shown_in_the_tree(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     up && open
 }
 
+/// Whether it goes back to the list of the subagents and that stands beside it already, as it does once
+/// the subagent was moved to a tab.
+fn list_is_beside(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let goes_back = matches!(element.key.as_deref(), Some("linked-back" | "agent-back"));
+    goes_back && { runtime.elements().into_iter() }
+        .any(|one| !one.exiting && name(&one) == "tab \"Subagents\"" && chosen(runtime, &one))
+}
+
+/// Whether it scrolls to an approval that is in sight already and stands open in the pill.
+fn approval_is_in_sight(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let scrolls = { element.accessible_name.as_deref() }
+        .is_some_and(|name| name.ends_with(". Scroll to approval"));
+    let Some(main) = runtime.state.main().filter(|_| scrolls) else {
+        return false;
+    };
+    main.panes().into_iter().any(|pane| {
+        let there = main.with_pane(pane, |main| {
+            let Some((shown, item)) = main.pill_approval() else {
+                return false;
+            };
+            let at = main.rows.iter().position(|row| row.row.key() == item.id);
+            element.path.contains(&format!("/{}/", main.pane_key()))
+                && shown.count == 1
+                && main.pill_is_open(About::Approval)
+                && at.is_some_and(|at| main.navigate.seen.contains(&at))
+        });
+        there == Some(true)
+    })
+}
+
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
 /// one too: which of the screens presses it, and after what, differs from run to run.
 fn is_expected(screen: &str, control: &str) -> bool {
@@ -276,13 +307,14 @@ fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &El
         && runtime.elements().iter().any(|one| one.role == "alert")
 }
 
-/// Whether a notice or the open report box lies over the place where a pointer would press it.
+/// Whether a notice, the open report box or the pill over the message field lies over the place where
+/// a pointer would press it.
 fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     let [x, y, width, height] = element.rect;
     let (x, y) = (x + width / 2.0, y + height / 2.0);
     let all = runtime.elements();
     // The second: those of a server that is not in front.
-    let over = ["#0/notices/", "#0/notices:", "/report-box"];
+    let over = ["#0/notices/", "#0/notices:", "/report-box", "/pill-place/"];
     over.iter().any(|over| {
         !element.path.contains(over)
             && all.iter().any(|one| {
@@ -360,7 +392,7 @@ impl Screens {
         let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
         let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
         // What counts is where the screen comes to rest. The frames until then were most of the
-        // walk's time.
+        // walk's time, and a sign that never rests looked like the doing of every press.
         runtime.set_system_reduced_motion(true);
         let (_, fill) = { scenes::ALL.iter() }
             .find(|(scene, _)| *scene == self.screen)
@@ -408,6 +440,18 @@ fn one_too_many(counted: &mut BTreeMap<&'static str, usize>, control: &ElementIn
     })
 }
 
+/// Fails where something changes without a press: every press of that screen would seem to do
+/// something. The sign of a thread that works did so in the sidebar, and hid dead controls.
+fn moves_by_itself(runtime: &mut Runtime<App>, screen: &str) {
+    let before = seen(runtime);
+    for _ in 0..30 {
+        runtime.frame(FRAME);
+    }
+    let after = seen(runtime);
+    let changed = { before.lines().zip(after.lines()) }.find(|(before, after)| before != after);
+    assert!(before == after, "{screen} changes by itself: {changed:?}");
+}
+
 /// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
 fn walk(
     screen: &'static str,
@@ -416,9 +460,10 @@ fn walk(
     off: &mut BTreeSet<String>,
 ) -> usize {
     let screens = Screens { screen };
-    let shown = screens.open();
+    let mut shown = screens.open();
     let first = controls(&shown);
     let known: BTreeSet<_> = first.iter().map(place).collect();
+    moves_by_itself(&mut shown, screen);
     let mut pressed = 0;
     let mut one = |parent: Option<&ElementInfo>, control: &ElementInfo| {
         let start = Instant::now();
@@ -428,6 +473,8 @@ fn walk(
             || only_drags(&here)
             || shown_in_the_tree(&runtime, &here)
             || pins_a_card(&runtime, &here)
+            || list_is_beside(&runtime, &here)
+            || approval_is_in_sight(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
         pressed += 1;
@@ -860,8 +907,8 @@ fn a_file_added_to_a_covered_message_joins_what_is_written_there() {
 /// without optimisations: "Connect" on the pairing screen needed between 2.25 and 2.5 MB.
 pub(crate) const STACK: usize = 8 << 20;
 
-// In parts, for the length: as one test it took half an hour at GitHub, where every fourth test in the
-// order of the names runs on a machine of its own. With names side by side each part gets one.
+// In parts, for the length: together they take 40 minutes at GitHub, where each part gets a machine of
+// its own (`scripts/ci-slow-tests`).
 #[test]
 fn every_control_does_something_or_says_that_it_cannot_part_1() {
     every_control_of(0);
@@ -882,8 +929,18 @@ fn every_control_does_something_or_says_that_it_cannot_part_4() {
     every_control_of(3);
 }
 
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_5() {
+    every_control_of(4);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_6() {
+    every_control_of(5);
+}
+
 /// Parts of [`every_control_of`]. Every screen is in one, whatever their number.
-const PARTS: usize = 4;
+const PARTS: usize = 6;
 
 fn every_control_of(part: usize) {
     let (pressed, dead) = press_all(screens().skip(part).step_by(PARTS));
@@ -920,7 +977,7 @@ pub(crate) fn press_all(
         );
         (screen, pressed, dead, off)
     };
-    // As many screens at once as there are cores. All 240 of a part at once kept 5 GB of windows.
+    // As many screens at once as there are cores. All of a part at once kept 5 GB of windows.
     let cores = std::thread::available_parallelism().map_or(4, usize::from);
     let walked: Vec<_> = std::thread::scope(|scope| {
         let workers: Vec<_> = { 0..cores }

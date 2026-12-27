@@ -537,12 +537,6 @@ impl App {
         }
     }
 
-    /// Asks once more for the token of a server that could not be opened, which stays beside the
-    /// others.
-    pub(crate) fn open_beside_again(&mut self, server: &str) {
-        self.connect_next(vec![server.to_owned()], None);
-    }
-
     /// A server was removed, and its tabs with it. Gives the one whose tabs are left in front, where
     /// that is connected.
     pub(super) fn window_forgets(&mut self, id: &str) -> Option<String> {
