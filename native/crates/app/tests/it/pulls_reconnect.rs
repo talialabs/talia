@@ -45,6 +45,14 @@ fn count(runtime: &Runtime<App>, method: &str) -> usize {
     asked(runtime, method).len()
 }
 
+/// The app looks at what is due.
+fn looked(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
 /// The connection goes and comes, with nothing lost of the pull request: what the server says of it
 /// now is read once, and nothing is made to be forgotten for it.
 fn asks_only_what_is_new(runtime: &mut Runtime<App>) {
@@ -52,9 +60,7 @@ fn asks_only_what_is_new(runtime: &mut Runtime<App>) {
     let [invalidated, diffs, details] = pull.map(|one| count(runtime, one));
     for there in [false, true] {
         connected(runtime, there);
-        runtime.update(|app, tx| {
-            poll(app, 0.0, tx);
-        });
+        looked(runtime);
     }
     let now = pull.map(|one| count(runtime, one));
     assert_eq!(now, [invalidated, diffs, details + 1]);
@@ -133,6 +139,49 @@ fn a_page_lost_with_the_connection_is_read_again_once_it_is_back() {
     let before = count(&runtime, INVALIDATE);
     connected(&mut runtime, true);
     assert_eq!(count(&runtime, INVALIDATE), before + 1);
+}
+
+#[test]
+fn a_connection_that_came_back_between_two_looks_is_a_new_one_too() {
+    let mut runtime = scene("pulls-chosen");
+    let main = runtime.state.main_mut().expect("main");
+    main.open_page(Page::Pulls);
+    answer_page(&mut runtime);
+    looked(&mut runtime);
+    let before = count(&runtime, "pullRequests.detail");
+    looked(&mut runtime);
+    assert_eq!(count(&runtime, "pullRequests.detail"), before);
+    connected(&mut runtime, false);
+    connected(&mut runtime, true);
+    looked(&mut runtime);
+    assert_eq!(count(&runtime, "pullRequests.detail"), before + 1);
+}
+
+#[test]
+fn a_page_that_is_read_again_as_it_was_lost_is_not_read_twice() {
+    let mut runtime = scene("pulls-chosen");
+    let main = runtime.state.main_mut().expect("main");
+    main.open_page(Page::Pulls);
+    answer_page(&mut runtime);
+    looked(&mut runtime);
+    let main = runtime.state.main_mut().expect("main");
+    main.refresh_pull();
+    connected(&mut runtime, false);
+    lose(&mut runtime, INVALIDATE);
+    lose(&mut runtime, "pullRequests.detail");
+    lose(&mut runtime, "pullRequests.activity");
+    looked(&mut runtime);
+    let read = ["pullRequests.detail", "pullRequests.activity"];
+    let before = read.map(|one| count(&runtime, one));
+    connected(&mut runtime, true);
+    looked(&mut runtime);
+    heard(&mut runtime, INVALIDATE, Value::Null);
+    answer_page(&mut runtime);
+    looked(&mut runtime);
+    assert_eq!(
+        read.map(|one| count(&runtime, one)),
+        before.map(|one| one + 1)
+    );
 }
 
 #[test]

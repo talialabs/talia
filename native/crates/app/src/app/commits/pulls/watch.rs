@@ -30,8 +30,8 @@ pub(super) struct State {
     now: Millis,
     /// The pages that were on the screen at the last look.
     shown: HashSet<String>,
-    /// The connection was gone since the last look.
-    parted: bool,
+    /// Which connection it was at the last look (`Main::handoff`): it can go and come between two.
+    connection: Option<u64>,
     following: Option<u64>,
     heard: Heard,
 }
@@ -99,11 +99,11 @@ impl Reads {
         }
     }
 
-    /// It may all have changed.
+    /// It may all have changed. What is on its way is asked again on the new connection as it is.
     fn doubt(&mut self) {
-        self.detail.told = true;
-        self.activity.told = true;
-        self.stack.told = true;
+        for part in [&mut self.detail, &mut self.activity, &mut self.stack] {
+            part.told |= !part.waiting;
+        }
     }
 }
 
@@ -174,16 +174,18 @@ impl Page {
 impl Main {
     /// Reads of the pull requests on the screen what is due. Returns when to look again.
     pub(crate) fn pull_watch_tick(&mut self, now: Millis, look: Look) -> Option<Millis> {
+        let connection = self.handoff.connections;
         let pulls = &mut self.commits.pulls;
         pulls.watch.now = now;
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
-            pulls.watch.parted = true;
-            return None;
-        }
-        if std::mem::take(&mut pulls.watch.parted) {
-            for page in pulls.pages.values_mut() {
+        let before = pulls.watch.connection.replace(connection);
+        if before.is_some_and(|before| before != connection) {
+            // A page that is being read is read on it already.
+            for page in pulls.pages.values_mut().filter(|page| !page.reading) {
                 page.reads.doubt();
             }
+        }
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return None;
         }
         let before = std::mem::take(&mut pulls.watch.shown);
         if pulls.pages.is_empty() {
