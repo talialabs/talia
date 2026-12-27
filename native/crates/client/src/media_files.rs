@@ -15,7 +15,7 @@ use hyper::{Request, StatusCode, header};
 
 use crate::browser_files::{self, refused};
 use crate::client::NOT_REACHED;
-use crate::http;
+use crate::http::{self, HttpError};
 use crate::keys::{Keys, Unanswered};
 use crate::rpc::Refusal;
 use crate::transport::Trust;
@@ -60,6 +60,10 @@ pub(crate) async fn of_web(
     let answer = http::foreign_file(address, trust)
         .await
         .map_err(|error| refused(error.to_string()))?;
+    // Another yes brings no file.
+    if answer.status() != StatusCode::OK {
+        return Err(refused(HttpError::Status(answer.status()).to_string()));
+    }
     let kind = answer.headers().get(header::CONTENT_TYPE);
     let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
     let kind = kind.split(';').next().unwrap_or_default().trim();
@@ -142,6 +146,7 @@ mod tests {
             (says("video/mp4", 100, b"half"), "broke off"),
             (says("Text/HTML; charset=utf-8", 4, b"page"), "a web page"),
             (gone, "404"),
+            (b"HTTP/1.1 204 No Content\r\n\r\n".to_vec(), "204"),
         ] {
             let folder = tempfile::tempdir().unwrap();
             let (at, _told) = host(vec![answer]);

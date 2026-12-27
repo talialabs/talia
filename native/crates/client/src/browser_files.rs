@@ -12,6 +12,8 @@
 //! - On macOS a saved file is marked as downloaded (`com.apple.quarantine`), with `xattr`.
 //! - Both carry the session's token, to the server that gave it and nowhere else: the path is one
 //!   of the preview's two, and no answer is followed elsewhere.
+//!
+//! The files of a message are written here too, but got by [`media_files`], without the token.
 
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
