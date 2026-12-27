@@ -249,7 +249,8 @@ impl Compacted {
                 // The turn of a note on a task of the original session. While
                 // that session is open, no `task_notification` line comes first.
                 let origin = raw.get("origin").and_then(|origin| origin.get("kind"));
-                if origin.and_then(Value::as_str) == Some("task-notification") {
+                let commanded = text("local_command").is_some();
+                if origin.and_then(Value::as_str) == Some("task-notification") && !commanded {
                     self.notified = false;
                     return false;
                 }
@@ -259,8 +260,7 @@ impl Compacted {
                 // notification in a turn of its own; /compact runs after that. An
                 // older CLI does not say which of the two a result is of. A
                 // /compact that failed is a success without a boundary too.
-                let notification_turn =
-                    self.notified && !self.boundary && succeeded && text("local_command").is_none();
+                let notification_turn = self.notified && !self.boundary && succeeded && !commanded;
                 self.compacted = succeeded;
                 self.notified = false;
                 return !notification_turn;
@@ -828,12 +828,6 @@ impl Shared {
         }
         let cwd = {
             let state = self.lock();
-            // The conversation is the copy once it was adopted, also while it
-            // has nothing of its own that `files::discard` could see.
-            let copy = &prepared.native_thread_id;
-            if state.opened.contains(copy) || self.adapter.adopted().contains_key(copy) {
-                return;
-            }
             state.live.as_ref().and_then(|live| live.cwd.clone())
         };
         let cwd = cwd.unwrap_or_else(|| self.session.cwd.as_str().to_owned());

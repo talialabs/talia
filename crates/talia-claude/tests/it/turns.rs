@@ -2499,10 +2499,11 @@ fn transcripts_left(session: &Session) -> usize {
         .count()
 }
 
-/// The result of the note's turn is not the one of `/compact`, and an adopted
-/// copy is the conversation: it stays, whoever asks to discard it.
+/// The result of the note's turn is not the one of `/compact`. A copy that was
+/// applied goes too when the thread then does not move to it: turn start only
+/// keeps it once that is written.
 #[tokio::test]
-async fn a_copy_that_first_answers_a_note_is_compacted_and_kept_once_adopted() {
+async fn a_copy_that_first_answers_a_note_is_compacted_and_applied() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().canonicalize().unwrap();
     let (session, prepared) = copy_with_a_note(&dir, <[Value]>::to_vec).await;
@@ -2516,8 +2517,7 @@ async fn a_copy_that_first_answers_a_note_is_compacted_and_kept_once_adopted() {
     assert!(soon("the apply", applying).await.unwrap().is_some());
     let discarding = session.runtime.discard_prepared_compaction(&prepared);
     soon("the discard", discarding).await;
-    let copy = format!("{}.jsonl", prepared.native_thread_id);
-    assert!(session.transcripts().join(copy).exists());
+    assert_eq!(transcripts_left(&session), 1);
 }
 
 /// The same copy when it is not adopted.

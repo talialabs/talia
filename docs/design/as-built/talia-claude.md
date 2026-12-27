@@ -263,7 +263,9 @@ Proof: `parity/scenarios/15-mcp-servers.mjs`.
     names the shell. Then most copies get no note.
   - A copy with that note (a resumed subagent still brings one) can be adopted and
     can be deleted; one with a report of how a task ended can only be deleted.
-  - An adopted copy is never discarded, also before it has a message of its own.
+  - What keeps an adopted copy is turn start (`Taken::keep`), once the thread's
+    move to it is written. The adapter cannot know: an applied copy whose move is
+    refused has to go.
 - Going back and closing a session wait for the process too, at most as long.
   Upstream only starts the close there. A closed CLI's lines end at once, but it
   can still write its transcript, and a command it moved to the background is

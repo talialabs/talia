@@ -279,6 +279,36 @@ mod tests {
         }
     }
 
+    /// A copy cut at a tool result: the note stands between Claude's stop and the
+    /// boundary, which names it as what came before.
+    #[test]
+    fn a_compacted_copy_with_a_note_can_be_adopted() {
+        let unused = |before: &str| {
+            let rows = [
+                json!({
+                    "type": "assistant", "uuid": "a1", "parentUuid": "u1",
+                    "message": {
+                        "model": "<synthetic>", "stop_reason": "stop_sequence",
+                        "content": [{"type": "text", "text": "No response requested."}],
+                    },
+                }),
+                note_row(),
+                json!({
+                    "type": "system", "subtype": "compact_boundary", "uuid": "b1",
+                    "logicalParentUuid": before,
+                }),
+            ];
+            let mut reader = Reader::new(ReadOptions::default());
+            reader.push(unused_copy().as_bytes());
+            for row in rows {
+                reader.push(line(row).as_bytes());
+            }
+            is_unused_copy(reader.end().entries.as_deref(), None)
+        };
+        assert!(unused("n1"));
+        assert!(!unused("a1") && !unused("elsewhere"));
+    }
+
     #[test]
     fn a_shell_named_after_a_compaction_is_taken_out_of_a_copy() {
         let home = tempfile::tempdir().unwrap();
