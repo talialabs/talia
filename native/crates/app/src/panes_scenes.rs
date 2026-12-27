@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use talia_native_client::Beside;
 use talia_native_client::catalog::Catalog;
 use talia_native_client::requests::Reply;
-use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::shell::{Access, Section, ThreadRow, ThreadState};
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ThreadView, Tool, ToolKind};
 use talia_native_client::time::Millis;
@@ -328,6 +328,10 @@ fn row(work: &Work) -> ThreadRow {
     row.cwd = format!("/work/{}", work.id);
     row.root = format!("/work/{}", project.to_lowercase());
     row.worktree = true;
+    // With full access nothing is asked.
+    if work.state == ThreadState::NeedsApproval {
+        row.access = Access::Supervised;
+    }
     row
 }
 
