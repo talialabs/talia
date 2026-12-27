@@ -14,7 +14,8 @@ use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::notices::Notice;
-use crate::app::updates::Run;
+use crate::app::settings::Page;
+use crate::app::updates::{Apart, Run};
 use crate::app::{App, Main};
 use crate::environments_page::of_row;
 use crate::icons;
@@ -122,7 +123,7 @@ fn action(look: &Look, main: &Main, offer: &Offer, prefix: &str, words: &str) ->
             let label = main.server_label();
             let (words, title, said) = if *install {
                 (
-                    "Copy update command",
+                    COPY_UPDATE,
                     "Update command copied",
                     format!("Run `{command}` on {label}, then restart t3 with your usual options."),
                 )
@@ -242,18 +243,120 @@ pub(crate) struct InRow {
     pub below: Option<El>,
 }
 
+const COPY_UPDATE: &str = "Copy update command";
+
+/// Says that the command for the machine `name` was copied, and what to do then.
+fn note_command(app: &mut App, command: &str, name: &str, then: &str) {
+    if let Some(main) = app.main_mut() {
+        let words = format!("Run `{command}` on {name}. {then}");
+        main.notify(Notice::success("Update command copied").text(words));
+    }
+}
+
+type HelpPress = Box<dyn Fn(&mut App, &mut Tx)>;
+
+/// What helps where a machine and this app speak different versions: the words of the button, what
+/// it is called, and the press.
+pub(crate) struct Help {
+    pub words: &'static str,
+    pub named: String,
+    pub press: HelpPress,
+}
+
+/// This app is the older one: its own update is on the About page.
+pub(crate) fn update_this_app(name: &str) -> Help {
+    Help {
+        words: "Update this app",
+        named: format!("Update this app to connect to {name}"),
+        press: Box::new(|app, _| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::About);
+            }
+        }),
+    }
+}
+
+/// The machine is, and has to be told by a person. `then`: what to do after that.
+pub(crate) fn copy_for(name: &str, command: String, then: &'static str) -> Help {
+    let machine = name.to_owned();
+    Help {
+        words: COPY_UPDATE,
+        named: format!("{COPY_UPDATE} for {name}"),
+        press: Box::new(move |app, tx| {
+            tx.copy(command.clone());
+            note_command(app, &command, &machine, then);
+        }),
+    }
+}
+
+/// The row of a machine that this app cannot talk to, for its version or the app's
+/// (`OutdatedServerUpdateAction`). `again`: the last update failed.
+fn apart_row(look: &Look, id: &str, main: &Main, apart: &Apart, again: bool) -> InRow {
+    let name = main.environment.as_str();
+    let key = format!("machine-update:{id}");
+    let help = match apart {
+        Apart::App => update_this_app(name),
+        Apart::Server(Way::Copy { command, .. }) => {
+            copy_for(name, command.clone(), "Then press Reconnect.")
+        }
+        Apart::Server(Way::Run { .. }) => {
+            let words = if again { "Retry update" } else { "Update" };
+            let press = of_row(look, key, words, format!("{words}: {name}"));
+            let press = press
+                .help("Its machine updates it over SSH. The server restarts.")
+                .on_press(|app: &mut App| {
+                    let now = app.time();
+                    if let Some(main) = app.main_mut() {
+                        main.note_time(now);
+                        main.update_unasked();
+                    }
+                });
+            return InRow {
+                press: Some(own_machine(id, press)),
+                below: None,
+            };
+        }
+        Apart::Server(Way::Note(note)) => {
+            let says = line(note.clone(), look.muted).key(format!("machine-update-says:{id}"));
+            return InRow {
+                press: None,
+                below: Some(says),
+            };
+        }
+    };
+    let Help {
+        words,
+        named,
+        press,
+    } = help;
+    let button = of_row(look, key, words, named);
+    InRow {
+        press: Some(button.on_press(move |app: &mut App, tx: &mut Tx| press(app, tx))),
+        below: None,
+    }
+}
+
 /// The update of the server of machine `id`, whose screen is `main` and need not be the shown one.
-pub(crate) fn in_row(look: &Look, id: &str, main: &Main, offer: Option<&Offer>) -> InRow {
+pub(crate) fn in_row(
+    look: &Look,
+    id: &str,
+    main: &Main,
+    (offer, apart): (Option<&Offer>, Option<&Apart>),
+) -> InRow {
     let prefix = format!("machine-{id}-");
     let block = || col().key(format!("machine-update-says:{id}")).gap(4.0);
     if let Some(run) = main.updates.run() {
         let below = block()
             .max_w(448.0)
             .child(run_block(look, main, run, &prefix));
+        let again = apart.filter(|_| run.failed.is_some());
         return InRow {
-            press: None,
+            press: again.and_then(|apart| apart_row(look, id, main, apart, true).press),
             below: Some(own_machine(id, below)),
         };
+    }
+    if let Some(apart) = apart {
+        return apart_row(look, id, main, apart, false);
     }
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let Some(offer) = offer.filter(|_| connected) else {

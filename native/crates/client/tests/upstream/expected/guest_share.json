@@ -1,0 +1,381 @@
+{
+ "offered": [
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    }
+   },
+   "offered": true
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {}
+   },
+   "offered": true
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {}
+    }
+   },
+   "offered": true
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": true
+     }
+    }
+   },
+   "offered": true
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "organization": "Example Corp",
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {
+      "linkedEnvironments": false
+     }
+    }
+   },
+   "offered": true
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {}
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {}
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": true
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "organization": "Example Corp",
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": true,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {
+      "linkedEnvironments": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {}
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {}
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": true
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "organization": "Example Corp",
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": true
+    },
+    "managedPolicy": {
+     "limits": {
+      "linkedEnvironments": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {}
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {}
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": true
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "organization": "Example Corp",
+     "limits": {
+      "connect": false
+     }
+    }
+   },
+   "offered": false
+  },
+  {
+   "permitted": false,
+   "config": {
+    "settings": {
+     "guestSharingEnabled": false
+    },
+    "managedPolicy": {
+     "limits": {
+      "linkedEnvironments": false
+     }
+    }
+   },
+   "offered": false
+  }
+ ],
+ "close": {
+  "type": "thread.guest-share.close",
+  "commandId": "command:1",
+  "threadId": "thread:1"
+ },
+ "send": {
+  "type": "message.dispatch",
+  "commandId": "command:1",
+  "threadId": "thread:1",
+  "messageId": "command:1",
+  "guestMessageId": "guest-message:1",
+  "text": "",
+  "attachments": [],
+  "dispatchMode": {
+   "type": "queue_after_active"
+  },
+  "createdBy": "user",
+  "creationSource": "web"
+ },
+ "dismiss": {
+  "type": "thread.guest-message.dismiss",
+  "commandId": "command:1",
+  "threadId": "thread:1",
+  "guestMessageId": "guest-message:1"
+ }
+}

@@ -247,6 +247,11 @@ server to the same release. An older one that cannot be asked is updated by its 
 the machine run. It goes on there when the connection breaks, and the version before runs again when the new one
 does not start.
 
+**When the two versions no longer fit together**, the app cannot connect, and its row of the machine under Settings →
+Environments says which side is the older one. An older server has "Update" there when the app reached it over SSH, and
+otherwise "Copy update command": run that on the machine and press "Reconnect". When the app is the older one it has
+"Update this app".
+
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
 new version is installed:
 
@@ -383,7 +388,8 @@ When a machine cannot be reached through Talia Connect:
   any name. When you type a code, the page has "Auto" chosen: the assistant can start agents here that
   do routine things without asking you. Choose less if you want less. Revoking its access later shuts it out, but the threads
   it already started go on: stop those yourself.
-- **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
+- **Guest links** show one thread to somebody without an account for 24 hours, over
+  that tunnel or, on a machine that is linked to Talia Connect, over that one:
   switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
   A guest sees the thread as you do, only not the text of file changes: also what every tool was given
   and what every command printed, with any password or key in it, and the full paths on this machine.

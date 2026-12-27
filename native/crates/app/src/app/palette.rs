@@ -694,6 +694,7 @@ impl Main {
                 | Item::Find
                 | Item::Rename
                 | Item::CopyLink
+                | Item::ShareWithGuest
                 | Item::ProjectSettings => continue,
                 Item::Pin => act(RowAction::Pin).keys("thread.pin"),
                 Item::Unpin => act(RowAction::Unpin).keys("thread.pin"),
@@ -1249,6 +1250,11 @@ impl Main {
             ];
             let show = action(Command::Subagents, "Show subagents", &terms);
             offers.push(show.off(!self.has_subagents()));
+            if self.may_share_with_guests() {
+                let terms = ["share", "guest", "invite", "link", "teammate"];
+                let command = Command::Menu(thread.to_owned(), Item::ShareWithGuest);
+                offers.push(action(command, "Share with guest", &terms));
+            }
         }
         if self.can_restart() {
             let terms = [

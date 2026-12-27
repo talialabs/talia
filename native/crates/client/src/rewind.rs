@@ -66,6 +66,9 @@ pub struct ThreadRecord {
     pub archived_at: Option<String>,
     #[serde(default)]
     pub deleted_at: Option<String>,
+    /// What [`crate::guest_share::Share::read`] reads.
+    #[serde(default)]
+    pub guest_share: Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

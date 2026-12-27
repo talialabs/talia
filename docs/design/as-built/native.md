@@ -77,7 +77,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - What a person approves is all there and hides nothing (`client/src/approval_text.rs`, the
   web app's `approvalTextParts`): the command, the reason and a change's diff are kept whole,
   past 100,000 characters as their beginning and end, and each character a screen would not
-  draw stands by its name. The worktree commands, an MCP app's question and the handoff, link
+  draw stands by its name. Not as in the web app: of the combining marks on one letter five are drawn and the rest
+  named, since a pile of them covers the lines beside it. The worktree commands, an MCP app's question and the handoff, link
   and secret cards use the same function. Copying from the card gives the characters
   themselves (the web app copies the names). Unlike the form before, a non-breaking or wide
   space is not named. A question of the agent's is not treated so.
@@ -1040,7 +1041,22 @@ task).
   beside pin, settle and regenerate title. A session the server says may only read sees what changes something greyed,
   in this menu and a row's, with the reason as the entry's help (`ORCHESTRATION_OPERATE_DENIED_MESSAGE`). The server
   is asked what the session may do when a menu first opens. A side chat's panel has no find, as in the web app.
-- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, a guest's link,
+- "Share with guest…" (`client/src/guest_share.rs`, `app/src/app/guest_share.rs`, `guest_share_view.rs`; also in a
+  row's menu and the palette) stands there while Labs has guest links on, no policy turns Connect off, and the session
+  is known to have `access:write` and `orchestration:read`. The server says the link once: it is a `Secret` in the open
+  dialog alone, masked as a pairing link, and the dialog cannot be closed while it is being made. This app has no
+  header, so what the web app's header says of a share is a line under the tabs, for everybody who sees the thread;
+  "Stop sharing", "Send" and "Dismiss" are there only with `orchestration:operate`. A share stays until somebody ends
+  it, also expired. Whether a thread that no pane shows is shared is not known, and the dialog's words say so much.
+  All words of a guest that reach the agent stand on the owner's screen, uncut: the text, the guest's name (the server
+  puts it before the text), and the name and the type of each file, listed under the cards, which cut them. `Share::read`
+  names the characters that are not drawn and turns long runs of empty lines and spaces into words that say so. A message
+  whose beginning is out of sight at the end of the conversation, because it and what stands below it are taller than
+  the pane, says so above its buttons. In a thread without rows the messages scroll as well (`thread::bare`). The buttons of a message that waits go by `keys::meant_here`: the next message comes up to where the last one was.
+  While the switch is off the line says "Guest link paused", since the server keeps the share and only lets nobody in.
+  Not as in the web app: the switch in Labs stays while signed out, because `talia tunnel` serves guests without an
+  account and because off has to stay possible; "Sign in" stands under it.
+- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times,
   and popping the thread out into a window of its own (`thread.popout`, a Labs feature of the web app's desktop): the
   app has no second window that shares its connections and drafts, and `thread.popout` does nothing. A new thread on a thread's
   branch: the web app copies `thread.branch` even for one in the project's folder, where the folder's checked-out
@@ -1048,7 +1064,7 @@ task).
 
 - Not built: the toast for a new title that fails later (only a refused command
   is said), the link to the settings of
-  the listed times, the menu's entries for groups, moving a thread and guests.
+  the listed times, the menu's entries for groups and moving a thread.
 
 Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 `app/src/tidy_view.rs`.
@@ -2453,8 +2469,12 @@ updates. Nothing starts without a press; the words beside it say what restarts a
 
 **Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
-**Missing**: release notes of a server, updating a server too old to connect
-(`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
+**A server of another protocol version** (`OutdatedServerUpdateAction`): the web app asks the old server all the same, in the
+old protocol. The app does not speak that, so nothing is asked of it: `updates::unasked` gives the update over SSH where the app
+has started the server, else the command to copy, in its row and in the account's list. An app that is the older one says
+"Update this app" and opens About. The run over SSH is not failed by the connection that stays blocked, only by its deadline.
+
+**Missing**: release notes of a server, the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
 **For the successor**: talia's own server advertises no `serverSelfUpdate` and no `serverInstallation` (the coordinator was asked for
@@ -4904,7 +4924,7 @@ Absent, each a row of its own (files under `apps/web/src`):
 
 - Find on a browser page: the web app has it only for the desktop app's own web view.
 - Pop out into a window (`threadActionMenu.logic.ts`): the app has no second window.
-- Share with a guest, triage, custom frontend, design system.
+- Triage, custom frontend, design system.
 - App icon (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 

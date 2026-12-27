@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 use talia_native_client::access::{Ask, Reply};
 use talia_native_client::attached::File;
 use talia_native_client::command_link;
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::failure::{Cause, Failure, Hop, Stop};
 use talia_native_client::updater::states::Update;
 use talia_native_client::updates::{self as update, install};
 use talia_native_client::{Action, Event, News, Refusal};
@@ -144,6 +145,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-behind", |app| in_rows(app, false)),
     ("machines-behind-dark", |app| in_rows(app, true)),
     ("machines-behind-running", |app| in_rows_running(app, false)),
+    ("machines-apart", |app| apart(app, false)),
+    ("machines-apart-dark", |app| apart(app, true)),
     ("machines-behind-running-dark", |app| {
         in_rows_running(app, true);
     }),
@@ -338,6 +341,27 @@ fn in_rows(app: &mut App, dark: bool) {
     }
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Environments);
+    }
+}
+
+/// This app cannot talk to three of them: it has started the server of "Harbour" over SSH, that of
+/// "Attic" somebody else, and "Workshop" is newer than the app.
+fn apart(app: &mut App, dark: bool) {
+    in_rows(app, dark);
+    app.ssh.assume_ours("harbour");
+    app.aim_servers();
+    for (id, cause) in [
+        ("harbour", Cause::Outdated),
+        ("attic", Cause::Outdated),
+        ("workshop", Cause::Newer),
+    ] {
+        if let Some(main) = app.server_mut(id) {
+            let stop = Stop::at(Hop::Machine).cause(cause);
+            main.view.connection = Connection::Blocked {
+                reason: Failure::new("This server speaks another version.", stop),
+                way_out: WayOut::None,
+            };
+        }
     }
 }
 
