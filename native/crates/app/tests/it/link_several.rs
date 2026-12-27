@@ -18,11 +18,11 @@ const SHIFT: Mods = Mods {
     alt: false,
     logo: false,
 };
-const LINK: &str = "peerLinks.link";
+pub(crate) const LINK: &str = "peerLinks.link";
 const ALL: [&str; 4] = ["env-desk", "env-tower", "env-attic", "env-porch"];
 
 /// What the server of a machine was asked about access: the codes, and the ends of codes.
-fn access(runtime: &mut Runtime<App>, environment: &str) -> Vec<(u64, Ask)> {
+pub(crate) fn access(runtime: &mut Runtime<App>, environment: &str) -> Vec<(u64, Ask)> {
     let main = runtime.state.screen_of_mut(environment).expect("a server");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -44,7 +44,7 @@ fn hear(runtime: &mut Runtime<App>, environment: &str, event: Event) {
 }
 
 /// Answers the last request for a code.
-fn code(runtime: &mut Runtime<App>, environment: &str, words: &str) {
+pub(crate) fn code(runtime: &mut Runtime<App>, environment: &str, words: &str) {
     let number = access(runtime, environment).last().expect("a code").0;
     let answer = Ok(Reply::PeerCode {
         id: format!("id-of-{words}"),
@@ -53,8 +53,18 @@ fn code(runtime: &mut Runtime<App>, environment: &str, words: &str) {
     hear(runtime, environment, Event::Access { number, answer });
 }
 
+/// Refuses the last request for a code.
+pub(crate) fn refuse_code(runtime: &mut Runtime<App>, environment: &str) {
+    let number = access(runtime, environment).last().expect("a code").0;
+    let answer = Err(Refusal {
+        tag: String::new(),
+        text: "It broke.".to_owned(),
+    });
+    hear(runtime, environment, Event::Access { number, answer });
+}
+
 /// Answers the last call of this method.
-fn answer(
+pub(crate) fn answer(
     runtime: &mut Runtime<App>,
     environment: &str,
     method: &str,
@@ -64,11 +74,11 @@ fn answer(
     hear(runtime, environment, Event::Answered { number, answer });
 }
 
-fn ends(id: &str) -> Ask {
+pub(crate) fn ends(id: &str) -> Ask {
     Ask::RevokeLink { id: id.to_owned() }
 }
 
-fn wants(access: &str) -> Ask {
+pub(crate) fn wants(access: &str) -> Ask {
     Ask::PeerCode {
         access: access.to_owned(),
     }
@@ -84,7 +94,7 @@ fn nothing_begun(runtime: &mut Runtime<App>) {
     }
 }
 
-fn off(runtime: &Runtime<App>, key: &str) -> bool {
+pub(crate) fn off(runtime: &Runtime<App>, key: &str) -> bool {
     let all = named(runtime, key);
     all.first().expect(key).disabled
 }

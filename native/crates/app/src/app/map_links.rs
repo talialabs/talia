@@ -10,7 +10,7 @@ use talia_native_client::machines_map::{
     Action, Edge, Focus, Graph, Place, Rect, Stack, To, in_box, moves, stacks,
 };
 
-use super::linking::Aim;
+use super::linking::{Aim, Pick};
 use super::machines_map::{Frame, STILL};
 use super::{App, Main};
 use crate::environments::connection_of;
@@ -89,33 +89,31 @@ impl App {
         let Some(from) = graph.node(source).map(|one| one.label.clone()) else {
             return;
         };
-        let mut aim = Aim::default();
+        let (mut pick, mut aim) = (None, Aim::default());
         if let Some(target) = target {
             let (Some(offer), Some(to)) = (graph.link_offer(source, target), graph.node(target))
             else {
                 return;
             };
             let id = environment(target).to_owned();
-            let (address, named) = match offer.to {
-                To::Saved => (self.address_of(&id), true),
-                To::Address { address, named } => (address, named),
-            };
-            aim = Aim {
-                to: named.then(|| (id, to.label.clone())),
-                address: address.unwrap_or_default(),
-                renews: offer.renews,
-            };
+            match offer.to {
+                To::Saved => {
+                    let label = to.label.clone();
+                    pick = Some(Pick::Machine { id, label });
+                }
+                To::Address { address, named } => {
+                    pick = Some(Pick::Address);
+                    aim = Aim {
+                        to: named.then(|| (id, to.label.clone())),
+                        address: address.unwrap_or_default(),
+                        renews: offer.renews,
+                    };
+                }
+            }
         }
         if let Some(main) = self.screen_of_mut(environment(source)) {
-            main.ask_link_from(from, aim);
+            main.ask_link_from(from, pick, aim);
         }
-    }
-
-    /// Where another machine reaches this one, if this app knows.
-    fn address_of(&self, environment_id: &str) -> Option<String> {
-        let mut known = self.machines.known.iter();
-        let saved = known.find(|one| one.environment_id == environment_id)?;
-        self.link_urls(saved).into_iter().next()
     }
 
     /// Asks whether a link is to be forgotten.
