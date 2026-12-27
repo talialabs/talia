@@ -18,6 +18,7 @@ use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
+use crate::dictation_scenes;
 use crate::palette_scenes;
 use crate::release_scenes;
 use crate::scenes::{self, Scene};
@@ -104,6 +105,29 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(main) = app.main_mut() {
             main.open_settings(Page::Scheduled);
             main.new_task();
+        }
+    }),
+    ("updates-restart-dictating", |app| {
+        restarts(app, false, false);
+        if let Some(main) = app.main_mut() {
+            dictation_scenes::able(main, dictation_scenes::microphone());
+            main.press_dictation();
+            main.hear_microphone();
+        }
+    }),
+    ("updates-restart-field", |app| {
+        restarts(app, false, false);
+        if let Some(main) = app.main_mut()
+            && let Some(thread) = main.thread_id().map(str::to_owned)
+        {
+            main.start_title_rename(&thread);
+        }
+    }),
+    ("updates-restart-open", |app| {
+        restarts(app, false, false);
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.open_palette(now);
         }
     }),
     ("updates-restart-away", |app| {
