@@ -26,8 +26,10 @@ async fn opened(server: &Server, session: &Session, store: Option<&Store>) -> (S
     let mut client = client.expect("a thread");
     client.act(Action::Open(Some(THREAD.to_owned())));
     let view = until(&mut client, "all of the thread", |view| {
+        // The list is the server's, so the thread was asked for as well.
         matches!(view.connection, State::Connected { .. })
             && view.shell.loaded
+            && !view.shell.copied
             && thread(view).is_some_and(|thread| !thread.behind)
     })
     .await;
