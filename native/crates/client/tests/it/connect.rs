@@ -171,7 +171,7 @@ async fn a_server_answers_the_switch_of_the_app() {
         let ask = Ask::Switch {
             account,
             on,
-            unencrypted: false,
+            unencrypted: None,
         };
         client.act(Action::Connect { number, ask });
         loop {
@@ -208,7 +208,7 @@ async fn pressed(client: &mut Client, account: &Account) -> Failure {
     let ask = Ask::Switch {
         account: account.clone(),
         on: true,
-        unencrypted: false,
+        unencrypted: None,
     };
     client.act(Action::Connect { number: 2, ask });
     loop {

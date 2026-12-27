@@ -164,7 +164,7 @@ impl Trust {
         trust
     }
 
-    /// The name leads there from now on.
+    /// The name leads there from now on; to nothing: looking it up does not end.
     #[cfg(test)]
     pub(crate) fn lead(&self, name: &str, there: &[SocketAddr]) {
         let mut leads = self.leads.lock().expect("the names");
@@ -206,8 +206,14 @@ impl Trust {
 
     async fn addresses(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
         #[cfg(test)]
-        if let Some(there) = self.leads.lock().expect("the names").get(host) {
-            return Ok(there.clone());
+        {
+            let there = self.leads.lock().expect("the names").get(host).cloned();
+            match there {
+                // The system goes on looking for it.
+                Some(there) if there.is_empty() => std::future::pending::<()>().await,
+                Some(there) => return Ok(there),
+                None => (),
+            }
         }
         Ok(lookup_host((host, port)).await?.collect())
     }

@@ -294,8 +294,8 @@ pub struct Facts<'a> {
     pub doing: Option<Step>,
     /// How the last press ended, when not well.
     pub failure: Option<&'a Failure>,
-    /// The last press sent nothing, as nothing encrypts the way there.
-    pub unencrypted: bool,
+    /// The last press sent nothing, as nothing encrypts the way there, which is to this address.
+    pub unencrypted: Option<&'a str>,
     /// There is no connection to the machine.
     pub away: bool,
     /// The app goes by a sign-in of its own there, and not over the account.
@@ -394,10 +394,18 @@ const UNREADABLE: &str = "Whether Talia Connect is on is not known: the tunnel m
 const WAITS: &str = "Finish the sign-in in the browser. The machine is linked right after it.";
 const ANOTHERS: &str = "Talia Connect is on for another account than yours. Turn it off to link \
     this environment to your account.";
-const UNENCRYPTED: &str = "Nothing encrypts the way from this app to the machine.";
 const STAYS_VALID: &str = "What is sent stays valid until you turn Talia Connect off.";
 const SIGNED_OUT: &str = "You are not signed in to Talia Connect here. Turning it off closes the \
     tunnel, and the account goes on listing this machine.";
+
+/// Names the machine by its address, without the port: a second question about another address is
+/// then seen to be another one.
+fn unencrypted(address: &str) -> String {
+    let url = Url::parse(address).ok();
+    let there = { url.as_ref().and_then(Url::host_str) }.map(|host| format!(" at {host}"));
+    let there = there.unwrap_or_default();
+    format!("Nothing encrypts the way from this app to the machine{there}.")
+}
 
 impl Hold {
     /// `wanted`: what a press that is not answered yet turns it to. None where there is nothing to
@@ -504,8 +512,8 @@ impl Row {
             on: false,
             ready: true,
         };
-        if facts.unencrypted && row.control == is_off {
-            let words = format!("{UNENCRYPTED} {RISK} {STAYS_VALID}");
+        if let Some(address) = facts.unencrypted.filter(|_| row.control == is_off) {
+            let words = format!("{} {RISK} {STAYS_VALID}", unencrypted(address));
             return Self {
                 asks: true,
                 ..row.noted(words, false)
@@ -740,7 +748,7 @@ pub(super) mod tests {
         doing: Option<Step>,
         away: bool,
         own: bool,
-        unencrypted: bool,
+        unencrypted: Option<&'static str>,
         this_computer: bool,
         name: Option<&'static str>,
         ssh: Option<Target>,
@@ -755,7 +763,7 @@ pub(super) mod tests {
             doing: None,
             away: false,
             own: true,
-            unencrypted: false,
+            unencrypted: None,
             this_computer: false,
             name: None,
             ssh: None,
@@ -1006,7 +1014,7 @@ pub(super) mod tests {
     fn it_asks_only_where_the_switch_can_be_pressed() {
         let asks = |state: &Value, change: fn(&mut Case)| {
             row(state, |case| {
-                case.unencrypted = true;
+                case.unencrypted = Some("http://192.168.1.20:3773");
                 change(case);
             })
         };
@@ -1014,6 +1022,17 @@ pub(super) mod tests {
         assert_eq!((shown.asks, shown.bad, shown.control), (true, false, OFF));
         let note = shown.note.expect("a question");
         assert!(note.contains(RISK) && note.ends_with(STAYS_VALID), "{note}");
+        // It names the address, so that the question about another one is seen to be another.
+        let first = "Nothing encrypts the way from this app to the machine at 192.168.1.20. ";
+        assert!(note.starts_with(first), "{note}");
+        for (address, there) in [
+            ("http://tower.local:3773/", " at tower.local"),
+            ("http://[fd00::20]:3773", " at [fd00::20]"),
+            ("nowhere", ""),
+        ] {
+            let words = format!("Nothing encrypts the way from this app to the machine{there}.");
+            assert_eq!(unencrypted(address), words);
+        }
         assert!(!row(&off(), |_| {}).asks);
         assert!(!asks(&on(), |_| {}).asks);
         assert!(!asks(&off(), |case| case.away = true).asks);
@@ -1032,7 +1051,7 @@ pub(super) mod tests {
                 waits: false,
                 doing: None,
                 failure: None,
-                unencrypted: false,
+                unencrypted: None,
                 away: false,
                 own: true,
                 this_computer: false,

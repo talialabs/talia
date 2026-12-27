@@ -11,7 +11,7 @@ use talia_native::app::settings::Page;
 use talia_native::connect_switch_scenes::{
     asked, holds, linked, may_everything, no_place, not_given, says, told, unlinked, unlinked_for,
 };
-use talia_native_client::connect::{Control, Failure, Heard, LinkStep, Told};
+use talia_native_client::connect::{Ask, Control, Failure, Heard, LinkStep, Told};
 use talia_native_client::connection::State;
 use talia_native_client::{Action, Event};
 
@@ -469,6 +469,19 @@ fn a_machine_that_was_paired_without_the_right_has_the_switch() {
 }
 
 const YES: &str = "talia-connect-unencrypted";
+const HOME: &str = "http://192.168.1.20:3773";
+
+/// The address that the last press says yes to.
+fn yes_to(runtime: &Runtime<App>) -> Option<String> {
+    let mut asked = actions(runtime).iter().filter_map(|action| match action {
+        Action::Connect {
+            ask: Ask::Switch { unencrypted, .. },
+            ..
+        } => Some(unencrypted.clone()),
+        _ => None,
+    });
+    asked.next_back().expect("a press")
+}
 
 #[test]
 fn over_a_way_that_is_not_encrypted_the_row_asks_before_it_goes_on() {
@@ -478,9 +491,10 @@ fn over_a_way_that_is_not_encrypted_the_row_asks_before_it_goes_on() {
     press(&mut runtime, SWITCH);
     assert!(runtime.find(YES).is_none());
     let main = runtime.state.main_mut().expect("the main screen");
-    told(main, Told::Unencrypted);
+    told(main, Told::Unencrypted(HOME.into()));
     settle(&mut runtime);
-    // It is off, and says why. Nothing goes on by itself.
+    // It is off, and says why and where. Nothing goes on by itself.
+    assert!(shows(&runtime, "the machine at 192.168.1.20."));
     assert_eq!(switch(&runtime), OFF);
     assert!(shows(&runtime, "Others in this network could read along"));
     assert_eq!(presses(&mut runtime)[before..], [true]);
@@ -490,6 +504,16 @@ fn over_a_way_that_is_not_encrypted_the_row_asks_before_it_goes_on() {
     assert!(runtime.find(YES).is_none());
     assert_eq!(presses(&mut runtime)[before..], [true, true]);
     assert_eq!(last_asked(&runtime), "Switch(true, unencrypted)");
+    assert_eq!(yes_to(&runtime).as_deref(), Some(HOME));
+    // The client goes over another one by now: the row asks again, and the yes is to that one.
+    let other = "http://192.168.1.21:3773";
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Unencrypted(other.into()));
+    settle(&mut runtime);
+    assert_eq!(switch(&runtime), OFF);
+    assert!(shows(&runtime, "the machine at 192.168.1.21."));
+    press(&mut runtime, YES);
+    assert_eq!(yes_to(&runtime).as_deref(), Some(other));
     end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
     let main = runtime.state.main_mut().expect("the main screen");
     may_everything(main, "remote-reachable");
@@ -503,7 +527,7 @@ fn over_a_way_that_is_not_encrypted_the_row_asks_before_it_goes_on() {
     main.open_settings(Page::General);
     settle(&mut runtime);
     let main = runtime.state.main_mut().expect("the main screen");
-    told(main, Told::Unencrypted);
+    told(main, Told::Unencrypted(HOME.into()));
     settle(&mut runtime);
     assert_eq!(titles(&mut runtime)[0], "Talia Connect is not on yet");
 }
