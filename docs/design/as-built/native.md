@@ -4964,7 +4964,8 @@ not taken into account.
   unless it is given a font: icons and the file viewer give it the app's Inter
   (`project_setup::svg`), which stands for every family a file names. Not for a file with a
   character that Inter lacks (an emoji, Chinese), which would be an empty box, nor with a
-  `foreignObject`, whose words Rune puts at its corner: those stay without words.
+  `foreignObject` or a `textPath`, whose words Rune puts in a straight line at its corner: those
+  stay without words.
 - `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
   comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
 

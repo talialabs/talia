@@ -60,13 +60,15 @@ fn key(project: &wire::Project) -> Key {
 }
 
 /// Whether an SVG has words that the app's Inter can set. One character that it lacks, such as an
-/// emoji, would be drawn as an empty box, and Rune puts the words of a `foreignObject` in one line at
-/// its corner: such a file is better without its words. So is a compressed one, which does not say.
+/// emoji, would be drawn as an empty box, and Rune puts the words of a `foreignObject` or a
+/// `textPath` in one straight line at its corner: such a file is better without its words. So is a
+/// compressed one, which does not say.
 fn has_words(file: &[u8]) -> bool {
     let Ok(file) = std::str::from_utf8(file) else {
         return false;
     };
-    if !file.contains("text") || file.contains("foreignObject") {
+    let misplaced = ["foreignObject", "textPath"];
+    if !file.contains("text") || misplaced.iter().any(|one| file.contains(one)) {
         return false;
     }
     // Also those that are written as a number, `&#x1F680;`.
@@ -531,6 +533,9 @@ mod tests {
         }
         let page = r#"<foreignObject width="64" height="64"><p>text</p></foreignObject>"#;
         assert!(!has_white(&tile(page)));
+        let curve = r##"<path id="c" d="M8 40a24 24 0 0 1 48 0" fill="none"/>
+<text x="8" y="40"><textPath href="#c">A</textPath></text>"##;
+        assert!(!has_white(&tile(curve)));
     }
 
     /// A server over SSH is reached through a door on this computer with another port each time.
