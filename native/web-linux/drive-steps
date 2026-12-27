@@ -60,3 +60,20 @@ wait 300
 wait 500
 > run 1 17 return%20%5B...document.querySelectorAll('%23said%20li')%5D.map(one%20=%3E%20one.textContent).join(',')
 wait 500
+# A person's own is the app's display to call off.
+> seen 1 1
+wait 500
+focus 1
+at 1 50 20
+hold
+at 1 60 25
+at 1 90 40
+at 1 150 90
+wait 500
+let
+wait 500
+at 1 50 20
+press
+wait 500
+> run 1 18 return%20%5B...document.querySelectorAll('%23said%20li')%5D.map(one%20=%3E%20one.textContent).slice(4).join(',')
+wait 500

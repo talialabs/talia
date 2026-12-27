@@ -172,6 +172,10 @@ mod linux {
                     screen.tell(over, Tell::Pointer(x, y, Held::default()));
                 }
                 "press" => click(Button::Left),
+                "hold" | "let" => {
+                    let down = does == "hold";
+                    screen.tell(over, Tell::Button(Button::Left, down, Held::default()));
+                }
                 "middle" => click(Button::Middle),
                 "right" => click(Button::Right),
                 "type" => {
