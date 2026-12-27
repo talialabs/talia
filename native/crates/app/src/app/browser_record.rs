@@ -539,10 +539,13 @@ impl Main {
         let running: Vec<Page> = self.browser.records.running.iter().cloned().collect();
         for page in running {
             let tabs = self.browser.threads.get(&page.0);
-            let is_gone = tabs.is_some_and(|tabs| tabs.listed && tabs.get(&page.1).is_none());
-            // It ended, or goes on in the server's browser.
-            let is_left = self.browser.records.here.contains(&page) && !self.is_page_here(&page);
-            if is_gone || is_left {
+            // A page that runs here can be without a tab for a while, until the server names it anew.
+            let is_gone = if self.browser.records.here.contains(&page) {
+                !self.is_page_here(&page)
+            } else {
+                tabs.is_some_and(|tabs| tabs.listed && tabs.get(&page.1).is_none())
+            };
+            if is_gone {
                 self.stop_page_recording(&page.0, &page.1);
             } else if watched.iter().flatten().any(|one| *one == page)
                 && let Some(number) = self.browser.records.kept.remove(&page)

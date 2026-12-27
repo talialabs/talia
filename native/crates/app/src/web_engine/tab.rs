@@ -545,6 +545,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn of_the_pointer_a_recording_hears_what_it_did_since() {
+        let did = |hands: &mut Hands, begins| -> Vec<Hand> {
+            let news = hands.takes(begins).into_iter();
+            news.filter_map(|one| match one {
+                News::Hand(hand) => Some(hand),
+                _ => None,
+            })
+            .collect()
+        };
+        let mut hands = Hands::default();
+        hands.moves(1.0, 1.0);
+        assert!(did(&mut hands, true).is_empty(), "that was before");
+        hands.moves(2.0, 2.0);
+        hands.moves(3.0, 3.0);
+        hands.button(true);
+        hands.button(true);
+        hands.button(false);
+        hands.moves(4.0, 4.0);
+        hands.button(false);
+        hands.leaves();
+        hands.leaves();
+        assert_eq!(
+            did(&mut hands, false),
+            [
+                Hand::Move(3.0, 3.0),
+                Hand::Down(3.0, 3.0),
+                Hand::Move(4.0, 4.0),
+                Hand::Up(4.0, 4.0),
+                Hand::Left,
+            ]
+        );
+        for step in 0..1000 {
+            hands.moves(f64::from(step), 0.0);
+            hands.button(step % 2 == 0);
+        }
+        assert_eq!(did(&mut hands, false).len(), MOST_HANDS);
+    }
+
+    #[test]
     fn two_servers_and_two_profiles_share_nothing() {
         let folder = Path::new("/kept");
         let one = Profile::new(folder, "server-1", "default");
