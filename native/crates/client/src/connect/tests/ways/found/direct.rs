@@ -348,6 +348,8 @@ async fn a_removal_that_comes_late_does_not_take_the_next_pairing_along() {
     both.pairs(&near);
     let pairing = |view: &View| view.pairing.as_deref() == Some(&*near);
     both.until("it is being paired", pairing).await;
+    // One that did not wait would have asked for its code by now.
+    tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(both.stage.times(CODE), asked);
     drop(other);
     both.directly(&near).await;
