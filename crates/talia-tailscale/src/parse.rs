@@ -32,6 +32,14 @@ fn optional<'a>(
     }
 }
 
+/// The same for a map as Go writes it: an empty one can be `null`.
+fn go_map<'a>(object: &'a Map<String, Value>, key: &str) -> Option<Option<&'a Map<String, Value>>> {
+    match object.get(key) {
+        Some(Value::Null) => Some(None),
+        _ => optional(object, key),
+    }
+}
+
 /// The same for a string.
 fn optional_text<'a>(object: &'a Map<String, Value>, key: &str) -> Option<Option<&'a str>> {
     match object.get(key) {
@@ -250,14 +258,14 @@ pub fn funnel_on_port(text: &str, serve_port: u16) -> Option<bool> {
         return Some(false);
     }
     let parsed = parsed.as_object()?;
-    let sessions = optional(parsed, "Foreground")?.into_iter().flatten();
+    let sessions = go_map(parsed, "Foreground")?.into_iter().flatten();
     let mut configs = vec![parsed];
     for (_, session) in sessions {
         configs.push(session.as_object()?);
     }
     let mut on = false;
     for config in configs {
-        for (host_port, allowed) in optional(config, "AllowFunnel")?.into_iter().flatten() {
+        for (host_port, allowed) in go_map(config, "AllowFunnel")?.into_iter().flatten() {
             let (_, port) = host_port.rsplit_once(':')?;
             let port: u16 = port.parse().ok()?;
             on |= allowed.as_bool()? && port == serve_port;
