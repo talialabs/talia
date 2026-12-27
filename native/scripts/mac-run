@@ -454,11 +454,12 @@ SWIFT
   shows "and ends it" "/two \"Two\" .* recorded=false"
   local movie=
   for _ in $(seq 40); do
-    movie=$(find "$home" "$HOME/Downloads" -name 'browser-recording-*.mp4' -size +10k 2>/dev/null | head -1)
+    # Two still pages make a small one.
+    movie=$(find "$home" "$HOME/Downloads" -name 'browser-recording-*.mp4' -size +1k 2>/dev/null | head -1)
     [ -n "$movie" ] && grep -q moov "$movie" && break
     sleep 0.25
   done
-  if [ -n "$movie" ]; then note "ok      tab: the movie is there: $(wc -c < "$movie") bytes"; cp "$movie" "$out/tab-recorded.mp4"; else error "tab: there is no movie"; fi
+  if [ -n "$movie" ]; then note "ok      tab: the movie is there: $(wc -c < "$movie") bytes"; cp "$movie" "$out/tab-recorded.mp4"; else error "tab: there is no movie: $(find "$home" "$HOME/Downloads" -name '*recording*' -exec ls -l {} + 2>/dev/null | head -3)"; fi
   picture tab-movie
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/\" & return"
@@ -469,7 +470,8 @@ SWIFT
   # The button to the left of the round one. The page is below the app's drawing then, and gets no press and no key.
   touch_ $((${room% *} - 122)) -25
   shows "the page is marked" "marks=Some\\(\\(0, Select\\)\\)"
-  touch_ 60 25
+  # The link to a file: the tools stand over the first.
+  touch_ 20 178
   shows "a press chooses a link and does not follow it" "marks=Some\\(\\(1, Select\\)\\)"
   shows "and the page is where it was" "/ \"typed a z\" "
   keys 'keystroke "Blue"'; sleep 1
