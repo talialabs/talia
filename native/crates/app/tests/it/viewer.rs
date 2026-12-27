@@ -474,6 +474,32 @@ fn the_pictures_a_line_of_steps_looked_at_stand_under_it() {
 }
 
 #[test]
+fn a_picture_a_step_looked_at_waits_in_the_room_it_will_have() {
+    let mut runtime = scene("viewed-strip");
+    let room = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(key));
+        let [_, _, wide, high] = found.unwrap_or_else(|| panic!("no {key}")).rect;
+        (wide.round(), high.round())
+    };
+    // Nobody knows the size of this one: 16:9.
+    let (wide, high) = room(&runtime, "viewed-picture-2");
+    assert!((wide - 280.0).abs() < 1.0 && (high - 157.5).abs() < 1.0);
+    // This one is a square, which is known once it was decoded.
+    let start = std::time::Instant::now();
+    while room(&runtime, "viewed-picture-0") != (160.0, 160.0) {
+        assert!(start.elapsed().as_secs() < 20, "never there");
+        std::thread::yield_now();
+        main_mut(&mut runtime, |_| ());
+    }
+    let answered = actions(&runtime).len();
+    go_and_come_back(&mut runtime);
+    // It is not to be had now, so this is what is kept of its size.
+    main_mut(&mut runtime, |main| refuse(main, answered));
+    assert_eq!(room(&runtime, "viewed-picture-0"), (160.0, 160.0));
+}
+
+#[test]
 fn a_side_chats_pictures_are_its_own() {
     let mut runtime = scene("side-pictures");
     main_mut(&mut runtime, serve);
@@ -530,6 +556,79 @@ fn go_and_come_back(runtime: &mut Runtime<App>) {
         main.open_thread(&home);
         main.show_at_once(there);
     });
+}
+
+/// How far each of these words stands under the first of them.
+fn stand(runtime: &Runtime<App>, words: &[&str]) -> Vec<f32> {
+    let elements = runtime.elements();
+    let top = |words: &&str| {
+        let is_it = |text: &str| text.contains(*words);
+        let found = { elements.iter() }.find(|one| one.text.as_deref().is_some_and(is_it));
+        found.unwrap_or_else(|| panic!("no {words}")).rect[1]
+    };
+    let tops: Vec<f32> = words.iter().map(top).collect();
+    tops.iter().map(|one| one - tops[0]).collect()
+}
+
+fn same(now: &[f32], before: &[f32]) {
+    let near = { now.iter().zip(before) }.all(|(a, b)| (a - b).abs() < 1.0);
+    assert!(near, "{before:?} became {now:?}");
+}
+
+/// A picture whose size came with the answer: alone, in a table's cell and among words.
+const SIZED: &str = "The quay:\n\n![The quay](charts/quay.png)\n\nAfter it.\n\n\
+| Page |\n|---|\n| ![The wharf](charts/wharf.png) |\n\nAfter the table.\n\n\
+- the lamp ![The lamp](signs/lamp.png) is lit\n\nAt the end.";
+
+#[test]
+fn nothing_moves_when_a_picture_comes_whose_size_the_server_said() {
+    let mut runtime = scene("answer-pictures");
+    main_mut(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        let last = Arc::make_mut(items.last_mut().expect("an answer"));
+        last.id = "sized".to_owned();
+        last.kind = Kind::Assistant {
+            text: SIZED.to_owned(),
+            streaming: false,
+        };
+        thread.items = items.into();
+        let sizes = [
+            ("charts/quay.png", (320, 320)),
+            ("charts/wharf.png", (320, 320)),
+            ("signs/lamp.png", (16, 16)),
+        ];
+        let sizes = sizes.map(|(name, size)| (name.to_owned(), size));
+        let sizes = Arc::new(sizes.into_iter().collect());
+        thread.sizes = Arc::new([("sized".to_owned(), sizes)].into_iter().collect());
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    let words = ["The quay:", "After it.", "After the table.", "At the end."];
+    let before = stand(&runtime, &words);
+    assert!(before[1] > 320.0, "{before:?}");
+    main_mut(&mut runtime, serve);
+    for name in ["The quay", "The wharf", "The lamp"] {
+        pictured(&mut runtime, &format!("Preview {name}"));
+        same(&stand(&runtime, &words), &before);
+    }
+}
+
+#[test]
+fn a_picture_that_was_shown_has_its_room_when_its_thread_is_opened_again() {
+    let mut runtime = scene("answer-pictures");
+    pictured(&mut runtime, "Preview The two curves");
+    pictured(&mut runtime, "Preview The harbour");
+    let words = ["I drew both curves", "The harbour, from", "And the run as"];
+    let before = stand(&runtime, &words);
+    go_and_come_back(&mut runtime);
+    // The harbour is on the web, and nothing of it is kept.
+    assert!(!says(&runtime, "Preview The harbour"));
+    same(&stand(&runtime, &words), &before);
+    main_mut(&mut runtime, serve);
+    pictured(&mut runtime, "Preview The harbour");
+    same(&stand(&runtime, &words), &before);
 }
 
 #[test]

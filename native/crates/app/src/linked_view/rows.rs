@@ -44,7 +44,6 @@ pub(super) fn view(
         tight,
         pill: false,
         pictures: &pictures,
-        seen: main.seen(),
         code: &main.code_blocks,
         html: &main.html,
         apps: &main.mcp_frame,

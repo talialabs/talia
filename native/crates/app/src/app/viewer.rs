@@ -328,6 +328,15 @@ impl Seen {
         }
     }
 
+    /// The pictures that are here, by what they are kept under, with their sizes.
+    pub(super) fn decoded(&self) -> Vec<(String, [u32; 2])> {
+        let one = |(key, answer): (&String, &Answer)| match answer {
+            Answer::Ready(image) => Some((key.clone(), image.size()?)),
+            Answer::Loading | Answer::Failed => None,
+        };
+        self.answers.iter().filter_map(one).collect()
+    }
+
     /// Where a video or a sound of an answer is played from, once the server has said.
     #[must_use]
     pub fn played(&self, source: &str) -> Option<&str> {
@@ -1264,6 +1273,7 @@ impl Main {
                 }
             }
             self.seen.version += 1;
+            self.learn_pictures();
         }
         arrived || frames
     }

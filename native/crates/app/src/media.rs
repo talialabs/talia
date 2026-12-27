@@ -63,7 +63,7 @@ pub fn above(
         .collect();
     let shown = match pictures.as_slice() {
         [] => None,
-        [one] => Some(lone(look, one, loaded.get(&one.id))),
+        [one] => Some(lone(look, one, loaded.get(&one.id), main)),
         many => Some(shared(look, many, loaded)),
     };
     let waiting: Vec<String> = { pictures.iter() }
@@ -117,21 +117,30 @@ pub fn above(
         .collect()
 }
 
+/// The two sides of a picture or a video, in points.
+#[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+fn sides((width, height): (u32, u32)) -> (f32, f32) {
+    (width.max(1) as f32, height.max(1) as f32)
+}
+
 /// A lone picture keeps its own shape.
-fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
-    let Some(Loaded::Ready(picture)) = loaded else {
-        return waiting(look, one, loaded)
-            .size(WIDTH, LONE_HEIGHT)
-            .radius(RADIUS);
+fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El {
+    let room = |box_: El, (width, height): (f32, f32)| {
+        let shown_height = height.min(LONE_HEIGHT);
+        let shown_width = (shown_height * width / height).max(LONE_SIDE.min(width));
+        box_.w(shown_width)
+            .max_w_full()
+            .aspect_ratio(shown_width / shown_height)
+            .radius(RADIUS)
     };
-    let (width, height) = picture.natural;
-    let shown_height = height.min(LONE_HEIGHT);
-    let shown_width = (shown_height * width / height).max(LONE_SIDE.min(width));
-    let shown = pressed(one, el())
-        .w(shown_width)
-        .max_w_full()
-        .aspect_ratio(shown_width / shown_height)
-        .radius(RADIUS)
+    let Some(Loaded::Ready(picture)) = loaded else {
+        let waiting = waiting(look, one, loaded);
+        return match main.shape_of(&viewer::attached_key(&one.id)) {
+            Some(shape) => room(waiting.px(0.0), sides(shape)),
+            None => waiting.size(WIDTH, LONE_HEIGHT).radius(RADIUS),
+        };
+    };
+    let shown = room(pressed(one, el()), picture.natural)
         .border(1.0, look.line)
         .pixels_fit(picture.pixels(), SurfaceFit::Fit);
     copyable(shown, picture)
@@ -206,6 +215,11 @@ fn arm(id: String) -> impl Fn(&mut App, bool, &mut Tx) {
 /// The most an answer's picture takes, across and down (`30rem`).
 const INLINE: f32 = 480.0;
 
+/// How wide a picture of an answer is at most.
+fn inline_width((width, height): (f32, f32)) -> f32 {
+    width.min(INLINE).min(INLINE * width / height)
+}
+
 /// Whether a picture cannot be had: it was asked for in vain, or nothing is asked for it.
 /// `cwd` is the folder of [`Main::picture_folder`].
 fn gone(source: &str, seen: &viewer::Seen, beside: Option<&str>, cwd: Option<&str>) -> bool {
@@ -270,19 +284,26 @@ impl Bare {
             )
     }
 
-    /// The room of a picture that has a paragraph for itself, until its size is known.
-    fn frame(self) -> El {
+    /// The room of a picture that has a paragraph for itself: its own as soon as its size is known.
+    fn frame(self, shape: Option<(u32, u32)>) -> El {
+        let (most, shape) = match shape.map(sides) {
+            Some(size) => (inline_width(size), size.0 / size.1),
+            None => (INLINE, 16.0 / 9.0),
+        };
         el().w_full()
-            .max_w(INLINE)
-            .aspect_ratio(16.0 / 9.0)
+            .max_w(most)
+            .aspect_ratio(shape)
             .center()
-            .px(8.0)
             .clip_rounded(8.0)
     }
 
-    fn loading(self) -> El {
-        self.frame()
-            .fill(self.fill)
+    fn loading(self, shape: Option<(u32, u32)>) -> El {
+        self.waits(self.frame(shape))
+    }
+
+    /// The room of a picture that is on its way.
+    fn waits(self, room: El) -> El {
+        room.fill(self.fill)
             .border(1.0, self.line)
             .role("status")
             .label("Loading image")
@@ -307,7 +328,7 @@ pub fn inline(
     let seen = main.seen();
     let mut ready = HashMap::new();
     let mut players = HashMap::new();
-    // Those that are not here, and whether they never will be.
+    // Those that are not here, whether they never will be, and their size where it is known.
     let mut absent = HashMap::new();
     for (index, source) in pictures::sources(words).into_iter().enumerate() {
         let key = viewer::kept(beside, &source);
@@ -331,7 +352,8 @@ pub fn inline(
         if let Some(image) = image.filter(|_| !gone) {
             ready.insert(source, image.clone());
         } else if gone || viewer::pictured(&source, cwd) {
-            absent.insert(source.clone(), gone);
+            let shape = main.picture_shape(beside, item, &source);
+            absent.insert(source.clone(), (gone, shape));
             ready.insert(source, stand());
         }
     }
@@ -376,17 +398,15 @@ pub fn inline(
                 };
             }
             match absent.get(frame.src) {
-                Some(true) => {
-                    return bare.told(bare.frame(), frame.src, frame.alt, &item, beside.as_deref());
+                Some((true, shape)) => {
+                    let room = bare.frame(*shape).px(8.0);
+                    return bare.told(room, frame.src, frame.alt, &item, beside.as_deref());
                 }
-                Some(false) => return bare.loading(),
+                Some((false, shape)) => return bare.loading(*shape),
                 None => {}
             }
             let [width, height] = frame.image.size().unwrap_or([1, 1]);
-            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-            let (width, height) = (width.max(1) as f32, height.max(1) as f32);
-            let most = width.min(INLINE).min(INLINE * width / height);
-            let shown = shown.max_w(most);
+            let shown = shown.max_w(inline_width(sides((width, height))));
             opening(shown, frame.src, frame.alt, &item, beside.as_deref())
         })
 }
@@ -420,16 +440,21 @@ fn opening(shown: El, source: &str, alt: &str, item: &str, beside: Option<&str>)
 /// How high a tool's picture is in its open row (`10rem`), and as wide at most.
 const LOOKED: (f32, f32) = (160.0, 280.0);
 
-/// A tool's picture at the height a row shows one, or what stands for it until it is here.
-fn looked(look: &Look, key: &str, name: &str, seen: &viewer::Seen) -> El {
-    let shown = match seen.picture(key).filter(|image| image.size().is_some()) {
-        Some(image) => {
-            let [width, height] = image.size().unwrap_or([1, 1]);
-            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-            let (width, height) = (width.max(1) as f32, height.max(1) as f32);
-            let high = height.min(LOOKED.0).min(LOOKED.1 * height / width);
-            el().size(high * width / height, high)
-                .pixels_fit(image.pixels(), SurfaceFit::Fit)
+/// A tool's picture at the height a row shows one, or what stands for it until it is here: as large
+/// as it, where that is known, and else as one of 16:9.
+fn looked(look: &Look, key: &str, name: &str, main: &Main) -> El {
+    let seen = main.seen();
+    let room = |shape: (u32, u32)| {
+        let (width, height) = sides(shape);
+        let high = height.min(LOOKED.0).min(LOOKED.1 * height / width);
+        el().size(high * width / height, high)
+    };
+    let here = seen
+        .picture(key)
+        .and_then(|image| Some((image, image.size()?)));
+    let shown = match here {
+        Some((image, [width, height])) => {
+            room((width, height)).pixels_fit(image.pixels(), SurfaceFit::Fit)
         }
         None => {
             let said = if seen.failed(key) {
@@ -437,9 +462,9 @@ fn looked(look: &Look, key: &str, name: &str, seen: &viewer::Seen) -> El {
             } else {
                 "Loading image…".to_owned()
             };
-            el().size(LOOKED.0, LOOKED.0 * 0.6)
+            room(main.shape_of(key).unwrap_or((1920, 1080)))
                 .center()
-                .px(8.0)
+                .clip_rounded(8.0)
                 .fill(look.raised)
                 .child(text(said).font(TINY).color(look.muted).wrap())
         }
@@ -452,7 +477,7 @@ pub fn of_tool(
     look: &Look,
     item: &str,
     entries: Vec<viewer::Entry>,
-    seen: &viewer::Seen,
+    main: &Main,
     beside: Option<&str>,
 ) -> El {
     let item = item.to_owned();
@@ -462,7 +487,7 @@ pub fn of_tool(
         let origin = entry.origin;
         let menu = menu_of(beside, origin.clone(), name.clone(), false);
         let beside = beside.map(str::to_owned);
-        looked(look, &key, &name, seen)
+        looked(look, &key, &name, main)
             .key(format!("tool-picture-{index}"))
             .role("button")
             .focusable(true)
@@ -500,7 +525,7 @@ pub fn of_tool(
 /// The pictures a run of steps looked at, under its line, opened or not
 /// (`ViewedImagesTimelineRow`). Pressed, one opens among the others of the line. One a step under
 /// way is opening is not asked for yet.
-pub fn strip(look: &Look, pictures: &[Looked], seen: &viewer::Seen, beside: Option<&str>) -> El {
+pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>) -> El {
     let entries: Vec<viewer::Entry> = (pictures.iter())
         .filter(|picture| !picture.pending)
         .map(|picture| viewer::Entry {
@@ -519,7 +544,7 @@ pub fn strip(look: &Look, pictures: &[Looked], seen: &viewer::Seen, beside: Opti
             path: picture.path.clone(),
         };
         let key = viewer::kept(beside, &viewer::tool_key(&origin));
-        let shown = looked(look, &key, &name, seen).key(format!("viewed-picture-{index}"));
+        let shown = looked(look, &key, &name, main).key(format!("viewed-picture-{index}"));
         if picture.pending {
             return shown;
         }

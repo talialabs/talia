@@ -112,6 +112,24 @@ fn text_grows_by_utf16_offsets_and_a_gap_asks_for_a_snapshot() {
 }
 
 #[test]
+fn an_answers_pictures_have_the_sizes_the_server_says() {
+    let answer = json!({"text": "![a](charts/a%20b.png)", "mediaSizes": {
+        "charts/a b.png": {"width": 640, "height": 400},
+        "charts/odd.png": {"width": "wide", "height": 0},
+    }});
+    let answer = turn_item("answer", 1, "assistant_message", answer);
+    let plain = turn_item("plain", 2, "assistant_message", json!({"text": "Done"}));
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[answer, plain], "completed", json!({})))
+        .unwrap();
+    let view = fold.view();
+    let size = |item, source| view.picture_size(item, source);
+    assert_eq!(size("answer", "charts/a%20b.png"), Some((640, 400)));
+    assert_eq!(size("answer", "charts/odd.png"), None);
+    assert_eq!(size("plain", "charts/a%20b.png"), None);
+}
+
+#[test]
 fn items_are_in_order_and_unchanged_ones_stay_the_same() {
     let question = turn_item("question", 1, "user_message", json!({"text": "Do it"}));
     let answer = turn_item("answer", 5, "assistant_message", json!({"text": "Done"}));

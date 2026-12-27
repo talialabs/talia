@@ -1575,6 +1575,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
+        sizes: Arc::default(),
         alone: None,
         shared: None,
     }

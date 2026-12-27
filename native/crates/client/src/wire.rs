@@ -751,6 +751,8 @@ pub struct TurnItem {
     pub text: Option<String>,
     pub markdown: Option<String>,
     pub streaming: bool,
+    /// How large the pictures are that an answer names, by [`crate::pictures::size_key`].
+    pub media_sizes: Value,
     pub input_intent: Option<String>,
     pub attachments: Option<Vec<Value>>,
     /// What a message carries beside its text and files: diff comments, quoted text, and so on.

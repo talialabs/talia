@@ -21,6 +21,7 @@ use super::Main;
 use super::moving;
 use super::picture_shelf::{Key, UnderWay};
 use super::right::Surface;
+use super::viewer::attached_key;
 use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
@@ -479,6 +480,9 @@ impl Main {
     /// neither asked for nor blank for a moment.
     pub(super) fn hand_picture_on(&mut self, from: &str, to: String) {
         let ours = self.conversation.pictures.remove(from);
+        if let Some(shape) = self.shape_of(&attached_key(from)) {
+            self.learn_shape(&attached_key(&to), shape);
+        }
         if let Some(Loaded::Ready(picture)) = ours {
             let key = Key::Attachment(to.clone());
             self.shelf.put(key, &picture.file, None);
@@ -552,6 +556,9 @@ impl Main {
         // Another thread is open now.
         if !self.conversation.pictures.contains_key(id) {
             return;
+        }
+        if let Some(decoded) = file.as_ref().and_then(|file| file.decoded.as_ref()) {
+            self.learn_shape(&attached_key(id), decoded.natural);
         }
         let picture = file.and_then(|file| Some(Picture::of(file.bytes, file.decoded?)));
         let picture = picture.map(|picture| picture.with_frames(self, SMALL.0));

@@ -7,6 +7,7 @@ pub mod held;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use talia_prims::js;
 
 use crate::client::Call;
 use crate::file_link;
@@ -191,6 +192,19 @@ pub fn named(source: &str, cwd: Option<&str>) -> Named {
     }
 }
 
+/// `markdownImageSizeKey`: what the server tells the size of the picture `source` under.
+#[must_use]
+pub fn size_key(source: &str) -> String {
+    let source = unwrapped(source);
+    let file = strip_scheme(source, "file://");
+    let path = file.unwrap_or(source);
+    let path = &path[..path.find(['#', '?']).unwrap_or(path.len())];
+    match js::decode_uri_component(path) {
+        Err(_) if file.is_none() => path.to_owned(),
+        _ => file_link::decode(path),
+    }
+}
+
 fn data(rest: &str) -> Option<Vec<u8>> {
     let (kind, body) = rest.split_once(',')?;
     let kind = kind.to_ascii_lowercase();
@@ -370,6 +384,26 @@ mod tests {
             assert_eq!(named(blocked, cwd), Named::Blocked, "{blocked}");
         }
         assert_eq!(named("x.png", None), Named::Blocked);
+    }
+
+    /// What upstream's `markdownImageSizeKey` answers for each.
+    #[test]
+    fn a_size_is_told_under_the_same_name_as_upstream() {
+        for (source, key) in [
+            ("charts/a.png", "charts/a.png"),
+            ("./a.png", "./a.png"),
+            (" a.png ", "a.png"),
+            ("<my shots/a b.png>", "my shots/a b.png"),
+            ("/w/a%20b.png", "/w/a b.png"),
+            ("charts/a.png?raw=1", "charts/a.png"),
+            ("file:///w/a%20b.png?x=1#y", "/w/a b.png"),
+            ("FILE:///w/a.png", "/w/a.png"),
+            ("100%.png", "100%.png"),
+            ("50% a%20b.png", "50% a%20b.png"),
+            ("file:///w/50% a%20b.png", "/w/50% a b.png"),
+        ] {
+            assert_eq!(size_key(source), key, "{source}");
+        }
     }
 
     #[test]

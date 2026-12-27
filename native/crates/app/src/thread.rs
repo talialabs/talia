@@ -593,7 +593,6 @@ pub(crate) fn row_at(
         tight,
         pill: main.pill_tells(),
         pictures: main.sent_pictures(),
-        seen: main.seen(),
         code: &main.code_blocks,
         pane: main.pane(),
         secrets: &main.secrets,

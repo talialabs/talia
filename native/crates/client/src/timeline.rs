@@ -1325,6 +1325,7 @@ mod tests {
             task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
+            sizes: Default::default(),
             alone: None,
             shared: None,
             id: "t".into(),

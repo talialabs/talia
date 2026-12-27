@@ -671,7 +671,7 @@ fn written(
     let room = main.seen().room(beside, &item.id) * BUBBLE - 2.0 * BUBBLE_SIDE;
     let folder = main.picture_folder(beside);
     let folder = folder.as_deref();
-    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside, folder, room);
+    let lined = media::lined::lined(look, &sent.markdown, main, &item.id, beside, folder, room);
     let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
     let written = tables::markdown(marked, false)
         .key(key.clone())
