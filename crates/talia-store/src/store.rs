@@ -631,22 +631,33 @@ impl Store {
     }
 
     /// Copies the log into the database when it is longer than this many bytes,
-    /// so that the next write begins it anew. For many large writes in a row: the
-    /// thread that does it otherwise comes too late for them, and the log would
-    /// have all of them.
-    pub async fn keep_log_short(&self, bytes: u64) -> Result<()> {
-        self.exclusive(move |conn| {
-            let log = conn
-                .path()
-                .map(|path| files::wal_path(std::path::Path::new(path)));
-            let length = log.and_then(|log| std::fs::metadata(log).ok());
-            if length.is_some_and(|found| found.len() > bytes) {
-                // A reader that is in the way does not matter: it is tried again.
-                conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?;
+    /// so that the next write begins it anew, and answers whether it is so now.
+    /// For many large writes in a row: the thread that does it otherwise is always
+    /// a little behind them, and the log would come to hold all of them. Waits up
+    /// to a second for that thread, or a reader, and holds up no other write.
+    pub async fn keep_log_short(&self, bytes: u64) -> Result<bool> {
+        const TRIES: usize = 50;
+        for nth in 0..TRIES {
+            if nth > 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
-            Ok(())
-        })
-        .await
+            let copied = self.exclusive(move |conn| -> Result<bool> {
+                let log = { conn.path() }.map(|path| files::wal_path(std::path::Path::new(path)));
+                let length = log.and_then(|log| std::fs::metadata(log).ok());
+                if length.is_none_or(|found| found.len() <= bytes) {
+                    return Ok(true);
+                }
+                let copied = "PRAGMA wal_checkpoint(PASSIVE)";
+                Ok(conn.query_row(copied, [], |row| {
+                    let of = |at| row.get::<_, i64>(at);
+                    Ok(of(0)? == 0 && of(1)? == of(2)?)
+                })?)
+            });
+            if copied.await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Finishes what was submitted, closes the connections and releases the

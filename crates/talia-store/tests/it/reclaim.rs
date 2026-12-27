@@ -258,6 +258,23 @@ async fn free_pages_are_given_back_all_at_once() {
     assert_eq!(number(&store, sound).await, 1);
 }
 
+/// Many large writes in a row, each of which would make the log longer.
+#[tokio::test]
+async fn the_log_stays_short_while_much_is_written() {
+    const MB: u64 = 1024 * 1024;
+    let directory = TempDir::new().unwrap();
+    let store = open(&directory).await;
+    script(&store, "CREATE TABLE bulk (bytes BLOB)").await;
+    let log = StateDir::new(directory.path()).database();
+    let log = log.with_file_name("statev2.sqlite-wal");
+    for nth in 0..40 {
+        script(&store, "INSERT INTO bulk VALUES (randomblob(1000000))").await;
+        assert!(store.keep_log_short(MB).await.unwrap(), "{nth}");
+        let length = std::fs::metadata(&log).unwrap().len();
+        assert!(length < 4 * MB, "{nth}: {length}");
+    }
+}
+
 /// A real write that the disk refuses, by a limit on the size of files. The
 /// limit is a process's own, so the test runs itself in one.
 #[tokio::test]

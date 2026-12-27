@@ -15,10 +15,10 @@ use crate::source::{Before, How, Source};
 // XFS, btrfs and APFS: the worst of each, before the margin. In hundredths of
 // what the source's database holds, or in parts of its messages.
 
-/// What the upgrade makes a database of before the search larger by.
+/// What the upgrade makes a database larger by that lacks an index for the search.
 const UPGRADE: u64 = 15;
 /// What a small upgrade, ending the work, and leaving out what is newer change.
-const CHANGES: u64 = 5;
+const CHANGES: u64 = 3;
 /// The indexes for the search, of the messages.
 const SEARCH: u64 = 4;
 /// What sorting for them takes in the temporary folder, of the messages.
@@ -32,7 +32,7 @@ const CONVERTING: u64 = 16;
 const SECOND_GENERATION: u32 = 55;
 
 /// In hundredths, and at least [`LEAST`].
-const MARGIN: u64 = 15;
+const MARGIN: u64 = 10;
 /// For what does not depend on the size, as the log of the database, and for
 /// what other programs write meanwhile.
 const LEAST: u64 = 256 * 1024 * 1024;
@@ -387,14 +387,14 @@ mod tests {
     #[test]
     fn what_is_asked_for() {
         let own = Some(2 * GB);
-        assert_eq!(told(needs(12, None, true)), (2, 2));
-        assert_eq!(told(needs(25, None, true)), (3, 3));
-        assert_eq!(told(needs(12, own, true)), (14, 10));
-        assert_eq!(told(needs(25, own, true)), (25, 18));
-        assert_eq!(told(needs(12, None, false)), (17, 14));
-        assert_eq!(told(needs(25, None, false)), (33, 28));
-        assert_eq!(told(needs(12, own, false)), (22, 11));
-        assert_eq!(told(needs(25, own, false)), (40, 18));
+        assert_eq!(told(needs(12, None, true)), (1, 1));
+        assert_eq!(told(needs(25, None, true)), (2, 2));
+        assert_eq!(told(needs(12, own, true)), (12, 9));
+        assert_eq!(told(needs(25, own, true)), (22, 18));
+        assert_eq!(told(needs(12, None, false)), (16, 14));
+        assert_eq!(told(needs(25, None, false)), (31, 27));
+        assert_eq!(told(needs(12, own, false)), (20, 10));
+        assert_eq!(told(needs(25, own, false)), (37, 18));
     }
 
     #[test]

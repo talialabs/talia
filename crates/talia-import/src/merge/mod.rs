@@ -744,7 +744,7 @@ impl Merger {
             .extend(left.map(|thread| left_out(&thread.title, unreadable(&thread.records))));
         let total = threads.iter().filter(|one| one.here.is_none()).count();
         let ids = Arc::new(refusals.projects.ids.clone());
-        let mut nth = 0;
+        let (mut nth, mut long_log) = (0, LONG_LOG);
         for thread in threads {
             match thread.here {
                 Some(false) => {
@@ -769,7 +769,10 @@ impl Merger {
                 (None, Some(project)) => match self.thread(&thread, project, &ids).await? {
                     Ok(brought) => {
                         let store = self.parts.store.get();
-                        store.keep_log_short(LONG_LOG).await?;
+                        if !store.keep_log_short(long_log).await? {
+                            // Somebody reads for long: not a wait for each thread.
+                            long_log *= 2;
+                        }
                         done.came.push(thread.id);
                         done.brought.extend(brought);
                         continue;

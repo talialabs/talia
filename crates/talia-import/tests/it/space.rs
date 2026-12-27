@@ -76,6 +76,8 @@ async fn measure() {
             let asked = asked_in(said);
             room.0.store(asked, Ordering::Relaxed);
             if is_tight {
+                // XFS writes down for itself what is taken.
+                let asked = asked + 8 * 1024 * 1024;
                 room.1.store(leave(&disk, asked), Ordering::Relaxed);
             }
         }

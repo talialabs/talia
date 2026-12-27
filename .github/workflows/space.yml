@@ -64,6 +64,9 @@ jobs:
           # Does it grow in step with the database?
           - { system: ext4, kind: new, megabytes: 3000, part: large }
           - { system: ext4, kind: used, megabytes: 2000, part: large }
+          - { system: ext4, kind: used, megabytes: 1500, part: chats }
+          - { system: btrfs, kind: used, megabytes: 1500, part: chats }
+          - { system: xfs, kind: used, megabytes: 1500, part: chats }
           - { system: ext4, part: tests }
           - { system: btrfs, part: tests }
           - { system: xfs, part: tests }
@@ -85,6 +88,7 @@ jobs:
             old) homes=(0.0.45:{outputs,logged,small,chat,free} 0.1.0:{outputs,small,chat,free} 0.1.10:{outputs,small,chat}) ;;
             released) homes=(0.1.18:{outputs,logged,many,small,chat,free} $nightly:{outputs,small,chat} 0.1.17:{outputs,small}) ;;
             large) homes=(0.1.18:outputs); export AT_ONCE=1 ;;
+            chats) homes=(0.1.18:{chat,small} 0.1.10:{chat,small}); export AT_ONCE=1 ;;
           esac
           crates/talia-import/tests/space/measure "$PWD/out/it" ${{ matrix.system }} ${{ matrix.kind }} ${{ matrix.megabytes }} "${homes[@]}" | tee told.jsonl
       - if: ${{ !cancelled() && matrix.part != 'tests' }}

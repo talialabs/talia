@@ -71,7 +71,7 @@ pub(crate) struct Before {
     /// The messages: indexes for the search are made of them, and new records of
     /// those in the old format.
     pub messages: u64,
-    /// Whether the messages have such an index.
+    /// Whether the messages have all such indexes.
     pub is_searchable: bool,
     /// The most that the tool calls of one thread hold.
     pub largest_thread: u64,
@@ -280,7 +280,8 @@ impl Source {
                 + held("orchestration_v2_events", "payload_json")?,
             dropped: held("projection_thread_activities", "payload_json")?,
             messages,
-            is_searchable: has_table(&conn, "orchestration_v2_message_search").map_err(failed)?,
+            is_searchable: has_table(&conn, "orchestration_v2_message_cjk_search")
+                .map_err(failed)?,
             largest_thread: largest_thread(&conn).map_err(failed)?,
         })
     }
