@@ -69,6 +69,8 @@ const LONGEST_QUESTION: usize = 4096;
 const PRESS_COUNTS: Duration = Duration::from_secs(2);
 /// So long WebKit may take a script of the app's for a press on the page.
 const LOOK_COUNTS: Duration = Duration::from_secs(6);
+/// One that is not answered may still be to come.
+const UNANSWERED: Duration = Duration::from_secs(60);
 /// Signs of an answer that the page's own scripts may have made.
 const LONGEST_ANSWER: usize = 256 * 1024;
 /// Sites tell a browser by this, and give one they do not know a page for old ones.
@@ -482,8 +484,9 @@ pub(super) struct State {
   running: RefCell<Vec<Running>>,
   opened: Cell<(Option<Instant>, u32)>,
   pressed: Cell<Option<Instant>>,
-  /// When a script of the app's ran here last, if nobody pressed since: WebKit takes it for a press.
-  looked: Cell<Option<Instant>>,
+  own: Rc<Looks>,
+  /// When somebody pressed here last, whatever became of it.
+  hand: Cell<Option<Instant>>,
   new: Cell<Option<New>>,
   ended: Cell<bool>,
   /// The page that is there, not the one that is to come, is of the other computer.
@@ -535,8 +538,18 @@ fn may_go(address: &str) -> bool {
   is_web(address) || ["about:", "blob:", "data:"].iter().any(|one| begins(address, one))
 }
 
+/// The app's own scripts in a tab and in all that it opened: these share a process, and WebKit takes such a
+/// script for a press of the person's in all of it. A page can hold one up until it likes, so it counts from
+/// its answer.
+#[derive(Default)]
+struct Looks {
+  waits: Cell<u32>,
+  sent: Cell<Option<Instant>>,
+  ended: Cell<Option<Instant>>,
+}
+
 impl State {
-  fn new(store: &Rc<Store>, downloads: &Rc<Downloads>, wakes: &Rc<dyn Fn()>) -> Rc<Self> {
+  fn new(store: &Rc<Store>, downloads: &Rc<Downloads>, wakes: &Rc<dyn Fn()>, own: Rc<Looks>) -> Rc<Self> {
     Rc::new(Self {
       store: Rc::clone(store),
       downloads: Rc::clone(downloads),
@@ -551,7 +564,8 @@ impl State {
       running: RefCell::default(),
       opened: Cell::new((None, 0)),
       pressed: Cell::new(None),
-      looked: Cell::new(None),
+      own,
+      hand: Cell::new(None),
       new: Cell::new(None),
       ended: Cell::new(false),
       is_there: Cell::new(false),
@@ -699,12 +713,20 @@ impl State {
   /// The person or an agent pressed.
   fn is_pressed(&self) {
     self.pressed.set(Some(Instant::now()));
-    self.looked.set(None);
+    self.hand.set(self.pressed.get());
   }
 
   /// Whether what WebKit takes for the work of a press can only be that of a script of the app's.
   fn is_unasked(&self) -> bool {
-    self.looked.get().is_some_and(|at| at.elapsed() < LOOK_COUNTS)
+    let own = &self.own;
+    let Some(sent) = own.sent.get() else {
+      return false;
+    };
+    if own.waits.get() > 0 && sent.elapsed() < UNANSWERED {
+      return true;
+    }
+    let is_later = self.hand.get().is_some_and(|at| at > sent);
+    !is_later && own.ended.get().is_some_and(|at| at.elapsed() < LOOK_COUNTS)
   }
 
   /// One press of the person's, once.
@@ -1118,8 +1140,11 @@ define_class!(
       if state.holds() {
         return Bool::YES;
       }
-      // Return on a link, with ⌘, is a press on it.
-      state.is_pressed();
+      // Return on a link, with ⌘, is a press on it. A chord also comes while a field of the app's has the
+      // keyboard.
+      if state.has_keys.get() {
+        state.is_pressed();
+      }
       if chord.pastes_words() && self.respondsToSelector(sel!(pasteAsPlainText:)) {
         let (): () = unsafe { msg_send![self, pasteAsPlainText: None::<&AnyObject>] };
         return Bool::YES;
@@ -1721,7 +1746,7 @@ fn popup(
   }
   let tab = Tab::with(
     mtm,
-    State::new(&state.store, &state.downloads, &state.wakes),
+    State::new(&state.store, &state.downloads, &state.wakes, Rc::clone(&state.own)),
     configuration,
   );
   if let Some(drive) = drive {
@@ -1804,7 +1829,7 @@ impl Tab {
       let preferences = configuration.preferences();
       preferences.setJavaScriptCanOpenWindowsAutomatically(false);
     }
-    let tab = Self::with(mtm, State::new(store, downloads, wakes), &configuration);
+    let tab = Self::with(mtm, State::new(store, downloads, wakes, Rc::default()), &configuration);
     if let Some(scripts) = scripts {
       let drive = Drive::new(scripts);
       drive.listens(&tab.state, &tab.view);
@@ -1994,7 +2019,7 @@ impl Tab {
   pub fn runs(&self, number: u64, body: &str) {
     if let Some(drive) = self.state.drive.get() {
       // Such a one may do what a press may.
-      self.state.looked.set(None);
+      self.state.hand.set(Some(Instant::now()));
       drive.runs(&self.state, number, body);
     }
   }
@@ -2020,9 +2045,14 @@ impl Tab {
   /// a world where the page's own do not reach, or among them. It is no press of anybody's.
   /// [`Said::Looked`] has this number then.
   pub fn looks(&self, number: u64, is_apart: bool, body: &str) {
-    self.state.looked.set(Some(Instant::now()));
+    let own = Rc::clone(&self.state.own);
+    own.waits.set(own.waits.get() + 1);
+    own.sent.set(Some(Instant::now()));
+    own.ended.set(own.sent.get());
     let state = Rc::downgrade(&self.state);
     let done = RcBlock::new(move |value: *mut AnyObject, _: *mut NSError| {
+      own.waits.set(own.waits.get().saturating_sub(1));
+      own.ended.set(Some(Instant::now()));
       let Some(state) = state.upgrade() else { return };
       // SAFETY: WebKit gives a value that is there while the block runs, or none.
       let words = unsafe { value.as_ref() }.and_then(|value| value.downcast_ref::<NSString>());
@@ -2033,6 +2063,10 @@ impl Tab {
     let mtm = self.view.mtm();
     // SAFETY: on the main thread, and without arguments.
     unsafe {
+      // Two fingers of the person's made the page larger, and it would be marked beside what is meant.
+      if is_apart && (self.view.magnification() - 1.0).abs() > 1e-6 {
+        self.view.setMagnification(1.0);
+      }
       let world = if is_apart {
         let named = || WKContentWorld::worldWithName(ns_string!("talia-marks"), mtm);
         self.state.world.get_or_init(named).clone()

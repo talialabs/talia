@@ -22,3 +22,21 @@ wait 1000
 wait 1000
 > look 1 7 1 return%20'then%20'%20%2B%20typeof%20globalThis.kept
 wait 500
+# A page that holds a script up until long after it was sent, and one that uses a window it has already.
+> close 1073741824
+> close 1073741825
+size 2 640 480 1
+> open 2 BASE/sly
+> seen 2 1
+wait 1500
+> look 2 11 1 dispatchEvent(new%20Event('stall'))%3B%20return%20'stalls'
+wait 200
+> look 2 12 1 dispatchEvent(new%20Event('late'))%3B%20return%20document.title
+wait 9500
+at 2 100 100
+press
+wait 800
+> take 1073741826
+wait 800
+> look 2 13 1 dispatchEvent(new%20Event('beside'))%3B%20return%20document.title
+wait 1000

@@ -75,12 +75,21 @@
 #define MOST_LEADS 3
 /* Seconds for which the engine may count a script of the app's as a press on the page. */
 #define COUNTS 6
+/* Seconds for which one that is not answered yet may still be to come. */
+#define UNANSWERED 60
 /* Bytes of an answer that the page's own scripts may have made. */
 #define LONGEST_ANSWER (256 * 1024)
 /* The world of the app's scripts, which the page's do not reach. */
 #define MARKS "talia-marks"
 /* Nothing listens there, and only the system's own programs can. */
 #define NOWHERE "socks5://127.0.0.1:1"
+
+/* The app's own scripts in a tab and in all that it opened: these share a process, and WebKit takes such a
+ * script for a press of the person's in all of it. */
+typedef struct {
+  guint waits;
+  gint64 sent, ended;
+} Looks;
 
 typedef struct {
   guint number;
@@ -98,8 +107,9 @@ typedef struct {
   gboolean is_at_local;
   guint leads;
   gint64 led;
-  /* When a script of the app's ran here last, if nobody pressed since. */
-  gint64 looked;
+  Looks *own;
+  /* When somebody pressed here last. */
+  gint64 pressed;
   /* Where it, or a frame of it, was not let. */
   char *refused;
 } Tab;
@@ -750,14 +760,19 @@ static gboolean may_open(Tab *tab) {
   return ++tab->opened <= MOST_OPENED;
 }
 
-/* Whether the person or an agent pressed: the engine takes a script of the app's for a press too. */
+/* Whether the person or an agent pressed: the engine takes a script of the app's for a press too. A page can
+ * hold one up until it likes, so it counts from its answer; one that is never answered counts for a minute. */
 static gboolean is_pressed(const Tab *tab, gboolean is_gesture) {
-  return is_gesture &&
-         (!tab->looked || g_get_monotonic_time() - tab->looked > COUNTS * G_USEC_PER_SEC);
+  const Looks *own = tab->own;
+  gint64 now = g_get_monotonic_time();
+  if (!is_gesture) return FALSE;
+  if (!own->sent) return TRUE;
+  if (own->waits && now - own->sent < UNANSWERED * G_USEC_PER_SEC) return FALSE;
+  return tab->pressed > own->sent || now - own->ended > COUNTS * G_USEC_PER_SEC;
 }
 
 static gboolean pressed(GtkWidget *view, GdkEvent *event, gpointer data) {
-  ((Tab *)data)->looked = 0;
+  ((Tab *)data)->pressed = g_get_monotonic_time();
   return FALSE;
 }
 
@@ -765,6 +780,7 @@ typedef struct {
   guint tab;
   gboolean is_apart;
   char *number;
+  Looks *own;
 } Look;
 
 static void looked(GObject *of, GAsyncResult *result, gpointer data) {
@@ -776,6 +792,9 @@ static void looked(GObject *of, GAsyncResult *result, gpointer data) {
   g_free(text);
   g_clear_object(&value);
   g_free(look->number);
+  look->own->waits--;
+  look->own->ended = g_get_monotonic_time();
+  g_rc_box_release(look->own);
   g_free(look);
 }
 
@@ -787,9 +806,10 @@ static void looks_at(Tab *tab, const char *number, gboolean is_apart, const char
   if (!holds)
     holds = webkit_user_script_new_for_world("", WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                                              WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, MARKS, NULL, NULL);
-  tab->looked = g_get_monotonic_time();
+  tab->own->waits++;
+  tab->own->sent = tab->own->ended = g_get_monotonic_time();
   Look *look = g_new(Look, 1);
-  *look = (Look){tab->number, is_apart, g_strdup(number)};
+  *look = (Look){tab->number, is_apart, g_strdup(number), g_rc_box_acquire(tab->own)};
   webkit_web_view_call_async_javascript_function(tab->view, body, -1, NULL, is_apart ? MARKS : NULL, NULL,
                                                  NULL, looked, look);
 }
@@ -901,6 +921,7 @@ static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpoin
     return NULL;
   gboolean is_tab = !tab->drive || is_tabs(tab, action);
   Tab *new = g_new0(Tab, 1);
+  new->own = g_rc_box_acquire(tab->own);
   new->number = next_new++;
   new->is_new = TRUE;
   WebKitWebView *view = made(new, of, FALSE);
@@ -1246,6 +1267,7 @@ static void ended(gpointer data) {
   drive_free(tab->drive);
   gtk_widget_destroy(tab->window);
   g_free(tab->refused);
+  g_rc_box_release(tab->own);
   g_free(tab);
 }
 
@@ -1308,6 +1330,7 @@ static void told(char *line) {
                                       NULL, NULL, NULL);
   } else if (IS("open") && !tab && number < FIRST_OF_PAGES) {
     tab = g_new0(Tab, 1);
+    tab->own = g_rc_box_new0(Looks);
     tab->number = number;
     /* What the tabs before it left behind has nobody to go wrong for. */
     if (!g_hash_table_size(all)) needs_no_door();
@@ -1329,7 +1352,7 @@ static void told(char *line) {
     looks_at(tab, with, !strcmp(more, "1"), count > 4 ? words[4] : "");
   } else if (tab->drive && drive_told(tab->drive, what, count - 2, words + 2)) {
     /* An agent's. Its scripts may do what a press may. */
-    if (IS("run")) tab->looked = 0;
+    if (IS("run")) tab->pressed = g_get_monotonic_time();
   } else if (IS("close")) {
     /* The app shuts the door with the last tab, which still says goodbye to its server. */
     if (g_hash_table_size(all) == 1) loses_door();
