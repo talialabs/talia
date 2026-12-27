@@ -162,13 +162,17 @@ mod tests {
 
     #[test]
     fn a_reply_names_the_answer_and_how_it_starts() {
-        let record = record(&answer("## Done\n\nThe **lamp** is [lit]."), &[]).expect("a record");
+        let record =
+            record(&answer("## All done\n\nThe **lamp** is [lit]."), &[]).expect("a record");
         // A colon is not a letter of an id: the id is a slug with a hash.
         let id = record["contextId"].as_str().expect("an id");
         assert!(id.starts_with("response_message-1-"), "{id}");
-        assert_eq!(record["label"], "Done The lamp is lit .");
+        assert_eq!(record["label"], "All done The lamp is lit .");
         // As upstream's own reader has it (`tests/upstream/quotes.mjs`).
-        assert_eq!(record["citation"]["text"], "Done\n\n\nThe lamp is [lit].");
+        assert_eq!(
+            record["citation"]["text"],
+            "All done\n\n\nThe lamp is [lit]."
+        );
         assert_eq!(record["citation"]["start"], 0);
         assert_eq!(record["itemId"], "item:1");
         assert_eq!(record["subagents"], Value::Null);
