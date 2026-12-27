@@ -14,9 +14,9 @@ use serde::Deserialize;
 use crate::snapshot::run;
 use crate::time::Millis;
 
-/// When the building of the first version with the letter t began, 2026-12-27T13:25Z: an app that was
+/// When the building of the first version with the letter t began, 2026-12-27T13:28Z: an app that was
 /// made before has the old icon.
-pub const MADE_FROM: Millis = 1_798_377_900_000;
+pub const MADE_FROM: Millis = 1_798_378_080_000;
 /// When that version was given out, 2026-12-27T14:10Z: who has talia only since then never had
 /// another icon.
 pub const GIVEN_FROM: Millis = 1_798_380_600_000;
