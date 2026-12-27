@@ -1063,6 +1063,8 @@ impl App {
         let update = state.update();
         let refused = update.and_then(|update| update.refused.clone());
         match app.stands {
+            // Chosen on the About page while the others were updated.
+            Own::Waits if state.versions.waits() => app.stands = Own::Restarts,
             Own::Waits if state.is_downloading() || state.is_restarting() => {}
             Own::Waits if update.is_none_or(|update| update.action() != Action::Install) => {
                 let failed = update.filter(|update| update.failed.is_some());

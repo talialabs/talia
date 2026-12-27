@@ -62,6 +62,8 @@ pub fn installed() -> Option<Installed> {
 /// The setting that turns updates off. As upstream's (`T3CODE_DISABLE_AUTO_UPDATE`) it is of the
 /// environment, and nothing is looked for then.
 const OFF: &str = "TALIA_DISABLE_AUTO_UPDATE";
+/// The title of what is said when a download that somebody pressed for is done.
+const DOWNLOADED: &str = "Update downloaded";
 
 /// Whether a value of [`OFF`] says yes, in the words that upstream's settings take.
 fn says_yes(value: &str) -> bool {
@@ -756,7 +758,7 @@ impl App {
                 state.ready = Some(ready);
                 if let (true, Some(main)) = (pressed && !is_local, self.main_mut()) {
                     let words = "Restart the app from the update button to install it.";
-                    main.notify(Notice::success("Update downloaded").text(words));
+                    main.notify(Notice::success(DOWNLOADED).text(words));
                 }
             }
             // The watcher of the last update is about to end: this is looked for again.

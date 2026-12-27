@@ -16,6 +16,7 @@ use talia_native_client::{Action, Event, News, Refusal};
 use crate::app::about::Computer;
 use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
+use crate::app::updater::versions::Stands;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
 use crate::dictation_scenes;
@@ -122,6 +123,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         {
             main.start_title_rename(&thread);
         }
+        // A scene has no keyboard: this is what a look at the window finds with it in that field.
+        app.window_looked(Some(Stands::Field));
+        app.updater.versions.takes_a_look();
     }),
     ("updates-restart-open", |app| {
         restarts(app, false, false);

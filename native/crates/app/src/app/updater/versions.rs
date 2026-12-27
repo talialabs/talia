@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rune::{Latest, WakeKey, Waker};
+use rune::{Latest, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::Status as Local;
 use talia_native_client::releases::Newer;
@@ -156,7 +156,7 @@ impl Versions {
     }
 
     /// Whether the window is to be looked at now, said once.
-    pub(in crate::app) fn takes_a_look(&mut self) -> bool {
+    pub(crate) fn takes_a_look(&mut self) -> bool {
         std::mem::take(&mut self.look_at_window)
     }
 
@@ -187,6 +187,10 @@ pub(super) fn source(release: Option<&Newer>, usual: &Arc<Source>) -> Arc<Source
     folder.map_or_else(|| usual.clone(), |folder| Arc::new(Source::folder(folder)))
 }
 
+fn ready_title(version: &str) -> String {
+    format!("Update {version} is ready")
+}
+
 fn is_heard(main: &Main) -> bool {
     let shell = &main.view.shell;
     matches!(main.view.connection, Connection::Connected { .. }) && shell.loaded && !shell.copied
@@ -204,7 +208,7 @@ impl App {
     /// Right before the quit: agents that began to work since the press are asked about, or
     /// waited for again.
     pub(super) fn stops_agents_unasked(&mut self) -> bool {
-        let unasked = self.updater.versions.unasked.take();
+        let unasked = self.updater.versions.unasked;
         let Some(waited) = unasked.filter(|_| !self.stops_only_agreed()) else {
             return false;
         };
@@ -213,6 +217,16 @@ impl App {
         } else {
             self.updater.asking = true;
         }
+        true
+    }
+
+    /// The same after a quit that waited for files or for an answer. True when the app stays.
+    pub(in crate::app) fn stays_for_agents(&mut self, tx: &mut Tx) -> bool {
+        if !self.updater.is_replaced() || !self.stops_agents_unasked() {
+            return false;
+        }
+        self.updater.stays();
+        tx.cancel_quit();
         true
     }
 
@@ -282,6 +296,15 @@ impl App {
     }
 
     fn begin_the_wait(&mut self) {
+        // One message about it is enough, and these ask for a press that is not needed any more.
+        let version = self.updater.update().and_then(|update| update.version());
+        let ready = ready_title(version.unwrap_or_default());
+        for server in self.all_servers() {
+            if let Some(main) = self.server_mut(&server) {
+                main.dismiss_titled(&ready);
+                main.dismiss_titled(super::DOWNLOADED);
+            }
+        }
         self.updater.versions.waits = Some(Wait {
             since: None,
             stands: Stands::Unheard,
@@ -308,6 +331,12 @@ impl App {
         }
         if self.is_dictated_to() {
             return Some(Stands::Dictates);
+        }
+        // The page that adds a server and the welcome show neither the window nor the message.
+        let hidden =
+            |main: &Main| main.first_run.welcome.is_some() && main.settings_page().is_none();
+        if self.main().is_none_or(hidden) {
+            return Some(Stands::Open);
         }
         let screens = self.screens_to_ask().into_iter();
         let unsent = { screens }.find_map(|(_, screen)| screen.only_on_screen().into_iter().next());
@@ -359,7 +388,7 @@ impl App {
 
     /// The window was looked at. `in_use`: what in it is in the way. True when there is something new
     /// to draw.
-    pub(in crate::app) fn window_looked(&mut self, in_use: Option<Stands>) -> bool {
+    pub(crate) fn window_looked(&mut self, in_use: Option<Stands>) -> bool {
         let now = self.time();
         let versions = &mut self.updater.versions;
         versions.in_use = in_use;
@@ -540,6 +569,11 @@ impl App {
         if state.versions.told.contains(&now) && !pressed {
             return changed;
         }
+        // The restart that waits for it is said already.
+        if now.1.is_none() && state.versions.waits.is_some() {
+            state.versions.told.push(now);
+            return changed;
+        }
         let new = { state.release.as_ref() }.map_or("", |release| release.notes.as_str());
         let version = &now.0;
         let notice = match &now.1 {
@@ -547,7 +581,7 @@ impl App {
                 Notice::warning(format!("Update {version} cannot be installed")).text(why.clone())
             }
             None => {
-                let ready = Notice::success(format!("Update {version} is ready"));
+                let ready = Notice::success(ready_title(version));
                 let ready = if new.is_empty() {
                     ready
                 } else {

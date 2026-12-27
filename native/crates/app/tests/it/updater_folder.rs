@@ -22,10 +22,12 @@ use talia_native_client::updates::{LIFECYCLE, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Event, News, Refusal};
 
 use crate::everything::program_ends;
+use crate::report_box::type_in;
 use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
 use crate::updates::{followed, hear, says_to};
 use crate::window::{main_of, toast, toasted};
+use crate::workflows::{editing, write_more};
 use crate::{scene, scene_timed, settle};
 
 /// A program that talks to servers as this one does.
@@ -543,6 +545,7 @@ fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later()
 #[test]
 fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     let mut folder = with_agents();
+    works(&mut folder, &[1]);
     folder.press_update();
     assert!(says(&folder.runtime, "will be interrupted"));
     folder.click("update-when-done");
@@ -662,7 +665,8 @@ fn a_restart_that_waited_does_not_close_what_is_open() {
     assert!(says(&folder.runtime, "you have closed what is open"));
     folder.runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut folder.runtime);
-    folder.pass(0);
+    // The window is looked at again a second later.
+    folder.pass(1_000);
     folder.pass(60_000);
     folder.is_restarting("the closed dialog");
 }
@@ -692,22 +696,28 @@ fn a_restart_that_waited_leaves_a_field_alone_but_not_a_messages_or_a_search() {
     kept(&folder, "thread-find-field");
     folder.pass(1_000);
     assert!(folder.counts(), "a search: {:?}", folder.stands());
-    folder.runtime.update(|app, _| {
+    // As "Rename" of its menu does: the keyboard goes into the field.
+    folder.runtime.update(|app, tx| {
         let main = app.main_mut().expect("main");
         main.close_find();
         let thread = main.thread_id().expect("a thread").to_owned();
         main.start_title_rename(&thread);
+        tx.focus_when_shown("title-rename", false);
     });
     settle(&mut folder.runtime);
+    kept(&folder, "title-rename");
+    type_in(&mut folder.runtime, "Winter lamps");
     begins_not(&mut folder, "a title being written");
     assert_eq!(folder.stands(), Some(Stands::Field));
+    let written = main_of(&folder.runtime).title_rename().expect("the field");
+    assert!(written.text.text.contains("Winter lamps"));
     folder.runtime.update(|app, tx| {
         app.main_mut().expect("main").cancel_title_rename();
         tx.focus("message", true);
     });
     settle(&mut folder.runtime);
     kept(&folder, "message");
-    folder.pass(0);
+    folder.pass(1_000);
     folder.pass(60_000);
     folder.is_restarting("the message, whose words are kept");
 }
@@ -945,6 +955,73 @@ fn the_window_counts_down_and_moving_the_mouse_does_not_stop_it() {
     folder.is_restarting("the countdown");
 }
 
+/// One message at a time says that there is a new version.
+#[test]
+fn the_message_that_a_version_is_ready_goes_when_the_restart_is_said() {
+    let folder = about_to_restart();
+    let said = main_of(&folder.runtime).notices_said();
+    let titles: Vec<&str> = said.iter().map(|(_, title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["talia 0.2.0 is ready"]);
+}
+
+/// The page that adds a server shows neither the window nor the message.
+#[test]
+fn nothing_counts_down_where_it_is_not_seen() {
+    let mut folder = pressed_in_the_window(&[]);
+    folder.runtime.update(|app, _| {
+        app.name_scripted("env-desk");
+        app.show_as_own();
+        app.add_machine();
+    });
+    settle(&mut folder.runtime);
+    assert!(folder.runtime.state.main().is_none());
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert_eq!(folder.stands(), Some(Stands::Open));
+}
+
+/// The quit asks about words that were not saved, and an agent begins while the question stands.
+#[test]
+fn an_agent_that_begins_while_the_quit_asks_is_not_interrupted() {
+    let (runtime, _) = editing();
+    let mut folder = Folder::new(runtime);
+    folder.runtime.update(|app, _| app.show_as_own());
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    works(&mut folder, &[]);
+    write_more(&mut folder.runtime, "x");
+    folder.runtime.update(|app, _| {
+        app.update_everything();
+        app.restart_now();
+    });
+    prepared(&mut folder.runtime);
+    assert!(says(&folder.runtime, "Quit without saving?"));
+    works(&mut folder, &[1]);
+    folder.runtime.click("parting-yes");
+    assert_eq!(folder.runtime.take_shell_request(), None);
+    assert_eq!(folder.stands(), Some(Stands::Agents(1)));
+}
+
+/// A field that is neither in a dialog nor written down, while the keyboard is in the window.
+#[test]
+fn a_name_half_written_behind_the_window_is_waited_for() {
+    let mut folder = pressed_in_the_window(&[]);
+    let names = |folder: &mut Folder, ask| {
+        let name = move |app: &mut App, _: &mut rune::Tx| {
+            app.main_mut().expect("main").name_definition(ask);
+        };
+        folder.runtime.update(name);
+        settle(&mut folder.runtime);
+    };
+    names(&mut folder, true);
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert!(says(&folder.runtime, "the name of a new workflow"));
+    names(&mut folder, false);
+    folder.seconds(6);
+    folder.is_restarting("it is put away");
+}
+
 #[test]
 fn restart_now_does_not_wait_for_the_end_of_the_countdown() {
     let mut folder = pressed_in_the_window(&[]);
@@ -1020,6 +1097,8 @@ fn what_is_written_and_kept_nowhere_is_named_and_waited_for() {
         main.new_task();
     });
     settle(&mut folder.runtime);
+    // The keyboard is in the window of the updates, not in what is written.
+    assert!(folder.runtime.find("updates-card").is_some());
     let words = "sent or discarded what is typed into Settings";
     assert!(says(&folder.runtime, words), "{:?}", folder.stands());
     folder.seconds(60);

@@ -268,6 +268,14 @@ impl Main {
             .find(|row| row.key == key)
     }
 
+    /// A reason is written for a question that is still asked.
+    pub(super) fn writes_a_reason(&self) -> bool {
+        let mut reasons = self.workflows.doing.reasons.iter();
+        reasons.any(|(key, field)| {
+            !field.text.trim().is_empty() && self.workflow_question_row(key).is_some()
+        })
+    }
+
     /// The row that is picked, also while the filter hides it from the list.
     #[must_use]
     pub fn picked_workflow_row(&self) -> Option<Row> {

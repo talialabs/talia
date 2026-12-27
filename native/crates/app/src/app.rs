@@ -1621,7 +1621,7 @@ impl App {
         match self.parting.take() {
             // The definitions are given up; the files of the panel have a question of their own.
             Some(Parting::Quit) if yes => {
-                if self.quit_asked(tx) == QuitResponse::Quit {
+                if self.quit_asked(tx) == QuitResponse::Quit && !self.stays_for_agents(tx) {
                     tx.quit();
                 }
             }

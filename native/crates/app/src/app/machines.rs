@@ -1406,6 +1406,25 @@ impl Main {
         if let Some(card) = self.being_written_anywhere() {
             lost.push(format!("what is typed into {card}"));
         }
+        let marks = |main: &Self| {
+            let comment = main.mark_field();
+            comment.is_some_and(|field| !field.text.trim().is_empty())
+        };
+        let typed = [
+            (self.has_typed_voice(), "the new word for dictation"),
+            (self.binding_edit().is_some(), "the changed shortcut"),
+            (self.writes_a_reason(), "the reason for a workflow"),
+            (
+                self.definition_naming().is_some(),
+                "the name of a new workflow",
+            ),
+            (
+                self.of_panes(marks).contains(&true),
+                "the comment on a page",
+            ),
+        ];
+        let typed = typed.into_iter().filter(|(is, _)| *is);
+        lost.extend(typed.map(|(_, what)| what.to_owned()));
         lost
     }
 
