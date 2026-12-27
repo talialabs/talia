@@ -5519,7 +5519,9 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
     `direct.json` too, and goes back to the address at home. A list without any address takes nothing away, and while the
     tunnel is off the address at home is used, with a try of the account beside it at growing pauses, at most every 30
     minutes. An app from before that writes these files drops the mark, so after going back and forth the
-    same happens again.
+    same happens again. The file says `checked` once nothing is in doubt; one with `sure` and without it is from a
+    version in between, which kept the addresses at home, and is looked at the same way. "Pair directly" with one that is
+    in doubt works and does not end the doubt (`Ways::is_in_doubt`): the next list over the account says whether it stays.
   - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
     that machine, then the account is asked for a code, and the code is changed for a session at that address.
     Upstream has one session for all addresses. So a renewal asks the account once more, and "Authorized clients" has

@@ -2726,6 +2726,7 @@ impl Main {
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::ReadAloud { number, heard } => self.read_aloud_heard(number, heard),
             Event::KeptConfig(config) => self.keep_drawn_config(config),
+            Event::OfferWithheld => self.linked_threads.withheld = true,
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),
             Event::PairedAnew => self.paired_anew(),

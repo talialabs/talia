@@ -39,20 +39,22 @@ impl Both {
         let call = linked::pair("elsewhere");
         self.client.act(Action::Call { number, call });
         let answered = async {
+            let mut withheld = false;
             loop {
-                let event = self.client.next_event().await.expect("an event");
-                if let Event::Answered {
-                    number: one,
-                    answer,
-                } = event
-                    && one == number
-                {
-                    return answer.expect("an answer");
+                match self.client.next_event().await.expect("an event") {
+                    Event::OfferWithheld => withheld = true,
+                    Event::Answered {
+                        number: one,
+                        answer,
+                    } if one == number => return (answer.expect("an answer"), withheld),
+                    _ => {}
                 }
             }
         };
         let answer = tokio::time::timeout(PATIENCE, answered).await;
-        linked::Offer::of(&answer.expect("in time")).expect("an offer")
+        let (answer, withheld) = answer.expect("in time");
+        let offer = linked::Offer::of(&answer).expect("an offer");
+        linked::Offer { withheld, ..offer }
     }
 
     /// What is on the disk, as an app from before writes it, with these addresses more.
@@ -62,10 +64,21 @@ impl Both {
         let mut all: Value = serde_json::from_slice(&text).expect("JSON");
         let mark = all.as_object_mut().expect("an object").remove("sure");
         assert_eq!(mark, Some(json!(true)));
+        let mark = all.as_object_mut().expect("an object").remove("checked");
+        assert_eq!(mark, Some(json!(true)));
         let found = all["told"]["found"].as_array_mut().expect("a list");
         for origin in more {
             found.push(json!({"origin": origin, "tailscale": origin.contains(HOST)}));
         }
+        std::fs::write(file, all.to_string()).expect("written");
+    }
+
+    /// The same after a later app, which took only sure ones and kept all that was there.
+    fn as_between(&self) {
+        let file = file_of(self.stage.folder.path()).expect("the addresses are kept");
+        let text = std::fs::read(&file).expect("the file");
+        let mut all: Value = serde_json::from_slice(&text).expect("JSON");
+        all["sure"] = true.into();
         std::fs::write(file, all.to_string()).expect("written");
     }
 
@@ -293,6 +306,86 @@ async fn one_at_home_from_before_goes_when_the_machine_does_not_tell_it_over_the
     let kept = both.kept_addresses();
     assert!(kept.contains(&near) && !kept.contains(&more));
     assert_eq!(both.signed_at(&more), sent);
+}
+
+/// An app in between kept it, and wrote down that it takes only sure ones. This one is started and
+/// writes, and is started once more before the machine has told anything.
+#[tokio::test]
+async fn one_that_an_app_in_between_kept_is_looked_at_as_well_however_often_it_starts() {
+    let (mut both, near, more) = with_one_more(None).await;
+    let more = told_as(&more.origin);
+    both.as_between();
+    for order in [[&*near, ACCOUNT, &*more], [&*more, ACCOUNT, &*near]] {
+        both.start_again(None, true).await;
+        both.over(ACCOUNT).await;
+        let order: Vec<String> = order.map(str::to_owned).into();
+        both.client.act(Action::NewOrder(order.clone()));
+        both.until("the order", |view| view.found.order == order)
+            .await;
+        both.on_disk().await;
+        let kept: Value = serde_json::from_str(&both.kept_addresses()).expect("JSON");
+        assert_eq!(
+            (&kept["sure"], &kept["checked"]),
+            (&json!(true), &json!(false))
+        );
+    }
+    let sent = both.signed_at(&more);
+    both.start_again(None, true).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.until("it goes", |view| found(view) == [&*near]).await;
+    both.on_disk().await;
+    let kept: Value = serde_json::from_str(&both.kept_addresses()).expect("JSON");
+    assert_eq!(kept["checked"], true);
+    assert_eq!(both.signed_at(&more), sent);
+}
+
+/// The person pairs with it directly: before the machine has told its addresses, or after it told
+/// none. The next list over the account says whether it stays.
+#[tokio::test]
+async fn one_that_is_paired_directly_meanwhile_stays_only_if_the_machine_tells_it() {
+    for (has_none_told, is_its) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut both, near, more) = with_one_more(None).await;
+        let more = told_as(&more.origin);
+        let tells_these = |both: &Both| match is_its {
+            true => tells(&both.stage.there, &[&near, &more]),
+            false => tells(&both.stage.there, &[&near]),
+        };
+        both.start_again(None, true).await;
+        both.over(ACCOUNT).await;
+        if has_none_told {
+            tells(&both.stage.there, &[]);
+            both.has_heard(1).await;
+            both.over(&near).await;
+        }
+        both.client.act(Action::PairDirectly(more.clone()));
+        both.until("it is paired", |view| view.found.is_paired(&more))
+            .await;
+        let kept = |both: &Both| {
+            let kept = both.stage.store().direct_ways(MACHINE).ways;
+            let kept = kept.iter().map(|one| (one.found.origin.clone(), one.sure));
+            kept.collect::<Vec<_>>()
+        };
+        assert_eq!(kept(&both), [(more.clone(), false)]);
+
+        tells_these(&both);
+        if has_none_told {
+            both.start_again(None, true).await;
+            both.over(ACCOUNT).await;
+        }
+        both.hears(2);
+        let decided = async {
+            while kept(&both).contains(&(more.clone(), false)) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let decided = tokio::time::timeout(PATIENCE, decided).await;
+        decided.expect("the list decides");
+        let stays = is_its.then(|| (more.clone(), true));
+        assert_eq!(kept(&both), Vec::from_iter(stays), "{has_none_told}");
+        let view = both.until("the view", |_| true).await;
+        assert_eq!(view.found.is_paired(&more), is_its);
+    }
 }
 
 /// A list without any address says nothing of those that are there.

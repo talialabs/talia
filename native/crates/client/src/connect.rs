@@ -30,7 +30,7 @@ mod service;
 mod sign_in;
 mod switch;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod web;
 
 use std::sync::Arc;

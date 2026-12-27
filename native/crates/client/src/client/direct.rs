@@ -77,10 +77,13 @@ impl Worker {
             });
         };
         let (keys, yes) = (self.gate.keys().pinned(), self.ways.yes.clone());
+        // What the person presses says nothing of whose address it is: the machine's next list does.
+        let sure = !self.ways.is_in_doubt(origin);
         let (over, unwanted) = (account.clone(), Unwanted::default());
         let end = unwanted.clone();
         let task = async move {
-            let paired = machine.pairs(&keys, &found, &yes, &over, &end).await;
+            let paired = machine.pairs(&keys, (&found, sure), &yes, &over, &end);
+            let paired = paired.await;
             paired.map_err(|refusal| refusal.to_string())
         };
         self.ways.pairing = Some(Pairing {
@@ -161,7 +164,9 @@ impl Worker {
             return;
         }
         let origins: Vec<String> = told.found.iter().map(|one| one.origin.clone()).collect();
-        self.ways.direct.retain_mut(|one| one.check(&origins));
+        // Those that came over another account are not among the paired ones any more.
+        { &mut self.ways.direct }
+            .retain_mut(|one| told.is_paired(&one.found.origin) && one.check(&origins));
         told.paired = { self.ways.direct.iter() }
             .map(|one| one.found.clone())
             .collect();

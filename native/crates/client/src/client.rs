@@ -354,6 +354,9 @@ pub enum Event {
         /// The server may have the answer all the same.
         maybe_arrived: bool,
     },
+    /// The offer that comes next, as the answer to a [`crate::linked::PAIR`], had an address or a code
+    /// that are not taken over the way in use. They are not in it.
+    OfferWithheld,
     /// The answer to an [`Action::Call`].
     Answered {
         number: u64,
