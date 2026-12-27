@@ -5601,7 +5601,9 @@ check on every connection that it is that one.
   may link the machine is taken, whichever the app is connected over.
 - Where there is none, the press sends nothing and the row asks (`Told::Unencrypted`), in the words that an
   address found at home has. "Use it" is a yes for that one link: it is not kept, and the yes to use a found
-  address does not count for it. The question comes with the press, as only a try says whether a
+  address does not count for it. Nor does a yes count for a number of Tailscale's: when the connection cannot be
+  held to Tailscale, the row says that the machine did not answer over it. All ways are asked at once who is
+  there, and the search ends after 8 s. The question comes with the press, as only a try says whether a
   way answers and what its sign-in may do. The setup after a sign-in leads to the settings for it. Upstream does not ask.
 - Ending a link and asking how it stands go over the way in use, as before. The app renews no link: a new
   one is always a press on the switch.

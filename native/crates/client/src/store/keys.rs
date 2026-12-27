@@ -851,6 +851,21 @@ impl Keys {
         ways.into_iter().filter_map(held).collect()
     }
 
+    /// Whether the way leads to a number of Tailscale's, whoever has it now. Nothing is sent there.
+    pub(crate) async fn is_at_tailscale(&self) -> bool {
+        match Url::parse(&self.origin()) {
+            Ok(url) => self.trust.leads_to_tailscale(&url).await,
+            Err(_) => false,
+        }
+    }
+
+    /// The same way, for as long as it leads to no such number: those are only good while the
+    /// connection is held to Tailscale ([`Keys::protected`]).
+    pub(crate) fn beside_tailscale(mut self) -> Self {
+        self.trust = self.trust.over(Over::Other);
+        self
+    }
+
     /// Whether the server answers there soon. It is asked who it is, and nothing of the session or the
     /// person is sent.
     pub(crate) async fn is_answered(&self) -> bool {

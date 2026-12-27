@@ -39,6 +39,9 @@ const PATIENCE: Duration = Duration::from_mins(1);
 /// What a machine says for itself is one sentence or two.
 const LONGEST: usize = 600;
 const TUNNEL: &str = "cloudflare_tunnel";
+/// How long a protected way to the machine is looked for, all of them together, before the person is
+/// asked or told: somebody waits for it.
+const LOOKS: Duration = Duration::from_secs(8);
 /// How often taking a link back is tried.
 const TAKES: u32 = 2;
 /// How long a connection to the machine that was lost on the way is waited for.
@@ -213,6 +216,8 @@ pub(super) const ELSEWHERE: &str = "This machine is linked with another service,
 const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
     was linked.";
 const NOT_GIVEN: &str = "Could not switch Talia Connect on";
+const NOT_OVER_TAILSCALE: &str = "The machine did not answer over Tailscale, so it was not linked. \
+    Check that Tailscale is on here and on the machine, then turn this on again.";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
@@ -661,25 +666,47 @@ impl Account {
     }
 }
 
-/// The way that all of a new link goes over, with what the machine says there: nobody in between can
-/// read it. The first where the sign-in may link the machine, and else the one in use, for what is to
-/// be said then. None when nothing encrypts that one.
-async fn way_to_link(keys: &Keys) -> Option<(Keys, Known)> {
-    for way in keys.protected() {
-        if !way.is_answered().await {
+/// The way that all of a new link goes over, with what the machine says there: the first of the
+/// protected ones where the sign-in may link the machine, and else the one in use, for what is to be said
+/// then. Without what it says: nothing encrypts that one, and the person is asked first. A number of
+/// Tailscale's is never such a one: it is held to Tailscale, or not used.
+async fn way_to_link(keys: &Keys) -> Result<(Keys, Option<Known>), Failure> {
+    let until = Instant::now() + LOOKS;
+    let now = keys.pinned();
+    // Who answers is asked everywhere at once. The order counts among those that do.
+    let ways: Vec<_> = { keys.protected().into_iter() }
+        .map(|way| {
+            let asked = way.clone();
+            (way, tokio::spawn(async move { asked.is_answered().await }))
+        })
+        .collect();
+    let mut in_use = None;
+    for (way, answers) in ways {
+        if !answers.await.unwrap_or(false) {
             continue;
         }
-        let known = state(&way).await;
+        let Ok(known) = tokio::time::timeout_at(until, state(&way)).await else {
+            break;
+        };
         if matches!(&known, Known::Read(state) if state.goes_on_here()) {
-            return Some((way, known));
+            return Ok((way, Some(known)));
+        }
+        if in_use.is_none() && way.origin() == now.origin() {
+            in_use = Some((way, known));
         }
     }
-    let now = keys.pinned();
-    if now.is_plain() {
-        return None;
+    if let Some((way, known)) = in_use {
+        return Ok((way, Some(known)));
     }
-    let known = state(&now).await;
-    Some((now, known))
+    if !now.is_plain() {
+        let known = state(&now).await;
+        return Ok((now, Some(known)));
+    }
+    let is_at_tailscale = tokio::time::timeout_at(until, now.is_at_tailscale()).await;
+    if is_at_tailscale.unwrap_or(false) {
+        return Err(Failure::new(NOT_OVER_TAILSCALE));
+    }
+    Ok((now.beside_tailscale(), None))
 }
 
 impl Inner {
@@ -701,14 +728,11 @@ impl Inner {
         // Asked now, and not what was heard when the page was drawn. What it says of a sign-in is of
         // the one that asks, and another way may go by another: so all that needs the right goes by
         // this one, to the end.
-        let (first, known) = match way_to_link(keys).await {
-            Some(way) => way,
+        let (first, known) = way_to_link(keys).await?;
+        let known = match known {
+            Some(known) => known,
             None if !unencrypted => return Ok(false),
-            None => {
-                let now = keys.pinned();
-                let known = state(&now).await;
-                (now, known)
-            }
+            None => state(&first).await,
         };
         match known {
             Known::Read(state) if state.is_elsewhere(service) => {

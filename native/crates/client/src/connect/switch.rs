@@ -369,6 +369,7 @@ const WAITS: &str = "Finish the sign-in in the browser. The machine is linked ri
 const ANOTHERS: &str = "Talia Connect is on for another account than yours. Turn it off to link \
     this environment to your account.";
 const UNENCRYPTED: &str = "Nothing encrypts the way from this app to the machine.";
+const STAYS_VALID: &str = "What is sent stays valid until you turn Talia Connect off.";
 const SIGNED_OUT: &str = "You are not signed in to Talia Connect here. Turning it off closes the \
     tunnel, and the account goes on listing this machine.";
 
@@ -478,7 +479,7 @@ impl Row {
             ready: true,
         };
         if facts.unencrypted && row.control == is_off {
-            let words = format!("{UNENCRYPTED} {RISK}");
+            let words = format!("{UNENCRYPTED} {RISK} {STAYS_VALID}");
             return Self {
                 asks: true,
                 ..row.noted(words, false)
@@ -954,7 +955,8 @@ pub(super) mod tests {
         };
         let shown = asks(&off(), |_| {});
         assert_eq!((shown.asks, shown.bad, shown.control), (true, false, OFF));
-        assert!(shown.note.expect("a question").contains(RISK));
+        let note = shown.note.expect("a question");
+        assert!(note.contains(RISK) && note.ends_with(STAYS_VALID), "{note}");
         assert!(!row(&off(), |_| {}).asks);
         assert!(!asks(&on(), |_| {}).asks);
         assert!(!asks(&off(), |case| case.away = true).asks);

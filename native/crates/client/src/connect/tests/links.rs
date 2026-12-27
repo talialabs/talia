@@ -4,8 +4,9 @@ use tokio::sync::{Semaphore, mpsc};
 
 use super::stand_in::{PAIRED, signed_for, unlinked};
 use super::*;
-use crate::connect::{Failure, Known, LinkStep, Told, link, switch};
+use crate::connect::{Failure, Known, LinkStep, Told, Yes, link, switch};
 use crate::keys::Keys;
+use crate::routes::Found;
 use crate::store::{Session, Token};
 
 const CHALLENGES: &str = "/v1/client/environment-link-challenges";
@@ -882,24 +883,69 @@ async fn without_a_protected_way_a_machine_is_linked_after_a_yes() {
     }
 }
 
+/// The machine at a number of Tailscale's, which this computer reaches by Tailscale or not.
+fn at_tailscale(stage: &Stage, is_on: bool) -> Gate {
+    let machine = stage.there.machine.strip_prefix("http://").expect("plain");
+    let mut machine: std::net::SocketAddr = machine.parse().expect("an address");
+    if !is_on {
+        // Then the number at this end is not one of Tailscale's.
+        machine.set_ip([0, 0, 0, 0].into());
+    }
+    let trust = Trust::leading(&[TAILSCALE], machine, &[machine.ip()]);
+    connected(stage.by_hand(TAILSCALE), Vec::new(), trust)
+}
+
 #[tokio::test]
 async fn an_address_of_tailscale_that_was_paired_by_hand_is_linked_over_tailscale_alone() {
     for is_on in [true, false] {
         let stage = Stage::new().await;
         let account = stage.signed_in().await;
-        let machine = stage.there.machine.strip_prefix("http://").expect("plain");
-        let machine: std::net::SocketAddr = machine.parse().expect("an address");
-        let ours = [machine.ip()];
-        let tailscale = if is_on { &ours[..] } else { &[] };
-        let trust = Trust::leading(&[TAILSCALE], machine, tailscale);
-        let there = connected(stage.by_hand(TAILSCALE), Vec::new(), trust);
+        let there = at_tailscale(&stage, is_on);
         if is_on {
             let press = Stage::press_with(there.keys(), &account, true);
             assert_eq!(press.end().await.1, Ok(None));
             assert_eq!(stage.linked_at(), [TAILSCALE]);
-        } else {
-            asks(&stage, &account, &there).await;
+            continue;
+        }
+        // A yes to something else does not count for it either.
+        for unencrypted in [false, true] {
+            let press = Stage::press_saying(there.keys(), &account, true, unencrypted);
+            let failure = press.end().await.1.expect_err("Tailscale is off");
+            assert!(failure.words.contains("over Tailscale"), "{failure:?}");
             assert!(stage.linked_at().is_empty());
+            assert_eq!(stage.times(CHALLENGES), 0);
         }
     }
+}
+
+#[tokio::test]
+async fn over_tailscale_a_sign_in_that_may_not_link_is_told_so() {
+    let (stage, account) = paired_only("never").await;
+    let there = at_tailscale(&stage, true);
+    let press = Stage::press_with(there.keys(), &account, true);
+    let failure = press.end().await.1.expect_err("it may not");
+    assert!(failure.words.contains("permission"), "{failure:?}");
+    assert_eq!((stage.times(PROOF), stage.times(CHALLENGES)), (0, 0));
+}
+
+#[tokio::test]
+async fn the_yes_to_an_address_found_at_home_is_not_one_to_a_link() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let found = Found {
+        origin: stage.there.machine.replace("127.0.0.1", "0.0.0.0"),
+        tailscale: false,
+    };
+    let home = Route::found(&found, &machine, &Yes::new(true));
+    let there = connected(home, Vec::new(), Trust::default());
+    let all = || {
+        let mut heard = stage.there.heard.lock().expect("heard").clone();
+        heard.retain(|one| one.starts_with("machine/") || one.starts_with("/v1/environments/"));
+        heard
+    };
+    let before = all();
+    asks(&stage, &account, &there).await;
+    // Neither the machine nor the service was asked anything, nor for a way in.
+    assert_eq!(all(), before);
 }
