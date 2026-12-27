@@ -1,0 +1,90 @@
+# How much of a disk an import from T3 Code takes at its worst moment, for made-up databases on disks of their own: the numbers behind
+# crates/talia-import/src/space.rs and docs/design/as-built/talia-import.md. By hand, or by a push to ci-space/<name>. It decides nothing.
+name: Space of an import
+
+on:
+  push:
+    branches: ["ci-space/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # what `main` compiled last
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1"
+
+jobs:
+  build:
+    name: Build ${{ matrix.on }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - id: warm
+        if: runner.os == 'Linux'
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: space
+      - run: |
+          cargo test --locked -p talia-import --test it --no-run --message-format=json > built.json
+          mkdir out
+          cp "$(python3 -c 'import json; print([one["executable"] for one in map(json.loads, open("built.json")) if one.get("executable")][-1])')" out/it
+      - uses: actions/upload-artifact@v4
+        with:
+          name: it-${{ runner.os }}
+          path: out/it
+          retention-days: 1
+
+  measure:
+    name: ${{ matrix.system }} ${{ matrix.kind }} ${{ matrix.megabytes }} ${{ matrix.part }}
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.system == 'apfs' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ext4, btrfs, xfs, apfs]
+        kind: [new, used]
+        megabytes: [400]
+        part: [old, released]
+        include:
+          # Does it grow in step with the database?
+          - { system: ext4, kind: new, megabytes: 3000, part: large }
+          - { system: ext4, kind: used, megabytes: 2000, part: large }
+          - { system: apfs, kind: used, megabytes: 3000, part: large }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: it-${{ runner.os }}
+          path: out
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -qq xfsprogs btrfs-progs zstd >/dev/null; df -h /tmp
+      - run: |
+          chmod +x out/it
+          nightly=0.1.19-nightly.20261226.6833
+          case ${{ matrix.part }} in
+            old) homes=(0.0.45:{outputs,logged,small,chat,free} 0.1.0:{outputs,small,chat,free}) ;;
+            released) homes=(0.1.18:{outputs,logged,many,small,chat,free} $nightly:{outputs,small,chat} 0.1.17:{outputs,small}) ;;
+            large) homes=(0.1.18:outputs); export AT_ONCE=1 ;;
+          esac
+          crates/talia-import/tests/space/measure "$PWD/out/it" ${{ matrix.system }} ${{ matrix.kind }} ${{ matrix.megabytes }} "${homes[@]}" | tee told.jsonl
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: told-${{ matrix.system }}-${{ matrix.kind }}-${{ matrix.megabytes }}-${{ matrix.part }}
+          path: told.jsonl
+          retention-days: 7

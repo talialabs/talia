@@ -108,10 +108,10 @@ fn all(db: &Connection) -> BTreeMap<String, Vec<String>> {
 
 /// A talia in use, in the folder `to` of a home, with a project and a thread of
 /// its own.
-struct Talia {
+pub struct Talia {
     home: PathBuf,
-    store: Store,
-    merger: Arc<Merger>,
+    pub store: Store,
+    pub merger: Arc<Merger>,
 }
 
 const OWN: &str = "
@@ -131,7 +131,7 @@ VALUES ('own-message', 'own-thread', 'user', 0, '2026-12-01T00:00:00.000Z',
   'all of this is mine');";
 
 impl Talia {
-    async fn on(home: PathBuf) -> Self {
+    pub async fn on(home: PathBuf) -> Self {
         Self::with(home, Want::absent()).await
     }
 
