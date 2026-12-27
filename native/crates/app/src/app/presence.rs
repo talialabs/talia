@@ -8,8 +8,6 @@ use rune::PowerEvent;
 
 /// Displays go to sleep after a minute without a touch at the earliest.
 const TOUCHED: Duration = Duration::from_secs(50);
-/// Whoever writes or presses pauses for less than this.
-const PAUSE: Duration = Duration::from_secs(5);
 
 pub struct Presence {
     locked: bool,
@@ -43,11 +41,5 @@ impl Presence {
     #[must_use]
     pub fn is_there(&self) -> bool {
         !self.locked && !self.elsewhere && (self.idle)().is_none_or(|idle| idle < TOUCHED)
-    }
-
-    /// Somebody is there, and neither writes nor presses at the moment.
-    #[must_use]
-    pub fn pauses(&self) -> bool {
-        self.is_there() && (self.idle)().is_none_or(|idle| idle >= PAUSE)
     }
 }

@@ -9,10 +9,12 @@ use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::everything::{Own, OwnStep, Part, Plan, Row, Run, Sign, Step};
+use crate::app::updater::versions::Stands;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::release_view::{SIGN, foot_button, notes};
 
+pub(crate) const WINDOW: &str = "updates-window";
 const WIDTH: f32 = 520.0;
 const MACHINE: f32 = 132.0;
 const WHAT: f32 = 92.0;
@@ -155,8 +157,9 @@ fn own(app: &App, look: &Look, one: &OwnStep) -> El {
             (mark, words, look.text)
         }
         Own::Restarts => {
-            let when = app.updater.versions.waits_for();
-            let words = format!("talia {} is ready. Restarts {when}…", one.to);
+            let stands = app.updater.versions.stands();
+            let when = stands.map_or_else(|| "Restarting…".to_owned(), Stands::words);
+            let words = format!("talia {} is ready. {when}", one.to);
             (spins(), words, look.muted)
         }
         Own::Waits => {
@@ -342,6 +345,10 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
         );
     }
     body.extend(skipped(app, look, plan));
+    if let Some(stands) = app.updater.versions.stands() {
+        let words = format!("This app: {}.", stands.words());
+        body.push(line(words, look.muted).role("status"));
+    }
     let ends = interrupted(plan);
     let has_threads = ends.is_some();
     body.extend(ends.map(|words| line(words, look.muted).role("status")));
@@ -435,10 +442,24 @@ fn during(app: &App, look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
             buttons.push(restart.autofocus());
         }
     } else {
-        if run.own() == Some(&Own::Restarts) {
+        let stands = app.updater.versions.stands();
+        let restarts = run.own() == Some(&Own::Restarts);
+        let stands = stands.filter(|_| restarts);
+        if !stands.is_some_and(Stands::counts) {
+            let close = quiet("updates-close", "Close", App::close_updates);
+            buttons.push(if stands.is_some() {
+                close
+            } else {
+                close.autofocus()
+            });
+        }
+        if restarts {
             buttons.push(quiet("updates-later", "Later", App::restart_later));
         }
-        buttons.push(quiet("updates-close", "Close", App::close_updates).autofocus());
+        if stands.is_some() {
+            let now = strong("updates-restart", "Restart now", App::restart_now);
+            buttons.push(now.autofocus());
+        }
     }
     (title, body, buttons)
 }
@@ -449,9 +470,14 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
         return None;
     }
     let look = &app.look(dark);
-    let (title, body, buttons) = match app.everything.run() {
-        Some(run) => during(app, look, run),
-        None => before(app, look, &app.everything()),
+    let (title, body, buttons) = if let Some(run) = app.everything.run() {
+        during(app, look, run)
+    } else {
+        let plan = app.everything();
+        match app.restarts_alone(&plan) {
+            Some(run) => during(app, look, &run),
+            None => before(app, look, &plan),
+        }
     };
     let card = col()
         .key("updates-card")
@@ -485,7 +511,7 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
         );
     Some(
         col()
-            .key("updates-window")
+            .key(WINDOW)
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()

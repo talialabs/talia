@@ -10,10 +10,9 @@ use crate::look::{SMALL, TITLE};
 use crate::release_view::notes;
 
 fn words(app: &App, update: &Update) -> String {
-    if app.updater.versions.waits() {
+    if let Some(stands) = app.updater.versions.stands() {
         let version = update.version().unwrap_or_default();
-        let when = app.updater.versions.waits_for();
-        return format!("Update {version} is installed {when}.");
+        return format!("Update {version} is ready. {}.", stands.words());
     }
     update.words()
 }

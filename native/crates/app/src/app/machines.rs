@@ -1391,7 +1391,7 @@ impl Main {
 
     /// What stands on this screen and is kept nowhere else, but for files. More than a quit asks
     /// about: that loses a rewritten title without a word, as the web app does.
-    fn only_on_screen(&self) -> Vec<String> {
+    pub(super) fn only_on_screen(&self) -> Vec<String> {
         let mut lost = self.unsaved_work(false);
         let issues = self.issues_written_on();
         if issues > 0 {

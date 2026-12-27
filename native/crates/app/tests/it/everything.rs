@@ -263,7 +263,7 @@ fn what_failed_says_why_and_can_be_tried_again_or_put_away() {
     assert!(run.is_open());
     // The window did not say whom that interrupts.
     assert!(runtime.state.main().expect("main").running_threads() > 0);
-    assert!(run.steps.iter().all(|step| !step.interrupts) && !run.interrupts);
+    assert!(run.steps.iter().all(|step| !step.interrupts) && run.interrupts.is_empty());
 
     let mut runtime = scene("updates-window-failed");
     press(&mut runtime, "updates-dismiss");

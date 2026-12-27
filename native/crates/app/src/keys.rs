@@ -6,11 +6,12 @@ use std::rc::Rc;
 use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx, el};
 use talia_native_client::time::Millis;
 
+use crate::app::updater::versions::Stands;
 use crate::app::{App, Main, shortcuts};
 use crate::steady::SHOWN_FOR;
 use crate::{
-    ask, composer, corner_view, dictation_view, git_actions, pane_view, pull_guide_view, surfaces,
-    tabs_view, workflows_view,
+    ask, composer, corner_view, dictation_view, everything_view as updates, git_actions, pane_view,
+    pull_guide_view, surfaces, tabs_view, workflows_view,
 };
 
 /// What stands open in the window and closes on Escape, the first of them first: after a menu, a
@@ -71,12 +72,14 @@ pub(crate) const HOVERS: [&str; 5] = [
 fn layered(shown: &[ElementInfo], beside: &[&[&str]]) -> bool {
     let there = || shown.iter().filter(|one| !one.exiting);
     let held = there().find(|one| one.focused);
-    let covers = |one: &ElementInfo| {
-        let beside =
-            { one.key.as_deref() }.is_some_and(|key| beside.iter().any(|keys| keys.contains(&key)));
-        !beside || held.is_some_and(|held| held.path.starts_with(&format!("{}/", one.path)))
-    };
-    there().any(|one| LAYERS.contains(&one.role) && covers(one))
+    there().any(|one| LAYERS.contains(&one.role) && covers(one, held, beside))
+}
+
+/// Whether `one` lies over the window. `held` has the keyboard.
+fn covers(one: &ElementInfo, held: Option<&ElementInfo>, beside: &[&[&str]]) -> bool {
+    let beside =
+        { one.key.as_deref() }.is_some_and(|key| beside.iter().any(|keys| keys.contains(&key)));
+    !beside || held.is_some_and(|held| held.path.starts_with(&format!("{}/", one.path)))
 }
 
 /// Does what a bare key answers, sends or writes, unless the key is for something else: a menu, a
@@ -171,17 +174,29 @@ fn is_covered(shown: &[ElementInfo], pane: &str, beside: &[&[&str]]) -> bool {
     field || floats || elsewhere
 }
 
-/// The person is in the middle of something that a restart would take away: a menu, a list or a
-/// dialog is open, or the keyboard is in a field other than a message's, whose words are kept.
-pub(crate) fn in_use(shown: &[ElementInfo]) -> bool {
-    { shown.iter().filter(|one| !one.exiting) }.any(|one| {
-        let field = matches!(one.role, "textbox" | "searchbox" | "combobox");
-        // The keyboard is in a part of the message's field.
-        let kept = [composer::FIELD, ask::ANSWER];
-        let message = one.path.split('/').any(|part| kept.contains(&part));
-        LAYERS.contains(&one.role) || (one.focused && field && !message)
-    })
+/// What in the window a restart by itself would take away: a dialog, or what is typed into a field
+/// other than a message's, whose words are kept. Menus, searches and the window of the updates hold
+/// nothing.
+pub(crate) fn in_use(shown: &[ElementInfo]) -> Option<Stands> {
+    let updates = |one: &ElementInfo| one.path.split('/').any(|part| part == updates::WINDOW);
+    let there = || { shown.iter() }.filter(|one| !one.exiting && !updates(one));
+    let held = there().find(|one| one.focused);
+    if there().any(|one| {
+        matches!(one.role, "dialog" | "alertdialog") && covers(one, held, &[&BESIDE, &HOVERS])
+    }) {
+        return Some(Stands::Open);
+    }
+    let held = held.filter(|one| matches!(one.role, "textbox" | "searchbox"))?;
+    // The keyboard is in a part of the message's field.
+    let kept = [composer::FIELD, ask::ANSWER];
+    let message = held.path.split('/').any(|part| kept.contains(&part));
+    let searches = |label: &str| SEARCHES.iter().any(|word| label.starts_with(word));
+    let search = held.label.as_deref().is_some_and(searches);
+    (!message && !search).then_some(Stands::Field)
 }
+
+/// How the labels of the fields begin that only look for something.
+const SEARCHES: [&str; 3] = ["Search", "Find", "Filter"];
 
 /// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
 /// details card lies over the window: Tab leaves those open, and what it reaches is not seen. From

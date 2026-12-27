@@ -3,9 +3,9 @@
 //! line of what is new, and one press restarts it into that. Without the folder nothing is
 //! looked for, and all of this is as if it were not there.
 //!
-//! Also what a restart waits for: the agents, when the person chose that, and words that are still
-//! being written down.
+//! Also the restart that begins by itself: it counts down, and what it waits for is said.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -27,12 +27,71 @@ pub(crate) const WAKE: WakeKey = WakeKey::new(258);
 const LOOK: Millis = 10_000;
 /// How often it is looked whether there is one.
 const RARELY: Millis = 60 * 1_000;
-/// How long no agent may work before the app restarts: one that is asked to go on by a message that
-/// waited is between two turns for a moment.
-const QUIET: Millis = 5_000;
+/// Upstream's `UPDATE_RESTART_DELAY_MS`. Nothing may come between in that time: an agent that is asked
+/// to go on by a message that waited is between two turns for a moment.
+const COUNTDOWN: Millis = 5_000;
+/// How often it is looked whether somebody is back.
+const AWAY: Millis = 5_000;
+const SECOND: Millis = 1_000;
 /// How long dictated words may take to be written down.
 const WORDS: Millis = 20_000;
 const SAID: Millis = 20_000;
+
+/// Runs of agents on the server that ends with the app: the server, the thread, and when it was asked
+/// for. A later run of the same thread is another one.
+pub type Works = HashSet<(String, String, Option<Millis>)>;
+
+/// How the restart stands that begins by itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stands {
+    /// It begins in so many seconds.
+    In(i64),
+    /// So many agents work, and the person did not agree that they are interrupted.
+    Agents(usize),
+    /// It is not known whether agents work.
+    Unheard,
+    /// This app updates other machines.
+    Others,
+    /// Nobody is at the computer, or the window is closed.
+    Away,
+    Dictates,
+    /// This is on the screen and nowhere else.
+    Unsent(String),
+    /// The keyboard is in a field whose words are not kept.
+    Field,
+    /// A dialog is open.
+    Open,
+}
+
+impl Stands {
+    #[must_use]
+    pub fn counts(&self) -> bool {
+        matches!(self, Self::In(_))
+    }
+
+    #[must_use]
+    pub fn words(&self) -> String {
+        match self {
+            Self::In(1) => "Restarts in 1 second".to_owned(),
+            Self::In(seconds) => format!("Restarts in {seconds} seconds"),
+            Self::Agents(1) => "Restarts when 1 agent is done".to_owned(),
+            Self::Agents(count) => format!("Restarts when {count} agents are done"),
+            Self::Unheard => "Restarts when the server on this computer answers".to_owned(),
+            Self::Others => "Restarts when the other machines are updated".to_owned(),
+            Self::Away => "Restarts when you are back".to_owned(),
+            Self::Dictates => "Restarts when you have finished dictating".to_owned(),
+            Self::Unsent(what) => format!("Restarts when you have sent or discarded {what}"),
+            Self::Field => "Restarts when you have left the field you write in".to_owned(),
+            Self::Open => "Restarts when you have closed what is open".to_owned(),
+        }
+    }
+}
+
+struct Wait {
+    /// Since when nothing is in the way.
+    since: Option<Millis>,
+    stands: Stands,
+}
 
 #[derive(Default)]
 pub struct Versions {
@@ -50,12 +109,20 @@ pub struct Versions {
     /// The restart under way was not asked about: no agent worked. Whether the person had chosen to
     /// wait for that.
     pub(super) unasked: Option<bool>,
-    /// The person chose to restart once no agent works. Since when none does.
-    waits: Option<Option<Millis>>,
-    /// The person agreed that agents are interrupted: only a moment without them is waited for.
-    interrupts: bool,
-    /// The window is to be looked at: nothing else is in the way of the restart.
+    /// The app restarts by itself, as soon as it may.
+    waits: Option<Wait>,
+    /// The person agreed that these are interrupted.
+    agreed: Works,
+    /// What in the window is in the way, as it was last looked at.
+    in_use: Option<Stands>,
+    /// When that was.
+    looked: Option<Millis>,
+    /// The window is to be looked at: nothing else is in the way.
     look_at_window: bool,
+    /// The countdown is over: the restart begins, unless that look finds something.
+    due: bool,
+    /// When it is looked again.
+    again: Option<Millis>,
     /// Until when dictated words are waited for.
     words: Option<Millis>,
 }
@@ -71,20 +138,21 @@ impl Versions {
         self.needs
     }
 
-    /// The app restarts once no agent works.
+    /// The app restarts by itself, as soon as it may.
     #[must_use]
     pub fn waits(&self) -> bool {
         self.waits.is_some()
     }
 
-    /// When what waits is installed: "when no agent is working".
+    /// How that restart stands.
     #[must_use]
-    pub fn waits_for(&self) -> &'static str {
-        if self.interrupts {
-            "as soon as you pause"
-        } else {
-            "when no agent is working"
-        }
+    pub fn stands(&self) -> Option<&Stands> {
+        self.waits.as_ref().map(|wait| &wait.stands)
+    }
+
+    /// When the restart that waits is to be looked at again.
+    pub(in crate::app) fn again(&self) -> Option<Millis> {
+        self.again.filter(|_| self.waits.is_some())
     }
 
     /// Whether the window is to be looked at now, said once.
@@ -94,9 +162,17 @@ impl Versions {
 
     /// The person decided something else.
     pub(in crate::app) fn wait_no_more(&mut self) {
+        self.ends_the_wait();
+        self.agreed.clear();
+    }
+
+    fn ends_the_wait(&mut self) {
         self.waits = None;
-        self.interrupts = false;
+        self.in_use = None;
+        self.looked = None;
         self.look_at_window = false;
+        self.due = false;
+        self.again = None;
         self.words = None;
     }
 
@@ -129,11 +205,11 @@ impl App {
     /// waited for again.
     pub(super) fn stops_agents_unasked(&mut self) -> bool {
         let unasked = self.updater.versions.unasked.take();
-        let Some(waited) = unasked.filter(|_| !self.is_quiet()) else {
+        let Some(waited) = unasked.filter(|_| !self.stops_only_agreed()) else {
             return false;
         };
         if waited {
-            self.updater.versions.waits = Some(None);
+            self.begin_the_wait();
         } else {
             self.updater.asking = true;
         }
@@ -142,12 +218,37 @@ impl App {
 
     /// Whether it is known that a restart stops no agent.
     pub(in crate::app) fn is_quiet(&self) -> bool {
+        self.hears_who_works() && self.threads_running().0 == 0
+    }
+
+    fn hears_who_works(&self) -> bool {
         let ends = |server: &str| self.here.ends_with_the_app(server);
-        let heard = self
-            .screens_to_ask()
-            .into_iter()
-            .all(|(server, screen)| !ends(server) || is_heard(screen));
-        heard && self.threads_running().0 == 0
+        { self.screens_to_ask().into_iter() }
+            .all(|(server, screen)| !ends(server) || is_heard(screen))
+    }
+
+    /// What a restart now would interrupt.
+    #[must_use]
+    pub fn works_here(&self) -> Works {
+        let mut works = Works::new();
+        for (server, screen) in self.screens_to_ask() {
+            if self.here.ends_with_the_app(server) {
+                let runs = screen.runs_now();
+                works.extend(runs.map(|(thread, asked)| (server.to_owned(), thread, asked)));
+            }
+        }
+        works
+    }
+
+    /// How many agents a restart would stop without the person's leave.
+    fn stops_unagreed(&self) -> usize {
+        let agreed = &self.updater.versions.agreed;
+        self.works_here().difference(agreed).count()
+    }
+
+    /// Whether it is known that a restart stops no agent but those that the person agreed to.
+    fn stops_only_agreed(&self) -> bool {
+        self.hears_who_works() && self.stops_unagreed() == 0
     }
 
     /// "Install": one press where that stops nobody's work, the question where it does or where
@@ -173,33 +274,126 @@ impl App {
         }
     }
 
-    /// The restart after everything else was updated. That took minutes: the person may be in the
-    /// middle of something, or gone. `interrupts`: they agreed that agents are interrupted.
-    pub fn restart_when_free(&mut self, interrupts: bool) {
+    /// The app restarts by itself, as soon as it may. `agreed`: what the person agreed to interrupt.
+    pub fn restart_when_free(&mut self, agreed: Works) {
         self.updater.versions.wait_no_more();
-        self.updater.versions.waits = Some(None);
-        self.updater.versions.interrupts = interrupts;
+        self.updater.versions.agreed = agreed;
+        self.begin_the_wait();
     }
 
-    /// The restart that waited, unless something came between.
-    pub(in crate::app) fn restart_that_waited(&mut self) {
-        // It would open a window that the person has closed.
-        if self.is_window_closed() {
-            return;
+    fn begin_the_wait(&mut self) {
+        self.updater.versions.waits = Some(Wait {
+            since: None,
+            stands: Stands::Unheard,
+        });
+        self.tend_the_wait(self.time());
+    }
+
+    /// What is in the way of the restart, the longest first. Whoever only moves the mouse is not.
+    fn restart_waits_for(&self) -> Option<Stands> {
+        match self.stops_unagreed() {
+            0 => {}
+            many => return Some(Stands::Agents(many)),
         }
-        let versions = &self.updater.versions;
-        let interrupts = versions.interrupts;
-        if !versions.waits() || !(interrupts || self.is_quiet()) || self.is_dictated_to() {
-            return;
+        if !self.hears_who_works() {
+            return Some(Stands::Unheard);
         }
         // "Retry" of a machine that failed.
         if self.is_updating_others() {
+            return Some(Stands::Others);
+        }
+        // The restart would open a window that the person has closed.
+        if !self.presence.is_there() || self.is_window_closed() {
+            return Some(Stands::Away);
+        }
+        if self.is_dictated_to() {
+            return Some(Stands::Dictates);
+        }
+        let screens = self.screens_to_ask().into_iter();
+        let unsent = { screens }.find_map(|(_, screen)| screen.only_on_screen().into_iter().next());
+        let unsent = unsent.map(Stands::Unsent);
+        unsent.or_else(|| self.updater.versions.in_use.clone())
+    }
+
+    /// Counts down while nothing is in the way. True when it stands otherwise than before.
+    fn tend_the_wait(&mut self, now: Millis) -> bool {
+        if !self.updater.versions.waits() {
+            return false;
+        }
+        let holds = self.restart_waits_for();
+        let versions = &mut self.updater.versions;
+        let Some(wait) = &mut versions.waits else {
+            return false;
+        };
+        let in_window = matches!(holds, None | Some(Stands::Field | Stands::Open));
+        let stands = if let Some(holds) = holds {
+            wait.since = None;
+            versions.due = false;
+            // Agents, servers and other machines are heard. Nothing tells that somebody comes back or
+            // closes what is open.
+            versions.again = match holds {
+                Stands::Agents(_) | Stands::Unheard | Stands::Others => None,
+                Stands::Away => Some(now + AWAY),
+                _ => Some(now + SECOND),
+            };
+            holds
+        } else {
+            let since = *wait.since.get_or_insert(now);
+            let left = (since + COUNTDOWN - now).clamp(0, COUNTDOWN);
+            versions.due |= left == 0;
+            let seconds = (left + SECOND - 1) / SECOND;
+            let next = left - (seconds - 1) * SECOND;
+            versions.again = Some(now + if left == 0 { SECOND } else { next });
+            Stands::In(seconds.max(1))
+        };
+        if in_window {
+            let lately = |at: Millis| (at..at + SECOND / 2).contains(&now);
+            versions.look_at_window |= versions.due || !versions.looked.is_some_and(lately);
+        } else {
+            versions.in_use = None;
+            versions.looked = None;
+            versions.look_at_window = false;
+        }
+        std::mem::replace(&mut wait.stands, stands.clone()) != stands
+    }
+
+    /// The window was looked at. `in_use`: what in it is in the way. True when there is something new
+    /// to draw.
+    pub(in crate::app) fn window_looked(&mut self, in_use: Option<Stands>) -> bool {
+        let now = self.time();
+        let versions = &mut self.updater.versions;
+        versions.in_use = in_use;
+        versions.looked = Some(now);
+        let due = std::mem::take(&mut versions.due);
+        let changed = self.tend_the_wait(now);
+        let counts = self.updater.versions.stands().is_some_and(Stands::counts);
+        if due && counts {
+            self.restart_agreed();
+        }
+        changed || due
+    }
+
+    /// Stops no agent but those that the person agreed to: one that begins until the quit is waited
+    /// for again.
+    fn restart_agreed(&mut self) {
+        self.updater.versions.ends_the_wait();
+        self.everything.open = false;
+        self.updater.asking = self.updater.ready.is_some();
+        self.updater.versions.unasked = Some(true);
+        self.restart();
+    }
+
+    /// "Restart now": the question where it would stop an agent that the person did not agree to.
+    pub fn restart_now(&mut self) {
+        if !self.updater.versions.waits() {
             return;
         }
-        self.updater.versions.wait_no_more();
-        self.updater.asking = self.updater.ready.is_some();
-        self.updater.versions.unasked = (!interrupts).then_some(true);
-        self.restart();
+        if self.stops_only_agreed() {
+            self.restart_agreed();
+        } else {
+            self.everything.open = false;
+            self.begin_restart();
+        }
     }
 
     fn is_dictated_to(&self) -> bool {
@@ -211,7 +405,7 @@ impl App {
     pub fn update_when_done(&mut self) {
         if self.updater.asking && !self.updater.preparing {
             self.updater.asking = false;
-            self.restart_when_free(false);
+            self.restart_when_free(Works::new());
         }
     }
 
@@ -274,23 +468,9 @@ impl App {
         let mut changed = self.look_in_folder(now);
         changed |= self.say_what_is_ready();
         changed |= self.written_down(now);
-        let mut again = None;
-        if let Some(since) = self.updater.versions.waits {
-            let there = self.presence.is_there() && !self.is_window_closed();
-            // Whoever left did not mean the agents that began since.
-            self.updater.versions.interrupts &= there;
-            let quiet = self.updater.versions.interrupts || self.is_quiet();
-            let since = quiet.then(|| since.unwrap_or(now));
-            self.updater.versions.waits = Some(since);
-            if let Some(since) = since {
-                let long_enough = now >= since + QUIET;
-                self.updater.versions.look_at_window |= long_enough && self.presence.pauses();
-                // Nothing tells that somebody comes, pauses or closes a menu.
-                again = Some(if long_enough { now } else { since } + QUIET);
-            }
-        }
+        changed |= self.tend_the_wait(now);
         let state = &self.updater.versions;
-        let due = [state.due, again, state.words];
+        let due = [state.due, state.again(), state.words];
         (due.into_iter().flatten().min(), changed)
     }
 
@@ -346,7 +526,8 @@ impl App {
         let waits = state.preparing || state.asking || state.versions.waits.is_some();
         let pressed = changed && refusal.is_some() && waits;
         if refusal.is_some() && !state.preparing {
-            changed |= state.versions.waits.take().is_some();
+            changed |= state.versions.waits();
+            state.versions.wait_no_more();
             changed |= std::mem::take(&mut state.asking);
         }
         if state.versions.needs.is_none() || update.status != Status::Downloaded {
