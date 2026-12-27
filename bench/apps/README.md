@@ -24,6 +24,8 @@ is exact to one picture of a 60 Hz display, 17 ms.
   there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round
   counts as failed and is left out, and the table says so.
 - **The terminal** is timed until its last line stands there: what is printed line by line has no "nearly".
+- **Every picture is recorded.** Left alone, ScreenCaptureKit keeps back a small change, such as one letter, until
+  something else changes. So `watch.swift` shows a dot of 4 points in the corner that changes all the time, for both apps.
 - **Letters** are typed 400 ms apart. One that is not there by then counts as 400 ms.
 - **Pauses in scrolling** count from the first to the last turn of the wheel.
 - **Processor time and memory** are those of the app's programs, everything they started, and WebKit's processes that

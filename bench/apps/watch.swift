@@ -3,7 +3,7 @@
 //   watch '<JSON>'    one line of JSON on stdout
 // {"name", "seconds", "programs": [parts of paths], "pictures": <folder>, "before": [steps], "do": [steps],
 //  "expect": [texts that have to stand there at the end], "crop": [x, y, width, height] of the window, "width": points,
-//  "look": the part of the window that is compared, else the conversation, "after": [steps], not timed}
+//  "dot": whether every picture is to be recorded, "look": the part of the window that is compared, else the conversation, "after": [steps], not timed}
 // A step: {"key": "cmd+3"} | {"type": "words"} | {"wait": ms} | {"scroll": points, "for": seconds} | {"launch": <app>}
 //   | {"keys": "words", "every": ms}, whose letters are timed one by one.
 // Times count from the first of "do", by the moment a frame was on the display.
@@ -127,7 +127,7 @@ func picture(_ grey: [UInt8], _ h: Int, _ file: String) {
   try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
 }
 
-let CODES: [String: Int] = ["1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "a": 0, "c": 8, "d": 2, "f": 3, "j": 38, "k": 40, "n": 45, "p": 35, "return": 36, "escape": 53, "delete": 51, "end": 119, ",": 43]
+let CODES: [String: Int] = ["1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "a": 0, "c": 8, "d": 2, "f": 3, "j": 38, "k": 40, "n": 45, "p": 35, "return": 36, "escape": 53, "delete": 51, "end": 119, ",": 43]
 func key(_ combination: String) throws {
   let parts = combination.split(separator: "+").map(String.init)
   guard let code = CODES[parts.last ?? ""] else { throw Failure(why: "no such key: \(combination)") }
@@ -216,6 +216,28 @@ let filter = SCContentFilter(display: display, excludingWindows: [])
 let tape = Tape()
 let stream = SCStream(filter: filter, configuration: set, delegate: tape)
 try stream.addStreamOutput(tape, type: .screen, sampleHandlerQueue: DispatchQueue(label: "tape", qos: .userInteractive))
+// macOS leaves a small change out of the recording now and then, a single letter, until something else changes. So a dot in
+// the corner changes with every picture of the display, and each comes whole. Not where the pauses between them count.
+var dot: NSWindow?
+if given["dot"] as? Bool == true {
+  NSApplication.shared.setActivationPolicy(.accessory)
+  let up = display.frame.height - area.maxY
+  let window = NSWindow(contentRect: NSRect(x: area.maxX - 8, y: up + 2, width: 4, height: 4), styleMask: .borderless, backing: .buffered, defer: false)
+  window.level = .statusBar
+  window.ignoresMouseEvents = true
+  window.contentView?.wantsLayer = true
+  let turn = CABasicAnimation(keyPath: "backgroundColor")
+  turn.fromValue = NSColor.black.cgColor
+  turn.toValue = NSColor.white.cgColor
+  turn.duration = 0.1
+  turn.autoreverses = true
+  turn.repeatCount = .infinity
+  window.contentView?.layer?.add(turn, forKey: "turn")
+  window.orderFrontRegardless()
+  CATransaction.flush()
+  RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+  dot = window
+}
 try await stream.startCapture()
 try await Task.sleep(nanoseconds: 800_000_000)
 
@@ -288,10 +310,11 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     // Each letter: the first frame after it that differs from the one that stood there when it was pressed. One that is
     // not there when the next is pressed counts with all the time that it had.
     var late: [Double] = [], missed = 0
+    let letters = 0..<(H - 12)  // above the dot
     for (i, at) in pressed.enumerated() {
       guard let was = frames.last(where: { $0.at < at }) else { continue }
       let until = i + 1 < pressed.count ? pressed[i + 1] : done
-      if let seen = frames.first(where: { $0.at >= at && $0.at < until && apart($0.grey, was.grey, all, full) * Double(W * H) >= 4 }) { late.append(round1(ms(at, seen.at))) } else { missed += 1; late.append(round1(ms(at, until))) }
+      if let seen = frames.first(where: { $0.at >= at && $0.at < until && apart($0.grey, was.grey, all, letters) * Double(W * H) >= 4 }) { late.append(round1(ms(at, seen.at))) } else { missed += 1; late.append(round1(ms(at, until))) }
     }
     out["letters_ms"] = late
     out["letters_missed"] = missed

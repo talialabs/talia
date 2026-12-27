@@ -100,6 +100,8 @@ const launch = (app) => ({ launch: app.path, environment });
 const send = (words) => [press("cmd+n"), pause(1500), type(words), pause(500), press("return")];
 
 const closed = [press("escape"), pause(700), press("escape"), pause(700)];
+/** Groups of which no moment is timed, or of which the pauses between two pictures are. */
+const UNSEEN = new Set(["rest", "scroll", "stream", "many"]);
 /** Where the terminal stands in both windows: the default is the conversation. */
 const TERMINAL = [0.2, 0.72, 0.75, 0.25];
 
@@ -155,7 +157,8 @@ for (const app of apps) {
   watch(app, "warm-open", { seconds: 10, do: [press("cmd+1")] });
   watch(app, "warm-send", { seconds: 10, before: send("hello"), do: [] });
   allow();
-  watch(app, "warm-back", { seconds: 5, do: [press("cmd+1")] });
+  // The thread that is open last: a page full of text, and none of the measured ones.
+  watch(app, "warm-back", { seconds: 5, do: [press(`cmd+${THREADS.length + 2}`)] });
   said("screencapture", ["-x", join(out, `warm-${app.name.replace(" ", "")}.png`)]);
   quit(app);
   rmSync(app.kept, { recursive: true, force: true });
@@ -180,7 +183,7 @@ for (let round = 1; round <= rounds; round++) {
       if (!started && !launches) watch(app, "unmeasured", { seconds: 15, do: [launch(app)] });
       if (!started || launches) allow();
       started = true;
-      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: step.look }), ...(step.crop && { crop: step.crop, width: step.width }) });
+      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: step.look }), dot: !UNSEEN.has(step.group), ...(step.crop && { crop: step.crop, width: step.width }) });
       if (launches) { allow(); tell(app, "set frontmost to true"); sleep(1500); }
       appendFileSync(results, `${JSON.stringify({ app: app.name, version: app.version, round, test: step.name, ...result })}\n`);
       console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB`);
