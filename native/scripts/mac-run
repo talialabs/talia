@@ -630,8 +630,10 @@ agent_tab() {
   press_field
   works docked ", the fog is gone"
   agent() { within 60 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" call "$@" 2>&1; }
-  # The round ends on another page.
-  agent preview_navigate "{\"url\":\"http://127.0.0.1:$port/agent\"}" > /dev/null
+  # Only the person can use it: so it comes before the page also when an agent's press opened it.
+  shows "a window of its own is in front" '/gate "Quay" loading=false .* seen=true'
+  # The round ends there and on another page.
+  agent preview_open "{\"url\":\"http://127.0.0.1:$port/agent\",\"show\":true}" > /dev/null
   # So it is no picture of a page elsewhere.
   shows "the tab that the agent works in is the app's own" '^tab .*/agent '
   # Presses the middle of what this selector names, where the page says that it is.

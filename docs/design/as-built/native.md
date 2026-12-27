@@ -609,7 +609,8 @@ never an agent's; its agents have that server's Chromium, as upstream.
   server; a tab the app did not take within ten seconds.
 - A tab that such a page opens is one of the server's too, with the page that already runs. As in upstream's desktop app it
   is of no agent: the list of tabs names it, and any agent works in it. It stays behind what is shown when an agent's press or script
-  opened it. A window of its own, as one to sign in is, is the person's alone, as there.
+  opened it. A window of its own, as one to sign in is, is the person's alone, as there. It comes to
+  the front of the page that opened it, whoever pressed: upstream's is a window of the system, which Electron opens before all others.
 - Whether it is one Chromium tells by the words given to `window.open`, and WebKit tells the app only a part of them (not `popup`, not
   `scrollbars=yes`). So `console.js` stands before the page's `window.open` and `page.js` says "tab" to the engine right before the call where
   Chromium would open one. Without that word, or with WebKit's own for a window, it is the person's; links and forms need no word.
@@ -622,7 +623,9 @@ never an agent's; its agents have that server's Chromium, as upstream.
 - On Linux a page's new tab has the scripts and the ways to the app of the page that opened it, whatever it is made with (since
   WebKitGTK 2.46), and a message does not say of which tab it is. So a frame that is not known is asked to load
   `talia-driver:<its name>`, which nobody else can guess, and WebKit says of a load which tab asks (`web-linux/drive.c`).
-  These tabs share a process as well: a script without an end in one ends the others with it.
+- A page that another opened and that can still reach it (`window.open`, not a plain link) shares a process with it, on Linux every such
+  page. A script without an end in one stops them all. When an agent leaves that page its process is ended, and the others say "This page
+  stopped." with a button that loads them again. In upstream's desktop app they go on: Chromium can end the script alone, WebKit cannot.
 - Not there yet: downloads, files for a page and recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
