@@ -152,7 +152,7 @@ if (!icons.some(({ purpose }) => purpose === "maskable")) problems.push("no icon
 // As much of Clerk's script as the page asks of it before it sends a signed-in person on.
 const SIGNED_IN = `(() => {
   const user = { id: "user_1", organizationMemberships: [], primaryEmailAddress: { emailAddress: "robin@example.org" } };
-  const session = { id: "sess_1", status: "active", user, getToken: async () => null,
+  const session = { id: "sess_1", status: "active", user, getToken: async () => "a-token",
     lastActiveToken: { jwt: { claims: { sub: "user_1", sid: "sess_1" } } } };
   const resources = { client: { sessions: [session] }, session, user, organization: null };
   const nothing = () => () => {};
@@ -176,7 +176,10 @@ const SIGNED_IN = `(() => {
 })();`;
 // `waits`: the command's page waits for "Continue" (patches/06), the app's goes on by itself unless it asks
 // for another account (patches/08). `another`: that is what is pressed, and the way is the one the sign-in gets.
-const sentTo = async (rest, waits, another = false) => {
+// `service`: what the account's service answers to the app's key.
+const KEY = "k".repeat(43);
+const CODE = "c".repeat(43);
+const sentTo = async (rest, waits, another = false, service = { status: 404 }) => {
   const context = await browser.newContext();
   let target;
   await context.route(
@@ -185,6 +188,11 @@ const sentTo = async (rest, waits, another = false) => {
       const url = new URL(route.request().url());
       if (url.pathname.startsWith("/npm/@clerk/")) {
         return route.fulfill({ contentType: "text/javascript", body: SIGNED_IN });
+      }
+      if (url.pathname === "/v1/client/app-sign-ins") {
+        const asked = route.request();
+        if (asked.method() !== "POST" || asked.postDataJSON()?.key !== KEY) problems.push(`${rest}: /connect tells the service another key`);
+        return route.fulfill({ ...service, headers: { "access-control-allow-origin": "*" } });
       }
       if (url.pathname !== "/oauth/authorize") return route.abort();
       target = url.searchParams;
@@ -213,6 +221,10 @@ const sentTo = async (rest, waits, another = false) => {
     }
     await button.click();
   }
+  if (service.status === 503) {
+    await page.getByText("Could not reach Talia Connect").waitFor();
+    await page.screenshot({ path: join(pictures, "laptop-app-unreached.png") });
+  }
   for (let waited = 0; !target && waited < 6_000; waited += 250) await page.waitForTimeout(250);
   await context.close();
   return target;
@@ -239,6 +251,13 @@ for (const [who, target, port] of [
   if ((target?.get("prompt") === "consent") !== who.startsWith("the app")) problems.push(`/connect: the prompt for ${who}`);
   if (target?.get("client_id") !== (who.startsWith("the app") ? app : command)?.get("client_id")) problems.push(`/connect: the client id for ${who}`);
   if (!right) problems.push(`/connect does not send ${who} on as it should`);
+}
+// The app's key: with a code, with a service from before it knew the apps, and with one that is away.
+const withKey = `port=34339&key=${KEY}&client=app`;
+const known = { status: 200, contentType: "application/json", body: JSON.stringify({ code: CODE }) };
+for (const [service, state] of [[known, `abc.${CODE}`], [{ status: 404 }, "abc"], [{ status: 503 }, undefined]]) {
+  const got = (await sentTo(withKey, undefined, false, service))?.get("state");
+  if (got !== state) problems.push(`/connect with a key and a service that says ${service.status} sends on ${got}`);
 }
 if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect: one client id for both");
 for (const rest of ["port=34341&client=app", "port=34341&client=app&choose=1", "port=34338&client=another", "port=34338&client="]) {

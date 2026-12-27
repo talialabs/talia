@@ -30,6 +30,29 @@ pub enum Kind {
     NotTaken,
 }
 
+/// Why the service lets this app in no more, although the token is good (`appSignIn`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Shut {
+    /// Somebody signed this app out from another device: its key is of no more use.
+    Ended,
+    /// The account takes only apps that the person signed in by the browser since one was signed
+    /// out, and this one has not shown that.
+    Unconfirmed,
+}
+
+impl Shut {
+    pub(super) fn words(self) -> &'static str {
+        match self {
+            Self::Ended => {
+                "Signed out from another device. Sign in again to use Talia Connect in this app."
+            }
+            Self::Unconfirmed => {
+                "Talia Connect needs a new sign-in from this app. If that does not help, update talia."
+            }
+        }
+    }
+}
+
 /// A failure in people's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
@@ -43,6 +66,8 @@ pub struct Refusal {
     pub(super) bad_token: bool,
     /// The account has this many machines, and may have no more.
     pub(super) full: Option<u32>,
+    /// The sign-in of this app is over at the service.
+    pub(super) shut: Option<Shut>,
     /// Where it failed and why.
     stop: Stop,
     /// For whoever approves this device.
@@ -77,6 +102,7 @@ impl Refusal {
             trace: None,
             bad_token: false,
             full: None,
+            shut: None,
             stop: Stop::at(Hop::Device),
             code: None,
         }
@@ -151,10 +177,13 @@ impl Refusal {
         if let Some(said) = Said::read(body)
             && let Some((kind, words)) = said.of_service()
         {
+            let shut = said.shut();
             return Self {
                 short: (said.tag == "RelayInternalError")
                     .then_some("Talia Connect is unavailable. Try again."),
-                bad_token: said.tag == "RelayAuthInvalidError"
+                shut,
+                bad_token: shut.is_none()
+                    && said.tag == "RelayAuthInvalidError"
                     && said.reason.as_deref() == Some("invalid_bearer"),
                 full: said.full(),
                 stop: said.stop_of_service(),
@@ -260,6 +289,9 @@ struct Said {
     tag: String,
     #[serde(default, deserialize_with = "if_known")]
     reason: Option<String>,
+    /// Talia's own: upstream's service does not say it.
+    #[serde(default, deserialize_with = "if_known")]
+    app_sign_in: Option<String>,
     #[serde(default, deserialize_with = "if_known")]
     dpop_failure_reason: Option<String>,
     #[serde(default, deserialize_with = "if_known")]
@@ -304,6 +336,15 @@ impl Said {
             Some(_) => "Hint: Try again. If the problem continues, copy the trace ID.",
         };
         format!("{words} {hint}")
+    }
+
+    fn shut(&self) -> Option<Shut> {
+        match self.app_sign_in.as_deref()? {
+            _ if self.tag != "RelayAuthInvalidError" => None,
+            "ended" => Some(Shut::Ended),
+            "unconfirmed" => Some(Shut::Unconfirmed),
+            _ => None,
+        }
     }
 
     /// How many machines the account may have, when it has them.
@@ -381,6 +422,9 @@ impl Said {
     }
 
     fn of_service(&self) -> Option<(Kind, String)> {
+        if let Some(shut) = self.shut() {
+            return Some((Kind::SignedOut, shut.words().to_owned()));
+        }
         let reason = self.reason.as_deref();
         Some(match (self.tag.as_str(), reason) {
             ("RelayAuthInvalidError", Some("missing_bearer" | "invalid_bearer")) => (

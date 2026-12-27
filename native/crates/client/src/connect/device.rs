@@ -1,6 +1,7 @@
 //! This device's key, for whoever signs with it: the account, and the servers that were paired by
 //! their address. It is made the first time it is needed, is the same one for every service, and
-//! stays when a sign-in ends.
+//! stays when a sign-in ends. Only a sign-in that was ended from another device takes it along:
+//! nothing takes this key any more, and the next sign-in makes another.
 
 use std::io;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use tokio::sync::OnceCell;
+use tokio::sync::Mutex;
 
 use super::proof::Key;
 use super::refusal::{Kind, Refusal};
@@ -31,7 +32,8 @@ struct Of {
     /// The service in use: an app from before had a key for each, and its is the one to take over.
     place: String,
     world: World,
-    key: OnceCell<Arc<Key>>,
+    /// As it was read last.
+    key: Mutex<Option<Arc<Key>>>,
 }
 
 /// It says nothing of the key.
@@ -56,7 +58,7 @@ impl DeviceKey {
             store,
             place: place.name(),
             world,
-            key: OnceCell::new(),
+            key: Mutex::default(),
         }))
     }
 
@@ -96,17 +98,52 @@ impl DeviceKey {
         &self,
         make: impl FnOnce() -> io::Result<String> + Send + 'static,
     ) -> Result<Arc<Key>, Trouble> {
-        let key = self.0.key.get_or_try_init(|| async {
-            let of = Arc::clone(&self.0);
-            let kept = tokio::task::spawn_blocking(move || {
-                of.store.hold_connect(TURN)?.key(&of.place, make)
-            });
-            let kept = kept.await.map_err(io::Error::other)??;
-            let kept = URL_SAFE_NO_PAD.decode(kept).map_err(|_| damaged())?;
-            Ok(Arc::new(Key::read(&kept).map_err(|_| damaged())?))
-        });
-        key.await.map(Arc::clone)
+        let mut known = self.0.key.lock().await;
+        if let Some(key) = &*known {
+            return Ok(Arc::clone(key));
+        }
+        let of = Arc::clone(&self.0);
+        let kept =
+            tokio::task::spawn_blocking(move || of.store.hold_connect(TURN)?.key(&of.place, make));
+        let key = Arc::new(opened(&kept.await.map_err(io::Error::other)??)?);
+        *known = Some(Arc::clone(&key));
+        Ok(key)
     }
+
+    /// The key is read again at its next use: another running app may have made another.
+    pub(super) fn read_again(&self) {
+        // Whoever holds it is reading it.
+        if let Ok(mut known) = self.0.key.try_lock() {
+            *known = None;
+        }
+    }
+
+    /// Forgets the key that is called `thumbprint`. False when there is another one instead, which
+    /// stays: another running app has made it since.
+    pub(super) async fn forget(&self, thumbprint: &str) -> Result<bool, Trouble> {
+        let mut known = self.0.key.lock().await;
+        *known = None;
+        let (of, refused) = (Arc::clone(&self.0), thumbprint.to_owned());
+        let gone = tokio::task::spawn_blocking(move || -> Result<bool, Trouble> {
+            let held = of.store.hold_connect(TURN)?;
+            let kept = match held.key(&of.place, || Err(none())) {
+                Err(Trouble::Io(why)) if why.kind() == io::ErrorKind::NotFound => return Ok(true),
+                kept => kept?,
+            };
+            let same = opened(&kept)?.thumbprint() == refused;
+            if same {
+                held.forget_key(&of.place, &kept)?;
+            }
+            Ok(same)
+        });
+        gone.await.map_err(io::Error::other)?
+    }
+}
+
+/// The key as it is kept.
+fn opened(kept: &str) -> Result<Key, Trouble> {
+    let kept = URL_SAFE_NO_PAD.decode(kept).map_err(|_| damaged())?;
+    Key::read(&kept).map_err(|_| damaged())
 }
 
 fn unusable(why: &Trouble) -> String {

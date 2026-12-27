@@ -8,6 +8,7 @@ use talia_native::app::{App, Main, Server as Screen};
 use talia_native::connect_devices_scenes::{heard, request, requires, snapshot, trusted};
 use talia_native::{SIZE, host_with, usage_scenes};
 use talia_native_client::access::{Ask, READ, Reply, WRITE};
+use talia_native_client::connect::Apps;
 use talia_native_client::connect_devices::SEEN_THROUGH;
 use talia_native_client::connection::State;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, News, Refusal, Store};
@@ -796,4 +797,56 @@ fn a_real_server_lets_a_device_in_and_revokes_it() {
     let mut kept = kept.as_object().into_iter().flatten();
     assert!(kept.any(|(_, at)| at.as_i64().is_some_and(|at| at > 0)));
     tokio.block_on(server.kill());
+}
+
+fn signed_out() -> Apps {
+    Apps {
+        confirmed: true,
+        ended: vec!["gone".to_owned()],
+    }
+}
+
+/// The app of a lost computer was signed out in the browser: every machine this app may manage is
+/// told to forget its key, by itself and once.
+#[test]
+fn a_signed_out_app_is_taken_off_every_machine_this_one_may_manage() {
+    let gone = || Ask::RevokeTrusted { key: "gone".into() };
+    let ended = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| app.knows_apps_scripted(Some(signed_out())));
+        settle(runtime);
+    };
+    let mut runtime = machines(true, snapshot(&[], &[]), snapshot(&[], &[]));
+    assert_eq!(asked(&mut runtime, DESK), []);
+    ended(&mut runtime);
+    // Not in their lists: it may have been paired by a link.
+    assert_eq!(asked(&mut runtime, DESK), [gone()]);
+    assert_eq!(asked(&mut runtime, TOWER), [gone()]);
+    answer(&mut runtime, DESK, Ok(Reply::Revoked(false)));
+    answer(&mut runtime, TOWER, Err(lost()));
+    settle(&mut runtime);
+    assert_eq!(asked(&mut runtime, DESK).len(), 1);
+    assert_eq!(asked(&mut runtime, TOWER).len(), 1, "not over and over");
+    // Nobody is told of what nobody asked for here.
+    assert!(titles(&mut runtime, DESK).is_empty() && titles(&mut runtime, TOWER).is_empty());
+
+    // It came in once more, with what it had begun before.
+    let came = trusted("gone", "B8XA-4N7G", "2026-12-20T16:12:00.000Z", &phone());
+    said(&mut runtime, DESK, snapshot(&[], &[came]));
+    assert_eq!(asked(&mut runtime, DESK), [gone(), gone()]);
+}
+
+#[test]
+fn a_machine_that_cannot_forget_an_app_is_not_asked_to() {
+    let mut old = snapshot(&[], &[]);
+    old["payload"]
+        .as_object_mut()
+        .expect("a payload")
+        .remove("connectDevices");
+    let mut runtime = machines(true, old, snapshot(&[], &[]));
+    // The tower's list is one from before its connection broke.
+    connection(&mut runtime, TOWER, false);
+    runtime.update(|app, _| app.knows_apps_scripted(Some(signed_out())));
+    settle(&mut runtime);
+    assert_eq!(asked(&mut runtime, DESK), []);
+    assert_eq!(asked(&mut runtime, TOWER), []);
 }

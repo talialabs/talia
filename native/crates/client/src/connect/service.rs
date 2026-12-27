@@ -8,8 +8,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::account::{Account, Inner, SignIn, lock};
+use super::proof::Key;
 use super::refusal::{self, Kind, Refusal};
-use super::web::{By, Sent, ask};
+use super::roster::Apps;
+use super::web::{Answer, By, Sent, ask};
 use crate::failure::{Class, Hop, Stop};
 use crate::time::{Millis, millis};
 use crate::wire::Environment;
@@ -95,6 +97,21 @@ struct Record {
     label: String,
     endpoint: Endpoint,
     linked_at: String,
+}
+
+/// The computers on which the account's app is signed in, or was.
+#[derive(Deserialize)]
+struct SignIns {
+    apps: Vec<AppSignIn>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AppSignIn {
+    /// The thumbprint of its key.
+    key: String,
+    confirmed: bool,
+    ended_at: Option<String>,
 }
 
 /// Of upstream's answer about a plan, which ours has no other use for.
@@ -207,6 +224,30 @@ impl Account {
         Ok(plan.max_tunnels_override.unwrap_or(TUNNELS_UNSAID))
     }
 
+    /// What the service says of the account's apps. One from before patch 13 of `connect/service`
+    /// knows nothing of them, and refuses.
+    pub(super) async fn apps(&self) -> Result<Apps, Refusal> {
+        let turn = self.signed_in()?;
+        let inner = self.inner();
+        // The service puts an app into the list when it gives it a token.
+        inner.bound(turn, FOR_STATUS).await?;
+        let path = "/v1/client/app-sign-ins";
+        let body = inner.as_account(turn, Method::GET, path, None).await?;
+        let said: SignIns = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
+        let own = inner.key().await?;
+        let mut confirmed = false;
+        let mut ended = Vec::new();
+        for app in said.apps {
+            let is_own = app.key == own.thumbprint();
+            if app.ended_at.is_none() {
+                confirmed |= app.confirmed && is_own;
+            } else if !is_own {
+                ended.push(app.key);
+            }
+        }
+        Ok(Apps { confirmed, ended })
+    }
+
     /// How a machine of the account is.
     ///
     /// # Errors
@@ -263,6 +304,49 @@ impl Account {
 }
 
 impl Inner {
+    /// Says that this request with the account's token comes from this device: the service asks for
+    /// it once somebody has signed an app of the account out. None where there is no key to be had.
+    pub(super) fn beside(
+        &self,
+        key: Option<&Key>,
+        method: &Method,
+        address: &str,
+        token: &str,
+    ) -> Option<String> {
+        let once = self.asker.world.once();
+        let proof = key?.prove(method.as_str(), address, Some(token), &once);
+        proof.ok()
+    }
+
+    /// What the service said no with. When it lets this app in no more, the sign-in ends here too.
+    /// `key` is the one that was shown.
+    pub(super) fn refused(
+        self: &std::sync::Arc<Self>,
+        turn: u64,
+        key: Option<&Key>,
+        answer: &Answer,
+    ) -> Refusal {
+        let refusal = Refusal::of_service(answer.status, &answer.body);
+        if let Some(shut) = refusal.shut {
+            self.shuts(turn, shut, key.map(|key| key.thumbprint().to_owned()));
+        }
+        refusal
+    }
+
+    /// What the browser brought back for the service is shown to it before anything else is asked: an
+    /// account that has signed an app out lets this one in only then.
+    async fn introduce(self: &std::sync::Arc<Self>, turn: u64) -> Result<(), Refusal> {
+        if lock(&self.app_code).is_none() {
+            return Ok(());
+        }
+        match self.bound(turn, FOR_STATUS).await {
+            // It is shown again with the next request.
+            Err(refusal) if refusal.kind == Kind::Later => Err(refusal),
+            // Else the request says itself what is wrong.
+            _ => Ok(()),
+        }
+    }
+
     /// A request with the account's own token.
     pub(super) async fn as_account(
         self: &std::sync::Arc<Self>,
@@ -273,11 +357,18 @@ impl Inner {
     ) -> Result<Bytes, Refusal> {
         let address = format!("{}{path}", self.asker.place.service);
         let trust = &self.asker.trust;
+        self.introduce(turn).await?;
         let mut token = self.token(turn, None).await?;
+        let key = self.key().await.ok();
+        let key = key.as_deref();
         let mut again = true;
         loop {
             self.same(turn)?;
-            let by = By::Account(&token);
+            let proof = self.beside(key, &method, &address, &token);
+            let by = By::Account {
+                token: &token,
+                proof: proof.as_deref(),
+            };
             let sent = body.map_or(Sent::Nothing, Sent::Json);
             let answer = ask(trust, method.clone(), &address, by, sent).await;
             self.same(turn)?;
@@ -285,7 +376,7 @@ impl Inner {
             if answer.is_yes() {
                 return Ok(answer.body);
             }
-            let refusal = Refusal::of_service(answer.status, &answer.body);
+            let refusal = self.refused(turn, key, &answer);
             token = self.instead(turn, refusal, token, &mut again).await?;
         }
     }
@@ -339,7 +430,7 @@ impl Inner {
             if answer.is_yes() {
                 return Ok(answer.body);
             }
-            let refusal = Refusal::of_service(answer.status, &answer.body);
+            let refusal = self.refused(turn, Some(&key), &answer);
             if !(refusal.bad_token && std::mem::take(&mut again)) {
                 return Err(refusal);
             }
@@ -368,6 +459,8 @@ impl Inner {
             return Ok(token);
         }
         let key = self.key().await?;
+        let computer = self.computer().await;
+        let app_code = lock(&self.app_code).clone();
         let service = &self.asker.place.service;
         let address = format!("{service}/v1/client/dpop-token");
         let mut subject = self.token(turn, None).await?;
@@ -375,7 +468,7 @@ impl Inner {
         let answer = loop {
             let proof = key.prove("POST", &address, None, &self.asker.world.once());
             let proof = proof.map_err(|bad| Refusal::new(Kind::Blocked, bad.to_string()))?;
-            let fields = [
+            let mut fields = vec![
                 ("grant_type", EXCHANGE),
                 ("subject_token", subject.as_str()),
                 ("subject_token_type", JWT),
@@ -383,7 +476,11 @@ impl Inner {
                 ("resource", service.as_str()),
                 ("scope", scopes),
                 ("client_id", CLIENT),
+                // For the list of the account's apps. A service without one does not look at these.
+                ("app_system", computer.system),
             ];
+            fields.extend(computer.name.as_deref().map(|name| ("app_name", name)));
+            fields.extend(app_code.as_deref().map(|code| ("app_code", code)));
             let by = By::Key {
                 proof: &proof,
                 token: None,
@@ -396,7 +493,7 @@ impl Inner {
             if answer.is_yes() {
                 break answer;
             }
-            let refusal = Refusal::of_service(answer.status, &answer.body);
+            let refusal = self.refused(turn, Some(&key), &answer);
             subject = self.instead(turn, refusal, subject, &mut again).await?;
         };
         let granted: Exchanged = answer.json().ok_or_else(Refusal::unreadable)?;
@@ -414,6 +511,12 @@ impl Inner {
         let mut kept = lock(&self.bound);
         // Signing out empties this: nothing is put in after it.
         self.same(turn)?;
+        // It is good once. Not one that somebody has signed in with since.
+        let mut shown = lock(&self.app_code);
+        if *shown == app_code {
+            *shown = None;
+        }
+        drop(shown);
         let expires_at = self.asker.world.now().saturating_add(lasts);
         let token = granted.access_token.clone();
         kept.insert(scopes, Bound { token, expires_at });

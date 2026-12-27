@@ -258,6 +258,20 @@ fn the_account_is_managed_in_the_browser() {
     assert_eq!(runtime.take_url_requests(), [page]);
 }
 
+/// The row of the apps is there when the service knows them, and leads to the same page.
+#[test]
+fn a_lost_computer_is_signed_out_in_the_browser() {
+    let mut runtime = crate::scene("connect-account");
+    assert!(runtime.find("connect-apps").is_some());
+    assert!(runtime.find("connect-app-unconfirmed").is_none());
+    runtime.update(|app, _| app.knows_apps_scripted(None));
+    crate::settle(&mut runtime);
+    assert!(runtime.find("connect-apps").is_none());
+
+    let runtime = crate::scene("connect-account-before");
+    assert!(runtime.find("connect-app-unconfirmed").is_some());
+}
+
 fn rect_of(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let found = all.find(|one| one.key.as_deref() == Some(key));

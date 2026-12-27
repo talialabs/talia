@@ -188,11 +188,32 @@ fn not_allowed(error: &str) -> Failure {
     }
 }
 
+/// What the browser came back with.
+struct Came {
+    /// For the sign-in service.
+    code: String,
+    /// The page's own, for the account service ([`behind`]).
+    app_code: Option<String>,
+}
+
+/// What the page put behind this attempt's own part of `state`, which has to be there whole. It is
+/// left out when it is not of the kind that the page writes: the sign-in goes on without.
+fn behind(state: &str, own: &str) -> Option<Option<String>> {
+    let rest = state.strip_prefix(own)?;
+    if rest.is_empty() {
+        return Some(None);
+    }
+    let code = rest.strip_prefix('.')?;
+    let letter = |byte: u8| byte.is_ascii_alphanumeric() || b"-_".contains(&byte);
+    let right = (1..=128).contains(&code.len()) && code.bytes().all(letter);
+    Some(right.then(|| code.to_owned()))
+}
+
 /// The browser's way back, with the code or with why there is none.
 fn come_back(
     request: &Request<Incoming>,
     state: &str,
-    codes: &mpsc::UnboundedSender<Result<String, Failure>>,
+    codes: &mpsc::UnboundedSender<Result<Came, Failure>>,
 ) -> Response<Full<Bytes>> {
     let query = request.uri().query().unwrap_or_default();
     let value = |wanted: &str| {
@@ -200,13 +221,17 @@ fn come_back(
         let found = pairs.find(|(name, _)| name == wanted);
         found.map(|(_, value)| value)
     };
+    let app_code = value("state").and_then(|said| behind(&said, state));
     let ours = request.method() == Method::GET
         && request.uri().path() == "/callback"
-        && value("state").as_deref() == Some(state);
+        && app_code.is_some();
     let given = |name| value(name).filter(|value| ours && !value.is_empty());
     const PAGE: &str = "text/html; charset=utf-8";
     let (status, kind, body) = if let Some(code) = given("code") {
-        let _ = codes.send(Ok(code.into_owned()));
+        let _ = codes.send(Ok(Came {
+            code: code.into_owned(),
+            app_code: app_code.flatten(),
+        }));
         (StatusCode::OK, PAGE, include_str!("signed-in.html"))
     } else if let Some(error) = given("error") {
         let _ = codes.send(Err(not_allowed(&error)));
@@ -228,7 +253,7 @@ fn come_back(
 async fn listen(
     listener: TcpListener,
     state: String,
-    codes: mpsc::UnboundedSender<Result<String, Failure>>,
+    codes: mpsc::UnboundedSender<Result<Came, Failure>>,
 ) {
     let state: Arc<str> = state.into();
     let mut open = JoinSet::new();
@@ -339,12 +364,15 @@ impl Asker {
 
     /// By the browser of this computer. `another`: the page waits, says who is signed in in the
     /// browser and offers another account. Without it whoever is signed in there is sent straight on.
+    /// `key` is the name of this device's key: the page has the service confirm it, and what the
+    /// app shows for that comes back as the third value. A page from before gives none.
     pub(super) async fn sign_in(
         &self,
         another: bool,
+        key: Option<&str>,
         browse: Browse,
         say: &(dyn Fn(Step) + Send + Sync),
-    ) -> Result<(Tokens, Who), Failure> {
+    ) -> Result<(Tokens, Who, Option<String>), Failure> {
         let (listener, port) = self.way_back().await?;
         let verifier = self.world.word(32);
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(&verifier));
@@ -357,7 +385,11 @@ impl Asker {
             asked
                 .append_pair("state", &state)
                 .append_pair("challenge", &challenge)
-                .append_pair("port", &port.to_string())
+                .append_pair("port", &port.to_string());
+            if let Some(key) = key {
+                asked.append_pair("key", key);
+            }
+            asked
                 // Which of the two sign-ins: the page knows what the app is called there.
                 .append_pair("client", "app");
             if another {
@@ -391,7 +423,7 @@ impl Asker {
         let came = came.await.ok().flatten().ok_or(Failure::Late)?;
         // Also with a no: the browser has nothing more to do.
         say(Step::Finishing);
-        let code = came?;
+        let Came { code, app_code } = came?;
         let back = format!("http://127.0.0.1:{port}/callback");
         let fields = [
             ("grant_type", "authorization_code"),
@@ -402,7 +434,8 @@ impl Asker {
         ];
         let answer = self.ask("token", &fields).await?;
         if answer.is_yes() {
-            self.granted(&answer, None)
+            let (tokens, who) = self.granted(&answer, None)?;
+            Ok((tokens, who, app_code))
         } else {
             Err(refused(&answer))
         }
@@ -412,6 +445,28 @@ impl Asker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_app_s_own_part_of_the_state_has_to_be_there_whole() {
+        let code = |state| behind(state, "own-1");
+        assert_eq!(code("own-1"), Some(None));
+        assert_eq!(code("own-1.Code_2-x"), Some(Some("Code_2-x".to_owned())));
+        for odd in ["own-1.", "own-1.a b", "own-1.a.b", "own-1.%"] {
+            assert_eq!(code(odd), Some(None), "{odd}");
+        }
+        assert_eq!(code(&format!("own-1.{}", "x".repeat(129))), Some(None));
+        for wrong in [
+            "",
+            "own-",
+            "own-2",
+            "own-1x",
+            "own-1x.code",
+            "x.own-1",
+            ".code",
+        ] {
+            assert_eq!(code(wrong), None, "{wrong}");
+        }
+    }
 
     #[test]
     fn a_refusal_is_said_in_one_short_line() {

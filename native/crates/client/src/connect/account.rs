@@ -15,12 +15,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
-use tokio::sync::watch;
+use tokio::sync::{OnceCell, watch};
 use tokio::task::AbortHandle;
 
+use super::computer::Computer;
 use super::device::{DeviceKey, TURN};
 use super::proof::Key;
-use super::refusal::{Kind, Refusal};
+use super::refusal::{Kind, Refusal, Shut};
 use super::service::Bound;
 use super::sign_in::{Asker, Browse, CALLBACK_PORTS, Failure, Step, Tokens, Who};
 use super::{Place, World, requests, roster};
@@ -77,6 +78,11 @@ pub(super) struct Inner {
     pub(super) device: DeviceKey,
     /// What the service gave for this device's key, by its scopes.
     pub(super) bound: Mutex<HashMap<&'static str, Bound>>,
+    /// What the browser brought back of the last sign-in, until the service was shown it: that the
+    /// person signed this device's key in. Good once and for some minutes, so it is not kept.
+    pub(super) app_code: Mutex<Option<String>>,
+    /// What this computer is called.
+    computer: OnceCell<Computer>,
     /// Held while the service is asked for one of these: once at a time.
     pub(super) binding: tokio::sync::Mutex<()>,
     attempt: Mutex<Option<Attempt>>,
@@ -231,6 +237,8 @@ impl Account {
             live: tokio::sync::Mutex::default(),
             device,
             bound: Mutex::default(),
+            app_code: Mutex::default(),
+            computer: OnceCell::new(),
             binding: tokio::sync::Mutex::default(),
             attempt: Mutex::new(None),
             came_back: AtomicBool::new(false),
@@ -376,7 +384,14 @@ impl Account {
             };
             let (store, name) = (inner.store.clone(), inner.asker.place.name());
             let came = match blocking(move || store.connect_usable(&name)).await {
-                Ok(()) => inner.asker.sign_in(another, browse, &say).await,
+                Ok(()) => {
+                    inner.device.read_again();
+                    // Without one the person is signed in all the same, and hears later why no
+                    // machine opens.
+                    let key = inner.key().await.ok();
+                    let key = key.as_ref().map(|key| key.thumbprint());
+                    inner.asker.sign_in(another, key, browse, &say).await
+                }
                 Err(trouble) => Err(trouble.into()),
             };
             inner.signed_in(number, came).await;
@@ -555,7 +570,7 @@ impl Inner {
             return;
         }
         let live = guard.take();
-        lock(&self.bound).clear();
+        self.empties();
         let (secret, gone) = loop {
             let (store, name) = (self.store.clone(), self.asker.place.name());
             let gone = blocking(move || {
@@ -605,7 +620,11 @@ impl Inner {
     }
 
     /// What came of the attempt `number`.
-    async fn signed_in(self: &Arc<Self>, number: u64, came: Result<(Tokens, Who), Failure>) {
+    async fn signed_in(
+        self: &Arc<Self>,
+        number: u64,
+        came: Result<(Tokens, Who, Option<String>), Failure>,
+    ) {
         let mut live = self.live.lock().await;
         // Read first: whoever signs out from here on is seen below, and before it ends the attempt.
         let turn = self.turn();
@@ -613,7 +632,7 @@ impl Inner {
         let ours = lock(&self.attempt).take_if(|attempt| attempt.number == number);
         if ours.is_none() {
             // The person gave up at the last moment.
-            if let Ok((tokens, _)) = came {
+            if let Ok((tokens, ..)) = came {
                 self.revoke(tokens);
             }
             return;
@@ -621,7 +640,7 @@ impl Inner {
         let out = |failure: Failure| SignIn::Out {
             why: Some(failure.to_string()),
         };
-        let (tokens, who) = match came {
+        let (tokens, who, app_code) = match came {
             Ok(came) => came,
             Err(failure) => return self.show_under(turn, out(failure)),
         };
@@ -635,7 +654,8 @@ impl Inner {
             return self.revoke(tokens);
         }
         // What was given to whoever was signed in before is of no use to this one.
-        lock(&self.bound).clear();
+        self.empties();
+        *lock(&self.app_code) = app_code;
         // Signed out while the Keychain asked: that waits for `live`, and forgets this one too.
         if self.moves(Some(turn), Self::shown(&kept)).is_some() {
             *live = Some(Live {
@@ -859,8 +879,54 @@ impl Inner {
         let shown = now.map_or(SignIn::Out { why }, Self::shown);
         if self.moves(Some(turn), shown).is_some() {
             *live = now.map(|kept| Live::unread(kept.clone()));
-            lock(&self.bound).clear();
+            self.empties();
         }
         Refusal::signed_out()
+    }
+
+    /// What was given under a sign-in is of no use after it. Another running app may have made
+    /// another key with the next one.
+    fn empties(&self) {
+        self.device.read_again();
+        lock(&self.bound).clear();
+        *lock(&self.app_code) = None;
+    }
+
+    pub(super) async fn computer(&self) -> Computer {
+        let asks = || {
+            let world = self.asker.world.clone();
+            // It says so little that whoever cannot say it goes on without.
+            async move {
+                let asked = tokio::task::spawn_blocking(move || world.computer());
+                asked.await.unwrap_or_else(|_| Computer::unnamed())
+            }
+        };
+        self.computer.get_or_init(asks).await.clone()
+    }
+
+    /// The service lets this app in no more: the sign-in of `turn` is over here as well, and the
+    /// tokens go. A key that was ended, `key`, is of no use to anybody, so it goes with them.
+    pub(super) fn shuts(self: &Arc<Self>, turn: u64, shut: Shut, key: Option<String>) {
+        let account = Account(Arc::clone(self));
+        account.job(|inner| async move {
+            let mut live = inner.live.lock().await;
+            // Another running app may have heard it first, and somebody have signed in there since.
+            if inner.known(turn, &mut live).await.is_err() {
+                return;
+            }
+            if let (Shut::Ended, Some(key)) = (shut, key) {
+                // Where it cannot be removed now, it goes when the service refuses it again. The next
+                // request shows the one that is there instead.
+                if matches!(inner.device.forget(&key).await, Ok(false)) {
+                    return;
+                }
+            }
+            let why = Some(shut.words().to_owned());
+            let next = inner.moves(Some(turn), SignIn::Out { why });
+            drop(live);
+            if let Some(next) = next {
+                inner.forget(next).await;
+            }
+        });
     }
 }

@@ -120,8 +120,22 @@ pub struct StandIn {
     pub over: Mutex<Option<&'static str>>,
     /// The machine knows nothing of pairing an address directly.
     pub is_older: AtomicBool,
+    /// The account service can sign an app out, and the page has it confirm the app's key.
+    pub knows_apps: AtomicBool,
+    /// The keys of the apps that are signed in, or were.
+    pub apps: Mutex<BTreeMap<String, App>>,
+    /// The key that the page has asked a code for, and the code.
+    app_code: Mutex<Option<(String, String)>>,
     /// What is good now.
     good: Mutex<Good>,
+}
+
+/// An app as the account's list has it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct App {
+    pub name: String,
+    pub confirmed: bool,
+    pub ended: bool,
 }
 
 /// A server that is not a stand-in.
@@ -334,10 +348,45 @@ impl StandIn {
             .lock()
             .expect("the challenge")
             .clone_from(&asked["challenge"]);
+        let mut state = asked["state"].clone();
+        if self.knows_apps.load(Ordering::SeqCst)
+            && let Some(key) = asked.get("key").filter(|key| !self.is_ended(key))
+        {
+            let code = self.make("app-code");
+            state = format!("{state}.{code}");
+            *self.app_code.lock().expect("the code") = Some((key.clone(), code));
+        }
         format!(
-            "http://127.0.0.1:{}/callback?code=code-1&state={}",
-            asked["port"], asked["state"]
+            "http://127.0.0.1:{}/callback?code=code-1&state={state}",
+            asked["port"]
         )
+    }
+
+    fn is_ended(&self, key: &str) -> bool {
+        let apps = self.apps.lock().expect("the apps");
+        apps.get(key).is_some_and(|app| app.ended)
+    }
+
+    /// Somebody signs an app of the account out, on the page.
+    pub fn signs_out(&self, key: &str) {
+        let mut apps = self.apps.lock().expect("the apps");
+        apps.entry(key.to_owned()).or_default().ended = true;
+    }
+
+    /// Why the service lets an app with this key in no more, if so. None: it has shown no key.
+    fn shut(&self, key: Option<&str>) -> Option<Said> {
+        let apps = self.apps.lock().expect("the apps");
+        let app = key.and_then(|key| apps.get(key));
+        let why = if app.is_some_and(|app| app.ended) {
+            "ended"
+        } else if apps.values().any(|app| app.ended) && !app.is_some_and(|app| app.confirmed) {
+            "unconfirmed"
+        } else {
+            return None;
+        };
+        let body = json!({"_tag": "RelayAuthInvalidError", "code": "auth_invalid",
+            "reason": "invalid_bearer", "appSignIn": why, "traceId": "t"});
+        Some((401, body))
     }
 
     fn make(&self, kind: &str) -> String {
@@ -688,6 +737,14 @@ impl StandIn {
             let good = self.good.lock().expect("good");
             good.access.contains_key(asked.token("Bearer "))
         };
+        if account() {
+            let token = Some(asked.token("Bearer "));
+            // Beside the token, and for that one.
+            let shown = self.proven(origin, asked, token).ok();
+            if let Some(no) = self.shut(shown.as_deref()) {
+                return no;
+            }
+        }
         match (asked.method.as_str(), asked.path.as_str()) {
             ("POST", "/oauth/token") => match field("grant_type") {
                 "authorization_code" => {
@@ -746,6 +803,21 @@ impl StandIn {
                 if !known || !right {
                     return auth("invalid_bearer");
                 }
+                if self.knows_apps.load(Ordering::SeqCst) {
+                    let named = (key.clone(), field("app_code").to_owned());
+                    let mut waits = self.app_code.lock().expect("the code");
+                    let confirmed = waits.as_ref() == Some(&named);
+                    if confirmed {
+                        *waits = None;
+                    }
+                    let mut apps = self.apps.lock().expect("the apps");
+                    let app = apps.entry(key.clone()).or_default();
+                    app.confirmed |= confirmed && !app.ended;
+                    field("app_name").clone_into(&mut app.name);
+                }
+                if let Some(no) = self.shut(Some(&key)) {
+                    return no;
+                }
                 let token = self.make("bound");
                 let mut good = self.good.lock().expect("good");
                 good.bound.insert(token.clone(), key);
@@ -773,6 +845,23 @@ impl StandIn {
             ("GET", "/v1/client/t3chat-link") if account() => {
                 let limit = json!({"available": false, "link": null, "maxTunnelsOverride": 5});
                 (200, limit)
+            }
+            ("GET", "/v1/client/app-sign-ins") if account() => {
+                if !self.knows_apps.load(Ordering::SeqCst) {
+                    return (404, Value::Null);
+                }
+                let apps = self.apps.lock().expect("the apps");
+                let at = "2026-12-26T10:00:00.000Z";
+                let apps: Vec<_> = { apps.iter() }
+                    .map(|(key, app)| {
+                        json!({
+                            "key": key, "name": app.name, "system": "Linux", "firstUsedAt": at,
+                            "lastUsedAt": at, "confirmed": app.confirmed,
+                            "endedAt": app.ended.then_some(at),
+                        })
+                    })
+                    .collect();
+                (200, json!({ "apps": apps }))
             }
             ("GET", "/v1/client/host-requests") if account() => {
                 let waiting = self.waiting.lock().expect("who waits").clone();
@@ -809,6 +898,9 @@ impl StandIn {
                 };
                 if self.proven(origin, asked, Some(&token)) != Ok(key.clone()) {
                     return auth("invalid_dpop");
+                }
+                if let Some(no) = self.shut(Some(&key)) {
+                    return no;
                 }
                 let endpoint =
                     json!({"httpBaseUrl": self.at(), "wsBaseUrl": self.at(), "providerKind": "x"});

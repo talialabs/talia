@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rune::TextEdit;
 use talia_native_client::Machine;
 use talia_native_client::client::{InUse, Unencrypted};
-use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
+use talia_native_client::connect::{Apps, Linked, Listed, Reach, Roster, SignIn, Step, saved};
 use talia_native_client::failure::Cause;
 use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::routes::{Found, FoundWays};
@@ -37,6 +37,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-remove-dark", |app| remove(app, true)),
     ("connect-account", |app| account(app, false)),
     ("connect-account-dark", |app| account(app, true)),
+    ("connect-account-before", |app| account_before(app, false)),
+    ("connect-account-before-dark", |app| {
+        account_before(app, true);
+    }),
     ("connect-account-out", |app| account_out(app, false)),
     ("connect-account-out-dark", |app| account_out(app, true)),
     ("connect-no-other", |app| no_other(app, false)),
@@ -107,6 +111,7 @@ pub(crate) fn has_tunnels(app: &mut App, used: usize, limit: usize) {
         sign_in: Some(SIGN_IN.to_owned()),
         machines: machines.collect(),
         tunnels: Some(limit),
+        apps: None,
         asking: false,
         problem: None,
     });
@@ -167,6 +172,10 @@ pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
             ),
         ],
         tunnels: Some(5),
+        apps: Some(Apps {
+            confirmed: true,
+            ended: Vec::new(),
+        }),
         asking: false,
         problem: None,
     });
@@ -193,6 +202,12 @@ pub(crate) fn account(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Connect);
     let roster = Arc::make_mut(&mut app.connect.roster);
     roster.machines.truncate(2);
+}
+
+/// This app was signed in before the browser told the service of the apps.
+fn account_before(app: &mut App, dark: bool) {
+    account(app, dark);
+    app.knows_apps_scripted(Some(Apps::default()));
 }
 
 fn account_out(app: &mut App, dark: bool) {

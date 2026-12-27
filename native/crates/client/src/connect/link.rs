@@ -841,11 +841,17 @@ impl Inner {
     ) -> Result<Link, (Failure, bool)> {
         let address = format!("{}/v1/client/environment-links", self.asker.place.service);
         let body = link_request(proof);
+        let key = self.key().await.ok();
+        let key = key.as_deref();
         let mut again = true;
         loop {
             self.same(turn)
                 .map_err(|_| (Failure::new(CHANGED), false))?;
-            let by = By::Account(token);
+            let shown = self.beside(key, &Method::POST, &address, token);
+            let by = By::Account {
+                token,
+                proof: shown.as_deref(),
+            };
             let trust = &self.asker.trust;
             let answer = ask(trust, Method::POST, &address, by, Sent::Json(&body)).await;
             // Read also when the person has signed out by now: there is a link.
@@ -854,7 +860,7 @@ impl Inner {
                 let link = answer.json();
                 return link.ok_or_else(|| (Refusal::unreadable().into(), true));
             }
-            let refusal = Refusal::of_service(answer.status, &answer.body);
+            let refusal = self.refused(turn, key, &answer);
             // Whoever is told no has nothing; one that broke off may have left something.
             let unsure = answer.status >= 500;
             let other = self.instead(turn, refusal, token.clone(), &mut again).await;
@@ -897,9 +903,14 @@ impl Inner {
     async fn take_out(&self, token: &str, id: &str) -> Result<bool, Refusal> {
         let links = "/v1/client/environment-links";
         let address = format!("{}{links}/{}", self.asker.place.service, path_part(id));
+        let key = self.key().await.ok();
         let mut last = Refusal::silent();
         for _ in 0..TAKES {
-            let by = By::Account(token);
+            let shown = self.beside(key.as_deref(), &Method::DELETE, &address, token);
+            let by = By::Account {
+                token,
+                proof: shown.as_deref(),
+            };
             let trust = &self.asker.trust;
             match ask(trust, Method::DELETE, &address, by, Sent::Nothing).await {
                 Ok(answer) if answer.is_yes() => match answer.json::<Taken>() {

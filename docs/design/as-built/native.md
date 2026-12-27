@@ -5364,6 +5364,20 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   token that the service turns down before its end is renewed at once, as the clock may have been set
   back, but not twice within ten minutes. A renewal that did not come about is tried at the next use.
 - Signing out tells the sign-in service that the renewing token is over, and waits for no answer.
+- A lost computer's app is signed out on the page (`connect/service/README.md`, 13). For that the app tells the page the
+  thumbprint of its key (`key=`), gets a code of one use behind its `state`, and shows it to the service once, with the
+  computer's name and system. From then on every request with the account's token also carries a proof of the key.
+  - The code is shown when a token is asked for next, not at the sign-in. An account in which nobody was signed out yet
+    takes a wrong or late code without a word, so the app believes only the list (`Apps::confirmed`), and says on the
+    account's page when it has to be signed in once more.
+  - "Signed out from another device" (`Shut::Ended`) drops the tokens **and** the key, here and in the Keychain; the next
+    sign-in makes a new one. Two running apps: one that still has the old key in memory reads it again first, and leaves
+    a newer sign-in alone (`DeviceKey::forget`).
+  - The machines ask nobody, so an app that is connected tells them the keys that were signed out
+    (`Main::end_signed_out`): only where this session may already change who has access, each key once, also those that are
+    not in the list since they were paired by a link. A key that comes in once more is told again. What the service says
+    there can only take devices away.
+  - With a service or a page from before all this the app signs in and works as it did.
 - When the browser has come back, with a yes or a no, the app comes to the front (`Account::takes_return`, as
   `focusWindow` of `@clerk/electron`); not when nobody answered in time. Whether the system lets it is the system's word.
 - "Manage account" opens the settings of our page, whose account menu at the foot has Clerk's pages: the app has no

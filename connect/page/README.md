@@ -43,6 +43,8 @@ The command's address leads back to 127.0.0.1, so it works only in a browser on 
 
 Where it waits, the page says who is signed in and offers "Use another account": it signs out in this browser and opens the sign-in again, which leads on with the same request. A sign-out in the app or by the command leaves the browser signed in, so without this one always came back to the same account. The app asks for the same choice with `choose` in its address (`#…&client=app&choose=1`). It only ever makes the page wait, whatever its value, and changes nothing about what is checked or sent on.
 
+The app also tells the thumbprint of its key (`key=…`, `patches/10`), so that a lost computer can be signed out later. The page, with its own session, has the account's service know that key and sends the app the answer along: a code of one use after the `state` (`state=<state>.<code>`), which is worth nothing without that key. It is made before the person says yes at Clerk, and reaches the app only after that. A service that does not know the apps yet answers 404, and the page goes on without a code; one that is not reached is said, with "Try again". Without a session the page first opens the sign-in, which then leads back here (`?signed-in=1`) and not straight to Clerk. Inside another page's frame no code is asked for.
+
 Any program on the person's computer can open this address in the app's name, and so can one on a server whose port is forwarded there (`ssh -L`, or an editor that forwards by itself). So for the app the page says "Only go on if you have just pressed “Sign in” in the Talia app", and asks Clerk to ask (`prompt=consent`, which Clerk does each time anyway). Somebody who is signed in sees the sentence only for a moment, since the page goes on by itself; what stops such a program is the question at Clerk. `connect/service/README.md` says why there are two and what each may do.
 
 ## What is changed, and where
@@ -92,7 +94,7 @@ The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt
 
 ## What the page asks of the service
 
-Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Our service always says it: `{"available": false, "link": null, "maxTunnelsOverride": 5}`. Without the last field the page takes upstream's default of 3. The page offers no plan to buy.
+Besides upstream's account routes: `POST /v1/client/app-sign-ins` for the app's key (above), and `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Our service always says it: `{"available": false, "link": null, "maxTunnelsOverride": 5}`. Without the last field the page takes upstream's default of 3. The page offers no plan to buy.
 
 ## Signing in on one machine, with the real Clerk
 

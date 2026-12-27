@@ -495,6 +495,49 @@ fn manage(look: &Look, app: &App) -> El {
         )
 }
 
+/// The computers on which the app is signed in are on the page alone: only the browser's session may
+/// sign one out, not an app that somebody else may have. Nothing while the service does not know
+/// them.
+fn signed_in_apps(look: &Look, app: &App) -> Option<El> {
+    let apps = app.connect.roster.apps.as_ref()?;
+    let words = "Every computer on which talia is signed in to your account. If one is lost, sign it out there: open the page in your browser, press your picture at the bottom left, then “Apps”.";
+    // It stays signed in until another one is signed out.
+    let unconfirmed = (!apps.confirmed).then(|| {
+        small(look, "To stay signed in here when you sign out another computer, sign out here and in again once.")
+            .key("connect-app-unconfirmed")
+    });
+    Some(
+        row()
+            .key("connect-apps-row")
+            .px(16.0)
+            .py(12.0)
+            .gap(12.0)
+            .items_center()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(3.0)
+                    .child(
+                        text("Signed-in apps")
+                            .font(SMALL_MEDIUM)
+                            .color(look.text)
+                            .wrap(),
+                    )
+                    .child(small(look, words))
+                    .children(unconfirmed),
+            )
+            .child(button(
+                look,
+                "connect-apps".to_owned(),
+                "Open in browser",
+                "Signed-in apps in your browser".to_owned(),
+                Variant::Secondary,
+                App::manage_connect_account,
+            )),
+    )
+}
+
 /// The account: who, its machines and how many of its tunnels are in use.
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let page = col().key("connect-page").gap(24.0);
@@ -592,7 +635,9 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     }
     let account = col().child(account).children(asked);
     let requests = connect_requests_view::section(look, app);
-    let account = found(card(look, vec![account, manage(look, app)]));
+    let mut of_account = vec![account, manage(look, app)];
+    of_account.extend(signed_in_apps(look, app));
+    let account = found(card(look, of_account));
     let page = page.child(account).children(requests);
     page.child(
         col()

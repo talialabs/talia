@@ -10,6 +10,7 @@
 //! there before.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use rune::{Tx, WakeKey};
 use serde_json::{Value, json};
@@ -37,13 +38,15 @@ enum Answer {
     Approve(String),
     Deny(String),
     Revoke(String),
+    /// The key of an app that was signed out from another device: nobody pressed anything here.
+    End(String),
 }
 
 impl Answer {
     /// The request or the device.
     fn of(&self) -> &str {
         match self {
-            Self::Approve(id) | Self::Deny(id) | Self::Revoke(id) => id,
+            Self::Approve(id) | Self::Deny(id) | Self::Revoke(id) | Self::End(id) => id,
         }
     }
 
@@ -51,7 +54,7 @@ impl Answer {
         match self {
             Self::Approve(_) => "Could not approve the device",
             Self::Deny(_) => "Could not deny the device",
-            Self::Revoke(_) => "Could not revoke the device",
+            Self::Revoke(_) | Self::End(_) => "Could not revoke the device",
         }
     }
 }
@@ -82,6 +85,8 @@ pub struct State {
     /// Those that were answered here and may still be in the list.
     answered: HashSet<String>,
     pending: HashMap<u64, Answer>,
+    /// The keys of signed-out apps that this server was told to forget, and whether it has.
+    ended: HashMap<String, bool>,
     /// A change of the setting that is on its way.
     saving: Option<bool>,
     /// The last change was not confirmed: how the setting stands is not known.
@@ -120,6 +125,7 @@ impl Main {
     /// Over every new connection: what this session may do can be another.
     pub(super) fn check_connect_devices(&mut self) {
         self.connect_devices.again = None;
+        self.connect_devices.ended.retain(|_, done| *done);
         self.with_session(|main, session| match session {
             Some(session) => {
                 main.watch_connect_devices(connect_devices::may_manage(&session));
@@ -166,7 +172,19 @@ impl Main {
     /// One event of the stream.
     fn connect_event(&mut self, event: &Value) {
         let devices = &mut self.connect_devices;
+        let trusts = |list: &Access, key: &str| {
+            let mut trusted = list.trusted.iter().flatten();
+            trusted.any(|one| one.key == key)
+        };
+        let ended = devices.ended.keys();
+        let away: Vec<_> = { ended.filter(|key| !trusts(&devices.list, key)) }
+            .cloned()
+            .collect();
         devices.list.apply(event);
+        // One that came in once more, with what it had begun before it was signed out.
+        for key in away.iter().filter(|key| trusts(&devices.list, key)) {
+            devices.ended.remove(key);
+        }
         devices.fresh |= event["type"] == "snapshot";
         for one in &devices.list.requests {
             let until = devices.until.entry(one.id.clone());
@@ -293,6 +311,26 @@ impl Main {
         }
     }
 
+    /// Has this server forget the apps that were signed out from another device: their sessions here
+    /// would go on, since the server asks nobody. Only with the right to change who has access that
+    /// this session has already. A device that was paired by a link is not in the list, so each key
+    /// is told, once.
+    fn end_signed_out(&mut self, keys: &[String]) {
+        let devices = &self.connect_devices;
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let may = connected && devices.fresh && devices.following.is_some();
+        if !may || devices.list.trusted.is_none() {
+            return;
+        }
+        for key in keys {
+            if !self.connect_busy(key) && !self.connect_devices.ended.contains_key(key) {
+                self.connect_devices.ended.insert(key.clone(), false);
+                let ask = Ask::RevokeTrusted { key: key.clone() };
+                self.ask_connect(ask, Answer::End(key.clone()));
+            }
+        }
+    }
+
     fn ask_connect(&mut self, ask: Ask, answer: Answer) {
         let number = self.next_access();
         self.connect_devices.pending.insert(number, answer);
@@ -315,6 +353,12 @@ impl Main {
             return false;
         };
         match (&of, answer) {
+            // One that was not told is told over the next connection.
+            (Answer::End(key), answer) => {
+                if let Some(done) = self.connect_devices.ended.get_mut(key) {
+                    *done = answer.is_ok();
+                }
+            }
             // It is offered again, by the message and on the page.
             (_, Err(refusal)) => {
                 let why = said(refusal.clone(), "An error occurred.");
@@ -483,6 +527,8 @@ impl App {
     pub(super) fn tend_connect_devices(&mut self, tx: &mut Tx) -> bool {
         let now = self.time();
         let (mut changed, mut due, mut review) = (false, None, None);
+        let roster = Arc::clone(&self.connect.roster);
+        let ended = roster.apps.as_ref().map_or(&[][..], |apps| &apps.ended);
         for server in self.all_servers() {
             let on_window = self.on_window(&server);
             let Some(main) = self.server_mut(&server) else {
@@ -496,6 +542,7 @@ impl App {
             if { main.connect_devices.again }.is_some_and(|at| at <= now) {
                 main.check_connect_devices();
             }
+            main.end_signed_out(ended);
             changed |= main.tend_requests(&server);
             review = main.connect_devices.review.take().or(review);
             due = due.into_iter().chain(main.connect_changes_at()).min();
