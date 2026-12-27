@@ -207,7 +207,7 @@ impl Linker {
             Provider::T3Relay => return Ok(None),
         };
         let (id, key) = (&self.server.environment_id, self.key().await?);
-        let descriptor = self.server.environment.get().descriptor().await;
+        let descriptor = self.server.descriptor().await;
         let descriptor = descriptor.map_err(|error| LinkError::Environment(error.to_string()))?;
         // The service's own clock, as it stands in the challenge.
         let now = jwt::said_time(challenge).unwrap_or_else(|| jwt::seconds(self.now()));

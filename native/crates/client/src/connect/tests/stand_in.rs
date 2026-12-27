@@ -79,6 +79,8 @@ pub struct StandIn {
     pub held: Mutex<BTreeMap<String, Arc<Semaphore>>>,
     /// The machine's own word on its link.
     pub link: Mutex<Value>,
+    /// At which address (`host`) each request about a link came, and its path.
+    pub linked_at: Mutex<Vec<(String, String)>>,
     /// Bodies of the requests about a link, in turn.
     pub said: Mutex<Vec<(String, Value)>>,
     /// The machines that ask to join the account, as the account service has them.
@@ -403,6 +405,16 @@ impl StandIn {
         Ok(hashed(&talia_json::stringify(&named)))
     }
 
+    /// What this request waits for: by its name, or by that and the host it was sent to.
+    fn holds_up(&self, what: &str, host: &str) -> Option<Arc<Semaphore>> {
+        let held = self.held.lock().expect("what waits");
+        let host = host.split(':').next().unwrap_or_default();
+        let one = held
+            .get(what)
+            .or_else(|| held.get(&format!("{what} at {host}")));
+        one.cloned()
+    }
+
     /// No answer cuts the line.
     async fn answer(
         &self,
@@ -429,9 +441,7 @@ impl StandIn {
             .cloned();
         let (cut, held) = (
             self.cut.lock().expect("the cuts").contains(&what),
-            { self.held.lock().expect("what waits") }
-                .get(&what)
-                .cloned(),
+            self.holds_up(&what, asked.header("host")),
         );
         let what = match asked.form().get("grant_type") {
             Some(grant) if origin == self.service && asked.path == "/oauth/token" => {
@@ -613,6 +623,8 @@ impl StandIn {
         if asked.token("Bearer ") != PAIRED {
             return refused("no session");
         }
+        let at = (asked.header("host").to_owned(), asked.path.clone());
+        self.linked_at.lock().expect("where").push(at);
         let body = self.note(asked);
         let mut link = self.link.lock().expect("the link");
         match (asked.method.as_str(), asked.path.as_str()) {
@@ -1137,6 +1149,12 @@ async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>, endpoints: &Mutex<Opt
             json!({"_tag": "Pong"})
         } else if asked["tag"] == "server.reportClientActivity" {
             json!({"_tag": "Exit", "requestId": asked["id"], "exit": {"_tag": "Success"}})
+        } else if asked["tag"] == "peerLinks.pairClient" {
+            let offer = json!({"type": "credential", "environmentId": "elsewhere", "label": "Tide",
+                "urls": ["https://tide.example.org"], "credential": "ABCDEFGH2345",
+                "expiresAt": "2026-12-21T12:00:00.000Z"});
+            json!({"_tag": "Exit", "requestId": asked["id"],
+                "exit": {"_tag": "Success", "value": offer}})
         } else if asked["tag"] == "subscribeServerConfig" {
             let Some(told) = endpoints.lock().expect("the addresses").clone() else {
                 continue;

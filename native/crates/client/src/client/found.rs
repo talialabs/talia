@@ -5,8 +5,9 @@
 
 use super::*;
 use crate::connect::Yes;
+use crate::network;
 use crate::offline::KeptFound;
-use crate::routes::Kind;
+use crate::routes::tells_any;
 use crate::ssh::over_ssh;
 
 const ENDPOINTS: &str = "directEndpoints";
@@ -25,10 +26,23 @@ fn endpoints(event: &Value) -> Option<&Value> {
     { event[part(event)?].get(ENDPOINTS) }.filter(|told| told.is_array())
 }
 
+/// Takes them out of the item.
+fn withhold(event: &mut Value) {
+    if let Some(part) = part(event)
+        && let Some(part) = event[part].as_object_mut()
+    {
+        let taken = part.remove(ENDPOINTS);
+        // The page says so, and not that there are none.
+        if taken.is_some_and(|all| all.as_array().is_some_and(|all| !all.is_empty())) {
+            part.insert(network::WITHHELD.to_owned(), true.into());
+        }
+    }
+}
+
 impl Worker {
     /// These ways, with the found ones between them, and whether each waits for the person's yes.
     /// They are there as long as the way is that they go with; what is known of them stays, as the
-    /// app may tell of that way late.
+    /// app may tell of that way late. Those that are in doubt come last.
     fn laid_out(&self, own: Vec<Route>) -> Vec<(Route, bool)> {
         let mut told = FoundWays::clone(&self.ways.told);
         told.beside = self.beside(&own);
@@ -36,6 +50,8 @@ impl Worker {
         let machine = account.and_then(Route::account).cloned();
         let saved: Vec<String> = own.iter().map(|way| way.saved().to_owned()).collect();
         let mut all: Vec<_> = own.iter().map(|way| (way.clone(), false)).collect();
+        // How many of those before are not among them.
+        let (mut last, mut left) = (Vec::new(), 0);
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
             let (yes, mut direct) = (&self.ways.yes, self.ways.direct.iter());
@@ -48,14 +64,23 @@ impl Worker {
                 // There is nothing that opens it so far.
                 (None, _, None) => match self.unopened_at(&own, found) {
                     Some(way) => {
-                        all.insert(at, (way, true));
+                        all.insert(at.saturating_sub(left).min(all.len()), (way, true));
                         continue;
                     }
-                    None => continue,
+                    None => {
+                        left += 1;
+                        continue;
+                    }
                 },
             };
-            all.insert(at, (way, waits));
+            if self.ways.doubts(&found.origin) {
+                last.push((way, waits));
+                left += 1;
+            } else {
+                all.insert(at.saturating_sub(left).min(all.len()), (way, waits));
+            }
         }
+        all.append(&mut last);
         all
     }
 
@@ -189,18 +214,8 @@ impl Worker {
         for told in events.iter().filter_map(endpoints) {
             self.hear_told(told);
         }
-        let active = self.gate.active();
-        // What goes by this computer alone is in nobody's hands but the person's.
-        let is_here = Kind::of(active.saved()) == Kind::Loopback;
-        if active.is_sure() || is_here || over_ssh(active.saved()) {
-            return;
-        }
-        for event in events {
-            if let Some(part) = part(event)
-                && let Some(part) = event[part].as_object_mut()
-            {
-                part.remove(ENDPOINTS);
-            }
+        if self.gate.active().is_plain() {
+            events.iter_mut().for_each(withhold);
         }
     }
 
@@ -212,16 +227,7 @@ impl Worker {
         }
         let mut news = self.hear_beside(&active, endpoints);
         if let Some(account) = self.account_way().map(str::to_owned) {
-            let opens = active.account().is_some() || (active.is_found() && !active.is_learned());
-            let mut told = FoundWays::clone(&self.ways.told);
-            if told.hear(endpoints, &account, opens) {
-                // They came over another account.
-                self.ways
-                    .direct
-                    .retain(|one| told.is_paired(&one.found.origin));
-                self.keep_told(told);
-                news = true;
-            }
+            news |= self.hear_over_account(&active, &account, endpoints);
         }
         if !news {
             return;
@@ -231,6 +237,36 @@ impl Worker {
         // and comes back begins anew.
         self.ways.forget_gone(&self.gate);
         self.look(false);
+    }
+
+    /// What the machine tells of the addresses that the account opens. Whether that changes anything.
+    fn hear_over_account(&mut self, active: &Route, account: &str, endpoints: &Value) -> bool {
+        let by_account = active.account().is_some();
+        let opens = by_account || (active.is_found() && !active.is_learned());
+        let mut told = FoundWays::clone(&self.ways.told);
+        let doubted = told.from_before || self.ways.direct.iter().any(|one| !one.sure);
+        let changed = if !doubted {
+            told.hear(endpoints, account, opens)
+        } else if !by_account {
+            // It counts for those that are in doubt over the account alone, which is tried soon.
+            false
+        } else if tells_any(endpoints) {
+            told.hear(endpoints, account, opens);
+            told.from_before = false;
+            self.check_direct(&mut told);
+            true
+        } else {
+            // Nothing goes for that. They have their places again until the next start.
+            !std::mem::replace(&mut self.ways.checked, true)
+        };
+        if changed {
+            // They came over another account.
+            self.ways
+                .direct
+                .retain(|one| told.is_paired(&one.found.origin));
+            self.keep_told(told);
+        }
+        changed
     }
 
     fn keep_told(&mut self, told: FoundWays) {
@@ -251,5 +287,36 @@ impl Worker {
             view.pairing = pairing;
             view.unencrypted = unencrypted;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn every_item_that_names_addresses_is_withheld() {
+        let all = json!([{"httpBaseUrl": "http://192.0.2.10:4773/", "kind": "lan"}]);
+        for (kind, part) in [("snapshot", "config"), ("discoveryUpdated", "payload")] {
+            let of = |inner: Value| json!({"type": kind, part: inner});
+            for (told, left) in [
+                (
+                    json!({ENDPOINTS: all, "x": 1}),
+                    json!({"x": 1, network::WITHHELD: true}),
+                ),
+                (json!({ENDPOINTS: [], "x": 1}), json!({"x": 1})),
+                (json!({"x": 1}), json!({"x": 1})),
+            ] {
+                let mut event = of(told);
+                withhold(&mut event);
+                assert_eq!(event, of(left));
+            }
+        }
+        let other = json!({"type": "settingsUpdated", "payload": {ENDPOINTS: all}});
+        let mut event = other.clone();
+        withhold(&mut event);
+        assert_eq!(event, other);
     }
 }

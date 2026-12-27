@@ -18,7 +18,7 @@ use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
+use crate::{FRAME, enter, goes_on, later, scene, scene_in, scene_timed, settle};
 
 const CODE: &str = "EXAMPLE2CODE";
 
@@ -229,6 +229,25 @@ fn off(runtime: &Runtime<App>, key: &str) -> bool {
     element(runtime, key).disabled
 }
 
+/// In a narrow window the buttons go under the title, and in a wide one they stand beside it.
+#[test]
+fn the_buttons_of_pairing_are_not_cut_off_in_a_narrow_window() {
+    let runtime = scene_in("access", (400.0, 860.0), || scenes::NOW);
+    let [_, top, ..] = element(&runtime, "pairing-head").rect;
+    for key in ["use-in-another-app", "create-link"] {
+        let [x, y, w, _] = element(&runtime, key).rect;
+        assert!(x >= 0.0 && x + w <= 384.0, "{key}: {x} to {}", x + w);
+        assert!(y >= top + 24.0, "{key} is beside the title");
+    }
+    crate::still::forget();
+    let runtime = scene("access");
+    let [_, y, _, h] = element(&runtime, "pairing-head").rect;
+    for key in ["use-in-another-app", "create-link"] {
+        let [_, at, ..] = element(&runtime, key).rect;
+        assert!(at < y + h && h < 48.0, "{key} is under the title");
+    }
+}
+
 fn polled(runtime: &mut Runtime<App>) {
     runtime.update(|app, tx| {
         poll(app, 0.0, tx);
@@ -418,14 +437,58 @@ fn the_qr_code_reads_as_the_link() {
 
 /// The machine says how its link stands, when it is asked again. The scene's clock goes on.
 fn link_stands(runtime: &mut Runtime<App>, state: &serde_json::Value) {
+    link_stands_over(runtime, state, true);
+}
+
+/// The same over a way over which the machine's word for its addresses counts or does not.
+fn link_stands_over(runtime: &mut Runtime<App>, state: &serde_json::Value, is_sure: bool) {
     later(31.0);
     polled(runtime);
     let state = state.clone();
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
-        connect_switch_scenes::says(main, &state);
+        connect_switch_scenes::says_over(main, &state, is_sure);
     });
     settle(runtime);
+}
+
+/// Over a way that is not sure.
+#[test]
+fn where_talia_connect_leads_is_offered_only_as_the_account_has_it() {
+    let far = format!("https://{ANYWHERE}");
+    let state = connect_switch_scenes::linked_open();
+    let mut runtime = scene_timed("access-anywhere", goes_on);
+    assert_eq!(main_of(&runtime).link_address("made"), Some(far.clone()));
+    link_stands_over(&mut runtime, &state, false);
+    let near = "http://192.0.2.10:4773";
+    let main = main_of(&runtime);
+    assert_eq!(main.link_connect_address("made"), None);
+    assert_eq!(main.link_address("made").as_deref(), Some(near));
+    assert_eq!(main.mcp_url(), None);
+    assert!(!said(&runtime).contains(ANYWHERE));
+    assert!(said(&runtime).contains("signed in to the account that this machine is in"));
+
+    // The account has the machine elsewhere, then there.
+    runtime.update(|app, _| app.list_shown("https://prod-fedcba9876543210.example.org"));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).link_connect_address("made"), None);
+    assert!(!said(&runtime).contains(ANYWHERE));
+    let listed = far.clone();
+    runtime.update(move |app, _| app.list_shown(&listed));
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.link_connect_address("made"), Some(far.clone()));
+    assert_eq!(main.mcp_url().expect("a URL").0, format!("{far}/mcp"));
+}
+
+/// The switch is on already, so it is not what helps.
+#[test]
+fn use_in_another_app_says_why_there_is_no_url() {
+    let mut runtime = scene_timed("access-cloud-on", goes_on);
+    main_mut(&mut runtime).origin = "http://192.0.2.10:4773".into();
+    link_stands_over(&mut runtime, &connect_switch_scenes::linked_open(), false);
+    assert!(said(&runtime).contains("The URL is not known here."));
+    assert!(runtime.find("not-public").is_none() && !said(&runtime).contains(ANYWHERE));
 }
 
 #[test]
@@ -700,6 +763,21 @@ fn the_server_s_addresses_are_said_and_one_is_chosen() {
     );
     let reachable = main_of(&runtime).reachable().expect("an address");
     assert_eq!(reachable.url, "http://198.51.100.7:4773");
+}
+
+/// Over plain HTTP at home the app does not learn them, which is not as if there were none.
+#[test]
+fn addresses_that_are_not_shown_over_this_way_are_said_to_be_there() {
+    let mut runtime = scene("access-network");
+    assert!(runtime.find("copy-address").is_some());
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let all = config.as_object_mut().expect("an object");
+    all.remove("directEndpoints");
+    all.insert("directEndpointsWithheld".to_owned(), true.into());
+    main_mut(&mut runtime).set_config(&config);
+    settle(&mut runtime);
+    assert!(runtime.find("reachable").is_some() && runtime.find("copy-address").is_none());
+    assert!(said(&runtime).contains("Shown when connected over Talia Connect, HTTPS or SSH."));
 }
 
 #[test]

@@ -6,14 +6,17 @@ use futures_util::FutureExt as _;
 use super::unencrypted::{leading, port};
 use super::*;
 use crate::client::{Event, News};
+use crate::connect::Yes;
 use crate::offline::headline;
+use crate::routes::Found;
+use crate::{linked, network};
 
 const HOST: &str = "100.80.1.2";
 
 impl Both {
     /// Hears what the machine tells now, and waits until that is over. What the app is told of its
-    /// addresses then.
-    async fn has_heard(&mut self, number: u64) -> Value {
+    /// addresses then, and whether that some are not shown.
+    async fn has_heard(&mut self, number: u64) -> (Value, bool) {
         self.hears(number);
         let heard = async {
             loop {
@@ -22,12 +25,34 @@ impl Both {
                     && one == number
                     && let News::Values(values) = news
                 {
-                    return values[0]["config"]["directEndpoints"].clone();
+                    let config = &values[0]["config"];
+                    return (config["directEndpoints"].clone(), network::withheld(config));
                 }
             }
         };
         let heard = tokio::time::timeout(PATIENCE, heard).await;
         heard.expect("it is heard in time")
+    }
+
+    /// What the machine answers about a pairing with another one.
+    async fn offered(&mut self, number: u64) -> linked::Offer {
+        let call = linked::pair("elsewhere");
+        self.client.act(Action::Call { number, call });
+        let answered = async {
+            loop {
+                let event = self.client.next_event().await.expect("an event");
+                if let Event::Answered {
+                    number: one,
+                    answer,
+                } = event
+                    && one == number
+                {
+                    return answer.expect("an answer");
+                }
+            }
+        };
+        let answer = tokio::time::timeout(PATIENCE, answered).await;
+        linked::Offer::of(&answer.expect("in time")).expect("an offer")
     }
 
     /// What is on the disk, as an app from before writes it, with these addresses more.
@@ -70,16 +95,19 @@ async fn the_app_is_told_only_of_those_that_it_may_offer() {
     let mut both = Both::over_these(Some(&own), door, stage, false).await;
     both.over(ACCOUNT).await;
     let all = json!([{"httpBaseUrl": near, "kind": "lan"}]);
-    assert_eq!(both.has_heard(1).await, all);
+    assert_eq!(both.has_heard(1).await, (all.clone(), false));
     both.door.open.send_replace(true);
     both.client.act(Action::RetryNow);
     both.over(&near).await;
-    assert_eq!(both.has_heard(2).await, Value::Null);
+    assert_eq!(both.has_heard(2).await, (Value::Null, true));
+    tells(&both.stage.there, &[]);
+    assert_eq!(both.has_heard(3).await, (Value::Null, false));
+    tells(&both.stage.there, &[&near]);
     // At an address of this computer itself nobody is in between.
     own.open.send_replace(true);
     both.client.act(Action::RetryNow);
     both.over(&own.origin).await;
-    assert_eq!(both.has_heard(3).await, all);
+    assert_eq!(both.has_heard(4).await, (all, false));
 }
 
 /// An encrypted address where nobody answers. It is taken for as long as the listener is there.
@@ -193,9 +221,15 @@ async fn of_what_an_app_from_before_kept_only_the_plain_ones_at_home_stay() {
     let before = saved();
     both.as_before(&[&other, "https://desk.tail1234.ts.net", &of_tailscale]);
 
-    // Nothing is heard in this run yet.
+    // It is over the account once, to hear which addresses are the machine's.
     both.start_again(None, true).await;
+    both.over(ACCOUNT).await;
+    let sent = both.signed_at(&near);
+    let view = both.until("the end", |_| true).await;
+    assert_eq!(found(&view), [&*near]);
+    both.hears(1);
     both.over(&near).await;
+    assert!(both.signed_at(&near) > sent);
     let view = both.until("the end", |_| true).await;
     assert_eq!(found(&view), [&*near]);
     assert_eq!(view.found.order, order);
@@ -204,6 +238,12 @@ async fn of_what_an_app_from_before_kept_only_the_plain_ones_at_home_stay() {
     both.on_disk().await;
     let kept = both.kept_addresses();
     assert!(!kept.contains(&other) && !kept.contains("ts.net") && !kept.contains(HOST));
+
+    // The next start begins there.
+    let sockets = both.stage.times("machine/ws");
+    both.start_again(None, true).await;
+    both.over(&near).await;
+    assert_eq!(both.stage.times("machine/ws"), sockets + 1);
 
     tells(&both.stage.there, &[&near, &other]);
     both.door.open.send_replace(false);
@@ -216,6 +256,92 @@ async fn of_what_an_app_from_before_kept_only_the_plain_ones_at_home_stay() {
     both.over(ACCOUNT).await;
     both.until("it is kept", both_of_them).await;
     assert!(saved() == before, "what the person saved is another");
+}
+
+/// A machine with an address at home, and one more that an app from before kept and that the machine
+/// does not tell. Nothing was heard since, and the app starts.
+async fn with_one_more(own: Option<&Door>) -> (Both, String, Door) {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let more = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(own, door, stage, true).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.over(&near).await;
+    both.on_disk().await;
+    both.as_before(&[&told_as(&more.origin)]);
+    (both, near, more)
+}
+
+#[tokio::test]
+async fn one_at_home_from_before_goes_when_the_machine_does_not_tell_it_over_the_account() {
+    let (mut both, near, more) = with_one_more(None).await;
+    let more = told_as(&more.origin);
+    let sent = both.signed_at(&more);
+    both.start_again(None, true).await;
+    both.over(ACCOUNT).await;
+    let view = both.until("the end", |_| true).await;
+    assert_eq!(found(&view), [&*near, &*more]);
+    // The app goes back by itself.
+    both.hears(1);
+    both.until("the other one goes", |view| found(view) == [&*near])
+        .await;
+    both.over(&near).await;
+    both.on_disk().await;
+    let kept = both.kept_addresses();
+    assert!(kept.contains(&near) && !kept.contains(&more));
+    assert_eq!(both.signed_at(&more), sent);
+}
+
+/// A list without any address says nothing of those that are there.
+#[tokio::test]
+async fn an_empty_list_takes_none_from_before_away() {
+    let (mut both, near, more) = with_one_more(None).await;
+    tells(&both.stage.there, &[]);
+    both.start_again(None, true).await;
+    both.over(ACCOUNT).await;
+    both.has_heard(1).await;
+    both.over(&near).await;
+    let view = both.until("the end", |_| true).await;
+    assert_eq!(found(&view), [&*near, &*told_as(&more.origin)]);
+}
+
+/// The person's own address is in front of the account, and the found one in front of that.
+#[tokio::test]
+async fn the_account_is_asked_also_while_an_address_before_it_is_in_use() {
+    let stage = Stage::new().await;
+    let own = Door::to(&stage.there.machine, false).await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(Some(&own), door, stage, true).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.over(&near).await;
+    let order = vec![near.clone(), own.origin.clone(), ACCOUNT.to_owned()];
+    both.client.act(Action::NewOrder(order.clone()));
+    both.until("the order", |view| view.found.order == order)
+        .await;
+    both.on_disk().await;
+    both.as_before(&[]);
+    own.open.send_replace(true);
+    let asked = both.stage.times(&asked_for());
+    both.start_again(Some(&own), true).await;
+    both.over(&own.origin).await;
+    both.hears(1);
+    both.client.act(Action::RetryNow);
+    both.over(&near).await;
+    assert!(both.stage.times(&asked_for()) > asked);
+}
+
+pub(super) fn tunnel_is_off() -> Value {
+    json!({
+        "_tag": "RelayEnvironmentEndpointUnavailableError", "traceId": "trace-1",
+        "reason": "endpoint_request_failed", "endpointFailure": "tunnel_down",
+        "endpointStatus": 530,
+    })
 }
 
 /// The machine at its address in Tailscale, which was told and is in use.
@@ -271,12 +397,8 @@ async fn while_it_cannot_be_told_again_the_app_says_what_is_the_matter() {
     let (at_tailscale, _) = over_tailscale().await;
     for mut both in [at_encrypted, at_tailscale] {
         both.as_before(&[]);
-        let off = json!({
-            "_tag": "RelayEnvironmentEndpointUnavailableError", "traceId": "trace-1",
-            "reason": "endpoint_request_failed", "endpointFailure": "tunnel_down",
-            "endpointStatus": 530,
-        });
-        { both.stage.there.instead.lock().expect("instead") }.insert(asked_for(), (502, off));
+        let off = (502, tunnel_is_off());
+        { both.stage.there.instead.lock().expect("instead") }.insert(asked_for(), off);
         both.start_again(None, true).await;
         let waits = |view: &View| matches!(view.connection, State::Waiting { .. });
         let view = both.until("it is away", waits).await;
@@ -290,4 +412,89 @@ async fn while_it_cannot_be_told_again_the_app_says_what_is_the_matter() {
         );
     }
     drop(listener);
+}
+
+/// Over which kinds of way the app offers to others the addresses that the machine tells.
+#[tokio::test]
+async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let paired = |saved: &str, origin: &str| {
+        let session = Session {
+            origin: origin.to_owned(),
+            environment_id: MACHINE.to_owned(),
+            label: "A machine".to_owned(),
+            token: PAIRED.into(),
+        };
+        Route::paired(saved, session)
+    };
+    let by_hand = |origin: &str| paired(origin, origin);
+    let itself = |origin: &str, tailscale: bool| {
+        let origin = origin.to_owned();
+        Route::found(&Found { origin, tailscale }, &machine, &Yes::new(true))
+    };
+    for (what, way, are_offered) in [
+        (
+            "SSH",
+            paired("http://made-up.ssh.invalid", "http://127.0.0.1:4773"),
+            true,
+        ),
+        ("this computer", by_hand("http://127.0.0.1:4773"), true),
+        ("HTTPS", by_hand("https://box.example.org"), true),
+        ("home, by hand", by_hand("http://192.168.1.20:4773"), false),
+        (
+            "Tailscale, by hand",
+            by_hand("http://100.80.1.2:4773"),
+            false,
+        ),
+        (
+            "Tailscale's name, by hand",
+            by_hand("http://desk.tail1234.ts.net:4773"),
+            false,
+        ),
+        (
+            "the account",
+            Route::over_connect(ACCOUNT, machine.clone()),
+            true,
+        ),
+        (
+            "Tailscale, found",
+            itself("http://100.80.1.2:4773", true),
+            true,
+        ),
+        (
+            "home, found",
+            itself("http://192.168.1.20:4773", false),
+            false,
+        ),
+    ] {
+        assert_eq!(!way.is_plain(), are_offered, "{what}");
+    }
+}
+
+/// Where another machine is, and a code for it.
+#[tokio::test]
+async fn an_offer_to_pair_with_another_machine_is_not_taken_from_an_unencrypted_way() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, false).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(None, door, stage, false).await;
+    both.over(ACCOUNT).await;
+    both.has_heard(1).await;
+    let sure = both.offered(2).await;
+    assert_eq!(sure.urls, ["https://tide.example.org"]);
+    assert!(sure.credential.is_some() && !sure.withheld);
+
+    both.door.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    both.over(&near).await;
+    let offer = both.offered(3).await;
+    assert!(offer.withheld && offer.urls.is_empty() && offer.credential.is_none());
+    assert_eq!(offer.label, "Tide");
+    let ended =
+        tokio::task::spawn_blocking(move || linked::dial_blocking(Some(&offer), "elsewhere", None));
+    let ended = ended.await.expect("it ends");
+    assert!(matches!(ended, linked::Dialled::Withheld));
 }

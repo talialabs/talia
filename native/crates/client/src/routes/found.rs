@@ -117,6 +117,10 @@ pub struct FoundWays {
     /// Every way as the person put them in order last, saved or not. Empty: they never did.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
+    /// An app from before kept the `found` ones, and the machine's list was not heard over the account
+    /// since.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub from_before: bool,
     /// Those that this device was paired with directly. They stay ways when the machine does not
     /// tell them any more. The store has them, with what opens them.
     #[serde(skip)]
@@ -234,6 +238,11 @@ impl FoundWays {
         let after = before.iter().rev().find_map(there).map(|at| at + 1);
         after.or_else(|| behind.iter().find_map(there))
     }
+}
+
+/// Whether the machine tells any address there that this device ever uses.
+pub(crate) fn tells_any(endpoints: &Value) -> bool {
+    !read(endpoints).is_empty()
 }
 
 /// The addresses in `directEndpoints` that this device ever uses, each once, and [`MOST`] of them.

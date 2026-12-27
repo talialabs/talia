@@ -19,9 +19,9 @@ use crate::machines_map::way;
 use crate::ssh::over_ssh;
 
 mod found;
-pub(crate) use found::MOST as MOST_FOUND;
 pub(crate) use found::read as read_told;
 pub use found::{Beside, Found, FoundWays};
+pub(crate) use found::{MOST as MOST_FOUND, tells_any};
 
 /// How a machine is reached, the nearest first (`ROUTE_KIND_RANK`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +65,9 @@ impl Kind {
         }
     }
 }
+
+/// What it means that nothing encrypts the way to a machine.
+pub const RISK: &str = "Others in this network could read along and give commands.";
 
 /// What a way is called (`connectionRouteLabelText`). One over SSH is named by whoever knows its
 /// host.

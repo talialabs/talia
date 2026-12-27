@@ -242,6 +242,8 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
         one("http://ts.net.example.com", true),
         one("http://[fd00::1]:3773", true),
         one("http://[fe80::1]:3773", false),
+        // Behind a subnet router of Tailscale's.
+        one("http://[fd7a:115c:a1e0:b1a:0:7:a01:101]:3773", true),
     ] {
         assert!(asks.asks() && asks.is_used(), "{asks:?}");
         assert_eq!(asks.over(), Some(Over::Home), "{asks:?}");

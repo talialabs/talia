@@ -150,6 +150,10 @@ impl Place {
         self.store.direct_ways(&self.server_id)
     }
 
+    pub(super) fn check_direct(&self, told: &[String]) -> io::Result<()> {
+        self.store.check_direct(&self.server_id, told)
+    }
+
     pub(super) fn forget_direct(&self, origin: &str) -> io::Result<()> {
         self.store.forget_direct(&self.server_id, origin, None)
     }

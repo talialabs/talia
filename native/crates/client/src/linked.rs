@@ -256,11 +256,34 @@ pub struct Offer {
     pub label: String,
     pub urls: Vec<String>,
     pub credential: Option<String>,
+    /// It came over a way that nothing encrypts, so the addresses and the code were left out.
+    pub withheld: bool,
+}
+
+/// What stands in the answer in the place of the addresses and the code, where the way that it came
+/// over is none to take them from.
+const WITHHELD: &str = "offerWithheld";
+
+/// Takes them out of the answer to [`PAIR`].
+pub(crate) fn withhold(answer: &mut Value) {
+    if let Some(answer) = answer.as_object_mut() {
+        answer.remove("urls");
+        answer.remove("credential");
+        answer.insert(WITHHELD.to_owned(), true.into());
+    }
 }
 
 impl Offer {
     #[must_use]
     pub fn of(answer: &Value) -> Option<Self> {
+        if answer[WITHHELD] == true {
+            return Some(Self {
+                label: answer["label"].as_str()?.to_owned(),
+                urls: Vec::new(),
+                credential: None,
+                withheld: true,
+            });
+        }
         let credential = match answer["type"].as_str()? {
             "credential" => Some(answer["credential"].as_str()?.to_owned()),
             "unsupported" => None,
@@ -271,6 +294,7 @@ impl Offer {
             label: answer["label"].as_str()?.to_owned(),
             urls: urls.filter_map(Value::as_str).map(str::to_owned).collect(),
             credential,
+            withheld: false,
         })
     }
 }
@@ -284,6 +308,8 @@ pub enum Dialled {
     Unreachable,
     /// The person pairs with a code of their own; the address that answered, where one did.
     Code(Option<String>),
+    /// The same, as nothing that the server offered counts over the way in use. Nobody was asked.
+    Withheld,
 }
 
 /// The origin an address of a server has.
@@ -308,6 +334,9 @@ pub fn dial_blocking(offer: Option<&Offer>, machine: &str, device: Option<&Devic
     let Some(offer) = offer else {
         return Dialled::Code(None);
     };
+    if offer.withheld {
+        return Dialled::Withheld;
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();

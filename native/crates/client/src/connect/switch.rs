@@ -16,6 +16,7 @@ use super::guide::Section;
 use super::link::{ELSEWHERE, Failure, Step};
 use super::place::origin;
 use super::saved::over_connect;
+use crate::routes::RISK;
 use crate::ssh::Target;
 
 /// What the machine says of its link (`EnvironmentCloudLinkStateResult`).
@@ -55,6 +56,10 @@ pub struct LinkState {
     /// How `talia connect` is called there. Only talia's server says it.
     #[serde(default, deserialize_with = "known")]
     connect_command: Option<String>,
+    /// It came over a way over which the app takes the machine's word for its addresses. The app
+    /// says it, never the machine.
+    #[serde(skip)]
+    is_sure: bool,
 }
 
 /// `ConnectRight` in `crates/talia-auth`.
@@ -105,6 +110,12 @@ pub fn looks_like_a_tunnel(address: &str) -> bool {
 }
 
 impl LinkState {
+    /// With whether it came over a way over which the app takes the machine's word for its addresses.
+    #[must_use]
+    pub fn heard(self, is_sure: bool) -> Self {
+        Self { is_sure, ..self }
+    }
+
     /// `isManagedTunnelActive`, for somebody who has only the machine's word.
     #[must_use]
     pub fn is_on(&self) -> bool {
@@ -112,10 +123,25 @@ impl LinkState {
     }
 
     /// Where the tunnel leads to the machine, without a slash at its end, for a pairing link. None
-    /// unless it is linked and the tunnel is open.
+    /// unless it is linked and the tunnel is open, and the machine's word for it counts or it is
+    /// where the account has the machine (`listed`).
     #[must_use]
-    pub fn address(&self) -> Option<String> {
+    pub fn address(&self, listed: Option<&str>) -> Option<String> {
+        self.open().filter(|one| self.counts(one, listed))
+    }
+
+    /// Whether there is one that [`LinkState::address`] leaves out only because it is not sure of it.
+    #[must_use]
+    pub fn withholds_address(&self, listed: Option<&str>) -> bool {
+        self.open().is_some_and(|one| !self.counts(&one, listed))
+    }
+
+    fn open(&self) -> Option<String> {
         self.tunnel().filter(|_| self.linked && self.is_on())
+    }
+
+    fn counts(&self, address: &str, listed: Option<&str>) -> bool {
+        self.is_sure || listed.map(|one| one.trim_end_matches('/')) == Some(address)
     }
 
     /// The same, however the link stands: only to know the address again.
@@ -140,6 +166,12 @@ impl LinkState {
     /// is not yet.
     pub(super) fn needs_link(&self) -> bool {
         !self.linked || !self.is_on()
+    }
+
+    /// Whether a press to link it comes to something with this session: it may link it or be given the
+    /// right to, or there is nothing to do.
+    pub(super) fn goes_on_here(&self) -> bool {
+        !self.needs_link() || self.linkable_here() || self.is_given_right()
     }
 
     /// Whether it is on for another account than `user`'s.
@@ -178,11 +210,12 @@ impl LinkState {
         self.linkable_here == Some(false) && self.right == Some(Right::Press)
     }
 
-    /// The call as the machine says it. One that is not a line to be read before it is run is none.
+    /// The call as the machine says it. One that is not a line to be read before it is run is none,
+    /// and so is one that somebody in between could have changed.
     fn command(&self) -> Option<&str> {
         let line = self.connect_command.as_deref()?.trim();
         let fits = !line.is_empty() && line.chars().count() <= LONGEST;
-        (fits && !line.chars().any(char::is_control)).then_some(line)
+        (self.is_sure && fits && !line.chars().any(char::is_control)).then_some(line)
     }
 }
 
@@ -261,6 +294,8 @@ pub struct Facts<'a> {
     pub doing: Option<Step>,
     /// How the last press ended, when not well.
     pub failure: Option<&'a Failure>,
+    /// The last press sent nothing, as nothing encrypts the way there, which is to this address.
+    pub unencrypted: Option<&'a str>,
     /// There is no connection to the machine.
     pub away: bool,
     /// The app goes by a sign-in of its own there, and not over the account.
@@ -316,6 +351,8 @@ pub struct Row {
     pub bad: bool,
     /// It is put right on the page of the account.
     pub in_account: bool,
+    /// The line below asks whether to go on over a way that nothing encrypts.
+    pub asks: bool,
     /// The address of what helps with it.
     pub more: Option<String>,
     pub control: Control,
@@ -357,8 +394,18 @@ const UNREADABLE: &str = "Whether Talia Connect is on is not known: the tunnel m
 const WAITS: &str = "Finish the sign-in in the browser. The machine is linked right after it.";
 const ANOTHERS: &str = "Talia Connect is on for another account than yours. Turn it off to link \
     this environment to your account.";
+const STAYS_VALID: &str = "What is sent stays valid until you turn Talia Connect off.";
 const SIGNED_OUT: &str = "You are not signed in to Talia Connect here. Turning it off closes the \
     tunnel, and the account goes on listing this machine.";
+
+/// Names the machine by its address, without the port: a second question about another address is
+/// then seen to be another one.
+fn unencrypted(address: &str) -> String {
+    let url = Url::parse(address).ok();
+    let there = { url.as_ref().and_then(Url::host_str) }.map(|host| format!(" at {host}"));
+    let there = there.unwrap_or_default();
+    format!("Nothing encrypts the way from this app to the machine{there}.")
+}
 
 impl Hold {
     /// `wanted`: what a press that is not answered yet turns it to. None where there is nothing to
@@ -398,6 +445,7 @@ impl Row {
             note: None,
             bad: false,
             in_account: false,
+            asks: false,
             more: None,
             control,
             command: None,
@@ -460,6 +508,17 @@ impl Row {
             Known::Read(_) if facts.away => Self::new(AWAY, Control::Unknown),
             Known::Read(state) => Self::read(facts, state),
         };
+        let is_off = Control::Switch {
+            on: false,
+            ready: true,
+        };
+        if let Some(address) = facts.unencrypted.filter(|_| row.control == is_off) {
+            let words = format!("{} {RISK} {STAYS_VALID}", unencrypted(address));
+            return Self {
+                asks: true,
+                ..row.noted(words, false)
+            };
+        }
         match facts.failure {
             Some(failure) => Self {
                 in_account: failure.full.is_some() || failure.listed,
@@ -587,7 +646,8 @@ pub(super) mod tests {
     }
 
     fn read(state: Value) -> LinkState {
-        serde_json::from_value(state).expect("a state")
+        let state: LinkState = serde_json::from_value(state).expect("a state");
+        state.heard(true)
     }
 
     #[test]
@@ -597,7 +657,7 @@ pub(super) mod tests {
         let address = |key: &str, value: Value| {
             let mut state = open.clone();
             state[key] = value;
-            read(state).address()
+            read(state).address(None)
         };
         let there = "https://prod-0123456789.connect.example";
         assert_eq!(address("linked", json!(true)).as_deref(), Some(there));
@@ -615,6 +675,36 @@ pub(super) mod tests {
         ] {
             assert_eq!(address("tunnelHostname", name.clone()), None, "{name}");
         }
+    }
+
+    #[test]
+    fn over_an_unsure_way_only_the_address_that_the_account_has_counts() {
+        let there = "https://prod-0123456789.connect.example";
+        let open = json!({"linked": true, "managedTunnelActive": true, "linkRevoked": false,
+            "tunnelHostname": "prod-0123456789.connect.example", "connectCommand": "x connect",
+            "isSure": true, "is_sure": true});
+        // The machine cannot say itself that it counts.
+        let told: LinkState = serde_json::from_value(open.clone()).expect("a state");
+        let elsewhere = Some("https://prod-9876543210.connect.example");
+        for (listed, left) in [
+            (None, None),
+            (elsewhere, None),
+            (Some(there), Some(there)),
+            (
+                Some("https://prod-0123456789.connect.example/"),
+                Some(there),
+            ),
+        ] {
+            assert_eq!(told.address(listed).as_deref(), left, "{listed:?}");
+            assert_eq!(told.withholds_address(listed), left.is_none(), "{listed:?}");
+        }
+        assert_eq!(told.command(), None);
+        let sure = read(open);
+        assert_eq!(sure.address(elsewhere).as_deref(), Some(there));
+        assert!(!sure.withholds_address(None));
+        assert_eq!(sure.command(), Some("x connect"));
+        // One whose tunnel is closed has none to leave out.
+        assert!(!LinkState::default().withholds_address(None));
     }
 
     #[test]
@@ -658,6 +748,7 @@ pub(super) mod tests {
         doing: Option<Step>,
         away: bool,
         own: bool,
+        unencrypted: Option<&'static str>,
         this_computer: bool,
         name: Option<&'static str>,
         ssh: Option<Target>,
@@ -672,6 +763,7 @@ pub(super) mod tests {
             doing: None,
             away: false,
             own: true,
+            unencrypted: None,
             this_computer: false,
             name: None,
             ssh: None,
@@ -685,6 +777,7 @@ pub(super) mod tests {
             waits: case.waits,
             doing: case.doing,
             failure: None,
+            unencrypted: case.unencrypted,
             away: case.away,
             own: case.own,
             this_computer: case.this_computer,
@@ -918,6 +1011,35 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn it_asks_only_where_the_switch_can_be_pressed() {
+        let asks = |state: &Value, change: fn(&mut Case)| {
+            row(state, |case| {
+                case.unencrypted = Some("http://192.168.1.20:3773");
+                change(case);
+            })
+        };
+        let shown = asks(&off(), |_| {});
+        assert_eq!((shown.asks, shown.bad, shown.control), (true, false, OFF));
+        let note = shown.note.expect("a question");
+        assert!(note.contains(RISK) && note.ends_with(STAYS_VALID), "{note}");
+        // It names the address, so that the question about another one is seen to be another.
+        let first = "Nothing encrypts the way from this app to the machine at 192.168.1.20. ";
+        assert!(note.starts_with(first), "{note}");
+        for (address, there) in [
+            ("http://tower.local:3773/", " at tower.local"),
+            ("http://[fd00::20]:3773", " at [fd00::20]"),
+            ("nowhere", ""),
+        ] {
+            let words = format!("Nothing encrypts the way from this app to the machine{there}.");
+            assert_eq!(unencrypted(address), words);
+        }
+        assert!(!row(&off(), |_| {}).asks);
+        assert!(!asks(&on(), |_| {}).asks);
+        assert!(!asks(&off(), |case| case.away = true).asks);
+        assert!(!asks(&off(), |case| case.sign_in = SignIn::Out { why: None }).asks);
+    }
+
+    #[test]
     fn webhooks_are_held_only_for_a_machine_with_a_tunnel() {
         let hold = |state: &Value, wanted: Option<bool>, change: fn(&mut Facts<'_>)| {
             let (known, sign_in) = (Known::Read(read(state.clone())), signed_in());
@@ -929,6 +1051,7 @@ pub(super) mod tests {
                 waits: false,
                 doing: None,
                 failure: None,
+                unencrypted: None,
                 away: false,
                 own: true,
                 this_computer: false,

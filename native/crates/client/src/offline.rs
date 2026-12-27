@@ -159,22 +159,23 @@ impl Keeper {
     /// What is known of the addresses the machine told itself.
     pub(crate) async fn read_found(&self) -> KeptFound {
         let place = self.place.clone();
-        let read = move || KeptFound {
-            told: found::read(&place),
-            allowed: place.allows_unencrypted(),
-            direct: place.direct_ways(),
-            learned: place.learned_ways(),
+        let read = move || {
+            let (told, is_ours) = found::read(&place).unzip();
+            let kept = KeptFound {
+                told,
+                allowed: place.allows_unencrypted(),
+                direct: place.direct_ways(),
+                learned: place.learned_ways(),
+            };
+            (kept, is_ours.unwrap_or(true))
         };
         let read = tokio::task::spawn_blocking(read).await;
-        let (told, allowed, direct) = read.unwrap_or_default();
-        let told = told.map(|(told, is_ours)| {
-            // What is forgotten goes from the disk too.
-            if !is_ours {
-                self.keep_found(&told);
-            }
-            told
-        });
-        (told, allowed, direct)
+        let (kept, is_ours) = read.unwrap_or((KeptFound::default(), true));
+        // What is forgotten goes from the disk too.
+        if let Some(told) = kept.told.as_ref().filter(|_| !is_ours) {
+            self.keep_found(told);
+        }
+        kept
     }
 
     /// Writes down what this device was given at an address. False when the way that it came over
@@ -200,6 +201,16 @@ impl Keeper {
     ) -> impl FnOnce() -> std::io::Result<()> + Send + 'static + use<> {
         let place = self.place.clone();
         move || place.forget_direct(&origin)
+    }
+
+    /// The machine told these addresses over the account. Not on the worker's thread, as
+    /// [`Keeper::forget_direct`].
+    pub(crate) fn check_direct(
+        &self,
+        told: Vec<String>,
+    ) -> impl FnOnce() -> std::io::Result<()> + Send + 'static + use<> {
+        let place = self.place.clone();
+        move || place.check_direct(&told)
     }
 
     pub(crate) fn keep_found(&self, told: &FoundWays) {

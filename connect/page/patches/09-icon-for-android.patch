@@ -1,0 +1,17 @@
+diff --git a/apps/web/public/manifest.webmanifest b/apps/web/public/manifest.webmanifest
+index 26d1c2e0d3..1cc343c35e 100644
+--- a/apps/web/public/manifest.webmanifest
++++ b/apps/web/public/manifest.webmanifest
+@@ -29,6 +29,12 @@
+       "sizes": "512x512",
+       "type": "image/png",
+       "purpose": "any"
++    },
++    {
++      "src": "/icon-maskable-512x512.png",
++      "sizes": "512x512",
++      "type": "image/png",
++      "purpose": "maskable"
+     }
+   ]
+ }

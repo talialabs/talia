@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use talia_model::ThreadId;
-use talia_store::rusqlite::Connection;
+use talia_store::rusqlite::{Connection, OptionalExtension};
 
 use crate::error::Result;
 use crate::fold::{Facts, FactsOf};
@@ -49,10 +49,25 @@ impl Index {
     }
 }
 
+/// The last event of a thread, and how many items it has: old tool calls are
+/// deleted without an event.
+type Version = (u64, i64);
+
+fn version(conn: &Connection, thread: &ThreadId) -> Result<Version> {
+    let count = "SELECT item_count FROM orchestration_v2_projection_thread_item_counts
+        WHERE thread_id = ?1";
+    let mut statement = conn.prepare_cached(count)?;
+    let items = statement.query_row([thread.as_str()], |row| row.get(0));
+    Ok((
+        read::snapshot_sequence(conn, thread)?,
+        items.optional()?.unwrap_or(0),
+    ))
+}
+
 struct Kept {
     thread: ThreadId,
-    /// The last event of the thread and of each it forked from.
-    sequences: Vec<(ThreadId, u64)>,
+    /// The state of the thread and of each it forked from.
+    versions: Vec<(ThreadId, Version)>,
     index: Arc<Index>,
 }
 
@@ -73,16 +88,16 @@ impl HistoryCache {
                 .position(|kept| kept.thread == *thread)
                 .map(|at| {
                     let kept = held.remove(at);
-                    let found = (kept.sequences.clone(), Arc::clone(&kept.index));
+                    let found = (kept.versions.clone(), Arc::clone(&kept.index));
                     held.push(kept);
                     found
                 })
         };
-        let Some((sequences, index)) = held else {
+        let Some((versions, index)) = held else {
             return Ok(None);
         };
-        for (thread, sequence) in sequences {
-            if read::snapshot_sequence(conn, &thread)? != sequence {
+        for (thread, known) in versions {
+            if version(conn, &thread)? != known {
                 return Ok(None);
             }
         }
@@ -94,7 +109,7 @@ impl HistoryCache {
     pub(super) fn read(&self, conn: &Connection, thread: &ThreadId) -> Result<Arc<Index>> {
         // Before the rows: an event in between then ages the index, and never
         // hides behind it.
-        let mut sequences = Vec::new();
+        let mut versions = Vec::new();
         let mut seen = HashSet::new();
         let mut next = Some(thread.clone());
         while let Some(id) = next.take() {
@@ -103,8 +118,8 @@ impl HistoryCache {
             }
             let fork = visibility::inherited_fork(&records::thread(conn, &id)?);
             next = fork.map(|fork| fork.thread_id);
-            let sequence = read::snapshot_sequence(conn, &id)?;
-            sequences.push((id, sequence));
+            let version = version(conn, &id)?;
+            versions.push((id, version));
         }
         let index = Arc::new(Index::read(conn, thread)?);
         let mut held = self.held();
@@ -114,7 +129,7 @@ impl HistoryCache {
         }
         held.push(Kept {
             thread: thread.clone(),
-            sequences,
+            versions,
             index: Arc::clone(&index),
         });
         Ok(index)

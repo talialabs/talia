@@ -1074,6 +1074,110 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
     }
 }
 
+/// What the settle an agent asked for makes of its thread, when a wake
+/// follows the turn and `written` says whether a person wrote into the wake.
+async fn settled_after_a_wake(written: bool) -> Option<String> {
+    let stage = stage("wire/thread-tools.json", json!({})).await;
+    let clock = &stage.world.clock;
+    let (session, _lease) = stage.world.sign_in("t-running").await;
+    let before = clock.sleepers();
+    let params = json!({ "name": "t3_thread_organize", "arguments": { "action": "settle" } });
+    let asked = stage.world.ask(&session, "tools/call", params);
+    let answer = stage.passing_time(asked).await;
+    let waits = &answer["result"]["structuredContent"]["settlesWhenTurnEnds"];
+    assert_eq!(waits, &json!(true), "{answer}");
+    clock.advance(Duration::from_secs(1)).await;
+    assert!(clock.sleepers() > before, "nothing waits for the turn");
+
+    let at = "2026-01-01T01:00:00.000Z";
+    let event = |id: &str, kind: &str, payload: &Value| {
+        json!({
+            "id": format!("event:{id}"),
+            "threadId": "t-running",
+            "occurredAt": at,
+            "type": kind,
+            "payload": payload,
+        })
+    };
+    let seeded = stage.recorded["seed"].as_array().unwrap().iter();
+    let mut first = { seeded.clone() }
+        .find(|event| event["type"] == "run.created" && event["threadId"] == "t-running")
+        .expect("the run")["payload"]
+        .clone();
+    first["status"] = json!("completed");
+    first["completedAt"] = json!(at);
+    let mut second = first.clone();
+    second["id"] = json!("run:t-running:2");
+    second["ordinal"] = json!(2);
+    second["userMessageId"] = json!("message:wake");
+    second["rootNodeId"] = Value::Null;
+    second["activeAttemptId"] = Value::Null;
+    let wake = json!({
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "message:wake",
+        "threadId": "t-running",
+        "runId": "run:t-running:2",
+        "nodeId": null,
+        "role": "user",
+        "text": "The build is done.",
+        "attachments": [],
+        "streaming": false,
+        "createdAt": at,
+        "updatedAt": at,
+        "notification": {
+            "source": { "kind": "monitor" },
+            "outcome": "updated",
+            "summary": "The build is done.",
+        },
+    });
+    let mut events = vec![event("wake", "message.updated", &wake)];
+    if written {
+        let mut message = wake.clone();
+        message["id"] = json!("message:written");
+        message["text"] = json!("One more thing.");
+        message.as_object_mut().unwrap().remove("notification");
+        events.push(event("written", "message.updated", &message));
+    }
+    events.push(event("second", "run.created", &second));
+    events.push(event("first-ends", "run.updated", &first));
+    let write = Write {
+        events: { events.into_iter() }
+            .map(|event| serde_json::from_value(event).unwrap())
+            .collect(),
+        ..Write::default()
+    };
+    stage.sink.get().write(write).await.unwrap();
+
+    let settled = async || {
+        let read = stage.stack.store.read(|conn| {
+            let sql = "SELECT json_extract(payload_json, '$.settledOverride') \
+                 FROM orchestration_v2_projection_threads WHERE thread_id = 't-running'";
+            let found = conn.query_row(sql, [], |row| row.get::<_, Option<String>>(0))?;
+            Ok::<_, talia_store::Error>(found)
+        });
+        read.await.unwrap()
+    };
+    // The wait is over once its timer is gone. It reads the store on another
+    // thread, so each round waits for the store too.
+    let mut looked = 0;
+    while clock.sleepers() > before {
+        looked += 1;
+        assert!(looked < 1000, "it still waits for the turn");
+        clock.advance(Duration::from_secs(1)).await;
+        settled().await;
+    }
+    settled().await
+}
+
+/// Upstream's `settleAfterRun` was run on both and does the same.
+#[tokio::test]
+async fn a_thread_a_person_wrote_in_after_the_turn_is_not_settled() {
+    let alone = settled_after_a_wake(false).await;
+    assert_eq!(alone.as_deref(), Some("settled"), "after a wake alone");
+    assert_eq!(settled_after_a_wake(true).await, None);
+}
+
 #[tokio::test]
 async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
     let stage = stage("wire/thread-tools.json", json!({})).await;

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use talia_app::{Environment, Need};
+use talia_app::{Environment, HookError, Need};
 use talia_auth::{ConnectCodes, ConnectDevice};
 use talia_kernel::{Env, SettingsReader};
 use talia_prims::{DateTimeUtc, Random};
@@ -250,8 +250,19 @@ impl Asked {
         self.describe(&good, now).await.map_err(Refused::Health)
     }
 
+    /// How this server describes itself to the account service: without whether
+    /// the machine is usually on. That says when its people are there, only their
+    /// own devices use it, and those hear it from this server.
+    pub(crate) async fn descriptor(&self) -> Result<Value, HookError> {
+        let mut descriptor = self.environment.get().descriptor().await?;
+        if let Some(fields) = descriptor.as_object_mut() {
+            fields.shift_remove("alwaysOn");
+        }
+        Ok(descriptor)
+    }
+
     async fn describe(&self, good: &Good, now: DateTimeUtc) -> Result<Healthy, Cause> {
-        let descriptor = self.environment.get().descriptor().await;
+        let descriptor = self.descriptor().await;
         let descriptor = descriptor.map_err(|error| Cause::Environment(error.to_string()))?;
         let claims = HealthyClaims {
             iss: &self.issuer(),

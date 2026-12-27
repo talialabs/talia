@@ -93,8 +93,12 @@ impl ConnectCodes for Script {
 
 #[async_trait]
 impl Environment for Script {
+    /// With what the account service must not hear: every answer and proof of the
+    /// tests is compared with one that is without it.
     async fn descriptor(&self) -> Result<Value, HookError> {
-        Ok(self.descriptor.clone())
+        let mut descriptor = self.descriptor.clone();
+        descriptor["alwaysOn"] = json!(false);
+        Ok(descriptor)
     }
 }
 

@@ -57,6 +57,8 @@ pub enum Connect {
         label: String,
         host: Option<String>,
     },
+    /// The same, as this app does not pair by itself over the way to the shown server.
+    Withheld(String),
 }
 
 /// Where the stream of one is.
@@ -675,7 +677,8 @@ impl App {
                 }
                 return true;
             }
-            Dialled::Unreachable => return true,
+            // What the thread says of it tells why, before the person enters a code.
+            Dialled::Unreachable | Dialled::Withheld => return true,
         };
         let was = self.store.elsewhere(&session);
         if let Some(was) = was.filter(|_| !stayed || ended.unasked) {
@@ -862,6 +865,7 @@ impl Main {
                     label: read.label.clone(),
                     host: host.clone(),
                 },
+                Dialled::Withheld => Connect::Withheld(read.label.clone()),
             };
             Some(Ended {
                 machine: read.machine.clone(),
