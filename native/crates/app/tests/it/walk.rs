@@ -298,9 +298,11 @@ fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
 /// Whether all of it lies outside the window, as most rows of a long list do: no pointer reaches it.
 /// The page of the licences has hundreds of these, and to open the page anew for each only to
 /// find that out took longer than any other screen.
-fn off_the_window(element: &ElementInfo) -> bool {
+fn off_the_window(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     let [x, y, width, height] = element.rect;
-    x >= SIZE.0 || y >= SIZE.1 || x + width <= 0.0 || y + height <= 0.0
+    // Not `SIZE`: a small interface font has more room in the same window.
+    let (right, bottom) = runtime.viewport();
+    x >= right || y >= bottom || x + width <= 0.0 || y + height <= 0.0
 }
 
 /// Presses it and says whether anything came of it; none when a pointer cannot reach it, as with a
@@ -451,7 +453,7 @@ fn walk(
             continue;
         }
         // What is covered here is left to a screen where it is not.
-        if off_the_window(control) || is_covered(&shown, control) {
+        if off_the_window(&shown, control) || is_covered(&shown, control) {
             continue;
         }
         if !first_to_press(taken, control) {
@@ -467,7 +469,7 @@ fn walk(
             if known.contains(&place(&next)) || one_too_many(&mut crowds, &next) {
                 continue;
             }
-            if off_the_window(&next) || is_covered(&opened, &next) {
+            if off_the_window(&opened, &next) || is_covered(&opened, &next) {
                 continue;
             }
             if !first_to_press(taken, &next) {
