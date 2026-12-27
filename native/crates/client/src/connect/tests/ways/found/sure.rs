@@ -7,9 +7,9 @@ use super::unencrypted::{leading, port};
 use super::*;
 use crate::client::{Event, News};
 use crate::connect::Yes;
-use crate::network;
 use crate::offline::headline;
 use crate::routes::Found;
+use crate::{linked, network};
 
 const HOST: &str = "100.80.1.2";
 
@@ -32,6 +32,29 @@ impl Both {
         };
         let heard = tokio::time::timeout(PATIENCE, heard).await;
         heard.expect("it is heard in time")
+    }
+
+    /// What the machine answers about a pairing with another one.
+    async fn offered(&mut self, number: u64) -> linked::Offer {
+        let call = linked::pair("elsewhere");
+        self.client.act(Action::Call { number, call });
+        let answered = async {
+            let mut withheld = false;
+            loop {
+                match self.client.next_event().await.expect("an event") {
+                    Event::OfferWithheld => withheld = true,
+                    Event::Answered {
+                        number: one,
+                        answer,
+                    } if one == number => return (answer.expect("an answer"), withheld),
+                    _ => {}
+                }
+            }
+        };
+        let answer = tokio::time::timeout(PATIENCE, answered).await;
+        let (answer, withheld) = answer.expect("in time");
+        let offer = linked::Offer::of(&answer).expect("an offer");
+        linked::Offer { withheld, ..offer }
     }
 
     /// What is on the disk, as an app from before writes it, with these addresses more.
@@ -356,4 +379,30 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
     ] {
         assert_eq!(!way.is_plain(), are_offered, "{what}");
     }
+}
+
+/// Where another machine is, and a code for it.
+#[tokio::test]
+async fn an_offer_to_pair_with_another_machine_is_not_taken_from_an_unencrypted_way() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, false).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(None, door, stage, false).await;
+    both.over(ACCOUNT).await;
+    both.has_heard(1).await;
+    let sure = both.offered(2).await;
+    assert_eq!(sure.urls, ["https://tide.example.org"]);
+    assert!(sure.credential.is_some() && !sure.withheld);
+
+    both.door.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    both.over(&near).await;
+    let offer = both.offered(3).await;
+    assert!(offer.withheld && offer.urls.is_empty() && offer.credential.is_none());
+    assert_eq!(offer.label, "Tide");
+    let ended =
+        tokio::task::spawn_blocking(move || linked::dial_blocking(Some(&offer), "elsewhere", None));
+    let ended = ended.await.expect("it ends");
+    assert!(matches!(ended, linked::Dialled::Withheld));
 }

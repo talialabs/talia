@@ -256,6 +256,21 @@ pub struct Offer {
     pub label: String,
     pub urls: Vec<String>,
     pub credential: Option<String>,
+    /// The client left out the addresses and the code ([`crate::client::Event::OfferWithheld`]).
+    pub withheld: bool,
+}
+
+/// The answer to [`PAIR`] as one from which nothing can be taken: a server gives such a one too, where
+/// it may not hand on a code. [`crate::client::Event::OfferWithheld`] says that it is not the
+/// server's own.
+pub(crate) fn withhold(answer: &Value) -> Value {
+    json!({
+        "type": "unsupported",
+        "environmentId": answer["environmentId"],
+        "label": answer["label"],
+        "urls": [],
+        "reason": "refused",
+    })
 }
 
 impl Offer {
@@ -271,6 +286,7 @@ impl Offer {
             label: answer["label"].as_str()?.to_owned(),
             urls: urls.filter_map(Value::as_str).map(str::to_owned).collect(),
             credential,
+            withheld: false,
         })
     }
 }
@@ -284,6 +300,8 @@ pub enum Dialled {
     Unreachable,
     /// The person pairs with a code of their own; the address that answered, where one did.
     Code(Option<String>),
+    /// The same, as nothing that the server offered counts over the way in use. Nobody was asked.
+    Withheld,
 }
 
 /// The origin an address of a server has.
@@ -308,6 +326,9 @@ pub fn dial_blocking(offer: Option<&Offer>, machine: &str, device: Option<&Devic
     let Some(offer) = offer else {
         return Dialled::Code(None);
     };
+    if offer.withheld {
+        return Dialled::Withheld;
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();

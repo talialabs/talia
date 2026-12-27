@@ -477,6 +477,35 @@ fn connect_to_interact_says_how_far_it_is() {
     });
 }
 
+/// Nobody was asked who is there, and no form came by itself: the person reads why first.
+#[test]
+fn over_an_unencrypted_way_the_person_pairs_by_hand_and_reads_why() {
+    let (mut runtime, number) = opened();
+    streamed(&mut runtime, number, News::Values(vec![snapshot()]));
+    let button = named(&runtime, "Connect to interact");
+    press(&mut runtime, &button);
+    let asked = calls(&runtime, "peerLinks.pairClient");
+    let number = asked.last().expect("asked for a pairing").0;
+    let answer = Ok(
+        json!({"type": "unsupported", "environmentId": "attic", "label": "Tide",
+        "urls": [], "reason": "refused"}),
+    );
+    heard(&mut runtime, Event::OfferWithheld);
+    heard(&mut runtime, Event::Answered { number, answer });
+    until(&mut runtime, "why", |runtime| {
+        says(
+            runtime,
+            "only while you are connected over Talia Connect, HTTPS or SSH",
+        )
+    });
+    assert!(says(&runtime, "Tide needs a pairing code"));
+    assert!(runtime.find("link").is_none());
+    let enter = named(&runtime, "Enter code");
+    press(&mut runtime, &enter);
+    assert!(runtime.find("link").is_some());
+    assert!(says(&runtime, "the code of Tide"));
+}
+
 /// "Enter code" is for the machine that has the thread: the page says which, and another server
 /// gets no place and no code.
 #[test]

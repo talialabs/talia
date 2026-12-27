@@ -162,6 +162,11 @@ fn alert(look: &Look, failure: &Failure, ink: rune::Color, machine: &str, thread
     col().px(INSET).py(8.0).child(card)
 }
 
+/// Over an unencrypted way to the shown server.
+const BY_HAND: &str = "This device is paired without a code of yours only while you are connected \
+     over Talia Connect, HTTPS or SSH. Create a code on it, then add it to this device as an \
+     environment.";
+
 /// How "Connect to interact" goes.
 fn connect_notice(look: &Look, read: &Read) -> Option<El> {
     let (title, detail, host) = match read.connect() {
@@ -179,6 +184,11 @@ fn connect_notice(look: &Look, read: &Read) -> Option<El> {
             format!("{label} needs a pairing code"),
             Some("Create one on it, then add it to this device as an environment."),
             Some(host.clone()),
+        ),
+        Connect::Withheld(label) => (
+            format!("{label} needs a pairing code"),
+            Some(BY_HAND),
+            Some(None),
         ),
     };
     let detail = detail.map(|detail| text(detail).font(SMALL).color(look.muted).wrap());

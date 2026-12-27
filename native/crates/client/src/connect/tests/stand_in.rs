@@ -1124,6 +1124,12 @@ async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>, endpoints: &Mutex<Opt
             json!({"_tag": "Pong"})
         } else if asked["tag"] == "server.reportClientActivity" {
             json!({"_tag": "Exit", "requestId": asked["id"], "exit": {"_tag": "Success"}})
+        } else if asked["tag"] == "peerLinks.pairClient" {
+            let offer = json!({"type": "credential", "environmentId": "elsewhere", "label": "Tide",
+                "urls": ["https://tide.example.org"], "credential": "ABCDEFGH2345",
+                "expiresAt": "2026-12-21T12:00:00.000Z"});
+            json!({"_tag": "Exit", "requestId": asked["id"],
+                "exit": {"_tag": "Success", "value": offer}})
         } else if asked["tag"] == "subscribeServerConfig" {
             let Some(told) = endpoints.lock().expect("the addresses").clone() else {
                 continue;

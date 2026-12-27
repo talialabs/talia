@@ -817,6 +817,9 @@ task).
   the first address that answers as that machine and opens the thread there;
   else it opens the pairing screen with the address filled in, or says why it
   cannot. A saved address is replaced only on the person's word.
+  Over a way to the shown server that nothing encrypts (`Keys::is_plain`) the client takes the
+  addresses and the code out of the answer (`linked::withhold`): no address is asked, the thread's
+  card says why, and the person enters a code of their own. The web app pairs over every way.
 - The open thread that moved is followed by itself (`follow_moved`): to the
   machine where this app is connected to it, and on a machine it is not paired
   with into the view above, where the pairing is tried once. Switching back
