@@ -73,6 +73,7 @@ mod double_press;
 mod drag;
 mod drag_motion;
 mod drawn_page;
+mod earlier;
 mod environments_page;
 mod escape;
 mod escape_open;

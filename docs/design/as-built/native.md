@@ -43,6 +43,12 @@ What `native/` does with a thread. The layout of the workspace is in
   small pages are followed by up to three more (`client/src/earlier.rs`, the web's
   `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a
   failure only a press on it does.
+- Rune's `on_visible_rows` speaks again only when the keys of the rows change. A page that holds
+  only steps of a long finished turn, which is one line, changes none: `Main::earlier_goes_on` (and
+  `linked_first_in_sight` for a linked thread) asks for the next one, and also when a connection
+  comes to a thread that was opened from its copy. A turn of 400 steps of 15 KB takes three such
+  pages of the server's 2 MB. `throughEntryId` would bring it in one, but of up to 8 MB within the
+  same minute, and the server reads the whole thread for it, not a window.
 - A conversation within 40 points of its end counts as at its end when its size changes
   (`Main::lost_end`): Rune holds the end only within half a point, and lets the rows glide to it.
   A lower message field of a line or so keeps that glide.

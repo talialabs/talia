@@ -3,7 +3,6 @@
 
 use rune::{El, GrowthSpec, ScrollSpec, col, el, icon, memo, row, text};
 use talia_native_client::linked::{self, Failure};
-use talia_native_client::thread::Older;
 use talia_native_client::timeline::Row;
 
 use crate::app::linked::{Connect, Read};
@@ -339,7 +338,6 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
     let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
     let (of_key, of_row, of_height, of_older) = (at.clone(), at.clone(), at.clone(), at.clone());
-    let older = read.view().map_or(Older::None, |view| view.older);
     let places = Places::of(read.rows(pane).iter());
     let (key_places, row_places) = (places.clone(), places.clone());
     let count = places.count();
@@ -417,15 +415,10 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
             })
         })
         .on_visible_rows(move |app: &mut App, visible| {
-            let asks = matches!(older, Older::More);
-            if visible.start != 0 || !asks {
-                return false;
-            }
-            let Some(main) = app.main_with_mut(pane) else {
-                return false;
-            };
-            main.load_older_linked(&of_older.0, &of_older.1);
-            true
+            let first = visible.start == 0 && !visible.is_empty();
+            let at = (&*of_older.0, &*of_older.1);
+            let main = app.main_with_mut(pane);
+            main.is_some_and(|main| main.linked_first_in_sight(pane, at, first))
         });
     col()
         .key("linked-timeline")
