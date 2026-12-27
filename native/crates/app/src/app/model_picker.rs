@@ -293,11 +293,13 @@ impl Main {
     }
 
     /// The query changed: the keys are at what it found first, and after an emptied one at the
-    /// chosen model, if it is there.
+    /// chosen model, if it is there. Where the first cannot be taken they are at none, as Enter
+    /// does nothing there in the web app: the next one is not what was typed.
     pub(crate) fn models_searched(&mut self, whose: Whose) {
         let at = self.open_models(whose).and_then(|open| {
             if !open.query().trim().is_empty() {
-                return Some(0);
+                let first = open.lines().first().is_some_and(|line| open.takes(line));
+                return first.then_some(0);
             }
             let taken = open.taken();
             taken.iter().position(|line| {

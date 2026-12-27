@@ -68,6 +68,13 @@ fn focused(runtime: &Runtime<App>, key: &str) -> bool {
     element(runtime, key).focused
 }
 
+/// The caret is in the search. The key of the field is on its box; what has the keyboard is the
+/// editor inside it.
+fn searching(runtime: &Runtime<App>) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.any(|one| one.focused && one.path.contains("/model-search/"))
+}
+
 /// The accounts in the rail of the open list.
 fn tabs(runtime: &Runtime<App>) -> Vec<String> {
     let keys = runtime.elements().into_iter().filter_map(|one| one.key);
@@ -207,7 +214,7 @@ fn the_chosen_model_taken_again_keeps_its_options() {
 fn a_setting_is_picked_with_the_keyboard_alone() {
     let mut runtime = scene("settings-model");
     press(&mut runtime, "default-model-trigger");
-    assert!(focused(&runtime, "model-search"));
+    assert!(searching(&runtime));
     // One that was only opened changes nothing.
     stroke(&mut runtime, Key::Enter);
     assert!(saved(main_of(&runtime)).is_empty());
@@ -310,6 +317,8 @@ fn a_model_another_server_lacks_says_so_and_cannot_be_taken() {
     take(&mut runtime, "model:codex:gpt-6-sol");
     take(&mut runtime, "model-search");
     type_in(&mut runtime, "sol");
+    // The search finds this one too, by letters that lie apart. Return does not take it instead.
+    assert!(runtime.find("model:claude-sonnet-5-5").is_some());
     stroke(&mut runtime, Key::Enter);
     assert!(saved(main_of(&runtime)).is_empty());
     assert!(runtime.find("model-search").is_some(), "it stays open");
@@ -322,7 +331,7 @@ fn a_page_about_another_machine_offers_and_saves_that_ones() {
     press(&mut runtime, "settings-machine-trigger");
     take(&mut runtime, &format!("settings-machine-option-{TOWER}"));
     press(&mut runtime, "default-model-trigger");
-    assert!(focused(&runtime, "model-search"));
+    assert!(searching(&runtime));
     let mut found = tabs(&runtime);
     found.sort();
     assert_eq!(found, ["claudeAgent", "claude_spare"]);
