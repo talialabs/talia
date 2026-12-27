@@ -354,9 +354,13 @@ impl App {
             Change::Spread {
                 picked: Some(picked),
                 ..
-            } => copies
-                .iter()
-                .find(|one| one.picked.as_ref() == Some(picked)),
+            } => {
+                let same = |one: &&Copied| one.picked.as_ref() == Some(picked);
+                let mut all = copies.iter().filter(same);
+                // The one whose picture is shown has the file; another may have lost it.
+                let shown = all.clone().find(|one| one.picture.as_deref() == Some(path));
+                shown.or_else(|| all.next())
+            }
             _ => { copies.iter() }.find(|one| chosen || one.picture.as_deref() == Some(path)),
         };
         if let Some(from) = from
