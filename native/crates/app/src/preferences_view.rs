@@ -14,12 +14,12 @@ use talia_native_parts::switch::Switch;
 use crate::alerts_view;
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
-use crate::browser_settings_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::prose::Prose as _;
 use crate::settings_page::{card, heading, setting_noted, switch};
 use crate::window_frame_view;
+use crate::{browser_here_view, browser_settings_view};
 
 /// Notifications, then the sidebar's and the questions' settings, as the web app's General.
 pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -440,6 +440,11 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let note = (server && one.with != Some(one.key))
         .then(|| source(look, main, one.key))
         .flatten();
+    let note = if one.key == browser_settings::ON_THIS_COMPUTER {
+        browser_here_view::under_setting(look, main)
+    } else {
+        note
+    };
     // Several lines stand under the row's words, over its whole width.
     let long = matches!(one.control, Control::Text { long: true, .. });
     let (control, under) = if long

@@ -5,9 +5,10 @@
 #
 # Ubuntu's mirror once stood still for 17 minutes: an attempt has its time, and what came stays for the next one.
 set -euo pipefail
-what=libwebkit2gtk-4.1${1:--0}
+# The two others make its sandbox, without which no tab runs.
+what=(libwebkit2gtk-4.1"${1:--0}" bubblewrap xdg-dbus-proxy)
 for _ in 1 2 3 4 5; do
   sudo timeout 60 apt-get update -qq || continue
-  if sudo timeout 120 apt-get install -qq -y --no-install-recommends --download-only "$what"; then break; fi
+  if sudo timeout 120 apt-get install -qq -y --no-install-recommends --download-only "${what[@]}"; then break; fi
 done
-exec sudo apt-get install -qq -y --no-install-recommends "$what"
+exec sudo apt-get install -qq -y --no-install-recommends "${what[@]}"

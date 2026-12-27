@@ -78,7 +78,14 @@ pub trait Engine {
     fn open(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Web>;
     /// Runs an MCP app, which goes nowhere from its document and opens nothing.
     fn run(&self, app: mcp::Opened) -> Rc<dyn Web>;
-    /// Opens a browser's tab.
+    /// Whether it can run a browser's tab, as far as that is known.
+    fn tabs(&self) -> tab::Tabs {
+        tab::Tabs::Run
+    }
+    /// Finds that out, unless it is known already or being found out. With `again` it is tried again
+    /// where it could not. `waker` is called once it is known.
+    fn tries_tabs(&self, _again: bool, _waker: Option<Waker>) {}
+    /// Opens a browser's tab, once [`Engine::tabs`] says that they run.
     ///
     /// # Errors
     /// When this engine has none.

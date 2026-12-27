@@ -22,6 +22,8 @@ pub const CUSTOM_URL: &str = "browserCustomSearchUrl";
 pub const AUTO_SHOW: &str = "browserAutoShowFloatingPreview";
 /// talia's own: new tabs run in this computer's web engine.
 pub const ON_THIS_COMPUTER: &str = "browserOnThisComputer";
+/// Why they do not, as the person was told last.
+pub const TOLD_WHY_NOT: &str = "browserOnThisComputerTold";
 
 /// Set when this app's own recordings draw the pressed keys and buttons: until then their rows
 /// would change nothing, and are not shown.

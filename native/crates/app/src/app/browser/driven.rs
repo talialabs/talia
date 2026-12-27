@@ -18,7 +18,7 @@ use talia_native_client::browser_settings;
 
 use super::here::{BLANK, Page, framed};
 use crate::app::Main;
-use crate::web_engine::tab::{Does, Fetched, News};
+use crate::web_engine::tab::{Does, Fetched, News, Tabs};
 
 type Key = (String, String);
 
@@ -78,6 +78,8 @@ impl Main {
         browser_settings::on_this_computer(self.device())
             && self.browser.here.with_server
             && self.browser.here.hosting.state.is_some()
+            // Not before that is known: the server would wait for this app with every tab.
+            && self.tabs_run_here() == Tabs::Run
             && self.why_not_here().is_none()
             && self.kept_store().is_some()
     }
@@ -91,7 +93,7 @@ impl Main {
                 Some("the setting is off".into())
             }
             None if hosting.state.is_none() => Some("the server is not on this computer".into()),
-            None => self.why_not_here().map(str::to_owned),
+            None => self.why_not_here(),
         };
         format!("host open={} why={why:?}\n", hosting.is_open)
     }

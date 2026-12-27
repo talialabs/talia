@@ -1,11 +1,16 @@
 //! Made-up data for pictures of what a browser tab asks for.
 
+use std::rc::Rc;
+
 use serde_json::{Value, json};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::browser_settings::ON_THIS_COMPUTER;
 use talia_native_client::{Action, Event, News};
 
 use crate::app::{App, Server};
 use crate::browser_scenes;
+use crate::browser_settings_scenes::without_sandbox;
+use crate::web_engine::scripted::Scripted;
 
 /// What the watched socket says.
 fn say(app: &mut App, message: Value) {
@@ -87,6 +92,33 @@ pub fn devices(app: &mut App, dark: bool) {
         "zoomFactor": 0.9, "colorScheme": "dark",
     });
     event(app, "resized", json!({"snapshot": snapshot}));
+}
+
+/// A tab that ran in this computer's web engine, which has no sandbox for it any more.
+pub fn no_sandbox(app: &mut App, dark: bool) {
+    browser_scenes::page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_web_engine(Some(Rc::new(Scripted::default())), None);
+    main.keep_preference(ON_THIS_COMPUTER, json!(true));
+    main.new_browser_tab(Some("https://a.example/".to_owned()));
+    main.set_web_engine(Some(without_sandbox()), None);
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == "preview.open" => {
+            Some((*number, call.payload["threadId"].clone()))
+        }
+        _ => None,
+    });
+    if let Some((number, thread)) = asked {
+        let answer = Ok(json!({
+            "tabId": "tab-2", "threadId": thread, "runtime": "desktop", "canGoBack": false,
+            "canGoForward": false, "navStatus":
+            {"_tag": "Success", "url": "https://a.example/", "title": "Harbour news"},
+        }));
+        main.heard(Event::Answered { number, answer });
+    }
 }
 
 /// The "more" menu is open.

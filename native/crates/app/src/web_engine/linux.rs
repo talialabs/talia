@@ -21,11 +21,12 @@ use rune::{
     Cursor, Drag, El, Key, KeyEvent, Mods, Phase, Pixels, PointerButton, PointerEvent, SurfaceFit,
     Tx, Waker, WheelEvent, el,
 };
+use talia_native_display::boxed::{self, Boxless};
 use talia_native_display::program::Does;
 use talia_native_display::{Button, Heard, Held, Press, Screen, Size, Tell, program};
 
 use super::mcp::{Heard as Words, Opened, Said, script};
-use super::tab::{Clear, Opened as OpenedTab, Profile, Tab};
+use super::tab::{Clear, Opened as OpenedTab, Profile, Tab, Tabs, Unfit};
 use super::{Engine, KEY, LEAVES, Lost, Web, folder, is_web};
 use crate::app::App;
 
@@ -34,6 +35,8 @@ mod tabs;
 #[derive(Default)]
 pub(super) struct System {
     browsers: tabs::Browsers,
+    /// Whether a page has a sandbox here. No website runs without one.
+    boxed: Arc<Mutex<Tabs>>,
 }
 
 impl System {
@@ -71,8 +74,39 @@ impl Engine for System {
         })))
     }
 
+    fn tabs(&self) -> Tabs {
+        lock(&self.boxed).clone()
+    }
+
+    fn tries_tabs(&self, again: bool, waker: Option<Waker>) {
+        let mut boxed = lock(&self.boxed);
+        if !(*boxed == Tabs::Untried || again && matches!(*boxed, Tabs::Not(_))) {
+            return;
+        }
+        *boxed = Tabs::Trying;
+        let found = Arc::clone(&self.boxed);
+        let tries = thread::Builder::new()
+            .name("web-box".to_owned())
+            .spawn(move || {
+                let is = boxed::tried().map_or_else(|why| Tabs::Not(unfit(&why)), |()| Tabs::Run);
+                *lock(&found) = is;
+                wake(waker.as_ref());
+            });
+        if let Err(error) = tries {
+            *boxed = Tabs::Not(Unfit {
+                why: error.to_string(),
+                command: None,
+            });
+        }
+    }
+
     fn browse(&self, opened: OpenedTab) -> Result<Rc<dyn Tab>, Lost> {
-        self.browsers.open(opened)
+        match self.tabs() {
+            Tabs::Run => self.browsers.open(opened),
+            Tabs::Not(unfit) => Err(Lost::Page(unfit.why)),
+            // Nobody opens one before that is known.
+            Tabs::Untried | Tabs::Trying => Err(Lost::Page("It is not ready yet.".to_owned())),
+        }
     }
 
     fn takes_door_to(&self, _address: &str) -> bool {
@@ -163,12 +197,46 @@ impl fmt::Debug for Page {
     }
 }
 
+const NOT_STARTED: &str =
+    "WebKitGTK does not start; the package libwebkit2gtk-4.1 (webkit2gtk4.1) may be missing";
+
 /// The program ended before anything was seen of it.
 fn not_started() -> Lost {
-    Lost::Engine(
-        "WebKitGTK does not start; the package libwebkit2gtk-4.1 (webkit2gtk4.1) may be missing"
-            .to_owned(),
-    )
+    Lost::Engine(NOT_STARTED.to_owned())
+}
+
+/// Ubuntu has this profile and does not use it by itself.
+const LETS_BWRAP: &str = "sudo apt install apparmor-profiles && sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo systemctl reload apparmor";
+
+/// What the person is told where a website would have no sandbox.
+fn unfit(why: &Boxless) -> Unfit {
+    const FOR: &str = "Websites run on this computer only inside a sandbox, which keeps them away from your files.";
+    let (why, command) = match why {
+        Boxless::NoEngine => (format!("{NOT_STARTED}."), None),
+        Boxless::Missing(packages) => {
+            let them = if packages.len() == 1 { "it" } else { "them" };
+            let packages = packages.join(" and ");
+            (
+                format!("{FOR} It needs {packages}. Install {them}, then check again."),
+                None,
+            )
+        }
+        Boxless::AppArmor => (
+            format!("{FOR} This system does not let it start."),
+            Some(LETS_BWRAP.to_owned()),
+        ),
+        Boxless::Refused => (
+            format!(
+                "{FOR} This system does not let it start: programs may not use user namespaces here."
+            ),
+            None,
+        ),
+        Boxless::Unknown => (
+            format!("{FOR} It did not start, and talia could not find out why. Check again."),
+            None,
+        ),
+    };
+    Unfit { why, command }
 }
 
 fn lock<T>(told: &Mutex<T>) -> MutexGuard<'_, T> {

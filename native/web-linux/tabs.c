@@ -1407,7 +1407,7 @@ static void told(char *line) {
   g_strfreev(words);
 }
 
-int tabs(int count, char **words, gboolean boxed) {
+int tabs(int count, char **words) {
   if (count < 4) return 2;
   const char *folder = words[2];
   downloads = words[3];
@@ -1437,7 +1437,8 @@ int tabs(int count, char **words, gboolean boxed) {
   webkit_web_context_register_uri_scheme(context, TELLS, named, NULL, NULL);
   webkit_security_manager_register_uri_scheme_as_secure(
       webkit_web_context_get_security_manager(context), TELLS);
-  webkit_web_context_set_sandbox_enabled(context, boxed);
+  /* Without one no tab: the app has found out before that there is one (box.c). */
+  webkit_web_context_set_sandbox_enabled(context, TRUE);
   g_signal_connect(context, "download-started", G_CALLBACK(downloads_it), NULL);
 
   held = g_ptr_array_new_with_free_func(drop_held);
