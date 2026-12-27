@@ -258,10 +258,40 @@ fn the_account_is_managed_in_the_browser() {
     assert_eq!(runtime.take_url_requests(), [page]);
 }
 
+/// The row of the apps is there when the service knows them, and leads to the same page.
+#[test]
+fn a_lost_computer_is_signed_out_in_the_browser() {
+    let mut runtime = crate::scene("connect-account");
+    assert!(runtime.find("connect-apps").is_some());
+    assert!(runtime.find("connect-app-unconfirmed").is_none());
+    runtime.update(|app, _| app.knows_apps_scripted(None));
+    crate::settle(&mut runtime);
+    assert!(runtime.find("connect-apps").is_none());
+
+    let runtime = crate::scene("connect-account-before");
+    assert!(runtime.find("connect-app-unconfirmed").is_some());
+}
+
 fn rect_of(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let found = all.find(|one| one.key.as_deref() == Some(key));
     found.unwrap_or_else(|| panic!("no {key}")).rect
+}
+
+/// What a sign-out from another device means here is read to its end, also in a narrow window.
+#[test]
+fn why_this_computer_is_signed_out_is_not_cut_off() {
+    let runtime = crate::scene_in("connect-account-ended", (400.0, 860.0), || scenes::NOW);
+    let [left, top, wide, high] = rect_of(&runtime, "connect-offer");
+    let [x, y, w, h] = rect_of(&runtime, "connect-here-why");
+    assert!(
+        x >= left && x + w <= left + wide,
+        "it is wider than its card"
+    );
+    assert!(y >= top && y + h <= top + high, "it runs out of its card");
+    assert!(left + wide <= 400.0 && top + high <= 860.0);
+    // Three lines at least: it wraps.
+    assert!(h > 36.0, "{h}");
 }
 
 /// In a low window, with the list as a page of its own and beside a page.

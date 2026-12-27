@@ -1,0 +1,447 @@
+diff --git a/apps/web/src/cloud/appSignIn.test.ts b/apps/web/src/cloud/appSignIn.test.ts
+new file mode 100644
+index 0000000000..71cc4a5680
+--- /dev/null
++++ b/apps/web/src/cloud/appSignIn.test.ts
+@@ -0,0 +1,64 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
++
++import { requestAppSignInCode } from "./appSignIn";
++
++const KEY = "k".repeat(43);
++const CODE = "c".repeat(43);
++
++describe("requestAppSignInCode", () => {
++  const fetched = vi.fn<typeof fetch>();
++  const ask = (token: string | null = "session-token") =>
++    requestAppSignInCode(KEY, async () => token);
++
++  beforeEach(() => {
++    const own = {};
++    vi.stubGlobal("window", { self: own, top: own });
++    vi.stubGlobal("fetch", fetched);
++    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", `pk_test_${btoa("one.clerk.accounts.dev$")}`);
++    vi.stubEnv("VITE_CLERK_JWT_TEMPLATE", "a-template");
++    vi.stubEnv("VITE_T3CODE_RELAY_URL", "https://relay.example.org");
++  });
++  afterEach(() => {
++    vi.unstubAllGlobals();
++    vi.unstubAllEnvs();
++    fetched.mockReset();
++  });
++
++  it("asks with the page's session, for this key", async () => {
++    fetched.mockResolvedValue(Response.json({ code: CODE }));
++    expect(await ask()).toBe(CODE);
++    const [url, options] = fetched.mock.calls[0]!;
++    expect(String(url)).toBe("https://relay.example.org/v1/client/app-sign-ins");
++    expect(options).toMatchObject({
++      method: "POST",
++      headers: { authorization: "Bearer session-token" },
++      body: JSON.stringify({ key: KEY }),
++    });
++  });
++
++  it("goes on without a code where there is none to have", async () => {
++    // A service from before it knew the apps, and a key that was signed out.
++    fetched.mockResolvedValueOnce(new Response(null, { status: 404 }));
++    expect(await ask()).toBeNull();
++    fetched.mockResolvedValueOnce(Response.json({ code: null }));
++    expect(await ask()).toBeNull();
++  });
++
++  it("says when nothing came of it", async () => {
++    fetched.mockResolvedValueOnce(new Response(null, { status: 503 }));
++    await expect(ask()).rejects.toThrow("503");
++    fetched.mockResolvedValueOnce(Response.json({ code: "no code" }));
++    await expect(ask()).rejects.toThrow("no code");
++    fetched.mockRejectedValueOnce(new TypeError("offline"));
++    await expect(ask()).rejects.toThrow("offline");
++    fetched.mockClear();
++    await expect(ask(null)).rejects.toThrow("no session");
++    expect(fetched).not.toHaveBeenCalled();
++  });
++
++  it("asks for nothing inside another page", async () => {
++    vi.stubGlobal("window", { self: {}, top: {} });
++    expect(await ask()).toBeNull();
++    expect(fetched).not.toHaveBeenCalled();
++  });
++});
+diff --git a/apps/web/src/cloud/appSignIn.ts b/apps/web/src/cloud/appSignIn.ts
+new file mode 100644
+index 0000000000..6a64f866b2
+--- /dev/null
++++ b/apps/web/src/cloud/appSignIn.ts
+@@ -0,0 +1,36 @@
++import { resolveCloudPublicConfig } from "./publicConfig";
++
++const APP_SIGN_INS_PATH = "/v1/client/app-sign-ins";
++const APP_SIGN_IN_CODE = /^[A-Za-z0-9_-]{43}$/;
++const TIMEOUT_MS = 15_000;
++
++/**
++ * Tells the account's service that the person signs in the app with this key here, in their
++ * browser. The code that it answers proves that to it when the app shows it: one use, for this key
++ * and this account only. Null: go on without one, since the service does not know the apps yet, or
++ * takes this key no more, which the app then hears from it. Throws when nothing came of it.
++ */
++export async function requestAppSignInCode(
++  key: string,
++  readToken: () => Promise<string | null>,
++): Promise<string | null> {
++  // Somebody else's page around this one could have it asked for without the person seeing it.
++  if (window.top !== window.self) return null;
++  const { relayUrl } = resolveCloudPublicConfig();
++  const token = await readToken();
++  if (!relayUrl || !token) throw new Error("There is no session for the account's service.");
++  const response = await fetch(new URL(APP_SIGN_INS_PATH, relayUrl), {
++    method: "POST",
++    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
++    body: JSON.stringify({ key }),
++    signal: AbortSignal.timeout(TIMEOUT_MS),
++  });
++  if (response.status === 404) return null;
++  if (!response.ok) throw new Error(`The account's service answered ${response.status}.`);
++  const { code } = (await response.json()) as { readonly code?: unknown };
++  if (code === null) return null;
++  if (typeof code !== "string" || !APP_SIGN_IN_CODE.test(code)) {
++    throw new Error("The account's service gave no code.");
++  }
++  return code;
++}
+diff --git a/apps/web/src/cloud/connectCliAuth.test.ts b/apps/web/src/cloud/connectCliAuth.test.ts
+index c981414a2d..60fff43437 100644
+--- a/apps/web/src/cloud/connectCliAuth.test.ts
++++ b/apps/web/src/cloud/connectCliAuth.test.ts
+@@ -1,6 +1,6 @@
+ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+ 
+-import { buildConnectCliClerkAuthorizeUrl } from "./connectCliAuth";
++import { buildConnectCliClerkAuthorizeUrl, connectCliSignInRedirectUrl } from "./connectCliAuth";
+ 
+ const TEST_PUBLISHABLE_KEY = `pk_test_${btoa("witty-mole-42.clerk.accounts.dev$")}`;
+ 
+@@ -51,4 +51,21 @@ describe("connectCliAuth", () => {
+     vi.stubEnv("VITE_CLERK_APP_OAUTH_CLIENT_ID", "");
+     expect(buildConnectCliClerkAuthorizeUrl({ ...request, client: "app" })).toBeNull();
+   });
++
++  it("comes back to the page after a sign-in when the app told its key", () => {
++    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", TEST_PUBLISHABLE_KEY);
++    vi.stubEnv("VITE_CLERK_APP_OAUTH_CLIENT_ID", "oauthapp_456");
++    const page = "https://app.t3.codes/connect";
++    const request = {
++      state: "state-1",
++      challenge: "challenge-1",
++      loopbackPort: 34339,
++      client: "app",
++    } as const;
++    const next = (key: { readonly key?: string }) =>
++      new URL(connectCliSignInRedirectUrl({ ...request, ...key }, `${page}#state=state-1`));
++
++    expect(next({}).pathname).toBe("/oauth/authorize");
++    expect(next({ key: "key-1" }).toString()).toBe(`${page}?signed-in=1#state=state-1`);
++  });
+ });
+diff --git a/apps/web/src/cloud/connectCliAuth.ts b/apps/web/src/cloud/connectCliAuth.ts
+index 5a4ac33fdd..e86efa0643 100644
+--- a/apps/web/src/cloud/connectCliAuth.ts
++++ b/apps/web/src/cloud/connectCliAuth.ts
+@@ -1,5 +1,6 @@
+ import {
+   buildConnectClerkAuthorizeUrl,
++  connectAuthorizeReturnUrl,
+   connectLoopbackRedirectUri,
+   CONNECT_OAUTH_SCOPES,
+   type ConnectAuthorizeRequest,
+@@ -51,5 +52,7 @@ export function connectCliSignInRedirectUrl(
+   request: ConnectAuthorizeRequest,
+   currentHref: string,
+ ): string {
++  // Only this page, signed in, can tell the account's service of the app's key.
++  if (request.key) return connectAuthorizeReturnUrl(currentHref);
+   return buildConnectCliClerkAuthorizeUrl(request) ?? currentHref;
+ }
+diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
+index 9306e1f20f..1b91941339 100644
+--- a/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
++++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
+@@ -9,16 +9,19 @@ const testState = vi.hoisted(() => ({
+   isSignedIn: true,
+   openSignIn: vi.fn(),
+   signOut: vi.fn(),
++  requestCode: vi.fn<(key: string) => Promise<string | null>>(),
+   listeners: new Set<() => void>(),
+ }));
+ 
+ vi.mock(import("@clerk/react"), async (original) => ({
+   ...(await original()),
+-  useAuth: (() => ({ isLoaded: true, isSignedIn: useIsSignedIn() })) as never,
++  useAuth: (() => ({
++    isLoaded: true,
++    isSignedIn: useIsSignedIn(),
++    getToken: async () => "session-token",
++  })) as never,
+   useUser: (() => ({
+-    user: useIsSignedIn()
+-      ? { primaryEmailAddress: { emailAddress: "robin@example.org" } }
+-      : null,
++    user: useIsSignedIn() ? { primaryEmailAddress: { emailAddress: "robin@example.org" } } : null,
+   })) as never,
+   useClerk: (() => ({ openSignIn: testState.openSignIn, signOut: testState.signOut })) as never,
+ }));
+@@ -27,9 +30,11 @@ vi.mock(import("../clerk/clerkLoadFailure"), async (original) => ({
+   useClerkLoadFailed: () => false,
+ }));
+ // Another fragment of the test's own page, so that going on does not leave it.
++vi.mock(import("../../cloud/appSignIn"), () => ({ requestAppSignInCode: testState.requestCode }));
+ vi.mock(import("../../cloud/connectCliAuth"), async (original) => ({
+   ...(await original()),
+-  buildConnectCliClerkAuthorizeUrl: () => "#sent-on",
++  buildConnectCliClerkAuthorizeUrl: ({ state }) =>
++    state === "state-1" ? "#sent-on" : `#sent-on-with-${state}`,
+   // Which request the sign-in leads on with. The real one needs the page's settings.
+   connectCliSignInRedirectUrl: ({ state, challenge, loopbackPort, client }) =>
+     ["#signed-in", state, challenge, loopbackPort, client ?? "command"].join(" "),
+@@ -64,6 +69,7 @@ testState.signOut.mockImplementation(async (after: () => unknown) => {
+ afterEach(() => {
+   testState.openSignIn.mockClear();
+   testState.signOut.mockClear();
++  testState.requestCode.mockReset();
+   window.location.hash = "";
+ });
+ 
+@@ -129,4 +135,26 @@ describe("ConnectCliAuthorizeSurface", () => {
+     await expect.poll(() => window.location.hash).toBe("#sent-on");
+     expect(testState.signOut).not.toHaveBeenCalled();
+   });
++
++  it("has the app's key known before it sends the person on", async () => {
++    const key = "k".repeat(43);
++    testState.requestCode.mockResolvedValue("the-code");
++    await using screen = await open(`${COMMAND}&key=${key}&client=app`, true);
++
++    await expect.poll(() => window.location.hash).toBe("#sent-on-with-state-1.the-code");
++    expect(testState.requestCode.mock.calls.map(([asked]) => asked)).toEqual([key]);
++    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
++  });
++
++  it("goes on without a code when there is none, and says when the service is not reached", async () => {
++    testState.requestCode.mockRejectedValueOnce(new TypeError("offline"));
++    testState.requestCode.mockResolvedValueOnce(null);
++    const hash = `${COMMAND}&key=${"k".repeat(43)}&client=app`;
++    await using screen = await open(hash, true);
++
++    await expect.element(screen.getByText(/Could not reach T3 Connect/)).toBeInTheDocument();
++    expect(window.location.hash).toBe(hash);
++    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
++    await expect.poll(() => window.location.hash).toBe("#sent-on");
++  });
+ });
+diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+index 4839392350..cd308e3bcd 100644
+--- a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
++++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+@@ -3,10 +3,12 @@ import { isConnectAppAuthorizeUrl, readConnectAuthorizeRequest } from "@t3tools/
+ import { msg, T, useGT, useMessages } from "gt-react";
+ import { useEffect, useEffectEvent, useRef, useState } from "react";
+ 
++import { requestAppSignInCode } from "../../cloud/appSignIn";
+ import {
+   buildConnectCliClerkAuthorizeUrl,
+   connectCliSignInRedirectUrl,
+ } from "../../cloud/connectCliAuth";
++import { resolveRelayClerkTokenOptions } from "../../cloud/publicConfig";
+ import { isElectron } from "../../env";
+ import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
+ import { resolveClerkSignInProps } from "../clerk/authRedirect";
+@@ -26,11 +28,12 @@ export function ConnectCliAuthorizeSurface() {
+   const gt = useGT();
+   const m = useMessages();
+   const clerk = useClerk();
+-  const { isLoaded, isSignedIn } = useAuth();
++  const { isLoaded, isSignedIn, getToken } = useAuth();
+   const email = useUser().user?.primaryEmailAddress?.emailAddress;
+   const loadFailed = useClerkLoadFailed();
+   const signInOpened = useRef(false);
+   const redirecting = useRef(false);
++  const [unreached, setUnreached] = useState(false);
+   // The command may run on another computer, where the way back would lead nowhere. Going on by
+   // itself would leave nobody the time to read that. The app is always on this computer, and waits
+   // only for somebody who asked it for another account.
+@@ -56,6 +59,35 @@ export function ConnectCliAuthorizeSurface() {
+     void clerk.signOut(() => undefined);
+   };
+ 
++  const goOn = async () => {
++    if (!request || redirecting.current) {
++      return;
++    }
++    redirecting.current = true;
++    setUnreached(false);
++    let state = request.state;
++    if (request.key) {
++      try {
++        const code = await requestAppSignInCode(request.key, () =>
++          getToken(resolveRelayClerkTokenOptions()),
++        );
++        // It goes back to the app with what the app takes for its own anyway.
++        if (code) state = `${state}.${code}`;
++      } catch {
++        redirecting.current = false;
++        setUnreached(true);
++        return;
++      }
++    }
++    const authorizeUrl = buildConnectCliClerkAuthorizeUrl({ ...request, state });
++    if (!authorizeUrl) {
++      redirecting.current = false;
++      return;
++    }
++    window.location.assign(authorizeUrl);
++  };
++  const goOnByItself = useEffectEvent(goOn);
++
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens Clerk sign-in or navigates the window to the authorize URL once Clerk has loaded
+   useEffect(() => {
+     if (!request || !isLoaded || redirecting.current) {
+@@ -71,12 +103,7 @@ export function ConnectCliAuthorizeSurface() {
+     if (!goesOn) {
+       return;
+     }
+-    const authorizeUrl = buildConnectCliClerkAuthorizeUrl(request);
+-    if (!authorizeUrl) {
+-      return;
+-    }
+-    redirecting.current = true;
+-    window.location.assign(authorizeUrl);
++    void goOnByItself();
+   }, [isLoaded, isSignedIn, request, goesOn]);
+ 
+   if (!request) {
+@@ -109,7 +136,7 @@ export function ConnectCliAuthorizeSurface() {
+           request.client
+             ? !isSignedIn
+               ? `${gt`Sign in to continue authorizing T3 Connect for the desktop app.`} ${onlyIfAsked}`
+-              : goesOn
++              : goesOn && !unreached
+                 ? `${gt`Redirecting to authorize T3 Connect for the desktop app…`} ${onlyIfAsked}`
+                 : onlyIfAsked
+             : !isSignedIn
+@@ -131,6 +158,15 @@ export function ConnectCliAuthorizeSurface() {
+             <T>Sign in</T>
+           </Button>
+         </div>
++      ) : unreached ? (
++        <div className="mt-6 space-y-4">
++          <p role="alert" className="text-sm text-destructive">
++            {gt`Could not reach T3 Connect. Check your network.`}
++          </p>
++          <Button type="button" onClick={() => void goOn()}>
++            <T>Try again</T>
++          </Button>
++        </div>
+       ) : isLoaded && !goesOn ? (
+         <div className="mt-6 space-y-4">
+           {email ? (
+diff --git a/packages/shared/src/connectAuth.test.ts b/packages/shared/src/connectAuth.test.ts
+index a72c28f42f..00345c68d7 100644
+--- a/packages/shared/src/connectAuth.test.ts
++++ b/packages/shared/src/connectAuth.test.ts
+@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
+ import {
+   buildConnectAuthorizeRequestUrl,
+   connectLoopbackRedirectUri,
++  connectAuthorizeReturnUrl,
+   isConnectAppAuthorizeUrl,
+   readConnectAuthorizeRequest,
+ } from "./connectAuth.ts";
+@@ -82,6 +83,30 @@ describe("connectAuth", () => {
+     expect(read("port=4000&choose=1")).not.toHaveProperty("choose");
+   });
+ 
++  it("takes the key of the app, and goes on without one that is none", () => {
++    const read = (rest: string) =>
++      readConnectAuthorizeRequest(
++        new URL(`https://app.t3.codes/connect#state=state-1&challenge=challenge-1&${rest}`),
++      );
++    const key = "a-Key_".padEnd(43, "0");
++    const plain = read("port=34338&client=app");
++    expect(plain).not.toHaveProperty("key");
++    expect(read(`port=34338&key=${key}&client=app`)).toEqual({ ...plain, key });
++    for (const wrong of ["", "short", `${key}0`, key.replace("0", "%2B")]) {
++      expect(read(`port=34338&key=${wrong}&client=app`), wrong).toEqual(plain);
++    }
++    // The command has no such key.
++    expect(read(`port=4000&key=${key}`)).not.toHaveProperty("key");
++  });
++
++  it("leads back to the same request in a new document, without the choice", () => {
++    const page = "https://app.t3.codes/connect";
++    const asked = "#state=state-1&challenge=challenge-1&port=34338&key=key-1&client=app";
++    const once = connectAuthorizeReturnUrl(`${page}${asked}&choose=1`);
++    expect(once).toBe(`${page}?signed-in=1${asked}`);
++    expect(connectAuthorizeReturnUrl(once)).toBe(`${page}?signed-in=2${asked}`);
++  });
++
+   it("tells a wrong link of the app from one of the command", () => {
+     const isApp = (hash: string) =>
+       isConnectAppAuthorizeUrl(new URL(`https://app.t3.codes/connect${hash}`));
+diff --git a/packages/shared/src/connectAuth.ts b/packages/shared/src/connectAuth.ts
+index 15730cdacf..0159cf00b4 100644
+--- a/packages/shared/src/connectAuth.ts
++++ b/packages/shared/src/connectAuth.ts
+@@ -5,6 +5,9 @@ const CONNECT_AUTH_CHALLENGE_PARAM = "challenge";
+ const CONNECT_AUTH_PORT_PARAM = "port";
+ const CONNECT_AUTH_CLIENT_PARAM = "client";
+ const CONNECT_AUTH_CHOOSE_PARAM = "choose";
++const CONNECT_AUTH_KEY_PARAM = "key";
++/** A JWK's SHA-256 thumbprint. */
++const CONNECT_AUTH_KEY = /^[A-Za-z0-9_-]{43}$/;
+ /** The ports whose addresses are registered for the desktop app's OAuth application at Clerk. */
+ const CONNECT_APP_LOOPBACK_PORTS: ReadonlyArray<number> = [34338, 34339, 34340];
+ const CONNECT_LOOPBACK_CALLBACK_PATH = "/callback";
+@@ -23,6 +26,8 @@ export interface ConnectAuthorizeRequest {
+   readonly client?: "app";
+   /** The person asked the app for another account, so the page waits for their choice. */
+   readonly choose?: true;
++  /** The thumbprint of the app's own key, which the page has the account's service know as signed in here. */
++  readonly key?: string;
+ }
+ 
+ /** Route through /connect because Clerk's signed-out redirect can lose OAuth query parameters. */
+@@ -53,6 +58,7 @@ export function readConnectAuthorizeRequest(url: URL): ConnectAuthorizeRequest |
+   if (client === null) {
+     return { state, challenge, loopbackPort };
+   }
++  const key = params.get(CONNECT_AUTH_KEY_PARAM) ?? "";
+   return client === "app" && CONNECT_APP_LOOPBACK_PORTS.includes(loopbackPort)
+     ? {
+         state,
+@@ -61,10 +67,25 @@ export function readConnectAuthorizeRequest(url: URL): ConnectAuthorizeRequest |
+         client,
+         // Any value: it only ever makes the page wait, never go on.
+         ...(params.has(CONNECT_AUTH_CHOOSE_PARAM) ? { choose: true as const } : {}),
++        ...(CONNECT_AUTH_KEY.test(key) ? { key } : {}),
+       }
+     : null;
+ }
+ 
++/**
++ * This page once more, as a new document: another fragment alone loads nothing. Whoever comes back
++ * has just signed in, which is the choice that the page would have waited for.
++ */
++export function connectAuthorizeReturnUrl(currentHref: string): string {
++  const url = new URL(currentHref);
++  const times = Number(url.searchParams.get("signed-in"));
++  url.searchParams.set("signed-in", String(Number.isSafeInteger(times) ? times + 1 : 1));
++  const params = readHashParams(url);
++  params.delete(CONNECT_AUTH_CHOOSE_PARAM);
++  url.hash = params.toString();
++  return url.toString();
++}
++
+ /** Not a request of the command, whatever else is wrong with it. */
+ export function isConnectAppAuthorizeUrl(url: URL): boolean {
+   return readHashParams(url).has(CONNECT_AUTH_CLIENT_PARAM);

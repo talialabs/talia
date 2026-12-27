@@ -81,6 +81,16 @@ impl Listed {
     }
 }
 
+/// The account's apps, as far as this one has use for them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Apps {
+    /// The service knows from the browser that the person signed this app in. One that was signed in
+    /// before there was such a thing has to be signed in anew once another app is signed out.
+    pub confirmed: bool,
+    /// The keys of the apps that were signed out from another device. No machine should know them.
+    pub ended: Vec<String>,
+}
+
 /// What is known of the account's machines.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Roster {
@@ -89,6 +99,8 @@ pub struct Roster {
     pub machines: Vec<Listed>,
     /// How many tunnels the account may have. None until the service has said so.
     pub tunnels: Option<usize>,
+    /// None until the service has said so, and with one that does not know.
+    pub apps: Option<Apps>,
     pub asking: bool,
     /// Why the last question for the list failed. The machines are then those of before.
     pub problem: Option<Refusal>,
@@ -222,8 +234,18 @@ impl Account {
             }
             clean
         };
+        let apps = async {
+            // An older service says no to this one: then nothing is known, and all goes on as before.
+            if let Ok(apps) = self.apps().await {
+                inner.tells(turn, |kept| {
+                    let shown = Arc::make_mut(&mut kept.shown);
+                    let known = shown.apps.replace(apps);
+                    known != shown.apps
+                });
+            }
+        };
         let machines = futures_util::future::join_all(asked);
-        let (clean, limit) = futures_util::future::join(machines, limit).await;
+        let (clean, limit, ()) = futures_util::future::join3(machines, limit, apps).await;
         let clean = limit && clean.iter().all(|clean| *clean);
         let now = inner.asker.world.now();
         inner.tells(turn, |kept| {

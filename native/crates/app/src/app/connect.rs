@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use rune::Tx;
 use talia_native_client::connect::{
-    self, Account, DeviceKey, Listed, Place, Reach, Refusal, Roster, SignIn, Step, over_connect,
+    self, Account, Apps, DeviceKey, Listed, Place, Reach, Refusal, Roster, SignIn, Step,
+    over_connect,
 };
 use talia_native_client::first_run::{Marker, Status};
 use talia_native_client::{Adopted, InUse, Left, Machine, Session};
@@ -332,6 +333,11 @@ impl App {
         if let Some(account) = self.ask_account("sign out") {
             account.sign_out();
         }
+    }
+
+    /// For scenes and tests: what the service says of the account's apps.
+    pub fn knows_apps_scripted(&mut self, apps: Option<Apps>) {
+        Arc::make_mut(&mut self.connect.roster).apps = apps;
     }
 
     /// "Manage account": in the browser, where the sign-in service has its pages.

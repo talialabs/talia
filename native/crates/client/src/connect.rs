@@ -3,6 +3,7 @@
 //!
 //! - [`sign_in`] gets the account's tokens by the browser of this computer; [`Account`] keeps and
 //!   renews them.
+//! - [`computer`] is what the list of the account's apps calls this one.
 //! - [`proof`] is this app's own key. What the service and the machines give is bound to it.
 //! - [`service`] asks the account service: which machines there are, how they are, a way to one.
 //! - [`machine`] is a session with one machine that this account opens, for [`crate::keys`].
@@ -16,6 +17,7 @@
 mod account;
 mod by_address;
 mod by_key;
+mod computer;
 mod device;
 pub(crate) mod guide;
 mod link;
@@ -50,7 +52,7 @@ pub(crate) use machine::{Pass, Unwanted, Yes};
 pub use place::Place;
 pub use refusal::{Kind, Refusal};
 pub use requests::{Decision, HostNotice, HostRequest, HostRequests, Noticed};
-pub use roster::{Listed, Reach, Roster};
+pub use roster::{Apps, Listed, Reach, Roster};
 pub(crate) use saved::no_token;
 pub use saved::{is_of, over_connect, saved};
 pub use service::{Linked, Status};
@@ -61,12 +63,15 @@ pub use switch::{
 
 type Clock = dyn Fn() -> Millis + Send + Sync;
 type Dice = dyn Fn(&mut [u8]) + Send + Sync;
+type Names = dyn Fn() -> computer::Computer + Send + Sync;
 
-/// Where the time and what nobody may guess come from.
+/// Where the time, what nobody may guess and the name of the computer come from.
 #[derive(Clone)]
 pub(crate) struct World {
     now: Arc<Clock>,
     random: Arc<Dice>,
+    /// It may take a moment.
+    computer: Arc<Names>,
 }
 
 impl World {
@@ -79,11 +84,16 @@ impl World {
                 #[expect(clippy::expect_used, reason = "no system this runs on is without it")]
                 getrandom::fill(bytes).expect("the system's random numbers");
             }),
+            computer: Arc::new(computer::Computer::here),
         }
     }
 
     pub(crate) fn now(&self) -> Millis {
         (self.now)()
+    }
+
+    fn computer(&self) -> computer::Computer {
+        (self.computer)()
     }
 
     /// `bytes` random bytes in base64url.

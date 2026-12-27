@@ -22,8 +22,12 @@ const LARGEST_ANSWER: usize = 1024 * 1024;
 /// What says who asks.
 pub(super) enum By<'a> {
     Nobody,
-    /// The account's own token.
-    Account(&'a str),
+    /// The account's own token, and a proof of this device's key where there is one. A service that
+    /// asks no such proof there does not look at it.
+    Account {
+        token: &'a str,
+        proof: Option<&'a str>,
+    },
     /// This device's key; with a token that is bound to it, once there is one.
     Key {
         proof: &'a str,
@@ -129,7 +133,10 @@ pub(super) async fn ask(
     }
     match by {
         By::Nobody => {}
-        By::Account(token) => {
+        By::Account { token, proof } => {
+            if let Some(proof) = proof {
+                headers.insert("dpop", secret(proof)?);
+            }
             headers.insert(header::AUTHORIZATION, secret(&format!("Bearer {token}"))?);
         }
         By::Key { proof, token } => {

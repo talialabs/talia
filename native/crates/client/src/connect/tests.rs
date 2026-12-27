@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+use super::computer::Computer;
 use super::sign_in::Asker;
 use super::{
     Account, Kind, Linked, Machine, Place, Reach, Refusal, Roster, SignIn, Step, World, is_of,
@@ -28,6 +29,8 @@ use crate::transport::Trust;
 mod by_address;
 mod links;
 mod requests;
+/// The app was signed out from another device.
+mod signed_out;
 #[allow(dead_code, reason = "the tests with a real server use the rest of it")]
 mod stand_in;
 
@@ -118,6 +121,10 @@ impl Stage {
     ) -> Account {
         let world = World {
             now: Arc::new(now),
+            computer: Arc::new(|| Computer {
+                name: Some("Made-up laptop".to_owned()),
+                system: "Linux",
+            }),
             ..World::real()
         };
         let asker = Asker {

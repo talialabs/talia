@@ -4,8 +4,9 @@
 //! with the sessions.
 //!
 //! The key opens the servers that were paired by their address, too, and those have nothing to do
-//! with a service. So it is in a file of its own, which neither another service, nor a sign-out, nor
-//! a damaged `connect.json` changes. An app from before had a key for each service in
+//! with a service. So it is in a file of its own, which neither another service, nor a sign-out here,
+//! nor a damaged `connect.json` changes. Only when this app was signed out from another device is it
+//! removed ([`Held::forget_key`]), and those servers have to be paired again. An app from before had a key for each service in
 //! `connect.json`: the one of the service in use is taken over, and stays there for that app.
 //!
 //! The files name their Keychain entries themselves, before they are made: `keychain-entries` belongs to
@@ -312,6 +313,45 @@ impl Held {
         Ok(key)
     }
 
+    /// Forgets this device's key, if it is still this one: nothing takes it any more. The copies that
+    /// an app from before left are the same one, and would be taken over again.
+    pub(crate) fn forget_key(&self, place: &str, key: &str) -> Result<(), Trouble> {
+        if self.store.key_is_elsewhere(place)? {
+            return Err(Trouble::Elsewhere);
+        }
+        let mut file = match self.store.read_connect() {
+            // `keep` replaces one that cannot be understood.
+            Err(Trouble::Damaged) => File::default(),
+            file => file?,
+        };
+        let mut left = false;
+        if let Some(vault) = &self.store.vault {
+            let entries = { file.places.iter() }.map(|of| key_entry(&of.place));
+            for entry in entries.chain([key_entry(place), KEY_ENTRY.to_owned()]) {
+                if vault.get(&entry)?.as_deref() == Some(key) {
+                    left |= !vault.delete(&entry)?;
+                }
+            }
+        }
+        let mut changed = false;
+        for of in &mut file.places {
+            if of.key.as_deref() == Some(key) {
+                of.key = None;
+                changed = true;
+            }
+        }
+        if changed {
+            self.write(&file)?;
+        }
+        if self.store.read_key()?.as_deref() == Some(key) {
+            remove(&self.store.key_file())?;
+        }
+        if left {
+            return Err(io::Error::other("the Keychain cannot be reached.").into());
+        }
+        Ok(())
+    }
+
     fn name_key(&self, inline: &str) -> io::Result<()> {
         let key = inline.to_owned();
         put(
@@ -480,6 +520,52 @@ mod tests {
         assert!(!text(&store).contains("made-up tokens"));
         let still = held.key(PLACE, || panic!("the key stays"));
         assert_eq!(still.expect("the same"), "made-up key");
+    }
+
+    #[test]
+    fn a_key_that_is_forgotten_is_nowhere_any_more() {
+        for keychain in [false, true] {
+            let folder = tempfile::tempdir().expect("a folder");
+            let ring = Arc::new(Ring::default());
+            let mut store = Store::new(folder.path());
+            if keychain {
+                store = store.kept_in(ring.clone());
+            }
+            // As an app from before left it: a key for each service.
+            let inline = |key: &str| Some(if keychain { "" } else { key }.to_owned());
+            let places = [(PLACE, "made-up key"), ("elsewhere", "made-up other")];
+            let of = |(place, key): (&str, &str)| Of {
+                place: place.to_owned(),
+                key: inline(key),
+                ..Of::default()
+            };
+            let held = store.hold_connect(Duration::ZERO).expect("the lock");
+            let file = File {
+                places: places.map(of).into(),
+            };
+            held.write(&file).expect("written");
+            for (place, key) in places {
+                ring.set(&key_entry(place), key).expect("set");
+            }
+            let key = held.key(PLACE, || panic!("it is taken over"));
+            assert_eq!(key.expect("a key"), "made-up key");
+
+            held.forget_key(PLACE, "another").expect("nothing to do");
+            let key = held.key(PLACE, || panic!("it is there"));
+            assert_eq!(key.expect("a key"), "made-up key");
+            held.forget_key(PLACE, "made-up key").expect("forgotten");
+            assert!(!text(&store).contains("made-up key"));
+            if keychain {
+                let entries = ring.open().expect("open");
+                assert!(entries.values().all(|key| key != "made-up key"));
+            }
+            // The other service's is another one, as it was.
+            let key = held.key(PLACE, || panic!("there is one left"));
+            assert_eq!(key.expect("a key"), "made-up other");
+            held.forget_key(PLACE, "made-up other").expect("forgotten");
+            let key = held.key(PLACE, || Ok("made-up new".to_owned()));
+            assert_eq!(key.expect("a key"), "made-up new");
+        }
     }
 
     #[test]
