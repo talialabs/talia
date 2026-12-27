@@ -353,7 +353,7 @@ async fn a_damaged_step_stays() {
             "UPDATE orchestration_v2_projection_turn_items
              SET payload_json = substr(payload_json, 1, 40)
              WHERE type IN ('command_execution', 'reasoning', 'dynamic_tool')
-               AND turn_item_id NOT LIKE '%:read'",
+               AND turn_item_id NOT LIKE '%/read'",
         )
         .await;
     world.clock.advance(400 * 24 * HOUR).await;
