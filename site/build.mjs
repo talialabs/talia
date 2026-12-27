@@ -94,7 +94,9 @@ const pages = ["docs", "claude-code", "codex", "antigravity", "opencode", "kiro"
   return { slug, title: after(title, "title"), description: after(description, "description"), name: after(name, "name"), text: text.join("\n").trim() };
 });
 for (const page of pages) {
-  names.links = pages.map(({ slug, name }) => `<a href="/${slug}"${slug === page.slug ? ' aria-current="page"' : ""}>${name}</a>`).join("");
+  const current = (slug) => (slug === page.slug ? ' aria-current="page"' : "");
+  names.docs = `<a href="/docs"${current("docs")}>Docs</a>`;
+  names.pages = pages.map(({ slug, name }) => `<li><a href="/${slug}"${current(slug)}>${name}</a></li>`).join("\n    ");
   Object.assign(names, page, { text: fill(page.text) });
   writeFileSync(join(out, `${page.slug}.html`), fill(read("page.html")));
 }

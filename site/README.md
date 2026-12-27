@@ -1,6 +1,6 @@
 # talialabs.dev
 
-The front page, and a few pages to read (`src/pages/`, one file each: title, description and name, then its text in sections; `{{picture name: what it shows}}` puts in a close-up, `{{races}}` the bars of `src/races.html`; `src/page.html` is around them, and `build.mjs` lists them for the menu and `sitemap.xml`). What they say has to be true of the newest version.
+The front page, and a few pages to read (`src/pages/`, one file each: title, description and name, then its text in sections; `{{picture name: what it shows}}` puts in a close-up, `{{races}}` the bars of `src/races.html`; `src/page.html` is around them, and `build.mjs` lists them for the foot of each page and `sitemap.xml`; the head has only the docs and GitHub). What they say has to be true of the newest version.
 
 The front page is the mark: its one cut runs across the whole screen, and scrolling opens it. Inside is the app. Below stand the agents it runs, four of them at work in split panes, the benchmark, other machines, account limits, and the download. Show what others do not have: a list or a diff has everybody. The pictures stand on a slab with the slope of the cut.
 
