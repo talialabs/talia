@@ -4,3 +4,8 @@
   X-Content-Type-Options: nosniff
   Strict-Transport-Security: max-age=31536000
   Content-Security-Policy: frame-ancestors 'self'
+# The address of the install line (_redirects): nobody keeps where it leads.
+/get
+  Cache-Control: no-store
+/get/
+  Cache-Control: no-store

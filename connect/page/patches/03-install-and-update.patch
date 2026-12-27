@@ -1,26 +1,63 @@
+diff --git a/apps/web/src/components/CommandBlock.browser.test.tsx b/apps/web/src/components/CommandBlock.browser.test.tsx
+index 8cb8037e6c..0bf7eeda1a 100644
+--- a/apps/web/src/components/CommandBlock.browser.test.tsx
++++ b/apps/web/src/components/CommandBlock.browser.test.tsx
+@@ -18,4 +18,18 @@ describe("CommandBlock", () => {
+     expect(writeText).toHaveBeenCalledWith("curl -fsSL https://t3.codes/install.sh | sh");
+     writeText.mockRestore();
+   });
++
++  it("breaks a command that is too long, and cuts nothing off", async () => {
++    const command = "curl -fsSL https://t3.codes/install.sh | sh";
++    await using screen = await render(
++      <div style={{ width: 220 }}>
++        <CommandBlock command={command} />
++      </div>,
++      { router: false },
++    );
++
++    const line = screen.getByText(command).element();
++    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
++    expect(line.clientHeight).toBeGreaterThan(30);
++  });
+ });
+diff --git a/apps/web/src/components/CommandBlock.tsx b/apps/web/src/components/CommandBlock.tsx
+index 88a2bbefb7..8d6a7a3c6f 100644
+--- a/apps/web/src/components/CommandBlock.tsx
++++ b/apps/web/src/components/CommandBlock.tsx
+@@ -32,7 +32,7 @@ export function CommandBlock({
+         className,
+       )}
+     >
+-      <span className="min-w-0 truncate">
++      <span className="min-w-0 wrap-break-word">
+         <span className="mr-2 text-muted-foreground">$</span>
+         {command}
+       </span>
 diff --git a/apps/web/src/components/InstallT3Commands.tsx b/apps/web/src/components/InstallT3Commands.tsx
-index 0206f22c3b..3f7814c524 100644
+index 0206f22c3b..0f12e31e22 100644
 --- a/apps/web/src/components/InstallT3Commands.tsx
 +++ b/apps/web/src/components/InstallT3Commands.tsx
-@@ -4,8 +4,8 @@ import { cn } from "~/lib/utils";
+@@ -4,8 +4,9 @@ import { cn } from "~/lib/utils";
  import { CommandBlock } from "./CommandBlock";
  
  /**
 - * Setup steps for another computer: install `t3`, then run `command`. Both installers are shown
 - * because the browser showing this is often not the computer being set up.
 + * Setup steps for another computer: install `t3`, then run `command`. There is no version for
-+ * Windows.
++ * Windows. The address is short because who reads it on a phone types it at the computer; it leads
++ * to `scripts/get`.
   */
  export function InstallT3Commands({
    command,
-@@ -17,9 +17,7 @@ export function InstallT3Commands({
+@@ -17,9 +18,7 @@ export function InstallT3Commands({
    return (
      <div className={cn("space-y-2", className)}>
        <p className="text-xs text-muted-foreground">macOS, Linux</p>
 -      <CommandBlock command="curl -fsSL https://t3.codes/install.sh | sh" />
 -      <p className="text-xs text-muted-foreground">Windows (PowerShell)</p>
 -      <CommandBlock command="irm https://t3.codes/install.ps1 | iex" />
-+      <CommandBlock command="curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh" />
++      <CommandBlock command="curl -fsSL https://app.t3.codes/get | sh" />
        <p className="text-xs text-muted-foreground">
          <T>Then</T>
        </p>

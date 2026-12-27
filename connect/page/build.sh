@@ -133,7 +133,7 @@ rm -r "$work/apps/web/public/.well-known"
 cp -R "$work/apps/web/dist" "$next"
 # The list of built files, which nothing asks the server for.
 rm -r "$next/.vite"
-cp "$page/_headers" "$next/_headers"
+cp "$page/_headers" "$page/_redirects" "$next/"
 {
   printf 'This page is built from a web app under the licence below, with changes.\n\n'
   cat "$work/LICENSE"
