@@ -360,7 +360,7 @@ fn entry(
     };
     let actions = row()
         .gap(6.0)
-        .min_w(0.0)
+        .max_w_full()
         .flex_wrap()
         .items_center()
         .child(
