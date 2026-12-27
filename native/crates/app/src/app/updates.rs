@@ -528,6 +528,11 @@ impl Main {
         }
     }
 
+    /// The foot of the sidebar says how its update goes, with those of the other machines.
+    pub(crate) fn updates_in_a_run(&self) -> bool {
+        self.updates.run.as_ref().is_some_and(|run| run.quiet)
+    }
+
     /// The number of the update that takes the place of an earlier one.
     fn begin_run(&mut self, to: String, talia: bool, method: Method, reports: bool) -> u64 {
         self.forget_update();

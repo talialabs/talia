@@ -158,9 +158,12 @@ fn begun_while_quiet(button: &str) {
     program_ends(&mut runtime, &done);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_none());
     assert!(says(&runtime, "Waits for its agents"));
+    // Its time is that of its own update, and not of what it waited for.
+    PASSED.set(3_600_000);
     runtime.update(|app, _| set_to_work(app, false));
     settle(&mut runtime);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
+    assert!(says(&runtime, "downloading <1m"));
 }
 
 #[test]

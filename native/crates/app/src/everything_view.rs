@@ -436,8 +436,14 @@ fn act_words(act: Act) -> &'static str {
 fn goes_back(press: fn(&mut App)) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |app, tx| {
         press(app);
-        let covered = app.everything.open || app.updater.asking();
-        if !app.everything.listed && !covered && tx.press_point().is_none() {
+        let covered = app.everything.open || app.shows_the_question();
+        if covered || tx.press_point().is_some() {
+            return;
+        }
+        if app.everything.listed {
+            // "Retry" goes, and the list stays.
+            tx.focus(LIST, false);
+        } else {
             tx.focus_when_shown(SIGN, true);
         }
     }
@@ -470,10 +476,7 @@ fn offers(app: &App, look: &Look, shown: &Capsule) -> [Vec<El>; 2] {
     }
     if app.everything.waits() {
         let press = App::wait_no_more;
-        return [
-            offers,
-            vec![quiet("updates-wait-no-more", "Do not wait", press)],
-        ];
+        return [offers, vec![quiet("updates-wait-no-more", "Cancel", press)]];
     }
     let mut run = Vec::new();
     if shown.act == Some(Act::Retry) {

@@ -907,6 +907,47 @@ fn after_later_the_list_of_a_run_still_offers_the_restart() {
     folder.is_restarting("after Later");
 }
 
+/// The same while an agent works: the person is asked before it is stopped.
+#[test]
+fn after_later_the_restart_of_the_list_asks_about_agents() {
+    let mut folder = Folder::new(scene("update-server"));
+    folder.runtime.update(|app, _| app.show_as_own());
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    agents_work(&mut folder, false);
+    let failed = talia_native::updates_scenes::failed_machine();
+    folder.runtime.update(|app, _| {
+        app.everything.show(failed);
+        app.restart_when_free(app.works_here());
+        app.restart_later();
+    });
+    agents_work(&mut folder, true);
+    let run = folder.runtime.state.everything.run().expect("a run");
+    // It was none of the run's, and "Retry" leaves it out all the same.
+    assert_eq!(run.behind.as_deref(), Some("0.2.0"));
+    folder.click("release");
+    folder.click("updates-restart");
+    assert!(folder.runtime.find("update-question").is_some());
+    assert!(!folder.runtime.state.updater.preparing());
+}
+
+/// A restart that was chosen outside of the run is not put away with it.
+#[test]
+fn dismiss_of_a_failed_machine_keeps_a_restart_that_waits() {
+    let mut folder = with_agents();
+    works(&mut folder, &[1]);
+    let failed = talia_native::updates_scenes::failed_machine();
+    folder.runtime.update(|app, _| {
+        app.everything.show(failed);
+        app.restart_when_free(Default::default());
+    });
+    settle(&mut folder.runtime);
+    folder.click("release");
+    folder.click("updates-dismiss");
+    assert!(folder.runtime.state.everything.run().is_none());
+    assert_eq!(folder.stands(), Some(Stands::Agents(1)));
+}
+
 /// "Retry" is about the machine that failed.
 #[test]
 fn retry_does_not_take_later_back() {

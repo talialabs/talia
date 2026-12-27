@@ -447,7 +447,9 @@ fn programs(look: &Look, main: &Main) -> Option<El> {
 
 /// What the sidebar says about updates, if anything.
 pub(crate) fn sidebar(look: &Look, main: &Main) -> Option<El> {
-    let (server, programs) = (server(look, main), programs(look, main));
+    // The web app has no card for a server at all: the capsule at the foot says it.
+    let server = { (!main.updates_in_a_run()).then(|| server(look, main)) }.flatten();
+    let programs = programs(look, main);
     (server.is_some() || programs.is_some())
         .then(|| col().key("updates").children(server).children(programs))
 }

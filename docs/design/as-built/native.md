@@ -4395,11 +4395,12 @@ Missing or not tried:
   no room beside "Later" only "5s" stands there. How much room there is, is reckoned from the sidebar's width (`pages_view::foot_room`), since
   a view does not know its own. A press opens the list: this app and each machine with its state and why it failed.
   talia's own in it: what the restart waits for ("Waits for 2 agents", in the list the whole sentence), "Restart now", "Other updates" (the
-  window, while only this app's restart waits), and "Do not wait" for "When they are done". A run that went well leaves with a message, or
+  window, while only this app's restart waits), and "Cancel" for "When they are done". A run that went well leaves with a message, or
   when its list is closed.
   **A countdown always takes the capsule**, also from a run that failed or an update that waits: nothing else would announce the restart.
   "Later" leaves the restart in the list ("Restart to update", as upstream's `onRestart`) for as long as the run is there, and a "Retry" after
-  it is only about the machines. A machine's time counts from when its own server began, not from the press.
+  it is only about the machines; so is one after a start, where this app was closed before it was replaced (both are `Run::behind`).
+  The sidebar's card of a single server's update is not there during a run: upstream has none. A machine's time counts from when its own server began, not from the press.
 - The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
   and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
   last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
@@ -4438,8 +4439,8 @@ Missing or not tried:
   know of the newer version for some moments.
 - A server can say in `note` what it waits for ("Its files are being published…"). For `SHA256SUMS`, which GitHub does not
   have for a moment while files are added to a release, this app asks again for some seconds (`updater/fetch.rs`).
-- The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
-  and a server update begun on the About page stay.
+- The sidebar no longer says "Agent update available" and "Server update available". Its pill of the agents' programs, and the card of a server update begun
+  on the About page, stay.
 - Not as in the web app: servers in the app are replaced with it and have no row of their own; this app does not
   restart by itself after a failure; the message after the restart stands beside the run at the foot; a server is
   fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's

@@ -801,8 +801,14 @@ impl App {
 
     /// "Later": this app stays as it is until somebody presses the arrow (`postponeUpdateRestart`).
     pub fn restart_later(&mut self) {
+        let update = { self.updater.update() }.filter(|one| one.action() == Action::Install);
+        let ready = update
+            .and_then(|update| update.version())
+            .map(str::to_owned);
         if let Some(run) = &mut self.everything.run {
             run.leaves_the_app();
+            // Also where the restart was none of the run's: "Retry" does not take this back.
+            run.behind = ready.or(run.behind.take());
         }
         self.update_later();
         self.close_updates();

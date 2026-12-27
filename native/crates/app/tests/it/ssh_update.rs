@@ -124,7 +124,7 @@ fn one_press_brings_the_server_that_this_app_started_there_to_its_release() {
     assert_eq!(run.steps[0].stage, Some(Stage::Downloading));
     // The server serves on while its machine fetches the new version.
     assert!(connected(&runtime));
-    assert!(says(&runtime, "Downloading…"));
+    assert!(says(&runtime, "downloading "));
     there.there.set("slow", false);
     is_done(&mut runtime, &there);
     assert_eq!(there.there.updates().len(), 1);

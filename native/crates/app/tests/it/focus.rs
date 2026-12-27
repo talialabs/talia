@@ -95,7 +95,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "everything_view.rs",
-        3,
+        4,
         "the foot of the list of threads is there once, and its list lies over the window",
     ),
     (

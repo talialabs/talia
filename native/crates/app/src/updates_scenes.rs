@@ -849,6 +849,16 @@ fn run(programs: &Part, itself: &Part) -> Run {
     }
 }
 
+/// A run in which a machine failed that is not there any more, without this app.
+#[must_use]
+pub fn failed_machine() -> Run {
+    let failed = Part::Failed("There is no room.".to_owned());
+    Run {
+        app: None,
+        ..run(&Part::No, &failed)
+    }
+}
+
 fn running(app: &mut App, dark: bool) {
     offered(app, dark, "respawn");
     if let Some(main) = app.main_mut() {

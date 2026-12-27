@@ -310,6 +310,9 @@ impl App {
                 ..Capsule::new(label).act(act)
             });
         }
+        if self.restarts() {
+            return Some(self.restart_shown());
+        }
         Some(if run.own() == Some(&Own::Asks) {
             Capsule {
                 sentence: "This app is ready. Restart to update it.".to_owned(),

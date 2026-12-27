@@ -411,6 +411,14 @@ impl App {
         self.restart();
     }
 
+    /// The question before the restart is shown. Not where nobody was asked and the foot of the
+    /// sidebar says that it has begun.
+    pub(crate) fn shows_the_question(&self) -> bool {
+        let state = &self.updater;
+        let unasked = state.preparing && state.versions.unasked.is_some();
+        state.asking && !(unasked && self.shows_the_foot())
+    }
+
     /// A scene in which the restart has begun.
     pub(crate) fn show_restarting(&mut self) {
         self.updater.versions.ends_the_wait();

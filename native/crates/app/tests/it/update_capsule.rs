@@ -66,6 +66,8 @@ fn each_state_is_said_in_the_words_of_the_web_app() {
         assert_eq!((shown.label.as_str(), shown.tone), (words, tone), "{name}");
         assert_eq!(shown.act, act, "{name}");
         assert!(!has(&runtime, "updates-card"), "{name}");
+        // Nor does the question come up when the restart begins: nobody is asked any more.
+        assert!(!has(&runtime, "update-question"), "{name}");
         assert!(main_of(&runtime).notices_said().is_empty(), "{name}");
     }
 }
@@ -111,6 +113,25 @@ fn a_narrow_sidebar_has_a_circle_with_the_seconds_or_the_sign() {
         assert!(drawn(&runtime).is_empty(), "{name}");
         assert!((wide(&runtime) - 32.0).abs() < 0.5, "{name}");
     }
+}
+
+/// A screen reader hears it once: that element stays the same while the seconds go.
+#[test]
+fn the_countdown_is_said_once() {
+    let runtime = scene("updates-restart");
+    let said: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|one| one.role == "status" && one.path.contains("update"))
+        .filter_map(|one| one.label)
+        .collect();
+    assert_eq!(said, ["This app restarts in a few seconds."]);
+}
+
+/// The capsule says it for all machines, as in the web app, which has no such card.
+#[test]
+fn the_card_of_one_server_is_not_there_beside_the_capsule() {
+    let runtime = scene("updates-machines-running");
+    assert!(has(&runtime, "update-capsule"));
+    assert!(!has(&runtime, "update-stage"));
 }
 
 #[test]
