@@ -48,6 +48,7 @@ Usage: talia [start|serve] [options] [cwd]
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
        talia service install [--port <port>] [--host <host>] [--lan]
+                             [--tailscale-serve] [--tailscale-serve-port <port>]
                              [--static-dir <dir>] [--base-dir <dir>]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
@@ -242,6 +243,12 @@ pub enum Command {
     Import(Import),
     Methods(crate::listing::Show),
     Service(talia_service::Command),
+    /// Whether this data folder's server may be published on the tailnet at this
+    /// https port; without one only whether the administrator lets it be.
+    LookAtTailscale {
+        base_dir: PathBuf,
+        port: Option<u16>,
+    },
     /// With the state directory of the server it is for.
     Tunnel(talia_tunnel::command::Command, PathBuf),
     /// As above.
@@ -631,7 +638,16 @@ fn service(
     mut arguments: impl Iterator<Item = OsString>,
     around: &Surroundings<'_>,
 ) -> Result<Command, UsageError> {
-    const TAKEN: &[&str] = &["base-dir", "port", "host", "lan", "static-dir", "log-level"];
+    const TAKEN: &[&str] = &[
+        "base-dir",
+        "port",
+        "host",
+        "lan",
+        "static-dir",
+        "log-level",
+        "tailscale-serve",
+        "tailscale-serve-port",
+    ];
     let what = arguments.next().unwrap_or_default();
     let arguments: Vec<OsString> = arguments.collect();
     let command = match what.to_string_lossy().as_ref() {
@@ -647,6 +663,8 @@ fn service(
         "finish-by-hand" => return finish_by_hand(&arguments, around),
         "take-over" => return take_over(&arguments),
         "finish-left" => return finish_left(&arguments, around),
+        // The same for the app on this computer, before and after its switch.
+        "tailscale" => return tailscale(&arguments, around),
         "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help(help::SERVICE)),
         "start" => {
@@ -678,6 +696,36 @@ fn service(
     Ok(Command::Service(talia_service::Command::Install(
         install_options(arguments, &flags, around)?,
     )))
+}
+
+/// The arguments after `service tailscale`: `on` or `off`, or a look at what `on`
+/// would do.
+fn tailscale(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
+    let wrong = || UsageError("service tailscale is for talia's app alone".to_owned());
+    let (mut turns, mut port, mut base_dir) = (None, None, None);
+    let mut arguments = arguments.iter().map(|word| word.to_string_lossy());
+    while let Some(word) = arguments.next() {
+        match word.as_ref() {
+            "on" | "off" if turns.is_none() => turns = Some(word == "on"),
+            "--port" => {
+                let named = arguments.next().and_then(|port| port.parse().ok());
+                port = Some(named.filter(|port| *port > 0).ok_or_else(wrong)?);
+            }
+            "--base-dir" => base_dir = Some(arguments.next().ok_or_else(wrong)?),
+            _ => return Err(wrong()),
+        }
+    }
+    let base_dir = around.base_dir(base_dir.as_deref())?;
+    let port = match (turns, port) {
+        (None, port) => return Ok(Command::LookAtTailscale { base_dir, port }),
+        (Some(false), Some(_)) => return Err(wrong()),
+        (Some(false), None) => None,
+        (Some(true), port) => Some(port.unwrap_or(talia_tailscale::DEFAULT_SERVE_PORT)),
+    };
+    Ok(Command::Service(talia_service::Command::Tailscale {
+        base_dir,
+        port,
+    }))
 }
 
 /// The arguments after `service protect`.
@@ -895,6 +943,7 @@ fn install_options(
             .unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string()),
         lan: options.private_network_only,
         port,
+        tailscale_serve: options.tailscale_serve,
         static_dir: static_dir.transpose()?,
         log_level: flags.get("log-level").map(str::to_owned),
     })
@@ -2194,6 +2243,7 @@ mod tests {
             host: "127.0.0.1".to_owned(),
             lan: false,
             port: DEFAULT_PORT,
+            tailscale_serve: None,
             static_dir: None,
             log_level: None,
         };
@@ -2216,6 +2266,31 @@ mod tests {
                 ..plain.clone()
             }))
         );
+        assert_eq!(
+            read("service install --tailscale-serve --tailscale-serve-port 8443"),
+            Ok(install(talia_service::Install {
+                tailscale_serve: Some(8443),
+                ..plain.clone()
+            }))
+        );
+        let published = |port| {
+            Ok(talia_service::Command::Tailscale {
+                base_dir: "/home/u/.talia".into(),
+                port,
+            })
+        };
+        assert_eq!(read("service tailscale on"), published(Some(443)));
+        assert_eq!(
+            read("service tailscale on --port 8443"),
+            published(Some(8443))
+        );
+        assert_eq!(read("service tailscale off"), published(None));
+        for wrong in ["on --port 0", "off --port 1", "up", "on now", "on --lan"] {
+            assert!(
+                read(&format!("service tailscale {wrong}")).is_err(),
+                "{wrong}"
+            );
+        }
         assert_eq!(read("service status"), Ok(talia_service::Command::Status));
         assert_eq!(
             read("service update target/package"),

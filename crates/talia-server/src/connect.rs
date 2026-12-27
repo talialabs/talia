@@ -51,6 +51,7 @@ impl Host for Machine {
                 host: Ipv4Addr::LOCALHOST.to_string(),
                 lan: false,
                 port: first.unwrap_or(DEFAULT_PORT),
+                tailscale_serve: None,
                 static_dir: None,
                 log_level: None,
             };

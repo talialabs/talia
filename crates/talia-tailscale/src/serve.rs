@@ -1,12 +1,13 @@
 //! `manageTailscaleServe`: publishing this server for as long as it runs.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use crate::parse::{self, Holder, Target};
-use crate::{Diagnostic, Error, RootHolder, Tailscale};
+use crate::parse::Target;
+use crate::{Diagnostic, Error, RootHolder, Tailscale, left};
 
 /// `TAILSCALE_SERVE_REPAIR_INTERVAL`.
 const REPAIR: Duration = Duration::from_secs(30);
@@ -18,6 +19,19 @@ pub struct Publication {
     pub url_host: String,
     pub local_port: u16,
     pub serve_port: u16,
+    /// Where the server writes down that the route is its own, for the start
+    /// after a crash ([`crate::clear`]).
+    pub note: PathBuf,
+}
+
+impl Publication {
+    pub(crate) fn target(&self) -> Target {
+        let bare = self.url_host.trim_start_matches('[').trim_end_matches(']');
+        Target {
+            host: bare.to_owned(),
+            port: self.local_port,
+        }
+    }
 }
 
 struct Route<'a> {
@@ -27,14 +41,39 @@ struct Route<'a> {
     /// A route of ours may be there: the port was ever seen not to be
     /// somebody else's.
     may_own: bool,
+    /// What an earlier run left somewhere else is dealt with.
+    cleared: bool,
+}
+
+/// Why nothing is published on the port.
+enum Closed {
+    Unread(Error),
+    /// Everybody on the internet would reach the server.
+    Funnel,
+    /// Whether that is so could not be read.
+    FunnelUnread,
 }
 
 impl Route<'_> {
-    async fn holder(&mut self) -> Result<RootHolder, Error> {
-        let holder = self
+    async fn holder(&mut self) -> Result<RootHolder, Closed> {
+        if !self.cleared {
+            let next = &self.publication;
+            self.cleared =
+                left::clear(self.tailscale, &next.note, next.local_port, Some(next)).await;
+        }
+        let looked = self
             .tailscale
-            .root_holder(self.publication.serve_port, &self.target)
+            .port(self.publication.serve_port, &self.target)
             .await;
+        let holder = match looked {
+            // Another's port is left alone, on Funnel or not.
+            Ok((holder, funnel)) if holder == RootHolder::Other || funnel == Some(false) => {
+                Ok(holder)
+            }
+            Ok((_, Some(_))) => return Err(Closed::Funnel),
+            Ok((_, None)) => return Err(Closed::FunnelUnread),
+            Err(error) => Err(error),
+        };
         // Where it cannot be told which route is under this machine's name, one
         // of them is ours all the same, and the release looks again.
         if matches!(
@@ -43,11 +82,16 @@ impl Route<'_> {
         ) {
             self.may_own = true;
         }
-        holder
+        holder.map_err(Closed::Unread)
     }
 
     async fn ensure(&self) -> Result<(), Error> {
         let publication = &self.publication;
+        // Before the route is there: a crash in between leaves no route that
+        // nobody knows for talia's.
+        if let Err(error) = left::write(publication) {
+            tracing::warn!(%error, "could not note the Tailscale Serve route");
+        }
         self.tailscale
             .ensure_serve(
                 &publication.url_host,
@@ -71,13 +115,25 @@ impl Route<'_> {
                 );
                 return Some(false);
             }
-            Err(error) => {
+            Err(Closed::Unread(error)) => {
                 tracing::warn!(
                     local_port,
                     serve_port,
                     %error,
                     "Tailscale Serve left off; its current routes could not be read"
                 );
+                return Some(false);
+            }
+            Err(closed) => {
+                let why = match closed {
+                    Closed::Funnel => {
+                        "Tailscale Funnel is on for its port, which would open talia to the internet"
+                    }
+                    _ => "whether Tailscale Funnel is on for its port could not be read",
+                };
+                tracing::warn!(local_port, serve_port, "Tailscale Serve left off; {why}");
+                // One that a crash left is on Funnel with the port.
+                left::clear(self.tailscale, &self.publication.note, local_port, None).await;
                 return Some(false);
             }
             Ok(holder) => holder,
@@ -135,53 +191,28 @@ impl Route<'_> {
     /// may hold it by now, or it may sit under a former name of the machine.
     async fn release(&self) {
         let serve_port = self.publication.serve_port;
-        let (routes, status) = tokio::join!(self.tailscale.serve_status(), self.tailscale.status());
-        let ours = match (routes, status) {
-            (Ok(text), Ok(status)) => {
-                let name = status.magic_dns_name.map(|name| name.to_lowercase());
-                let routes = parse::routes_to(&text, &self.target).unwrap_or_default();
-                routes.iter().any(|route| {
-                    route.serve_port == i64::from(serve_port)
-                        && route.mount.as_deref() == Some("/")
-                        && route.owner.is_none()
-                        && route.ambiguous.is_none()
-                        && route.host.as_ref().map(|host| host.to_lowercase()) == name
-                })
-            }
-            // The name is not to be had. Whichever it is, what is turned off is
-            // ours if no root of the port is anybody else's.
-            (Ok(text), Err(_)) => only_ours(&text, serve_port, &self.target),
-            _ => false,
-        };
-        if !ours {
+        let ours = left::is_ours(self.tailscale, serve_port, &self.target).await;
+        if ours != Some(true) {
             tracing::info!(
                 serve_port,
                 "Tailscale Serve left on; its root route is not known to be ours"
             );
+            // Unread, the next start looks once more.
+            if ours == Some(false) {
+                left::forget(&self.publication.note);
+            }
             return;
         }
         match self.tailscale.disable_serve(serve_port).await {
-            Ok(()) => tracing::info!(serve_port, "Tailscale Serve disabled"),
+            Ok(()) => {
+                left::forget(&self.publication.note);
+                tracing::info!(serve_port, "Tailscale Serve disabled");
+            }
             Err(error) => {
                 tracing::warn!(serve_port, %error, "Failed to disable Tailscale Serve");
             }
         }
     }
-}
-
-/// Whether there are handlers at the root of `serve_port` and every one of them
-/// is surely this server's.
-fn only_ours(routes: &str, serve_port: u16, target: &Target) -> bool {
-    let (Some(holders), Some(leading_here)) = (
-        parse::root_holders(routes, serve_port, target),
-        parse::routes_to(routes, target),
-    ) else {
-        return false;
-    };
-    let unsure = leading_here
-        .iter()
-        .any(|route| route.serve_port == i64::from(serve_port) && route.ambiguous.is_some());
-    !unsure && !holders.is_empty() && holders.iter().all(|holder| *holder == Holder::Ours)
 }
 
 /// A route that led to a port where nothing listened just then may be one the
@@ -205,19 +236,13 @@ pub async fn manage(
     published: oneshot::Sender<bool>,
     stop: CancellationToken,
 ) {
-    let target = Target {
-        host: publication
-            .url_host
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .to_owned(),
-        port: publication.local_port,
-    };
+    let target = publication.target();
     let mut route = Route {
         tailscale,
         publication,
         target,
         may_own: false,
+        cleared: false,
     };
     // Not interrupted: a publish that was cut may still have taken effect.
     let Some(up) = route.publish().await else {

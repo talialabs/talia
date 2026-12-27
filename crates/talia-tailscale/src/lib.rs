@@ -8,7 +8,10 @@
 //! still leads here.
 
 mod command;
+mod left;
+mod look;
 pub mod parse;
+pub mod policy;
 mod probe;
 pub mod serve;
 mod serving;
@@ -20,6 +23,8 @@ use std::time::Duration;
 use talia_prims::Clock;
 
 pub use command::{Diagnostic, Error};
+pub use left::{clear, clear_until};
+pub use look::{Look, look};
 pub use probe::{Answerer, answers_as, who_answers};
 pub use serving::Serving;
 
@@ -127,7 +132,28 @@ impl Tailscale {
         target: &parse::Target,
     ) -> Result<RootHolder, Error> {
         let text = self.serve_status().await?;
-        let holders = parse::root_holders(&text, serve_port, target).ok_or(Error::Status)?;
+        self.holder_in(&text, serve_port, target).await
+    }
+
+    /// The same, and whether Funnel is on for the port: None if that cannot be
+    /// read.
+    async fn port(
+        &self,
+        serve_port: u16,
+        target: &parse::Target,
+    ) -> Result<(RootHolder, Option<bool>), Error> {
+        let text = self.serve_status().await?;
+        let funnel = parse::funnel_on_port(&text, serve_port);
+        Ok((self.holder_in(&text, serve_port, target).await?, funnel))
+    }
+
+    async fn holder_in(
+        &self,
+        text: &str,
+        serve_port: u16,
+        target: &parse::Target,
+    ) -> Result<RootHolder, Error> {
+        let holders = parse::root_holders(text, serve_port, target).ok_or(Error::Status)?;
         if holders.is_empty() {
             return Ok(RootHolder::Nobody);
         }
@@ -152,7 +178,7 @@ impl Tailscale {
             }
         }
         let mixed = taken || !dead.is_empty();
-        if ours && (!mixed || self.ours_by_name(&text, serve_port, target).await?) {
+        if ours && (!mixed || self.ours_by_name(text, serve_port, target).await?) {
             return Ok(RootHolder::Ours);
         }
         Ok(if taken {

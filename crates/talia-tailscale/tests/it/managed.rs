@@ -21,14 +21,14 @@ use crate::rows;
 
 /// The port the server is said to listen on, one with a live listener and one
 /// with none.
-struct Ports {
-    ours: u16,
-    live: u16,
-    dead: u16,
+pub(crate) struct Ports {
+    pub ours: u16,
+    pub live: u16,
+    pub dead: u16,
     _listeners: [TcpListener; 2],
 }
 
-fn ports() -> Ports {
+pub(crate) fn ports() -> Ports {
     let listen = || TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = |listener: &TcpListener| listener.local_addr().expect("an address").port();
     let (ours, live, dead) = (listen(), listen(), listen());
@@ -59,13 +59,13 @@ fn two_names(former: &str, current: &str) -> String {
     )
 }
 
-struct Machine {
-    folder: tempfile::TempDir,
-    program: PathBuf,
+pub(crate) struct Machine {
+    pub folder: tempfile::TempDir,
+    pub program: PathBuf,
 }
 
 impl Machine {
-    fn new(scenario: &Value, ports: &Ports) -> Self {
+    pub fn new(scenario: &Value, ports: &Ports) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let program = folder.path().join("tailscale");
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/fake-tailscale.sh");
@@ -92,7 +92,7 @@ impl Machine {
         Self { folder, program }
     }
 
-    fn calls(&self, ports: &Ports) -> Vec<String> {
+    pub fn calls(&self, ports: &Ports) -> Vec<String> {
         let calls = fs::read_to_string(self.folder.path().join("calls")).unwrap_or_default();
         calls
             .lines()
@@ -100,11 +100,12 @@ impl Machine {
             .collect()
     }
 
-    fn publication(&self, ports: &Ports) -> Publication {
+    pub fn publication(&self, ports: &Ports) -> Publication {
         Publication {
             url_host: "127.0.0.1".to_owned(),
             local_port: ports.ours,
             serve_port: 8443,
+            note: self.folder.path().join("tailscale-serve.json"),
         }
     }
 }
@@ -229,7 +230,7 @@ async fn a_port_that_is_left_by_the_other_is_taken() {
 }
 
 /// A route at `desktop.tail.ts.net:8443` that leads to `port` here.
-fn route_to(port: &str) -> String {
+pub(crate) fn route_to(port: &str) -> String {
     format!(
         r#"{{"Web":{{"desktop.tail.ts.net:8443":{{"Handlers":{{"/":{{"Proxy":"http://127.0.0.1:{port}"}}}}}}}}}}"#
     )

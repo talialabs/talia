@@ -53,6 +53,7 @@ use crate::manager::{Manager, State};
 pub use crate::progress::Terminal;
 pub use crate::protect::Protect;
 pub use crate::release::Channel;
+pub use crate::server::{Running, record as server_of};
 use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
@@ -103,6 +104,9 @@ const OF_THE_SHELL: &[&str] = &[
 #[error("{0}")]
 pub struct Refused(String);
 
+/// The https port of `--tailscale-serve` that nobody has to name.
+const USUAL_SERVE_PORT: u16 = 443;
+
 /// What the service starts the server with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Install {
@@ -113,6 +117,8 @@ pub struct Install {
     pub lan: bool,
     /// Always one port, so that the address stays the same.
     pub port: u16,
+    /// `--tailscale-serve`: published over https on the tailnet, at this port.
+    pub tailscale_serve: Option<u16>,
     /// As it was named, links unresolved: after an update it is the new
     /// version's folder.
     pub static_dir: Option<PathBuf>,
@@ -123,6 +129,13 @@ pub struct Install {
 pub enum Command {
     Install(Install),
     Status,
+    /// Publishes the service that is installed for this data folder over https on
+    /// the tailnet, at this port, or no longer, and restarts it. Nothing else of it
+    /// changes. For the app on this computer.
+    Tailscale {
+        base_dir: PathBuf,
+        port: Option<u16>,
+    },
     Restart,
     Stop,
     Uninstall,
@@ -282,6 +295,12 @@ impl Around {
         } else if options.host != "127.0.0.1" {
             words.push_str(&format!(" --host {}", options.host));
         }
+        if let Some(port) = options.tailscale_serve {
+            words.push_str(" --tailscale-serve");
+            if port != USUAL_SERVE_PORT {
+                words.push_str(&format!(" --tailscale-serve-port {port}"));
+            }
+        }
         words.push_str(&self.folder_words(options));
         if let Some(folder) = &options.static_dir {
             words.push_str(&format!(" --static-dir {}", shown(&self.home, folder)));
@@ -349,6 +368,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Overview { base_dir, json } => service.overview(&base_dir, json).await,
         Command::Install(options) => service.install(&options, true).await,
         Command::Status => service.status().await,
+        Command::Tailscale { base_dir, port } => service.tailscale(&base_dir, port).await,
         Command::Restart => service.restart().await,
         Command::Stop => service.stop().await,
         Command::Uninstall => service.uninstall().await,
@@ -545,6 +565,23 @@ impl Service<'_> {
                 path.display()
             ))),
         }
+    }
+
+    /// The same service, published on the tailnet at `port` or not at all.
+    async fn tailscale(&self, base_dir: &Path, port: Option<u16>) -> Result<String, Refused> {
+        let before = self.installed()?.ok_or_else(|| self.not_installed())?;
+        let options = Install {
+            tailscale_serve: port,
+            ..before.clone()
+        };
+        if before.base_dir != base_dir {
+            let now = Install {
+                base_dir: base_dir.to_owned(),
+                ..options
+            };
+            return Err(self.other_folder(&before, &now, "service status"));
+        }
+        self.install(&options, true).await
     }
 
     /// `words` is the command that was meant for `before`'s folder, maybe.
@@ -969,10 +1006,15 @@ impl Service<'_> {
             true => "the private network (--lan)".to_owned(),
             false => options.host.clone(),
         };
+        let serves = |options: &Install| match options.tailscale_serve {
+            Some(port) => format!("on, port {port}"),
+            None => "off".to_owned(),
+        };
         let level = |options: &Install| options.log_level.clone().unwrap_or("info".to_owned());
         let both = [
             ("port", before.port.to_string(), now.port.to_string()),
             ("host", host(before), host(now)),
+            ("Tailscale HTTPS", serves(before), serves(now)),
             ("web app", folder(before), folder(now)),
             ("log level", level(before), level(now)),
         ];

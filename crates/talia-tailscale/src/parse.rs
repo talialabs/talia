@@ -240,6 +240,32 @@ pub fn funnel_on(text: &str, host_port: &str) -> Option<bool> {
     Some(allows(&parsed) || sessions.any(|(_, config)| allows(config)))
 }
 
+/// Whether Funnel is on for `serve_port`, under whatever name: before talia
+/// publishes there. None when that cannot be read, also where only a part of it
+/// is not as Tailscale writes it. talia's own; upstream does not look.
+#[must_use]
+pub fn funnel_on_port(text: &str, serve_port: u16) -> Option<bool> {
+    let parsed = talia_json::parse(text).ok()?;
+    if parsed.is_null() {
+        return Some(false);
+    }
+    let parsed = parsed.as_object()?;
+    let sessions = optional(parsed, "Foreground")?.into_iter().flatten();
+    let mut configs = vec![parsed];
+    for (_, session) in sessions {
+        configs.push(session.as_object()?);
+    }
+    let mut on = false;
+    for config in configs {
+        for (host_port, allowed) in optional(config, "AllowFunnel")?.into_iter().flatten() {
+            let (_, port) = host_port.rsplit_once(':')?;
+            let port: u16 = port.parse().ok()?;
+            on |= allowed.as_bool()? && port == serve_port;
+        }
+    }
+    Some(on)
+}
+
 /// `Number(text)` where it is a whole number.
 fn whole_number(text: &str) -> Option<i64> {
     let text = talia_prims::js::trim(text);

@@ -11,6 +11,9 @@ use talia_service::{
     Answer, Around, Choice, Command, Connect, Interrupted, Picked, SelfUpdateFeature, Serves,
     Start, Terminal,
 };
+use talia_tailscale::Tailscale;
+use talia_tailscale::parse::Target;
+use talia_tailscale::policy::Places;
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{access, connect, version};
@@ -225,6 +228,54 @@ pub fn self_update(serves: Serves) -> SelfUpdateFeature {
         ..around(home.unwrap_or_default(), program.ok())
     };
     SelfUpdateFeature::new(Arc::new(around), talia_web::SERVER_VERSION, serves)
+}
+
+/// Says as JSON what stands in the way of publishing the server of `base_dir` on
+/// the tailnet, and where it would be. Changes nothing.
+pub fn look_at_tailscale(base_dir: &Path, port: Option<u16>) -> ExitCode {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    let runtime = match runtime {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let target = server_at(base_dir);
+    let look = runtime.block_on(async {
+        let tailscale = Tailscale::new(Arc::new(SystemClock::new()));
+        talia_tailscale::look(&tailscale, &Places::default(), port, &target).await
+    });
+    match talia_json::to_string(&look) {
+        Ok(said) => {
+            println!("{said}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Where Tailscale would lead: to the server that runs with this data.
+fn server_at(base_dir: &Path) -> Target {
+    let running = talia_service::server_of(base_dir);
+    let host = running
+        .as_ref()
+        .map_or("127.0.0.1", |running| running.host());
+    let everywhere = host
+        .parse::<std::net::IpAddr>()
+        .is_ok_and(|host| host.is_unspecified());
+    Target {
+        host: match everywhere {
+            true => "127.0.0.1".to_owned(),
+            false => host.trim_matches(['[', ']']).to_owned(),
+        },
+        port: running.map_or(0, |running| running.port),
+    }
 }
 
 /// `program` is this one's file, links resolved.

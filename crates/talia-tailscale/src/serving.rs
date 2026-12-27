@@ -174,6 +174,7 @@ mod tests {
                 url_host: "127.0.0.1".to_owned(),
                 local_port: 3773,
                 serve_port: 8443,
+                note: "tailscale-serve.json".into(),
             },
             "environment".to_owned(),
         );

@@ -695,3 +695,46 @@ async fn a_service_whose_systemd_does_not_answer_is_not_called_absent() {
     let refused = refused.unwrap_err().to_string();
     assert!(refused.contains("nothing was changed"), "{refused}");
 }
+
+/// `talia service tailscale`, which the app's switch runs.
+#[tokio::test]
+async fn tailscale_https_is_switched_and_the_rest_stays() {
+    let mut machine = Machine::new();
+    same_version(&mut machine);
+    let publish = |port| Command::Tailscale {
+        base_dir: options(&machine).base_dir,
+        port,
+    };
+    let refused = machine.run(publish(Some(443))).await.unwrap_err();
+    let refused = refused.to_string();
+    assert!(refused.contains("not installed as a service"), "{refused}");
+
+    machine
+        .run(Command::Install(options(&machine)))
+        .await
+        .unwrap();
+    let unit = machine.unit().unwrap();
+    let count = restarts(&machine);
+    let said = machine.run(publish(Some(8443))).await.unwrap();
+    let changed = "Changed Tailscale HTTPS: on, port 8443 (was off).";
+    assert!(said.contains(changed), "{said}");
+    let on = machine.unit().unwrap();
+    let words = "\"--tailscale-serve=true\" \"--tailscale-serve-port\" \"8443\"";
+    assert!(on.contains(words), "{on}");
+    assert_eq!(on.replace(&format!(" {words}"), ""), unit);
+    assert!(restarts(&machine) > count);
+    // What else is changed leaves it as it is.
+    machine.run(up(&machine, Some(true), true)).await.unwrap();
+    assert!(machine.unit().unwrap().contains(words));
+    machine.run(up(&machine, Some(false), true)).await.unwrap();
+
+    machine.run(publish(None)).await.unwrap();
+    assert_eq!(machine.unit().unwrap(), unit);
+    let elsewhere = Command::Tailscale {
+        base_dir: "/elsewhere".into(),
+        port: Some(443),
+    };
+    let refused = machine.run(elsewhere).await.unwrap_err().to_string();
+    assert!(refused.contains("The service has its data in"), "{refused}");
+    assert_eq!(machine.unit().unwrap(), unit);
+}

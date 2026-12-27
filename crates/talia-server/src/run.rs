@@ -14,6 +14,7 @@ use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, descriptors, timeout};
 use talia_service::Serves;
 use talia_store::{StateDir, Store};
+use talia_tailscale::policy::{Places, denial};
 use talia_tailscale::serve::Publication;
 use talia_tailscale::{Serving, Tailscale};
 use talia_web::BrowserSpans;
@@ -37,6 +38,8 @@ use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
 /// How long a stopping server waits for its sockets to have said goodbye.
+/// What `--tailscale-serve` published, beside the data (`talia_tailscale::clear`).
+const SERVE_NOTE: &str = "tailscale-serve.json";
 const SOCKETS_CLOSE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, thiserror::Error)]
@@ -188,12 +191,21 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
             return Err(error);
         }
     };
+    let mut server = options.server;
     let publication = options.tailscale_serve.map(|serve_port| Publication {
         url_host: loopback_url_host(listener.address),
         local_port: listener.port,
         serve_port,
+        note: server.state_dir.join(SERVE_NOTE),
     });
-    let mut server = options.server;
+    // Upstream's server does not start then. A service would try for ever.
+    let publication = match publication {
+        Some(_) if let Some(why) = denial(&Places::default(), &*env.clock).await => {
+            tracing::warn!("Tailscale Serve left off; {why}");
+            None
+        }
+        publication => publication,
+    };
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
     let private = options.private_network_only;
@@ -548,9 +560,15 @@ impl Running {
                 Arc::clone(&self.env.clock),
                 self.stop.clone(),
             ));
-            served = serving
-                .as_ref()
-                .map(|serving| serving.start(serve_stop.clone()));
+            served = Some(match &serving {
+                Some(serving) => serving.start(serve_stop.clone()),
+                None => tokio::spawn(talia_tailscale::clear_until(
+                    Tailscale::new(Arc::clone(&self.env.clock)),
+                    self.server.state_dir.join(SERVE_NOTE),
+                    self.server.port,
+                    serve_stop.clone(),
+                )),
+            });
             // The way in waits for Tailscale Serve; the late hooks do not.
             let way_in = async {
                 // Nobody reads a service's output but the system's journal.

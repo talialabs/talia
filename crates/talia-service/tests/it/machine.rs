@@ -451,6 +451,7 @@ impl Machine {
             host: "127.0.0.1".to_owned(),
             lan: false,
             port: self.port,
+            tailscale_serve: None,
             static_dir: None,
             log_level: None,
         })
