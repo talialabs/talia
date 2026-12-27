@@ -109,6 +109,8 @@ pub struct Versions {
     /// The restart under way was not asked about: no agent worked. Whether the person had chosen to
     /// wait for that.
     pub(super) unasked: Option<bool>,
+    /// What that restart ends, as it was when it began.
+    ends: Vec<String>,
     /// The app restarts by itself, as soon as it may.
     waits: Option<Wait>,
     /// The person agreed that these are interrupted.
@@ -218,6 +220,34 @@ impl App {
             self.updater.asking = true;
         }
         true
+    }
+
+    /// What a restart loses of what is written, and whether it leaves other machines alone.
+    fn restart_ends(&self) -> Vec<String> {
+        let screens = self.screens_to_ask().into_iter();
+        let written = screens.flat_map(|(server, screen)| {
+            let lost = screen.only_on_screen().into_iter();
+            lost.map(move |what| format!("{server}: {what}"))
+        });
+        let others = self.is_updating_others().then(|| "the updates".to_owned());
+        written.chain(others).collect()
+    }
+
+    /// Notes it when the restart begins.
+    pub(super) fn note_what_ends(&mut self) {
+        self.updater.versions.ends = self.restart_ends();
+    }
+
+    /// The window can be used until the quit where nobody was asked. What was begun there since is
+    /// waited for.
+    pub(super) fn waits_for_what_began(&mut self) -> bool {
+        let versions = &self.updater.versions;
+        let began = |what: &String| !versions.ends.contains(what);
+        let waits = versions.unasked.is_some() && self.restart_ends().iter().any(began);
+        if waits {
+            self.begin_the_wait();
+        }
+        waits
     }
 
     /// The same after a quit that waited for files or for an answer. True when the app stays.
@@ -406,6 +436,7 @@ impl App {
     fn restart_agreed(&mut self) {
         self.updater.versions.ends_the_wait();
         self.everything.listed = false;
+        self.everything.open = false;
         self.updater.asking = self.updater.ready.is_some();
         self.updater.versions.unasked = Some(true);
         self.restart();

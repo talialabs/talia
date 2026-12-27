@@ -544,7 +544,9 @@ pub fn list(app: &App, dark: bool) -> Vec<El> {
     // Another machine is behind, and nobody updates it: this app's restart was chosen by itself.
     let alone = app.everything.run().is_none() && !waits;
     let plan = app.everything();
-    let others = (alone && plan.has_others()).then(|| {
+    // Not once this app's restart has begun: it would end them.
+    let others = alone && app.updater.versions.waits() && plan.has_others();
+    let others = others.then(|| {
         let press = App::choose_updates;
         button(
             look,

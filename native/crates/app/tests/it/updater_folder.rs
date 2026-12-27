@@ -1145,6 +1145,51 @@ fn a_name_half_written_and_left_is_waited_for() {
     folder.is_restarting("nothing is written");
 }
 
+/// The window can be used while "Restarting…" stands at its foot.
+#[test]
+fn what_is_begun_after_the_countdown_is_waited_for() {
+    let begin: [(fn(&mut App), fn(&Stands) -> bool); 2] = [
+        (
+            |app| {
+                let main = app.main_mut().expect("main");
+                main.name_definition(true);
+                *main.naming_mut() = TextEdit::new("ship");
+            },
+            |stands| matches!(stands, Stands::Unsent(_)),
+        ),
+        (
+            |app| set_to_work(app, true),
+            |stands| *stands == Stands::Agents(1),
+        ),
+    ];
+    for (begin, waits) in begin {
+        let mut folder = pressed_in_the_window(&[]);
+        folder.runtime.update(move |app, _| {
+            app.restart_now();
+            assert!(app.updater.preparing());
+            begin(app);
+        });
+        prepared(&mut folder.runtime);
+        settle(&mut folder.runtime);
+        assert_eq!(folder.runtime.take_shell_request(), None);
+        let stands = folder.stands().expect("it waits");
+        assert!(waits(&stands), "{stands:?}");
+    }
+}
+
+/// What was there at "Restart now" does not hold it back.
+#[test]
+fn restart_now_goes_on_over_what_was_written_before_it() {
+    let mut folder = pressed_in_the_window(&[]);
+    folder.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.name_definition(true);
+        *main.naming_mut() = TextEdit::new("ship");
+        app.restart_now();
+    });
+    folder.is_restarting("the press");
+}
+
 #[test]
 fn restart_now_does_not_wait_for_the_end_of_the_countdown() {
     let mut folder = pressed_in_the_window(&[]);

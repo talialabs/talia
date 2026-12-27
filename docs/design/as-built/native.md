@@ -4400,6 +4400,8 @@ Missing or not tried:
   **A countdown always takes the capsule**, also from a run that failed or an update that waits: nothing else would announce the restart.
   "Later" leaves the restart in the list ("Restart to update", as upstream's `onRestart`) for as long as the run is there, and a "Retry" after
   it is only about the machines; so is one after a start, where this app was closed before it was replaced (both are `Run::behind`).
+  While "Restarting…" stands there the window can be used, so what was written or begun since is looked for again right before the
+  quit, and waited for (`waits_for_what_began`).
   The sidebar's card of a single server's update is not there during a run: upstream has none. A machine's time counts from when its own server began, not from the press.
 - The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
   and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
