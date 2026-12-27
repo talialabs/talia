@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# How much of a disk an import takes at its worst moment, for made-up homes. For a GitHub runner (space.yml): it makes disks.
+#   measure <test program> <file system> <new|used> <megabytes> <release:shape> ...
+# One line of JSON for each. `used`: into a talia that has a third as much of its own. File systems: ext4, xfs, btrfs, apfs.
+set -euo pipefail
+program=$1 system=$2 kind=$3 megabytes=$4
+shift 4
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+work=$(mktemp -d)
+
+. "$here/disks"
+unpack() { mkdir -p "$2" && zstd -dqc "$here/../versions/homes/$1.tar.zst" | tar -xf - -C "$2"; }
+
+one() { # <release:shape> <name>
+  local release=${1%%:*} shape=${1##*:} on=$work/$2 made own=null
+  disk "$2" $((megabytes * 14 + 2000))
+  disk "$2-tmp" $((megabytes * 2 + 500))
+  export TALIA_SPACE_TO=$on/to
+  if [ "$kind" = used ]; then
+    # What it has of its own is itself imported, from a release that is not newer than talia.
+    unpack 0.1.17 "$on/own"
+    "$here/grow" "$on/own" $((megabytes / 3)) outputs --prefix own >/dev/null
+    TALIA_SPACE_FROM=$on/own SQLITE_TMPDIR=$on-tmp "$program" --ignored --nocapture --exact space::measure >/dev/null
+    rm -r "$on/own"
+    own=$(wc -c <"$on/to/userdata/statev2.sqlite")
+  fi
+  unpack "$release" "$on/from"
+  made=$("$here/grow" "$on/from" "$megabytes" "$shape")
+  # With no more room than it asks for.
+  TALIA_SPACE_TIGHT=1 TALIA_SPACE_FROM=$on/from SQLITE_TMPDIR=$on-tmp "$program" --ignored --nocapture --exact space::measure >"$work/$2.log" 2>&1 || cat "$work/$2.log" >&2
+  sed -n 's/.*MEASURED //p' "$work/$2.log" | python3 -c '
+import json, sys
+told = json.load(sys.stdin)
+print(json.dumps({"system": sys.argv[1], "kind": sys.argv[2], "release": sys.argv[3], "shape": sys.argv[4], "own": json.loads(sys.argv[5]), "source": json.loads(sys.argv[6]), **told}))
+' "$system" "$kind" "$release" "$shape" "$own" "$made"
+  gone "$2"; gone "$2-tmp"
+}
+
+# Each has its disk, so several can run beside each other.
+nth=0 failed=0 pids=()
+for each in "$@"; do
+  nth=$((nth + 1))
+  one "$each" "d$nth" & pids+=($!)
+  if [ ${#pids[@]} -ge "${AT_ONCE:-3}" ]; then wait "${pids[0]}" || failed=1; pids=("${pids[@]:1}"); fi
+done
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+rm -rf "$work"
+exit $failed

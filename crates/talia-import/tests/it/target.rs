@@ -290,6 +290,10 @@ async fn a_second_import_into_the_same_folder_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_import_that_does_not_fit_copies_nothing() {
     let home = Home::at(HEAD).await;
+    if talia_store::can_share_blocks(&home.path("")) {
+        // There it takes no room.
+        return;
+    }
     home.write("from/userdata/attachments/huge", "");
     let huge = home.state().join("attachments/huge");
     let file = std::fs::OpenOptions::new().write(true).open(&huge);
@@ -299,11 +303,14 @@ async fn an_import_that_does_not_fit_copies_nothing() {
 
     let error = home.import().await.unwrap_err();
 
-    let Error::NoSpace(short) = &error else {
+    let Error::NoSpace(no_space) = &error else {
         panic!("{error}");
     };
-    assert!(short[0].needed >= 1 << 43, "{short:?}");
-    assert!(error.to_string().contains("nothing was copied"), "{error}");
+    assert!(no_space.short[0].needed >= 1 << 43, "{no_space:?}");
+    let said = error.to_string();
+    for part in ["nothing was copied", "stay in use afterwards", "--to"] {
+        assert!(said.contains(part), "{said}");
+    }
     assert!(!home.to().exists(), "the folder it made is still there");
 }
 

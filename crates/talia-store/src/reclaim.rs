@@ -14,8 +14,10 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
+use rusqlite::types::Value;
 use rustix::fs::Access;
 
+use crate::migrations::table_exists;
 use crate::{Error, Store};
 
 /// The `auto_vacuum` of a database that only `VACUUM` can shrink.
@@ -102,14 +104,8 @@ impl Store {
     pub async fn rewrite_into(&self, target: PathBuf) -> Result<(), RewriteError> {
         self.exclusive(move |conn| -> Result<(), RewriteError> {
             truncate_log(conn)?;
-            let before = message_rows(conn)?;
-            // Of this connection, the new file takes it.
-            conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
-            let name = target.as_os_str().as_bytes();
-            conn.execute("VACUUM INTO CAST(?1 AS TEXT)", [name])?;
-            let written = Connection::open(&target)?;
-            if message_rows(&written)? != before {
-                written.execute_batch(REBUILD_MESSAGE_SEARCH)?;
+            if !write_into(conn, &target)? {
+                Connection::open(&target)?.execute_batch(REBUILD_MESSAGE_SEARCH)?;
             }
             Ok(())
         })
@@ -142,6 +138,83 @@ impl Store {
             Ok(rewritten?)
         })
         .await
+    }
+}
+
+/// Lets `work` take rows out of a database that nobody else has open, and gives
+/// all its free pages back at once: taking them one at a time looks through the
+/// list of all free ones for each. No log is written, which would need as much
+/// room again. So one that fails half way is damaged: this is for a copy that is
+/// thrown away then.
+pub fn shrink_copy(
+    database: &Path,
+    work: impl FnOnce(&Connection) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let conn = Connection::open(database)?;
+    let journal =
+        |mode: &str| conn.query_row(&format!("PRAGMA journal_mode = {mode}"), [], |_| Ok(()));
+    journal("OFF")?;
+    work(&conn)?;
+    let size = size(&conn)?;
+    if !size.needs_rewrite() && size.free_bytes > 0 {
+        // The commit of this moves the pages, and nothing else is in it.
+        conn.execute_batch("PRAGMA auto_vacuum = FULL; PRAGMA auto_vacuum = INCREMENTAL")?;
+    }
+    Ok(journal("WAL")?)
+}
+
+/// Writes what `conn` reads anew into `target`, a file that is not there yet:
+/// without free pages, and shrinking on its own from then on. `conn` may be one
+/// that only reads; it is one read transaction. Answers whether the messages
+/// kept their row numbers, which the search indexes are keyed by.
+pub fn write_into(conn: &Connection, target: &Path) -> rusqlite::Result<bool> {
+    let mode: i64 = conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?;
+    if mode == NONE {
+        // Of this connection, the new file takes it.
+        conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
+    }
+    let name = target.as_os_str().as_bytes();
+    conn.execute("VACUUM INTO CAST(?1 AS TEXT)", [name])?;
+    let written = Connection::open(target)?;
+    if !table_exists(&written, "orchestration_v2_projection_messages")? {
+        return Ok(true);
+    }
+    keep_their_rows(conn, &written)
+}
+
+const MESSAGE_ROWS: &str =
+    "SELECT message_id, rowid FROM orchestration_v2_projection_messages ORDER BY message_id";
+
+/// Whether each message that both databases have has the same row number: the
+/// first may have been written since the second was made of it.
+fn keep_their_rows(conn: &Connection, written: &Connection) -> rusqlite::Result<bool> {
+    let (mut here, mut there) = (conn.prepare(MESSAGE_ROWS)?, written.prepare(MESSAGE_ROWS)?);
+    let row = |row: &rusqlite::Row<'_>| Ok((row.get::<_, Value>(0)?, row.get::<_, i64>(1)?));
+    let mut here = here.query_map([], row)?;
+    let mut mine = here.next().transpose()?;
+    for theirs in there.query_map([], row)? {
+        let (id, number) = theirs?;
+        // Both are in SQLite's order, by the bytes of the ids.
+        while mine.as_ref().is_some_and(|(mine, _)| is_before(mine, &id)) {
+            mine = here.next().transpose()?;
+        }
+        if mine
+            .as_ref()
+            .is_some_and(|mine| mine.0 == id && mine.1 != number)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Ids are text. Of anything else, which no server writes, the order is not told.
+fn is_before(one: &Value, other: &Value) -> bool {
+    match (one, other) {
+        (Value::Text(one), Value::Text(other)) => one.as_bytes() < other.as_bytes(),
+        (Value::Text(_), _) => false,
+        (_, Value::Text(_)) => true,
+        _ => false,
     }
 }
 
@@ -194,9 +267,7 @@ fn settle(conn: &Connection, before: u64) -> rusqlite::Result<()> {
 /// Which row number each message has, which the search indexes are keyed by,
 /// as one number. Reads only the index of the ids.
 fn message_rows(conn: &Connection) -> rusqlite::Result<u64> {
-    let mut statement = conn.prepare(
-        "SELECT message_id, rowid FROM orchestration_v2_projection_messages ORDER BY message_id",
-    )?;
+    let mut statement = conn.prepare(MESSAGE_ROWS)?;
     let mut rows = statement.query([])?;
     let mut hasher = DefaultHasher::new();
     while let Some(row) = rows.next()? {
@@ -384,5 +455,35 @@ mod tests {
         assert_eq!(format_bytes(1_048_575), "1.0 MiB");
         assert_eq!(format_bytes(1_073_741_823), "1.00 GiB");
         assert_eq!(format_bytes(3_221_225_472), "3.00 GiB");
+    }
+
+    #[test]
+    fn messages_that_both_have_are_compared_by_their_numbers() {
+        let of = |rows: &str| {
+            let conn = Connection::open_in_memory().unwrap();
+            let made =
+                "CREATE TABLE orchestration_v2_projection_messages (message_id TEXT PRIMARY KEY)";
+            conn.execute_batch(made).unwrap();
+            let insert = format!(
+                "INSERT INTO orchestration_v2_projection_messages (rowid, message_id) VALUES {rows}"
+            );
+            conn.execute_batch(&insert).unwrap();
+            conn
+        };
+        let written = of("(1, 'a'), (5, 'c'), (7, 'd')");
+        for (rows, kept) in [
+            ("(1, 'a'), (5, 'c'), (7, 'd')", true),
+            // Some came and went while it was written.
+            ("(1, 'a'), (3, 'b'), (7, 'd'), (9, 'e')", true),
+            ("(9, 'e')", true),
+            ("(1, 'a'), (3, 'c'), (7, 'd')", false),
+            ("(3, 'b'), (8, 'd')", false),
+        ] {
+            assert_eq!(
+                keep_their_rows(&of(rows), &written).unwrap(),
+                kept,
+                "{rows}"
+            );
+        }
     }
 }

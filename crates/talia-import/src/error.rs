@@ -2,8 +2,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use talia_kernel::ReadError;
+use talia_store::rusqlite::{ErrorCode, ffi};
 
-use crate::space::Shortage;
+use crate::space::NoSpace;
 
 /// Why nothing was imported. The messages are for the person who asked for it
 /// and say what to do.
@@ -65,8 +66,21 @@ pub enum Error {
     )]
     UnreadableNote(PathBuf),
 
-    #[error("There is not enough free disk space, and nothing was copied. {}", lines(.0))]
-    NoSpace(Vec<Shortage>),
+    #[error("{0}")]
+    NoSpace(NoSpace),
+
+    #[error(
+        "The disk filled up while the import ran. What was copied is removed again, and T3 Code's \
+         data is as it was. Free some space and import again. ({0})"
+    )]
+    Filled(String),
+
+    #[error(
+        "The disk filled up while the import ran. Every thread that came is whole, nothing that \
+         was here is changed, and T3 Code's data is as it was. Free some space and import again: \
+         it goes on with the rest. ({0})"
+    )]
+    FilledHere(String),
 
     #[error(
         "The database at {0} was left by a crash in a state that cannot be read without changing \
@@ -110,29 +124,47 @@ pub enum Error {
     Park(#[source] talia_kernel::Cause),
 }
 
-fn lines(shortages: &[Shortage]) -> String {
-    let told: Vec<String> = shortages.iter().map(ToString::to_string).collect();
-    told.join(" ")
+/// An error and what caused it, one after the other.
+fn causes<'a>(
+    error: &'a (dyn std::error::Error + 'static),
+) -> impl Iterator<Item = &'a (dyn std::error::Error + 'static)> {
+    std::iter::successors(Some(error), |error| match error.downcast_ref() {
+        Some(ReadError::Failed { cause }) => Some(&**cause),
+        _ => error.source(),
+    })
 }
 
 /// An error with what caused it.
 pub(crate) fn in_full(error: &(dyn std::error::Error + 'static)) -> String {
     let mut text = error.to_string();
-    let mut inner = Some(error);
-    while let Some(error) = inner {
-        let cause = error.to_string();
+    for cause in causes(error) {
+        let cause = cause.to_string();
         if !text.contains(&cause) {
             text = format!("{}: {cause}", text.trim_end_matches('.'));
         }
-        inner = match error.downcast_ref() {
-            Some(ReadError::Failed { cause }) => Some(&**cause),
-            _ => error.source(),
-        };
     }
     text
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+impl Error {
+    /// A disk that is full is said as that, wherever it showed.
+    pub(crate) fn or_filled(self) -> Self {
+        let is_full = |cause: &(dyn std::error::Error + 'static)| {
+            let of_file = cause.downcast_ref::<io::Error>();
+            // An error of SQLite is around this one, and not always in sight.
+            let of_database = cause.downcast_ref::<ffi::Error>();
+            of_file.is_some_and(|error| error.kind() == io::ErrorKind::StorageFull)
+                || of_database.is_some_and(|error| error.code == ErrorCode::DiskFull)
+        };
+        let is_filled = causes(&self).any(is_full);
+        match is_filled {
+            true => Self::Filled(in_full(&self)),
+            false => self,
+        }
+    }
+}
 
 pub(crate) fn file<'a>(what: &'static str, path: &'a Path) -> impl FnOnce(io::Error) -> Error + 'a {
     move |source| Error::File {
@@ -149,4 +181,41 @@ pub(crate) fn merge(what: &'static str) -> impl FnOnce(talia_kernel::Cause) -> E
 
 pub(crate) fn park(error: impl std::error::Error + Send + Sync + 'static) -> Error {
     Error::Park(talia_kernel::cause(error))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn of_sqlite(code: i32) -> talia_store::rusqlite::Error {
+        talia_store::rusqlite::Error::SqliteFailure(ffi::Error::new(code), None)
+    }
+
+    #[test]
+    fn a_full_disk_is_told_apart_wherever_it_shows() {
+        let path = Path::new("/nowhere");
+        let copy = |source| Error::Copy {
+            path: path.to_owned(),
+            source,
+        };
+        let full = || talia_store::Error::from(of_sqlite(ffi::SQLITE_FULL));
+        for error in [
+            file("write", path)(io::ErrorKind::StorageFull.into()),
+            copy(of_sqlite(ffi::SQLITE_FULL)),
+            full().into(),
+            park(full()),
+            merge("bring it")(talia_kernel::cause(full())),
+        ] {
+            let before = error.to_string();
+            let after = error.or_filled();
+            assert!(matches!(after, Error::Filled(_)), "{before}: {after}");
+        }
+        for error in [
+            file("write", path)(io::ErrorKind::PermissionDenied.into()),
+            copy(of_sqlite(ffi::SQLITE_BUSY)),
+        ] {
+            let after = error.or_filled();
+            assert!(!matches!(after, Error::Filled(_)), "{after}");
+        }
+    }
 }

@@ -62,6 +62,22 @@ fn check_space(database: u64, free: u64, directory: &Path) -> Result<()> {
     )))
 }
 
+/// Room for a copy that nothing is migrated after: itself, and what the server
+/// writes meanwhile.
+fn check_room_beside(database: u64, free: u64, directory: &Path) -> std::io::Result<()> {
+    let needed = database + database / 20;
+    if free >= needed {
+        return Ok(());
+    }
+    let short = format!(
+        "{} are needed at {}, {} are free",
+        megabytes(needed),
+        directory.display(),
+        megabytes(free),
+    );
+    Err(std::io::Error::new(std::io::ErrorKind::StorageFull, short))
+}
+
 /// What a migration may write beside a copy that shares the database's blocks.
 fn check_space_for_clone(database: u64, free: u64) -> bool {
     free >= (database / 10).max(1024 * 1024 * 1024)
@@ -82,12 +98,16 @@ fn free_space(directory: &Path) -> std::io::Result<u64> {
     Ok(blocks.saturating_mul(size))
 }
 
-/// Copies by sharing the blocks, where the file system can. By `cp`, because
-/// closing a descriptor of the database in this process would drop SQLite's
-/// locks on it.
-fn cp(from: &Path, to: &Path) -> bool {
+/// Copies a file by sharing its blocks, where the file system can
+/// ([`can_share_blocks`]): it takes no room until one of the two is written. By
+/// `cp`, because closing a descriptor of a database in this process would drop
+/// SQLite's locks on it.
+pub fn share_blocks(from: &Path, to: &Path) -> bool {
     let mut command = Command::new("cp");
     if cfg!(target_os = "macos") {
+        // A clone is a new file there, and `cp` copies in full where it cannot
+        // make one.
+        let _ = fs::remove_file(to);
         command.arg("-c");
     } else {
         command.arg("--reflink=always");
@@ -101,12 +121,24 @@ fn cp(from: &Path, to: &Path) -> bool {
     status.is_ok_and(|status| status.success())
 }
 
-/// Whether files of this folder can share blocks. On macOS `cp` copies in full
-/// without a word where they cannot, so there it is not counted on.
-fn can_clone(directory: &Path) -> bool {
-    if cfg!(target_os = "macos") {
+/// Makes `to` a clone of `from`, both in `folder`, or fails. `cp` copies in full
+/// on macOS without a word where it cannot clone.
+#[cfg(target_os = "macos")]
+fn is_cloned(folder: &Path, from: &Path, to: &Path) -> bool {
+    use rustix::fs::{CloneFlags, fclonefileat};
+    let (Ok(source), Ok(folder)) = (File::open(from), File::open(folder)) else {
         return false;
-    }
+    };
+    fclonefileat(&source, &folder, to, CloneFlags::empty()).is_ok()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_cloned(_: &Path, from: &Path, to: &Path) -> bool {
+    share_blocks(from, to)
+}
+
+/// Whether files of this folder can share blocks.
+pub fn can_share_blocks(directory: &Path) -> bool {
     let Ok(folder) = tempfile::Builder::new()
         .prefix(".clone-probe-")
         .tempdir_in(directory)
@@ -114,7 +146,7 @@ fn can_clone(directory: &Path) -> bool {
         return false;
     };
     let (from, to) = (folder.path().join("a"), folder.path().join("b"));
-    fs::write(&from, [1; 4096]).is_ok() && cp(&from, &to)
+    fs::write(&from, [1; 4096]).is_ok() && is_cloned(folder.path(), &from, &to)
 }
 
 /// Refuses when the folder has no room for a copy of `database`.
@@ -125,7 +157,7 @@ fn check_room(database: &Path, directory: &Path, first: u64) -> Result<()> {
         directory.display()
     )))?;
     let free = free.saturating_sub(first);
-    if check_space_for_clone(bytes, free) && can_clone(directory) {
+    if check_space_for_clone(bytes, free) && can_share_blocks(directory) {
         return Ok(());
     }
     check_space(bytes, free, directory)
@@ -258,7 +290,7 @@ fn clone(conn: &Connection, database: &Path, target: &Path) -> bool {
     }
     // Then all of it is in the one file, and stays there until the end of this.
     let log = fs::metadata(files::wal_path(&database));
-    let made = log.map_or(true, |log| log.len() == 0) && cp(&database, target);
+    let made = log.map_or(true, |log| log.len() == 0) && share_blocks(&database, target);
     let ended = conn.execute_batch("ROLLBACK").is_ok();
     made && ended
 }
@@ -365,15 +397,27 @@ fn before_imports(directory: &Path, database: &str) -> std::io::Result<Vec<PathB
     Ok(found)
 }
 
+/// How the copy before an import is made.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum By {
+    /// The connection is the writer's: nobody writes meanwhile, and it takes a
+    /// moment.
+    Sharing,
+    /// The connection is a reader's, and the server goes on writing.
+    Copying,
+}
+
 /// Copies what `conn` reads to `<database>.before-import-<stamp>` beside the
 /// database of `state`, and removes the older ones of these copies but the
-/// newest of them and `keep`. A copy that has this stamp already stays.
+/// newest of them and `keep`. A copy that has this stamp already stays. None:
+/// blocks cannot be shared here, or not now, and nothing was made.
 pub(crate) fn before_import(
     conn: &Connection,
     state: &StateDir,
     stamp: &str,
     keep: &[PathBuf],
-) -> Result<PathBuf> {
+    by: By,
+) -> Result<Option<PathBuf>> {
     let database = &resolved(&state.database());
     let directory = database.parent().unwrap_or(state.path());
     let failed = Error::io(format!(
@@ -386,15 +430,26 @@ pub(crate) fn before_import(
         again += 1;
         target = beside(database, &format!("{IMPORT_MARK}{stamp}x{again}"));
     }
+    if by == By::Sharing && !can_share_blocks(directory) {
+        return Ok(None);
+    }
     let partial = beside(&target, PARTIAL);
-    let made = (|| -> std::io::Result<()> {
+    let made = (|| -> std::io::Result<bool> {
         let name = database.file_name().unwrap_or_default().to_string_lossy();
         remove_partial(directory, &name)?;
-        check_space(bytes_of(database), free_space(directory)?, directory)
-            .map_err(std::io::Error::other)?;
-        File::create(&partial)?.set_permissions(fs::Permissions::from_mode(0o600))?;
-        copy(conn, &partial).map_err(std::io::Error::other)?;
-        File::options().write(true).open(&partial)?.sync_all()?;
+        let private = fs::Permissions::from_mode(0o600);
+        if by == By::Copying {
+            check_room_beside(bytes_of(database), free_space(directory)?, directory)?;
+        }
+        File::create(&partial)?.set_permissions(private.clone())?;
+        match by {
+            By::Copying => copy(conn, &partial).map_err(std::io::Error::other)?,
+            By::Sharing if !clone(conn, database, &partial) => return Ok(false),
+            By::Sharing => {}
+        }
+        let file = File::options().write(true).open(&partial)?;
+        file.set_permissions(private)?;
+        file.sync_all()?;
         let older = before_imports(directory, &name)?;
         fs::rename(&partial, &target)?;
         File::open(directory)?.sync_all()?;
@@ -404,13 +459,12 @@ pub(crate) fn before_import(
                 fs::remove_file(path)?;
             }
         }
-        Ok(())
+        Ok(true)
     })();
-    if made.is_err() {
+    if !matches!(made, Ok(true)) {
         let _ = fs::remove_file(&partial);
     }
-    made.map_err(failed)?;
-    Ok(target)
+    Ok(made.map_err(failed)?.then_some(target))
 }
 
 const NOW: rustix::fs::Timestamps = rustix::fs::Timestamps {

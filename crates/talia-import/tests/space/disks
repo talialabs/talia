@@ -1,0 +1,18 @@
+# Disks of their own, for `measure` and `on`, which set $system (ext4, xfs, btrfs, apfs) and $work, a folder of their own.
+disk() { # <name> <megabytes>: a disk of its own at $work/<name>
+  mkdir "$work/$1"
+  if [ "$system" = apfs ]; then
+    hdiutil create -quiet -size "$2m" -fs APFS -type SPARSE -volname "$1-$$" "$work/$1-image"
+    hdiutil attach -quiet -nobrowse -mountpoint "$work/$1" "$work/$1-image.sparseimage"
+  else
+    truncate -s "$2M" "$work/$1-image"
+    "mkfs.$system" $([ "$system" = ext4 ] && echo -F) -q "$work/$1-image"
+    sudo mount -o loop "$work/$1-image" "$work/$1"
+    sudo chown "$(id -u)" "$work/$1"
+  fi
+}
+gone() {
+  if [ "$system" = apfs ]; then hdiutil detach -quiet -force "$work/$1"; rm -rf "$work/$1-image.sparseimage"
+  else sudo umount "$work/$1"; rm "$work/$1-image"; fi
+  rmdir "$work/$1"
+}

@@ -23,8 +23,8 @@ use crate::{
 
 /// What the import from the other app does.
 const OTHER_APP: &str = "An agent brings its threads, projects and settings in a new chat. It \
-                         asks before it starts, and goes with you through what is left. T3 Code \
-                         keeps everything.";
+                         says how much disk space that takes, asks before it starts, and goes \
+                         with you through what is left. T3 Code keeps everything.";
 const KEYS_COPIED: &str = "talia copies them itself and does not show them to the agent that \
                            imports. Agents that use an account get its key, as in T3 Code. A key \
                            that talia has already stays. Sign-ins, tokens and passwords do not \
@@ -740,7 +740,10 @@ fn other_app_page(look: &Look, config: &Value, keys: Option<bool>) -> El {
              come along, and T3 Code keeps everything.",
         ))
         .child(match agent {
-            Ok(_) => words("An agent shows you what would come and asks before it starts."),
+            Ok(_) => words(
+                "An agent shows you what would come and how much disk space it takes, and asks \
+                 before it starts.",
+            ),
             Err(why) => words(why).role("status"),
         })
         .children(keys.map(|on| copies_keys_as(look, on, words(KEYS_COPIED)).items_center()))

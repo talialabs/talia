@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Makes the database of a home large, with made-up threads that are copies of one that its release made.
+
+    grow <home> <megabytes> <shape> [--prefix p]
+
+Shapes, by what most of the bytes are:
+  outputs   tool calls with 32 KB of output, in a few long threads; each has one event with all of it
+  logged    the same, with every output twice more in the event log, as old releases keep it
+  many      the same as outputs, in many short threads
+  small     tool calls with 600 bytes
+  chat      messages of 3 KB, which are also searched
+  free      outputs, and then half of the threads are deleted: half of the file holds nothing
+The home is one of tests/versions/homes, unpacked. Of the database at hand every table that names a thread is copied for each
+new thread, with other ids, so that the import reads and converts them as it does the real ones.
+"""
+import json, os, random, re, sqlite3, sys
+
+home, megabytes, shape = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+prefix = sys.argv[5] if len(sys.argv) > 5 else "t"
+state = os.path.join(home, "userdata")
+path = os.path.join(state, "statev2.sqlite")
+first = not os.path.exists(path)
+if first:
+    path = os.path.join(state, "state.sqlite")
+OF = "made-pinned"  # its thread has a call of a tool, messages, a list and a checkpoint
+CALL = "toolu_parity_6"
+TOOL_BYTES = {"small": 600}.get(shape, 32 * 1024)
+EVENTS = 3 if shape == "logged" else 1
+PER_THREAD = {"many": 8, "small": 2000, "chat": 200}.get(shape, 400)
+
+db = sqlite3.connect(path, isolation_level=None)
+db.execute("PRAGMA journal_mode = WAL")
+db.execute("PRAGMA synchronous = OFF")
+db.execute("PRAGMA cache_size = -200000")
+words = [("".join(random.Random(n).choices("etaoinshrdlucmfwypvbg", k=3 + n % 8))) for n in range(5000)]
+rand = random.Random(7)
+
+
+pool = " ".join(rand.choices(words, k=600_000))
+
+
+def filler(size):
+    at = rand.randrange(len(pool) - size)
+    return pool[at : at + size]
+
+
+def quoted(name):
+    return '"' + name + '"'
+
+
+tables, numbers = {}, {}
+for (table, sql) in db.execute("SELECT name, sql FROM sqlite_schema WHERE type = 'table'").fetchall():
+    names = [row[1] for row in db.execute(f"PRAGMA table_xinfo({quoted(table)})") if row[6] == 0]
+    key = "stream_id" if table == "orchestration_events" else "thread_id"
+    # What triggers count is not written, nor what a search index keeps.
+    if key in names and "_counts" not in table and "_buckets" not in table and "search" not in table:
+        tables[table] = (names, key)
+        # The rows' own numbers, which SQLite gives.
+        own = [row for row in db.execute(f"PRAGMA table_info({quoted(table)})") if row[5]]
+        numbers[table] = own[0][1] if len(own) == 1 and own[0][2] == "INTEGER" else None
+
+rows, ids, others = {}, set(), set()
+for table, (names, key) in tables.items():
+    found = db.execute(f"SELECT {', '.join(map(quoted, names))} FROM {quoted(table)}").fetchall()
+    for row in found:
+        fields = dict(zip(names, row))
+        mine = fields[key] == OF
+        for name, value in fields.items():
+            is_id = name.endswith("_id") and isinstance(value, str)
+            if is_id and name not in ("project_id", "provider_instance_id", "command_id", "correlation_id"):
+                (ids if mine else others).add(value)
+        if mine:
+            rows.setdefault(table, []).append(fields)
+ids = sorted(ids - others, key=len, reverse=True)
+# The thread first in the tables whose triggers look at it.
+order = sorted(rows, key=lambda table: "projection_threads" not in table)
+
+
+def renamed(text, of):
+    if not isinstance(text, str):
+        return text
+    for one in ids:
+        text = text.replace(one, one + of)
+    return text
+
+
+sequence = {}
+
+
+def insert(table, fields):
+    if table == "orchestration_events":
+        stream = fields["stream_id"]
+        fields["stream_version"] = sequence[stream] = sequence.get(stream, -1) + 1
+        fields["event_id"] = f"event:{stream}:{fields['stream_version']}"
+    if numbers[table]:
+        fields[numbers[table]] = None
+    names = tables[table][0]
+    marks = ", ".join("?" * len(names))
+    sql = f"INSERT INTO {quoted(table)} ({', '.join(map(quoted, names))}) VALUES ({marks})"
+    db.execute(sql, [fields[name] for name in names])
+
+
+def with_text(fields, column, size):
+    """The payload with a long text where the template has a short one."""
+    payload = json.loads(fields[column])
+    text = filler(size)
+    item = payload.get("activity", {}).get("payload", payload)
+    if "output" in item:
+        item["output"] = text
+    elif isinstance(item.get("data"), dict) and "result" in item["data"]:
+        item["data"]["result"]["content"] = text
+    elif "text" in item:
+        item["text"] = text
+    return {**fields, column: json.dumps(payload, separators=(",", ":"), ensure_ascii=False)}
+
+
+# What there is once more for each call or message.
+REPEATED = re.compile("_(turn_items|turn_item_positions|nodes|activities|messages)$")
+EVENTS_OF = ("turn-item.updated", "node.updated", "message.updated", "thread.activity-appended", "thread.message-sent")
+
+
+def about(name):
+    """The rows that are about one call, or one message, of the template."""
+    found = []
+    for table in order:
+        if not REPEATED.search(table) and table != "orchestration_events":
+            continue
+        for fields in rows[table]:
+            if fields.get("event_type", EVENTS_OF[0]) not in EVENTS_OF:
+                continue
+            texts = [value for value in fields.values() if isinstance(value, str)]
+            if any(name in text for text in texts):
+                found.append((table, fields))
+    return found
+
+
+if shape == "chat":
+    messages = "projection_thread_messages" if first else "orchestration_v2_projection_messages"
+    said = [row for row in rows[messages] if row["role"] == "assistant"][0]["message_id"]
+    unit = said.rsplit(":", 1)[-1]
+else:
+    unit = CALL
+parts = []
+for table, fields in about(unit):
+    if table == "orchestration_events":
+        # Of the events about it the last one of each kind: the others are deleted after a day.
+        kind = (table, fields["event_type"])
+        parts = [part for part in parts if part[2] != kind]
+        parts.append((table, fields, kind))
+    else:
+        parts.append((table, fields, None))
+
+
+def thread(number):
+    of = f"~{prefix}{number}"
+    for table in order:
+        for fields in rows[table]:
+            insert(table, {name: renamed(value, of) for name, value in fields.items()})
+    base = [(table, {name: renamed(value, of) for name, value in fields.items()}) for table, fields, _ in parts]
+    for nth in range(PER_THREAD):
+        def own(text):
+            return text.replace(unit, f"{unit}n{nth}") if isinstance(text, str) else text
+        for table, fields in base:
+            fields = {name: own(value) for name, value in fields.items()}
+            if table == "projection_thread_activities":
+                fields["activity_id"] += f"n{nth}"
+            if "ordinal" in fields:
+                fields["ordinal"] += 100 + nth * 10
+                payload = json.loads(fields.get("payload_json", "{}"))
+                if "ordinal" in payload:
+                    payload["ordinal"] = fields["ordinal"]
+                    fields["payload_json"] = json.dumps(payload, separators=(",", ":"))
+            for again in range(EVENTS if table == "orchestration_events" else 1):
+                size = 3 * 1024 if shape == "chat" else TOOL_BYTES
+                filled = with_text(fields, "payload_json", size) if "payload_json" in fields else fields
+                if shape == "chat" and "text" in filled:
+                    filled["text"] = filler(size)
+                insert(table, dict(filled))
+
+
+def size():
+    return db.execute("PRAGMA page_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
+
+
+number = 0
+while size() < megabytes * 1024 * 1024:
+    db.execute("BEGIN")
+    thread(number)
+    db.execute("COMMIT")
+    number += 1
+if shape == "free":
+    db.execute("BEGIN")
+    for table in reversed(order):
+        key = tables[table][1]
+        db.execute(f"DELETE FROM {quoted(table)} WHERE {quoted(key)} GLOB '*~{prefix}*[13579]'")
+    db.execute("COMMIT")
+db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+free = db.execute("PRAGMA freelist_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
+print(json.dumps({"threads": number, "bytes": size(), "free": free, "auto_vacuum": db.execute("PRAGMA auto_vacuum").fetchone()[0]}))
+db.close()

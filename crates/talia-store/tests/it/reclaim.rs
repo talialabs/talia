@@ -4,7 +4,7 @@ use std::process::Command;
 
 use rustix::process::{Resource, Signal, getrlimit, setrlimit};
 use talia_store::rusqlite::Connection;
-use talia_store::{Error, RewriteError, StateDir, Store};
+use talia_store::{Error, RewriteError, StateDir, Store, shrink_copy, write_into};
 use tempfile::TempDir;
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -208,6 +208,71 @@ async fn a_rewrite_that_fails_leaves_a_database_that_goes_on() {
     assert_eq!(index(&store).await, before);
     assert_eq!(temp_store(&store).await, 2);
     script(&store, "CREATE TABLE after (n INTEGER)").await;
+}
+
+/// By a connection that may only read, as an import does it.
+#[tokio::test]
+async fn what_is_written_anew_shrinks_from_then_on_and_finds_the_same() {
+    let directory = TempDir::new().unwrap();
+    let store = old(&directory).await;
+    fill(&store).await;
+    let written_by_triggers = index(&store).await;
+    store.close().await;
+    let before = std::fs::read(StateDir::new(directory.path()).database()).unwrap();
+
+    let anew = TempDir::new().unwrap();
+    let database = StateDir::new(directory.path()).database();
+    let flags = talia_store::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    let reader = Connection::open_with_flags(&database, flags).unwrap();
+    assert!(write_into(&reader, &StateDir::new(anew.path()).database()).unwrap());
+    drop(reader);
+
+    assert!(std::fs::read(database).unwrap() == before, "it was written");
+    let store = open(&anew).await;
+    let size = store.size().await.unwrap();
+    assert!(!size.needs_rewrite() && size.free_bytes == 0, "{size:?}");
+    assert_eq!(index(&store).await, written_by_triggers);
+}
+
+#[tokio::test]
+async fn free_pages_are_given_back_all_at_once() {
+    let directory = TempDir::new().unwrap();
+    let store = open(&directory).await;
+    fill(&store).await;
+    let before = index(&store).await;
+    let more = "CREATE TABLE scrap (bytes BLOB); INSERT INTO scrap VALUES (randomblob(3000000));";
+    script(&store, more).await;
+    store.close().await;
+
+    let database = StateDir::new(directory.path()).database();
+    let empty = |conn: &Connection| Ok(conn.execute_batch("DELETE FROM scrap")?);
+    shrink_copy(&database, empty).unwrap();
+
+    let store = open(&directory).await;
+    let size = store.size().await.unwrap();
+    assert!(!size.needs_rewrite() && size.free_bytes == 0, "{size:?}");
+    let file = std::fs::metadata(&database).unwrap();
+    assert!(file.len() < 2_000_000, "{} bytes", file.len());
+    assert_eq!(index(&store).await, before);
+    let sound = "SELECT integrity_check = 'ok' FROM pragma_integrity_check";
+    assert_eq!(number(&store, sound).await, 1);
+}
+
+/// Many large writes in a row, each of which would make the log longer.
+#[tokio::test]
+async fn the_log_stays_short_while_much_is_written() {
+    const MB: u64 = 1024 * 1024;
+    let directory = TempDir::new().unwrap();
+    let store = open(&directory).await;
+    script(&store, "CREATE TABLE bulk (bytes BLOB)").await;
+    let log = StateDir::new(directory.path()).database();
+    let log = log.with_file_name("statev2.sqlite-wal");
+    for nth in 0..40 {
+        script(&store, "INSERT INTO bulk VALUES (randomblob(1000000))").await;
+        assert!(store.keep_log_short(MB).await.unwrap(), "{nth}");
+        let length = std::fs::metadata(&log).unwrap().len();
+        assert!(length < 4 * MB, "{nth}: {length}");
+    }
 }
 
 /// A real write that the disk refuses, by a limit on the size of files. The

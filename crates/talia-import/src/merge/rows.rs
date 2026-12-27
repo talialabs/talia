@@ -141,6 +141,18 @@ pub(super) const TABLES: &[(&str, Goes)] = &[
     ("workflow_waits", Stays),
 ];
 
+/// The large ones of the tables that stay: they need not be there while the rows
+/// come.
+const LOGS: [&str; 2] = ["orchestration_events", "orchestration_v2_events"];
+
+/// Empties the logs of the copy, which `conn` has open by itself.
+pub(super) fn empty_logs(conn: &Connection) -> Result<(), Error> {
+    for table in LOGS {
+        conn.execute_batch(&format!("DELETE FROM \"{table}\""))?;
+    }
+    Ok(())
+}
+
 const THREADS: &str = "orchestration_v2_projection_threads";
 const SESSIONS: &str = "orchestration_v2_projection_provider_sessions";
 const BINDINGS: &str = "orchestration_v2_projection_provider_session_bindings";
@@ -900,5 +912,8 @@ mod tests {
             .collect();
         assert_eq!(named, there);
         assert_eq!(named.len(), TABLES.len(), "one is named twice");
+        for log in LOGS {
+            assert!(TABLES.contains(&(log, Stays)), "{log}");
+        }
     }
 }

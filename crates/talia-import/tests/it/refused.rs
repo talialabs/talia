@@ -119,6 +119,10 @@ async fn a_folder_of_the_source_itself() {
 #[tokio::test(flavor = "multi_thread")]
 async fn without_room_on_the_disk() {
     let home = Home::at(HEAD).await;
+    if talia_store::can_share_blocks(&home.path("")) {
+        // There an attachment takes no room.
+        return;
+    }
     // Larger than any disk, and holds nothing.
     home.write("from/userdata/attachments/huge", "");
     let huge = home.state().join("attachments/huge");
@@ -195,7 +199,8 @@ async fn a_copy_that_fails_half_way() {
         let error = talia_import::import(import, &env(), losing_the_source(&home))
             .await
             .unwrap_err();
-        assert!(matches!(error, Error::File { .. }), "{error}");
+        let is_said = matches!(error, Error::File { .. } | Error::Copy { .. });
+        assert!(is_said, "{error}");
         fs::rename(&gone, &database).unwrap();
         assert_eq!(paths(&home.path("")), before, "after: {error}");
     }

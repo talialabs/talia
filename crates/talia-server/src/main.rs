@@ -320,7 +320,10 @@ fn run_import(import: talia_import::Import) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let progress = Box::new(|what: &str| eprintln!("{what} ..."));
+    let progress = Box::new(|what: &str| match what.ends_with('.') {
+        true => eprintln!("{what}"),
+        false => eprintln!("{what} ..."),
+    });
     let env = talia_server::system_env();
     let imported = talia_import::import(import, &env, progress);
     match runtime.block_on(imported) {

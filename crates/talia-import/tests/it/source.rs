@@ -1,7 +1,6 @@
 //! What can be imported, and that reading it leaves no trace.
 
-use std::os::unix::fs::MetadataExt as _;
-use std::sync::{Arc, Mutex};
+use std::process::Command;
 
 use talia_import::Error;
 use talia_store::HEAD;
@@ -193,6 +192,120 @@ async fn a_database_in_use_is_read_beside_its_writer() {
     writer.execute_batch("COMMIT").unwrap();
 }
 
+const WRITE_IN: &str = "TALIA_TEST_WRITE_IN";
+/// Pages of rows whose numbers are always 0 together.
+const PAIRS: &str = "
+PRAGMA journal_mode = WAL;
+CREATE TABLE pairs (id INTEGER PRIMARY KEY, number INTEGER, filler BLOB);
+WITH RECURSIVE n(i) AS (VALUES (0) UNION ALL SELECT i + 1 FROM n WHERE i < 999)
+INSERT INTO pairs SELECT i, 0, randomblob(3000) FROM n;";
+
+/// The process that [`a_database_that_is_written_all_the_time_is_copied_as_one_state`]
+/// starts, and kills: an app that writes and empties its log again and again.
+#[test]
+fn child_that_writes() {
+    let Some(database) = std::env::var_os(WRITE_IN) else {
+        return;
+    };
+    let db = Connection::open(database).unwrap();
+    db.busy_timeout(std::time::Duration::from_secs(60)).unwrap();
+    db.execute_batch("PRAGMA synchronous = OFF; PRAGMA wal_autocheckpoint = 40")
+        .unwrap();
+    for nth in 0..u64::MAX {
+        db.execute_batch(&format!(
+            "BEGIN IMMEDIATE;
+             UPDATE pairs SET number = number + {nth} WHERE id = {};
+             UPDATE pairs SET number = number - {nth} WHERE id = {};
+             UPDATE pairs SET filler = randomblob(3000) WHERE id = {};
+             COMMIT;",
+            nth * 7 % 1000,
+            (nth * 13 + 500) % 1000,
+            nth * 31 % 1000,
+        ))
+        .unwrap();
+        if nth % 50 == 0 {
+            // Whether a reader was in its way does not matter.
+            let emptied = "PRAGMA wal_checkpoint(TRUNCATE)";
+            db.query_row(emptied, [], |_| Ok(())).unwrap();
+        }
+    }
+}
+
+/// Whichever way the copy is made here: also by sharing blocks, when the file
+/// and its log are not copied at one moment.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_database_that_is_written_all_the_time_is_copied_as_one_state() {
+    let home = Home::at(HEAD).await;
+    let db = home.database();
+    db.execute_batch(PAIRS).unwrap();
+    let mut writer = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "source::child_that_writes"])
+        .env(WRITE_IN, home.state().join("statev2.sqlite"))
+        .spawn()
+        .unwrap();
+    let written = "SELECT sum(abs(number)) FROM pairs";
+    let written = |db: &Connection| -> i64 { db.query_row(written, [], |row| row.get(0)).unwrap() };
+    while written(&db) == 0 {
+        std::thread::yield_now();
+    }
+    for nth in 0..25 {
+        home.import().await.unwrap();
+        let copy = home.imported();
+        let (sum, count): (i64, i64) = copy
+            .query_row("SELECT sum(number), count(*) FROM pairs", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((sum, count), (0, 1000), "copy {nth}");
+        assert!(written(&copy) > 0, "copy {nth}");
+        let sound: String = copy
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(sound, "ok", "copy {nth}");
+        drop(copy);
+        std::fs::remove_dir_all(home.to()).unwrap();
+    }
+    assert!(writer.try_wait().unwrap().is_none(), "nobody wrote");
+    writer.kill().unwrap();
+    writer.wait().unwrap();
+}
+
+/// A page that cannot be read stops a copy that is written anew. Its pages are
+/// copied then, as they are.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_database_with_a_damaged_page_is_copied_all_the_same() {
+    let home = Home::at(HEAD).await;
+    let db = home.database();
+    db.execute_batch(PAIRS).unwrap();
+    let of = |sql: &str| -> u32 { db.query_row(sql, [], |row| row.get(0)).unwrap() };
+    let size = of("PRAGMA page_size");
+    let root = of("SELECT rootpage FROM sqlite_schema WHERE name = 'pairs'");
+    drop(db);
+    let database = home.state().join("statev2.sqlite");
+    let mut bytes = std::fs::read(&database).unwrap();
+    // The last page of the table, which the last entry of its root names.
+    let root = usize::try_from(u64::from(root - 1) * u64::from(size)).unwrap();
+    let at = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    assert_eq!(bytes[root], 5, "the root of a table has pages below it");
+    let mut page = at(root + 8);
+    let of_page = |page: u32| usize::try_from(u64::from(page - 1) * u64::from(size)).unwrap();
+    while bytes[of_page(page)] == 5 {
+        page = at(of_page(page) + 8);
+    }
+    let damaged = of_page(page);
+    bytes[damaged..damaged + 8].fill(0xff);
+    std::fs::write(&database, bytes).unwrap();
+    let before = contents(&home.from());
+
+    home.import().await.unwrap();
+
+    assert!(contents(&home.from()) == before, "the source changed");
+    let db = home.imported();
+    let read = |sql: &str| db.query_row(sql, [], |row| row.get::<_, i64>(0));
+    assert_eq!(read("SELECT number FROM pairs WHERE id = 0").unwrap(), 0);
+    read("SELECT count(filler) FROM pairs NOT INDEXED").unwrap_err();
+}
+
 /// A killed server leaves its log; reading must not clean it up.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_crashed_server_s_log_is_read_and_stays() {
@@ -332,28 +445,8 @@ async fn an_old_database_of_the_newer_generation_is_written_anew() {
     drop(db);
     let before = contents(&home.from());
 
-    // The file of the copy before it is written anew.
-    let copied = Arc::new(Mutex::new(None));
-    let progress = {
-        let (copied, to) = (copied.clone(), home.to());
-        move |what: &str| {
-            if !what.starts_with("Rewriting") {
-                return;
-            }
-            let entries = std::fs::read_dir(&to).unwrap();
-            let staging = entries.map(|entry| entry.unwrap().path()).next().unwrap();
-            let database = std::fs::metadata(staging.join("statev2.sqlite")).unwrap();
-            *copied.lock().unwrap() = Some(database.ino());
-        }
-    };
+    home.import().await.unwrap();
 
-    home.import_hearing(Box::new(progress)).await.unwrap();
-
-    // A new file has taken its place. Rewritten where it is, it would need room
-    // in the temporary folder that nobody counted.
-    let copied = copied.lock().unwrap().unwrap();
-    let database = home.to().join("userdata/statev2.sqlite");
-    assert_ne!(std::fs::metadata(database).unwrap().ino(), copied);
     let db = home.imported();
     let pragma = |name: &str| -> i64 {
         db.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))

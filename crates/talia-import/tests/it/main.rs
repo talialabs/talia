@@ -5,6 +5,7 @@ mod busy;
 /// A database as text, as upstream's side writes it.
 #[path = "../../../talia-store/tests/it/dump.rs"]
 mod dump;
+mod full;
 mod home;
 mod legacy;
 mod merge;
@@ -15,6 +16,7 @@ mod no_project;
 mod park;
 mod refused;
 mod source;
+mod space;
 mod switched_off;
 mod target;
 mod unreadable;
