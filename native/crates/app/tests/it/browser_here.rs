@@ -942,8 +942,8 @@ fn files_of_a_page_are_the_persons_unless_an_agent_acts_in_it() {
         main.open_surface(Surface::Browser("tab_7".into()));
     });
     trial.tick();
-    let serves = { tokio::runtime::Builder::new_current_thread().enable_time() }.build();
-    let serves = serves.expect("a runtime");
+    let mut serves = tokio::runtime::Builder::new_current_thread();
+    let serves = serves.enable_time().build().expect("a runtime");
     let host = trial.host();
     let drives = host.clone();
     serves.spawn(async move { drives.drivers().await });
