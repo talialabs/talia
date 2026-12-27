@@ -58,9 +58,9 @@ pub struct State {
     holding: Option<Holding>,
     /// How the last one ended, when not well.
     failure: Option<Failure>,
-    /// The last press sent nothing, as nothing encrypts the way to the machine: the row asks whether
-    /// to go on.
-    unencrypted: bool,
+    /// The last press sent nothing, as nothing encrypts the way to the machine at this address: the row
+    /// asks whether to go on.
+    unencrypted: Option<String>,
     /// It is to be turned on once somebody is signed in.
     waits: bool,
     /// As of the last look. None where the app has no Talia Connect.
@@ -129,7 +129,7 @@ impl State {
             // Its answer goes with the old connection. The machine is asked how it stands.
             holding: None,
             // Another way may be there now: the next press finds out.
-            unencrypted: false,
+            unencrypted: None,
             ..old
         };
     }
@@ -180,7 +180,7 @@ impl Main {
             waits: state.waits,
             doing: state.switching.as_ref().map(|one| one.step),
             failure: state.failure.as_ref(),
-            unencrypted: state.unencrypted,
+            unencrypted: state.unencrypted.as_deref(),
             away: state.stale,
             own: match &self.view.way {
                 Some(way) => !over_connect(&way.saved),
@@ -258,7 +258,7 @@ impl Main {
         let state = &mut self.connect_switch;
         state.stale = true;
         state.fresh = false;
-        state.unencrypted = false;
+        state.unencrypted = None;
         state.due = None;
         // Whatever comes of that is from before.
         state.asking = None;
@@ -420,9 +420,14 @@ impl Main {
         matches!(&self.connect_switch.known, Known::Read(link) if link.is_anothers(user))
     }
 
-    /// Links the machine, or ends its link, unless something is under way. `unencrypted`: the person
-    /// has said yes to a way that nothing encrypts, should there be no other.
-    pub(super) fn switch_connect(&mut self, account: Account, on: bool, unencrypted: bool) {
+    /// Links the machine, or ends its link, unless something is under way. `unencrypted` as in
+    /// [`Ask::Switch`].
+    pub(super) fn switch_connect(
+        &mut self,
+        account: Account,
+        on: bool,
+        unencrypted: Option<String>,
+    ) {
         if self.connect_switch.switching.is_some() || self.connect_switch.holding.is_some() {
             return;
         }
@@ -430,7 +435,7 @@ impl Main {
         let state = &mut self.connect_switch;
         state.waits = false;
         state.failure = None;
-        state.unencrypted = false;
+        state.unencrypted = None;
         // What was asked before the press says nothing about after it.
         state.asking = None;
         state.switching = Some(Switching {
@@ -472,7 +477,9 @@ impl Main {
                     let on = is_on(&known) == Some(true);
                     state.failure = state.failure.take().filter(|why| why.listed && !on);
                 }
-                state.unencrypted &= is_on(&known) != Some(true);
+                if is_on(&known) == Some(true) {
+                    state.unencrypted = None;
+                }
                 if let Known::Read(link) = &known {
                     state.tunnel = link.tunnel().or(state.tunnel.take());
                 }
@@ -491,10 +498,10 @@ impl Main {
                         let on = switching.on;
                         self.connect_done(on, done);
                     }
-                    Told::Unencrypted => {
+                    Told::Unencrypted(address) => {
                         // Nothing was done: the machine stands as before the press.
                         self.connect_switch.switching = None;
-                        self.connect_switch.unencrypted = true;
+                        self.connect_switch.unencrypted = Some(address);
                         // Whoever has left the page would take it for on.
                         if !self.connect_switch.shown {
                             let notice = Notice::info("Talia Connect is not on yet");
@@ -519,8 +526,8 @@ impl Main {
         });
     }
 
-    pub(crate) fn show_connect_question(&mut self) {
-        self.connect_switch.unencrypted = true;
+    pub(crate) fn show_connect_question(&mut self, address: &str) {
+        self.connect_switch.unencrypted = Some(address.to_owned());
     }
 
     pub(crate) fn show_connect_failure(&mut self, failure: Failure) {
@@ -732,24 +739,26 @@ impl App {
                 };
                 let waited = std::mem::take(&mut main.connect_switch.waits);
                 if let Some(account) = account.filter(|_| waited && signed_in) {
-                    main.switch_connect(account, true, false);
+                    main.switch_connect(account, true, None);
                 }
             });
             return;
         }
         let account = self.connect_account().cloned();
         if let (Some(account), Some(main)) = (account, self.main_mut()) {
-            main.switch_connect(account, on, false);
+            main.switch_connect(account, on, None);
         }
     }
 
-    /// "Use it" below the switch: the yes to a way that nothing encrypts, for this one link.
+    /// "Use it" below the switch: the yes to the way that was asked about, for this one link. Where the
+    /// client goes over another by now, it asks about that one.
     pub fn link_unencrypted(&mut self) {
         let account = self.connect_account().cloned();
         if let (Some(account), Some(main)) = (account, self.main_mut())
             && main.connect_row().is_some_and(|row| row.asks)
         {
-            main.switch_connect(account, true, true);
+            let address = main.connect_switch.unencrypted.clone();
+            main.switch_connect(account, true, address);
         }
     }
 

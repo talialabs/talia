@@ -259,7 +259,7 @@ fn works(app: &mut App, dark: bool) {
 fn unencrypted(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &unlinked());
     if let Some(main) = app.main_mut() {
-        main.show_connect_question();
+        main.show_connect_question("http://192.168.1.20:3773");
     }
 }
 

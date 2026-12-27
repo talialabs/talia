@@ -41,7 +41,9 @@ const LONGEST: usize = 600;
 const TUNNEL: &str = "cloudflare_tunnel";
 /// How long a protected way to the machine is looked for, all of them together, before the person is
 /// asked or told: somebody waits for it.
-const LOOKS: Duration = Duration::from_secs(8);
+pub(super) const LOOKS: Duration = Duration::from_secs(8);
+/// How long the numbers of the machine's name are looked up after that.
+const NAMES: Duration = Duration::from_secs(2);
 /// How often taking a link back is tried.
 const TAKES: u32 = 2;
 /// How long a connection to the machine that was lost on the way is waited for.
@@ -202,8 +204,8 @@ pub enum Told {
     /// With what a person should know although it went well.
     Done(Result<Option<String>, Failure>),
     /// The end as well: nothing encrypts the way to the machine, so nothing was sent. The person is
-    /// asked, and their yes is another press ([`Ask::Switch`]).
-    Unencrypted,
+    /// asked, and their yes is another press with this address ([`Ask::Switch`]).
+    Unencrypted(String),
 }
 
 const SIGN_IN_FIRST: &str = "Sign in to Talia Connect before enabling this.";
@@ -217,7 +219,8 @@ const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be l
     was linked.";
 const NOT_GIVEN: &str = "Could not switch Talia Connect on";
 const NOT_OVER_TAILSCALE: &str = "The machine did not answer over Tailscale, so it was not linked. \
-    Check that Tailscale is on here and on the machine, then turn this on again.";
+    Check that Tailscale is on here and on the machine, or connect over SSH or HTTPS, then turn this \
+    on again.";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
@@ -529,12 +532,13 @@ pub enum Ask {
     State,
     /// The same, after the machine has looked anew whether it is reached from outside.
     Look,
-    /// To link it, or to end the link. `unencrypted`: the person has said yes to a new link over a way
-    /// that nothing encrypts, should there be no other.
+    /// To link it, or to end the link. `unencrypted`: the address of [`Told::Unencrypted`] that the
+    /// person has said yes to, for a new link, should there be no protected way. They are asked anew
+    /// about any other.
     Switch {
         account: Account,
         on: bool,
-        unencrypted: bool,
+        unencrypted: Option<String>,
     },
     /// Whether the service keeps webhook requests while the machine is away.
     Hold { on: bool },
@@ -546,7 +550,8 @@ impl std::fmt::Debug for Ask {
             Self::State => out.write_str("State"),
             Self::Look => out.write_str("Look"),
             Self::Switch {
-                unencrypted: true, ..
+                unencrypted: Some(_),
+                ..
             } => out.write_str("Switch(true, unencrypted)"),
             Self::Switch { on, .. } => write!(out, "Switch({on})"),
             Self::Hold { on } => write!(out, "Hold({on})"),
@@ -634,7 +639,7 @@ impl Account {
         &self,
         keys: Keys,
         on: bool,
-        unencrypted: bool,
+        unencrypted: Option<String>,
         tell: impl Fn(Told) + Send + Sync + 'static,
     ) -> bool {
         let Some(place) = Turn::take(self.inner(), &keys.environment_id()) else {
@@ -649,10 +654,11 @@ impl Account {
         self.aside(move |inner| async move {
             let tell: Box<Tell> = Box::new(tell);
             let told = if on {
-                let linked = inner.link(turn, user.as_deref(), &keys, unencrypted, &tell);
+                let linked =
+                    inner.link(turn, user.as_deref(), &keys, unencrypted.as_deref(), &tell);
                 match linked.await {
-                    Ok(true) => Told::Done(Ok(None)),
-                    Ok(false) => Told::Unencrypted,
+                    Ok(None) => Told::Done(Ok(None)),
+                    Ok(Some(address)) => Told::Unencrypted(address),
                     Err(failure) => Told::Done(Err(failure)),
                 }
             } else {
@@ -670,23 +676,28 @@ impl Account {
 /// protected ones where the sign-in may link the machine, and else the one in use, for what is to be said
 /// then. Without what it says: nothing encrypts that one, and the person is asked first. A number of
 /// Tailscale's is never such a one: it is held to Tailscale, or not used.
-async fn way_to_link(keys: &Keys) -> Result<(Keys, Option<Known>), Failure> {
+pub(super) async fn way_to_link(keys: &Keys) -> Result<(Keys, Option<Known>), Failure> {
     let until = Instant::now() + LOOKS;
     let now = keys.pinned();
-    // Who answers is asked everywhere at once. The order counts among those that do.
+    // Who answers, and what it says, is asked everywhere at once. The order counts among those that
+    // do. One that says who it is and nothing more ends with the time, and the next ones have been
+    // heard by then.
     let ways: Vec<_> = { keys.protected().into_iter() }
         .map(|way| {
             let asked = way.clone();
-            (way, tokio::spawn(async move { asked.is_answered().await }))
+            let asking = async move {
+                if !asked.is_answered().await {
+                    return None;
+                }
+                tokio::time::timeout_at(until, state(&asked)).await.ok()
+            };
+            (way, tokio::spawn(asking))
         })
         .collect();
     let mut in_use = None;
-    for (way, answers) in ways {
-        if !answers.await.unwrap_or(false) {
+    for (way, asking) in ways {
+        let Ok(Some(known)) = asking.await else {
             continue;
-        }
-        let Ok(known) = tokio::time::timeout_at(until, state(&way)).await else {
-            break;
         };
         if matches!(&known, Known::Read(state) if state.goes_on_here()) {
             return Ok((way, Some(known)));
@@ -702,7 +713,7 @@ async fn way_to_link(keys: &Keys) -> Result<(Keys, Option<Known>), Failure> {
         let known = state(&now).await;
         return Ok((now, Some(known)));
     }
-    let is_at_tailscale = tokio::time::timeout_at(until, now.is_at_tailscale()).await;
+    let is_at_tailscale = tokio::time::timeout(NAMES, now.is_at_tailscale()).await;
     if is_at_tailscale.unwrap_or(false) {
         return Err(Failure::new(NOT_OVER_TAILSCALE));
     }
@@ -710,16 +721,16 @@ async fn way_to_link(keys: &Keys) -> Result<(Keys, Option<Known>), Failure> {
 }
 
 impl Inner {
-    /// False when nothing was sent, as nothing encrypts the way to the machine and the person has not
-    /// said yes to that.
+    /// With an address when nothing was sent: nothing encrypts the way to the machine there, and that
+    /// is not the one that the person has said yes to.
     async fn link(
         self: &Arc<Self>,
         turn: Option<u64>,
         user: Option<&str>,
         keys: &Keys,
-        unencrypted: bool,
+        unencrypted: Option<&str>,
         tell: &Tell,
-    ) -> Result<bool, Failure> {
+    ) -> Result<Option<String>, Failure> {
         let turn = turn.ok_or_else(|| Failure::new(SIGN_IN_FIRST))?;
         let id = &*keys.environment_id();
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
@@ -731,8 +742,13 @@ impl Inner {
         let (first, known) = way_to_link(keys).await?;
         let known = match known {
             Some(known) => known,
-            None if !unencrypted => return Ok(false),
-            None => state(&first).await,
+            None => {
+                let address = first.origin();
+                if unencrypted != Some(&*address) {
+                    return Ok(Some(address));
+                }
+                state(&first).await
+            }
         };
         match known {
             Known::Read(state) if state.is_elsewhere(service) => {
@@ -740,7 +756,7 @@ impl Inner {
             }
             Known::Read(state) if state.is_anothers(user) => return Err(Failure::new(ANOTHERS)),
             // Somebody else was faster.
-            Known::Read(state) if !state.needs_link() => return Ok(true),
+            Known::Read(state) if !state.needs_link() => return Ok(None),
             Known::Read(state) if state.is_given_right() => {
                 tell(Told::Step(Step::Allowing));
                 let given = machine(&first, "/api/talia/connect-right", None).await;
@@ -792,7 +808,7 @@ impl Inner {
                 let _ = tokio::time::timeout(RETURNS, keys.connected()).await;
                 let failure = match link.is_of(id).and_then(|()| still()) {
                     Ok(()) => match self.hand_over(&link, &first, keys, tell).await {
-                        Ok(()) => return Ok(true),
+                        Ok(()) => return Ok(None),
                         // It has the link and says what is not well with it.
                         Err((failure, true)) => return Err(failure),
                         Err((failure, false)) => failure,
