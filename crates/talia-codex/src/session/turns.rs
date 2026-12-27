@@ -29,7 +29,7 @@ impl Shared {
     /// tools by their old names. Looked for once in each folder.
     async fn old_names(&self, turn: &StartTurn) -> Told {
         let cwd = turn.runtime_policy.cwd.clone();
-        if !self.lock().searched.insert(cwd.clone()) {
+        if self.lock().searched.contains(&cwd) {
             return Told::default();
         }
         let layout = &self.adapter.instance.home;
@@ -299,6 +299,8 @@ impl Shared {
                 step.events.extend(told.events);
                 step.actions.extend(told.actions);
             }
+            // Not before: a turn that did not start has told nobody.
+            state.searched.insert(turn.runtime_policy.cwd.clone());
             // The turn runs only now, and the model has said nothing yet.
             if let Some(text) = old.text() {
                 let key = "old-tool-names";

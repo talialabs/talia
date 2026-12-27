@@ -171,7 +171,7 @@ const inTalias = (text) =>
     .replace(/\bmcp__t3-code(?=(?:-direct)?__)|\bmcp_servers\.t3-code\b/g, (name) => name.replace("t3-code", "talia"))
     .replace(/\bt3_[a-z_]+/g, (name) => TOOLS.get(name) ?? (name.endsWith("_") ? name.slice(3) : name))
     .replace(/\bt3_code_(?=\w+)/g, "talia_")
-    .replace(/(?<![\w./-])t3-code(?=-direct|-[0-9a-f]{16}|(?![\w-]))/g, "talia")
+    .replace(/(?<![\w.-]|(?<!\/mcp)\/)t3-code(?=-direct|-[0-9a-f]{16}|(?![\w-]))/g, "talia")
     .replace(/(?<![\w.])T3(?: Code)?(?![\w-])(?! for GitHub)/g, "talia");
 const renamed = (value) => {
   if (typeof value === "string") return inTalias(value);
@@ -180,44 +180,67 @@ const renamed = (value) => {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [inTalias(key), renamed(item)]));
 };
 
-// Whole texts for an agent, by how they begin: what was said before in the thread, and what happened while it was away.
-const SAID_TO_AGENTS = /^Provider context handoff\. |^Note: the (?:T3|talia) server restarted, /;
+// Whole texts for an agent, or by one, by how they begin: what was said before in the thread, what happened while it was
+// away, why a command was refused (an agent repeats it), and Codex asking whether it may use a tool.
+const SAID_TO_AGENTS = new RegExp(
+  [
+    "Provider context handoff\\. ",
+    "Note: the (?:T3|talia) server restarted, ",
+    "(?:It did not run: )?The active (?:T3|talia) runtime policy ",
+    "Allow the (?:t3-code|talia) MCP server to run tool ",
+  ]
+    .map((start) => `^${start}`)
+    .join("|"),
+);
 const mapped = (value, change) => {
   if (Array.isArray(value)) return value.map((item) => mapped(item, change));
   if (value === null || typeof value !== "object") return change(value);
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, change(mapped(item, change), key)]));
 };
 
-// `claudeAttachmentBudget.bytesUsed` is the sum of the messages a session was sent, as JSON. Each sum of a side, with
-// what it is once the messages are in talia's names: worked out and not let pass, so that a wrong sum still shows.
+// `claudeAttachmentBudget.bytesUsed` is the sum of the messages a session was sent, as JSON, over all of its processes.
+// Each sum of a side, with what it is once the messages are in talia's names: worked out and not let pass, so that a
+// wrong sum still shows.
 const bytes = (text) => Buffer.byteLength(JSON.stringify(text));
-function sentBytes(records) {
+export function sentBytes(records) {
   const sums = new Map();
+  const sessions = new Map();
   for (const conversation of records.find(({ label }) => label === "claude conversations")?.value ?? []) {
-    let [sum, now] = [0, 0];
+    const args = conversation.find((entry) => entry.args)?.args ?? [];
+    const session = args.map((arg) => /^--(?:resume|session-id)=(.+)$/.exec(arg)?.[1]).find(Boolean);
+    let [sum, now] = sessions.get(session) ?? [0, 0];
     for (const { prompt } of conversation.filter((entry) => entry.prompt !== undefined)) {
       sum += bytes(prompt);
       now += bytes(inTalias(prompt));
       if (sum !== now) sums.set(sum, now);
     }
+    sessions.set(session, [sum, now]);
   }
   return sums;
 }
 
-// talia forbids a thread of OpenCode the server's own tools under the names of other threads, as upstream does, and as
-// an older version named them too: one rule more, which only forbids.
+// Two rules that talia has beyond upstream's, and which only forbid. A thread of OpenCode may not call the server's own
+// tools under the names of other threads, as upstream says too, and as an older version named them. And Claude is not
+// given a server that has the name which talia's had.
 const isOwnRule = (rule) => rule?.action === "talia-????????????????_*" && rule.effect === "deny";
-const withoutOwnRule = (value) =>
-  mapped(value, (item, key) => (key === "permissions" && Array.isArray(item) ? item.filter((rule) => !isOwnRule(rule)) : item));
+const FORMER = '{"serverName":"t3-code"}';
+const withoutFormer = (text) =>
+  text.replace(`"deniedMcpServers":[${FORMER}],`, "").replace(`"deniedMcpServers":[${FORMER}]`, "").replace(`,${FORMER}]`, "]");
+const withoutOwnRules = (value) =>
+  mapped(value, (item, key) => {
+    if (key === "permissions" && Array.isArray(item)) return item.filter((rule) => !isOwnRule(rule));
+    return typeof item === "string" ? withoutFormer(item) : item;
+  });
 
 /** A side with what its agents were told in talia's names. */
 export function inTaliasNames(side) {
   const sums = sentBytes(side.records);
   const stored = (value, key) => {
     if (key === "bytesUsed") return sums.get(value) ?? value;
-    return typeof value === "string" && SAID_TO_AGENTS.test(value) ? inTalias(value) : value;
+    // An approval's card has the server's name beside Codex's question.
+    return typeof value === "string" && (key === "appName" || SAID_TO_AGENTS.test(value)) ? inTalias(value) : value;
   };
-  const read = (record) => (TOLD.test(record.label) ? renamed(withoutOwnRule(record.value)) : mapped(record.value, stored));
+  const read = (record) => (TOLD.test(record.label) ? renamed(withoutOwnRules(record.value)) : mapped(record.value, stored));
   return { ...side, records: side.records.map((record) => ({ ...record, value: read(record) })) };
 }
 

@@ -1,8 +1,9 @@
 //! What a person wrote for Codex about talia's tools while they had upstream's
 //! names, and which cannot go over: hooks, and the files of agents. Codex reads
 //! them from its home and from the project. Rules about the server itself in
-//! `config.toml` go on: see `Own::beside`.
+//! `config.toml` go on: `thread_params` gives them to the server's new name.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -12,21 +13,47 @@ use talia_claude::old_names::{Found, Kind, Told, files_below};
 
 /// The settings of an MCP server that say what of it may be used.
 const RESTRICTS: [&str; 4] = [
+    "enabled",
     "enabled_tools",
-    "disabled_tools",
     "default_tools_approval_mode",
     "tools",
 ];
 
-/// Whether a configuration says of talia's server, by its old name, what of it
-/// may be used.
-pub fn restricts(config: &Value) -> bool {
-    [names::STORED_SERVER, names::STORED_DIRECT_SERVER]
-        .iter()
-        .any(|name| {
-            let server = &config["mcp_servers"][*name];
-            RESTRICTS.iter().any(|key| !server[*key].is_null())
-        })
+/// What a configuration says of talia's servers, by their old names, about what
+/// of them may be used. The tools have their new names in it. `disabled_tools`
+/// never counted: talia has a list of its own there.
+pub fn restrictions(config: &Value) -> BTreeMap<&'static str, Map<String, Value>> {
+    let servers = [names::STORED_SERVER, names::STORED_DIRECT_SERVER];
+    let restrictions = servers.map(|name| {
+        let server = &config["mcp_servers"][name];
+        let said = RESTRICTS.map(|key| (key.to_owned(), renamed(&server[key])));
+        // On is what a server is anyway.
+        let said = said.into_iter().filter(|(key, value)| {
+            !(value.is_null() || key == "enabled" && *value == Value::Bool(true))
+        });
+        (name, said.collect::<Map<_, _>>())
+    });
+    let restrictions = restrictions.into_iter();
+    restrictions.filter(|(_, said)| !said.is_empty()).collect()
+}
+
+/// A list of tools, or something about each.
+fn renamed(value: &Value) -> Value {
+    let shown = |tool: &str| names::shown(tool).to_owned();
+    match value {
+        Value::Array(tools) => tools
+            .iter()
+            .map(|tool| {
+                tool.as_str()
+                    .map_or(tool.clone(), |tool| shown(tool).into())
+            })
+            .collect(),
+        Value::Object(tools) => {
+            let tools = tools.iter();
+            Value::Object(tools.map(|(tool, it)| (shown(tool), it.clone())).collect())
+        }
+        value => value.clone(),
+    }
 }
 
 /// Reads many files, so it belongs on a blocking thread.
@@ -56,7 +83,7 @@ pub fn read(codex_home: &Path, home: &Path, cwd: Option<&str>) -> Told {
         for file in agents {
             let agent = toml_file(&file);
             found.extend(in_hooks(&file, agent.get("hooks"), &places));
-            if restricts(&agent) {
+            if !restrictions(&agent).is_empty() {
                 found.push(Found {
                     kind: Kind::Agent,
                     file,
@@ -138,7 +165,7 @@ mod tests {
         );
         write(
             "home/.codex/agents/careful.toml",
-            "name = \"careful\"\n[mcp_servers.t3-code]\ndisabled_tools = [\"t3_thread_launch\"]\n",
+            "name = \"careful\"\n[mcp_servers.t3-code]\nenabled_tools = [\"t3_thread_list\"]\n",
         );
         write("home/.codex/agents/plain.toml", "name = \"plain\"\n");
         write(

@@ -299,7 +299,7 @@ fn split_rules(list: &str) -> Vec<&str> {
 }
 
 /// The rules that say of the new names what this one said of the old.
-fn renamed_rules(rule: &str) -> Vec<String> {
+pub fn renamed_rules(rule: &str) -> Vec<String> {
     let (name, rest) = rule.split_at(rule.find('(').unwrap_or(rule.len()));
     let name = name.trim();
     let stored = format!("mcp__{}", names::STORED_SERVER);

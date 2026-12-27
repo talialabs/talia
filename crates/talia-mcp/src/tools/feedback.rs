@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serde_json::Value;
+use serde_json::{Map, Value};
+use talia_agent_names as names;
 use talia_app::{Need, Registry, Want};
 use talia_kernel::{AgentFeedback, FeedbackDraft, FeedbackRefusal, FeedbackThread};
 use talia_model::RunId;
@@ -46,7 +47,7 @@ impl Tool for Feedback {
                 Some(id) => self.thread(id.as_str()).await?,
                 None => None,
             },
-            input: Value::Object(call.arguments.clone()),
+            input: Value::Object(stored_subject(call.arguments.clone())),
             from_cli: caller
                 .outside()
                 .is_some_and(|client| client.label == FEEDBACK_COMMAND),
@@ -61,6 +62,22 @@ impl Tool for Feedback {
         })?;
         Ok(output("t3_feedback", &report))
     }
+}
+
+/// An agent names a tool or a command as it knows them; a report has their
+/// stored names.
+fn stored_subject(mut arguments: Map<String, Value>) -> Map<String, Value> {
+    if let Some(Value::String(subject)) = arguments.get_mut("subject") {
+        let said = subject.trim();
+        let stored = match said.strip_prefix("talia") {
+            Some(command) if command.is_empty() || command.starts_with(' ') => {
+                format!("t3{command}")
+            }
+            _ => names::stored(&names::stored_label(said)).to_owned(),
+        };
+        *subject = stored;
+    }
+    arguments
 }
 
 impl Feedback {
@@ -96,5 +113,27 @@ impl Feedback {
             active_run_id: run.and_then(|run| RunId::try_from(run.to_owned()).ok()),
             private,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_subject_has_its_stored_name() {
+        for (said, stored) in [
+            ("thread_send", "t3_thread_send"),
+            ("mcp__talia__thread_queue", "mcp__t3-code__t3_queue"),
+            ("t3_thread_send", "t3_thread_send"),
+            ("preview_open", "preview_open"),
+            ("talia thread list", "t3 thread list"),
+            ("talia", "t3"),
+            ("general", "general"),
+        ] {
+            let mut arguments = Map::new();
+            arguments.insert("subject".into(), said.into());
+            assert_eq!(stored_subject(arguments)["subject"], stored);
+        }
     }
 }

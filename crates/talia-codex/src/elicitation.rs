@@ -312,6 +312,10 @@ pub(crate) fn native_id(params: &Value) -> String {
             .unwrap_or(DRIVER)
             .to_owned();
     }
+    // It becomes part of what is stored.
     let server = params["serverName"].as_str().unwrap_or_default();
-    format!("mcp-elicitation:{server}")
+    format!(
+        "mcp-elicitation:{}",
+        talia_agent_names::stored_server(server)
+    )
 }

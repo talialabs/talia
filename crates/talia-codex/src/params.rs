@@ -1,6 +1,7 @@
 //! What Codex is asked with: the parameters of `thread/start` and
 //! `turn/start`, and the texts that go along with a turn.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
@@ -52,8 +53,9 @@ pub struct Config {
     pub servers: Vec<String>,
     /// Codex compacts when it finds best.
     pub default_compact_limit: bool,
-    /// It says of talia's server, by its old name, what of it may be used.
-    pub restricts_stored: bool,
+    /// What it says of talia's servers by their old names: which of their tools
+    /// may be used, and how. By the name on the wire, the tools by the new ones.
+    pub restricted: BTreeMap<&'static str, Map<String, Value>>,
     pub summary: Option<String>,
 }
 
@@ -73,7 +75,7 @@ impl Config {
                 .map(|(name, _)| (*name).clone())
                 .collect(),
             servers: servers.iter().map(|(name, _)| (*name).clone()).collect(),
-            restricts_stored: old_names::restricts(config),
+            restricted: old_names::restrictions(config),
             default_compact_limit: config["model_auto_compact_token_limit"].is_null(),
             summary: config["model_reasoning_summary"]
                 .as_str()
@@ -123,10 +125,9 @@ impl Own {
     /// Codex joins an override with what the user's configuration has under the
     /// same name, and refuses the thread when the two do not go together. Next
     /// to a server of the user's that is called as talia's, talia's keep the
-    /// names they have on the wire. So they do for a user who restricted them
-    /// by that name: joined with it, that goes on.
+    /// names they have on the wire.
     fn beside(config: Option<&Config>) -> Self {
-        match is_name_taken(config) || config.is_some_and(|it| it.restricts_stored) {
+        match is_name_taken(config) {
             true => Self::STORED,
             false => Self::TALIA,
         }
@@ -173,8 +174,18 @@ pub fn thread_params(input: &ThreadParams<'_>) -> Map<String, Value> {
         direct["http_headers"]["t3-direct-tools"] = json!("1");
         direct["enabled_tools"] = json!(tools);
         direct["omit_tools_from"] = json!(["code_mode", "deferred"]);
-        servers.insert(format!("mcp_servers.{}", own_names.server), own);
-        servers.insert(format!("mcp_servers.{}", own_names.direct), direct);
+        for (stored, name, mut server) in [
+            (Own::STORED.server, own_names.server, own),
+            (Own::STORED.direct, own_names.direct, direct),
+        ] {
+            let restricted = input.config.and_then(|it| it.restricted.get(stored));
+            for (key, value) in restricted.into_iter().flatten() {
+                if server[key].is_null() {
+                    server[key] = value.clone();
+                }
+            }
+            servers.insert(format!("mcp_servers.{name}"), server);
+        }
     }
 
     let mut config = json!({
@@ -649,16 +660,38 @@ mod tests {
 
     #[test]
     fn what_the_user_forbade_by_the_old_name_goes_on() {
-        let own = |server: Value| {
-            let answer = json!({ "config": { "mcp_servers": { "t3-code": server } } });
-            Own::beside(Some(&Config::read(&answer)))
-        };
-        let url = "http://127.0.0.1:1";
-        assert_eq!(own(json!({ "url": url, "tools": null })), Own::TALIA);
-        let disabled = json!({ "url": url, "disabled_tools": ["t3_thread_launch"] });
-        assert_eq!(own(disabled), Own::STORED);
-        let asks = json!({ "tools": { "preview_open": { "approval_mode": "prompt" } } });
-        assert_eq!(own(asks), Own::STORED);
+        let answer = json!({ "config": { "mcp_servers": {
+            "t3-code": {
+                "url": "http://127.0.0.1:1",
+                "enabled_tools": ["t3_thread_list", "preview_open"],
+                "default_tools_approval_mode": "prompt",
+                "tools": { "t3_thread_launch": { "approval_mode": "prompt" } },
+            },
+            "t3-code-direct": { "url": "http://127.0.0.1:1", "enabled": false },
+        } } });
+        let config = Config::read(&answer);
+        let params = thread_params(&ThreadParams {
+            thread: None,
+            mcp: Some(&session()),
+            config: Some(&config),
+            model: None,
+            policy: None,
+            effort: None,
+            compaction: Compaction::default(),
+        });
+        let own = &params["config"]["mcp_servers.talia"];
+        assert_eq!(own["enabled_tools"], json!(["thread_list", "preview_open"]));
+        assert_eq!(own["default_tools_approval_mode"], "prompt");
+        let tools = json!({ "thread_launch": { "approval_mode": "prompt" } });
+        assert_eq!(own["tools"], tools);
+        assert_eq!(own.get("enabled"), None);
+        assert_ne!(own["url"], "http://127.0.0.1:1");
+        let direct = &params["config"]["mcp_servers.talia-direct"];
+        assert_eq!(direct["enabled"], false);
+        assert_eq!(
+            direct["enabled_tools"],
+            json!(["thread_wait", "delegate_task"])
+        );
     }
 
     #[test]
