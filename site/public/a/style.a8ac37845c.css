@@ -150,8 +150,9 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 .moves .paper.up { left: 0; top: 0; width: calc(2 * var(--a)); height: var(--a); clip-path: polygon(0 0, 100% 0, 0 100%); transform: translate(calc(var(--g) * -.4), calc(var(--g) * -.8)); }
 .moves .paper.lo { left: calc(100vw - 2 * var(--k)); top: calc(100lvh - var(--k)); width: calc(2 * var(--k)); height: var(--k); clip-path: polygon(100% 0, 100% 100%, 0 100%); transform: translate(calc(var(--g) * .4), calc(var(--g) * .8)); }
 .moves :is(.paper, .half, .top, .words, .tell, .bolt, figure) { will-change: translate; }
-/* In a very low window the words are longer than their side of the page: they end at the cut. This shape stays as it is. */
-@media (min-aspect-ratio: 4/5) { .moves .words { --cut: calc(var(--a) - 4.82 * var(--u) - max(17svh, 86px)); clip-path: polygon(-50vw -50vh, calc(2 * var(--cut) - var(--side) + 100vh) -50vh, calc(-1 * var(--side) - 50vw) calc(var(--cut) + 25vw)); } }
+/* In a low or narrow window the words are longer than their side of the page: they end at the cut. Only there, as each
+   frame costs more with it (57 frames a second became 50 on a slow computer). */
+@media (min-aspect-ratio: 4/5) and (max-height: 500px), (min-aspect-ratio: 4/5) and (max-width: 840px) { .moves .words { --cut: calc(var(--a) - 4.82 * var(--u) - max(17svh, 86px)); clip-path: polygon(-50vw -50vh, calc(2 * var(--cut) - var(--side) + 100vh) -50vh, calc(-1 * var(--side) - 50vw) calc(var(--cut) + 25vw)); } }
 /* The script sets --s and --out on them where a scroll cannot drive an animation by itself. */
 .moves :is(.up, .top, .words) { translate: calc(var(--s, 0) * var(--full) * -.4) calc(var(--s, 0) * var(--full) * -.8); }
 .moves .lo { translate: calc(var(--s, 0) * var(--full) * .4) calc(var(--s, 0) * var(--full) * .8); }
