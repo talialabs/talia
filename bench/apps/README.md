@@ -4,12 +4,13 @@ Measures the released talia and the released T3 Code the way a person uses them:
 the same Mac, the same clock. Neither app helps or knows.
 
 ```sh
-gh workflow run bench-apps.yml -R talialabs/talia            # the newest of both, five rounds, about an hour
+gh workflow run bench-apps.yml -R talialabs/talia            # the newest of both, five rounds, an hour and a half
 gh workflow run bench-apps.yml -R talialabs/talia -f talia=<tag> -f t3=<tag> -f rounds=5 -f only=open,scroll
 ```
 
 The table is in the run's summary; the artifact `bench-apps` has `results.md`, every single value (`results.ndjson`), the
-machine (`machine.json`) and a picture of the end of every step. `run.mjs` presses keys for the whole system and replaces
+machine (`machine.json`) and pictures of every step: its end, the moment that
+counts as shown, and the one before it. `run.mjs` presses keys for the whole system and replaces
 the apps' data in the home folder, so it starts on a GitHub's Mac only, and nowhere where there is data of either app already.
 
 ## How a time is taken
