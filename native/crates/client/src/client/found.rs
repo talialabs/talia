@@ -162,7 +162,8 @@ impl Worker {
             return;
         };
         let active = self.gate.active();
-        if over_ssh(active.saved()) {
+        // What somebody in between can change says nothing of the addresses: none comes, none goes.
+        if over_ssh(active.saved()) || !active.is_sure() {
             return;
         }
         let opens = active.account().is_some() || active.is_found();

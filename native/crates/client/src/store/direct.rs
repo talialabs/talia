@@ -25,6 +25,18 @@ pub(crate) struct Direct {
     #[serde(serialize_with = "written")]
     pub(crate) token: Token,
     pub(crate) expires_at: Millis,
+    /// The machine told the address over a connection that nobody in between can change. An app from
+    /// before does not write it.
+    #[serde(default)]
+    pub(crate) sure: bool,
+}
+
+impl Direct {
+    /// Whether it is still used. What an app from before paired is, but for an encrypted address
+    /// with any name: the person pairs that once more.
+    fn is_used(&self) -> bool {
+        self.sure || !self.found.is_encrypted_name()
+    }
 }
 
 /// Only here, so that a token is not had by writing anything else out.
@@ -60,9 +72,27 @@ impl Store {
     /// When there is a file and the system does not give its content: nothing is known of it then,
     /// and nothing may be written in its place.
     fn all_direct(&self) -> io::Result<All> {
+        let mut all = self.in_direct_file()?;
+        for one in all.values_mut() {
+            one.ways.retain(Direct::is_used);
+        }
+        Ok(all)
+    }
+
+    /// With those that are not used any more.
+    fn in_direct_file(&self) -> io::Result<All> {
         let bytes = bytes_of(&self.direct_file())?;
         let all = bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok());
         Ok(all.unwrap_or_default())
+    }
+
+    /// Takes those that are not used any more from the disk too. Called with the lock held.
+    pub(super) fn settle_direct(&self) -> io::Result<()> {
+        let there = self.in_direct_file()?;
+        if { there.values() }.all(|one| one.ways.iter().all(Direct::is_used)) {
+            return Ok(());
+        }
+        self.write_direct(&mut self.all_direct()?)
     }
 
     fn write_direct(&self, all: &mut All) -> io::Result<()> {
@@ -201,6 +231,7 @@ mod tests {
             link: link.to_owned(),
             token: format!("made-up token {expires_at}").as_str().into(),
             expires_at,
+            sure: true,
         }
     }
 
@@ -374,5 +405,56 @@ mod tests {
         std::fs::write(&left, "made-up token").expect("written");
         assert!(store.remove_way("a", ACCOUNT).expect("written"));
         assert!(!left.exists() && !store.direct_file().exists());
+    }
+
+    /// The first start after an app from before, which did not write how an address was told.
+    #[test]
+    fn of_those_from_before_an_encrypted_one_with_any_name_is_paired_once_more() {
+        const OWN: &str = "https://mine.example";
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let other = way("https://studio.example", "other", 1);
+        let stay = [
+            "http://192.168.7.2:3773",
+            "http://100.80.1.2:3773",
+            "https://desk.tail1234.ts.net",
+        ];
+        let stay = stay.map(|origin| Direct {
+            sure: false,
+            ..way(origin, "one", 1)
+        });
+        for id in ["a", "b"] {
+            store.save(&session(id, ACCOUNT)).expect("saved");
+            store.save(&session(id, OWN)).expect("saved");
+        }
+        let keep = |id, way: &Direct| store.keep_direct(id, ACCOUNT, way).expect("written");
+        assert!(stay.iter().chain([&other]).all(|way| keep("a", way)));
+        assert!(keep("b", &other));
+        let text = std::fs::read_to_string(store.direct_file()).expect("the file");
+        let mut all: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        for one in all.as_object_mut().expect("an object").values_mut() {
+            for way in one["ways"].as_array_mut().expect("a list") {
+                way.as_object_mut().expect("an object").remove("sure");
+            }
+        }
+        std::fs::write(store.direct_file(), all.to_string()).expect("written");
+        let servers = std::fs::read(store.file()).expect("the saved servers");
+
+        // They are not used, also before they are off the disk.
+        assert_eq!((at(&store, "a"), at(&store, "b")), (stay.to_vec(), vec![]));
+        store.settle().expect("written");
+        let text = std::fs::read_to_string(store.direct_file()).expect("the file");
+        assert!(
+            !text.contains("studio.example") && !text.contains("\"b\""),
+            "{text}"
+        );
+        assert_eq!(at(&store, "a"), stay);
+        let now = std::fs::read(store.file()).expect("the saved servers");
+        assert_eq!(now, servers);
+
+        // Paired once more it stays.
+        assert!(keep("b", &other));
+        store.settle().expect("written");
+        assert_eq!(at(&store, "b"), [other]);
     }
 }
