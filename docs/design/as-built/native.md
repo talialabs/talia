@@ -583,8 +583,7 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
-- Against the server's tab it lacks: drawing on the page, marking, the person's own recording, and touch for the sizes
-  of phones. On Linux a person can not drag a thing of the page (`draggable`) to another place in it: the app's display
+- Against the server's tab it lacks: drawing on the page, marking, and touch for the sizes of phones. On Linux a person can not drag a thing of the page (`draggable`) to another place in it: the app's display
   calls such a drag off (`display/src/protocol.rs`, `StartDrag`). It has a find bar, sound and the system's scrolling.
 
 **An agent in a tab on this computer.** With the server on this computer the app is to it what
@@ -700,6 +699,15 @@ chrome-headless-shell reads its size and length; no Mac has played one. Missing:
 a movie that is open when the
 program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+A tab in the app's own engine is recorded with the same button (`app/src/app/browser/films.rs`). The app asks the
+engine for the page's pictures, once for an agent's recording and the person's of the same page, and the engine says
+where the person's pointer is; a tab that agents may not work in still has no script of ours. While it is recorded the page is
+drawn also where nobody looks, as one an agent works in. As in upstream's desktop app (`handleHumanInput`) the person
+moves the page for 750 ms after their pointer did. A page that ended and is loaded again, and one whose tab a
+server started anew names otherwise, are in the same movie. On a Mac the pictures have at most 1920x1080 pixels, and where
+the pointer is, is looked for with each picture: a press shorter than that has no ring. No key is heard there, so none is
+drawn if that setting is ever offered.
 
 **Pointers, presses and keys in the movie** (`client/src/browser_record/input.rs`,
 `app/src/browser_record_paint.rs`), as `RecordingCursor.ts`, `RecordingInput.ts` and

@@ -137,7 +137,6 @@ pub(super) struct Drive {
   strokes: RefCell<Vec<(Retained<NSEvent>, Option<MenuEdit>)>>,
   monitor: RefCell<Option<Retained<AnyObject>>>,
   lists: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
-  room: RefCell<Option<Retained<Room>>>,
   view: RefCell<objc2::rc::Weak<View>>,
 }
 
@@ -211,7 +210,6 @@ impl Drive {
       strokes: RefCell::default(),
       monitor: RefCell::default(),
       lists: RefCell::default(),
-      room: RefCell::default(),
       view: RefCell::default(),
     })
   }
@@ -491,7 +489,7 @@ impl Drive {
     let signs = NSString::from_str(&stroke.sign);
     let kind = if stroke.is_down { NSEventType::KeyDown } else { NSEventType::KeyUp };
     // Of no window: if it came back in spite of all, no other view would be given it.
-    let number = self.room.borrow().as_ref().map_or(0, |room| room.windowNumber());
+    let number = view.away().number();
     let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
       kind,
       NSPoint::new(0.0, 0.0),
@@ -546,51 +544,6 @@ impl Drive {
     drop(questions);
   }
 
-  /// A page that is worked in goes on as if it were looked at, also below another window.
-  pub(super) fn is_kept(&self, is: bool) {
-    let Some(view) = self.view() else { return };
-    if view.respondsToSelector(sel!(_setWindowOcclusionDetectionEnabled:)) {
-      // SAFETY: WebKit has it, and it takes a BOOL.
-      let (): () = unsafe { msg_send![&view, _setWindowOcclusionDetectionEnabled: !is] };
-    }
-    // A field that an agent presses has WebKit take the keyboard for the page, and what the person types
-    // at that moment, a message, would go there. A press of the person's own is AppKit's to follow.
-    if view.respondsToSelector(sel!(_setShouldSuppressFirstResponderChanges:)) {
-      // SAFETY: as above.
-      let (): () = unsafe { msg_send![&view, _setShouldSuppressFirstResponderChanges: is] };
-    }
-  }
-
-  /// Into the window that nobody sees.
-  pub(super) fn goes_away(&self, (width, height): (f64, f64)) {
-    let Some(view) = self.view() else { return };
-    let size = NSSize::new(width, height);
-    let room = {
-      let mut room = self.room.borrow_mut();
-      room.get_or_insert_with(|| Room::new(view.mtm(), size)).clone()
-    };
-    room.setContentSize(size);
-    if let Some(all) = room.contentView() {
-      all.addSubview(&view);
-      view.setFrame(all.bounds());
-    }
-    room.setFrameOrigin(NSPoint::new(FAR, FAR));
-    room.orderBack(None);
-    room.makeFirstResponder(Some(&view));
-    // SAFETY: AppKit's own name for it, with the window it is of.
-    unsafe {
-      NSNotificationCenter::defaultCenter()
-        .postNotificationName_object(NSWindowDidBecomeKeyNotification, Some(&room));
-    }
-  }
-
-  /// Nobody works in it there any more, or it is looked at.
-  pub(super) fn comes_back(&self) {
-    if let Some(room) = &*self.room.borrow() {
-      room.orderOut(None);
-    }
-  }
-
   pub(super) fn ends(&self, content: &WKUserContentController) {
     let scripts = &self.scripts;
     // SAFETY: on the main thread, with what `listens` gave it.
@@ -610,11 +563,69 @@ impl Drive {
       unsafe { NSNotificationCenter::defaultCenter().removeObserver(lists.as_ref()) };
     }
     self.ended();
+  }
+}
+
+/// Where a tab goes on that is worked in or recorded while nobody looks at it: a window of its own.
+#[derive(Default)]
+pub(super) struct Away {
+  room: RefCell<Option<Retained<Room>>>,
+}
+
+impl Away {
+  /// The window's, or none.
+  fn number(&self) -> isize {
+    self.room.borrow().as_ref().map_or(0, |room| room.windowNumber())
+  }
+
+  pub(super) fn goes(&self, view: &View, (width, height): (f64, f64)) {
+    let size = NSSize::new(width, height);
+    let room = {
+      let mut room = self.room.borrow_mut();
+      room.get_or_insert_with(|| Room::new(view.mtm(), size)).clone()
+    };
+    room.setContentSize(size);
+    if let Some(all) = room.contentView() {
+      all.addSubview(view);
+      view.setFrame(all.bounds());
+    }
+    room.setFrameOrigin(NSPoint::new(FAR, FAR));
+    room.orderBack(None);
+    room.makeFirstResponder(Some(view));
+    // SAFETY: AppKit's own name for it, with the window it is of.
+    unsafe {
+      NSNotificationCenter::defaultCenter()
+        .postNotificationName_object(NSWindowDidBecomeKeyNotification, Some(&room));
+    }
+  }
+
+  /// It is needed there no more, or is looked at.
+  pub(super) fn comes_back(&self) {
+    if let Some(room) = &*self.room.borrow() {
+      room.orderOut(None);
+    }
+  }
+
+  pub(super) fn ends(&self) {
     let room = self.room.take();
     if let Some(room) = room {
       room.orderOut(None);
       room.close();
     }
+  }
+}
+
+/// A page that is worked in or recorded goes on as if it were looked at, also below another window.
+pub(super) fn is_kept(view: &View, is: bool, is_driven: bool) {
+  if view.respondsToSelector(sel!(_setWindowOcclusionDetectionEnabled:)) {
+    // SAFETY: WebKit has it, and it takes a BOOL.
+    let (): () = unsafe { msg_send![view, _setWindowOcclusionDetectionEnabled: !is] };
+  }
+  // A field that an agent presses has WebKit take the keyboard for the page, and what the person types
+  // at that moment, a message, would go there. A press of the person's own is AppKit's to follow.
+  if is_driven && view.respondsToSelector(sel!(_setShouldSuppressFirstResponderChanges:)) {
+    // SAFETY: as above.
+    let (): () = unsafe { msg_send![view, _setShouldSuppressFirstResponderChanges: is] };
   }
 }
 

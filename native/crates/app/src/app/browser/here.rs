@@ -19,12 +19,13 @@ use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
 use talia_native_client::browser_extras::{Adjust, Download, Scheme};
 use talia_native_client::browser_files::{self, Job, safe_name};
+use talia_native_client::browser_record::Tap;
 use talia_native_client::browser_settings;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Store};
 
 use super::driven::Hosting;
-use super::films::{Filming, Lent};
+use super::films::{Camera, Filming, Lent};
 use super::{Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
@@ -95,6 +96,9 @@ pub(super) struct Page {
     looks: u32,
     /// Its recording for an agent, while there is one.
     pub(super) film: Option<Filming>,
+    /// The person's own.
+    pub(super) movie: Option<Tap>,
+    pub(super) camera: Camera,
 }
 
 impl Page {
@@ -123,12 +127,21 @@ impl Page {
             reporting: false,
             looks: 0,
             film: None,
+            movie: None,
+            camera: Camera::default(),
         }
     }
 
     pub(super) fn does(&self, does: Does) {
         if let Some(web) = &self.web {
             web.does(does);
+        }
+    }
+
+    /// Whether it is drawn while nobody looks.
+    pub(super) fn keeps(&mut self, is: bool) {
+        if std::mem::replace(&mut self.is_kept, is) != is {
+            self.does(Does::Kept(is));
         }
     }
 
@@ -394,6 +407,16 @@ impl Main {
         Some((web, self.frame_here(tab)?))
     }
 
+    /// Whether the pane shows a page of this computer's of which a picture can be had.
+    pub(crate) fn shows_page_here(&self) -> bool {
+        let page = self.watched_here();
+        page.is_some_and(|(_, page)| page.web.is_some() && page.place.failure.is_none())
+    }
+
+    pub(in crate::app) fn is_page_here(&self, key: &Key) -> bool {
+        self.browser.here.pages.contains_key(key)
+    }
+
     /// Whether the tab has a page, or had one that ended.
     pub(crate) fn runs_here(&self, tab: &Known) -> bool {
         self.watched_here().is_some_and(|((_, id), _)| id == tab.id)
@@ -452,9 +475,12 @@ impl Main {
             });
         match opened {
             Ok(web) => {
-                let watcher = { self.browser.here.pages.get(key) }.and_then(|page| page.watcher);
+                let old = self.browser.here.pages.remove(key);
+                let watcher = old.as_ref().and_then(|page| page.watcher);
                 let mut page = Page::new(Some(web), place);
                 page.watcher = watcher;
+                // One that ended by itself is recorded on.
+                page.movie = old.and_then(|page| page.movie);
                 page.epoch = epoch;
                 page.is_servers = is_servers;
                 page.does(Does::Seen(watcher.is_some()));
@@ -575,6 +601,8 @@ impl Main {
         let key = (thread.to_owned(), tab.to_owned());
         self.keep_own_tab(&key, false);
         self.takes_page(&key);
+        // Before another tab can have its name.
+        self.stop_page_recording(thread, tab);
         self.browser.here.pages.remove(&key);
         let saving = |id: &str| {
             let mut offered = self.browser_extras.offered.iter();
@@ -678,6 +706,7 @@ impl Main {
             }
         }
         if let Some(mut page) = self.browser.here.pages.remove(&old) {
+            self.browser.records.moves(&old, &new);
             let known = self
                 .browser
                 .threads
@@ -1075,9 +1104,10 @@ impl Main {
             let mut broken = None;
             for news in web.news() {
                 // It is for a recording, and nothing of the app's own looks different.
-                changed |= !matches!(news, News::Frame(_));
+                changed |= !matches!(news, News::Frame(_) | News::Hand(_));
                 match news {
                     News::Frame(frame) => self.is_filmed(&key, frame),
+                    News::Hand(hand) => self.is_handled(&key, hand, now),
                     News::Broken(what) => {
                         let driver = self.browser.here.pages.get(&key);
                         let driver = driver.and_then(|page| page.driver.clone());
@@ -1199,7 +1229,7 @@ impl Main {
                     self.shuts_door(&profile);
                 }
             }
-            News::Driven(_) | News::Frame(_) => {}
+            News::Driven(_) | News::Frame(_) | News::Hand(_) => {}
             News::Crashed(_) if page.is_killed => {
                 page.is_killed = false;
             }
@@ -1648,8 +1678,13 @@ impl Main {
                 let (is_seen, waits) = (seen.contains(&Some(key.clone())), page.chooser.is_some());
                 format!(
                     "tab {} {} {:?} loading={} back={} failure={failure:?} asks={asks} files={waits} \
-                     seen={is_seen}\n",
-                    key.1, at.url, at.title, at.loading, at.back
+                     seen={is_seen} recorded={}\n",
+                    key.1,
+                    at.url,
+                    at.title,
+                    at.loading,
+                    at.back,
+                    page.is_recorded()
                 )
             })
             .collect();

@@ -176,6 +176,8 @@ impl Main {
     /// The tab runs in the server's browser from here on.
     fn gives_back(&mut self, key: &Key) {
         self.takes_page(key);
+        // The server's browser has another page.
+        self.stop_page_recording(&key.0, &key.1);
         self.browser.here.pages.remove(key);
         if let Some(tabs) = self.browser.threads.get_mut(&key.0) {
             tabs.runs_at(&key.1, None);
@@ -313,10 +315,7 @@ impl Main {
             let is_seen = page.watcher.is_some();
             host.shown(&key, is_seen);
             // Before what is done in it: a page that is not drawn takes no press.
-            let is_used = host.is_used(&key) || page.film.is_some();
-            if std::mem::replace(&mut page.is_kept, is_used) != is_used {
-                page.does(Does::Kept(is_used));
-            }
+            page.keeps(host.is_used(&key) || page.is_recorded());
             if is_seen {
                 page.was_seen = true;
                 page.size = None;

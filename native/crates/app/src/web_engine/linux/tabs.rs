@@ -22,8 +22,8 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, News, Opened, Place, Profile,
-    Question, Tab, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, News, Opened, Place,
+    Profile, Question, Tab, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -359,6 +359,7 @@ impl Browser {
             seen: Cell::new(false),
             framed: Cell::new(0),
             frames: RefCell::default(),
+            hands: RefCell::default(),
         })))
     }
 }
@@ -634,6 +635,7 @@ struct Inner {
     /// Which of its pictures was the last [`News::Frame`], and those that nobody heard yet.
     framed: Cell<u64>,
     frames: RefCell<Vec<News>>,
+    hands: RefCell<Hands>,
 }
 
 struct Page(Rc<Inner>);
@@ -658,6 +660,12 @@ impl Inner {
             {
                 return;
             }
+        }
+        match &tell {
+            Tell::Pointer(x, y, _) => self.hands.borrow_mut().moves(*x, *y),
+            Tell::Button(_, is_down, _) => self.hands.borrow_mut().button(*is_down),
+            Tell::PointerLeft => self.hands.borrow_mut().leaves(),
+            _ => {}
         }
         self.browser.screen.tell(self.number, tell);
     }
@@ -731,7 +739,9 @@ impl Inner {
                 points: (f64::from(width) / scale, f64::from(height) / scale),
             },
         );
-        self.frames.borrow_mut().push(News::Frame(frame));
+        let mut said = self.frames.borrow_mut();
+        said.extend(self.hands.borrow_mut().takes(anew));
+        said.push(News::Frame(frame));
     }
 
     fn laid_out(&self, [_, _, width, height]: [f32; 4], scale: f32) {

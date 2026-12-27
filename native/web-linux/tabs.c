@@ -1189,10 +1189,10 @@ static void ended(gpointer data) {
   g_free(tab);
 }
 
-/* A page that an agent works in is there also while nobody looks: a hidden one draws nothing and
- * takes no press. */
+/* A page that an agent works in, or that is recorded, is there also while nobody looks: a hidden one
+ * draws nothing and takes no press. */
 static void see(Tab *tab) {
-  if (tab->is_seen || (tab->is_kept && tab->drive))
+  if (tab->is_seen || tab->is_kept)
     gtk_widget_show(tab->window);
   else
     gtk_widget_hide(tab->window);

@@ -40,6 +40,8 @@ pub struct State {
     /// Sockets that stay open only for their recording.
     kept: HashMap<Page, u64>,
     running: HashSet<Page>,
+    /// Those of them that run in this computer's web engine: they have no socket.
+    here: HashSet<Page>,
     /// Device screens being recorded, by their socket's number, with their thread.
     screens: HashMap<u64, (String, Tap)>,
     /// Movies being finished, with their thread.
@@ -66,6 +68,32 @@ impl State {
 
     fn tap_of(&self, thread: &str, tab: &str) -> Option<&Tap> {
         self.taps.get(&(thread.to_owned(), tab.to_owned()))
+    }
+
+    /// A page of this computer's goes on under another name, and its recording with it.
+    pub(super) fn moves(&mut self, old: &Page, new: &Page) {
+        if self.here.remove(old) && self.running.remove(old) {
+            if let Some(tap) = self.taps.remove(old) {
+                self.taps.insert(new.clone(), tap);
+            }
+            self.running.insert(new.clone());
+            self.here.insert(new.clone());
+        }
+    }
+
+    /// Those of the screen this one takes the place of whose pages run on, as they do. A socket went
+    /// with the old connection.
+    pub(super) fn take_over(&mut self, mut old: Self) {
+        for page in old.here {
+            if let Some(tap) = old.taps.remove(&page) {
+                self.taps.insert(page.clone(), tap);
+                self.running.insert(page.clone());
+                self.here.insert(page);
+            }
+        }
+        self.ending.extend(old.ending);
+        self.now = self.now.max(old.now);
+        self.due = old.due.or(self.due);
     }
 
     /// The pane that watched the socket goes on to something else. `false` when nothing wants it.
@@ -237,10 +265,15 @@ impl Main {
         Some(self.run_since(since))
     }
 
+    /// Pictures in a second.
+    pub(super) fn page_recording_rate(&self) -> u32 {
+        let chosen = self.device().value("browserRecordingFrameRate");
+        if chosen == 60 { 60 } else { 30 }
+    }
+
     fn start_page_recording(&mut self, thread: &str, tab: &str, folder: &Path, clock: Clock) {
         let now = clock();
-        let chosen = self.device().value("browserRecordingFrameRate");
-        let frame_rate = if chosen == 60 { 60 } else { 30 };
+        let frame_rate = self.page_recording_rate();
         let options = Options {
             keys: self.device().value(KEY_PRESSES) == true,
             mouse: self.device().value(MOUSE_PRESSES) == true,
@@ -260,8 +293,10 @@ impl Main {
             None,
         ) {
             Ok(()) => {
+                let page = (thread.to_owned(), tab.to_owned());
+                let is_here = self.records_here(&page, tap.clone(), now);
                 // What the page is like already, for the marks of this movie.
-                let live = self.page.live.as_ref();
+                let live = self.page.live.as_ref().filter(|_| !is_here);
                 if let Some(live) = live.filter(|live| live.thread == thread && live.tab == tab) {
                     if let Some((width, height)) = live.page {
                         tap.input(Happened::Page(width, height));
@@ -271,7 +306,10 @@ impl Main {
                     }
                 }
                 let records = &mut self.browser.records;
-                records.running.insert((thread.to_owned(), tab.to_owned()));
+                if is_here {
+                    records.here.insert(page.clone());
+                }
+                records.running.insert(page);
                 records.now = now;
                 records.due = Some(now + TICK);
             }
@@ -477,6 +515,7 @@ impl Main {
         let page = (thread.to_owned(), tab.to_owned());
         let records = &mut self.browser.records;
         records.running.remove(&page);
+        records.here.remove(&page);
         if let Some(done) = records.taps.get(&page).and_then(Tap::stop) {
             records.ending.push((page.0.clone(), done));
             records.due = Some(records.now);
@@ -484,6 +523,7 @@ impl Main {
         if let Some(number) = records.kept.remove(&page) {
             self.act(Action::Unwatch { number });
         }
+        self.recorded_here(&page);
     }
 
     /// After the panes have their sockets: a kept one goes when a pane watches its tab again, and
@@ -499,7 +539,13 @@ impl Main {
         let running: Vec<Page> = self.browser.records.running.iter().cloned().collect();
         for page in running {
             let tabs = self.browser.threads.get(&page.0);
-            if tabs.is_some_and(|tabs| tabs.listed && tabs.get(&page.1).is_none()) {
+            // A page that runs here can be without a tab for a while, until the server names it anew.
+            let is_gone = if self.browser.records.here.contains(&page) {
+                !self.is_page_here(&page)
+            } else {
+                tabs.is_some_and(|tabs| tabs.listed && tabs.get(&page.1).is_none())
+            };
+            if is_gone {
                 self.stop_page_recording(&page.0, &page.1);
             } else if watched.iter().flatten().any(|one| *one == page)
                 && let Some(number) = self.browser.records.kept.remove(&page)
@@ -525,6 +571,7 @@ impl Main {
             .partition(|(_, finishing)| finishing.done());
         records.ending = ending;
         self.stop_unwatched_screens();
+        self.settle_recordings();
         let records = &mut self.browser.records;
         let busy = !records.running.is_empty()
             || !records.screens.is_empty()

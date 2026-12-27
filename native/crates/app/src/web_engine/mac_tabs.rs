@@ -22,7 +22,7 @@ use wry::tab::{
 
 use super::system::has_corners;
 use super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, MOST_PIXELS, Mark, News,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, MOST_PIXELS, Mark, News,
     Opened, Place, Profile, Question, Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::{Lost, Web};
@@ -242,17 +242,20 @@ struct Page {
     view: Rc<View>,
     store: Rc<Store>,
     names: StandIn,
+    hands: RefCell<Hands>,
+    handled: RefCell<Vec<News>>,
     /// What the find bar has: WebKit wants the words with every step.
     words: RefCell<String>,
     is_seen: Cell<bool>,
     is_kept: Cell<bool>,
     /// It stands in a window of its own, where it is worked in and nobody sees it.
     is_away: Cell<bool>,
-    size: Cell<(u16, u16)>,
+    /// What it was told of its size since it was seen last.
+    size: Cell<Option<(u16, u16)>>,
 }
 
 /// As large as a page is before anything says how large.
-const FIRST: (u16, u16) = (1280, 800);
+const FIRST: (f64, f64) = (1280.0, 800.0);
 
 impl fmt::Debug for Page {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -276,7 +279,9 @@ impl Page {
             is_seen: Cell::new(false),
             is_kept: Cell::new(false),
             is_away: Cell::new(false),
-            size: Cell::new(FIRST),
+            size: Cell::new(None),
+            hands: RefCell::default(),
+            handled: RefCell::default(),
         })
     }
 }
@@ -349,6 +354,9 @@ impl Tab for Page {
             }),
             Does::Seen(is) => {
                 self.is_seen.set(is);
+                if is {
+                    self.size.set(None);
+                }
                 self.stands();
             }
             Does::Kept(is) => {
@@ -357,13 +365,18 @@ impl Tab for Page {
                 self.stands();
             }
             Does::Size(width, height) => {
-                self.size.set((width, height));
+                self.size.set(Some((width, height)));
                 if self.is_away.get() {
                     view.goes_away(width.into(), height.into());
                 }
             }
             // Whether it is another one it does not say.
-            Does::Frame(_) => view.frame(MOST_PIXELS),
+            Does::Frame(begins) => {
+                self.looks_for_hand();
+                let hands = self.hands.borrow_mut().takes(begins);
+                self.handled.borrow_mut().extend(hands);
+                view.frame(MOST_PIXELS);
+            }
             Does::Driven(order) => self.drive(order),
             Does::Answer(accepts, words) => view.answers(accepts, &words),
             Does::SignIn(with) => {
@@ -382,8 +395,9 @@ impl Tab for Page {
     }
 
     fn news(&self) -> Vec<News> {
-        let news = self.view.news().into_iter();
-        news.map(|said| self.said(said)).collect()
+        let mut news = self.handled.take();
+        news.extend({ self.view.news().into_iter() }.map(|said| self.said(said)));
+        news
     }
 
     fn names(&self) -> Option<StandIn> {
@@ -413,13 +427,29 @@ impl Page {
     fn stands(&self) {
         let is_away = self.is_kept.get() && !self.is_seen.get();
         if is_away && !self.is_away.replace(true) {
-            let (width, height) = self.size.get();
+            // One that was seen stays as large as it was.
+            let (width, height) = self.size.get().map_or_else(
+                || self.view.size().unwrap_or(FIRST),
+                |(width, height)| (width.into(), height.into()),
+            );
             self.is_placed.set(false);
-            self.view.goes_away(width.into(), height.into());
+            self.view.goes_away(width, height);
         } else if !is_away && self.is_away.replace(false) {
             self.view.comes_back();
         }
         self.view.seen(self.is_seen.get() || is_away);
+    }
+
+    /// AppKit tells the page itself of the pointer: a recording asks with each picture where it is.
+    fn looks_for_hand(&self) {
+        let mut hands = self.hands.borrow_mut();
+        let Some(((x, y), presses)) = self.view.pointer() else {
+            return hands.leaves();
+        };
+        hands.moves(x, y);
+        if presses != (hands.held > 0) {
+            hands.button(presses);
+        }
     }
 
     fn drive(&self, order: Order) {
