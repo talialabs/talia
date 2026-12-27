@@ -191,10 +191,8 @@ async fn a_second_press_does_nothing_while_the_first_works() {
     let gate = stage.hold(PROOF);
     let press = stage.press(&account, true);
     heard(&stage, PROOF).await;
-    assert!(!account.switch(stage.paired(), true, false, |_| panic!(
-        "it is told nothing"
-    )));
-    assert!(!account.switch(stage.paired(), false, false, |_| panic!(
+    assert!(!account.switch(stage.paired(), true, None, |_| panic!("it is told nothing")));
+    assert!(!account.switch(stage.paired(), false, None, |_| panic!(
         "it is told nothing"
     )));
     // Nobody listens any more, as when the window is closed; the app that quits waits for it.
