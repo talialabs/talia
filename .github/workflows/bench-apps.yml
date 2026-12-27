@@ -112,7 +112,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -qq -y xvfb openbox wmctrl x11-xserver-utils dbus-x11 gnome-keyring imagemagick tesseract-ocr nlohmann-json3-dev libcap2-bin iproute2 \
-            libx11-dev libxext-dev libxdamage-dev libxtst-dev libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0 fonts-dejavu fonts-liberation
+            libx11-dev libxext-dev libxdamage-dev libxtst-dev libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0 fonts-dejavu fonts-liberation \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
       - name: Both apps, as they are released
         env:
           GH_TOKEN: ${{ github.token }}

@@ -31,6 +31,10 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **The right thing has to be there.** At the end of a step macOS reads the window's text, and the words that belong
   there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round
   counts as failed and is left out, and the table says so.
+- **Pictures and videos** are timed until nothing changes any more where the thread ends: a picture that is half there is
+  not shown. With the server on another machine that is 62 ms away there and back in this group, at 20 Mbit/s, and what
+  came from it is counted at the network, all of it, not the files alone. So a picture that an app shows from its own disk is
+  seen there, also after it was quit and started. The group is the last of a round, after what the memory is counted for.
 - **The terminal** is timed until its last line stands there: what is printed line by line has no "nearly".
 - **Every picture is recorded.** Left alone, ScreenCaptureKit keeps back a small change, such as one letter, until
   something else changes. So `watch.swift` shows a dot of 4 points in the corner that changes all the time, for both apps.
@@ -51,6 +55,7 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Memory** is every page once, with shared ones divided among those that share them (PSS). While something is timed only
   the pages of a process' own are counted, because asking for more holds it up; the shared ones are added from the end.
 - **The server by itself** is the process of the app's server and all that it started; the rest is the app.
+- Ubuntu's own player of videos (GStreamer with its H.264) is installed: talia plays with it. T3 Code has its own.
 - bash prints nothing before its prompt, so the terminal counts as open when that first line is there.
 - The wheel turns a notch at a time. How far a notch goes each app decides.
 
@@ -65,7 +70,8 @@ When the app starts with an empty disk cache the server runs already. Its networ
 ## The home
 
 `home.mjs` makes it, always the same: threads of 31, 600, 5,000 and 30,000 items, 150 more in the list, a project of 10,000
-files with 60 changed. `turns.ndjson.gz` holds the plan of 40 turns: which steps an agent takes and how long its texts are,
+files with 60 changed. Two threads have pictures and videos (`media.mjs`): twenty screenshots of 0.2 to 1.7 MB,
+ten sent and ten named by answers, and recordings of 4 and 14 MB whose index is at their end. `turns.ndjson.gz` holds the plan of 40 turns: which steps an agent takes and how long its texts are,
 in the proportions of real long threads, without a word of them. The words are drawn from a list. The rows are those that
 T3 Code's server writes, and both apps read the same database. Agents are played by `parity/fake-claude`, so nothing is
 sent anywhere and an answer comes at the same speed in both.
