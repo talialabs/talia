@@ -6,14 +6,15 @@ use futures_util::FutureExt as _;
 use super::unencrypted::{leading, port};
 use super::*;
 use crate::client::{Event, News};
+use crate::network;
 use crate::offline::headline;
 
 const HOST: &str = "100.80.1.2";
 
 impl Both {
     /// Hears what the machine tells now, and waits until that is over. What the app is told of its
-    /// addresses then.
-    async fn has_heard(&mut self, number: u64) -> Value {
+    /// addresses then, and whether that some are not shown.
+    async fn has_heard(&mut self, number: u64) -> (Value, bool) {
         self.hears(number);
         let heard = async {
             loop {
@@ -22,7 +23,8 @@ impl Both {
                     && one == number
                     && let News::Values(values) = news
                 {
-                    return values[0]["config"]["directEndpoints"].clone();
+                    let config = &values[0]["config"];
+                    return (config["directEndpoints"].clone(), network::withheld(config));
                 }
             }
         };
@@ -70,16 +72,19 @@ async fn the_app_is_told_only_of_those_that_it_may_offer() {
     let mut both = Both::over_these(Some(&own), door, stage, false).await;
     both.over(ACCOUNT).await;
     let all = json!([{"httpBaseUrl": near, "kind": "lan"}]);
-    assert_eq!(both.has_heard(1).await, all);
+    assert_eq!(both.has_heard(1).await, (all.clone(), false));
     both.door.open.send_replace(true);
     both.client.act(Action::RetryNow);
     both.over(&near).await;
-    assert_eq!(both.has_heard(2).await, Value::Null);
+    assert_eq!(both.has_heard(2).await, (Value::Null, true));
+    tells(&both.stage.there, &[]);
+    assert_eq!(both.has_heard(3).await, (Value::Null, false));
+    tells(&both.stage.there, &[&near]);
     // At an address of this computer itself nobody is in between.
     own.open.send_replace(true);
     both.client.act(Action::RetryNow);
     both.over(&own.origin).await;
-    assert_eq!(both.has_heard(3).await, all);
+    assert_eq!(both.has_heard(4).await, (all, false));
 }
 
 /// An encrypted address where nobody answers. It is taken for as long as the listener is there.

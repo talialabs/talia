@@ -8,7 +8,7 @@
 
 use rune::{El, col, row, text};
 use talia_native_client::access::Secret;
-use talia_native_client::network::{Endpoint, EndpointKind};
+use talia_native_client::network::{self, Endpoint, EndpointKind};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::access_view::copy;
@@ -24,6 +24,15 @@ pub(crate) fn card_of(look: &Look, main: &Main) -> Option<El> {
         let listed = main.network_endpoints();
         if let Some(reachable) = main.reachable() {
             rows.push(reachable_row(look, main, &reachable, listed.len() - 1).key("reachable"));
+        } else if main.withholds_addresses() {
+            let row = setting(
+                look,
+                "Reachable at",
+                network::WITHHELD_SAID,
+                None,
+                Vec::new(),
+            );
+            rows.push(row.key("reachable").role("group").label("Reachable at"));
         }
         let access = setting(look, "Network access", exposure.said(), None, Vec::new())
             .key("network-access")

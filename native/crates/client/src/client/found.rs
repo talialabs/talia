@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::connect::Yes;
+use crate::network;
 use crate::routes::Kind;
 use crate::ssh::over_ssh;
 
@@ -174,7 +175,11 @@ impl Worker {
             if let Some(part) = part(event)
                 && let Some(part) = event[part].as_object_mut()
             {
-                part.remove(ENDPOINTS);
+                let taken = part.remove(ENDPOINTS);
+                // The page says so, and not that there are none.
+                if taken.is_some_and(|all| all.as_array().is_some_and(|all| !all.is_empty())) {
+                    part.insert(network::WITHHELD.to_owned(), true.into());
+                }
             }
         }
     }

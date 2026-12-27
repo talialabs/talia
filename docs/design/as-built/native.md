@@ -5446,6 +5446,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
     not held to the interface), no address comes and none goes.
   - Over a connection where it does not count the app does not get to see the list either (`Worker::hear_addresses`), so
     it offers in a link, on the network page and to another machine only the address that it reaches the machine at.
+    The network page says that the others are shown over another way (`network::withheld`).
     A connection to this computer itself and one over SSH are as good as an encrypted one here.
   - The `found.json` of an app from before has no `sure`. Of what is in it only the plain addresses at home stay, with the
     order and the yes; the first start takes the others off the disk, and the machine tells them again over the account.

@@ -702,6 +702,21 @@ fn the_server_s_addresses_are_said_and_one_is_chosen() {
     assert_eq!(reachable.url, "http://198.51.100.7:4773");
 }
 
+/// Over plain HTTP at home the app does not learn them, which is not as if there were none.
+#[test]
+fn addresses_that_are_not_shown_over_this_way_are_said_to_be_there() {
+    let mut runtime = scene("access-network");
+    assert!(runtime.find("copy-address").is_some());
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let all = config.as_object_mut().expect("an object");
+    all.remove("directEndpoints");
+    all.insert("directEndpointsWithheld".to_owned(), true.into());
+    main_mut(&mut runtime).set_config(&config);
+    settle(&mut runtime);
+    assert!(runtime.find("reachable").is_some() && runtime.find("copy-address").is_none());
+    assert!(said(&runtime).contains("Shown when connected over Talia Connect, HTTPS"));
+}
+
 #[test]
 fn without_the_maintain_scope_nothing_is_said_of_the_network() {
     let mut runtime = scene("access-network");
