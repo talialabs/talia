@@ -784,11 +784,17 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
     let endpoints = json!([{"httpBaseUrl": "http://100.80.1.2:3773", "kind": "tailnet"}]);
     assert!(told.hear(&endpoints, "account", true));
     let mut keeper = Keeper::new(store.clone(), &session);
-    let (kept, allowed, direct) = keeper.read_found().await;
+    let KeptFound {
+        told: kept,
+        allowed,
+        direct,
+        ..
+    } = keeper.read_found().await;
     assert_eq!((kept, allowed, direct.ways.len()), (None, false, 0));
     keeper.keep_found(&told);
     written(&mut keeper);
-    let (kept, allowed, _) = Keeper::new(store.clone(), &session).read_found().await;
+    let read = Keeper::new(store.clone(), &session).read_found().await;
+    let (kept, allowed) = (read.told, read.allowed);
     assert_eq!((kept, allowed), (Some(told.clone()), false));
     assert_eq!(file(&store), before);
 
@@ -799,11 +805,13 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
         .map(|at| Found {
             origin: format!("http://10.0.0.{at}:3773"),
             tailscale: false,
+            held: false,
         })
         .collect();
     keeper.keep_found(&told);
     written(&mut keeper);
-    let (kept, allowed, _) = Keeper::new(store, &session).read_found().await;
+    let read = Keeper::new(store, &session).read_found().await;
+    let (kept, allowed) = (read.told, read.allowed);
     told.found.truncate(MOST_FOUND);
     assert_eq!((kept, allowed), (Some(told), true));
 }

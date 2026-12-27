@@ -2,8 +2,10 @@
 //! (`mergeLearnedRoutes` in upstream's `connection/routes.ts`). `tests/upstream/routes_found.mjs`
 //! runs that code.
 //!
-//! They are used with the person's account alone, each with a session of its own that the account
-//! opens or that pairing with the address gave, so they go with the way over it. Upstream also uses a paired token at other addresses than
+//! They are used with the person's account, each with a session of its own that the account opens or
+//! that pairing with the address gave, so they go with the way over it. A server that was paired by
+//! its address, with a session that is bound to this device's key, gives a session for each itself
+//! ([`Beside`]), and those go with that way. Upstream uses a paired token at other addresses than
 //! the one it was given for; here no token goes to another address. None of this is in the saved
 //! servers: what is lost is told again.
 
@@ -28,6 +30,11 @@ pub struct Found {
     /// It is on the machine's Tailscale: the number alone does not say that.
     #[serde(default)]
     pub tailscale: bool,
+    /// It was told where somebody in between could change it. So it is used over Tailscale's own
+    /// interface alone, also when it is encrypted: a name of Tailscale's can be open to all, and be
+    /// anybody's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 impl Found {
@@ -93,8 +100,29 @@ impl Found {
     /// Over what alone the connection may really go: another network may answer for the name or have
     /// the number. None: over anything, as it is encrypted.
     pub(crate) fn over(&self) -> Option<Over> {
+        if self.held {
+            return Some(Over::Tailscale);
+        }
         self.is_plain().then(|| self.lies().unwrap_or(Over::Home))
     }
+
+    /// The same where somebody in between could change what was told. None: it is not used at all,
+    /// as nothing says whose the address is. The person can add it by hand.
+    fn in_doubt(self) -> Option<Self> {
+        if self.is_plain() {
+            return Some(self);
+        }
+        let held = self.lies() == Some(Over::Tailscale);
+        held.then_some(Self { held, ..self })
+    }
+}
+
+/// An address of a server that was paired by its address, which it told itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Beside {
+    pub found: Found,
+    /// The saved way that it goes with.
+    pub own: String,
 }
 
 /// What is known of a machine beside its saved ways.
@@ -115,6 +143,10 @@ pub struct FoundWays {
     /// tell them any more. The store has them, with what opens them.
     #[serde(skip)]
     pub paired: Vec<Found>,
+    /// Those that need no account: this device was given a session for each, or the person is asked
+    /// first. The store has them, with what opens them.
+    #[serde(skip)]
+    pub beside: Vec<Beside>,
 }
 
 impl FoundWays {
@@ -124,10 +156,32 @@ impl FoundWays {
         self.paired.iter().any(|one| one.origin == origin)
     }
 
+    /// Whether it is used without the account, and without that the person paired it.
+    #[must_use]
+    pub fn is_beside(&self, origin: &str) -> bool {
+        self.beside.iter().any(|one| one.found.origin == origin)
+    }
+
     /// All of them, each once.
     pub fn all(&self) -> impl Iterator<Item = &Found> {
-        let told = self.found.iter().filter(|one| !self.is_paired(&one.origin));
-        self.paired.iter().chain(told)
+        let beside = self.beside.iter().map(|one| &one.found);
+        let told = { self.found.iter() }.filter(|one| !self.is_beside(&one.origin));
+        let others = beside
+            .chain(told)
+            .filter(|one| !self.is_paired(&one.origin));
+        self.paired.iter().chain(others)
+    }
+
+    /// Those that go with one of the `saved` ways. `account`: the one over the account is there.
+    fn with(&self, saved: &[String], account: bool) -> Vec<&Found> {
+        let is_there = |found: &Found| {
+            let mut beside = self.beside.iter();
+            let of_account = |one: &Found| one.origin == found.origin;
+            beside.any(|one| one.found.origin == found.origin && saved.contains(&one.own))
+                || account
+                    && (self.paired.iter().any(of_account) || self.found.iter().any(of_account))
+        };
+        self.all().filter(|one| is_there(one)).collect()
     }
 
     /// The machine tells these now. What it does not tell any more goes. `opens`: it is connected
@@ -158,18 +212,16 @@ impl FoundWays {
     /// the person put in its place stays there, next to what it was put behind. Any other is behind
     /// those of its kind and before what is farther (`insertRoute`). Where the person put Talia
     /// Connect before others, they come behind it, which is different from upstream: there they go
-    /// before it all the same. None while the way over the account they are used with is not among the
-    /// `saved` ones.
+    /// before it all the same. None whose way they go with is not among the `saved` ones.
     #[must_use]
     pub fn among(&self, saved: &[String]) -> Vec<(usize, &Found)> {
         let account = saved.iter().position(|one| *one == self.account);
-        let Some(account) = account.filter(|_| over_connect(&self.account)) else {
-            return Vec::new();
-        };
+        let account = account.filter(|_| over_connect(&self.account));
         // The person's own way to an address goes before.
         let own = |one: &Found| saved.iter().any(|way| same_address(way, &one.origin));
         let placed = |one: &Found| self.order.iter().position(|way| *way == one.origin);
-        let mut found: Vec<&Found> = self.all().filter(|one| !own(one)).collect();
+        let mut found = self.with(saved, account.is_some());
+        found.retain(|one| !own(one));
         // Those without a place last, in the order in which they were told.
         found.sort_by_key(|one| placed(one).unwrap_or(usize::MAX));
         let mut all: Vec<(&str, Kind, Option<&Found>)> = { saved.iter() }
@@ -181,8 +233,9 @@ impl FoundWays {
                 .unwrap_or_else(|| {
                     // Talia Connect is the farthest, so it stands before another saved way only where
                     // the person wants it so.
+                    let before_another = account.is_some_and(|account| account + 1 < saved.len());
                     let first = { all.iter() }.position(|(way, ..)| *way == self.account);
-                    let from = first.filter(|_| account + 1 < saved.len());
+                    let from = first.filter(|_| before_another);
                     let from = from.map_or(0, |at| at + 1);
                     let mut behind = all.iter().skip(from);
                     let farther = behind.position(|(_, kind, _)| kind.rank() > one.kind().rank());
@@ -211,7 +264,7 @@ pub(crate) fn tells_any(endpoints: &Value) -> bool {
 }
 
 /// The addresses in `directEndpoints` that this device ever uses, each once, and [`MOST`] of them.
-fn read(endpoints: &Value) -> Vec<Found> {
+pub(crate) fn read(endpoints: &Value) -> Vec<Found> {
     let mut told: Vec<Found> = Vec::new();
     for one in endpoints.as_array().into_iter().flatten() {
         let Some(url) = { one["httpBaseUrl"].as_str() }.and_then(|url| Url::parse(url).ok()) else {
@@ -236,6 +289,7 @@ fn read(endpoints: &Value) -> Vec<Found> {
                 let at_best = Found {
                     origin,
                     tailscale: true,
+                    held: false,
                 };
                 if at_best.is_used() {
                     told.push(Found {
@@ -248,6 +302,12 @@ fn read(endpoints: &Value) -> Vec<Found> {
     }
     told.retain(Found::is_used);
     told
+}
+
+/// The same from a connection on which somebody in between could change them.
+pub(crate) fn read_in_doubt(endpoints: &Value) -> Vec<Found> {
+    let told = read(endpoints).into_iter();
+    told.filter_map(Found::in_doubt).collect()
 }
 
 #[cfg(test)]

@@ -568,7 +568,28 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
     let by_hand = |origin: &str| paired(origin, origin);
     let itself = |origin: &str, tailscale: bool| {
         let origin = origin.to_owned();
-        Route::found(&Found { origin, tailscale }, &machine, &Yes::new(true))
+        let found = Found {
+            origin,
+            tailscale,
+            held: false,
+        };
+        Route::found(&found, &machine, &Yes::new(true))
+    };
+    let own = Session {
+        token: "DPoP made-up".into(),
+        origin: "http://192.168.1.20:4773".to_owned(),
+        environment_id: MACHINE.to_owned(),
+        label: "A machine".to_owned(),
+    };
+    let own = Route::paired_with(&own.origin, own.clone(), Some(&account.device_key()));
+    let learned = |origin: &str, held: bool| {
+        let found = Found {
+            origin: origin.to_owned(),
+            tailscale: true,
+            held,
+        };
+        let own = own.own_by_key().expect("a bound one");
+        Route::learned(&found, own.unopened(&found, &Yes::new(true)))
     };
     for (what, way, are_offered) in [
         (
@@ -604,8 +625,32 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
             itself("http://192.168.1.20:4773", false),
             false,
         ),
+        (
+            "HTTPS, learned over HTTPS",
+            learned("https://box.example.org", false),
+            true,
+        ),
+        (
+            "Tailscale's HTTPS, learned at home",
+            learned("https://desk.tail1234.ts.net", true),
+            false,
+        ),
+        (
+            "Tailscale, learned",
+            learned("http://100.80.1.2:4773", false),
+            false,
+        ),
+        (
+            "home, learned",
+            learned("http://192.168.1.20:4773", false),
+            false,
+        ),
     ] {
         assert_eq!(!way.is_plain(), are_offered, "{what}");
+        // What links the machine goes nowhere where nothing encrypts it.
+        let gate = Gate::by(way, Vec::new(), Trust::default());
+        let is_at_home = what.starts_with("home, ") && what != "home, by hand";
+        assert_eq!(gate.keys().protected().is_empty(), is_at_home, "{what}");
     }
 }
 

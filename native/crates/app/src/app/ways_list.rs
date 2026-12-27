@@ -133,7 +133,9 @@ impl App {
         let direct = |found: &Found| {
             let now = view.and_then(|view| view.pairing.as_deref());
             let waits = found.asks() && !self.allows_unencrypted(machine);
-            let is_done = is_paired(&found.origin) && !refused.contains(&found.origin);
+            // One that needs no account goes on without that.
+            let is_done = is_paired(&found.origin) && !refused.contains(&found.origin)
+                || view.is_some_and(|view| view.found.is_beside(&found.origin));
             match now {
                 Some(now) if now == found.origin => Direct::Now,
                 _ if !pairs || waits || is_done => Direct::No,

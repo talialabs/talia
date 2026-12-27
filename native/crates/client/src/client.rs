@@ -11,6 +11,7 @@ mod direct;
 mod early;
 mod found;
 mod kept;
+mod learned;
 mod opened;
 mod outbox;
 mod posted;
@@ -973,6 +974,9 @@ impl Worker {
                 paired = direct::paired(&mut self.ways.pairing) => if self.take_paired(paired) {
                     return Ok(connection::Event::RetryNow);
                 },
+                (at, tended) = self.ways.learning.tended() => if self.take_tended(at, tended) {
+                    return Ok(connection::Event::RetryNow);
+                },
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
                 () = at(settling) => self.publish_shell(),
@@ -1102,11 +1106,15 @@ impl Worker {
                 paired = direct::paired(&mut self.ways.pairing) => if self.take_paired(paired) {
                     opened.set(self.dial());
                 },
+                (at, tended) = self.ways.learning.tended() => if self.take_tended(at, tended) {
+                    opened.set(self.dial());
+                },
                 () = at(settling) => self.publish_shell(),
             }
         };
         if opened.is_err() {
             self.drop_hint();
+            self.lose_not_taken(&tried);
         }
         // Not twice in a row, or wakes would undo the longer waits.
         let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
@@ -1248,6 +1256,7 @@ impl Worker {
             let again = [self.threads_again_at(), self.follows_again_at()];
             let again = again.into_iter().flatten().min();
             let look_at = self.ways.when();
+            let tend_at = self.ways.learning.when();
             let step = tokio::select! {
                 frame = link.socket.next() => self.hear(link, frame).await,
                 Some(wrote) = link.out.wrote.recv() => match wrote {
@@ -1293,8 +1302,16 @@ impl Worker {
                         let changed = self.take_paired(paired);
                         self.go_by_new_ways(changed)
                     }
+                    Came::Tended(at, tended) => {
+                        self.take_tended(at, tended);
+                        Ok(())
+                    }
                 },
                 () = at(look_at) => self.switch_or_look(link),
+                () = at(tend_at) => {
+                    self.tend();
+                    Ok(())
+                }
                 () = at(deadline) => {
                     self.expire();
                     Ok(())

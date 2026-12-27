@@ -1,0 +1,517 @@
+//! The addresses that a machine tells itself which was paired by its address: each needs a session
+//! of its own, which the machine gives over the connection of that pairing
+//! ([`crate::connect::ByKey::asks_there`]). So they are had ahead of the time when that address is
+//! away: one after the other, and only those that answer. The session of an address that is not in
+//! use is renewed once a day, or it would end unused.
+//!
+//! The paired address may be one that nothing encrypts. Then somebody in between can tell others:
+//! only some are taken ([`crate::routes::Found::held`]), and none goes because it is not told.
+//!
+//! Upstream uses the one token of the pairing at all of them, encrypted or not.
+
+use std::collections::HashMap;
+use std::io;
+
+use tokio::task::JoinHandle;
+
+use super::ways::{LONGEST_SILENCE, LOOK_AFTER};
+use super::*;
+use crate::connect::{ByKey, Unlearned, Yes};
+use crate::routes::{Beside, Found, MOST_FOUND, Tried, read_in_doubt, read_told, same_address};
+use crate::store::Learned;
+
+/// What is known of them.
+#[derive(Default)]
+pub(super) struct Learning {
+    /// Those that there is a session for.
+    pub(super) ways: Vec<Learned>,
+    /// What the machine told last over this connection, and the saved way that it goes with.
+    told: Vec<Found>,
+    told_over: String,
+    /// Nobody in between could change that.
+    is_sure: bool,
+    /// Nothing is done about an address until then, and how often in a row it did not work.
+    wait: HashMap<String, (Instant, u32)>,
+    under_way: Option<Tending>,
+    at: Option<Instant>,
+}
+
+/// What is under way for one address. Given up when dropped.
+struct Tending {
+    saved: String,
+    /// The pairing that is asked for a session, at the saved way. None: it is something else.
+    learns: Option<(String, String)>,
+    task: JoinHandle<Tended>,
+}
+
+impl Drop for Tending {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// What came of it.
+pub(super) enum Tended {
+    Learned(Box<Learned>),
+    Unlearned(Unlearned),
+    Renewed,
+    /// The machine does not take the session any more.
+    Over,
+    /// It may work later.
+    Failed,
+}
+
+enum Job {
+    Learn(Found),
+    Renew(Route),
+}
+
+impl Learning {
+    /// Waits until what is under way is over, and lets go of it then. Never, while there is nothing.
+    pub(super) async fn tended(&mut self) -> (String, Tended) {
+        let Some(under_way) = &mut self.under_way else {
+            return std::future::pending().await;
+        };
+        let tended = (&mut under_way.task).await;
+        let saved = std::mem::take(&mut under_way.saved);
+        self.under_way = None;
+        (saved, tended.unwrap_or(Tended::Failed))
+    }
+
+    pub(super) fn when(&self) -> Option<Instant> {
+        self.at
+    }
+
+    /// A connection is open, and the machine has told nothing over it.
+    fn begin_anew(&mut self) {
+        self.told.clear();
+        self.told_over.clear();
+        self.is_sure = false;
+    }
+
+    /// The device may be on another network by now.
+    pub(super) fn hurry(&mut self) {
+        self.wait.clear();
+        self.at = self.at.map(|_| Instant::now());
+    }
+
+    fn has(&self, origin: &str) -> bool {
+        self.ways.iter().any(|one| one.found.origin == origin)
+    }
+
+    /// Nothing is done about it for a while, and longer each time.
+    fn wait(&mut self, saved: &str) {
+        let failures = self.wait.get(saved).map_or(0, |(_, failures)| *failures) + 1;
+        let wait = LOOK_AFTER * 2_u32.saturating_pow(failures);
+        let until = Instant::now() + wait.min(LONGEST_SILENCE);
+        self.wait.insert(saved.to_owned(), (until, failures));
+    }
+}
+
+/// The session of the pairing that gave this one, while its way is among these.
+fn giver<'a>(own: &'a [Route], learned: &Learned) -> Option<&'a ByKey> {
+    let way = own.iter().find(|way| way.saved() == learned.own)?;
+    way.own_by_key()
+        .filter(|by_key| by_key.pairing() == learned.pairing)
+}
+
+fn over_account(own: &[Route]) -> bool {
+    own.iter().any(|way| way.account().is_some())
+}
+
+impl Worker {
+    /// The addresses that go with these ways and need no account: those that there is a session for,
+    /// and those about which the person is asked. With an account that is there for the others.
+    pub(super) fn beside(&self, own: &[Route]) -> Vec<Beside> {
+        let learning = &self.ways.learning;
+        let learned = { learning.ways.iter() }.filter(|one| giver(own, one).is_some());
+        let mut all: Vec<Beside> = learned
+            .map(|one| Beside {
+                found: one.found.clone(),
+                own: one.own.clone(),
+            })
+            .collect();
+        if !over_account(own) {
+            let asked = learning.told.iter().filter(|found| found.asks());
+            for found in asked.filter(|found| !learning.has(&found.origin)) {
+                all.push(Beside {
+                    found: found.clone(),
+                    own: learning.told_over.clone(),
+                });
+            }
+        }
+        all
+    }
+
+    /// The way at this address with the session that there is for it.
+    pub(super) fn learned_at(&self, own: &[Route], found: &Found) -> Option<Route> {
+        let mut learned = self.ways.learning.ways.iter();
+        let learned = learned.find(|one| one.found.origin == found.origin)?;
+        let session = giver(own, learned)?.learned(learned, &self.ways.yes);
+        Some(Route::learned(&learned.found, session))
+    }
+
+    /// This address without a session: who is there can be asked, and nothing else.
+    pub(super) fn unopened_at(&self, own: &[Route], found: &Found) -> Option<Route> {
+        let mut own = own.iter();
+        let way = own.find(|way| way.saved() == self.ways.learning.told_over)?;
+        let session = way.own_by_key()?.unopened(found, &self.ways.yes);
+        Some(Route::learned(found, session))
+    }
+
+    /// After the ways changed: what came over a pairing that another one took the place of is over,
+    /// and the app is told what there is now.
+    pub(super) fn settle_learned(&mut self) {
+        let own = self.own_ways();
+        let is_over = |one: &Learned| {
+            let mut ways = own.iter();
+            // One that cannot be begun now may be the same pairing.
+            ways.any(|way| way.saved() == one.own && !way.is_shut()) && giver(&own, one).is_none()
+        };
+        let learning = &mut self.ways.learning;
+        // The disk has let go of them already: those that are there now may be of the new pairing.
+        learning.ways.retain(|one| !is_over(one));
+        learning.under_way.take_if(|one| {
+            let unwanted = |(saved, pairing): &(String, String)| {
+                let is_it = |way: &Route| {
+                    let by_key = way.own_by_key();
+                    way.saved() == saved
+                        && by_key.is_some_and(|by_key| by_key.pairing() == *pairing)
+                };
+                over_account(&own) || !own.iter().any(is_it)
+            };
+            one.learns.as_ref().is_some_and(unwanted)
+        });
+        let beside = self.beside(&own);
+        if self.ways.told.beside != beside {
+            Arc::make_mut(&mut self.ways.told).beside = beside;
+            self.publish_told();
+        }
+        self.tend();
+    }
+
+    /// The connection is another one now. What the machine tells counts for the one that it came
+    /// over.
+    pub(super) fn begin_to_learn(&mut self) {
+        self.ways.learning.begin_anew();
+        self.settle_learned();
+    }
+
+    /// The machine tells these now, over this way. Whether that is something else than before. One
+    /// that it tells no longer is still used: it may be back soon.
+    pub(super) fn hear_beside(&mut self, active: &Route, endpoints: &Value) -> bool {
+        let Some(by_key) = active.by_key() else {
+            return false;
+        };
+        let learning = &mut self.ways.learning;
+        let own = if by_key.is_learned() {
+            let mut ways = learning.ways.iter();
+            let one = ways.find(|one| one.found.origin == active.saved());
+            one.map(|one| one.own.clone())
+        } else {
+            by_key.teaches().then(|| active.saved().to_owned())
+        };
+        let Some(own) = own else {
+            return false;
+        };
+        let is_sure = active.is_sure();
+        let told = match is_sure {
+            true => read_told(endpoints),
+            false => read_in_doubt(endpoints),
+        };
+        let is_new = learning.told != told || learning.told_over != own;
+        learning.told = told;
+        learning.told_over = own;
+        learning.is_sure = is_sure;
+        // The person is asked about one that is told.
+        let asks = |origin: &str| {
+            let mut told = learning.told.iter().chain(self.ways.told.found.iter());
+            told.any(|one| one.origin == origin && one.asks())
+        };
+        let answers = &mut self.ways.unencrypted.answers;
+        if answers.take_if(|one| !asks(one)).is_some() {
+            self.publish_told();
+        }
+        is_new
+    }
+
+    /// Begins with the next thing that there is to do, or says when there may be one.
+    pub(super) fn tend(&mut self) {
+        self.ways.learning.at = None;
+        let is_up = matches!(self.state, State::Connected { .. }) && self.gate.at().is_some();
+        if !is_up || self.ways.learning.under_way.is_some() {
+            return;
+        }
+        self.note_renewed();
+        if self.makes_room() {
+            // That began with the next thing.
+            return;
+        }
+        let now = Instant::now();
+        // The day of a renewal ends while nothing else happens.
+        let idle = (!self.ways.learning.ways.is_empty()).then(|| now + LONGEST_SILENCE);
+        let mut soonest = idle;
+        for (saved, job) in self.to_tend() {
+            let until = self.ways.learning.wait.get(&saved).map(|(until, _)| *until);
+            match until.filter(|until| *until > now) {
+                Some(until) => soonest = Some(soonest.map_or(until, |at| at.min(until))),
+                None => return self.begin_with(saved, job),
+            }
+        }
+        self.ways.learning.at = soonest;
+    }
+
+    /// Writes down once a day that a session was renewed: unused it ends at the machine.
+    fn note_renewed(&mut self) {
+        for route in self.gate.routes().iter().filter(|way| way.is_learned()) {
+            let Some(by_key) = route.by_key() else {
+                continue;
+            };
+            let mut ways = self.ways.learning.ways.iter_mut();
+            if let Some(one) = ways.find(|one| one.found.origin == route.saved())
+                && let Some(renewed) = by_key.renewed()
+                && renewed > one.last
+                && by_key.is_day_since(one.last)
+            {
+                one.last = renewed;
+                if let Some(kept) = &self.kept {
+                    kept.note_learned(one.clone());
+                }
+            }
+        }
+    }
+
+    /// The addresses that a session can be had for now. Only the person's own way teaches, and an
+    /// account opens them without that.
+    fn to_learn(&self) -> Vec<&Found> {
+        let (active, own) = (self.gate.active(), self.own_ways());
+        let teaches = active.own_by_key().is_some_and(ByKey::teaches);
+        if !teaches || !self.ways.pairs || over_account(&own) {
+            return Vec::new();
+        }
+        let learning = &self.ways.learning;
+        let is_own = |origin: &str| own.iter().any(|way| same_address(way.saved(), origin));
+        let waits = |found: &Found| found.asks() && !self.ways.unencrypted.allowed;
+        { learning.told.iter() }
+            .filter(|found| !waits(found) && !learning.has(&found.origin) && !is_own(&found.origin))
+            .collect()
+    }
+
+    /// There are as many as there may be, and another one could be had: one goes that the machine has
+    /// ended as nobody used it, or that it does not tell any more, where nobody in between could have
+    /// changed what it tells. Its session ends unused. Whether one went.
+    fn makes_room(&mut self) -> bool {
+        let learning = &self.ways.learning;
+        let now = Instant::now();
+        let is_due = |found: &&Found| {
+            let wait = learning.wait.get(&found.origin);
+            wait.is_none_or(|(until, _)| *until <= now)
+        };
+        if learning.ways.len() < MOST_FOUND || !self.to_learn().iter().any(is_due) {
+            return false;
+        }
+        let active = self.gate.active();
+        let Some(by_key) = active.own_by_key() else {
+            return false;
+        };
+        let is_told = |one: &Learned| {
+            learning
+                .told
+                .iter()
+                .any(|told| told.origin == one.found.origin)
+        };
+        let goes = |one: &&Learned| {
+            by_key.has_ended(one.last)
+                || (learning.is_sure && one.own == active.saved() && !is_told(one))
+        };
+        let mut all = learning.ways.iter().filter(goes).collect::<Vec<_>>();
+        all.sort_by_key(|one| one.last);
+        let Some(origin) = all.first().map(|one| one.found.origin.clone()) else {
+            return false;
+        };
+        for lost in self.lose(&origin) {
+            if let Some(kept) = &self.kept {
+                kept.forget_learned(lost);
+            }
+        }
+        self.lay_out(self.own_ways());
+        true
+    }
+
+    fn to_tend(&self) -> Vec<(String, Job)> {
+        let active = self.gate.active();
+        let learning = &self.ways.learning;
+        let mut jobs = Vec::new();
+        if learning.ways.len() < MOST_FOUND {
+            for found in self.to_learn() {
+                jobs.push((found.origin.clone(), Job::Learn(found.clone())));
+            }
+        }
+        for route in self.gate.routes() {
+            let teaches = learning.ways.iter().any(|one| one.own == route.saved());
+            if (route.is_learned() || teaches)
+                && !route.is_same(&active)
+                && route.by_key().is_some_and(ByKey::is_due)
+            {
+                jobs.push((route.saved().to_owned(), Job::Renew(route.clone())));
+            }
+        }
+        jobs
+    }
+
+    fn begin_with(&mut self, saved: String, job: Job) {
+        let keys = self.gate.keys().pinned();
+        let mut learns = None;
+        let task = match job {
+            Job::Learn(found) => {
+                let active = self.gate.active();
+                let Some(by_key) = active.own_by_key().cloned() else {
+                    return;
+                };
+                learns = Some((active.saved().to_owned(), by_key.pairing()));
+                let yes = self.ways.yes.clone();
+                let kept = { self.kept.as_ref() }.map(|kept| {
+                    let now = by_key.now();
+                    let may = kept.may_learn(active.saved().to_owned(), by_key.pairing(), now);
+                    (may, kept.made_none(now), kept.keep_learned())
+                });
+                tokio::spawn(async move {
+                    match learn(&by_key, &keys, &found, &yes, kept).await {
+                        Ok(learned) => Tended::Learned(Box::new(learned)),
+                        Err(why) => Tended::Unlearned(why),
+                    }
+                })
+            }
+            Job::Renew(route) => {
+                let renewing = self.gate.renew(&route);
+                tokio::spawn(async move {
+                    match renewing.await {
+                        Ok(()) => Tended::Renewed,
+                        Err(Unopened::SignIn(_)) => Tended::Over,
+                        Err(_) => Tended::Failed,
+                    }
+                })
+            }
+        };
+        self.ways.learning.under_way = Some(Tending {
+            saved,
+            learns,
+            task,
+        });
+    }
+
+    /// Whether that changes what an attempt does.
+    pub(super) fn take_tended(&mut self, saved: String, tended: Tended) -> bool {
+        let mut changed = false;
+        match tended {
+            Tended::Learned(learned) => {
+                self.ways.learning.ways.push(*learned);
+                changed = self.lay_out(self.own_ways());
+                if matches!(self.state, State::Connected { .. }) {
+                    self.look(false);
+                }
+            }
+            Tended::Unlearned(Unlearned::Later | Unlearned::Lost) | Tended::Failed => {
+                self.ways.learning.wait(&saved);
+            }
+            // It would say the same for each.
+            Tended::Unlearned(Unlearned::NotLet) => {
+                let learning = &mut self.ways.learning;
+                for one in learning.told.clone() {
+                    learning.wait(&one.origin);
+                }
+            }
+            Tended::Renewed => {
+                let mut routes = self.gate.routes().iter();
+                let route = routes.find(|route| route.saved() == saved);
+                let is_due = route.and_then(Route::by_key).is_some_and(ByKey::is_due);
+                self.ways.learning.wait.remove(&saved);
+                if is_due {
+                    // It is good for its first hour, and the machine did not renew it.
+                    self.ways.learning.wait(&saved);
+                }
+            }
+            Tended::Over => {
+                let routes = self.gate.routes().len();
+                for own in self.lose_refused(vec![saved]) {
+                    self.ways.learning.wait(&own);
+                    self.note_refused(own);
+                }
+                changed = self.gate.routes().len() != routes;
+            }
+        }
+        self.tend();
+        changed
+    }
+
+    /// The session for this address is not used any more, if there is one.
+    fn lose(&mut self, origin: &str) -> Vec<Learned> {
+        let learning = &mut self.ways.learning;
+        let (lost, ways) = { std::mem::take(&mut learning.ways).into_iter() }
+            .partition::<Vec<_>, _>(|one| one.found.origin == origin);
+        learning.ways = ways;
+        lost
+    }
+
+    /// The machine does not take this device's sign-in at these. What it gave by itself is not used
+    /// again in this run, and another one is asked for after a while. On the disk it stays until
+    /// then: nothing is forgotten because of an answer. Gives those that the person paired.
+    pub(super) fn lose_refused(&mut self, refused: Vec<String>) -> Vec<String> {
+        let mut own = Vec::new();
+        let before = self.ways.learning.ways.len();
+        for one in refused {
+            if self.lose(&one).is_empty() {
+                own.push(one);
+            } else {
+                self.ways.learning.wait(&one);
+            }
+        }
+        if self.ways.learning.ways.len() < before {
+            self.lay_out(self.own_ways());
+        }
+        own
+    }
+
+    /// The same after an attempt that came to nothing.
+    pub(super) fn lose_not_taken(&mut self, tried: &Tried) {
+        let routes = self.gate.routes();
+        let refused = { tried.not_taken.iter() }.filter_map(|at| routes.get(*at));
+        let refused = refused.filter(|route| route.is_learned());
+        let refused = refused.map(|route| route.saved().to_owned()).collect();
+        self.lose_refused(refused);
+    }
+}
+
+/// Has a session for this address, and writes it down. With what is `kept`: whether one may be asked
+/// for, that none came of it, and the session itself.
+async fn learn(
+    by_key: &ByKey,
+    keys: &Keys,
+    found: &Found,
+    yes: &Yes,
+    kept: Option<(
+        impl FnOnce() -> io::Result<bool> + Send + 'static,
+        impl FnOnce() -> io::Result<()> + Send + 'static,
+        impl FnOnce(&Learned) -> io::Result<bool> + Send + 'static,
+    )>,
+) -> Result<Learned, Unlearned> {
+    let teaching = by_key.asks_there(keys.trust(), found, yes).await?;
+    let Some((may, made_none, keep)) = kept else {
+        return teaching.learns(keys).await;
+    };
+    if !matches!(tokio::task::spawn_blocking(may).await, Ok(Ok(true))) {
+        return Err(Unlearned::Later);
+    }
+    let learned = teaching.learns(keys).await;
+    if matches!(learned, Err(Unlearned::Later | Unlearned::NotLet)) {
+        // At worst it counts all the same.
+        let _ = tokio::task::spawn_blocking(made_none).await;
+    }
+    let learned = learned?;
+    let one = learned.clone();
+    match tokio::task::spawn_blocking(move || keep(&one)).await {
+        Ok(Ok(true)) => Ok(learned),
+        // Its session ends unused.
+        _ => Err(Unlearned::Lost),
+    }
+}

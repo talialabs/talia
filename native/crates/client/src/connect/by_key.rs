@@ -5,18 +5,35 @@
 //! The server renews it for any token it had, ended or not. So the one that pairing gave is what is
 //! saved, once, and what follows it is only in memory: no file and no Keychain is written each hour,
 //! and two running apps do not take it from each other. Upstream saves each.
+//!
+//! Over a connection with such a session the server gives this device another one for each address
+//! that it tells itself ([`Teaching::learns`]). The person's own never leaves the address that they
+//! gave.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde_json::json;
+
 use super::account::lock;
 use super::device::DeviceKey;
-use super::machine::{Given, LONGEST_PAUSE, PATIENCE, PAUSE, Pass};
+use super::machine::{Code, Given, LONGEST_PAUSE, PATIENCE, PAUSE, Pass, Yes, not_let};
 use super::refusal::Refusal;
 use crate::failure::{Cause, Failure, Hop, Stop};
-use crate::keys::{self, Keys, Unopened};
-use crate::store::{Ends, Session, Token};
+use crate::http::{self, HttpError};
+use crate::keys::{self, Keys, Route, Unopened};
+use crate::routes::Found;
+use crate::store::{Ends, Learned, Session, Token};
+use crate::time::Millis;
+use crate::transport::{Over, Trust};
+
+/// The server lets a session live for thirty days without a renewal. One that is not in use is
+/// renewed when this long has passed since the last time.
+const RENEWED_FOR: Millis = 24 * 60 * 60 * 1000;
+
+/// It has ended a session that was not renewed for this long.
+pub(crate) const LIVES_FOR: Millis = 30 * 24 * 60 * 60 * 1000;
 
 /// Every clone is the same one.
 #[derive(Clone)]
@@ -28,11 +45,88 @@ struct Of {
     token: Token,
     ends: Ends,
     device: DeviceKey,
+    /// None: the person gave its address.
+    at: Option<At>,
     /// The server has said once whether it renews this one.
     is_answered: AtomicBool,
+    /// When the server renewed it last in this run, and what it may do.
+    renewed: Mutex<Option<(Millis, String)>>,
     pass: Mutex<Option<Pass>>,
     /// Held while the next one is asked for: once at a time.
     asking: tokio::sync::Mutex<()>,
+}
+
+/// An address that the server told itself.
+struct At {
+    found: Found,
+    /// The yes that it needs. None: it needs none.
+    yes: Option<Yes>,
+}
+
+/// The server is there at an address that it told itself, and may give a session for it.
+pub(crate) struct Teaching {
+    /// The one that the person paired.
+    own: ByKey,
+    /// What the new one may do.
+    scopes: Vec<String>,
+    found: Found,
+    at: ByKey,
+    there: Keys,
+}
+
+/// Why there is no session for an address that the server told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unlearned {
+    /// The server is not there, or something broke. It may work later.
+    Later,
+    /// The same, and the server may have made a session that nobody has.
+    Lost,
+    /// The server itself, over the pairing, gives this device nothing for another address, whichever it
+    /// is.
+    NotLet,
+}
+
+impl Teaching {
+    /// The second half. The code for the session comes over `keys`, a connection with the session of
+    /// the pairing that is up. It is good for this device's key alone and goes nowhere else than to
+    /// the address: on the connection on which the server has just said who it is.
+    ///
+    /// Which one the server made is not known here: only whoever is at the address says how it is
+    /// called, and that may be the name of another device's. So it is never ended from here. Unused it
+    /// ends by itself.
+    pub(crate) async fn learns(self, keys: &Keys) -> Result<Learned, Unlearned> {
+        self.at.may_be_sent().map_err(|_| Unlearned::Later)?;
+        let wanted = json!({"bindToSessionKey": true, "scopes": self.scopes});
+        let code = http::own_json(keys, "/api/auth/pairing-token", Some(wanted)).await;
+        let code = code.map_err(|error| match error {
+            HttpError::Forbidden | HttpError::SignInRefused => Unlearned::NotLet,
+            _ => Unlearned::Later,
+        })?;
+        let code: Code = serde_json::from_slice(&code).map_err(|_| Unlearned::Later)?;
+        let redeemed =
+            tokio::time::timeout(PATIENCE, self.at.redeem(&self.there, &code.credential));
+        let Ok(Some(pass)) = redeemed.await else {
+            // It may be unused. It is over in a few minutes if this does not get there.
+            let unused = json!({"id": code.id});
+            let back = http::own_json(keys, "/api/auth/pairing-links/revoke", Some(unused)).await;
+            let back = back
+                .ok()
+                .and_then(|said| serde_json::from_slice(&said).ok());
+            let is_back = back.is_some_and(|said: serde_json::Value| said["revoked"] == true);
+            return Err(if is_back {
+                Unlearned::Later
+            } else {
+                Unlearned::Lost
+            });
+        };
+        Ok(Learned {
+            found: self.found,
+            own: self.own.session().origin.clone(),
+            pairing: self.own.pairing(),
+            last: self.own.now(),
+            token: pass.token,
+        })
+    }
 }
 
 impl ByKey {
@@ -44,10 +138,194 @@ impl ByKey {
             token,
             ends,
             device: device.clone(),
+            at: None,
             is_answered: AtomicBool::new(false),
+            renewed: Mutex::default(),
             pass: Mutex::default(),
             asking: tokio::sync::Mutex::default(),
         })))
+    }
+
+    /// What this server gave for an address that it told itself. `yes` counts where the person is
+    /// asked about the address.
+    pub(crate) fn learned(&self, learned: &Learned, yes: &Yes) -> Self {
+        self.at(&learned.found, yes, learned.token.clone())
+    }
+
+    /// The same server at an address for which there is no session: it can be asked who it is there,
+    /// and nothing else.
+    pub(crate) fn unopened(&self, found: &Found, yes: &Yes) -> Self {
+        self.at(found, yes, Token::default())
+    }
+
+    fn at(&self, found: &Found, yes: &Yes, token: Token) -> Self {
+        let own = &self.0.session;
+        Self(Arc::new(Of {
+            session: Session {
+                origin: found.origin.clone(),
+                environment_id: own.environment_id.clone(),
+                label: own.label.clone(),
+                token: Token::bound(&token, Ends::Unused),
+            },
+            token,
+            ends: Ends::Unused,
+            device: self.0.device.clone(),
+            at: Some(At {
+                found: found.clone(),
+                yes: found.asks().then(|| yes.clone()),
+            }),
+            // It is given only where the server renews.
+            is_answered: AtomicBool::new(true),
+            renewed: Mutex::default(),
+            pass: Mutex::default(),
+            asking: tokio::sync::Mutex::default(),
+        }))
+    }
+
+    pub(crate) fn is_learned(&self) -> bool {
+        self.0.at.is_some()
+    }
+
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        let at = |one: &Self| {
+            one.0
+                .at
+                .as_ref()
+                .map(|at| (at.found.clone(), at.yes.clone()))
+        };
+        self.session() == other.session() && at(self) == at(other)
+    }
+
+    /// The name of the pairing that gave it, which does not give it away.
+    pub(crate) fn pairing(&self) -> String {
+        self.0.session.token.digest()
+    }
+
+    /// What is believed of a connection to it.
+    pub(crate) fn trust(&self, trust: &Trust) -> Trust {
+        let over = self.found().and_then(Found::over);
+        over.map_or_else(|| trust.clone(), |over| trust.over(over))
+    }
+
+    fn found(&self) -> Option<&Found> {
+        self.0.at.as_ref().map(|at| &at.found)
+    }
+
+    /// Whether nothing encrypts its address, which the server told itself and which is at home.
+    pub(crate) fn is_at_home(&self) -> bool {
+        { self.found() }.is_some_and(|found| found.over() == Some(Over::Home))
+    }
+
+    /// See [`Found::held`].
+    pub(crate) fn is_held(&self) -> bool {
+        self.found().is_some_and(|found| found.held)
+    }
+
+    pub(crate) fn now(&self) -> Millis {
+        self.0.device.world().now()
+    }
+
+    /// When the server renewed it last in this run.
+    pub(crate) fn renewed(&self) -> Option<Millis> {
+        lock(&self.0.renewed).as_ref().map(|(at, _)| *at)
+    }
+
+    fn yes(&self) -> Option<&Yes> {
+        self.0.at.as_ref()?.yes.as_ref()
+    }
+
+    /// Whether what opens the server may be sent to it: the person has said yes to an address that
+    /// needs it.
+    pub(crate) fn may_be_sent(&self) -> Result<(), Refusal> {
+        match self.yes() {
+            Some(yes) if !yes.holds() => Err(not_let()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Waits until the person takes the yes back that this address needs.
+    pub(crate) async fn taken_back(&self) {
+        match self.yes() {
+            Some(yes) => yes.taken_back().await,
+            None => std::future::pending().await,
+        }
+    }
+
+    /// What a session for another address may do: what this one may, but for the right that a press
+    /// gave to this one alone. None while the server has not renewed this one in this run, where it
+    /// does not renew it at all, and where this one lets nobody else in.
+    fn hands_on(&self) -> Option<Vec<String>> {
+        let renewed = lock(&self.0.renewed);
+        let (_, scope) = renewed.as_ref()?;
+        let scopes = { scope.split_whitespace() }.filter(|one| *one != "relay:configure");
+        let scopes: Vec<String> = scopes.map(str::to_owned).collect();
+        let lets_in = scopes.iter().any(|one| one == "access:write");
+        (self.0.ends == Ends::Unused && lets_in).then_some(scopes)
+    }
+
+    /// Whether [`ByKey::asks_there`] may lead to anything.
+    pub(crate) fn teaches(&self) -> bool {
+        !self.is_learned() && self.hands_on().is_some()
+    }
+
+    /// Whether the server has ended one by now that was `last` renewed on that day.
+    pub(crate) fn has_ended(&self, last: Millis) -> bool {
+        self.now() - last > LIVES_FOR + RENEWED_FOR
+    }
+
+    /// Whether that is so long ago that it is time to renew one again.
+    pub(crate) fn is_day_since(&self, at: Millis) -> bool {
+        !(0..RENEWED_FOR).contains(&(self.now() - at))
+    }
+
+    /// Whether the server renewed it so long ago that it is time again.
+    pub(crate) fn is_due(&self) -> bool {
+        self.0.ends == Ends::Unused && self.renewed().is_none_or(|at| self.is_day_since(at))
+    }
+
+    /// The first half of what gives this device a session for `found`, an address that the server told
+    /// itself: whoever is there says that it is this server. An address that needs the person's yes is
+    /// not called without one. `trust` is that of the connection with this session.
+    pub(crate) async fn asks_there(
+        &self,
+        trust: &Trust,
+        found: &Found,
+        yes: &Yes,
+    ) -> Result<Teaching, Unlearned> {
+        let scopes = self.hands_on().ok_or(Unlearned::NotLet)?;
+        let at = self.unopened(found, yes);
+        at.may_be_sent().map_err(|_| Unlearned::Later)?;
+        let there = Keys::alone(Route::learned(found, at.clone()), trust.clone());
+        let who = there.who_is_there().await;
+        let who = who.map_err(|_| Unlearned::Later)?;
+        if !who.capabilities.pairs_directly() {
+            // That is said of this address alone.
+            return Err(Unlearned::Later);
+        }
+        Ok(Teaching {
+            own: self.clone(),
+            scopes,
+            found: found.clone(),
+            at,
+            there,
+        })
+    }
+
+    /// A session for a `code`. `keys` are for this way.
+    async fn redeem(&self, keys: &Keys, code: &str) -> Option<Pass> {
+        let Of {
+            session, device, ..
+        } = &*self.0;
+        let key = device.known_key().await.ok()?;
+        let address = format!("{}/oauth/token", session.origin);
+        let proof = key.prove("POST", &address, None, &device.world().once());
+        let fields = http::redeeming(code);
+        let answer = keys.exchange(&session.origin, &proof.ok()?, &fields).await;
+        let (status, body) = answer.ok()?;
+        let given = serde_json::from_slice::<Given>(&body).ok();
+        let given = given.filter(|given| status.is_success() && given.is_bound())?;
+        let pass = Pass::new(&session.origin, given.access_token.into(), device, key);
+        Some(pass.lasting(given.expires_in))
     }
 
     /// As it is saved.
@@ -120,6 +398,7 @@ impl ByKey {
             let words = "The server gave no session for this device's key.";
             Unopened::Failed(Failure::new(words, stop))
         })?;
+        *lock(&self.0.renewed) = Some((device.world().now(), given.scope));
         let pass = Pass::new(&session.origin, given.access_token.into(), device, key);
         Ok(pass.lasting(given.expires_in))
     }
@@ -161,4 +440,24 @@ impl ByKey {
             }
         }
     }
+}
+
+/// What the server that gave this `session` gives for another of its addresses, as it does for one
+/// that it tells itself. For tests with a real server, which tells none on a computer's own network.
+#[cfg(feature = "testing")]
+pub async fn learned_by(session: &Session, device: &DeviceKey, origin: &str) -> Option<Session> {
+    let route = Route::paired_with(&session.origin, session.clone(), Some(device));
+    let keys = Keys::alone(route.clone(), Trust::default());
+    let by_key = route.own_by_key()?;
+    by_key.pass(&keys).await.ok()?;
+    let found = Found {
+        origin: origin.to_owned(),
+        tailscale: false,
+        held: false,
+    };
+    let yes = Yes::new(true);
+    let teaching = by_key.asks_there(keys.trust(), &found, &yes).await;
+    let learned = teaching.ok()?.learns(&keys).await.ok()?;
+    let opened = by_key.learned(&learned, &Yes::default());
+    Some(opened.session().clone())
 }

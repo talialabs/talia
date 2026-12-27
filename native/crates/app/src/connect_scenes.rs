@@ -298,6 +298,7 @@ fn two_found(account: &str) -> FoundWays {
     let one = |origin: &str, tailscale| Found {
         origin: origin.to_owned(),
         tailscale,
+        held: false,
     };
     FoundWays {
         account: account.to_owned(),

@@ -10,6 +10,7 @@ use crate::offline::Keeper;
 use crate::settings;
 
 mod direct;
+mod learned;
 mod sure;
 mod unencrypted;
 

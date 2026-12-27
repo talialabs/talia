@@ -39,7 +39,9 @@ use crate::time::Millis;
 
 pub use account::{Account, SignIn};
 pub use by_address::pair_by_address_blocking;
-pub(crate) use by_key::ByKey;
+#[cfg(feature = "testing")]
+pub use by_key::learned_by;
+pub(crate) use by_key::{ByKey, LIVES_FOR, Unlearned};
 pub use device::DeviceKey;
 pub(crate) use link::begin;
 pub use link::{Ask, Failure, Heard, Step as LinkStep, Told};

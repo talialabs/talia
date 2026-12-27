@@ -1,10 +1,12 @@
 //! The addresses that a machine tells itself, as ways beside those the app gives: taken from the
 //! machine's configuration while it is reached over the person's account (`learnRoutes` in
-//! upstream's `connection/registry.ts`). See [`FoundWays`].
+//! upstream's `connection/registry.ts`), or over a pairing that gives a session for each
+//! (`learned`). See [`FoundWays`].
 
 use super::*;
 use crate::connect::Yes;
 use crate::network;
+use crate::offline::KeptFound;
 use crate::routes::tells_any;
 use crate::ssh::over_ssh;
 
@@ -39,29 +41,43 @@ fn withhold(event: &mut Value) {
 
 impl Worker {
     /// These ways, with the found ones between them, and whether each waits for the person's yes.
-    /// They are there as long as the way over the account is; what is known of them stays, as the app
-    /// may tell of that way late. Those that are in doubt come last.
+    /// They are there as long as the way is that they go with; what is known of them stays, as the
+    /// app may tell of that way late. Those that are in doubt come last.
     fn laid_out(&self, own: Vec<Route>) -> Vec<(Route, bool)> {
-        let told = &self.ways.told;
+        let mut told = FoundWays::clone(&self.ways.told);
+        told.beside = self.beside(&own);
         let account = { own.iter() }.find(|way| way.saved() == told.account);
         let machine = account.and_then(Route::account).cloned();
         let saved: Vec<String> = own.iter().map(|way| way.saved().to_owned()).collect();
-        let mut all: Vec<_> = own.into_iter().map(|way| (way, false)).collect();
-        let Some(machine) = machine else {
-            return all;
-        };
-        let mut last = Vec::new();
+        let mut all: Vec<_> = own.iter().map(|way| (way.clone(), false)).collect();
+        // How many of those before are not among them.
+        let (mut last, mut left) = (Vec::new(), 0);
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
             let (yes, mut direct) = (&self.ways.yes, self.ways.direct.iter());
-            let way = match direct.find(|one| one.found.origin == found.origin) {
-                Some(direct) => Route::direct(direct, &machine, yes),
-                None => Route::found(found, &machine, yes),
+            let direct = direct.find(|one| one.found.origin == found.origin);
+            // What needs no account goes before.
+            let way = match (&machine, direct, self.learned_at(&own, found)) {
+                (Some(machine), Some(direct), _) => Route::direct(direct, machine, yes),
+                (_, _, Some(learned)) => learned,
+                (Some(machine), None, None) => Route::found(found, machine, yes),
+                // There is nothing that opens it so far.
+                (None, _, None) => match self.unopened_at(&own, found) {
+                    Some(way) => {
+                        all.insert(at.saturating_sub(left).min(all.len()), (way, true));
+                        continue;
+                    }
+                    None => {
+                        left += 1;
+                        continue;
+                    }
+                },
             };
             if self.ways.doubts(&found.origin) {
                 last.push((way, waits));
+                left += 1;
             } else {
-                all.insert(at - last.len(), (way, waits));
+                all.insert(at.saturating_sub(left).min(all.len()), (way, waits));
             }
         }
         all.append(&mut last);
@@ -158,7 +174,13 @@ impl Worker {
         let Some(kept) = &self.kept else {
             return;
         };
-        let (told, allowed, direct) = kept.read_found().await;
+        let KeptFound {
+            told,
+            allowed,
+            direct,
+            learned,
+        } = kept.read_found().await;
+        self.ways.learning.ways = learned;
         self.ways.unencrypted.allowed = allowed;
         self.ways.yes = Yes::new(allowed);
         let mut told = told.unwrap_or_default();
@@ -173,8 +195,16 @@ impl Worker {
             self.ways.direct = direct.ways;
         }
         self.ways.told = Arc::new(told);
-        self.gate.change(self.with_found(self.own_ways()));
+        self.lay_out(self.own_ways());
         self.publish_told();
+    }
+
+    /// The ways are these now, and those that go with them. Whether that changes what an attempt
+    /// does.
+    pub(super) fn lay_out(&mut self, own: Vec<Route>) -> bool {
+        let changed = self.gate.change(self.with_found(own));
+        self.settle_learned();
+        changed
     }
 
     /// Items of the machine's configuration, which came over the way in use. Those that stay in them
@@ -190,25 +220,40 @@ impl Worker {
     }
 
     fn hear_told(&mut self, endpoints: &Value) {
-        let Some(account) = self.account_way().map(str::to_owned) else {
-            return;
-        };
         let active = self.gate.active();
-        // What somebody in between can change says nothing of the addresses: none comes, none goes.
-        if over_ssh(active.saved()) || !active.is_sure() {
+        if over_ssh(active.saved()) {
             return;
         }
+        let mut news = self.hear_beside(&active, endpoints);
+        // What somebody in between can change says nothing of the account's: none comes, none goes.
+        if active.is_sure()
+            && let Some(account) = self.account_way().map(str::to_owned)
+        {
+            news |= self.hear_over_account(&active, &account, endpoints);
+        }
+        if !news {
+            return;
+        }
+        self.lay_out(self.own_ways());
+        // Those that were silent stay so: another one was found, not another network. One that goes
+        // and comes back begins anew.
+        self.ways.forget_gone(&self.gate);
+        self.look(false);
+    }
+
+    /// What the machine tells of the addresses that the account opens. Whether that changes anything.
+    fn hear_over_account(&mut self, active: &Route, account: &str, endpoints: &Value) -> bool {
         let by_account = active.account().is_some();
-        let opens = by_account || active.is_found();
+        let opens = by_account || (active.is_found() && !active.is_learned());
         let mut told = FoundWays::clone(&self.ways.told);
         let doubted = told.from_before || self.ways.direct.iter().any(|one| !one.sure);
         let changed = if !doubted {
-            told.hear(endpoints, &account, opens)
+            told.hear(endpoints, account, opens)
         } else if !by_account {
             // It counts for those that are in doubt over the account alone, which is tried soon.
             false
         } else if tells_any(endpoints) {
-            told.hear(endpoints, &account, opens);
+            told.hear(endpoints, account, opens);
             told.from_before = false;
             self.check_direct(&mut told);
             true
@@ -216,19 +261,14 @@ impl Worker {
             // Nothing goes for that. They have their places again until the next start.
             !std::mem::replace(&mut self.ways.checked, true)
         };
-        if !changed {
-            return;
+        if changed {
+            // They came over another account.
+            self.ways
+                .direct
+                .retain(|one| told.is_paired(&one.found.origin));
+            self.keep_told(told);
         }
-        // They came over another account.
-        self.ways
-            .direct
-            .retain(|one| told.is_paired(&one.found.origin));
-        self.keep_told(told);
-        self.gate.change(self.with_found(self.own_ways()));
-        // Those that were silent stay so: another one was found, not another network. One that goes
-        // and comes back begins anew.
-        self.ways.forget_gone(&self.gate);
-        self.look(false);
+        changed
     }
 
     fn keep_told(&mut self, told: FoundWays) {

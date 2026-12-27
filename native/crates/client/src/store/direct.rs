@@ -46,7 +46,7 @@ impl Direct {
 }
 
 /// Only here, so that a token is not had by writing anything else out.
-fn written<S: Serializer>(token: &Token, to: S) -> Result<S::Ok, S::Error> {
+pub(super) fn written<S: Serializer>(token: &Token, to: S) -> Result<S::Ok, S::Error> {
     to.serialize_str(&token.0)
 }
 
@@ -245,6 +245,7 @@ mod tests {
             found: Found {
                 origin: origin.to_owned(),
                 tailscale: false,
+                held: false,
             },
             link: link.to_owned(),
             token: format!("made-up token {expires_at}").as_str().into(),
