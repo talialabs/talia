@@ -492,9 +492,18 @@ fn one_that_fills_the_window_or_cannot_be_played_is_saved_too() {
     press(&mut runtime, 2, "download");
     assert_eq!(saves(&mut runtime).1, "/api/assets/t/quay.mp4");
     // Of a file that is gone there is nothing to save.
+    press(&mut runtime, 2, "again");
+    let (_, number) = asked(&runtime);
     let main = runtime.state.main_mut().expect("the main screen");
-    main.lose_player(QUAY, Lost::Gone);
+    main.heard(Event::Answered {
+        number,
+        answer: Err(Refusal {
+            tag: String::new(),
+            text: "No such file.".to_owned(),
+        }),
+    });
     settle(&mut runtime);
+    assert_eq!(face(&runtime, QUAY).lost, Some(Lost::Gone));
     let elements = runtime.elements();
     let label = Some("Download quay.mp4");
     assert!(!elements.iter().any(|one| one.label.as_deref() == label));
