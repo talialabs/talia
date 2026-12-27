@@ -32,8 +32,13 @@ pub(crate) const INDEXES: [(&str, &str); 2] = [
     ),
 ];
 
+/// What the first of them also drops.
+pub(crate) const DROPPED: &str = "idx_orch_events_stream_sequence";
+
 /// A database at `HEAD` as a talia without them left it, with rows.
 const AS_BEFORE: &str = "
+    CREATE INDEX idx_orch_events_stream_sequence
+      ON orchestration_events(aggregate_kind, stream_id, sequence);
     DROP INDEX orchestration_v2_projection_messages_resuming_idx;
     DROP INDEX idx_orch_events_command_id;
     CREATE INDEX idx_orch_events_command_id ON orchestration_events(command_id);
@@ -59,6 +64,11 @@ async fn made_in(store: &Store) -> Vec<Option<String>> {
         .read(|conn| Ok::<_, talia_store::Error>(made(conn)))
         .await
         .unwrap()
+}
+
+async fn has_dropped(store: &Store) -> bool {
+    let sql = "SELECT COUNT(*) FROM sqlite_schema WHERE name = 'idx_orch_events_stream_sequence'";
+    number(store, sql).await == 1
 }
 
 /// Opens as a server does; which migrations it told of and what it said of a copy.
@@ -105,6 +115,50 @@ async fn a_database_at_head_gets_them_after_the_start_without_a_copy_or_a_migrat
     store.close().await;
 }
 
+/// A talia that names the old index can be gone back to until the start after
+/// the one that made the new ones.
+#[tokio::test]
+async fn the_old_one_goes_at_the_next_start() {
+    let directory = TempDir::new().unwrap();
+    let store = open(&directory).await;
+    assert!(!has_dropped(&store).await, "in a new database");
+    script(&store, AS_BEFORE).await;
+    // More rows than are read at once, of more than one stream.
+    let more = "WITH RECURSIVE n(i) AS (SELECT 3 UNION ALL SELECT i + 1 FROM n WHERE i < 25000)
+        INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version,
+          event_type, occurred_at, actor_kind, payload_json, metadata_json,
+          application_event_version)
+        SELECT 'e' || i, iif(i % 9, 'thread', 'project'), 's' || i % 7, i, 'x', 'x', 'server',
+          '{}', '{}', 2 FROM n;";
+    script(&store, more).await;
+    assert!(store.make_missing_indexes().await.unwrap());
+    assert_eq!(made_in(&store).await, made(&empty_at_head().unwrap()));
+    assert!(
+        has_dropped(&store).await,
+        "in the start that made the others"
+    );
+    store.close().await;
+
+    let (store, steps, told) = open_as_a_server(&directory).await;
+    assert_eq!((steps, told), (vec![], vec![]));
+    assert!(has_dropped(&store).await, "before the server answers");
+    let run = "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider,
+        status, requested_at, payload_json) VALUES ('r', 't', 1, 'codex', 'running', 'now', '{}');";
+    script(&store, run).await;
+    assert!(!store.make_missing_indexes().await.unwrap());
+    assert!(has_dropped(&store).await, "while an agent works");
+    script(&store, "DELETE FROM orchestration_v2_projection_runs").await;
+    assert!(store.make_missing_indexes().await.unwrap());
+    assert!(!has_dropped(&store).await);
+    let events = "SELECT COUNT(*) FROM orchestration_events";
+    assert_eq!(number(&store, events).await, 25_000);
+    let latest = "SELECT MAX(migration_id) FROM effect_sql_migrations";
+    assert_eq!(number(&store, latest).await, i64::from(HEAD));
+    // Nothing is left to do.
+    assert!(store.make_missing_indexes().await.unwrap());
+    store.close().await;
+}
+
 #[tokio::test]
 async fn they_wait_for_the_agents() {
     let directory = TempDir::new().unwrap();
@@ -139,6 +193,9 @@ async fn one_that_cannot_be_made_is_left_out() {
     let made = made_in(&store).await;
     assert!(made[0].as_ref().unwrap().contains("IS NOT NULL"));
     assert_eq!(made[1], None);
+    // The old one stays as long as one is missing.
+    assert!(store.make_missing_indexes().await.unwrap());
+    assert!(has_dropped(&store).await);
     let events = "SELECT COUNT(*) FROM orchestration_events";
     assert_eq!(number(&store, events).await, 2);
     store.close().await;

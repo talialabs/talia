@@ -283,7 +283,7 @@ impl ServerBrowser {
         };
         let url = shown(tab);
         let title = match &url {
-            Some(_) if tab.dialog().is_none() => {
+            Some(_) if tab.dialog().is_none() && !tab.has_failed() => {
                 timeout(&*tab.clock, STATUS_READ, tab.page_title()).await
             }
             _ => None,
@@ -525,6 +525,16 @@ impl ServerBrowser {
     /// The first load of a tab an agent has just made.
     async fn arrive(&self, tab: &Arc<Tab>, url: Option<&str>, limit: u64) -> Result<(), HostError> {
         let limit_time = Duration::from_millis(limit);
+        if tab.drawn().is_some() {
+            if url.is_none() {
+                return Ok(());
+            }
+            let loaded = tab.wait_for_the_apps(limit_time);
+            return match tab.unless_signing_in(loaded).await {
+                Some(()) => assert_loaded(tab),
+                None => Ok(()),
+            };
+        }
         // In a task of its own: given up, the load would be begun again.
         let page = Arc::clone(tab);
         let loading = tokio::spawn(async move { page.initial_load().await });
@@ -721,6 +731,16 @@ impl ServerBrowser {
         request: &Request,
         deadline: Duration,
     ) -> Result<Value, HostError> {
+        let is_elsewhere = matches!(
+            request.operation,
+            Operation::Navigate
+                | Operation::Resize
+                | Operation::SetColorScheme
+                | Operation::Snapshot
+        );
+        if !is_elsewhere && tab.has_failed() {
+            assert_loaded(tab)?;
+        }
         match request.operation {
             Operation::Navigate => {
                 let input: NavigateInput = read(&request.input)?;

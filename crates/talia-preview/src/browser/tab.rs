@@ -139,6 +139,8 @@ struct State {
     /// How many downloads the tab had when the last load began.
     downloads_before: u64,
     generation: u64,
+    /// A page of the app is there whose load was not heard to begin.
+    arrived: bool,
     load_error: Option<NavStatus>,
     /// Why this page took over from one that crashed, until it goes anywhere.
     crash: Option<NavStatus>,
@@ -477,6 +479,8 @@ impl Tab {
             .await
             .is_ok_and(|answer| answer["result"]["value"] == "complete");
         if loaded {
+            self.lock().arrived = true;
+            self.changed.send_replace(());
             self.report_loaded().await;
         }
     }
@@ -805,6 +809,34 @@ impl Tab {
         }
     }
 
+    /// Waits until the load that the app has begun itself is over, for a new
+    /// tab. No longer than `limit`.
+    pub(crate) async fn wait_for_the_apps(&self, limit: Duration) {
+        let mut changes = self.changed.subscribe();
+        let over = async {
+            loop {
+                {
+                    let state = self.lock();
+                    // A failure is told before its page is there. What began before this
+                    // listened is known by its end alone.
+                    let has_failed = state.url.starts_with("chrome-error://");
+                    let is_whole = state.load_error.is_none() || has_failed;
+                    let has_begun = state.generation > 0 || state.arrived || has_failed;
+                    if has_begun && !state.loading && is_whole {
+                        return;
+                    }
+                }
+                if changes.changed().await.is_err() {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            _ = timeout(&*self.clock, limit, over) => {}
+            () = self.gone.cancelled() => {}
+        }
+    }
+
     /// Waits until the browser's error page is up, after a failed navigation.
     pub(crate) async fn wait_for_error_page(&self, limit: Duration) {
         let mut changes = self.changed.subscribe();
@@ -938,6 +970,13 @@ impl Tab {
             None if state.generation == 0 => before(),
             known => known.clone(),
         }
+    }
+
+    /// Whether the last load of a tab in the app failed. Chromium has a page of
+    /// its own then. The app has the page before, below what it says of the
+    /// failure, and nothing is to be read or done there.
+    pub(crate) fn has_failed(&self) -> bool {
+        self.drawn().is_some() && self.lock().url.starts_with("chrome-error://")
     }
 
     pub(crate) fn setting(&self) -> Viewport {
@@ -1362,7 +1401,11 @@ impl Tab {
             "Page.frameResized" => self.resized(),
             "Page.loadEventFired" => {
                 self.resized();
-                self.lock().loading = false;
+                {
+                    let mut state = self.lock();
+                    (state.loading, state.arrived) = (false, true);
+                }
+                self.changed.send_replace(());
                 self.report_loaded().await;
             }
             "Network.requestWillBeSent" => self.request_sent(params).await,

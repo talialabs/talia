@@ -52,7 +52,7 @@ in this computer's web engine".
 | Mouse thumb buttons go back and forward | same | `app/src/browser_view.rs` |
 | Links opened in the app or outside | same | `app/src/app/links.rs:190` |
 | The agent opens a page, popups | same | `app/src/app/browser.rs:325` |
-| The agent's pointer | same | `app/src/browser_extras.rs:428` |
+| The agent's pointer | same | `app/src/browser_extras.rs:433` |
 | Taking and releasing control | same | `app/src/browser_view.rs:297` |
 
 ## Devices

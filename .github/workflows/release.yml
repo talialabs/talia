@@ -275,6 +275,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.desktop == 'true'
     uses: ./.github/workflows/linux-app.yml
+    permissions:
+      contents: read
+      actions: read
     with:
       version: ${{ needs.plan.outputs.version }}
       commit: ${{ needs.plan.outputs.sha }}

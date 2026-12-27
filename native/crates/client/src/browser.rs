@@ -7,8 +7,10 @@
 //! upstream's desktop app (`runtime: "desktop"`).
 
 pub mod door;
+pub mod driver;
 pub mod here;
 pub mod history;
+pub mod host;
 pub mod rules;
 pub mod stand_in;
 pub mod stream;
@@ -51,6 +53,10 @@ pub struct Tab {
     pub shown: Shown,
     /// It runs in this computer's web engine.
     pub here: bool,
+    /// The server says where its page is and has agents work in it, wherever it runs.
+    pub is_servers: bool,
+    /// An app on the server's computer may draw it ([`host`]): the server's browser never had it.
+    for_app: bool,
 }
 
 impl Tab {
@@ -61,11 +67,16 @@ impl Tab {
         if !(snapshot["runtime"] == SERVER || here && ours.contains(id)) {
             return None;
         }
+        let is_servers = snapshot["runtime"] == SERVER;
+        // One that nobody is to see and no agent opened is a file's page.
+        let is_of_a_file = snapshot["reveal"] == false && !snapshot["automationOwner"].is_string();
         let status = &snapshot["navStatus"];
         let words = |value: &Value| value.as_str().unwrap_or_default().to_owned();
         Some(Self {
             id: id.to_owned(),
             here,
+            is_servers,
+            for_app: is_servers && snapshot["headless"] != true && !is_of_a_file,
             url: words(&status["url"]),
             title: words(&status["title"]),
             loading: status["_tag"] == "Loading",
@@ -127,6 +138,8 @@ pub struct Tabs {
     lost: Vec<Tab>,
     /// The tabs of this run of the server that this computer's web engine has.
     ours: HashSet<String>,
+    /// This app draws the tabs of the server's that an app may draw.
+    draws: bool,
     /// Where those that run are: what the server says of it is what they told it before.
     places: HashMap<String, here::Place>,
 }
@@ -151,6 +164,22 @@ impl Tabs {
     /// One that was taken out could not be opened again yet.
     pub fn stays_lost(&mut self, tab: Tab) {
         self.lost.push(tab);
+    }
+
+    /// Whether this app draws those of the server's tabs that an app may draw. One whose page runs
+    /// here stays here.
+    pub fn draws(&mut self, is: bool) {
+        self.draws = is;
+        self.settle();
+    }
+
+    fn settle(&mut self) {
+        for tab in self.tabs.iter_mut().filter(|tab| tab.is_servers) {
+            if !tab.for_app {
+                self.places.remove(&tab.id);
+            }
+            tab.here = tab.for_app && (self.draws || self.places.contains_key(&tab.id));
+        }
     }
 
     /// The tabs from here on are those of the run `epoch` of the server. Each run counts the tabs
@@ -189,6 +218,7 @@ impl Tabs {
             Some(place) => self.places.insert(tab.to_owned(), place),
             None => self.places.remove(tab),
         };
+        self.settle();
         self.place(tab);
     }
 
@@ -217,6 +247,7 @@ impl Tabs {
         self.tabs = { sessions.iter() }
             .filter_map(|one| Tab::read(one, ours))
             .collect();
+        self.settle();
         for tab in self.places.keys().cloned().collect::<Vec<_>>() {
             self.place(&tab);
         }
@@ -236,6 +267,7 @@ impl Tabs {
             && self.get(&tab.id).is_none()
         {
             self.tabs.push(tab);
+            self.settle();
         }
     }
 
@@ -279,6 +311,7 @@ impl Tabs {
                         Some(at) => self.tabs[at] = tab,
                         None => self.tabs.push(tab),
                     }
+                    self.settle();
                 }
             }
         }

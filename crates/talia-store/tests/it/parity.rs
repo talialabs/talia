@@ -6,11 +6,14 @@ use serde_json::Value;
 use talia_store::HEAD;
 use tempfile::TempDir;
 
-use crate::{ahead::INDEXES, dump::dump, open, open_at, script};
+use crate::ahead::{DROPPED, INDEXES};
+use crate::{dump::dump, open, open_at, script};
 
 fn assert_same(objects: &[Value], expected: &Value, actual: &Value, context: &str) {
     // What talia has of later migrations is compared in `ahead.rs`.
-    let is_ahead = |object: &&Value| INDEXES.iter().any(|(name, _)| object[1] == *name);
+    let is_ahead = |object: &&Value| {
+        object[1] == DROPPED || INDEXES.iter().any(|(name, _)| object[1] == *name)
+    };
     let schema: Vec<&Value> = expected["schema"]
         .as_array()
         .unwrap()

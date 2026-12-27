@@ -444,6 +444,13 @@ impl Drawn {
         }
     }
 
+    /// Where the agent points. Not said once the page is gone.
+    pub fn pointer(&self, phase: Phase, x: f64, y: f64) {
+        if self.is_held() {
+            self.desktop.pointer(&self.key, phase, x, y);
+        }
+    }
+
     #[must_use]
     pub fn load_failure(&self) -> Option<LoadFailure> {
         self.desktop.load_failure(&self.key)

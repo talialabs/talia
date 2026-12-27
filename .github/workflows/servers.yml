@@ -130,10 +130,24 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           BEFORE: ${{ inputs.before }}
         run: native/scripts/cut/kept-program take "$PLATFORM" "$RUNNER_TEMP/kept" "$BEFORE"
+      # Then only what changed is built, and what depends on it.
+      - name: The build folder of the last one that was built
+        if: steps.kept.outputs.warm != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WARM: ${{ steps.kept.outputs.warm }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          src/native/scripts/cut/fetch "$WARM" "warm-$PLATFORM" "$RUNNER_TEMP/warm" || { echo "without it: this takes long"; exit 0; }
+          src/native/scripts/cut/warm unpack server "$RUNNER_TEMP/warm/warm.tar.zst"
+          rm -f "$RUNNER_TEMP/warm/warm.tar.zst"
       - name: The package
         working-directory: src
         env:
           PROGRAM: ${{ steps.kept.outputs.program }}
+          TALIA_CARGO_SAYS: ${{ runner.temp }}/used.json
+          CARGO_INCREMENTAL: ${{ inputs.keep && '1' || '0' }} # what the version after goes on from
         run: scripts/package.sh ${PROGRAM:+--program "$PROGRAM"} "$PWD/target/package"
       - name: The program for the version after
         if: inputs.keep && steps.kept.outputs.program == ''
@@ -168,3 +182,20 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      # Last: nobody waits for it.
+      - name: The build folder for the version after
+        continue-on-error: true
+        if: inputs.keep && steps.kept.outputs.program == ''
+        run: |
+          mv "$RUNNER_TEMP/used.json" src/target/used.json
+          rm -rf src/target/package
+          mkdir -p "$RUNNER_TEMP/keep"
+          src/native/scripts/cut/warm pack server "$RUNNER_TEMP/keep/warm.tar.zst"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        continue-on-error: true
+        if: inputs.keep && steps.kept.outputs.program == ''
+        with:
+          name: warm-${{ matrix.platform }}
+          path: ${{ runner.temp }}/keep
+          compression-level: 0
+          retention-days: 3

@@ -48,6 +48,7 @@ use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 use crate::access;
 use crate::attached::{Decoder, File, Source};
 use crate::browser::door::Door;
+use crate::browser::host::Host;
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
@@ -320,6 +321,12 @@ pub enum Action {
     Door {
         number: u64,
         door: Door,
+    },
+    /// This app draws the tabs of the server on this computer. It says [`Seen::Open`] while the
+    /// server takes it for that, and is given up as a tab is.
+    Host {
+        number: u64,
+        host: Host,
     },
 }
 
@@ -957,6 +964,7 @@ impl Worker {
                     | Action::Screen { .. }
                     | Action::Forward { .. }
                     | Action::Door { .. }
+                    | Action::Host { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -1088,6 +1096,7 @@ impl Worker {
                     | Action::Screen { .. }
                     | Action::Forward { .. }
                     | Action::Door { .. }
+                    | Action::Host { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -1530,6 +1539,12 @@ impl Worker {
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
                 tokio::spawn(door.run(self.gate.keys(), inbox, tell));
+            }
+            Action::Host { number, host } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                tokio::spawn(host.run(self.gate.keys(), inbox, tell));
             }
             Action::DeviceHub { number, follow } => {
                 let tell = Arc::new(self.seen(number));

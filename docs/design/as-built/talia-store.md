@@ -100,7 +100,7 @@ request addresses as it was when they were written, not the one of today.
 
 ## Ahead of the pin
 
-`migrations/ahead.rs` makes two indexes of upstream's later migrations, without a row in the ledger:
+`migrations/ahead.rs` makes two indexes of upstream's later migrations and drops one, without a row in the ledger:
 the command index without the events that have no command (185, 18a057ef4) and the one that tells when a person or an
 agent last wrote to a thread (186, 46297a77e). Taking the migrations themselves would need 174 to 184 before them,
 since a ledger with a gap is refused, and would cost each user what a migration costs: a copy of the database first (one
@@ -119,10 +119,14 @@ and a half times its size has to be free), and no way back to an older talia wit
 - An index is made in one transaction, which is given up after five seconds, for a slow disk. (SQLite cannot be
   interrupted while it drops the old index; then it is given up right after that.) The database keeps its old index then,
   as after a stop in the middle. That and one that cannot be made are a warning; the next start tries again.
-- **Still there on purpose**: `idx_orch_events_stream_sequence`, which 185 drops. Until this change talia named it in the
-  search within a thread, and pruned and replayed by it. Without it an older talia that is put back after a failed update
-  could not search there, and would look for a thread's events among all. It goes one version later, and is
-  half of what there is to save.
+- **The old index goes one start later.** 185 also drops `idx_orch_events_stream_sequence`. Every talia before
+  0.1.0-rehearsal.40 names it in the search within a thread, as T3 Code does at the pin. So a start that has to make one
+  of the two leaves it, and the first start that finds both drops it, also after the server answers and while no agent
+  works. An update that fails goes back before the server was ready (`talia-service.md`), so never to a database without
+  it, also for somebody who comes from a version long before.
+- Going back by hand afterwards: 0.1.0-rehearsal.40 and later need nothing. In an older one everything opens and nothing
+  is lost, but the search within a thread fails ("no such index"), and a reconnect looks for a thread's events among
+  all. The last command of "How to go back" in `docs/running.md` makes the index again; a newer talia drops it again.
 
 Pages written for one made-up tool call (its node and item begin, print and end; 300 of them after 60,000 others,
 345 MB, node's SQLite of the same version, the same rows after each):

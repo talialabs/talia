@@ -159,6 +159,8 @@ function makeSandbox() {
     ...(MOVES_CLOCK && { LD_PRELOAD: shim, LOOKS_CLOCK: clock.path }),
     // How `startServer` finds what is left over.
     PARITY_SANDBOX: dir,
+    // Where the scripted agent says how it reaches the server's tools (agent.mjs).
+    ...(process.env.LOOKS_AGENT && { LOOKS_AGENT: process.env.LOOKS_AGENT }),
   };
   const projects = new Map();
   for (const project of PROJECTS) {
