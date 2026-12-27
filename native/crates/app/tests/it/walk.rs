@@ -312,9 +312,16 @@ fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &El
 fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     let [x, y, width, height] = element.rect;
     let (x, y) = (x + width / 2.0, y + height / 2.0);
+    // What is on top is asked: the pill measures itself in a box far wider than it is.
+    let pill = "/pill-place/";
+    if !element.path.contains(pill) && { runtime.element_at(x, y) }
+        .is_some_and(|top| top.path().contains(pill))
+    {
+        return true;
+    }
     let all = runtime.elements();
     // The second: those of a server that is not in front.
-    let over = ["#0/notices/", "#0/notices:", "/report-box", "/pill-place/"];
+    let over = ["#0/notices/", "#0/notices:", "/report-box"];
     over.iter().any(|over| {
         !element.path.contains(over)
             && all.iter().any(|one| {
@@ -443,13 +450,22 @@ fn one_too_many(counted: &mut BTreeMap<&'static str, usize>, control: &ElementIn
 /// Fails where something changes without a press: every press of that screen would seem to do
 /// something. The sign of a thread that works did so in the sidebar, and hid dead controls.
 fn moves_by_itself(runtime: &mut Runtime<App>, screen: &str) {
-    let before = seen(runtime);
-    for _ in 0..30 {
-        runtime.frame(FRAME);
+    let mut changed = None;
+    // Twice: what another process answers, as the one that reads a PDF, may come once.
+    for _ in 0..2 {
+        let before = seen(runtime);
+        for _ in 0..30 {
+            runtime.frame(FRAME);
+        }
+        let after = seen(runtime);
+        if before == after {
+            return;
+        }
+        changed = { before.lines().zip(after.lines()) }
+            .find(|(before, after)| before != after)
+            .map(|(before, after)| (before.to_owned(), after.to_owned()));
     }
-    let after = seen(runtime);
-    let changed = { before.lines().zip(after.lines()) }.find(|(before, after)| before != after);
-    assert!(before == after, "{screen} changes by itself: {changed:?}");
+    panic!("{screen} changes by itself: {changed:?}");
 }
 
 /// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
@@ -689,6 +705,30 @@ fn the_machine_of_a_new_thread_is_chosen_when_the_message_over_it_is_closed() {
     let here = here.expect("it is still there");
     assert!(!is_covered(&runtime, &here));
     assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
+/// Only what the open pill lies over is left out, not what stands beside it at its height.
+#[test]
+fn what_stands_beside_the_open_pill_is_pressed() {
+    let mut runtime = Screens {
+        screen: "fold-approval",
+    }
+    .open();
+    let find = |wanted: &str| {
+        let found = { controls(&runtime).into_iter() }.find(|one| name(one).contains(wanted));
+        found.unwrap_or_else(|| panic!("{wanted} is not there"))
+    };
+    let under = find("Waits for your approval: git push");
+    let beside = find("button \"Working, 2\"");
+    let pill = { runtime.elements().into_iter() }
+        .find(|one| one.path.contains("/pill-place/") && one.label.as_deref() == Some("Activity"))
+        .expect("the pill");
+    let [_, top, _, height] = pill.rect;
+    let middle = beside.rect[1] + beside.rect[3] / 2.0;
+    assert!((top..top + height).contains(&middle), "{pill:?} {beside:?}");
+    assert!(is_covered(&runtime, &under));
+    assert!(!is_covered(&runtime, &beside));
+    assert_eq!(press(&mut runtime, &beside), Some(true));
 }
 
 /// The tools of a device lie over its button for a screenshot, which works once they are closed.

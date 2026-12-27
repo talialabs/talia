@@ -1410,7 +1410,7 @@ fn try_again_says_why_a_server_beside_the_others_cannot_be_opened() {
     };
     assert_eq!(
         said(),
-        "Could not open “Cellar”. It is not saved on this device."
+        "Could not open “Cellar”. It is not saved on this device, or cannot be read there."
     );
     // Another build of the app has put its token where this one cannot look.
     let keychain = Arc::new(crate::keychain::Keychain::default());

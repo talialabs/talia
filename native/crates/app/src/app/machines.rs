@@ -437,7 +437,9 @@ impl App {
             Some(Ok(session)) => session,
             Some(Err(unopened)) if self.has_other_way(&unopened) => self.without_token(unopened),
             Some(Err(unopened)) => return Some(unopened.why.to_string()),
-            None => return Some("It is not saved on this device.".to_owned()),
+            None => {
+                return Some("It is not saved on this device, or cannot be read there.".to_owned());
+            }
         };
         // Shown, removed or paired again meanwhile: that has its screen, or none.
         if self.has_screen(id) || self.machines.times_paired(id) != made {
@@ -468,7 +470,10 @@ impl App {
             None,
             move |store| store.open(&asked),
             move |app, opened, _| {
-                if let Some(why) = app.put_beside(&id, made, opened) {
+                let why = app.put_beside(&id, made, opened);
+                // Not of one that was removed or paired again while the Keychain was asking.
+                let waits = !app.has_screen(&id) && app.machines.times_paired(&id) == made;
+                if let Some(why) = why.filter(|_| waits) {
                     let name = { app.name_of(&id) }.unwrap_or_else(|| "This server".to_owned());
                     app.say(format!("Could not open “{name}”. {why}"));
                 }
