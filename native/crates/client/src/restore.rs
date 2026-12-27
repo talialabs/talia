@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::appearance::{self, Face, Style, Width};
 use crate::details_card::items;
 use crate::layout_prefs;
+use crate::navigation_entries;
 use crate::preferences::{self, Device};
 use crate::row_layout::{self, Layout};
 use crate::shell::groups;
@@ -103,6 +104,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         lines: Vec::new(),
     };
     let device = now.device;
+    list.add(
+        navigation_entries::hides_any(&device.value(navigation_entries::HIDDEN)),
+        "Navigation entries",
+        Put::Forget(vec![navigation_entries::HIDDEN]),
+    );
     // Both looks of one theme are the web app's "Theme", two of them its mix.
     let halves = vec![themes::LIGHT, themes::DARK];
     let (light, dark) = (device.value(themes::LIGHT), device.value(themes::DARK));
@@ -341,6 +347,7 @@ mod tests {
     fn what_was_changed_is_listed_in_the_web_apps_order() {
         let mut device = Device::default();
         device.set("diffLayout", json!("split"));
+        device.set(navigation_entries::HIDDEN, json!(["usage"]));
         device.set(appearance::CONTRAST, json!(120));
         device.set(themes::DARK, json!("t3:ember"));
         device.set(appearance::BLACK_CHROME, json!(true));
@@ -355,6 +362,7 @@ mod tests {
         assert_eq!(
             names(&held),
             [
+                "Navigation entries",
                 "Follow system",
                 "Theme mix",
                 "Black chrome",

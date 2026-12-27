@@ -28,6 +28,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::navigation_entries;
 use crate::settings;
 use crate::shell::groups;
 use crate::short_list;
@@ -74,6 +75,7 @@ pub const BUILT: &[&str] = &[
     // General
     "thread-notifications",
     "notifications-only-when-needed",
+    navigation_entries::ID,
     "project-grouping",
     "project-order",
     "working-shelf",

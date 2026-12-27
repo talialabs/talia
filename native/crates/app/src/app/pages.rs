@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 use talia_native_client::issues::Reference;
+use talia_native_client::navigation_entries;
 use talia_native_client::tabs::{Content, PageKind, Tab, ThreadRef};
 use talia_native_client::workflows::Pull;
 
@@ -64,6 +65,17 @@ impl Page {
             Self::NewTab => "New tab",
         }
     }
+
+    /// The name its entry in the sidebar is kept by; none for what has no entry.
+    fn entry(self) -> Option<&'static str> {
+        match self {
+            Self::Issues => Some(navigation_entries::ISSUES),
+            Self::Pulls => Some(navigation_entries::PULL_REQUESTS),
+            Self::Workflows => Some(navigation_entries::WORKFLOWS),
+            Self::Usage => Some(navigation_entries::USAGE),
+            Self::NewTab => None,
+        }
+    }
 }
 
 /// What a page's tab says of the projects it shows. Without any of these it is the project of the
@@ -105,6 +117,25 @@ impl Main {
                 let whole = self.on_new_tab() && self.empty_panel_of().is_none();
                 whole.then_some(Page::NewTab)
             })
+    }
+
+    /// This device has no button for it in the sidebar. The page opens by all its other ways.
+    #[must_use]
+    pub fn hides_entry(&self, page: Page) -> bool {
+        let kept = self.device().value(navigation_entries::HIDDEN);
+        (page.entry()).is_some_and(|entry| navigation_entries::hides(&kept, entry))
+    }
+
+    pub fn hide_entry(&mut self, page: Page, hidden: bool) {
+        if let Some(entry) = page.entry() {
+            self.change_preference(navigation_entries::HIDDEN, |kept| {
+                navigation_entries::set(&kept, entry, hidden)
+            });
+        }
+    }
+
+    pub fn show_all_entries(&mut self) {
+        self.keep_preference(navigation_entries::HIDDEN, Value::Null);
     }
 
     /// The page that the pane's tab shows.

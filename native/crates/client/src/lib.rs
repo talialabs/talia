@@ -126,6 +126,7 @@ pub mod model_names;
 mod model_search;
 pub mod model_switch;
 pub mod navigate;
+pub mod navigation_entries;
 pub mod network;
 pub mod notices;
 pub mod offline;
