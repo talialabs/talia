@@ -128,9 +128,25 @@ const program = Effect.gen(function* () {
   is(second, [true, "ended"], "Sign out, then an approval");
   is(yield* late.status, "pending", "an approval that came just after");
 
-  // Other accounts do not wait.
+  // Another account does not wait: it is done on a second connection while the first one still has its lock.
   const [one, other] = [yield* account("one"), yield* account("other")];
-  yield* withTransaction(approves(one.of).pipe(Effect.andThen(apps.end(other.of))));
+  const has = yield* Deferred.make<void>();
+  const goOn = yield* Deferred.make<void>();
+  const held = yield* withTransaction(
+    approves(one.of).pipe(
+      Effect.tap(() => Deferred.succeed(has, undefined)),
+      Effect.tap(() => Deferred.await(goOn)),
+    ),
+  ).pipe(Effect.forkChild);
+  yield* Deferred.await(has);
+  const free = yield* Effect.forkChild(apps.end(other.of));
+  const ended = yield* Fiber.join(free).pipe(
+    Effect.timeout("5 seconds"),
+    // Else it would wait for the lock until the end of all.
+    Effect.ensuring(Deferred.succeed(goOn, undefined)),
+  );
+  is(ended, true, "another account's Sign out");
+  is(yield* Fiber.join(held), null, "an approval of the first account");
 });
 
 await Effect.runPromise(
