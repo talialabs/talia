@@ -6,8 +6,10 @@
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connect::{Listed, Reach, SignIn, Step};
+use talia_native_client::failure::Cause;
 use talia_native_client::preferences::CONNECT_ACCOUNT;
 use talia_native_client::time;
+use talia_native_client::updates::UPDATE_COMMAND;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::connect::{InAccount, is_of_account};
@@ -19,6 +21,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 use crate::preferences_view;
 use crate::settings_page::{card, heading};
+use crate::updates_view::{copy_for, update_this_app};
 
 pub(crate) const SIGN_IN: &str = "Sign in to Talia Connect";
 const ANOTHER: &str = "Use another account";
@@ -335,14 +338,19 @@ pub(crate) fn not_yet(app: &App, listed: &Listed) -> (String, Option<(&'static s
         ("Not added", "Add", format!("Add {label}"))
     };
     let state = |how: &str| format!("Talia Connect · {not_yet} · {how}");
+    // The web app says "Client not supported" of both.
     let words = match &listed.reach {
-        _ if listed.other_version => state("Client not supported"),
+        _ if listed.other_version == Some(Cause::Outdated) => state("Runs an older talia"),
+        _ if listed.other_version.is_some() => state("Runs a newer talia"),
         Reach::Checking => state("Checking relay status…"),
         Reach::Online => state("Relay online"),
         Reach::Offline { why } => why.clone().unwrap_or_else(|| state("Relay offline")),
         Reach::Unknown { why } => why.clone(),
     };
-    (words, (!listed.other_version).then_some((add, named)))
+    (
+        words,
+        listed.other_version.is_none().then_some((add, named)),
+    )
 }
 
 /// A machine of the account, with `end` at its right.
@@ -384,7 +392,26 @@ fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
             move |app, _| app.add_of_account(&id),
         )
     });
-    machine_row(look, listed.label(), words, add).key(key)
+    let apart = { listed.other_version }.map(|cause| other_version(look, listed, cause));
+    machine_row(look, listed.label(), words, add.or(apart)).key(key)
+}
+
+/// What to press at a machine of the account that speaks another version than this app. Nothing is
+/// known of how it is installed.
+fn other_version(look: &Look, listed: &Listed, cause: Cause) -> El {
+    let name = listed.label();
+    let help = if cause == Cause::Newer {
+        update_this_app(name)
+    } else {
+        copy_for(
+            name,
+            UPDATE_COMMAND.to_owned(),
+            "Then it can be added here.",
+        )
+    };
+    let key = format!("connect-update:{}", listed.linked.environment_id);
+    let variant = Variant::Secondary;
+    button(look, key, help.words, help.named, variant, help.press)
 }
 
 /// In the question before a server is removed: that the account keeps it

@@ -351,8 +351,9 @@ fn entry(
         machine_sign(one.drawn_config().machine())
     });
     let offer = app.server_offer_of(id);
+    let apart = app.apart_of(id);
     let update = screen.map_or_else(InRow::default, |screen| {
-        updates_view::in_row(look, id, screen, offer.as_ref())
+        updates_view::in_row(look, id, screen, (offer.as_ref(), apart.as_ref()))
     });
     // Its version says something where it is behind.
     let mut about = format!("{state} · {}", app.way_words(machine));

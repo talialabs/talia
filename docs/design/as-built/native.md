@@ -2450,8 +2450,12 @@ updates. Nothing starts without a press; the words beside it say what restarts a
 
 **Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
-**Missing**: release notes of a server, updating a server too old to connect
-(`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
+**A server of another protocol version** (`OutdatedServerUpdateAction`): the web app asks the old server all the same, in the
+old protocol. The app does not speak that, so nothing is asked of it: `updates::unasked` gives the update over SSH where the app
+has started the server, else the command to copy, in its row and in the account's list. An app that is the older one says
+"Update this app" and opens About. The run over SSH is not failed by the connection that stays blocked, only by its deadline.
+
+**Missing**: release notes of a server, the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
 **For the successor**: talia's own server advertises no `serverSelfUpdate` and no `serverInstallation` (the coordinator was asked for

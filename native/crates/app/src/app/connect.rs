@@ -531,7 +531,7 @@ impl App {
                 .filter(|one| {
                     let id = &one.linked.environment_id;
                     one.reach != Reach::Checking
-                        && !one.other_version
+                        && one.other_version.is_none()
                         && here.as_ref() != Some(id)
                         && !self.connect.removed.contains(id)
                         && !self.connect.moving.contains(id)
@@ -833,7 +833,7 @@ impl App {
     pub(super) fn begin_of_account(&mut self, environment_id: &str) -> bool {
         let mut listed = self.connect.roster.machines.iter();
         let listed = listed.find(|one| one.linked.environment_id == environment_id);
-        let Some(listed) = listed.filter(|one| !one.other_version).cloned() else {
+        let Some(listed) = listed.filter(|one| one.other_version.is_none()).cloned() else {
             return false;
         };
         let has_own = self.lacks_way_over_account(environment_id);
