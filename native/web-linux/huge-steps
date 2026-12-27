@@ -5,18 +5,21 @@ size 1 640 480 2
 > open 1 BASE/huge
 > seen 1 1
 focus 1
-wait 2000
+until |huge 2|
 at 1 50 250
 wait 100
 at 1 52 252
+until |over|
 wait 1500
 at 1 50 350
 wait 200
 press
+until |opens|
 wait 1000
 key Escape
 wait 300
 at 1 50 430
+until |wrong|
 wait 1500
 at 1 50 30
 hold
@@ -26,8 +29,9 @@ at 1 65 58
 wait 700
 at 1 70 70
 let
-wait 500
+until |dragged 12000,12000|
 at 1 150 30
+wait 100
 hold
 wait 100
 at 1 160 40
@@ -35,6 +39,7 @@ at 1 165 58
 wait 700
 at 1 170 70
 let
-wait 500
+until |dragged 33000,10|
 > open 2 BASE/two
-wait 1500
+until |Two|
+wait 500
