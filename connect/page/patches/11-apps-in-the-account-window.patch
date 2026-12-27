@@ -175,10 +175,10 @@ index 2c804b3b13..6dc4c10457 100644
      return Effect.void;
 diff --git a/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx b/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx
 new file mode 100644
-index 0000000000..cc4219be75
+index 0000000000..4204209283
 --- /dev/null
 +++ b/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,312 @@
 +import { AuthAccessWriteScope, EnvironmentId } from "@t3tools/contracts";
 +import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 +import { userEvent } from "vite-plus/test/browser";
@@ -342,7 +342,9 @@ index 0000000000..cc4219be75
 +    await userEvent.click(screen.getByRole("button", { name: "Sign out this app: Travel" }));
 +    await userEvent.click(screen.getByRole("button", { name: "Sign out", exact: true }));
 +    await expect.element(screen.getByText("Signed out", { exact: true })).toBeVisible();
-+    await expect.element(screen.getByText("Its app was removed on: Workshop")).toBeVisible();
++    await expect
++      .element(screen.getByText("Its T3 Connect access was removed on: Workshop"))
++      .toBeVisible();
 +    await expect.element(screen.getByRole("button", { name: /^Sign out/ })).not.toBeInTheDocument();
 +  });
 +
@@ -394,7 +396,9 @@ index 0000000000..cc4219be75
 +    await using screen = await setup([study, { ...lost, endedAt: ago(1) }, barn]);
 +    const row = screen.getByRole("listitem").filter({ hasText: "Travel" });
 +
-+    await expect.element(row.getByText("Its app was removed on: Workshop")).toBeVisible();
++    await expect
++      .element(row.getByText("Its T3 Connect access was removed on: Workshop"))
++      .toBeVisible();
 +    await expect.element(row.getByText(/access there: Library, Attic$/)).toBeVisible();
 +    await vi.waitFor(() =>
 +      expect(testState.revoke.mock.calls).toEqual(asksOf("here", lost.key, barn.key)),
@@ -420,7 +424,9 @@ index 0000000000..cc4219be75
 +    testState.revoke.mockResolvedValue({ _tag: "Success", value: undefined });
 +    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
 +    await isAsked(3);
-+    await expect.element(screen.getByText("Its app was removed on: Workshop")).toBeVisible();
++    await expect
++      .element(screen.getByText("Its T3 Connect access was removed on: Workshop"))
++      .toBeVisible();
 +
 +    // What is done is not done again, and one that was away is asked when it is there.
 +    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
@@ -433,8 +439,25 @@ index 0000000000..cc4219be75
 +    testState.own.mockResolvedValue(lost.key);
 +    const barn = app("Barn", { endedAt: ago(2) });
 +    await using screen = await setup([{ ...lost, endedAt: ago(1) }, barn]);
-+    await expect.element(screen.getByText("Its app was removed on: Workshop")).toBeVisible();
++    await expect
++      .element(screen.getByText("Its T3 Connect access was removed on: Workshop"))
++      .toBeVisible();
 +    expect(testState.revoke.mock.calls).toEqual(asksOf("here", barn.key));
++  });
++
++  it("asks no machine while this browser’s own key cannot be read", async () => {
++    testState.apps.mockResolvedValue([{ ...lost, endedAt: ago(1) }]);
++    testState.own.mockRejectedValueOnce(new Error("no storage"));
++    await using screen = await show();
++
++    await vi.waitFor(() => expect(testState.own).toHaveBeenCalledOnce());
++    await new Promise((done) => setTimeout(done, 100));
++    await expect.element(screen.getByText(/there: Workshop, Library, Attic$/)).toBeVisible();
++    expect(testState.revoke).not.toHaveBeenCalled();
++
++    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
++    await expect.element(screen.getByText(/access was removed on: Workshop$/)).toBeVisible();
++    expect(testState.revoke.mock.calls).toEqual(asksOf("here", lost.key));
 +  });
 +
 +  it("says that an app may be missing in the list", async () => {
@@ -470,7 +493,7 @@ index 0000000000..cc4219be75
 +});
 diff --git a/apps/web/src/components/clerk/AppsUserProfilePage.tsx b/apps/web/src/components/clerk/AppsUserProfilePage.tsx
 new file mode 100644
-index 0000000000..4b9e12aa30
+index 0000000000..28bee201e1
 --- /dev/null
 +++ b/apps/web/src/components/clerk/AppsUserProfilePage.tsx
 @@ -0,0 +1,442 @@
@@ -698,7 +721,7 @@ index 0000000000..4b9e12aa30
 +            ) : null}
 +            {machines?.ended.length ? (
 +              <p className="mt-1 text-xs leading-4.5 wrap-anywhere text-muted-foreground">
-+                {gt`Its app was removed on:`} <Names of={machines.ended} />
++                {gt`Its T3 Connect access was removed on:`} <Names of={machines.ended} />
 +              </p>
 +            ) : null}
 +            {machines?.unseen.length ? (
@@ -783,7 +806,7 @@ index 0000000000..4b9e12aa30
 +    gt`End its browser first, under “Security”. For up to an hour and a half after that it may still use your machines.`,
 +    gt`Sign out its app here.`,
 +    gt`Under “T3 Connect”, remove that computer and unknown machines. Look again after a minute, and now and then: its talia command, if signed in, can still add machines, but open none.`,
-+    gt`In each machine’s settings, under “Sharing & access”, revoke what is unknown or that computer’s: direct pairings may stay otherwise. Look again after an hour and a half.`,
++    gt`In each machine’s settings, under “Sharing & access”, revoke what belongs to that computer or is unknown to you. Direct pairings may stay otherwise. Look again after an hour and a half.`,
 +    gt`Remove that computer’s SSH keys from your machines. No sign-out undoes what was done over SSH or in a terminal.`,
 +  ];
 +  return (
