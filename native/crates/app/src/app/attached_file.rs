@@ -116,7 +116,8 @@ impl Main {
 
     /// Gets the file of the tab that is shown, if it is not here.
     pub(super) fn load_attachment(&mut self, id: String, name: String) {
-        if self.file_tools.attachments.contains_key(&id) {
+        if self.follow_attached_player(&id, &name) || self.file_tools.attachments.contains_key(&id)
+        {
             return;
         }
         self.file_tools

@@ -107,6 +107,21 @@ pub fn media(source: &str) -> Option<Media> {
     }
 }
 
+/// What a file is that a player can play, by its name as the disk has it: nothing in it is an escape
+/// or the end of an address.
+#[must_use]
+pub fn played(path: &str) -> Option<Media> {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
+    let ending = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    if VIDEOS.contains(&ending.as_str()) {
+        Some(Media::Video)
+    } else if AUDIOS.contains(&ending.as_str()) {
+        Some(Media::Audio)
+    } else {
+        None
+    }
+}
+
 /// Where a picture an answer names by `source` is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Named {

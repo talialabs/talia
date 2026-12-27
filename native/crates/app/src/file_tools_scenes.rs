@@ -176,7 +176,10 @@ fn picture(app: &mut App, dark: bool) {
 /// A file that is not text.
 fn binary(app: &mut App, dark: bool) {
     tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
     let Some(main) = app.main_mut() else { return };
+    main.set_config(&json!({"availableEditors": ["zed", "file-manager"],
+        "shellRevealInFileManager": true, "settings": {}}));
     main.open_surface(Surface::File("data/lamp.db".to_owned()));
     if let Some(number) = asked(main, "projects.readFile") {
         let refusal = Refusal {

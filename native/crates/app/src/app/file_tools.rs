@@ -233,6 +233,10 @@ impl Main {
             return true;
         }
         self.follow_pdf(None);
+        // Nor is what a player plays, which gets it in parts.
+        if self.follow_file_player(&key, changed) {
+            return true;
+        }
         if file_tools::form(&key.1) != Form::Picture {
             self.load_markdown_pictures();
             return false;

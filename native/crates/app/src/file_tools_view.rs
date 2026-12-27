@@ -23,7 +23,9 @@ use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::tables;
-use crate::{browse_view, code_blocks_view, diff_comments, icons, keys, pane_view};
+use crate::{
+    browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, tab_player_view,
+};
 
 mod page;
 mod table;
@@ -110,6 +112,9 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let editing = main.editing(path);
     if talia_native_client::pdf::is_pdf(path) {
         return Some(crate::pdf_view::view(app, main, path, dark));
+    }
+    if let Some(player) = tab_player_view::of_file(look, main, path) {
+        return Some(player);
     }
     match file_tools::form(path) {
         Form::Picture => Some(picture(look, main, path)),

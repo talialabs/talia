@@ -9,7 +9,6 @@ use std::rc::Rc;
 
 use rune::{PointerPress, TextEdit, WakeKey};
 use serde_json::{Value, json};
-use talia_native_client::attached;
 use talia_native_client::browse::{self as calls, Entry, Line, MOST_IN_A_ROW, Matches, Switches};
 use talia_native_client::commits::editors;
 use talia_native_client::thread::{Kind, Status as ItemStatus, ToolKind};
@@ -802,7 +801,8 @@ impl Main {
         });
     }
 
-    /// Saves a file of the project into `folder`, as a browser's download does.
+    /// Saves a file of the project into `folder`, as a browser's download does: as it comes, so that
+    /// its size does not matter.
     pub fn download_file(&mut self, folder: PathBuf, path: &str) {
         if let Some(cwd) = self.project_folder() {
             self.download_from(&cwd, folder, path);
@@ -814,38 +814,8 @@ impl Main {
         let resource = json!({"_tag": "draft-workspace-file", "cwd": cwd, "path": path,
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
-        let name = calls::name(path).to_owned();
-        let failed = |why: String| Notice::error("Could not download file").text(why);
-        self.call(call, move |main, answer| {
-            let address = match answer {
-                Ok(value) => attached::address(&value).map(str::to_owned),
-                Err(refusal) => {
-                    main.notify(failed(refusal.text));
-                    return;
-                }
-            };
-            let Some(address) = address else {
-                main.notify(failed("The file could not be loaded. Try again.".into()));
-                return;
-            };
-            main.get_file(
-                attached::Source::Path(address),
-                |_| None,
-                move |main, file| match file {
-                    Ok(file) => main.save_file(folder, name, file.bytes, move |main, saved| {
-                        let notice = match saved {
-                            Ok(path) => Notice::success("File downloaded")
-                                .text(path.as_str().unwrap_or_default()),
-                            Err(refusal) => failed(refusal.text),
-                        };
-                        main.notify(notice);
-                    }),
-                    Err(refusal) => {
-                        main.notify(failed(refusal.text));
-                    }
-                },
-            );
-        });
+        let failed = "Could not download file".to_owned();
+        self.download_served(call, folder, calls::name(path), failed);
     }
 
     // "Go to file".

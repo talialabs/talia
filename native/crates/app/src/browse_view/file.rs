@@ -389,8 +389,9 @@ fn number(index: usize) -> u32 {
 pub(crate) fn buttons(app: &App, main: &Main, path: &str, dark: bool) -> Vec<El> {
     let look = app.look(dark);
     let mut buttons = Vec::new();
-    // A PDF is never read as text; it can still be saved.
-    if main.opened_file(path).is_none() && !talia_native_client::pdf::is_pdf(path) {
+    // A PDF, a video and a sound are never read as text; they can still be saved.
+    let unread = talia_native_client::pdf::is_pdf(path) || main.plays_file(path);
+    if main.opened_file(path).is_none() && !unread {
         return buttons;
     }
     let wrapped = !main.browse.file.unwrapped;

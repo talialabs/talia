@@ -59,6 +59,27 @@ impl Main {
         failed: String,
     ) {
         let place = self.place_of_media(beside, origin);
+        self.download_from_place(place, folder, name, failed);
+    }
+
+    /// The same for a file the server gives a path to when it is asked with `call`.
+    pub(super) fn download_served(
+        &mut self,
+        call: Call,
+        folder: PathBuf,
+        name: &str,
+        failed: String,
+    ) {
+        self.download_from_place(Some(Place::Server(call)), folder, name, failed);
+    }
+
+    fn download_from_place(
+        &mut self,
+        place: Option<Place>,
+        folder: PathBuf,
+        name: &str,
+        failed: String,
+    ) {
         let name = name.to_owned();
         let notice = self.notify(Notice::loading(format!("Downloading {name}…")));
         let told = Told { notice, failed };
@@ -88,6 +109,10 @@ impl Main {
     fn place_of_media(&self, beside: Option<&str>, origin: &Origin) -> Option<Place> {
         let source = match origin {
             Origin::Attachment(id) => return Some(Place::Server(attached::ask(id))),
+            Origin::Tab(key) => {
+                let call = self.seen().players.asked(key)?;
+                return Some(Place::Server(call.clone()));
+            }
             Origin::Named { source, .. } => source,
             _ => return None,
         };

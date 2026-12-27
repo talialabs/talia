@@ -159,7 +159,7 @@ impl Main {
     }
 
     /// "Open", "Reveal in …" and "Open with" of a file of the host (`useFileContextMenu`).
-    fn opening_entries(&self, path: &str) -> Vec<(String, Act)> {
+    pub(crate) fn opening_entries(&self, path: &str) -> Vec<(String, Act)> {
         let outside = |editor, reveal, failed: &str| Act::OpenOutside {
             path: path.to_owned(),
             editor,
@@ -302,7 +302,8 @@ impl Main {
             Origin::Output { .. }
             | Origin::Attachment(_)
             | Origin::Draft(_)
-            | Origin::Diagram { .. } => None,
+            | Origin::Diagram { .. }
+            | Origin::Tab(_) => None,
         };
         let mut entries = Vec::new();
         let mut add = |words: &str, act| entries.push((words.to_owned(), act));
@@ -337,6 +338,42 @@ impl Main {
         };
         let entries = saves.then(|| ("Save video".to_owned(), save));
         self.open_small_menu(name.to_owned(), entries.into_iter().collect(), at);
+    }
+
+    /// The menu of a video that has a tab of its own. `path` is of a file of the host: one that came
+    /// with a message has none.
+    pub(crate) fn open_tab_video_menu(
+        &mut self,
+        key: &str,
+        path: Option<&str>,
+        name: &str,
+        saves: bool,
+        at: PointerPress,
+    ) {
+        let mut entries = Vec::new();
+        if let Some(whole) = path.and_then(|path| self.absolute(path)) {
+            let cwd = self.project_folder();
+            let copy = |of: &str| Act::Copy(media_reference::for_clipboard(of, &whole));
+            entries.push(("Copy full path".to_owned(), copy(&whole)));
+            if let Reference::File {
+                relative: Some(relative),
+                ..
+            } = media_reference::file(&whole, cwd.as_deref())
+            {
+                entries.push(("Copy relative path".to_owned(), copy(&relative)));
+            }
+            entries.extend(self.opening_entries(&whole));
+        }
+        if saves {
+            let save = Act::Save {
+                beside: None,
+                origin: Origin::Tab(key.to_owned()),
+                name: name.to_owned(),
+                video: true,
+            };
+            entries.push(("Save video".to_owned(), save));
+        }
+        self.open_small_menu(name.to_owned(), entries, at);
     }
 
     /// The menu of a pull request's row and number (`pullRequestLinkContextMenu`).

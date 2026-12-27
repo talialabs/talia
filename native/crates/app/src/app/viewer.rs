@@ -23,6 +23,7 @@ use super::notices::Notice;
 use super::pages::Page;
 use super::picture_shelf::Key;
 use super::players::{self, Shelf};
+use super::tab_player::is_of_tab;
 use super::{Main, PaneId, settings};
 
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
@@ -50,6 +51,8 @@ pub enum Origin {
     },
     /// A diagram of a text, by its source: drawn anew at every size. The file is what is saved.
     Diagram { source: String, file: Arc<[u8]> },
+    /// What has a tab of its own to play in, by the key of its player.
+    Tab(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,6 +261,9 @@ pub(crate) fn is_attached(key: &str) -> bool {
 pub(super) fn played_origin(key: &str) -> (Option<&str>, Origin) {
     if let Some(id) = key.strip_prefix("\0attachment:") {
         return (None, Origin::Attachment(id.to_owned()));
+    }
+    if is_of_tab(key) {
+        return (None, Origin::Tab(key.to_owned()));
     }
     let aside = key.strip_prefix("\0beside:");
     let (beside, source) = match aside.and_then(|rest| rest.split_once('\0')) {
@@ -1260,6 +1266,9 @@ impl Main {
             let address = answer.ok();
             match address.as_ref().and_then(attached::address) {
                 Some(path) => {
+                    if let Some(answer) = &address {
+                        main.seen.players.keep_revision(&key, answer);
+                    }
                     let address = format!("{}{path}", origin.trim_end_matches('/'));
                     main.player_at_path(&key, path);
                     main.seen.played.insert(key, Some(address));

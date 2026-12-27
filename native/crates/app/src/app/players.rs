@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use rune::{WakeKey, Waker};
+use serde_json::Value;
 use talia_native_client::attached::Source;
 use talia_native_client::media_relay::Played;
 use talia_native_client::pictures::Media;
@@ -22,6 +23,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::right::Surface;
+use super::tab_player::is_of_tab;
 use super::viewer::{is_attached, kept};
 use super::{Main, PaneId};
 use crate::clips::{self, Clip, Clips, Decoded, State};
@@ -245,6 +247,8 @@ pub struct Shelf {
     held: HashMap<String, Held>,
     /// How the server is asked for each again.
     asks: HashMap<String, Call>,
+    /// What the server said of the state of each file when it was asked for last.
+    revisions: HashMap<String, String>,
     /// Another number whenever something of a player is to be drawn anew.
     pub(crate) version: u64,
 }
@@ -285,10 +289,39 @@ impl Shelf {
         self.held.get(key).is_some_and(|held| held.lost.is_some())
     }
 
+    /// How the server is asked for its file.
+    pub(super) fn asked(&self, key: &str) -> Option<&Call> {
+        self.asks.get(key)
+    }
+
+    pub(super) fn revision(&self, key: &str) -> Option<&str> {
+        self.revisions.get(key).map(String::as_str)
+    }
+
+    pub(super) fn keep_revision(&mut self, key: &str, answer: &Value) {
+        match answer["fileRevision"].as_str() {
+            Some(revision) => {
+                (self.revisions).insert(key.to_owned(), revision.to_owned());
+            }
+            None => {
+                self.revisions.remove(key);
+            }
+        }
+    }
+
+    pub(super) fn forget(&mut self, key: &str) {
+        self.asks.remove(key);
+        self.revisions.remove(key);
+        if self.held.remove(key).is_some() {
+            self.version += 1;
+        }
+    }
+
     pub(super) fn clear(&mut self) {
         if !self.held.is_empty() || !self.asks.is_empty() {
             self.held.clear();
             self.asks.clear();
+            self.revisions.clear();
             self.version += 1;
         }
     }
@@ -673,14 +706,16 @@ impl Main {
             return (false, None);
         }
         let left = self.own_thread().is_none();
-        // A side chat has the players of its own words; a file or the changes in place of the
-        // conversation have none.
+        // A side chat has the players of its own words, the tab of a video or a sound has the one of
+        // that, and the changes in place of the conversation have none.
         let aside = match self.surface() {
             None => None,
             Some(Surface::Side(side)) => Some(Some(kept(Some(side), ""))),
             Some(_) => Some(None),
         };
+        let own_tab = self.tab_player();
         let gone = |key: &str| match &aside {
+            _ if is_of_tab(key) => own_tab.as_deref() != Some(key),
             None => left,
             Some(None) => true,
             Some(Some(own)) => left || !(key.starts_with(own) || is_attached(key)),
