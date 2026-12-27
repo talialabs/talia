@@ -100,7 +100,8 @@ impl Main {
         page?.detail.as_ref()
     }
 
-    /// Reads the pull request the card names, and again when the shell says something new of it.
+    /// Reads the pull request the card names. When the shell says something new of it, it is read
+    /// again with the card's clocks (`pull_watch_tick`).
     pub(crate) fn load_card_pull(&mut self) {
         let Some(shown) = self.card_shown() else {
             return;
@@ -125,15 +126,11 @@ impl Main {
         let read = self.pull_page_of(&shown.key).is_some();
         let before = self.pullwork.seen.get(&shown.key);
         let changed = read && before.is_some_and(|before| *before != said);
-        let busy = self
-            .pull_page_of(&shown.key)
-            .is_some_and(|page| page.reading || page.merging);
-        // What changed while the page was busy is taken up afterwards.
-        if changed && busy {
-            return;
-        }
         self.pullwork.seen.insert(shown.key.clone(), said);
-        self.read_shown(shown, changed);
+        if changed {
+            self.note_pull_listed(&shown.key);
+        }
+        self.read_shown(shown, false);
     }
 
     /// Whether "Fix" and "Resolve" have a message field to write into: a thread is open.

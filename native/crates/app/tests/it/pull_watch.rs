@@ -1,10 +1,12 @@
 //! An open pull request is read again by itself, at the web app's times.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
+use talia_native::app::pullwork::At;
 use talia_native::app::{App, poll};
 use talia_native::{issues_scenes, pulls_scenes, scenes};
 use talia_native_client::{Action, Event, News, Refusal};
@@ -373,4 +375,87 @@ fn a_conversation_whose_refresh_failed_comes_back_with_the_page() {
     heard(&mut runtime, ACTIVITY, nothing);
     let page = main_of(&runtime).pull_page().expect("a page");
     assert!(page.error.is_none() && page.said_error.is_none());
+}
+
+/// A thread whose details card names a pull request, read at the start.
+fn open_card() -> Runtime<App> {
+    let mut runtime = scene_timed("pull-fix", now);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"environment": {"capabilities": {"pullRequestChecks": true}}}));
+        assert!(!main.details_hidden());
+    });
+    pass(&mut runtime, 0);
+    runtime
+}
+
+/// The thread list says that the pull request is over.
+fn listed_as(runtime: &mut Runtime<App>, state: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let open = main.thread_id().map(str::to_owned);
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in &mut shell.threads {
+            if Some(&row.id) != open.as_ref() {
+                continue;
+            }
+            for link in Arc::make_mut(&mut Arc::make_mut(row).pulls) {
+                if let Some(snapshot) = &mut link.snapshot {
+                    snapshot.state = state.to_owned();
+                }
+            }
+        }
+        main.load_card_pull();
+    });
+    pass(runtime, 0);
+}
+
+#[test]
+fn the_details_card_is_read_again_every_ten_minutes_and_its_checks_each_minute() {
+    let mut runtime = open_card();
+    let before = counts(&runtime);
+    let forgotten = asked(&runtime, INVALIDATE).len();
+    pass(&mut runtime, 59 * SECOND);
+    assert_eq!(since(&runtime, before), [0, 0, 0]);
+    pass(&mut runtime, SECOND);
+    assert_eq!(since(&runtime, before), [0, 0, 1]);
+    pass(&mut runtime, 8 * MINUTE);
+    assert_eq!(since(&runtime, before)[0], 0);
+    pass(&mut runtime, MINUTE);
+    assert_eq!(since(&runtime, before)[..2], [1, 0]);
+    assert_eq!(asked(&runtime, INVALIDATE).len(), forgotten);
+}
+
+#[test]
+fn what_the_thread_list_says_has_the_card_read_again_and_the_server_forgets_nothing() {
+    let mut runtime = open_card();
+    let before = counts(&runtime);
+    let forgotten = asked(&runtime, INVALIDATE).len();
+    listed_as(&mut runtime, "merged");
+    // The server would only say what it said just now.
+    assert_eq!(since(&runtime, before)[0], 0);
+    pass(&mut runtime, 65 * SECOND);
+    assert_eq!(since(&runtime, before)[0], 1);
+    let page = main_of(&runtime).pullwork_detail(At::Card);
+    let mut merged = page.is_some().then(pulls_scenes::detail).expect("read");
+    merged["number"] = json!(52);
+    merged["state"] = json!("merged");
+    heard(&mut runtime, DETAIL, merged);
+    let read = main_of(&runtime).pullwork_detail(At::Card).expect("read");
+    assert_eq!(read.state, "merged");
+    // It is over: nothing is asked for it any more.
+    pass(&mut runtime, 30 * MINUTE);
+    assert_eq!(since(&runtime, before)[0], 1);
+    assert_eq!(asked(&runtime, INVALIDATE).len(), forgotten);
+}
+
+#[test]
+fn a_hidden_details_card_asks_for_nothing() {
+    let mut runtime = open_card();
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").hide_details(true);
+    });
+    let before = counts(&runtime);
+    pass(&mut runtime, 11 * MINUTE);
+    assert_eq!(since(&runtime, before), [0, 0, 0]);
 }

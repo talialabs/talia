@@ -391,6 +391,13 @@ impl Main {
         self.read_pull(shown, again || lost, Then::Show);
     }
 
+    /// The thread list says something new of it.
+    pub(crate) fn note_pull_listed(&mut self, key: &str) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.reads.note_listed();
+        }
+    }
+
     /// Reads it from the host after something was written on it, shown or not.
     pub(crate) fn reread_pull(&mut self, shown: Shown) {
         let page = self.commits.pulls.pages.get(&shown.key);
