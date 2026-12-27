@@ -211,6 +211,51 @@ fn a_tab_keeps_its_address_where_the_engine_does_not_start() {
 }
 
 #[test]
+fn the_first_address_of_an_empty_tab_is_kept_when_the_engine_does_not_start() {
+    let mut trial = on();
+    trial.opens(None, "tab_5");
+    trial.engine.6.set(true);
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "b.example");
+    settle(&mut trial.runtime);
+    assert!(trial.named("It does not start."));
+    let main = trial.runtime.state.main().expect("main");
+    assert_eq!(*main.page.address.text, *"https://b.example/");
+}
+
+#[test]
+fn a_tab_that_loads_does_not_go_on_loading_without_an_engine() {
+    let mut trial = on();
+    trial.opens(Some(AT), "tab_5");
+    assert!(trial.named("Stop"));
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
+    trial.tick();
+    assert!(trial.named("No WebKitGTK.") && !trial.named("Stop"));
+}
+
+#[test]
+fn an_agents_tab_goes_back_to_the_server_when_the_engine_is_gone() {
+    let mut trial = on();
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_7".into()));
+    });
+    trial.tick();
+    trial.says(0, vec![place(1, AT, "A lamp")]);
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
+    trial.tick();
+    trial.agents("resized", "tab_7", &json!({}));
+    trial.tick();
+    assert!(!trial.named("No WebKitGTK."));
+    let main = trial.runtime.state.main().expect("main");
+    let live = main.page.live.as_ref();
+    assert!(live.is_some_and(|live| live.tab == "tab_7" && !live.here));
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+}
+
+#[test]
 fn a_tab_keeps_its_address_on_a_computer_without_an_engine() {
     let mut trial = on();
     trial.asks_for(AT);

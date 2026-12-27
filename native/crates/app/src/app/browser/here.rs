@@ -610,7 +610,13 @@ impl Main {
                 self.fit_here();
                 self.is_at(key);
             }
-            Err(Lost::Engine(why)) => self.no_engine_here(why),
+            Err(Lost::Engine(why)) => {
+                self.no_engine_here(why);
+                // Its page waits as the others do, with the address it was to have.
+                if !is_servers {
+                    self.start_here(key, url);
+                }
+            }
             Err(Lost::Page(why)) => self.page_stopped(key, why),
         }
     }
@@ -635,12 +641,40 @@ impl Main {
         }
     }
 
-    /// The engine does not run on this computer: its tabs say so, and new ones are the server's.
+    /// The engine does not run on this computer: its tabs say so and keep their addresses, those of agents go back
+    /// to the server, and new ones are the server's.
     fn no_engine_here(&mut self, why: String) {
         eprintln!("talia: no web engine for browser tabs: {why}");
         self.browser.here.gone = Some(why);
-        self.browser.here.pages.clear();
         self.browser.here.files.clear();
+        self.tend_hosting();
+        for (key, _) in self.servers_pages() {
+            self.gives_back(&key);
+        }
+        let keys: Vec<Key> = self.browser.here.pages.keys().cloned().collect();
+        for key in keys {
+            self.stop_page_recording(&key.0, &key.1);
+            let Some(page) = self.browser.here.pages.get_mut(&key) else {
+                continue;
+            };
+            let place = Place {
+                url: page.place.url.clone(),
+                title: page.place.title.clone(),
+                ..Place::default()
+            };
+            let mut waits = Page::new(None, place);
+            waits.starts = Some(page.place.url.clone());
+            waits.watcher = page.watcher;
+            waits.epoch = std::mem::take(&mut page.epoch);
+            waits.waits = page.waits;
+            waits.told = page.told.take();
+            waits.reporting = page.reporting;
+            waits.zoom = page.zoom;
+            waits.scheme = page.scheme.take();
+            *page = waits;
+            self.asks_here(&key);
+            self.is_at(&key);
+        }
     }
 
     /// The page ended by itself.
