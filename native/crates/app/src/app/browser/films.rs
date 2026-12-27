@@ -91,7 +91,7 @@ impl Filming {
         }
         // A page at rest costs nothing.
         if self.last.as_ref() != Some(&frame) {
-            self.tap.seen_pixels(&frame.rgba, frame.size);
+            self.tap.seen_shared(&frame.rgba, frame.size);
             self.last = Some(frame);
         }
     }

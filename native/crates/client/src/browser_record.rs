@@ -194,7 +194,14 @@ impl Tap {
 
     /// The same for a picture that is decoded already, in RGBA. It costs nothing while nothing
     /// is recorded; [`Tap::keep`] says what a recording starts with.
-    pub fn seen_pixels(&self, rgba: &Pixels, size: (u32, u32)) {
+    pub fn seen_pixels(&self, rgba: &[u8], size: (u32, u32)) {
+        if let Some(take) = &mut self.state().take {
+            take.take_in(|| Source::Pixels(Arc::new(rgba.to_vec()), size));
+        }
+    }
+
+    /// The same for one that is not needed elsewhere, or not to be written to.
+    pub fn seen_shared(&self, rgba: &Pixels, size: (u32, u32)) {
         if let Some(take) = &mut self.state().take {
             take.take_in(|| Source::Pixels(rgba.clone(), size));
         }
