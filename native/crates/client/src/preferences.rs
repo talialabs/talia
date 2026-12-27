@@ -1620,7 +1620,7 @@ pub const TABLE: &[Setting] = &[
         section: "Browser defaults",
         key: "browserOnThisComputer",
         held: Held::Device,
-        about: "New tabs run in this computer's own web engine instead of the server's browser. Cookies and downloads stay here. Agents cannot use these tabs yet, and pages can't be drawn on or recorded.",
+        about: "New tabs run in this computer's own web engine instead of the server's browser. Cookies and downloads stay here. If the server is on this computer, agents work in these tabs too, with the sign-ins you made in them. Not possible in them yet: drawing on a page, picking an element, recording.",
         label: "Open pages on this computer",
         reset: "Reset where pages open to default",
         control: Control::Switch,

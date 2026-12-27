@@ -441,6 +441,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - For the panel it is a tab like the others. What its page asks and hands out is put into the words of
   the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
   and the address row are drawn by the same code.
+- With the server on this computer new tabs are the server's own and agents work in them too: see "An agent in a
+  tab on this computer". Of a server elsewhere, and before the server knows this app, it is so:
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,
   `preview.reportStatus`) and tells agents that they cannot use it. Such an id has no epoch in it, so
   this device writes down which are its own (`browser-tabs.json`) and shows no others. A server that
