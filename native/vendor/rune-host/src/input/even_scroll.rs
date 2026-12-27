@@ -27,6 +27,10 @@ const REPORT: Duration = Duration::from_nanos(8_333_333);
 /// away, so that the two never drift apart.
 const PULL: f64 = 0.05;
 
+/// How fast a glide goes until it is [`BEHIND`]: the wait begins little by little, or the page would
+/// stand still in the first frames after the fingers have left.
+const AT_FIRST: f64 = 0.8;
+
 /// The most reports one is counted as. macOS puts several into one when the app was busy.
 const MOST: f64 = 4.0;
 
@@ -54,11 +58,14 @@ struct Waiting<T> {
 pub struct EvenScroll<T> {
     waiting: VecDeque<Waiting<T>>,
     newest: Option<Instant>,
+    /// How far the frames have come, and the time the last one asked for.
+    played: Option<(Instant, Instant)>,
+    step: Duration,
 }
 
 impl<T> Default for EvenScroll<T> {
     fn default() -> Self {
-        Self { waiting: VecDeque::new(), newest: None }
+        Self { waiting: VecDeque::new(), newest: None, played: None, step: REPORT }
     }
 }
 
@@ -72,14 +79,31 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
         // A slower screen gets a whole number of reports to each of its frames.
         let each = (period.as_secs_f64() / REPORT.as_secs_f64()).round().max(1.0);
         let step = period.div_f64(each);
-        let newest = self.newest.filter(|_| movement.phase != GesturePhase::Began);
-        let (from, at) = match newest {
+        if movement.phase == GesturePhase::Began {
+            self.newest = None;
+            self.played = None;
+        }
+        self.step = step;
+        let (from, at) = match self.newest {
             Some(newest) => straightened(newest, movement.at, step),
             None => (movement.at.checked_sub(step).unwrap_or(movement.at), movement.at),
         };
         movement.at = at;
         self.newest = Some(at);
         self.waiting.push_back(Waiting { from, movement });
+    }
+
+    /// How far a frame goes that is to show what there was at `until`: that far, or a little further
+    /// while the wait has only begun. Once for each frame.
+    pub fn frame(&mut self, until: Instant) -> Instant {
+        let (Some(first), Some(last)) = (self.waiting.front(), self.waiting.back()) else {
+            return until;
+        };
+        let (played, asked) = self.played.unwrap_or_else(|| (first.from, until.checked_sub(self.step).unwrap_or(until)));
+        let gone = until.saturating_duration_since(asked).mul_f64(AT_FIRST);
+        let to = until.max((played + gone).min(last.movement.at));
+        self.played = Some((to, until));
+        to
     }
 
     /// The next piece of what happened up to `until`, or of everything without it; call again

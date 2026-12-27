@@ -259,6 +259,7 @@ impl FrameHost for WindowFrame<'_> {
                 }
                 (None, false)
             } else {
+                let gliding = !self.host.even_scroll.is_empty();
                 let opp = {
                     let _dl = StageGuard::enter(FrameStage::DisplayLink);
                     crate::platform::display_link::DisplayLink::next_frame_slot_with_retry(
@@ -268,6 +269,9 @@ impl FrameHost for WindowFrame<'_> {
                         |p| {
                             if let Some(log) = l.native.present_log.as_ref() {
                                 log.poll_pacing(|seq, at| p.note_presented(seq, at));
+                            }
+                            if gliding {
+                                p.keep_frame();
                             }
                         },
                     )
@@ -360,7 +364,7 @@ impl FrameHost for WindowFrame<'_> {
             let until = target.and_then(|target| {
                 let period = self.host.win.as_ref()?.native.pacing.as_ref()?.hw_period();
                 target.checked_sub(period + crate::input::even_scroll::BEHIND)
-            });
+            }).map(|until| self.host.even_scroll.frame(until));
             self.host.release_scroll(until);
         }
         if self.host.gpu.is_none() {

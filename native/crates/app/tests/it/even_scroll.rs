@@ -68,6 +68,7 @@ fn both_ways(reports: &[Report], drawn: &[Duration]) -> (Vec<f64>, Vec<f64>) {
             let until = now.checked_sub(BEHIND).map(|until| start + until);
             let mut even = 0.0;
             // Before the first moment there is nothing to take.
+            let until = until.map(|until| scroll.frame(until));
             while let Some(moved) = until.and_then(|until| scroll.take(Some(until))) {
                 even += moved.y;
             }
@@ -84,8 +85,8 @@ fn a_glide_moves_by_the_same_in_every_frame() {
             .map(|n| FRAME * n + Duration::from_millis(after))
             .collect();
         let (even, came) = both_ways(&glide(300), &drawn);
-        // The first frames begin the glide.
-        for moved in &even[4..] {
+        // At first the glide gets behind little by little.
+        for moved in &even[12..] {
             assert!((moved - 10.0).abs() < 0.7, "{moved} instead of 10");
         }
         // As they come, some frames stand still and some move by twice as much.
@@ -245,5 +246,34 @@ fn a_slower_screen_glides_evenly_too() {
             .map(|moved| moved.y)
             .sum();
         assert!(n < 3 || (moved - 20.0).abs() < 1.0, "{moved} in frame {n}");
+    }
+}
+
+/// The fingers leave the trackpad: the page goes on in the next frame already.
+#[test]
+fn a_glide_does_not_begin_with_a_rest() {
+    let start = Instant::now() + Duration::from_secs(1);
+    for after in 1..8 {
+        let mut scroll = EvenScroll::default();
+        let mut coming = (0..40).map(|n| (FRAME * n, if n == 0 { Began } else { Moved }));
+        let mut next = coming.next();
+        for frame in 0..30 {
+            let now = FRAME * frame + Duration::from_millis(after);
+            while let Some((at, phase)) = next.filter(|(at, _)| *at <= now) {
+                let report = Report {
+                    at,
+                    heard: at,
+                    y: 10.0,
+                    phase,
+                };
+                scroll.push(movement(start, &report), FRAME);
+                next = coming.next();
+            }
+            let until = scroll.frame(start + now - BEHIND);
+            let moved: f64 = std::iter::from_fn(|| scroll.take(Some(until)))
+                .map(|moved| moved.y)
+                .sum();
+            assert!((7.9..10.1).contains(&moved), "{moved} in frame {frame}");
+        }
     }
 }

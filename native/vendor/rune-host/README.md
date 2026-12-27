@@ -26,7 +26,8 @@ moves, copy the crate again.
   `release_scroll` in `src/window/host/events/window/pointer/gestures.rs`, called from `gate` in
   `src/window/host/draw/frame.rs`). While the queue holds something, frames keep coming
   (`settle_pace.rs`, `any_host.rs`, `events/paint.rs`), and any other input takes all of it first
-  (`events/window/mod.rs`). Rune draws whatever has come by the time a frame is drawn, and since the
+  (`events/window/mod.rs`). While a glide waits there, no tick is left out to drain the queue of drawables
+  (`keep_frame` in `src/platform/display_link/mod.rs`, called from `gate`). Rune draws whatever has come by the time a frame is drawn, and since the
   reports are not in step with the screen, an even glide moved by nothing in one frame and twice as much in
   the next. Rune has the repair when it samples the trackpad at the frame's time.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
