@@ -157,6 +157,8 @@ fn the_code_tab_lost_with_the_connection_is_read_again_once_it_is_back() {
         main.pull_code()
             .is_some_and(|code| !code.files().is_empty())
     );
+    // The page was read anew as well.
+    answer_page(&mut runtime);
     asks_only_what_is_new(&mut runtime);
 }
 
