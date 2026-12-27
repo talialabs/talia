@@ -20,8 +20,9 @@ use talia_native_client::file_tools::{self, Form};
 use talia_native_parts::button::{Button, Variant};
 
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
+use crate::app::drag::DISTANCE;
 use crate::app::right::Surface;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, PaneId, Screen};
 use crate::broadcast_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{hint, keycap};
@@ -203,7 +204,29 @@ fn mark_of(look: &Look, mark: Mark) -> (&'static str, Color, &'static str) {
     }
 }
 
+/// What a row of the tree that is dragged carries: its path, and the folder it is in.
+#[derive(Clone)]
+pub(crate) struct TreeDrag {
+    cwd: String,
+    path: String,
+}
+
+impl Main {
+    /// A row of a tree was let go over the message field: the file is mentioned there, as by "Add
+    /// to chat". In a thread of another folder its whole path is written.
+    pub(crate) fn drop_path(&mut self, dragged: &TreeDrag) {
+        if self.project_folder().as_ref() == Some(&dragged.cwd) {
+            self.add_to_message(&dragged.path);
+        } else {
+            self.add_to_message(&file_tools::absolute(&dragged.cwd, &dragged.path));
+        }
+    }
+}
+
 struct Rows {
+    /// The pane the tree is in, and the folder it lists.
+    pane: PaneId,
+    cwd: Option<String>,
     lines: Rc<[Line]>,
     marks: HashMap<String, Mark>,
     /// The file that is open.
@@ -256,6 +279,10 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, at: usize, list: String) -> El {
         label = format!("{label}, ignored");
     }
     let (path, folder) = (one.path.clone(), one.folder);
+    let dragged = rows.cwd.clone().map(|cwd| TreeDrag {
+        cwd,
+        path: one.path.clone(),
+    });
     let shown = row()
         .role("treeitem")
         .focusable(true)
@@ -274,6 +301,10 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, at: usize, list: String) -> El {
                 main.open_entry_menu(&path, folder, at);
             }
         });
+    let shown = match dragged {
+        Some(dragged) => draggable(shown, dragged, rows.pane),
+        None => shown,
+    };
     let name = text(one.name.clone())
         .font(SMALL)
         .color(ink)
@@ -322,6 +353,17 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, at: usize, list: String) -> El {
         .child(name)
         .children(mark);
     if open { shown.fill(look.hover) } else { shown }
+}
+
+/// A row that can be let go over a message field. A press that stays where it is opens it.
+fn draggable(line: El, dragged: TreeDrag, pane: PaneId) -> El {
+    line.drag_payload(dragged)
+        .drag_threshold(DISTANCE)
+        .click_slop(DISTANCE)
+        .on_payload_drag_start(move |app: &mut App, _, _: &mut Tx| {
+            pane_view::act_in(app, pane, |app| app.dragging.path = true);
+        })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.dragging.path = false)
 }
 
 /// The tree with its field, for a tab `"Files"` and beside or in place of an open file.
@@ -410,6 +452,8 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
         _ => None,
     };
     let rows = Rc::new(Rows {
+        pane: main.pane(),
+        cwd: main.project_folder(),
         lines,
         marks: main.marks(),
         shown,

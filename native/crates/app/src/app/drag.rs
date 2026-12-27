@@ -72,6 +72,8 @@ pub(crate) struct State {
     /// The same, where it is the list's to put somewhere, and where it is.
     lifted: Option<Lifted>,
     held: Option<(u64, Ahead)>,
+    /// A file or folder of a tree is on the pointer: the message fields show that they take it.
+    pub(crate) path: bool,
     /// What the servers are being told. It goes on also once the list needs holding no longer.
     telling: Option<Telling>,
     drops: u64,
@@ -95,6 +97,7 @@ impl Default for State {
             carried: false,
             lifted: None,
             held: None,
+            path: false,
             telling: None,
             drops: 0,
             answers: channel(),
