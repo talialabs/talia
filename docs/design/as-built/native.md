@@ -4060,7 +4060,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   decoded by the app itself (`AudioClip`); a video it cannot read is a card with "Open" and "Retry".
 - They look as the app's file cards and pictures do: a corner of 16, a square grey tile with the sign, grey small
   buttons. A video nobody has touched shows its first picture, its length and one button; its controls come with
-  the pointer or the keyboard, in one dark strip.
+  the pointer or the keyboard, in one dark strip. Until then it is hidden with `layer_opacity`: Rune takes what
+  has an `opacity` of 0 from Tab and from screen readers.
 - A file that is gone says "Video unavailable" or "Audio unavailable" at once, with its caption and "Retry", as the
   web app does for a video. It is asked for again only by that button and by a new connection.
 - Where the bytes come from: the system's player gets an address on `127.0.0.1` with 128 random bits for one

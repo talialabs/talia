@@ -388,17 +388,27 @@ fn stage(of: &Of, shown: &Shown, place: El) -> El {
             .justify_end()
             .child(chip.fill(Color::BLACK.alpha(SHADE)).child(words))
     });
+    let press = el()
+        .key("press")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_press(act(&of.key, Main::press_player));
     let bar = bar(of, face);
-    // Not to be seen they stay in the tree: the keyboard and screen readers find them.
-    let bar = if face.controls { bar } else { bar.opacity(0.0) };
+    // Not to be seen they stay in the tree: the keyboard and screen readers find them, which
+    // `opacity` would take them from. A press there is one on the video.
+    let layers = if face.controls {
+        [press, bar]
+    } else {
+        [bar.layer_opacity(0.0), press]
+    };
     let over = col()
         .key("over")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .justify_end()
-        .on_press(act(&of.key, Main::press_player))
-        .child(bar);
+        .children(layers);
     let whole = place
         .child(picture)
         .children(length)

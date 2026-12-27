@@ -48,6 +48,7 @@ fn face(runtime: &Runtime<App>, key: &str) -> Face {
 fn press(runtime: &mut Runtime<App>, at: usize, key: &str) {
     let [x, y, w, h] = rect(runtime, at, key);
     runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
     runtime.pointer_down(x + w / 2.0, y + h / 2.0);
     runtime.pointer_up(x + w / 2.0, y + h / 2.0);
     settle(runtime);
@@ -433,6 +434,43 @@ fn every_video_and_sound_has_a_button_that_saves_its_file() {
     });
     settle(&mut runtime);
     assert_eq!(toasted(&runtime), toast("File downloaded", path));
+}
+
+#[test]
+fn the_keyboard_comes_to_the_controls_of_a_video_nobody_touched() {
+    let (mut runtime, _made) = ready(|| scenes::NOW);
+    runtime.state.downloads = Some(DOWNLOADS.into());
+    assert!(!face(&runtime, RUN).controls);
+    let mut ways: Vec<String> = Vec::new();
+    while !{ ways.last() }.is_some_and(|way| way.contains("media-1") && way.ends_with("download")) {
+        assert!(ways.len() < 200, "Tab never comes to it: {ways:?}");
+        key(&mut runtime, Key::Tab);
+        runtime.update(|_, tx| ways.push(tx.focused_path().unwrap_or_default().to_owned()));
+    }
+    settle(&mut runtime);
+    assert!(face(&runtime, RUN).controls, "they are seen then");
+    key(&mut runtime, Key::Enter);
+    let (_, _, name) = saves(&mut runtime);
+    assert_eq!(name, "run.mp4");
+}
+
+#[test]
+fn a_press_where_the_controls_are_not_seen_is_one_on_the_video() {
+    static CLOCK: AtomicI64 = AtomicI64::new(scenes::NOW);
+    let (mut runtime, made) = ready(|| CLOCK.load(SeqCst));
+    press(&mut runtime, 1, "start");
+    let [x, y, w, h] = rect(&runtime, 1, "download");
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    CLOCK.fetch_add(3_000, SeqCst);
+    woken(&mut runtime);
+    assert!(!face(&runtime, RUN).controls);
+    // The pointer rested there: nothing told it that there is a button.
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert_eq!(made.clip("run.mp4").state.get(), State::Ready, "it stops");
+    assert_eq!(toasted(&runtime), None);
 }
 
 #[test]
