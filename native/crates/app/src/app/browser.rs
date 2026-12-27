@@ -29,6 +29,7 @@ pub(super) mod driven;
 pub(super) mod films;
 pub mod here;
 mod history;
+mod marks;
 
 /// The address field.
 pub const ADDRESS: &str = "browser-address";
@@ -1142,9 +1143,7 @@ impl Main {
     /// The pointer on the page, at a point of the room for it. `None` outside the picture.
     #[must_use]
     pub fn browser_point(&self, x: f32, y: f32) -> Option<(f64, f64)> {
-        let area = self.page.area?;
-        let (width, height) = self.page.live.as_ref()?.page?;
-        let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
+        let (area, (width, height), scale) = self.page_in_room()?;
         if scale <= 0.0 {
             return None;
         }
@@ -1155,22 +1154,27 @@ impl Main {
         Some((inside(at.0, width), inside(at.1, height)))
     }
 
-    /// Where a point of the page is in the room for it.
-    #[must_use]
-    pub fn browser_place(&self, x: f64, y: f64) -> Option<(f32, f32)> {
+    /// The room for the page, the page's size in its own points, and how large one of them is drawn.
+    fn page_in_room(&self) -> Option<(Area, (f64, f64), f64)> {
         let area = self.page.area?;
         let live = self.page.live.as_ref()?;
-        let (width, height, scale) = if live.here {
+        if live.here {
             let tabs = self.browser.threads.get(&live.thread)?;
             let frame = self.frame_here(tabs.get(&live.tab)?)?;
             let points = |side: f32| f64::from(side) / frame.zoom;
             // It is not made larger than it was asked for, as a picture is.
-            (points(frame.width), points(frame.height), frame.zoom)
-        } else {
-            let (width, height) = live.page?;
-            let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
-            (width, height, scale)
-        };
+            let page = (points(frame.width), points(frame.height));
+            return Some((area, page, frame.zoom));
+        }
+        let (width, height) = live.page?;
+        let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
+        Some((area, (width, height), scale))
+    }
+
+    /// Where a point of the page is in the room for it.
+    #[must_use]
+    pub fn browser_place(&self, x: f64, y: f64) -> Option<(f32, f32)> {
+        let (area, (width, height), scale) = self.page_in_room()?;
         #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
         let place = |value: f64, room: f32, side: f64| {
             ((f64::from(room) - side * scale) / 2.0 + value * scale) as f32
@@ -1278,7 +1282,9 @@ impl Main {
             return;
         };
         let number = live.number;
-        if live.connected && !live.here {
+        if live.here {
+            self.marks_told(message);
+        } else if live.connected {
             self.act(Action::Tell {
                 number,
                 message: message.to_string().into(),

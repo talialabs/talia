@@ -25,7 +25,8 @@ pub struct Frame {
   pub points: (f64, f64),
 }
 
-pub(super) fn takes(view: &View, state: &Rc<State>, most: u32) {
+/// Of at most so many pixels, or of all that it has.
+pub(super) fn takes(view: &View, state: &Rc<State>, most: Option<u32>) {
   let points = view.bounds().size;
   let scale = view.window().map_or(1.0, |window| window.backingScaleFactor());
   let state = Rc::downgrade(state);
@@ -34,11 +35,12 @@ pub(super) fn takes(view: &View, state: &Rc<State>, most: u32) {
       // SAFETY: WebKit gives one that is there while its block runs, or none.
       let image = unsafe { image.as_ref() };
       let read = image.and_then(pixels);
-      state.say(Said::Frame(read.map(|(rgba, size)| Frame {
+      let frame = read.map(|(rgba, size)| Frame {
         rgba,
         size,
         points: (points.width, points.height),
-      })));
+      });
+      state.say(if most.is_some() { Said::Frame(frame) } else { Said::Shot(frame) });
     }
   });
   let pixels = points.width * points.height * scale * scale;
@@ -47,8 +49,8 @@ pub(super) fn takes(view: &View, state: &Rc<State>, most: u32) {
     let how = WKSnapshotConfiguration::new(view.mtm());
     // As for an agent's picture: one that nobody sees is not drawn anew.
     how.setAfterScreenUpdates(false);
-    if pixels > f64::from(most) {
-      let width = (points.width * (f64::from(most) / pixels).sqrt()).floor();
+    if let Some(most) = most.map(f64::from).filter(|most| pixels > *most) {
+      let width = (points.width * (most / pixels).sqrt()).floor();
       how.setSnapshotWidth(Some(&NSNumber::new_f64(width)));
     }
     view.takeSnapshotWithConfiguration_completionHandler(Some(&how), &done);

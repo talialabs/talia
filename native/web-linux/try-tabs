@@ -109,6 +109,28 @@ run "" "$here/huge-steps"
 for one in 'huge 2' over opens wrong 'dragged 12000,12000' 'dragged 33000,10'; do heard "at\|1\|1\|BASE/huge\|$one\|0\|0\|0"; done
 heard 'at\|2\|1\|BASE/two\|Two\|0\|0\|0'
 heard 'ended Ok\(Some\(0\)\)'
+# The app looks into a page that is marked, and the page opens nothing for that.
+run "" "$here/look-steps"
+heard 'looked\|1\|1\|1\|undefined greedy'
+heard 'looked\|1\|2\|1\|function undefined'
+heard 'looked\|1\|3\|1\|took 1'
+heard 'looked\|1\|4\|1\|still 1'
+for one in 5 6; do heard "looked\|1\|$one\|0\|The page did not answer"; done
+heard 'looked\|1\|7\|1\|then undefined'
+heard 'at\|1\|1\|BASE/greedy\|took 2\|.*'
+[ "$(grep -nE '^(popup|files)\|1\|' "$work/heard" | head -1 | cut -d: -f1)" -gt "$(grep -n '^at|1|1|BASE/greedy|took 2|' "$work/heard" | head -1 | cut -d: -f1)" ] ||
+  fail 'a script of the app counts as a press'
+heard 'popup\|1\|1073741824\|0\|0'
+heard 'files\|1\|.*'
+[ "$(grep -c '^files|1|' "$work/heard")" = 1 ] || fail 'the page asked for files by itself'
+# Nor where it holds the script up, or what it does for it, or asks through a window that it opened: only the
+# person's press opens one.
+heard 'looked\|2\|12\|1\|late 1'
+heard 'looked\|2\|13\|1\|beside 2'
+heard 'at\|2\|1\|BASE/sly\|soon 3\|.*'
+[ "$(grep -cE '^popup\|(2|10737418[0-9]*)\|' "$work/heard")" = 1 ] || fail 'a page opens a tab with a script of the app'
+[ "$(grep -n '^popup|2|1073741826|' "$work/heard" | cut -d: -f1)" -gt "$(grep -n '^looked|2|12|' "$work/heard" | cut -d: -f1)" ] ||
+  fail 'a script of the app that comes late counts as a press'
 # Whatever a page asks for, and however: an agent has only what Chromium opens as a tab.
 parts=()
 for part in 0 1 2 3; do

@@ -588,7 +588,7 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
-- Against the server's tab it lacks: drawing on the page, marking, and touch for the sizes of phones. On Linux a person can not drag a thing of the page (`draggable`) to another place in it: the app's display
+- Against the server's tab it lacks touch for the sizes of phones. On Linux a person can not drag a thing of the page (`draggable`) to another place in it: the app's display
   calls such a drag off (`display/src/protocol.rs`, `StartDrag`). It has a find bar, sound and the system's scrolling.
 
 **An agent in a tab on this computer.** With the server on this computer the app is to it what
@@ -6326,6 +6326,32 @@ build of React; the test holds the file and line on a made-up tree
 While picking, the page gets nothing of the pointer's presses and moves: the
 server asks its script about the point. The page has two seconds to answer, and
 picking ends with the hold of the tab.
+
+**In a tab on this computer** (`client/src/browser/marks.rs`, `app/browser/marks.rs`) the app does what the server does
+beside the script, and gives the panel the same messages; the panel does not know the difference. The script is in the
+page only while it is marked, in a world that the page's scripts do not reach.
+
+- The page is drawn below what the app draws (`Tab::below`), and an element over it takes all presses, the wheel and the keys. On a
+  Mac that is `native_view_under`: over a view in its usual place what the app draws is cut out of the page as
+  rectangles, and a box or a line would hide what it marks.
+- The page hears no wheel: the app scrolls what is under the pointer by a script, but nothing within a frame. What is
+  typed does not reach the page.
+- WebKit takes a script of the app's for a press of the person's, in each world, for the whole process, and for what the page then does by a
+  timer. How long that lasts is the page's to choose. So once one ran the engines refuse what a page may do only after a press (opening tabs, asking for
+  files, going to this computer's addresses) until the tab is really pressed again. That holds for all tabs that opened one another, since they share a
+  process. What they do not refuse: the page can write to the
+  clipboard then, at once or by a timer it sets within about a second (tried in both engines). In T3 Code's own tab a page may do so whenever it has
+  the focus (read, not tried). On a Mac `_evaluateJavaScript:…withUserGesture:completionHandler:` would close it (tried), but it does not wait for an
+  asynchronous script. What an agent's press opens in such a tab can be refused with it, and
+  a press by VoiceOver may be until a key or a button is pressed (not tried).
+- One script for the pointer and one for the wheel are under way at a time; what comes meanwhile is taken together.
+- However it ends, the page has the keyboard again (`keys_back`).
+- The page's zoom by two fingers on a Mac goes back to 1 as the marking begins: the boxes are at the page's own places.
+- It needs the WebKit of Safari 17 on a Mac (`:popover-open`, `toWellFormed`); an older one ends the marking as an element is pressed.
+- The picture is taken once the page is still, without the outline of what the pointer is over. Where the page answers no script, boxes and lines
+  are marked, and only the picture is asked for.
+- react-grab runs once, as the marking is added to the message, not before the page's scripts: with React 19 a component that calls no hook
+  has its name, and no file and line. It runs among the page's own scripts and stays there until the page goes.
 
 Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
 look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A

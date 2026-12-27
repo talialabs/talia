@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use talia_native_client::browser::door::{Door, Why};
 use talia_native_client::browser::driver::Driver;
 use talia_native_client::browser::here::{self, Own, Place};
+use talia_native_client::browser::marks::Marker;
 use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
 use talia_native_client::browser_extras::{Adjust, Download, Scheme};
@@ -99,6 +100,8 @@ pub(super) struct Page {
     /// The person's own.
     pub(super) movie: Option<Tap>,
     pub(super) camera: Camera,
+    /// While it is marked.
+    pub(super) marker: Option<Marker>,
 }
 
 impl Page {
@@ -129,6 +132,7 @@ impl Page {
             film: None,
             movie: None,
             camera: Camera::default(),
+            marker: None,
         }
     }
 
@@ -241,11 +245,11 @@ pub(crate) struct State {
     /// is told it before: its tabs could have the names of ours.
     pub(super) epoch: String,
     /// Counts what pages ask and hand out.
-    count: u64,
+    pub(super) count: u64,
     /// Why the engine does not run, once it was tried.
     gone: Option<String>,
     /// When the pages were heard last.
-    now: Millis,
+    pub(super) now: Millis,
     pub(super) downloads: Option<PathBuf>,
     /// The server is on this computer: its `localhost` is this one's.
     pub(super) with_server: bool,
@@ -257,7 +261,7 @@ pub(crate) struct State {
     returns: Option<String>,
     /// The pane that left a page with the keyboard: the next page there has it. And whether it was
     /// taken from the element of the two.
-    passes: Option<(String, bool)>,
+    pub(super) passes: Option<(String, bool)>,
     /// The system's colours are dark.
     pub(crate) dark: Cell<bool>,
 }
@@ -389,11 +393,11 @@ impl Main {
     }
 
     /// Whether the watched tab is one of these.
-    pub(in crate::app) fn watches_here(&self) -> bool {
+    pub(crate) fn watches_here(&self) -> bool {
         self.page.live.as_ref().is_some_and(|live| live.here)
     }
 
-    fn watched_here(&self) -> Option<(Key, &Page)> {
+    pub(super) fn watched_here(&self) -> Option<(Key, &Page)> {
         let live = self.page.live.as_ref().filter(|live| live.here)?;
         let key = (live.thread.clone(), live.tab.clone());
         let page = self.browser.here.pages.get(&key)?;
@@ -799,7 +803,12 @@ impl Main {
             return;
         };
         tabs.runs_at(&key.1, Some(place));
-        self.every_pane(Self::show_address);
+        self.every_pane(|main| {
+            main.show_address();
+            if main.watches_here() {
+                main.marked_page_moved();
+            }
+        });
     }
 
     /// What a person does to a tab, which the socket would be told.
@@ -808,6 +817,9 @@ impl Main {
             return;
         };
         let key = (live.thread.clone(), live.tab.clone());
+        if self.marks_input(&key, input) {
+            return;
+        }
         let page = self.browser.here.pages.get(&key);
         let runs = page.is_some_and(|page| page.web.is_some());
         let failed = page
@@ -1103,11 +1115,18 @@ impl Main {
             }
             let mut broken = None;
             for news in web.news() {
-                // It is for a recording, and nothing of the app's own looks different.
-                changed |= !matches!(news, News::Frame(_) | News::Hand(_));
+                // It is for a recording or for marking, and nothing of the app's own looks different.
+                changed |= !matches!(
+                    news,
+                    News::Frame(_) | News::Hand(_) | News::Looked(..) | News::Shot(_)
+                );
                 match news {
                     News::Frame(frame) => self.is_filmed(&key, frame),
                     News::Hand(hand) => self.is_handled(&key, hand, now),
+                    News::Looked(number, came) => {
+                        changed |= self.is_looked(&key, number, came, now);
+                    }
+                    News::Shot(shot) => changed |= self.is_shot(&key, shot),
                     News::Broken(what) => {
                         let driver = self.browser.here.pages.get(&key);
                         let driver = driver.and_then(|page| page.driver.clone());
@@ -1127,7 +1146,9 @@ impl Main {
                 self.notify(Notice::error(words));
             }
         }
-        if let Some(at) = self.report_here(now) {
+        let (is_said, at) = self.tend_marks(now);
+        changed |= is_said;
+        for at in at.into_iter().chain(self.report_here(now)) {
             again(at);
         }
         // What was just heard is often answered at once.
@@ -1168,6 +1189,7 @@ impl Main {
         match news {
             News::At(at) => {
                 let is_new = page.failed.is_none_or(|failed| at.begun > failed);
+                let was_loading = page.place.loading;
                 // WebKit does not say that it goes to no such port: it shows an empty page.
                 let blocked = here::blocked_port(&page.place.url).filter(|_| at.url == BLANK);
                 if is_new && let Some(port) = blocked.filter(|_| page.place.loading) {
@@ -1205,7 +1227,12 @@ impl Main {
                 }
                 page.place.back = at.back || page.before.is_some();
                 page.place.forward = at.forward;
+                let is_there = was_loading && !page.place.loading;
                 self.is_at(key);
+                // It may be another page, or the same one anew.
+                if is_there {
+                    self.looks_at_marks(key);
+                }
             }
             News::Failed(failed) if is_elsewhere => {
                 page.is_elsewhere(failed.begun, failed.url);
@@ -1229,7 +1256,8 @@ impl Main {
                     self.shuts_door(&profile);
                 }
             }
-            News::Driven(_) | News::Frame(_) | News::Hand(_) => {}
+            News::Driven(_) | News::Frame(_) | News::Hand(_) | News::Shot(_) | News::Looked(..) => {
+            }
             News::Crashed(_) if page.is_killed => {
                 page.is_killed = false;
             }
@@ -1708,8 +1736,9 @@ impl Main {
             let area = main.page.area.map(|area| (area.width, area.height));
             let found = live.find.as_ref().map(|find| find.found);
             Some(format!(
-                "room {area:?} keys={} find={found:?}\n",
-                live.has_keys
+                "room {area:?} keys={} find={found:?} marks={:?}\n",
+                live.has_keys,
+                main.mark_tool().map(|tool| (main.marked(), tool))
             ))
         });
         lines.extend(rooms.into_iter().flatten());

@@ -26,23 +26,21 @@ pub(crate) fn page(main: &Main, tab: &Tab) -> Option<El> {
         return None;
     }
     let (web, frame) = main.drawn_here(tab)?;
-    let pane = main.pane();
-    let place = el()
-        .key(PAGE)
-        .role("document")
-        .label(tab.label())
-        .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
-            // Of the pane it is in, which need not be the one in front.
-            if let Some(main) = app.main_mut() {
-                main.in_pane(pane, |main| {
-                    if let Some(live) = &mut main.page.live {
-                        live.has_keys = within;
-                    }
-                });
-            }
-        });
+    let is_marked = is_marked(main);
+    let place = if is_marked {
+        el().key("browser-page-below")
+    } else {
+        with_keys(el().key(PAGE).role("document").label(tab.label()), main)
+    };
+    let draws = |place: El| {
+        if is_marked {
+            web.below(place)
+        } else {
+            web.draw(place)
+        }
+    };
     if tab.shown.viewport.size().is_none() {
-        return Some(web.draw(place.absolute(0.0, 0.0).w_full().h_full()));
+        return Some(draws(place.absolute(0.0, 0.0).w_full().h_full()));
     }
     Some(
         col()
@@ -51,8 +49,28 @@ pub(crate) fn page(main: &Main, tab: &Tab) -> Option<El> {
             .w_full()
             .h_full()
             .center()
-            .child(web.draw(place.size(frame.width, frame.height))),
+            .child(draws(place.size(frame.width, frame.height))),
     )
+}
+
+/// Whether what is done on the page is for its marking: the page itself has none of it.
+pub(crate) fn is_marked(main: &Main) -> bool {
+    main.picking_element() || main.asked_to_pick()
+}
+
+/// The element that has the keyboard for the page.
+pub(crate) fn with_keys(place: El, main: &Main) -> El {
+    let pane = main.pane();
+    place.on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+        // Of the pane it is in, which need not be the one in front.
+        if let Some(main) = app.main_mut() {
+            main.in_pane(pane, |main| {
+                if let Some(live) = &mut main.page.live {
+                    live.has_keys = within;
+                }
+            });
+        }
+    })
 }
 
 /// Why there is no page to see, or none but the engine's own error page.

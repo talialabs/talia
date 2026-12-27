@@ -193,6 +193,7 @@ enum Words {
     Broken(Fetched),
     Found(u32),
     Local(u64, Option<Cannot>),
+    Looked(u64, Result<String, String>),
     Driven(driver::Heard),
 }
 
@@ -214,7 +215,9 @@ impl Words {
             Self::Broken(_) => 6,
             Self::Found(_) => 7,
             Self::Local(..) => 8,
-            Self::Opens(..) | Self::Downloaded(..) | Self::Driven(_) => return None,
+            Self::Opens(..) | Self::Downloaded(..) | Self::Looked(..) | Self::Driven(_) => {
+                return None;
+            }
         })
     }
 }
@@ -238,6 +241,7 @@ struct Browser {
     child: RefCell<Option<Child>>,
     downloads: PathBuf,
     next: Cell<u32>,
+    waker: Option<Waker>,
     told: Arc<Mutex<Told>>,
     /// It has the scripts for the tabs that agents work in.
     drives: Cell<bool>,
@@ -312,6 +316,7 @@ impl Browser {
             child: RefCell::new(Some(child)),
             downloads,
             next: Cell::new(1),
+            waker: opened.waker.clone(),
             told,
             drives: Cell::new(false),
             forgotten: RefCell::default(),
@@ -565,6 +570,13 @@ impl Told {
                 };
                 Words::Local(wish, cannot)
             }
+            "looked" => {
+                let Ok(number) = field().parse() else {
+                    return;
+                };
+                let (went_well, text) = (yes(field()), field());
+                Words::Looked(number, if went_well { Ok(text) } else { Err(text) })
+            }
             word => match driven(word, &mut field) {
                 Some(heard) => Words::Driven(heard),
                 None => return,
@@ -720,25 +732,39 @@ impl Inner {
         }
     }
 
-    /// What was drawn last. Nothing of it is asked of the program, which draws each change as it comes,
+    /// What was drawn last, and how many pictures there were with it.
+    fn picture(&self) -> Option<(u64, Frame)> {
+        let (picture, drawn) = {
+            let told = lock(&self.browser.told);
+            let said = told.tabs.get(&self.number)?;
+            (said.picture.clone(), said.drawn)
+        };
+        let scale = self.size.get().map_or(1.0, |size| f64::from(size.scale));
+        let (width, height, rgba) = picture.to_rgba()?;
+        let frame = Frame {
+            rgba: Arc::new(rgba),
+            size: (width, height),
+            points: (f64::from(width) / scale, f64::from(height) / scale),
+        };
+        Some((drawn, frame))
+    }
+
+    /// The same for a recording. Nothing of it is asked of the program, which draws each change as it comes,
     /// also of a page that is worked in and not looked at.
     fn frame(&self, anew: bool) {
-        let (picture, drawn) = {
+        let drawn = {
             let told = lock(&self.browser.told);
             let Some(said) = told.tabs.get(&self.number) else {
                 return;
             };
-            (said.picture.clone(), said.drawn)
+            said.drawn
         };
-        let is_other = self.framed.replace(drawn) != drawn;
-        let scale = self.size.get().map_or(1.0, |size| f64::from(size.scale));
-        let frame = { (is_other || anew).then(|| picture.to_rgba()).flatten() }.map(
-            |(width, height, rgba)| Frame {
-                rgba: Arc::new(rgba),
-                size: (width, height),
-                points: (f64::from(width) / scale, f64::from(height) / scale),
-            },
-        );
+        let is_other = self.framed.get() != drawn;
+        let frame =
+            { (is_other || anew).then(|| self.picture()).flatten() }.map(|(drawn, frame)| {
+                self.framed.set(drawn);
+                frame
+            });
         let mut said = self.frames.borrow_mut();
         said.extend(self.hands.borrow_mut().takes(anew));
         said.push(News::Frame(frame));
@@ -789,6 +815,7 @@ impl Inner {
                 Words::Found(0) => News::Found(Found::Nowhere),
                 Words::Found(count) => News::Found(Found::In(count)),
                 Words::Local(wish, cannot) => News::Local { wish, cannot },
+                Words::Looked(number, came) => News::Looked(number, came),
                 Words::Driven(heard) => News::Driven(heard),
             },
         }
@@ -861,26 +888,14 @@ impl Web for Page {
     }
 
     fn draw(&self, place: El) -> El {
-        let (picture, cursor) = {
+        let cursor = {
             let told = lock(&self.0.browser.told);
             let said = told.tabs.get(&self.0.number);
-            said.map(|said| (said.picture.clone(), said.cursor))
-                .unwrap_or_default()
+            said.map(|said| said.cursor).unwrap_or_default()
         };
         let page = Rc::clone(&self.0);
-        let place = place.clip_rounded(0.0).child(
-            el().key(self.0.key.clone())
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .pixels_fit(&picture, SurfaceFit::Fit)
-                .on_layout_tx(move |_: &mut App, rect: [f32; 4], tx: &mut Tx| {
-                    page.laid_out(rect, tx.scale());
-                }),
-        );
-        let page = Rc::clone(&self.0);
         takes_input(
-            place,
+            self.below(place),
             Rc::new(move |tell| page.tell(tell)),
             Focus::InPane(PAGE),
         )
@@ -889,6 +904,25 @@ impl Web for Page {
 }
 
 impl Tab for Page {
+    fn below(&self, place: El) -> El {
+        let picture = {
+            let told = lock(&self.0.browser.told);
+            let said = told.tabs.get(&self.0.number);
+            said.map(|said| said.picture.clone()).unwrap_or_default()
+        };
+        let page = Rc::clone(&self.0);
+        place.clip_rounded(0.0).child(
+            el().key(self.0.key.clone())
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_fit(&picture, SurfaceFit::Fit)
+                .on_layout_tx(move |_: &mut App, rect: [f32; 4], tx: &mut Tx| {
+                    page.laid_out(rect, tx.scale());
+                }),
+        )
+    }
+
     fn does(&self, does: Does) {
         let tab = &self.0;
         let yes = |is| if is { "1" } else { "0" };
@@ -940,6 +974,20 @@ impl Tab for Page {
             Does::Driven(order) => tab.drive(order),
             Does::Kept(is) => tab.say("kept", [yes(is)]),
             Does::Frame(anew) => tab.frame(anew),
+            Does::Shot => {
+                let shot = tab.picture().map(|(_, shot)| shot);
+                tab.frames.borrow_mut().push(News::Shot(shot));
+                // The program has nothing to say for it.
+                wake(tab.browser.waker.as_ref());
+            }
+            Does::Look(script) => tab.say(
+                "look",
+                [
+                    &*script.number.to_string(),
+                    yes(script.is_apart),
+                    &script.body,
+                ],
+            ),
             Does::Size(width, height) => {
                 tab.laid_out([0.0, 0.0, width.into(), height.into()], 1.0);
             }

@@ -377,6 +377,8 @@ impl Tab for Page {
                 self.handled.borrow_mut().extend(hands);
                 view.frame(MOST_PIXELS);
             }
+            Does::Shot => view.shot(),
+            Does::Look(script) => view.looks(script.number, script.is_apart, &script.body),
             Does::Driven(order) => self.drive(order),
             Does::Answer(accepts, words) => view.answers(accepts, &words),
             Does::SignIn(with) => {
@@ -402,6 +404,10 @@ impl Tab for Page {
 
     fn names(&self) -> Option<StandIn> {
         Some(self.names.clone())
+    }
+
+    fn below(&self, place: El) -> El {
+        place.native_view_under(&self.slot).inert()
     }
 
     fn marks(&self, mark: Option<Mark>) -> bool {
@@ -564,12 +570,18 @@ impl Page {
                 cannot: (!is_guarded).then_some(Cannot::Guard),
             },
             Said::Free(wish) => News::Free(wish),
-            Said::Frame(frame) => News::Frame(frame.map(|frame| Frame {
-                rgba: Arc::new(frame.rgba),
-                size: frame.size,
-                points: frame.points,
-            })),
+            Said::Frame(frame) => News::Frame(frame.map(framed)),
+            Said::Shot(frame) => News::Shot(frame.map(framed)),
+            Said::Looked(number, came) => News::Looked(number, came),
         }
+    }
+}
+
+fn framed(frame: wry::tab::Frame) -> Frame {
+    Frame {
+        rgba: Arc::new(frame.rgba),
+        size: frame.size,
+        points: frame.points,
     }
 }
 

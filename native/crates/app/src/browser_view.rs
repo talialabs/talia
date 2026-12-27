@@ -422,7 +422,13 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
     let covered = file.is_some();
     if let Some(live) = live {
         room = if live.here {
-            room.children(browser_here_view::page(main, tab))
+            let page = browser_here_view::page(main, tab);
+            let over = (page.is_some() && browser_here_view::is_marked(main)).then(|| {
+                let over = el().key(PAGE).role("document").label(tab.label());
+                let over = takes_input(over.absolute(0.0, 0.0).w_full().h_full(), live);
+                crate::browser_mark_view::pointed(browser_here_view::with_keys(over, main), main)
+            });
+            room.children(page).children(over)
         } else {
             takes_input(room, live).child(
                 el().absolute(0.0, 0.0)
