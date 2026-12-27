@@ -23,6 +23,8 @@ Each task owns one crate (or one directory). Do not edit another crate. If you n
 
 Compare against upstream, not against your own reading: run upstream's own code under Node on the same inputs and compare the output, or use its recorded answers. Commit the generated expectations (with the script that made them) so that `cargo test` needs no Node; a separate script regenerates them.
 
+A comparison of speed, memory or behaviour between the two apps uses T3 Code's released desktop app with its own server, not its web app in a browser (`bench/apps`).
+
 ## Everywhere
 
 The most common fault is a change that works where it was tried and is missing elsewhere. Before you call a change done, go through what it touches, and say in the pull request where it works and where on purpose not.
