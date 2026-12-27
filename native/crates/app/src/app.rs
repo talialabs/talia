@@ -113,6 +113,7 @@ pub mod many;
 pub(crate) mod map_links;
 pub mod mcp_frame;
 pub mod mcp_sign_in;
+mod media_download;
 mod message;
 pub mod missing_folder;
 pub mod model_editor;

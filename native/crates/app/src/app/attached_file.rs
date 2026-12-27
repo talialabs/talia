@@ -174,37 +174,6 @@ impl Main {
         }
     }
 
-    /// The button of a file's card: saves it into `folder`, as a browser downloads.
-    pub fn download_attachment(&mut self, folder: PathBuf, id: &str, name: &str) {
-        let name = name.to_owned();
-        self.call(attached::ask(id), move |main, answer| {
-            let failed =
-                |why: String| Notice::error(format!("Could not download {name}")).text(why);
-            let path = match answer {
-                Ok(value) => attached::address(&value).map(str::to_owned),
-                Err(refusal) => {
-                    main.notify(failed(refusal.text));
-                    return;
-                }
-            };
-            let Some(path) = path else {
-                main.notify(failed("The attachment is unavailable.".to_owned()));
-                return;
-            };
-            main.get_file(
-                Source::Path(path),
-                |_| None,
-                move |main, file| match file {
-                    Ok(file) => main.save_attachment(folder, name, file.bytes),
-                    Err(refusal) => {
-                        let why = Notice::error(format!("Could not download {name}"));
-                        main.notify(why.text(refusal.text));
-                    }
-                },
-            );
-        });
-    }
-
     /// Writes what is here already.
     pub fn save_attachment(&mut self, folder: PathBuf, name: String, bytes: Arc<[u8]>) {
         let said = format!("Could not download {name}");

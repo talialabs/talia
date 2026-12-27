@@ -237,7 +237,7 @@ pub enum Action {
     Unfollow {
         number: u64,
     },
-    /// A file of a preview tab. Answered by an [`Event::Answered`].
+    /// A file of a preview tab, or one of a message that is saved. Answered by an [`Event::Answered`].
     BrowserFile {
         number: u64,
         job: crate::browser_files::Job,

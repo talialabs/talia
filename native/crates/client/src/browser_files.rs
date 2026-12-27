@@ -12,6 +12,8 @@
 //! - On macOS a saved file is marked as downloaded (`com.apple.quarantine`), with `xattr`.
 //! - Both carry the session's token, to the server that gave it and nowhere else: the path is one
 //!   of the preview's two, and no answer is followed elsewhere.
+//!
+//! The files of a message are written here too, but got by [`media_files`], without the token.
 
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -25,6 +27,7 @@ use tokio::sync::mpsc;
 
 use crate::client::NOT_REACHED;
 use crate::keys::{Keys, Unanswered};
+use crate::media_files;
 use crate::places::files::mime_of;
 use crate::rpc::Refusal;
 
@@ -50,6 +53,19 @@ pub enum Job {
         folder: PathBuf,
         name: String,
     },
+    /// Saves a file of a message by the path the server gave for it ([`media_files`]). Answered as
+    /// [`Job::Download`] is.
+    Served {
+        path: String,
+        folder: PathBuf,
+        name: String,
+    },
+    /// The same for a video or a sound of the web, by its address.
+    Web {
+        address: String,
+        folder: PathBuf,
+        name: String,
+    },
     /// Gives the files to the page's picker, at `path`. No files cancels it.
     Upload { path: String, files: Vec<PathBuf> },
     /// Saves what a page of this computer's web engine downloaded, which lies at `file`. Answered as
@@ -61,7 +77,7 @@ pub enum Job {
     },
 }
 
-fn refused(text: impl Into<String>) -> Refusal {
+pub(crate) fn refused(text: impl Into<String>) -> Refusal {
     Refusal {
         tag: String::new(),
         text: text.into(),
@@ -76,6 +92,18 @@ pub(crate) async fn run(keys: Keys, job: Job) -> Result<Value, Refusal> {
     match job {
         Job::Download { path, folder, name } => {
             let saved = download(&keys, &path, folder, &name).await?;
+            Ok(json!({ "path": saved.to_string_lossy() }))
+        }
+        Job::Served { path, folder, name } => {
+            let saved = media_files::of_server(&keys, &path, folder, &name).await?;
+            Ok(json!({ "path": saved.to_string_lossy() }))
+        }
+        Job::Web {
+            address,
+            folder,
+            name,
+        } => {
+            let saved = media_files::of_web(&address, keys.trust(), folder, &name).await?;
             Ok(json!({ "path": saved.to_string_lossy() }))
         }
         Job::Upload { path, files } => {
@@ -124,7 +152,7 @@ async fn send(
         })
 }
 
-fn answered(status: StatusCode) -> Refusal {
+pub(crate) fn answered(status: StatusCode) -> Refusal {
     refused(match status {
         StatusCode::UNAUTHORIZED => "The server does not accept this sign-in any more.".to_owned(),
         StatusCode::FORBIDDEN => "This session may not do that.".to_owned(),
@@ -411,11 +439,20 @@ async fn download(
     if status != StatusCode::OK {
         return Err(answered(status));
     }
+    keep_coming(answer.into_body(), folder, name).await
+}
+
+/// Writes what comes into `folder` as it comes, under `name` made harmless and never over a file
+/// that is there. What breaks off leaves nothing.
+pub(crate) async fn keep_coming(
+    mut body: Incoming,
+    folder: PathBuf,
+    name: &str,
+) -> Result<PathBuf, Refusal> {
     let name = safe_name(name);
     let (pieces, taken) = mpsc::channel::<Piece>(8);
     // The disk is not waited for where the sockets are served.
     let writer = tokio::task::spawn_blocking(move || write(&folder, &name, taken));
-    let mut body = answer.into_body();
     let broken = loop {
         let frame = match tokio::time::timeout(SILENT, body.frame()).await {
             Err(_) => break Some("The download stopped coming.".to_owned()),
