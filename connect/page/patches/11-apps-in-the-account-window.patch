@@ -122,10 +122,10 @@ index 6a64f866b2..19e6efa201 100644
    if (typeof code !== "string" || !APP_SIGN_IN_CODE.test(code)) {
 diff --git a/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx b/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx
 new file mode 100644
-index 0000000000..5c1c9d123b
+index 0000000000..0e7b89a3c9
 --- /dev/null
 +++ b/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,164 @@
 +import { AuthAccessWriteScope, EnvironmentId } from "@t3tools/contracts";
 +import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 +import { userEvent } from "vite-plus/test/browser";
@@ -271,7 +271,9 @@ index 0000000000..5c1c9d123b
 +
 +    await userEvent.click(screen.getByRole("button", { name: "Sign out this app: Travel" }));
 +    await userEvent.click(screen.getByRole("button", { name: "Sign out", exact: true }));
-+    await expect.element(screen.getByRole("alert")).toHaveTextContent(/^Could not reach/);
++    await expect
++      .element(screen.getByRole("alert").filter({ hasText: /^Could not reach/ }))
++      .toBeVisible();
 +    await expect.element(screen.getByText(QUESTION)).toBeVisible();
 +    expect(testState.apps).toHaveBeenCalledTimes(2);
 +  });
@@ -280,7 +282,9 @@ index 0000000000..5c1c9d123b
 +    testState.apps.mockRejectedValueOnce(new Error("503")).mockResolvedValueOnce([study]);
 +    await using screen = await render(<AppsUserProfilePage />, { router: false });
 +
-+    await expect.element(screen.getByRole("alert")).toHaveTextContent(/^Could not reach/);
++    await expect
++      .element(screen.getByRole("alert").filter({ hasText: /^Could not reach/ }))
++      .toBeVisible();
 +    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
 +    await expect.element(screen.getByText("Study")).toBeVisible();
 +    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
