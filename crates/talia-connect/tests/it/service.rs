@@ -166,9 +166,15 @@ impl Service {
 }
 
 /// The time of the test, but for requests, which are always waited for:
-/// otherwise a busy machine would look like a service that does not answer.
+/// otherwise a busy machine would look like a service that does not answer. A
+/// request is known by how long it may take, in seconds.
 #[derive(Clone)]
-pub struct Patient(pub ManualClock);
+pub struct Patient(pub ManualClock, pub &'static [u64]);
+
+/// What the server asks. It has a wait of 40 seconds too, which ends.
+const OF_SERVER: &[u64] = &[10, 120];
+/// A command also has the server look.
+pub const OF_COMMAND: &[u64] = &[10, 40, 120];
 
 impl Clock for Patient {
     fn now_millis(&self) -> i64 {
@@ -178,7 +184,7 @@ impl Clock for Patient {
         self.0.monotonic()
     }
     fn sleep(&self, duration: Duration) -> Sleep {
-        if [10, 40, 120].map(Duration::from_secs).contains(&duration) {
+        if self.1.iter().any(|it| Duration::from_secs(*it) == duration) {
             return Box::pin(std::future::pending());
         }
         self.0.sleep(duration)
@@ -334,7 +340,7 @@ impl Linked {
     pub async fn start(&mut self) {
         let surroundings = Surroundings {
             script: self.script.clone(),
-            clock: Arc::new(Patient(self.clock.clone())),
+            clock: Arc::new(Patient(self.clock.clone(), OF_SERVER)),
             options: options(self.dir.path()),
             lent: Arc::clone(&self.lent),
         };

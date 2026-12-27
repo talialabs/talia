@@ -1,6 +1,8 @@
 //! What `talia connect` and `talia connect status` say after the running server has looked, which
 //! they ask over HTTP with a session of their own.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use talia_connect::Endpoint;
 use talia_connect::command::Command;
@@ -208,5 +210,39 @@ async fn before_there_is_a_tunnel_the_state_says_all() {
     assert!(!said.contains('✕') && !said.contains('✓'), "{said}");
     let said: Value = serde_json::from_str(&status(true).await.unwrap()).unwrap();
     assert_eq!(said["reachability"]["cause"], "connector_not_running");
+    server.stop().await;
+}
+
+/// Whoever takes the request and says nothing holds nobody up for ever.
+#[tokio::test]
+async fn status_ends_when_the_server_does_not() {
+    let mut server = a_server(WELL).await;
+    server.service.answers(answers());
+    let _listens = started(&mut server).await;
+    server.says("opening").await;
+    let silent = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let origin = format!("http://{}", silent.local_addr().unwrap());
+    let record = json!({ "version": 1, "pid": std::process::id(), "origin": origin });
+    server.write("server-runtime.json", &record);
+
+    let person = Person::who_hurries();
+    let is_over = std::cell::Cell::new(false);
+    let time = async {
+        let _connection = silent.accept().await.unwrap();
+        a_moment().await;
+        server.clock.advance(Duration::from_secs(39)).await;
+        a_moment().await;
+        is_over.set(true);
+        server.clock.advance(Duration::from_secs(1)).await;
+        std::future::pending::<()>().await;
+    };
+    let status = tokio::select! {
+        said = run(&server, person, Command::Status { json: true }) => said.unwrap(),
+        () = time => unreachable!(),
+    };
+    assert!(is_over.get(), "{status}");
+    assert!(status.contains("\"reachability\":null"), "{status}");
     server.stop().await;
 }

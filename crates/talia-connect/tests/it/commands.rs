@@ -23,7 +23,7 @@ use tempfile::TempDir;
 use tokio::sync::mpsc;
 use url::Url;
 
-use crate::service::{Got, LOOK, Linked, Patient, Service, a_moment, descriptor, soon};
+use crate::service::{Got, LOOK, Linked, OF_COMMAND, Patient, Service, a_moment, descriptor, soon};
 use crate::support::START;
 
 pub const ID: &str = "7a11a000-0000-4000-8000-000000000001";
@@ -42,6 +42,17 @@ pub struct Person {
     refused: Option<&'static str>,
     /// Why there is no program for the tunnel.
     pub no_program: Option<&'static str>,
+    /// Requests, too, end by the time of the test.
+    hurries: bool,
+}
+
+impl Person {
+    pub fn who_hurries() -> Self {
+        Self {
+            hurries: true,
+            ..Self::default()
+        }
+    }
 }
 
 impl Host for Person {
@@ -95,7 +106,8 @@ pub async fn told(
     mut typed: mpsc::UnboundedReceiver<String>,
 ) -> Result<String, String> {
     let variables = variables(service);
-    let clock = Arc::new(Patient(clock.clone()));
+    let requests = if person.hurries { &[] } else { OF_COMMAND };
+    let clock = Arc::new(Patient(clock.clone(), requests));
     let (say, browse) = (person.clone(), person.clone());
     let mut around = Around {
         host: &person,
@@ -830,7 +842,12 @@ async fn what_a_killed_server_said_counts_no_more() {
         std::fs::write(path, running.to_string()).unwrap();
     };
     running(json!({ "pid": 1 }));
-    assert!(machine.says().await.contains("from anywhere, since then"));
+    assert!(
+        machine
+            .says()
+            .await
+            .contains("its tunnel is open, since then")
+    );
     running(json!({ "pid": 2 }));
     assert!(machine.says().await.contains("talia has not begun"));
 
