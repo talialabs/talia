@@ -241,6 +241,7 @@ struct Browser {
     child: RefCell<Option<Child>>,
     downloads: PathBuf,
     next: Cell<u32>,
+    waker: Option<Waker>,
     told: Arc<Mutex<Told>>,
     /// It has the scripts for the tabs that agents work in.
     drives: Cell<bool>,
@@ -315,6 +316,7 @@ impl Browser {
             child: RefCell::new(Some(child)),
             downloads,
             next: Cell::new(1),
+            waker: opened.waker,
             told,
             drives: Cell::new(false),
             forgotten: RefCell::default(),
@@ -975,6 +977,8 @@ impl Tab for Page {
             Does::Shot => {
                 let shot = tab.picture().map(|(_, shot)| shot);
                 tab.frames.borrow_mut().push(News::Shot(shot));
+                // The program has nothing to say for it.
+                wake(tab.browser.waker.as_ref());
             }
             Does::Look(script) => tab.say(
                 "look",

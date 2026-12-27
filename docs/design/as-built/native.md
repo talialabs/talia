@@ -6331,13 +6331,18 @@ page only while it is marked, in a world that the page's scripts do not reach.
   rectangles, and a box or a line would hide what it marks.
 - The page hears no wheel: the app scrolls what is under the pointer by a script, but nothing within a frame. What is
   typed does not reach the page.
-- WebKit takes a script of the app's for a press of the person's, in each world. So for six seconds after one the engines refuse what a page may do only
-  after a press: opening tabs, asking for files, going to this computer's addresses. A real press ends that. What
-  they cannot refuse: the page can write to the clipboard then.
+- WebKit takes a script of the app's for a press of the person's, in each world, for the whole process and from when it runs. So from when one is sent
+  until six seconds after its answer (a minute where none comes) the engines refuse what a page may do only after a press: opening tabs, asking for
+  files, going to this computer's addresses. That holds for all tabs that opened one another, since they share a process. A real press ends it for its
+  tab. What they cannot refuse: the page can write to the clipboard then. What an agent's press opens in such a tab can be refused with it.
+- One script for the pointer and one for the wheel are under way at a time; what comes meanwhile is taken together.
+- However it ends, the page has the keyboard again (`keys_back`).
+- The page's zoom by two fingers on a Mac goes back to 1 as the marking begins: the boxes are at the page's own places.
+- It needs the WebKit of Safari 17 on a Mac (`:popover-open`, `toWellFormed`); an older one ends the marking as an element is pressed.
 - The picture is taken once the page is still, without the outline of what the pointer is over. Where the page answers no script, boxes and lines
   are marked, and only the picture is asked for.
 - react-grab runs once, as the marking is added to the message, not before the page's scripts: with React 19 a component that calls no hook
-  has its name, and no file and line.
+  has its name, and no file and line. It runs among the page's own scripts and stays there until the page goes.
 
 Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
 look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A

@@ -123,6 +123,12 @@ heard 'at\|1\|1\|BASE/greedy\|took 2\|.*'
 heard 'popup\|1\|1073741824\|0\|0'
 heard 'files\|1\|.*'
 [ "$(grep -c '^files|1|' "$work/heard")" = 1 ] || fail 'the page asked for files by itself'
+# Nor where it holds the script up, or asks through a window that it opened: only the person's press opens one.
+heard 'looked\|2\|12\|1\|late 1'
+heard 'looked\|2\|13\|1\|beside 2'
+[ "$(grep -cE '^popup\|(2|10737418[0-9]*)\|' "$work/heard")" = 1 ] || fail 'a page opens a tab with a script of the app'
+[ "$(grep -n '^popup|2|1073741826|' "$work/heard" | cut -d: -f1)" -gt "$(grep -n '^looked|2|12|' "$work/heard" | cut -d: -f1)" ] ||
+  fail 'a script of the app that comes late counts as a press'
 # Whatever a page asks for, and however: an agent has only what Chromium opens as a tab.
 parts=()
 for part in 0 1 2 3; do

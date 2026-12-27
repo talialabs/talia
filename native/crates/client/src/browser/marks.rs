@@ -51,6 +51,7 @@ enum Asked {
     /// Only that the page is still the one that is marked.
     Is,
     Move,
+    Wheel,
     Erase(Value),
     Rect(Value),
     State,
@@ -75,6 +76,8 @@ pub struct Marker {
     asked: Vec<(u64, Asked, Millis)>,
     /// Where the pointer went while the page still had to say something of the last place.
     moved: Option<Value>,
+    /// Where the wheel stands, and how far it went on while the page still had a turn to make.
+    wheeled: Option<((f64, f64), (f64, f64))>,
     submit: Option<(Value, Then)>,
     is_over: bool,
 }
@@ -168,6 +171,7 @@ impl Marker {
             next: first,
             asked: Vec::new(),
             moved: None,
+            wheeled: None,
             submit: None,
             is_over: false,
         };
@@ -183,6 +187,7 @@ impl Marker {
             next: 0,
             asked: Vec::new(),
             moved: None,
+            wheeled: None,
             submit: Some((all, Then::Picture(now + ANSWERS))),
             is_over: false,
         };
@@ -263,7 +268,7 @@ impl Marker {
                 self.moved = None;
                 vec![self.does(Asked::Is, "press", &at, now)]
             }
-            Act::Move if self.moves() => {
+            Act::Move if self.waits_for(|asked| matches!(asked, Asked::Move)) => {
                 self.moved = Some(at);
                 Vec::new()
             }
@@ -271,15 +276,20 @@ impl Marker {
         }
     }
 
-    fn moves(&self) -> bool {
-        let mut asked = self.asked.iter();
-        asked.any(|(_, asked, _)| matches!(asked, Asked::Move))
+    fn waits_for(&self, is: impl Fn(&Asked) -> bool) -> bool {
+        self.asked.iter().any(|(_, asked, _)| is(asked))
     }
 
     /// Down and right for positive numbers, in pixels of the page.
     pub fn wheel(&mut self, (x, y): (f64, f64), (dx, dy): (f64, f64), now: Millis) -> Vec<Wants> {
+        // Each turn is a script, which a slow page would have to get through one by one.
+        if self.waits_for(|asked| matches!(asked, Asked::Wheel)) {
+            let (_, (left, down)) = self.wheeled.unwrap_or_default();
+            self.wheeled = Some(((x, y), (left + dx, down + dy)));
+            return Vec::new();
+        }
         let body = format!("const x = {x}, y = {y}, dx = {dx}, dy = {dy};{SCROLL}");
-        vec![self.runs(Asked::Is, body, now)]
+        vec![self.runs(Asked::Wheel, body, now)]
     }
 
     /// What came of a script of this number.
@@ -310,6 +320,10 @@ impl Marker {
             Asked::Is | Asked::React => Vec::new(),
             Asked::Move => match self.moved.take() {
                 Some(at) => vec![self.does(Asked::Move, "move", &at, now)],
+                None => Vec::new(),
+            },
+            Asked::Wheel => match self.wheeled.take() {
+                Some((at, by)) => self.wheel(at, by, now),
                 None => Vec::new(),
             },
             Asked::Erase(at) => vec![Wants::Says(
@@ -475,6 +489,20 @@ mod tests {
                 .answered(run(&next)[0].number, Ok("true".into()), 40)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_fast_wheel_asks_the_page_once_at_a_time_and_goes_as_far() {
+        let mut marker = begun();
+        let first = marker.wheel((5.0, 5.0), (0.0, 10.0), 20);
+        assert_eq!(run(&first).len(), 1);
+        for x in 1..=100 {
+            assert!(marker.wheel((x.into(), 5.0), (1.0, 10.0), 20).is_empty());
+        }
+        let next = marker.answered(run(&first)[0].number, Ok("true".into()), 30);
+        assert!({ &run(&next)[0].body }.starts_with("const x = 100, y = 5, dx = 100, dy = 1000;"));
+        let last = marker.answered(run(&next)[0].number, Ok("true".into()), 40);
+        assert!(last.is_empty() && marker.due().is_none());
     }
 
     #[test]

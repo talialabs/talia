@@ -52,14 +52,25 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
         .on_press(|app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
+                let was = main.asked_to_pick() || main.picking_element();
                 main.toggle_element_pick(now);
                 // The page has the keyboard, so that Escape ends it.
                 if main.asked_to_pick() || main.picking_element() {
                     tx.focus_in(main.pane_key(), crate::app::browser::PAGE, false);
+                } else if was {
+                    keys_back(main, tx);
                 }
             }
         });
     Some(if on { button.fill(look.hover) } else { button })
+}
+
+/// The marking is over, and with it the fields that had the keyboard: a page of this computer has it
+/// as before.
+pub(crate) fn keys_back(main: &Main, tx: &mut Tx) {
+    if main.watches_here() {
+        tx.focus_in(main.pane_key(), crate::app::browser::PAGE, false);
+    }
 }
 
 /// The cursor of the tool in the hand.
@@ -295,10 +306,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
                     main.cancel_field_dictation(Field::Mark);
                 } else {
                     main.end_element_pick();
-                    // The field goes with it, and the page has the keyboard as before.
-                    if main.watches_here() {
-                        tx.focus_in(main.pane_key(), crate::app::browser::PAGE, false);
-                    }
+                    keys_back(main, tx);
                 }
             }
             sends || ends
@@ -337,12 +345,13 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         .variant(Variant::Ghost)
         .size(Size::Xs)
         .build(look.paint())
-        .on_press(|app: &mut App, _: &mut Tx| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut()
                 && main.mark_buttons_live(now)
             {
                 main.discard_marking();
+                keys_back(main, tx);
             }
         })
         .key("browser-mark-cancel");

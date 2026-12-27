@@ -218,13 +218,16 @@ fn input(panel: &Panel, name: &'static str, field: Field, hint: &str) -> TextInp
         .height(26.0)
         .text_style(TINY)
         .on_edit(move |app: &mut App| field_of(app, field))
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return false;
             };
             match event.key {
                 // As everywhere in the marking: it ends, and the page is as it was.
-                Key::Escape => main.end_element_pick(),
+                Key::Escape => {
+                    main.end_element_pick();
+                    crate::browser_mark_view::keys_back(main, tx);
+                }
                 Key::Up if number => main.step_style(field, 1.0),
                 Key::Down if number => main.step_style(field, -1.0),
                 _ => return false,

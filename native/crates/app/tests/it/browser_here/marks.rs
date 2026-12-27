@@ -282,3 +282,37 @@ fn a_page_that_is_left_or_let_go_is_put_back() {
         "{ends:?}"
     );
 }
+
+#[test]
+fn each_way_out_gives_the_page_its_keys() {
+    let ways: [(&str, fn(&mut Trial)); 3] = [
+        ("the button that began it", |trial| {
+            trial.clicks("browser-pick");
+        }),
+        ("Cancel", |trial| trial.clicks("browser-mark-cancel")),
+        ("Escape in a field of its looks", |trial| {
+            trial.clicks("browser-style-toggle");
+            trial.clicks("browser-style-Font size");
+            assert!(!trial.has_keys(PAGE), "{:?}", trial.focused());
+            trial.runtime.key(KeyEvent::from(Key::Escape));
+            settle(&mut trial.runtime);
+        }),
+    ];
+    for (way, ends) in ways {
+        let mut trial = shown();
+        trial.begins();
+        trial.drags((40.0, 30.0), (40.0, 30.0));
+        trial.answers(|_| {
+            let mut all = selected();
+            all["styles"] = json!({"font-size": "14px", "rectWidth": 20, "rectHeight": 12});
+            all
+        });
+        settle(&mut trial.runtime);
+        assert_eq!(trial.main().marked_elements(), 1);
+        assert!(!trial.has_keys(PAGE), "{way}: {:?}", trial.focused());
+        ends(&mut trial);
+        trial.tick();
+        assert!(!trial.main().picking_element(), "{way}");
+        assert!(trial.has_keys(PAGE), "{way}: {:?}", trial.focused());
+    }
+}
