@@ -1,6 +1,6 @@
 # The account service
 
-Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with twelve small patches
+Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with thirteen small patches
 on top of the commit in `scripts/upstream-pin.sh`. Its source is not in this repository: `copy` makes
 a private copy of it and puts the patches on it, and everything else here works in that copy.
 
@@ -25,7 +25,8 @@ a private copy of it and puts the patches on it, and everything else here works 
 
 1. **The database** is any Postgres, given by its address (`DATABASE_URL`): now one in Supabase's free
    plan, in Frankfurt, with the Worker beside it and at most 5 connections. T3 orders a `PS_640` with two
-   replicas at PlanetScale. `src/tables.ts` brings the tables up to date, with T3's own steps.
+   replicas at PlanetScale. `src/tables.ts` brings the tables up to date, with T3's own steps
+   and one of ours (13).
 2. **Taken out**: Axiom, AWS, the phone app's telemetry, the email about a deleted account. Switched
    off by settings: push for Apple and Android, T3 Chat. The deployment's state is sealed with a
    passphrase (AES-256-GCM, alchemy's own) and not with a key at AWS.
@@ -85,6 +86,23 @@ a private copy of it and puts the patches on it, and everything else here works 
    refusal and `GET /v1/client/t3chat-link` both say the number (`maxTunnels`, `maxTunnelsOverride`), and a page, an app and a
    server show what is said there. None of them counts by itself before it asks for a link, so an older one links the
    fourth and the fifth too. A row in `relay_managed_tunnel_limits` still gives one account another number.
+13. **The app of a lost computer can be signed out from another device.** Clerk lists the app's sign-in nowhere and it has no end,
+   so the service ends the app's *key*, in a table of our own, `relay_app_sign_ins`: thumbprint, name and system of the
+   computer, first and last use. No token is in it, and of a code only the hash.
+
+   | `/v1/client/app-sign-ins` | the page | the app | the command line |
+   | --- | --- | --- | --- |
+   | `GET`: the computers | yes | yes | no |
+   | `POST {key}`: a code that confirms one key, for ten minutes and one use | yes | no | no |
+   | `DELETE …/<key>`: sign it out, for good | yes | no | no |
+
+   - A key that was signed out gets no token for machines, and one that it has is refused from the next request on.
+   - After its first "Sign out" an account takes only keys that have shown a code (`app_code` at `/v1/client/dpop-token`), so a
+     copy of the app's sign-in with a new key brings nothing. Where the app's sign-in alone was enough (list, link, unlink), its key's proof
+     (`DPoP`) has to be beside it. **Apps that signed in without a code are out then too**, until they are updated and sign in again.
+   - Until then nothing changes, for older apps either. They are in the list without a name.
+   - The refusal is the 401 of before with `appSignIn`: `ended` or `unconfirmed`.
+   - Machines hear nothing of it from here: what the app has there is ended there.
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
@@ -305,7 +323,8 @@ without asking Clerk.
 | the desktop app | its renewing token, at Clerk (`/oauth/token/revoke`), and all that came from it: no new access token after that, and Clerk itself takes the old ones no more | the access token it had, if somebody copied it: up to a day. A token for machines that was made from it: up to 30 minutes, and only with the app's key. What a machine itself gave the app is ended there ("Revoke") |
 | `talia connect logout` | the machine's place in the account | anything at Clerk (as at T3): a copied access token is good for up to a day, a copied renewing token until it is used or revoked |
 
-So whoever copies the app's access token gets into the account's machines until its day is over. The same goes for **a
+So whoever copies the app's access token gets into the account's machines until its day is over, unless the person has
+signed a computer out from elsewhere (patch 13): then a copy without the app's key brings nothing. The same goes for **a
 person who is locked or deleted at Clerk**: their app's token works for up to a day more, a page's session for a minute.
 (The machines of a deleted account are removed, and removed again if the token links one.) A renewing token that was used
 once is taken a second time for some seconds, so that a lost answer does not sign anybody out.
@@ -498,7 +517,9 @@ machines, unlinking and deleting an account still work, and the clean-up goes on
 
 A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new ones.
 
-**When a token of the app got out**, or somebody's computer did: the emergency step under "What signing out ends"
+**When one person's computer got lost**: they sign its app out themselves (patch 13), and end its browser in Clerk's list first.
+
+**When tokens of the app got out**, or nobody knows whose: the emergency step under "What signing out ends"
 (step 3).
 
 **To go back to the version before**: revert its pull request on `main` and run `connect.yml` again; a run takes nothing but
@@ -518,6 +539,9 @@ after it was last connected at the most. In the other order the phone can come b
 into the environment, run `deploy`; for the database's password `deploy-large`, as `deploy` does not touch the way to the database.
 
 ## When the pin moves
+
+The step for our own table (`…_app_sign_ins`, patch 13) keeps its name for ever: the database knows by it that it was taken.
+A later step of T3's is taken after it all the same, as each is looked up by name.
 
 `connect/service/copy --check` tries every patch on the new commit, and says which one does not fit; so
 does `connect-tests.yml` in the pull request that moves the pin. Nothing is bent to fit. To repair one, after
