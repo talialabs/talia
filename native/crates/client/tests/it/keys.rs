@@ -165,7 +165,7 @@ impl Address {
     }
 }
 
-/// A thousand bytes that count, of which a part is given as it was asked for.
+/// A file of `size` bytes that count, of which a part is given as it was asked for.
 fn ranged(request: &str, size: usize) -> Vec<u8> {
     let asked = header(request, "range: bytes=").expect("a range");
     let (first, last) = asked.split_once('-').expect("a range");

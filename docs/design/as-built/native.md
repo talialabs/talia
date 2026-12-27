@@ -4115,6 +4115,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   page in its place is refused. The web app has only "Save video" in the menu of a right press. How far a download
   is, is not told, only that it is under way. A playlist (HLS) is no player here, so there is none for it.
 - Not there: picture in picture, volume, captions.
+- Left as it is: on Linux a small recording whose index is at its end is read whole before its first
+  picture (4 MB took 1.7 s at 20 Mbit/s; one of 14 MB took 0.23 s). `ring-buffer-max-size` on GStreamer's `playbin3`
+  brings it to 0.16 s, but Rune makes the player and has no word for it.
 
 ## When a picture is got, and what is kept
 
