@@ -516,7 +516,7 @@ impl Main {
             return;
         };
         let said = |refusal: &Refusal| Notice::error(refused(refusal));
-        self.new_browser_tab_with(thread, None, Some(profile), said);
+        self.new_browser_tab_with(thread, None, Some(profile), false, said);
     }
 
     /// A new tab at the page another one shows, in its profile.

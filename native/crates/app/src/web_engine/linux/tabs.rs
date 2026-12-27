@@ -206,7 +206,7 @@ impl Words {
             Self::Broken(_) => 6,
             Self::Found(_) => 7,
             Self::Local(..) => 8,
-            Self::Opens(_) | Self::Downloaded(..) | Self::Driven(_) => return None,
+            Self::Opens(..) | Self::Downloaded(..) | Self::Driven(_) => return None,
         })
     }
 }
@@ -570,7 +570,7 @@ impl Told {
             said.news.retain(|one| kind(one) != Some(new));
         }
         // The program holds back new tabs and downloads by itself, and only it can take them back.
-        if matches!(line, Line::News(Words::Opens(_))) && said.news.len() >= MOST_NEWS {
+        if matches!(line, Line::News(Words::Opens(..))) && said.news.len() >= MOST_NEWS {
             return;
         }
         said.news.push(line);
