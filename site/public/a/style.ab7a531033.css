@@ -219,6 +219,22 @@ footer { padding: clamp(96px, 12vw, 210px) var(--side) max(28px, 3vw); display: 
 footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 28px; font-weight: 600; }
 .big { flex: 0 0 100%; width: 100%; margin-top: clamp(28px, 4vw, 70px); fill: var(--ink); overflow: visible; }
 
+/* The pages to read */
+.bar { padding: 22px var(--side) 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 32px; }
+.bar nav { display: flex; flex-wrap: wrap; gap: 2px 22px; font-weight: 600; }
+.bar nav a { padding: 6px 0; text-decoration: none; }
+.bar nav a:hover, .bar nav [aria-current] { text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: .16em; }
+.read main { padding: clamp(48px, 7vw, 110px) var(--side) 0; display: grid; gap: 16px; }
+.read main > * { max-width: 45rem; min-width: 0; }
+.read h1 { font-size: clamp(34px, 6vw, 88px); max-width: 11em; }
+.read h2 { font-size: clamp(21px, 2vw, 32px); line-height: 1.1; margin-top: clamp(24px, 3vw, 44px); padding-top: 18px; border-top: 2px solid var(--ink); }
+.read main .lead { font-size: 1.22em; margin-top: 12px; }
+.read main ul, .read main ol { padding-left: 1.3em; display: grid; gap: 8px; }
+.read main li::marker { color: var(--pink); font-weight: 800; }
+.read code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.read pre { background: var(--line); padding: 14px 18px; overflow-x: auto; }
+.read pre code { overflow-wrap: normal; }
+
 /* The page that is not there: the halves have slipped along the cut, and nobody looks out. */
 .lost .geo { --open: 0; }
 .lost .up { transform: translate(calc(4 * var(--u)), calc(-2 * var(--u))); }
