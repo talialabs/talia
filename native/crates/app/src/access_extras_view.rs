@@ -10,18 +10,20 @@ use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::about_view::link_button;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
 use crate::rows::copy_button;
 use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
+use crate::updates_view::server_version;
 
 const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
     loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from \
     this machine.";
 
-fn label(kind: Machine) -> &'static str {
+pub(crate) fn label(kind: Machine) -> &'static str {
     match kind {
         Machine::Server => "Server",
         Machine::Cloud => "Cloud VM",
@@ -32,6 +34,8 @@ fn label(kind: Machine) -> &'static str {
         Machine::MacStudio => "Workstation",
     }
 }
+
+pub(crate) const NO_RIGHT: &str = "Your session on this environment cannot change its settings.";
 
 fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let shown = main.server_config().machine();
@@ -44,7 +48,7 @@ fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     // Until the server has said what this session may do, nothing is claimed about it.
     let may = main.may("settings:write");
     let words = match may {
-        Some(false) => "Your session on this environment cannot change its settings.",
+        Some(false) => NO_RIGHT,
         _ => (main.session_unverified()).unwrap_or("The sign other apps show for this machine."),
     };
     let control = match may != Some(true) {
@@ -189,6 +193,10 @@ pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
             .font(TINY)
             .color(color)
             .wrap_anywhere();
+        if let Some(address) = &shown.more {
+            let more = link_button(look, "talia-connect-more", "More info", address.clone());
+            return col().gap(6.0).items_start().child(words).child(more);
+        }
         if !shown.in_account {
             return words;
         }
@@ -305,6 +313,7 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
     main.server_config().loaded().then(|| {
         let icon = icon_row(look, main, layer);
         let mut rows = vec![around(look, main, "environment-icon", icon)];
+        rows.push(server_version(look, main, "Version", "access-").key("environment-version"));
         if main.tunnel_offered() {
             rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }

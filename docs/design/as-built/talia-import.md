@@ -97,7 +97,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   to the same account id (`talia-issues`, `tests/it/trackers.rs`), so the bindings work at once. Such a row has
   no account name, and upstream's app offers no way to remove it before somebody signs in.
 - **Settings with their default again**: those that make a server remove, pull or update something shared by itself,
-  and those that hold a path or an address outwards.
+  those that hold a path or an address outwards, and "Delete old tool calls", which talia asks about itself.
 - **Parked**: `Recovery::recover` with continuation off ends the turns as after a crash. Then the queue, unread
   steers, delegated tasks, limit waits (also the note that a settled thread keeps of one), guest links and pull request watches are ended by events. Schedules are
   switched off, and so is "Automatically pull" of each project (in the settings; in the project's row until T3 Code has
@@ -111,7 +111,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   which only a person's answer acts on. A departed thread's page leads to the other machine, so its history
   opens in talia only once that machine is linked again; the report says so. Open runs of deleted threads end
   too: recovery passes over them and the host counts them as work.
-- **A record that cannot be read** in a thread at work: recovery stops at the first such thread and names it.
+- **A record that cannot be read** in a thread at work: `recover_all` stops at the first such thread and names it.
   The import then ends that thread by its rows (every status, in the column and in the JSON) and starts
   recovery again. Left out (deleted in the copy) is one that still counts as at work afterwards, or that the thread list
   (`talia-shell`) cannot show: a row it cannot read empties the whole list. So the import reads the list

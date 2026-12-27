@@ -105,7 +105,10 @@ fn is_a_folder(word: &str) -> bool {
         program: None,
     };
     let read = options::parse([word.into()], &around);
-    matches!(read, Ok(options::Command::Run(_)))
+    match read {
+        Ok(command) => matches!(command, options::Command::Run(_)),
+        Err(why) => why.to_string().contains("no command and no folder"),
+    }
 }
 
 /// Why `talia <words>` is no command.

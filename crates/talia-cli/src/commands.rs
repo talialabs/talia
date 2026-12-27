@@ -1,5 +1,7 @@
 //! Every command, with upstream's names and texts.
 
+mod setup;
+
 use crate::completions;
 use crate::spec::{Flag, Kind, Positional, Spec};
 
@@ -793,7 +795,7 @@ const ENVIRONMENT_COMMANDS: &[Spec] = &[
         "Link another environment (talia or T3 Code), so agents here can work there. It shows up there under Authorized clients in Settings → Sharing & access, where it can be revoked.",
         &[Positional {
             name: "url",
-            description: "Where the other environment answers: its T3 Connect, Tailscale, LAN or loopback address.",
+            description: "Where the other environment answers: its Talia Connect, Tailscale, LAN or loopback address.",
             optional: true,
         }],
         &[
@@ -1209,6 +1211,8 @@ const SERVICE_COMMANDS: &[Spec] = &[
         &[],
         &[],
     ),
+    setup::SERVICE_UPDATE,
+    setup::SERVICE_PROTECT,
 ];
 
 /// Every command `talia` takes, the server's first and last.
@@ -1216,7 +1220,14 @@ pub(crate) fn top() -> impl Iterator<Item = &'static Spec> {
     SERVE
         .iter()
         .chain(ROOT.commands)
+        .chain(setup::SETUP)
         .chain(OTHER_SERVER_COMMANDS)
+}
+
+/// Whether `talia-server` reads the line of this command: it takes a switch by its name alone.
+pub(crate) fn has_bare_switches(command: &str) -> bool {
+    let mut others = setup::SETUP.iter().chain(OTHER_SERVER_COMMANDS);
+    others.any(|other| other.name == command)
 }
 
 /// The tree a completion script completes.

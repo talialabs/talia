@@ -11,7 +11,7 @@ export function filesOf(root) {
 
 export function kindOf(file) {
   if (/\.m?js$/.test(file)) return "script";
-  if (/\.(html|webmanifest|json|css|svg|txt)$/.test(file) || /(^|\/)(_headers|LICENSE[^/.]*)$/.test(file)) {
+  if (/\.(html|webmanifest|json|css|svg|txt)$/.test(file) || /(^|\/)(_headers|_redirects|LICENSE[^/.]*)$/.test(file)) {
     return "page";
   }
   return "binary";

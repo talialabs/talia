@@ -101,7 +101,8 @@ async fn shows(client: &mut Client, list: &str, wanted: Option<&str>) {
 
 /// Until what comes over the tunnel is taken.
 async fn opens(bench: &Bench, server: &Server) {
-    let end = tokio::time::Instant::now() + PATIENCE;
+    // An open tunnel is looked at, which takes a while where its name does not exist.
+    let end = tokio::time::Instant::now() + PATIENCE * 2;
     loop {
         let status = ["connect", "status", "--json"];
         let (_, status, _) = bench.talia_apart(&status, &[]).await;

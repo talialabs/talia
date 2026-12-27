@@ -61,6 +61,22 @@
       }
     },
     {
+      "key": "deleteOldToolCalls",
+      "schema": { "type": "boolean" },
+      "after": {
+        "ServerSettings": "fastWorktreeCheckout",
+        "ServerSettingsFullWire": "fastWorktreeCheckout",
+        "ServerSettingsUpdateResult": "fastWorktreeCheckout",
+        "ClientServerSettingsPatch": "fastWorktreeCheckout",
+        "ExecutionEnvironmentCapabilities": "storageCleanupRun"
+      }
+    },
+    {
+      "key": "outputExpired",
+      "schema": { "type": "boolean", "x-talia-undefined-or": true },
+      "after": { "OrchestrationV2TurnItemDynamicTool": "outputOmitted" }
+    },
+    {
       "key": "doneTaskIds",
       "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "x-talia-undefined-or": true },
       "after": { "OrchestrationV2CommandMessageDispatch": "retryOfRunId" }

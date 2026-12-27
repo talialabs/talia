@@ -208,7 +208,7 @@ fn message_rows(conn: &Connection) -> rusqlite::Result<u64> {
 
 /// Whether an agent works: a turn goes on, or something it asked for is being
 /// done (`isActiveRun`, and the effect outbox).
-fn agents_work(conn: &Connection) -> rusqlite::Result<bool> {
+pub(crate) fn agents_work(conn: &Connection) -> rusqlite::Result<bool> {
     conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs \
          WHERE status IN ('preparing', 'starting', 'running', 'waiting')) \

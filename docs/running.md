@@ -143,8 +143,10 @@ restart for a version alone. Then `pair` gives the code for the device. `status`
 also one that you started by hand, with `--json` for scripts.
 
 **From anywhere, with one command:** `talia connect` signs you in, runs talia in the background if it does not run
-yet, and waits until the machine can be reached. In a terminal it then shows a QR code for your phone, with the
-address of the page alone. A talia that runs is not restarted. On a machine where you do not
+yet, and waits until other devices can reach the machine; when they cannot it says why and fails, but not for a
+new address that needs some minutes. Once they reach it, a terminal also shows a QR code for your phone, with the
+address of the page alone. `talia connect status` looks again at any time. A talia that runs is not
+restarted. On a machine where you do not
 want to sign in, such as a server or one that an agent sets up, `talia connect --for you@example.com` asks your
 account to add it: it prints a code, which you compare and approve on a device that is signed in, also hours later.
 The command does not wait for that. `talia connect request status` says how it stands, `talia connect unlink` ends
@@ -328,6 +330,9 @@ What talia logs is also in `~/.talia/userdata/logs/talia.log`, with older parts 
 and passwords and keys that it recognises are cut out. **One sentence and the time it happened
 is enough to report a problem**; the times in the log are UTC.
 
+When a machine cannot be reached through Talia Connect:
+[what to look at, for each cause](connect-troubleshooting.md).
+
 ## Opening it from elsewhere
 
 - A browser that opened talia's own link stays signed in for thirty days, over restarts too.
@@ -391,10 +396,10 @@ A release on GitHub holds talia for those who do not build it. A Linux file is u
 
 **One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon):
 
-    curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh
+    curl -fsSL https://app.talialabs.dev/get | sh
 
-It runs [`scripts/get`](../scripts/get), which you can read first: save it in place of `| sh` (`-o get`),
-look, then `sh get`. It fetches the newest release over https, checks it against the release's
+The address leads to [`scripts/get`](../scripts/get) in `main` on GitHub, which you can read first: save it
+in place of `| sh` (`-o get`), look, then `sh get`. It fetches the newest release over https, checks it against the release's
 `SHA256SUMS`, unpacks it into a folder of its own, runs that package's `scripts/install`, removes the
 folder and says how to start talia. It also makes the command `talia` in `~/.local/bin`, as `talia install`
 does: a file of yours at that place stays, and when the folder is not on your `PATH` it prints the line that

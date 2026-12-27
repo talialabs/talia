@@ -130,6 +130,7 @@ async fn with<T>(
             lines: &mut lines,
         },
         draws: None,
+        is_watched: std::io::stderr().is_terminal(),
     };
     what(&mut around).await
 }
