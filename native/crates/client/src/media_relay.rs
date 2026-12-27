@@ -185,18 +185,17 @@ impl Relay {
     pub(crate) fn play(&self, address: &str, open: Weak<()>) {
         let secret = address.rsplit('/').nth(1).unwrap_or_default();
         let files = Arc::clone(&lock(&self.open).files);
-        let file = { lock(&files).iter() }
-            .find(|file| file.secret == secret)
-            .cloned();
-        let Some(film) = file.as_ref().and_then(|file| file.film.as_ref()) else {
+        let found = |file: &&Shared| file.secret == secret;
+        let file = lock(&files).iter().find(found).cloned();
+        let Some((film, path)) = file.and_then(|file| Some((file.film?, file.path))) else {
             return;
         };
         for other in lock(&self.films).iter() {
-            if !Arc::ptr_eq(other, film) {
+            if !Arc::ptr_eq(other, &film) {
                 other.rest();
             }
         }
-        film.play(&file.as_ref().map_or("", |file| &file.path), open);
+        film.play(&path, open);
     }
 
     /// What is kept of the file `of` as the server has it now.

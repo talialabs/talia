@@ -76,9 +76,8 @@ impl Room {
 
     /// The bytes on the disk.
     pub(crate) fn used(&self) -> u64 {
-        { Self::live(&mut lock(&self.all)).iter() }
-            .map(|one| one.used())
-            .sum()
+        let all = Self::live(&mut lock(&self.all));
+        all.iter().map(|one| one.used()).sum()
     }
 
     /// Whether so many bytes of one file can be kept.

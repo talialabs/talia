@@ -378,3 +378,15 @@ async fn nothing_is_left_when_the_client_is_gone() {
     let refused = async { while TcpStream::connect(at.unwrap()).await.is_ok() {} };
     within(refused).await;
 }
+
+#[test]
+fn a_file_is_told_by_its_ending() {
+    let of = |path| kind_of(path);
+    assert_eq!(
+        of("/api/assets/t.s/Clip%201.MP4?x=.mp3"),
+        (".mp4".to_owned(), "video/mp4")
+    );
+    assert_eq!(of("/a/b.m4a").1, "audio/mp4");
+    assert_eq!(of("/a/b.exe"), (String::new(), "application/octet-stream"));
+    assert_eq!(of("/a.mp4/b").0, "");
+}

@@ -265,6 +265,10 @@ impl Film {
             until,
             task: task.abort_handle(),
         });
+        if desk.is_open() {
+            // For the next jump to a part that is not here.
+            self.keys.connect_ahead();
+        }
     }
 
     fn ended(self: &Arc<Self>, id: u64, refused: Option<StatusCode>) {
