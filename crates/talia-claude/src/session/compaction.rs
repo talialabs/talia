@@ -246,11 +246,21 @@ impl Compacted {
         let text = |key: &str| raw.get(key).and_then(Value::as_str);
         match (text("type"), text("subtype")) {
             (Some("result"), subtype) => {
+                // The turn of a note on a task of the original session. While
+                // that session is open, no `task_notification` line comes first.
+                let origin = raw.get("origin").and_then(|origin| origin.get("kind"));
+                if origin.and_then(Value::as_str) == Some("task-notification") {
+                    self.notified = false;
+                    return false;
+                }
                 let succeeded =
                     subtype == Some("success") && raw.get("is_error") != Some(&Value::Bool(true));
                 // A copy that inherits a background job first answers its task
-                // notification in a turn of its own; /compact runs after that.
-                let notification_turn = self.notified && !self.boundary && succeeded;
+                // notification in a turn of its own; /compact runs after that. An
+                // older CLI does not say which of the two a result is of. A
+                // /compact that failed is a success without a boundary too.
+                let notification_turn =
+                    self.notified && !self.boundary && succeeded && text("local_command").is_none();
                 self.compacted = succeeded;
                 self.notified = false;
                 return !notification_turn;
@@ -818,6 +828,12 @@ impl Shared {
         }
         let cwd = {
             let state = self.lock();
+            // The conversation is the copy once it was adopted, also while it
+            // has nothing of its own that `files::discard` could see.
+            let copy = &prepared.native_thread_id;
+            if state.opened.contains(copy) || self.adapter.adopted().contains_key(copy) {
+                return;
+            }
             state.live.as_ref().and_then(|live| live.cwd.clone())
         };
         let cwd = cwd.unwrap_or_else(|| self.session.cwd.as_str().to_owned());

@@ -249,6 +249,21 @@ Proof: `parity/scenarios/15-mcp-servers.mjs`.
 - A downloaded manifest may be 4 MiB at most (upstream sets no limit), and a
   redirect is not followed. `TALIA_MODEL_MANIFEST_URL` names another address,
   or none when empty; tests set it.
+- **A copy for a compaction in the background, with a task that still runs in the
+  original.** Claude Code (seen in 2.1.346 to 2.1.358) writes a note into the copy
+  ("This conversation is a copy. …") and gives it a turn of its own before
+  `/compact`. While the original's CLI is open no `task_notification` line comes
+  first, only `origin.kind: "task-notification"` on the result. Upstream takes that
+  result for the end of `/compact`, fails with "did not report the copy's size" at
+  every turn, and leaves the file, because the note's entry has no `promptSource`.
+  talia goes by `origin`, and by `local_command` for the result of `/compact`,
+  which is a success without a boundary when it failed.
+  - It takes the `shell` out of a `task_status` attachment as it takes out
+    `backgroundTaskId`: after a compaction of the original that attachment alone
+    names the shell. Then most copies get no note.
+  - A copy with that note (a resumed subagent still brings one) can be adopted and
+    can be deleted; one with a report of how a task ended can only be deleted.
+  - An adopted copy is never discarded, also before it has a message of its own.
 - Going back and closing a session wait for the process too, at most as long.
   Upstream only starts the close there. A closed CLI's lines end at once, but it
   can still write its transcript, and a command it moved to the background is

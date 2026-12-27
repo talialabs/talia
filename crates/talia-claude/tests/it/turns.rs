@@ -2424,3 +2424,161 @@ async fn a_resumed_workflow_reuses_an_answer_as_a_message_of_its_own() {
     let kinds: Vec<&str> = items.values().map(String::as_str).collect();
     assert_eq!(kinds, ["user_message", "assistant_message"]);
 }
+
+/// Runs `/compact` on a copy in which the CLI first answers its own note on a
+/// task that still runs in the original, as Claude Code 2.1.346 to 2.1.358 do.
+/// `then` is what follows the note, made of the lines of a compaction that works.
+async fn copy_with_a_note(
+    dir: &Path,
+    then: impl FnOnce(&[Value]) -> Vec<Value>,
+) -> (Session, Result<Option<PreparedCompaction>, AdapterError>) {
+    let cases = recorded_turns();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "a copy that is not used")
+        .unwrap();
+    let note = "<task-notification>\n<task-id>bk9</task-id>\n<note>This conversation is a copy. \
+                This background work belongs to the original conversation, and its result goes \
+                there. Don't wait for it here.</note>\n</task-notification>";
+    let queued = |operation: &str, content: Value| {
+        let mut row = json!({"type": "queue-operation", "operation": operation});
+        if !content.is_null() {
+            row["content"] = content;
+        }
+        row
+    };
+    let works = case["play"][1][0].as_array().unwrap();
+    let mut answered = works.last().unwrap().clone();
+    answered
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("local_command");
+    answered["origin"] = json!({"kind": "task-notification"});
+    let mut play = vec![
+        json!({"rows": [
+            queued("enqueue", json!(note)),
+            queued("dequeue", Value::Null),
+            {
+                "type": "user", "uuid": "00000000-0000-4000-8000-000000000950",
+                "parentUuid": "00000000-0000-4000-8000-000000000110", "isSidechain": false,
+                "message": {"role": "user", "content": note}, "isMeta": true,
+                "origin": {"kind": "task-notification"}, "rowSource": "harness",
+                "queueSkipAttachments": true, "queueTranscriptOnly": true,
+            },
+            queued("enqueue", json!("/compact")),
+            queued("dequeue", Value::Null),
+        ]}),
+        answered,
+    ];
+    play.extend(then(works));
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    scripts.push(script(&case["runs"][1], &json!([play])));
+    let setup = Setup {
+        background_compaction: true,
+        ..Setup::default()
+    };
+    let mut session = Session::open(dir, setup, scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let saved = &case["steps"][1]["prepare"]["transcript"];
+    session.write_transcript(saved.as_array().unwrap());
+    let selection = crate::session::selection(&case["selection"]);
+    let preparing = session
+        .runtime
+        .prepare_compaction(&session.thread, &selection);
+    let prepared = soon("the copy", preparing).await;
+    (session, prepared)
+}
+
+fn transcripts_left(session: &Session) -> usize {
+    let files = std::fs::read_dir(session.transcripts()).unwrap();
+    let files = files.map(|file| file.unwrap().path());
+    files
+        .filter(|path| path.extension().is_some_and(|it| it == "jsonl"))
+        .count()
+}
+
+/// The result of the note's turn is not the one of `/compact`, and an adopted
+/// copy is the conversation: it stays, whoever asks to discard it.
+#[tokio::test]
+async fn a_copy_that_first_answers_a_note_is_compacted_and_kept_once_adopted() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let (session, prepared) = copy_with_a_note(&dir, <[Value]>::to_vec).await;
+    let prepared = prepared.unwrap().unwrap();
+    assert!(prepared.after_token_count.is_some() && prepared.tokens_at_cut.is_some());
+    let selection = crate::session::selection(&json!({"model": "claude-sonnet-4-6"}));
+    let applying =
+        session
+            .runtime
+            .apply_prepared_compaction(&session.thread, &prepared, &selection);
+    assert!(soon("the apply", applying).await.unwrap().is_some());
+    let discarding = session.runtime.discard_prepared_compaction(&prepared);
+    soon("the discard", discarding).await;
+    let copy = format!("{}.jsonl", prepared.native_thread_id);
+    assert!(session.transcripts().join(copy).exists());
+}
+
+/// The same copy when it is not adopted.
+#[tokio::test]
+async fn a_compacted_copy_with_a_note_goes_when_it_is_not_used() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let (session, prepared) = copy_with_a_note(&dir, <[Value]>::to_vec).await;
+    let prepared = prepared.unwrap().unwrap();
+    assert_eq!(transcripts_left(&session), 2);
+    let discarding = session.runtime.discard_prepared_compaction(&prepared);
+    soon("the discard", discarding).await;
+    assert_eq!(transcripts_left(&session), 1);
+}
+
+/// A `/compact` that fails ends the wait at once, and the copy is deleted.
+#[tokio::test]
+async fn a_copy_with_a_note_that_is_not_compacted_goes() {
+    let failed = |works: &[Value]| {
+        let mut result = works.last().unwrap().clone();
+        assert_eq!(result["local_command"], "compact");
+        result["result"] = json!("Error during compaction: no");
+        let row = |n: u32, kind: &str, text: &str| {
+            json!({
+                "type": kind, "uuid": format!("00000000-0000-4000-8000-000000000{n}"),
+                "isSidechain": false, "message": {"role": "user", "content": text},
+            })
+        };
+        let rows = json!({"rows": [
+            row(951, "user", "<local-command-caveat>The command below"),
+            row(952, "user", "<command-name>/compact</command-name>"),
+            {"type": "system", "subtype": "local_command",
+             "uuid": "00000000-0000-4000-8000-000000000953",
+             "content": "<local-command-stderr>Error during compaction: no"},
+        ]});
+        vec![rows, result]
+    };
+    let inherited = json!({
+        "type": "system", "subtype": "task_notification", "task_id": "bk9", "status": "stopped",
+        "uuid": "00000000-0000-4000-8000-000000000505",
+    });
+    type Then<'a> = Box<dyn FnOnce(&[Value]) -> Vec<Value> + 'a>;
+    let cases: [(&str, Then<'_>); 3] = [
+        ("did not report the copy's size", Box::new(failed)),
+        // A notification beside it is not mistaken for another turn.
+        (
+            "did not report the copy's size",
+            Box::new(|works| [vec![inherited], failed(works)].concat()),
+        ),
+        // The CLI goes after the note's turn.
+        (
+            "did not compact the copy",
+            Box::new(|_| vec![json!({"exit": 0})]),
+        ),
+    ];
+    for (reason, then) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().canonicalize().unwrap();
+        let (session, prepared) = copy_with_a_note(&dir, then).await;
+        let refused = prepared.unwrap_err().to_string();
+        assert!(refused.contains(reason), "{refused}");
+        assert_eq!(transcripts_left(&session), 1, "{reason}");
+    }
+}
