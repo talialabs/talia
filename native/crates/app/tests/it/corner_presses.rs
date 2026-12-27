@@ -77,7 +77,7 @@ impl Sight {
     }
 }
 
-const STARTS: [&str; 9] = [
+const STARTS: [&str; 11] = [
     "nothing",
     "empty",
     "diff",
@@ -87,6 +87,8 @@ const STARTS: [&str; 9] = [
     "terminal below",
     "terminal below, keyboard there",
     "both",
+    "put away, its tab in front, keyboard there",
+    "diff over the chat, terminal in panel, keyboard there",
 ];
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
@@ -108,14 +110,30 @@ fn opened(wide: f32, placement: &str, start: &str) -> Runtime<App> {
         runtime.update(|app, _| app.main_mut().expect("main").open_surface(surface));
         settle(runtime);
     };
-    if start == "empty" || start.starts_with("terminal in panel") {
-        click(&mut runtime, "panel-toggle");
-    }
-    if start.starts_with("terminal in panel") {
-        click(&mut runtime, "open:t");
-    }
     if start.starts_with("diff") || start == "both" {
         open(&mut runtime, Surface::Diff);
+    }
+    if start.starts_with("diff over the chat") {
+        runtime.update(|app, _| beside::panel_to_tabs(app.main_mut().expect("main")));
+        settle(&mut runtime);
+    }
+    if start == "empty" || start.contains("terminal in panel") {
+        click(&mut runtime, "panel-toggle");
+    }
+    if start.contains("terminal in panel") {
+        click(&mut runtime, "open:t");
+    }
+    if start.starts_with("put away") {
+        click(&mut runtime, "terminal-toggle");
+        click(&mut runtime, "terminal-toggle");
+        let tab = {
+            let layout = main_of(&runtime).layout().expect("tabs");
+            let mut all = layout.tabs();
+            let tab = all.find(|tab| name(&tab.content).starts_with("terminal:"));
+            tab.expect("its tab").id.clone()
+        };
+        runtime.update(|app, _| app.main_mut().expect("main").show_tab(&tab));
+        settle(&mut runtime);
     }
     if start.starts_with("terminal below") || start == "both" {
         runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
@@ -264,18 +282,34 @@ fn terminals(runtime: &Runtime<App>) -> Vec<Where> {
 /// Beside a terminal of the side panel with the keyboard each press opened one more shell there.
 #[test]
 fn the_button_opens_one_terminal_below_and_none_in_the_side_panel() {
-    let mut runtime = opened(
-        1360.0,
-        "attached-below",
+    for start in [
         "terminal in panel, keyboard there",
-    );
-    assert_eq!(terminals(&runtime), [Where::Panel]);
-    click(&mut runtime, "terminal-toggle");
-    assert_eq!(terminals(&runtime), [Where::Below, Where::Panel]);
+        "diff over the chat, terminal in panel, keyboard there",
+    ] {
+        let mut runtime = opened(1360.0, "attached-below", start);
+        assert_eq!(terminals(&runtime), [Where::Panel], "{start}");
+        click(&mut runtime, "terminal-toggle");
+        assert_eq!(terminals(&runtime), [Where::Below, Where::Panel], "{start}");
+        assert!(sight(&runtime).terminal_on);
+        click(&mut runtime, "terminal-toggle");
+        click(&mut runtime, "terminal-toggle");
+        assert_eq!(terminals(&runtime), [Where::Below, Where::Panel], "{start}");
+    }
+}
+
+/// One that was put away is a tab: in front there it is put away by the button too, and comes below
+/// the conversation from behind it once the person has been elsewhere.
+#[test]
+fn the_button_puts_away_a_terminal_that_is_in_front_as_a_tab() {
+    let start = "put away, its tab in front, keyboard there";
+    let mut runtime = opened(1360.0, "attached-below", start);
     assert!(sight(&runtime).terminal_on);
     click(&mut runtime, "terminal-toggle");
+    assert!(!sight(&runtime).terminal_on);
+    runtime.update(|app, _| app.main_mut().expect("main").open_surface(Surface::Diff));
+    settle(&mut runtime);
     click(&mut runtime, "terminal-toggle");
-    assert_eq!(terminals(&runtime), [Where::Below, Where::Panel]);
+    assert_eq!(terminals(&runtime), [Where::Below]);
 }
 
 /// Of several terminals the one that was in front is in front again.

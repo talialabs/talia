@@ -1373,9 +1373,12 @@ impl Main {
         if self.terminal_place().is_none() {
             return false;
         }
-        // From the conversation: beside a terminal of the side panel, which has the keyboard, it
-        // would be one more of those.
-        self.in_pane(self.talk_pane(), Self::open_terminal);
+        // From the pane of the conversation, whatever is in front there: beside a terminal of the
+        // side panel, which has the keyboard, it would be one more of those.
+        let side = { self.panel_thread().zip(self.layout()) }
+            .and_then(|(thread, layout)| self.pane_at(&layout.side_of(&thread)?.id));
+        let side = side.unwrap_or_else(|| self.talk_pane());
+        self.in_pane(side, Self::open_terminal);
         true
     }
 
