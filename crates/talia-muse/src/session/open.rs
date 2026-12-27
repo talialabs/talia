@@ -457,7 +457,7 @@ impl Shared {
             // Muse's default fails a run when the server cannot be reached.
             params.insert(
                 "config".to_owned(),
-                json!({ "mcpServers": { "t3-code": {
+                json!({ "mcpServers": { (talia_provider::MCP_SERVER): {
                     "transport": "streamableHttp",
                     "mode": "optional",
                     "url": mcp.endpoint,

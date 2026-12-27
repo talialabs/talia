@@ -127,3 +127,23 @@ fn a_second_time_changes_nothing() {
     texts(&mut twice);
     assert_eq!(once, twice);
 }
+
+#[test]
+fn a_joined_name_is_stored_with_upstreams_names() {
+    for (called, kept) in [
+        ("talia_thread_send", "t3-code_t3_thread_send"),
+        ("talia_preview_open", "t3-code_preview_open"),
+        (
+            "talia-0123456789abcdef_thread_queue",
+            "t3-code-0123456789abcdef_t3_queue",
+        ),
+        ("mcp__talia__thread_send", "mcp__t3-code__t3_thread_send"),
+        ("t3-code_t3_thread_send", "t3-code_t3_thread_send"),
+        // Another server, or no tool of talia's.
+        ("talia-notes_thread_send", "talia-notes_thread_send"),
+        ("talia_make_coffee", "talia_make_coffee"),
+        ("talia", "talia"),
+    ] {
+        assert_eq!(stored_label(called), kept, "{called}");
+    }
+}

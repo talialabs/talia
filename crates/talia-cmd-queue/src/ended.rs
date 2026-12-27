@@ -101,7 +101,7 @@ fn dropped_notice(
         detail: None,
     };
     let text = format!(
-        "Your steer to thread {thread_id} may not have been delivered: Stop ended its turn before the agent confirmed reading it, though the agent may already have acted on it. Read that thread with t3_thread_read before you send it again with t3_thread_send: \"{}\"",
+        "Your steer to thread {thread_id} may not have been delivered: Stop ended its turn before the agent confirmed reading it, though the agent may already have acted on it. Read that thread with thread_read before you send it again with thread_send: \"{}\"",
         message.text
     );
     Ok(MessageCommand {

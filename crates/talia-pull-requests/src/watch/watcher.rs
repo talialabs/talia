@@ -969,10 +969,10 @@ impl Watcher {
         .flatten();
         let text = match &unusable {
             None => format!(
-                "T3 Code stopped watching pull request #{number} ({url}) because it failed to read it from the host {READ_FAILURE_LIMIT} times in a row. Check it yourself, and call watch_pull_request only if it is still open."
+                "talia stopped watching pull request #{number} ({url}) because it failed to read it from the host {READ_FAILURE_LIMIT} times in a row. Check it yourself, and call watch_pull_request only if it is still open."
             ),
             Some(why) => format!(
-                "T3 Code stopped watching pull request #{number} ({url}) because the T3 Code server cannot use the host: {why} Fix that on the server, then call watch_pull_request only if it is still open."
+                "talia stopped watching pull request #{number} ({url}) because the talia server cannot use the host: {why} Fix that on the server, then call watch_pull_request only if it is still open."
             ),
         };
         let why = match unusable {

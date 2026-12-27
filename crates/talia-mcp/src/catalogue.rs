@@ -102,6 +102,10 @@ struct Entry {
     /// The arguments of talia's own among those the tool shows.
     #[serde(skip)]
     added: Vec<String>,
+    /// Written for talia: its words are right already, and `T3 Code` in them is
+    /// the other app.
+    #[serde(skip)]
+    talias: bool,
 }
 
 impl From<Entry> for Definition {
@@ -112,13 +116,16 @@ impl From<Entry> for Definition {
             not_null,
             tool,
             added,
+            talias,
         } = entry;
-        let mut shown = Value::Object(tool.clone());
-        talia_agent_names::texts(&mut shown);
-        let shown = match shown {
-            Value::Object(shown) => shown,
-            _ => Map::new(),
-        };
+        let mut shown = tool.clone();
+        if talias {
+            if let Some(Value::String(name)) = shown.get_mut("name") {
+                *name = talia_agent_names::shown(name).to_owned();
+            }
+        } else {
+            shown.values_mut().for_each(talia_agent_names::texts);
+        }
         let output_schema = tool.get("outputSchema").cloned();
         let upstreams = View::new(tool);
         Self {
@@ -177,8 +184,12 @@ fn read_with_additions(file: &str, additions: &str) -> Vec<Definition> {
 /// talia's own tools, listed after upstream's. `talia_report` is there until a
 /// person switches it off, `talia_import` where the other app is on this
 /// computer; without both the lists are upstream's.
-pub static OWN: LazyLock<Vec<Definition>> =
-    LazyLock::new(|| read(include_str!("../data/talia-tools.json")));
+pub static OWN: LazyLock<Vec<Definition>> = LazyLock::new(|| {
+    let mut entries: Vec<Entry> =
+        serde_json::from_str(include_str!("../data/talia-tools.json")).expect("the file is tested");
+    entries.iter_mut().for_each(|entry| entry.talias = true);
+    entries.into_iter().map(Definition::from).collect()
+});
 
 /// Upstream's, in the order they are listed, with what `data/tool-additions.json`
 /// adds to them.

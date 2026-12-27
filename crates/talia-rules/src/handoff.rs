@@ -294,8 +294,7 @@ fn side_chat_context(parent: &ThreadId, digest: &[String]) -> String {
     const FRAMING: &str = "You are in a side chat beside the main thread. The main thread may still be running in the same worktree. Answer the user's questions; do not continue or redo the main thread's task.";
     const HEADER: &str = "Main thread activity since this side chat's starting point:";
     const TRUNCATED: &str = "- Earlier items truncated.";
-    let footer =
-        format!("Use t3_thread_read on thread {parent} to see the main thread's live state.");
+    let footer = format!("Use thread_read on thread {parent} to see the main thread's live state.");
     let fixed = [FRAMING, "", HEADER, TRUNCATED, "", &footer].join("\n");
     let mut left = SIDE_CHAT_CONTEXT_MAX.saturating_sub(js::utf16_len(&fixed));
     let mut kept: Vec<&str> = Vec::new();

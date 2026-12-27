@@ -66,7 +66,7 @@ pub(crate) fn output_instructions(schema: &OrchestrationV2RunOutputSchema) -> St
     let schema = talia_json::to_string(schema).unwrap_or_default();
     [
         "A program reads the result of this turn, not a person.",
-        "When the work is done, call the `t3_submit_output` tool once with `json` set to JSON text matching this JSON Schema:",
+        "When the work is done, call the `submit_output` tool once with `json` set to JSON text matching this JSON Schema:",
         &schema,
         "If you could not finish, still submit, with the fields that say so. A rejected submission names what did not fit: correct it and submit again.",
     ]

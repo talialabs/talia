@@ -36,6 +36,7 @@ pub fn flavor(folder: &Path) -> Antigravity {
         catalog: Arc::new(Catalog::open(folder.join("catalog.json"), "oauth-personal")),
         attachments_dir: folder.to_owned(),
         random: Arc::new(talia_prims::SystemRandom),
+        theirs: Default::default(),
     }
 }
 

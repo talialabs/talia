@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
+use talia_agent_names::stored_label;
 use talia_claude_events::shared::{Report, notification};
 use talia_contracts::{
     OrchestrationV2ProviderFailureClass as FailureClass,
@@ -825,7 +826,7 @@ impl Turn {
                     self.tools.insert(
                         id.to_owned(),
                         Running {
-                            name: name.to_owned(),
+                            name: stored_label(name).into_owned(),
                             input: json!({}),
                             started: Some(out.now),
                             can_background: false,

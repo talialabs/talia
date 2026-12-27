@@ -6,6 +6,8 @@ use talia_prims::js::{slice, to_lower_case, trim, utf16_len};
 
 use crate::activity;
 use crate::js::{Object, filled, head, object, present, put, regex, tail, text, trimmed};
+use talia_agent_names as names;
+
 use crate::mcp::{is_own_server, own_tool};
 use crate::policy::{ChangedPaths, changed_paths, merge_changed_paths};
 
@@ -553,16 +555,16 @@ pub struct McpIdentity {
 
 regex!(
     TITLE_CALL,
-    r"(?i)^(?:@|mcp[-_]{1,2})?t3[-_ ]?code[-_.:/ ]{1,3}([A-Za-z0-9][A-Za-z0-9_.-]*)(?::.*)?$"
+    r"(?i)^(?:@|mcp[-_]{1,2})?(?:t3[-_ ]?code|talia)[-_.:/ ]{1,3}([A-Za-z0-9][A-Za-z0-9_.-]*)(?::.*)?$"
 );
 regex!(
     TITLE_SUFFIX_CALL,
-    r"(?i)^([A-Za-z0-9][A-Za-z0-9_.-]*?)(?: \(t3[-_ ]?code MCP Server\)(?::|$)|[-_.]t3[-_ ]?code$)"
+    r"(?i)^([A-Za-z0-9][A-Za-z0-9_.-]*?)(?: \((?:t3[-_ ]?code|talia) MCP Server\)(?::|$)|[-_.](?:t3[-_ ]?code|talia)$)"
 );
 regex!(BARE_TITLE_CALL, r"^([A-Za-z0-9_]+)(?::\s*\{|$)");
 regex!(RUNNING_TITLE, r"^Run(?:ning)? ([^\s?]+)\??$");
 regex!(QUALIFIED, r"(?i)^mcp__(.+?)__(.+)$");
-regex!(OWN_SERVER, r"(?i)^t3[-_ ]?code$");
+regex!(OWN_SERVER, r"(?i)^(?:t3[-_ ]?code|talia)$");
 // Upstream's two have a look around, which `fallback_call` does by hand.
 regex!(
     FALLBACK_CALL,
@@ -578,7 +580,7 @@ regex!(
 );
 regex!(HELP, r"^\s*(?:--help|-h)\s*$");
 // What Hermes renames this server to: a hash of the session ends it.
-regex!(HERMES_SERVER, r"^editor_t3_?code_[0-9a-f]{8}$");
+regex!(HERMES_SERVER, r"^editor_(?:t3_?code|talia)_[0-9a-f]{8}$");
 
 const OWN: &str = "t3-code";
 const PROXY: &str = "tool_call";
@@ -611,7 +613,7 @@ fn unwrap_proxy(identity: McpIdentity, raw: Option<&Object>) -> McpIdentity {
 }
 
 pub(crate) fn own_known(tool: &str) -> Option<&'static str> {
-    own_tool(tool).filter(|known| *known == tool)
+    own_tool(tool).filter(|known| *known == names::stored(tool))
 }
 
 /// `acpMcpFallbackInput`: the JSON object a command line gives, if it can be told.
@@ -699,9 +701,22 @@ fn fallback_call(command: &str) -> Option<McpIdentity> {
     None
 }
 
-/// `extractMcpToolCallIdentity`
+/// `extractMcpToolCallIdentity`. A call of this server has the names that it is
+/// stored with, whatever the agent was given.
 #[must_use]
 pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
+    let found = named_identity(call)?;
+    if !OWN_SERVER.is_match(&found.server) {
+        return Some(found);
+    }
+    Some(McpIdentity {
+        server: names::stored_server(&found.server.to_ascii_lowercase()).to_owned(),
+        tool: names::stored(&found.tool).to_owned(),
+        input: found.input,
+    })
+}
+
+fn named_identity(call: &ToolCall) -> Option<McpIdentity> {
     let raw = object(call.data.get("rawInput"));
     let meta = object(call.data.get("meta"));
     let of = |record: Option<&Object>, key: &str| {
@@ -879,7 +894,9 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
 pub(crate) fn command_identity(line: &str) -> Option<McpIdentity> {
     let identity = fallback_call(line)?;
     let input = identity.input.clone();
-    Some(unwrap_proxy(identity, input.as_ref()))
+    let mut identity = unwrap_proxy(identity, input.as_ref());
+    identity.tool = names::stored(&identity.tool).to_owned();
+    Some(identity)
 }
 
 /// Whether a server name is this server's own.

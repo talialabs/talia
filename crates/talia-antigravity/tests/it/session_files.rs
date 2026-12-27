@@ -140,6 +140,7 @@ async fn the_adapter_does_not_resume_a_session_of_another_folder() {
         catalog: Arc::new(Catalog::open(root.join("catalog.json"), "oauth-personal")),
         attachments_dir: root.clone(),
         random: Arc::new(talia_prims::SystemRandom),
+        theirs: Default::default(),
         instance: Arc::new(instance),
     };
     let folder = |name: &str| root.join(name).display().to_string();

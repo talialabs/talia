@@ -462,6 +462,7 @@ fn additional_context(
         let model = turn.model_selection.model.as_str();
         let runtime = runtime_text(model, effort, turn.agent_feedback.as_deref());
         context.insert("talia_runtime".into(), application(&names::text(&runtime)));
+        context.insert("talia_own_tools".into(), application(names::WHOSE_TOOLS));
         if knows_old_names {
             let note = application(names::OLD_NAMES_NOTE);
             context.insert("talia_renamed_tools".into(), note);

@@ -25,6 +25,7 @@ regex.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+talia-agent-names = { path = "../talia-agent-names" }
 talia-agent-scope = { path = "../talia-agent-scope" }
 talia-acp-bridge = { path = "../talia-acp-bridge" }
 talia-claude = { path = "../talia-claude" }

@@ -388,9 +388,12 @@ impl Shared {
         program: Option<String>,
     ) -> Result<(Vec<Value>, Vec<Value>), AcpError> {
         let flavor = &self.adapter.flavor;
+        let loaded_already = flavor.loaded_mcp_servers().await;
         let given = servers::Given {
             exposure: flavor.tool_exposure(),
-            loaded_already: flavor.loaded_mcp_servers().await,
+            // After the look at what the agent loads.
+            own: flavor.own_mcp_server(),
+            loaded_already,
             path: std::env::var("PATH").ok(),
             program,
         };

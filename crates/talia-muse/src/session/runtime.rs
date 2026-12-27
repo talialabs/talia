@@ -434,9 +434,14 @@ impl Shared {
                 linking: true,
                 policy: Some(&input.runtime_policy),
             });
+        if has_mcp {
+            instructions.push('\n');
+            instructions.push_str(talia_agent_names::WHOSE_TOOLS);
+            instructions.push('\n');
+        }
         if has_browser {
             instructions.push('\n');
-            instructions.push_str(talia_prims::js::trim(BROWSER));
+            instructions.push_str(&talia_agent_names::text(talia_prims::js::trim(BROWSER)));
             instructions.push('\n');
         }
         let mut input_parts = vec![json!({ "type": "text", "text": instructions })];

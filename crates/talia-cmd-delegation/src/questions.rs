@@ -254,7 +254,7 @@ impl Delegation {
             _ => "is blocked on a question and cannot continue until it is answered.",
         };
         let text = format!(
-            "Delegated task {task_id} {situation} Read it with t3_pending_request action read, threadId {child_id}, and requestId {request_id}. Answer it with action respond when the answer follows from the task or the user's instructions; otherwise ask the user, then answer it. If it is no longer pending, it was answered or dismissed."
+            "Delegated task {task_id} {situation} Read it with pending_request action read, threadId {child_id}, and requestId {request_id}. Answer it with action respond when the answer follows from the task or the user's instructions; otherwise ask the user, then answer it. If it is no longer pending, it was answered or dismissed."
         );
         let command = serde_json::from_value::<MessageCommand>(serde_json::json!({
             "type": "message.dispatch",

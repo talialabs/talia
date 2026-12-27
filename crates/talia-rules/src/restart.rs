@@ -305,7 +305,7 @@ fn codex_child(id: &str) -> Option<String> {
 pub fn restart_cancelled_work_note(work: &[Work], exited: bool) -> String {
     let what = match exited {
         true => "the agent runtime process exited",
-        false => "the T3 server restarted",
+        false => "the talia server restarted",
     };
     let mut note = format!(
         "Note: {what}, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:"

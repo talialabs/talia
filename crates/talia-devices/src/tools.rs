@@ -293,13 +293,13 @@ fn quick_start(
     let notes = match host {
         HostKind::Simlock => {
             let lease = if device.physical {
-                "This is a real device leased from a Simlock pool (alpha in T3 Code). It is not \
+                "This is a real device leased from a Simlock pool (alpha in talia). It is not \
                  wiped when the lease ends: Simlock removes apps that were not on it when it was \
                  enrolled (on an iPhone, not App Store or TestFlight apps) and leaves all other \
                  data, including keychain items, so call device_close with shutdown: true when \
                  you are done."
             } else {
-                "This device is leased from a Simlock pool (alpha in T3 Code). The lease returns \
+                "This device is leased from a Simlock pool (alpha in talia). The lease returns \
                  it to the pool, wiped, when it ends, so call device_close with shutdown: true \
                  when you are done. It starts with no apps installed."
             };
@@ -383,7 +383,7 @@ fn quick_start(
         "Each device_open returns its own command; opening another device does not retarget this \
          one."
             .to_owned(),
-        "The command is removed when the device closes or T3 Code restarts. If it is missing, \
+        "The command is removed when the device closes or talia restarts. If it is missing, \
          call device_open again."
             .to_owned(),
         notes,

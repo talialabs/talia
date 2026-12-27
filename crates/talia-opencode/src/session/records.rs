@@ -379,7 +379,8 @@ fn present(server: &str, tool: &str, title: Option<&str>) -> Map<String, Value> 
 /// A `tool` part (`emitToolPart`), except a subagent's call. Questions have
 /// their own rows.
 pub(super) fn tool_part(turn: &mut Turn, out: &mut Out, part: &Value) {
-    let name = part["tool"].as_str().unwrap_or_default();
+    let name = talia_agent_names::stored_label(part["tool"].as_str().unwrap_or_default());
+    let name = &*name;
     let lower = talia_prims::js::to_lower_case(name);
     if lower == "question" {
         return;

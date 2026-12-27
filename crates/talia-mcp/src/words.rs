@@ -55,6 +55,10 @@ pub(crate) fn for_agent(
     tool: &str,
     answered: Result<CallResult, Refused>,
 ) -> Result<CallResult, Refused> {
+    // It speaks of the real T3 Code.
+    if tool == "talia_import" {
+        return answered;
+    }
     let mut result = match answered {
         Ok(result) => result,
         Err(Refused::Unknown(message)) => return Err(Refused::Unknown(owned(&message))),

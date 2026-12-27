@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
+use talia_agent_names::{DIRECT_SERVER, SERVER, STORED_DIRECT_SERVER, STORED_SERVER};
 use talia_app::{Registry, Want};
 use talia_contracts::{McpServerConfig, McpServerTransport, ProjectId, ServerSettings};
 use talia_kernel::{SecretRefs, SettingsWriter};
@@ -20,8 +21,9 @@ use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 const READ: &str = "t3_mcp_servers_read";
 const UPDATE: &str = "t3_mcp_server_update";
 const NAME_LIMIT: usize = 48;
-/// The names of this server's own MCP servers.
-const RESERVED: [&str; 2] = ["t3-code", "t3-code-direct"];
+/// The names of this server's own MCP servers, as agents have them and as they
+/// had them before.
+const RESERVED: [&str; 4] = [SERVER, DIRECT_SERVER, STORED_SERVER, STORED_DIRECT_SERVER];
 
 struct McpServers {
     services: Arc<Services>,

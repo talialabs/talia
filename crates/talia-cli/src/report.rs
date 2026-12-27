@@ -64,7 +64,7 @@ fn agents(line: &Line, folder: &Folder) -> Result<(), Failure> {
     }
     crate::print(match folder.offered_to_agents() {
         true => {
-            "On: agents have the tool talia_report. An agent that already runs may see it only in a new session."
+            "On: agents have the tool report_app_fault. An agent that already runs may see it only in a new session."
         }
         false => "Off: agents are not told of reports.",
     });

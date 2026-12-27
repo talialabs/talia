@@ -69,7 +69,7 @@ impl Session {
         }
         if !response.status().is_success() {
             let status = response.status().as_u16();
-            let message = format!("T3 Code MCP endpoint responded with HTTP {status}.");
+            let message = format!("talia MCP endpoint responded with HTTP {status}.");
             return Err(Failure { message, rpc: None });
         }
         let mut payloads = Payloads::of(response);
@@ -114,7 +114,7 @@ impl Session {
                     Some((code, error["message"].as_str()?.to_owned()))
                 });
                 Err(Failure {
-                    message: format!("T3 Code MCP {method} failed{said}"),
+                    message: format!("talia MCP {method} failed{said}"),
                     rpc,
                 })
             }
@@ -239,7 +239,7 @@ pub async fn run(
             let missing = format!("Tool '{tool}' not found");
             let message = if failure.rpc == Some((-32602, missing)) {
                 format!(
-                    "{CALL}: Tool '{tool}' not found. This command reaches only T3 Code's own tools; tools of other MCP servers are not served here."
+                    "{CALL}: Tool '{tool}' not found. This command reaches only talia's own tools; tools of other MCP servers are not served here."
                 )
             } else {
                 format!("{CALL} {tool} failed: {}", one_line(&failure.message))

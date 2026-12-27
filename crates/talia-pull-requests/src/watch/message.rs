@@ -150,7 +150,7 @@ pub(crate) fn update(
         .map(|sha| format!(" on {}", js::slice(sha, 0, Some(7))))
         .unwrap_or_default();
     let mut lines = vec![format!(
-        "Update on pull request #{number} ({url}), which T3 Code is watching for you:"
+        "Update on pull request #{number} ({url}), which talia is watching for you:"
     )];
     for change in &report.changes {
         lines.extend(change_lines(change, base, &commit));
@@ -158,7 +158,7 @@ pub(crate) fn update(
     lines.push(String::new());
     lines.push(if report.exhausted {
         format!(
-            "T3 Code stopped watching after {WAKE_LIMIT} comment-only updates in a row. Call watch_pull_request to watch it again."
+            "talia stopped watching after {WAKE_LIMIT} comment-only updates in a row. Call watch_pull_request to watch it again."
         )
     } else {
         PULL_REQUEST_WATCHING_CLOSING.to_owned()
@@ -223,7 +223,7 @@ pub(crate) fn end(number: u64, url: &str, detail: &Detail) -> Option<Section> {
         (Outcome::Updated, "closed")
     };
     section(
-        format!("Pull request #{number} ({url}) {how}, so T3 Code stopped watching it.{again}"),
+        format!("Pull request #{number} ({url}) {how}, so talia stopped watching it.{again}"),
         outcome,
         format!("#{number}: {state}, stopped watching"),
     )

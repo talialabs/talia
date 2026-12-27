@@ -57,6 +57,7 @@ fn flavor() -> Antigravity {
         catalog: catalog(),
         attachments_dir: nowhere,
         random: Arc::new(talia_prims::SystemRandom),
+        theirs: Default::default(),
     }
 }
 

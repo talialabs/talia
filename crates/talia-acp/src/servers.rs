@@ -25,6 +25,8 @@ pub(crate) struct Given<'a> {
     /// Names the agent loads from its own configuration: the session is not
     /// given those again, or the agent keeps a second copy of them.
     pub loaded_already: BTreeSet<String>,
+    /// What this server is called there: not as one that the agent loads.
+    pub own: &'a str,
     /// The server's `PATH`, where the commands of stdio servers are found.
     pub path: Option<String>,
     /// This program's own file, which the bridge is a command of.
@@ -44,10 +46,10 @@ pub(crate) fn list(session: Option<&McpSession>, given: &Given<'_>) -> Vec<Value
             .map(|mode| json!({"name": "t3-tool-exposure", "value": mode})),
     );
     let own = (
-        talia_provider::MCP_SERVER,
+        given.own,
         json!({
             "type": "http",
-            "name": talia_provider::MCP_SERVER,
+            "name": given.own,
             "url": session.endpoint,
             "headers": headers,
         }),
@@ -70,13 +72,7 @@ pub(crate) fn bridges(session: Option<&McpSession>, given: &Given<'_>) -> Vec<Va
         return Vec::new();
     };
     let exposure = given.exposure.filter(|mode| *mode == "deferred-proxy");
-    let own = bridge(
-        program,
-        talia_provider::MCP_SERVER,
-        &session.endpoint,
-        session,
-        exposure,
-    );
+    let own = bridge(program, given.own, &session.endpoint, session, exposure);
     let routed = format!("{}/up/", session.endpoint);
     let users = session.tools.servers.iter();
     let users = users.filter_map(|server| match &server.transport {

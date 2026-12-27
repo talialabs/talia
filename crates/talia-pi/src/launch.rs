@@ -11,11 +11,10 @@ use talia_claude::launch::tokenize;
 use talia_contracts::strings::trim_unescaped_cli_arg_edges;
 use talia_provider::{McpCapability, McpSession};
 
+use crate::extension;
+
 pub type Env = BTreeMap<OsString, OsString>;
 
-/// `PI_T3_MCP_EXTENSION_SOURCE`: Supervised mode asks through it, and the
-/// server's own tools come with it.
-const EXTENSION: &str = include_str!("../data/t3-mcp-extension.ts");
 const EXTENSION_FILE: &str = "pi-t3-mcp-extension.ts";
 
 const MCP_URL: &str = "T3_MCP_URL";
@@ -284,12 +283,12 @@ pub fn build(launch: &Launch<'_>, environment: &Env) -> (Vec<String>, Env) {
 pub fn materialize_extension(dir: &Path, unique: &str) -> io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let destination = dir.join(EXTENSION_FILE);
-    if std::fs::read_to_string(&destination).is_ok_and(|held| held == EXTENSION) {
+    if std::fs::read_to_string(&destination).is_ok_and(|held| held == extension::source()) {
         return Ok(destination);
     }
     // Several launches read the file: none may see half of it.
     let staging = dir.join(format!("{EXTENSION_FILE}.{unique}"));
-    std::fs::write(&staging, EXTENSION)?;
+    std::fs::write(&staging, extension::source())?;
     std::fs::rename(&staging, &destination)?;
     Ok(destination)
 }

@@ -83,6 +83,35 @@ pub fn stored_call(name: &str) -> Cow<'_, str> {
     Cow::Borrowed(name)
 }
 
+/// The stored form of a name that an agent's program made of the server's and
+/// the tool's (`talia_thread_send`, `mcp__talia__thread_send`,
+/// `talia-0123456789abcdef_thread_send`). Only for one of talia's tools: any
+/// other name stays.
+#[must_use]
+pub fn stored_label(name: &str) -> Cow<'_, str> {
+    static JOINED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"^((?:mcp[-_]{1,2})?)talia([-_]direct)?(-[0-9a-f]{16})?(__|[_.:/ ]|::)([a-z][a-z0-9_]*)$",
+        )
+        .expect("the pattern is written here")
+    });
+    let Some(found) = JOINED.captures(name) else {
+        return Cow::Borrowed(name);
+    };
+    let tool = stored(&found[5]);
+    if !NAMES.shown.contains_key(tool) {
+        return Cow::Borrowed(name);
+    }
+    let part = |at: usize| found.get(at).map_or("", |part| part.as_str());
+    Cow::Owned(format!(
+        "{}{STORED_SERVER}{}{}{}{tool}",
+        part(1),
+        part(2),
+        part(3),
+        part(4)
+    ))
+}
+
 /// The other way round: a stored call as the agent of a thread is told of it.
 #[must_use]
 pub fn shown_call(name: &str) -> Cow<'_, str> {
@@ -136,6 +165,11 @@ pub fn text(words: &str) -> Cow<'_, str> {
         // The end of a tag has a slash before it, a tool of the server one behind.
         let starts = before.is_some_and(|c| joins(c) && !(c == '/' && found.name("tag").is_some()));
         let is_app = found.name("app").is_some();
+        // The library of a workflow's file: `const { workflow } = T3`.
+        if old == "T3" && (words[..whole.start()].ends_with("= ") || is_member(words, whole.end()))
+        {
+            return old.to_owned();
+        }
         let goes_on = after.is_some_and(|c| joins(c) && c != '/' && !(c == '-' && is_app));
         if starts || goes_on {
             return old.to_owned();
@@ -164,6 +198,12 @@ pub fn text(words: &str) -> Cow<'_, str> {
             None => "talia".to_owned(),
         }
     })
+}
+
+/// Whether `.name` goes on at `at`, not the end of a sentence.
+fn is_member(words: &str, at: usize) -> bool {
+    let rest = words[at..].strip_prefix('.');
+    rest.is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_alphabetic()))
 }
 
 /// A tool's name, or the start of several (`t3_widget_*`).
@@ -198,6 +238,11 @@ pub fn recorded(json: &str) -> serde_json::Result<Value> {
     texts(&mut value);
     Ok(value)
 }
+
+/// Whose the tools are, for every agent that has them: a person says "the talia
+/// tool" for one whose name says nothing of talia, and some agents show their
+/// model no server's name.
+pub const WHOSE_TOOLS: &str = "The tools of the MCP server `talia` are talia's own, also those without talia in their name, such as `thread_list`, `preview_open`, `html_preview` or `delegate_task`. When the user says \"talia\", \"the talia tool\" or \"in talia\", they mean these. If they are not loaded yet, search for them with \"talia\".";
 
 /// For the agent of a thread that called tools by their old names: they are in
 /// what it remembers, and it would call them again.

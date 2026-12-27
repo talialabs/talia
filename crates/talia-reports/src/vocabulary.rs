@@ -13,8 +13,13 @@ fn lines(file: &'static str) -> HashSet<&'static str> {
 /// Plain English and what talia calls its parts, see `data/words.py`. Left out
 /// on purpose: words that announce a secret, and those often used as a name.
 static WORDS: Words = LazyLock::new(|| lines(include_str!("../data/words.txt")));
-/// The names of the tools agents are offered (`talia-mcp` compares them).
-static TOOLS: Words = LazyLock::new(|| lines(include_str!("../data/tools.txt")));
+/// The names of the tools agents are offered (`talia-mcp` compares them), as
+/// they are stored and as an agent here knows them.
+static TOOLS: Words = LazyLock::new(|| {
+    let mut names = lines(include_str!("../data/tools.txt"));
+    names.extend(talia_agent_names::tools().map(|(_, shown)| shown));
+    names
+});
 /// The names of `talia`'s commands (`talia-cli` compares them).
 static COMMANDS: Words = LazyLock::new(|| lines(include_str!("../data/commands.txt")));
 
