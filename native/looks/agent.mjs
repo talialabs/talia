@@ -57,11 +57,11 @@ if (site === "call") {
 }
 
 const holds = (what, is, more) => console.log(`${is ? "ok     " : "FAILED "} agent: ${what} (${last} ms)${is ? "" : `: ${String(more).slice(0, 600)}`}`);
-const run = async (expression) => {
-  const answer = await call("preview_evaluate", { expression });
+const run = async (expression, tabId) => {
+  const answer = await call("preview_evaluate", { expression, tabId });
   return answer.value !== undefined && answer.value !== null && typeof answer.value === "object" && "value" in answer.value ? answer.value.value : (answer.value ?? answer.text);
 };
-const said = () => run("[...document.querySelectorAll('#said li')].map((one) => one.textContent).join('|')");
+const said = (tabId) => run("[...document.querySelectorAll('#said li')].map((one) => one.textContent).join('|')", tabId);
 /** Asks until it is so. */
 async function comes(what, ask, is) {
   let answer;
@@ -75,7 +75,7 @@ async function comes(what, ask, is) {
 const act = async (what, action, words) => {
   const { text, failed } = await call("preview_act", action);
   if (failed) return holds(what, false, text);
-  await comes(what, said, (list) => String(list).includes(words));
+  await comes(what, () => said(), (list) => String(list).includes(words));
 };
 
 const opened = await call("preview_open", { url: `${site}/agent`, show: process.env.SHOW === "1" });
@@ -117,7 +117,7 @@ await call("preview_act", { action: "click", selector: "#ask" });
 const asks = await call("preview_status");
 holds("a question of the page is told", asks.text.includes("Light the lamp?"), asks.text);
 await call("preview_dialog", { accept: true });
-await comes("and answered", said, (list) => String(list).includes("answered true"));
+await comes("and answered", () => said(), (list) => String(list).includes("answered true"));
 
 await call("preview_resize", { mode: "preset", preset: "iphone-se" });
 await comes("the page is as large as a phone", () => run("innerWidth"), (width) => width === 375);
@@ -195,9 +195,10 @@ const moored = await call("preview_act", { tabId: beside, action: "click", locat
 holds("and worked in", !moored.failed, moored.text);
 const crane = await call("preview_wait_for", { tabId: beside, locator: "iframe >> internal:control=enter-frame >> text=Crane", timeoutMs: 5000 });
 holds("also in the frame", !crane.failed, crane.text);
-await comes("the page that opened it is as it was", () => run("document.title"), (is) => is === "Harbour desk");
-await call("preview_act", { action: "click", selector: "#apart" });
-await comes("a window of its own is opened", said, (list) => String(list).includes("Gate true"));
+// Without a name a call is for the tab it worked in last.
+await comes("the page that opened it is as it was", () => run("document.title", tab), (is) => is === "Harbour desk");
+await call("preview_act", { tabId: tab, action: "click", selector: "#apart" });
+await comes("a window of its own is opened", () => said(tab), (list) => String(list).includes("Gate true"));
 await delay(1500);
 const listed = await fresh();
 holds("and is the person's alone", listed.length === 1 && listed[0].tabId === beside, JSON.stringify(listed));
