@@ -49,7 +49,7 @@ Any program on the person's computer can open this address in the app's name, an
 
 ## What is changed, and where
 
-- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia: the page without a computer has the install line (below; none for Windows, there is no version), which breaks on a phone where upstream cuts it off, and a machine that cannot update itself gets `talia update` to copy. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own. For the command, `/connect` says on which computer it works. Where `/connect` waits, another account can be chosen. A phone can be told when a thread needs its person (07, below).
+- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia: the page without a computer has the install line (below; none for Windows, there is no version), which breaks on a phone where upstream cuts it off, and a machine that cannot update itself gets `talia update` to copy. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own. For the command, `/connect` says on which computer it works. Where `/connect` waits, another account can be chosen. A phone can be told when a thread needs its person (07, below). A lost computer can be signed out (11, below).
 - `patches/09` and `brand/icon-maskable-512x512.png`: an icon that Android may cut to its own shape, with nothing of the name near the edge.
 - `texts.mjs`: the few texts that the patches add and upstream has no translations of, in all of its languages.
 - `brand/`: our icons (`draw.mjs` draws them from `docs/design/logo/`) and `logo.mjs`.
@@ -59,7 +59,7 @@ Any program on the person's computer can open this address in the app's name, an
 
 The wire is upstream's, also where it says `t3`.
 
-After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, with a small stand-in for Clerk's script.
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, and signs an app out under "Apps", with a small stand-in for Clerk's script.
 
 ### The install line
 
@@ -77,12 +77,22 @@ The long line at the top of `scripts/get` has `--proto '=https' --tlsv1.2`, and 
 
 `try-notices.sh <program talia>` tries it in a headless browser (`try-notices.mjs`) against a talia on this machine, and takes pictures. That talia is reached as a machine of an account is: a made-up account service lists it, and its real sign-in checks every request. A headless browser has no push service, so its address is made up; that a notice arrives on a real phone is tried by hand.
 
+### A lost computer
+
+"Apps" in the account window (`patches/11`, `AppsUserProfilePage.tsx`) lists the computers on which the desktop app is signed in, and signs one out. Only this page can: the service takes a "Sign out" from the page's own session and from no app (`connect/service/README.md`). The question before it names the apps that are out as well, because the service has not seen them confirm their key: once one app of the account was signed out, only confirmed ones are let in.
+
+A machine asks nobody about a session it has already given. So the page also has the machines it is connected to forget the ended keys, however long ago that was: a pairing there is renewed for as long as it is used. Each machine is asked once for each key while "Apps" is open, one key after the other. One that failed is asked again with "Refresh" and when the machine connects anew. This happens only where the page may change who has access, and never with this browser's own key. The page names the machines that did it. The person's apps do the others when they connect to them, which this page cannot see.
+
+What a machine forgets is the app's key and what hangs on it. A session without a key (paired with a starting server's code, or over SSH) stays, so the steps below the list lead to "Sharing & access" of each machine. They also name the other things that no press undoes. A browser that was ended at Clerk can open machines for 30 minutes more (the service's token) and use one for an hour after that (the machine's session): hence the hour and a half. The sign-in of the `talia` command on that computer can still change the account's list of machines, but opens none.
+
+An app is in the list from its first use after 27 December 2026, when the service began to write them down. One that is missing is not confirmed either, so it is refused as well once any app was signed out.
+
 ## Put it online
 
 A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in `_headers`, every address answered by the one page. There is no worker script, so a tab of an older build that asks for a file that is gone gets the page instead of a 404.
 
 1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and two public OAuth applications (authorization code with PKCE): one for `talia connect` with the redirect `http://127.0.0.1:34338/callback`, one for the desktop app with that and the ports 34339 and 34340. Leave the consent screen of both on, and make no third one. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` has the whole set-up and why.
-2. Put the account service online first, at the address you will build with.
+2. Put the account service online first, at the address you will build with. An older service than the page knows no apps: "Apps" then says that it cannot be reached.
 3. Let GitHub build it: `gh workflow run connect-page.yml --ref main`. The run (`.github/workflows/connect-page.yml`) builds with the real settings, which are written there, looks at the page as above and keeps it for five days. Only from a run that is green all through:
    `rm -rf connect/page/dist && gh run download <run> -n connect-page-<commit> -D connect/page/dist`
    A pull request that changes the page gets such a run too. Its artifact is called `connect-page-pull-request-…` and is not for putting online. Building here, as above, works as well.
@@ -94,7 +104,7 @@ The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt
 
 ## What the page asks of the service
 
-Besides upstream's account routes: `POST /v1/client/app-sign-ins` for the app's key (above), and `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Our service always says it: `{"available": false, "link": null, "maxTunnelsOverride": 5}`. Without the last field the page takes upstream's default of 3. The page offers no plan to buy.
+Besides upstream's account routes: `POST /v1/client/app-sign-ins` for the app's key (above), `GET` of the same address and `DELETE /v1/client/app-sign-ins/<key>` for "Apps", and `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Our service always says it: `{"available": false, "link": null, "maxTunnelsOverride": 5}`. Without the last field the page takes upstream's default of 3. The page offers no plan to buy.
 
 ## Signing in on one machine, with the real Clerk
 

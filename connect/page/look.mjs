@@ -1,7 +1,7 @@
 // Opens the built page in a headless browser, from a server on 127.0.0.1, at a phone's size and a
 // laptop's, and takes pictures. Nothing outside this machine is reached: Clerk's and the
-// service's addresses, real or made up, are cut off, so what needs a sign-in is not seen. Only /connect is also opened with
-// a stand-in for Clerk's script that says somebody is signed in, to see where it sends whom.
+// service's addresses, real or made up, are cut off, so what needs a sign-in is not seen. Only /connect and "Apps" in the
+// account window are also opened with a stand-in for Clerk's script that says somebody is signed in.
 //
 //   . scripts/upstream-env.sh && node connect/page/look.mjs [built page] [folder for pictures]
 //
@@ -149,7 +149,7 @@ const { icons } = JSON.parse(readFileSync(join(dist, "manifest.webmanifest"), "u
 for (const { src } of icons) if (!existsSync(join(dist, src))) problems.push(`the manifest names ${src}, which is not there`);
 if (!icons.some(({ purpose }) => purpose === "maskable")) problems.push("no icon that Android can cut");
 
-// As much of Clerk's script as the page asks of it before it sends a signed-in person on.
+// As much of Clerk's script as the page asks of it here.
 const SIGNED_IN = `(() => {
   const user = { id: "user_1", organizationMemberships: [], primaryEmailAddress: { emailAddress: "robin@example.org" } };
   const session = { id: "sess_1", status: "active", user, getToken: async () => "a-token",
@@ -170,6 +170,15 @@ const SIGNED_IN = `(() => {
       Object.assign(window.Clerk, out, { __internal_lastEmittedResources: out });
       for (const listener of listeners) listener(out);
     },
+    // The account window, open at once and with one of the page's own pages in it.
+    mountUserButton(node, { userProfileProps }) {
+      if (document.getElementById("account-window")) return;
+      const opened = document.body.appendChild(document.createElement("div"));
+      opened.id = "account-window";
+      opened.style = "position: fixed; inset: 0; z-index: 100; overflow: auto; padding: 24px; background: var(--popover)";
+      userProfileProps.customPages.find(({ url }) => url === "apps").mount(opened);
+    },
+    unmountUserButton() {},
     openSignIn(options) { window.signInOpened = [...(window.signInOpened ?? []), options]; },
     on(name, listener, options) { if (name === "status" && options?.notify) listener("ready"); },
   }, { get: (clerk, name) => (name in clerk ? clerk[name] : typeof name === "string" && /^(mount|unmount|open|close|off|__internal)/.test(name) ? nothing : undefined) });
@@ -262,6 +271,58 @@ for (const [service, state] of [[known, `abc.${CODE}`], [{ status: 404 }, "abc"]
 if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect: one client id for both");
 for (const rest of ["port=34341&client=app", "port=34341&client=app&choose=1", "port=34338&client=another", "port=34338&client="]) {
   if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
+}
+// "Apps" in the account window (patches/11): a lost computer is signed out, and what is said about the others.
+const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+const signIn = (key, name, system, more) => (
+  { key: key.repeat(43), name, system, firstUsedAt: ago(60), lastUsedAt: ago(0.1), confirmed: true, endedAt: null, ...more });
+for (const [size, language, sees, press, asks, out] of [
+  ["laptop", "en", "If a computer is lost", "Sign out", "until somebody signs in there again (older versions after an update): Workshop", "Has to be signed in again. An older version has to be updated first."],
+  ["phone-dark", "en", "is signed in to your account", "Sign out", "it can open no more machines, until somebody signs in there again.", "Signed out"],
+  ["phone", "de", "Computer, auf denen die Talia-App in deinem Konto angemeldet ist.", "Abmelden", "kann sie keine Rechner mehr öffnen, bis sich dort jemand neu anmeldet.", "Muss neu angemeldet werden. Eine ältere Version muss vorher aktualisiert werden."],
+]) {
+  const apps = [
+    signIn("a", "Study", "macOS 15.6"),
+    signIn("b", "Travel laptop", "macOS 26.1", { firstUsedAt: ago(0.2), lastUsedAt: ago(0.05) }),
+    signIn("c", "Workshop", "Ubuntu 24.04", { lastUsedAt: ago(9), confirmed: false }),
+  ];
+  const context = await browser.newContext(SIZES.find(([name]) => name === size)[1]);
+  await context.addInitScript((settings) => localStorage.setItem("t3code:client-settings:v1", settings), JSON.stringify({ language }));
+  await context.route((url) => url.hostname !== "127.0.0.1", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.startsWith("/npm/@clerk/")) return route.fulfill({ contentType: "text/javascript", body: SIGNED_IN });
+    if (!pathname.startsWith("/v1/client/app-sign-ins")) return route.abort();
+    const isEnd = route.request().method() === "DELETE";
+    if (isEnd) apps.find(({ key }) => pathname.endsWith(`/${key}`)).endedAt = ago(0);
+    return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(isEnd ? { ok: true } : { apps }) });
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => problems.push(`apps, ${size}: ${error.message}`));
+  await page.goto(`${base}/settings/about`);
+  const opened = page.locator("#account-window");
+  const picture = (name) => page.screenshot({ path: join(pictures, `${size}-apps-${name}.png`) });
+  try {
+    await opened.getByText(sees).first().waitFor();
+    await picture("list");
+    const row = opened.locator("li", { hasText: "Travel laptop" });
+    await row.getByText(language === "de" ? "Neu" : "New", { exact: true }).waitFor();
+    await row.locator("button").first().click();
+    await row.getByText(asks).waitFor();
+    await page.waitForTimeout(500);
+    if (apps.some(({ endedAt }) => endedAt)) problems.push(`apps, ${size}: signed out before the question was answered`);
+    await picture("question");
+    await row.locator("button", { hasText: new RegExp(`^${press}$`) }).last().click();
+    await opened.getByText(out, { exact: true }).first().waitFor();
+    await page.waitForTimeout(500);
+    await picture("signed-out");
+    console.log(`--- apps, ${size}, ${language}\n${await opened.innerText()}`);
+    if (apps.map(({ endedAt }) => Boolean(endedAt)).join() !== "false,true,false") problems.push(`apps, ${size}: another app was signed out`);
+    if (await opened.evaluate((one) => one.scrollWidth > one.clientWidth)) problems.push(`apps, ${size}: it is wider than the window`);
+  } catch (error) {
+    await picture("wrong");
+    problems.push(`apps, ${size}, ${language}: ${error.message}`);
+  }
+  await context.close();
 }
 // Our texts (texts.mjs), as they are and in another language.
 for (const [language, rest, ...texts] of [

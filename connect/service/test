@@ -231,6 +231,8 @@ if [ -x "$postgres/initdb" ]; then
   [ "$open" = 0 ] || fail "$open tables are open to the users that Supabase serves over HTTP"
   [ "$(ask "select count(*) > 5 from pg_tables where schemaname = 'public'")" = t ] || fail "there are hardly any tables"
   echo "the tables were made, once, and are closed"
+  DATABASE_URL="postgresql://owner:made-up@127.0.0.1:$port/postgres" "$here/run-in-copy" signOutLock.ts ||
+    fail "an approval can slip past a Sign out"
 elif [ -n "${CI:-}" ]; then
   fail "there is no Postgres here to try the tables with"
 else
