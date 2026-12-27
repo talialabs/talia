@@ -419,8 +419,9 @@ fn denial(config: &Value) -> Option<String> {
     })
 }
 
-/// The setting of the server.
-fn continues(config: &Value) -> bool {
+/// Whether threads that a restart interrupts go on by themselves: the setting of the server.
+#[must_use]
+pub fn continues(config: &Value) -> bool {
     config["settings"]["continueThreadsAfterServerUpdate"] != false
 }
 

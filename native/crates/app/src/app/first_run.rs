@@ -667,6 +667,11 @@ impl Here {
         (ends || self.shown_as_own) && self.environment_id.as_deref() == Some(environment_id)
     }
 
+    /// See [`Supervisor::publish`]. None where nothing looks after a server.
+    pub(super) fn publish(&self, port: Option<u16>) -> Option<mpsc::Receiver<std::io::Result<()>>> {
+        { self.supervisor.as_ref() }.map(|supervisor| supervisor.publish(port))
+    }
+
     /// See [`Supervisor::every_scope`].
     pub(super) fn ask_every_scope(&self, session_id: &str) {
         if let Some(supervisor) = &self.supervisor {

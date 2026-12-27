@@ -171,6 +171,7 @@ impl ByHand {
             lan: self.lan,
             // Any other is as good where nobody chose one.
             port: if self.start.has_port { self.port } else { 0 },
+            tailscale_serve: None,
             static_dir: self.static_dir.clone(),
             log_level: None,
         }

@@ -2,8 +2,11 @@
 //! (`tests/upstream/record.mjs`). The `tailscale` here is `fake-tailscale.sh`;
 //! the real one is never run.
 
+mod again;
+mod left;
 mod managed;
 mod parsed;
+mod policy;
 mod probe;
 
 use std::sync::LazyLock;
