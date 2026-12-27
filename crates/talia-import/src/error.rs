@@ -159,7 +159,8 @@ impl Error {
             of_file.is_some_and(|error| error.kind() == io::ErrorKind::StorageFull)
                 || of_database.is_some_and(|error| error.code == ErrorCode::DiskFull)
         };
-        match causes(&self).any(is_full) {
+        let is_filled = causes(&self).any(is_full);
+        match is_filled {
             true => Self::Filled(in_full(&self)),
             false => self,
         }

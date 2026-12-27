@@ -141,7 +141,7 @@ impl Talia {
         let store = Store::open(Options::new(StateDir::new(&state))).await;
         let store = store.unwrap();
         let env = Arc::new(env());
-        if std::env::var_os(DIE_IN).is_some() {
+        if [DIE_IN, "TALIA_SPACE_TO"].map(std::env::var_os) != [None, None] {
             // Another process has other ids.
             for _ in 0..10_000 {
                 let _ = env.uuids.v4();

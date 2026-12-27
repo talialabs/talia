@@ -34,7 +34,7 @@ jobs:
         with:
           shared-key: space
       - run: |
-          cargo test --locked -p talia-import --test it --no-run --message-format=json > built.json
+          cargo test --locked -p talia-import --test it --no-run --message-format=json-render-diagnostics > built.json
           mkdir out
           cp "$(python3 -c 'import json; print([one["executable"] for one in map(json.loads, open("built.json")) if one.get("executable")][-1])')" out/it
       - uses: actions/upload-artifact@v4
