@@ -236,6 +236,19 @@ impl Main {
             self.keep_tabs();
         }
         self.sync_panes();
+        self.leave_covered_fields();
+    }
+
+    /// The message field behind a pane that fills the window does not have the caret: Rune gives
+    /// the keyboard to a field that says so when it is drawn again, whatever was asked for.
+    fn leave_covered_fields(&mut self) {
+        if self.is_filled() {
+            self.every_pane(|main| {
+                if !main.is_drawn() {
+                    main.draft.focused = false;
+                }
+            });
+        }
     }
 
     /// The panes on the window that show something of this server, and the one that has the
@@ -382,6 +395,7 @@ impl Main {
             return;
         };
         self.set_fills(key, filled);
+        self.leave_covered_fields();
         self.follow_drawn_pages();
     }
 

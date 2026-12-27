@@ -2692,6 +2692,7 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   gives back what was there. What is opened gets the keyboard. What goes away gives it back to where it was
   before (`companions::Turned`, forgotten once the keyboard is moved in another way), and leaves it alone where
   it was somewhere else. ⌘J never opens its terminal beside one of the side panel: it asks from the conversation.
+  A pane that would fill the window but stood beside others is put away without that (`Main::turning`).
 - What is opened from such a pane (a click in the list, a page's link) goes to the pane with
   a conversation (`other_talk`). Thread commands are those of its thread there (`talk_pane`);
   `terminal.*` and `chat.find` are the pane's own.

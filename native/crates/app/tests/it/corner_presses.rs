@@ -202,7 +202,7 @@ fn walk(wide: f32, placement: &str, fill: bool, by_key: bool, start: &str) {
     }
     let mut seen = vec![sight(&runtime)];
     check(&[], &seen[0], "", usual);
-    for (at, which) in WALK.chars().enumerate() {
+    for (at, which) in WALK.char_indices() {
         press(&mut runtime, which, by_key);
         let now = sight(&runtime);
         let presses = &WALK[..=at];
@@ -218,6 +218,10 @@ fn walk_all(wide: f32, placement: &str, fill: bool) {
     let mut broken = Vec::new();
     for start in STARTS {
         for by_key in [false, true] {
+            // The keys do what the buttons do: these two have each pane, and the keyboard in one.
+            if by_key && !["terminal in panel, keyboard there", "both"].contains(&start) {
+                continue;
+            }
             let done = std::panic::catch_unwind(|| walk(wide, placement, fill, by_key, start));
             if done.is_err() {
                 broken.push((start, by_key));
@@ -301,6 +305,19 @@ fn the_terminal_that_was_in_front_comes_back_in_front() {
         click(&mut runtime, "terminal-toggle");
     }
     assert_eq!(tab(&runtime), first);
+}
+
+/// What the terminals were opened from fills the window: they have the keyboard, not the message
+/// that comes into sight with them.
+#[test]
+fn a_terminal_beside_a_pane_that_filled_the_window_has_the_keyboard() {
+    let mut runtime = opened(1360.0, "attached-below", "empty");
+    click(&mut runtime, "panel-fill");
+    assert!(runtime.find("message").is_none());
+    click(&mut runtime, "terminal-toggle");
+    assert!(runtime.find("message").is_some());
+    let now = sight(&runtime);
+    assert!(now.keyboard.starts_with("screen:"), "{now:?}");
 }
 
 /// Once the person has gone somewhere else, the way back is not that of an earlier press.

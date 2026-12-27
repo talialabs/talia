@@ -979,9 +979,20 @@ impl Main {
     }
 
     fn turning<T>(&mut self, press: impl FnOnce(&mut Self) -> T) -> T {
+        // One that would fill the window with the keyboard and now stands beside others: put away
+        // like this, it does not cover them when it is back.
+        let beside = { self.layout() }.filter(|_| !self.is_filled());
+        let keys = beside.into_iter().flat_map(Layout::visible);
+        let keys = keys.map(|tab| tab.content.key());
+        let beside: Vec<_> = keys.filter(|key| self.fills(key)).collect();
         self.tabs.turned.turning = true;
         let done = press(self);
         self.tabs.turned.turning = false;
+        for key in beside {
+            if !{ self.layout() }.is_some_and(|layout| in_front(layout, &key).is_some()) {
+                self.set_fills(key, false);
+            }
+        }
         done
     }
 
