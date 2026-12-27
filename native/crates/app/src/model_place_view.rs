@@ -9,7 +9,7 @@ use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::popover;
 
-use crate::app::model_picker::{Part, Place, Whose};
+use crate::app::model_picker::{Part, Place, Take, Whose};
 use crate::app::{App, Main};
 use crate::choose::{EFFORT, WIDE, scrolled, tag};
 use crate::look::Look;
@@ -18,7 +18,7 @@ use crate::settings_page::model_sign;
 use crate::{agent_sign, icons, model_options_view};
 
 /// What a place does that keeps its model in the setting `key`, for the project the page is about.
-pub(crate) fn saves(key: &'static str) -> Box<dyn Fn(&mut Main, ModelSelection)> {
+pub(crate) fn saves(key: &'static str) -> Take {
     Box::new(move |main, model| main.change_scoped(key, catalog::selection(&model)))
 }
 

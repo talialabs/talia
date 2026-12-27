@@ -60,6 +60,9 @@ pub(crate) struct Offer {
     pub(crate) chosen: Option<ModelSelection>,
 }
 
+/// What a pick in a place does.
+pub(crate) type Take = Box<dyn Fn(&mut Main, ModelSelection)>;
+
 /// A place outside the message field where a model and its options are picked.
 pub(crate) struct Place {
     /// What the keys of the model's button and list begin with.
@@ -73,7 +76,7 @@ pub(crate) struct Place {
     /// Asked again whenever the list is drawn or a key is pressed in it: a favourite marked there
     /// and a provider that comes meanwhile are in it.
     pub(crate) read: Box<dyn Fn(&Main) -> Offer>,
-    pub(crate) take: Box<dyn Fn(&mut Main, ModelSelection)>,
+    pub(crate) take: Take,
 }
 
 /// One of the two lists of a place.
