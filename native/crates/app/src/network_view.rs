@@ -4,21 +4,28 @@
 //! `LocalEnvironmentMcpUrlRow`).
 //!
 //! The web app has switches for network access and Tailscale only in its own desktop app, which
-//! starts the server. This app does not, so it says what is so and where it is changed.
+//! starts the server. This one has that of Tailscale, for the server on this computer
+//! (`app/tailnet.rs`); of the rest it says what is so and where it is changed.
 
-use rune::{El, col, row, text};
+use rune::{Color, El, TextEdit, Tx, col, el, row, text};
+use rune_kit::TextInput;
 use talia_native_client::access::Secret;
+use talia_native_client::first_run::Starts;
 use talia_native_client::network::{Endpoint, EndpointKind};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::switch::Switch;
 
 use crate::access_view::copy;
+use crate::app::tailnet::{Question, Shown};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view::around;
 use crate::settings_page::{card, setting};
+use crate::sign_in_view::{alert, strong, words};
+use crate::updates_view::restarts;
 
 /// The card, if it has anything to say.
-pub(crate) fn card_of(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
     let mut rows = Vec::new();
     if let Some(exposure) = main.exposure() {
         let listed = main.network_endpoints();
@@ -43,7 +50,7 @@ pub(crate) fn card_of(look: &Look, main: &Main) -> Option<El> {
             }
         }
         rows.extend(
-            tailscale_row(look, main)
+            tailscale_row(look, app, main)
                 .map(|one| around(look, main, "tailscale-https", one.key("tailscale"))),
         );
     }
@@ -172,16 +179,19 @@ fn endpoint_row(look: &Look, endpoint: &Endpoint, default: bool) -> El {
         .child(mark)
 }
 
-/// What the server says of Tailscale: its HTTPS address, or how to have one.
-fn tailscale_row(look: &Look, main: &Main) -> Option<El> {
+/// Tailscale HTTPS: the switch for the server on this computer, and for another one what it says of
+/// itself, its address or how to have one.
+fn tailscale_row(look: &Look, app: &App, main: &Main) -> Option<El> {
     let all = main.server_endpoints();
     let https = all
         .iter()
         .find(|one| one.kind == EndpointKind::TailscaleHttps);
-    let row = if let Some(https) = https {
+    let row = if let Some(shown) = app.tailnet_of(app.shown_server()) {
+        switched_row(look, app, main, shown, https)
+    } else if let Some(https) = https {
         setting(
             look,
-            "Tailscale HTTPS",
+            TAILSCALE,
             "This server is published on your tailnet through MagicDNS.",
             None,
             well(look, main, "tailscale", &https.url),
@@ -189,7 +199,7 @@ fn tailscale_row(look: &Look, main: &Main) -> Option<El> {
     } else if all.iter().any(|one| one.kind == EndpointKind::Tailnet) {
         setting(
             look,
-            "Tailscale HTTPS",
+            TAILSCALE,
             "Start the server with --tailscale-serve to publish it over HTTPS on your tailnet.",
             None,
             Vec::new(),
@@ -197,5 +207,233 @@ fn tailscale_row(look: &Look, main: &Main) -> Option<El> {
     } else {
         return None;
     };
-    Some(row.role("group").label("Tailscale HTTPS"))
+    Some(row.role("group").label(TAILSCALE))
+}
+
+const TAILSCALE: &str = "Tailscale HTTPS";
+
+fn switched_row(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    shown: &Shown,
+    https: Option<&Endpoint>,
+) -> El {
+    let state = &app.tailnet;
+    let on = shown.on.is_some();
+    // Off stays possible where the administrator does not let it be on.
+    let managed = shown.managed.as_deref().filter(|_| !on);
+    let locked = match shown.starts {
+        Starts::ByHand => Some(
+            "This server was started by hand. Start it with --tailscale-serve to publish it over \
+             HTTPS on your tailnet.",
+        ),
+        Starts::App | Starts::Service => managed,
+    };
+    let said = if state.working() {
+        "Restarting the server\u{2026}"
+    } else if on && https.is_some() {
+        "Everyone on your tailnet can reach this server here. A new device still has to be paired."
+    } else if on {
+        "Switched on, but not connected."
+    } else {
+        locked.unwrap_or(
+            "Lets everyone on your tailnet reach this server over HTTPS, not the internet. A new \
+             device still has to be paired.",
+        )
+    };
+    let why = (on && https.is_none() && !state.working()).then(|| {
+        let asking = state.asking_why();
+        let label = if asking {
+            "Checking\u{2026}"
+        } else {
+            "See why"
+        };
+        button(
+            look,
+            "tailscale-why",
+            label,
+            Variant::Secondary,
+            asking,
+            App::ask_why_not_on_tailnet,
+        )
+    });
+    let control = Switch::new(on)
+        .build(look.paint())
+        .key("tailscale-switch")
+        .label(TAILSCALE);
+    let control = if locked.is_some() {
+        crate::tools_view::managed(control, locked).read_only(true)
+    } else if app.may_publish() {
+        control.on_press(App::press_tailnet)
+    } else {
+        control.aria_disabled(true).opacity(0.5).read_only(true)
+    };
+    let address = https.filter(|_| on);
+    let controls = { address.into_iter() }
+        .flat_map(|https| well(look, main, "tailscale", &https.url))
+        .chain(why)
+        .chain([control])
+        .collect();
+    let problem = state.problem().map(|why| {
+        el().key("tailscale-problem")
+            .px(16.0)
+            .pb(14.0)
+            .child(alert(look, why))
+    });
+    col()
+        .child(setting(look, TAILSCALE, said, None, controls))
+        .children(problem)
+}
+
+fn button(
+    look: &Look,
+    key: &'static str,
+    label: &str,
+    variant: Variant,
+    off: bool,
+    press: fn(&mut App),
+) -> El {
+    Button::new(label)
+        .variant(variant)
+        .size(Size::Xs)
+        .disabled(off)
+        .build(look.paint())
+        .on_press(press)
+        .key(key)
+        .press_on_return()
+}
+
+/// The question before the server restarts to be published, or not to be any more.
+pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
+    app.tailnet_of(app.shown_server())?;
+    let question = app.tailnet.question()?;
+    let (running, continues) = app.interrupted_here();
+    let restarts = words(look, restarts(running, continues)).key("tailscale-restarts");
+    let (title, body, yes, variant) = match question {
+        Question::Off => (
+            "Disable Tailscale HTTPS?",
+            vec![words(
+                look,
+                "Devices that use this address cannot reach the server any more.",
+            )],
+            "Restart and disable",
+            Variant::Destructive,
+        ),
+        Question::On { port, .. } => {
+            let yes = if question.checking() {
+                "Checking\u{2026}"
+            } else if question.is_ready() {
+                "Restart and enable"
+            } else {
+                "Check"
+            };
+            let body = published(look, question, port);
+            ("Set up Tailscale HTTPS?", body, yes, Variant::Default)
+        }
+    };
+    let no = button(
+        look,
+        "tailscale-no",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        App::close_tailnet_question,
+    );
+    let no = match question {
+        // It has the keyboard, so that Return says no.
+        Question::Off => no.autofocus(),
+        Question::On { .. } => no,
+    };
+    let card = col()
+        .key("tailscale-question")
+        .role("dialog")
+        .label(title)
+        .w(440.0_f32.min(window.0 - 32.0))
+        .padding(20.0)
+        .gap(14.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(true, App::close_tailnet_question)
+        .child(strong(look, title))
+        .children(body)
+        .child(restarts)
+        .child(
+            row()
+                .key("tailscale-actions")
+                .gap(8.0)
+                .justify_end()
+                .child(no)
+                .child(button(
+                    look,
+                    "tailscale-yes",
+                    yes,
+                    variant,
+                    question.checking(),
+                    App::answer_tailnet_question,
+                )),
+        );
+    Some(
+        col()
+            .key("tailscale-question-backdrop")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
+}
+
+/// What the question before "on" says: to whom it opens the server, the port and the address.
+fn published(look: &Look, question: &Question, port: &TextEdit) -> Vec<El> {
+    let field = col()
+        .gap(5.0)
+        .child(text("HTTPS port").font(SMALL).color(look.text))
+        .child(
+            TextInput::new(port)
+                .label("HTTPS port")
+                .width(None)
+                .on_submit(|app: &mut App, _: &mut Tx| app.answer_tailnet_question())
+                .on_edit(App::tailnet_port)
+                .build(&look.kit)
+                .key("tailscale-port")
+                .autofocus(),
+        );
+    let answer = question.look();
+    let address = answer.and_then(|answer| answer.address.clone());
+    let address = address.map(|address| {
+        col()
+            .key("tailscale-address")
+            .gap(2.0)
+            .child(text("HTTPS endpoint").font(TINY).color(look.muted))
+            .child(text(address).font(SMALL).color(look.text).wrap_anywhere())
+    });
+    let replaces = answer.and_then(|answer| answer.replaces.as_ref());
+    let replaces = replaces.map(|old| {
+        let said = format!(
+            "Tailscale serves {old} there now. That program does not run, and this takes its place."
+        );
+        text(said)
+            .key("tailscale-replaces")
+            .font(SMALL.lh(18.0))
+            .color(look.waiting)
+            .wrap()
+    });
+    let mut all = vec![
+        words(
+            look,
+            "Everyone on your tailnet can then reach this server at an HTTPS address. It is not \
+             opened to the internet, and a new device still has to be paired.",
+        ),
+        field,
+    ];
+    all.extend(address);
+    all.extend(replaces);
+    all.extend({ question.refused() }.map(|why| alert(look, why).key("tailscale-refused")));
+    all
 }

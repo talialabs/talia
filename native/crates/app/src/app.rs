@@ -231,6 +231,7 @@ pub(crate) mod sweep;
 pub mod switched_off;
 pub(crate) mod sync_line;
 pub mod tabs;
+pub mod tailnet;
 pub mod terminal;
 pub mod text_generators;
 pub(crate) mod theme_previews;
@@ -391,6 +392,8 @@ pub struct App {
     pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
+    /// The switch that publishes this computer's server on the tailnet.
+    pub tailnet: tailnet::State,
     /// A row the list has just moved takes no press ([`shift_guard`]).
     pub shift_guard: bool,
     pub local_env: local_env::State,
@@ -1005,6 +1008,7 @@ impl App {
             presence: presence::Presence::default(),
             everything: everything::State::default(),
             about: about::State::default(),
+            tailnet: tailnet::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             sharing: pull_sharing::State::new(store.clone(), clock),
@@ -1826,6 +1830,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
+    changed |= app.tailnet_tick();
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     // Once, with the server that has the keyboard in front: never from one on the window to the next.

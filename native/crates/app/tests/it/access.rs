@@ -703,6 +703,39 @@ fn the_server_s_addresses_are_said_and_one_is_chosen() {
 }
 
 #[test]
+fn the_tailscale_switch_asks_first_and_is_locked_by_a_policy() {
+    let mut runtime = scene("access-tailscale-on");
+    assert!(said(&runtime).contains("Everyone on your tailnet can reach this server here."));
+    assert!(said(&runtime).contains("https://box.example.ts.net"));
+    press(&mut runtime, "tailscale-switch");
+    assert!(said(&runtime).contains("Disable Tailscale HTTPS?"));
+    press(&mut runtime, "tailscale-no");
+    assert!(runtime.state.tailnet.question().is_none());
+
+    let mut runtime = scene("access-tailscale-managed");
+    assert!(said(&runtime).contains("Example's policy does not allow"));
+    assert!(!runtime.state.may_publish());
+    runtime.update(|app, _| app.press_tailnet());
+    assert!(runtime.state.tailnet.question().is_none());
+
+    // The port that was not looked at yet is not taken for the one that was.
+    let mut runtime = scene("access-tailscale-setup");
+    assert!(said(&runtime).contains("Restart and enable"));
+    runtime.update(|app, _| *app.tailnet_port() = rune::TextEdit::new("0"));
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("Enter a port from 1 to 65535."));
+    assert!(!said(&runtime).contains("Restart and enable"));
+}
+
+/// Another machine's server is not this computer's to change.
+#[test]
+fn a_server_elsewhere_has_no_tailscale_switch() {
+    let runtime = scene("access-network");
+    assert!(runtime.find("tailscale").is_some());
+    assert!(runtime.find("tailscale-switch").is_none());
+}
+
+#[test]
 fn without_the_maintain_scope_nothing_is_said_of_the_network() {
     let mut runtime = scene("access-network");
     press(&mut runtime, "close-settings");

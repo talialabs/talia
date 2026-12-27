@@ -8,10 +8,10 @@ use talia_native_client::access::{self, Extent, Reply};
 use talia_native_client::connect::{Ask, Heard, Known};
 use talia_native_client::connection::State;
 use talia_native_client::first_run::{
-    Local, Marker, Record, Status, Supervisor, pairing_url, record,
+    Local, Look, Marker, Record, Status, Supervisor, pairing_url, record,
 };
 use talia_native_client::{Action, Client, Event, Pairing, Session, Store, http};
-use talia_native_testing::{Home, PATIENCE, Server, server_environment, server_program};
+use talia_native_testing::{Home, PATIENCE, Server, Tailscale, server_environment, server_program};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::{ONE_AT_A_TIME, event, until};
@@ -675,4 +675,102 @@ async fn review_a_long_first_start_is_not_killed() {
     tokio::time::sleep(Duration::from_secs(200)).await;
     let starts = std::fs::read_to_string(&starts).expect("it started");
     assert_eq!(starts.lines().count(), 1, "it was killed and started again");
+}
+
+async fn told_so(what: &str, done: impl Fn() -> bool) {
+    let wait = async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let waited = tokio::time::timeout(PATIENCE, wait).await;
+    waited.unwrap_or_else(|_| panic!("{what} did not happen"));
+}
+
+/// What `work` answers, which holds its thread until then.
+async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.expect("it ends")
+}
+
+/// The switch "Tailscale HTTPS": the app's server starts again with the option and without it, at
+/// the same address, and the next one that the app starts has it too.
+#[tokio::test]
+async fn the_apps_server_is_published_on_the_tailnet_and_taken_back() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let tailscale = Tailscale::new(&home);
+    let store = Store::in_home(&home.path().join("home"));
+    let base = home.path().join("base");
+    let port = || record(&base).and_then(|record| record.tailscale_serve_port);
+    let (supervisor, mut told) = look_after(local(&home), &store);
+    let session = signed_in(settled(&mut told).await);
+    store.save(&session).expect("it is kept");
+    let first = record(&base).expect("its record");
+    assert_eq!(port(), None);
+
+    let here = local(&home);
+    let look = aside(move || (here.look_at_tailnet(None), here.look_at_tailnet(Some(8443)))).await;
+    assert_eq!(look.0, Ok(Look::default()));
+    let there = Look {
+        address: Some("https://desktop.invalid:8443".into()),
+        ..Look::default()
+    };
+    assert_eq!(look.1, Ok(there));
+
+    let on = supervisor.publish(Some(8443));
+    aside(move || on.recv()).await.expect("an answer").unwrap();
+    let ready = Status::Ready {
+        origin: first.origin.clone(),
+        environment_id: session.environment_id.clone(),
+        session: None,
+    };
+    assert_eq!(settled(&mut told).await, ready);
+    assert_eq!(port(), Some(8443));
+    let publish = format!("serve --bg --https=8443 http://127.0.0.1:{}", first.port);
+    told_so("publishing", || tailscale.was_told(&publish)).await;
+    tailscale.leads(8443, first.port);
+
+    let off = supervisor.publish(None);
+    aside(move || off.recv()).await.expect("an answer").unwrap();
+    assert!(tailscale.was_told("serve --https=8443 --set-path=/ off"));
+    assert_eq!(settled(&mut told).await, ready);
+    assert_eq!((port(), Marker::read(&store).serve_port), (None, None));
+
+    // An app that starts again starts it so again.
+    let on = supervisor.publish(Some(443));
+    aside(move || on.recv()).await.expect("an answer").unwrap();
+    drop(supervisor);
+    let (_supervisor, mut told) = look_after(local(&home), &store);
+    assert_eq!(settled(&mut told).await, ready);
+    assert_eq!(port(), Some(443));
+}
+
+/// The installed service is changed by the server's program, whose refusal the person reads.
+#[tokio::test]
+async fn the_service_is_published_by_the_program() {
+    let home = Home::new();
+    let script = home.path().join("talia");
+    let text = "#!/bin/sh\necho \"$*\" >> \"$HOME/asked\"\n\
+                [ \"$3\" = on ] && exit 0\necho 'It is not installed.' >&2\nexit 1\n";
+    std::fs::write(&script, text).expect("the script");
+    let run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&script, run).expect("a program");
+    let local = Local {
+        program: Some(script),
+        ..local(&home)
+    };
+    let done = aside(move || {
+        (
+            local.publish_service(Some(443)),
+            local.publish_service(None),
+        )
+    })
+    .await;
+    assert_eq!(done, (Ok(()), Err("It is not installed.".to_owned())));
+    let asked = std::fs::read_to_string(home.path().join("home/asked")).expect("it was asked");
+    let base = home.path().join("base").display().to_string();
+    let words = ["on --port 443", "off"];
+    let words = words.map(|words| format!("service tailscale {words} --base-dir {base}\n"));
+    assert_eq!(asked, words.concat());
 }
