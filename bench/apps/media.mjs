@@ -55,7 +55,9 @@ export function addMedia(db, { userdata, project, pictures, videos }) {
   mkdirSync(shots, { recursive: true });
   const files = Array.from({ length: 20 }, (_, i) => {
     const path = join(shots, `shot-${i + 1}.png`);
-    const file = screenshot(i + 1, 300_000 + (((i + 1) * 7) % 20) * 140_000);
+    // The last that was sent and the last that is named stand on the screen together. They are of like size: README.md, "The home".
+    const inSight = i === 9 || i === 19;
+    const file = screenshot(i + 1, inSight ? 1_000_000 : 300_000 + (((i + 1) * 7) % 20) * 140_000);
     writeFileSync(path, file);
     return { path, size: file.length };
   });
