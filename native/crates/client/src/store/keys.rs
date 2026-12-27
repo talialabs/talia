@@ -4,7 +4,8 @@
 //! on another network can find something else at the same address. So this file opens every
 //! connection that carries the token, or something of the person's, or a ticket: it asks on that
 //! connection which server it is, and sends on the same one. A connection that closes in between
-//! is opened and asked again. Beside that, [`Keys`] sends only while the client's own connection
+//! is opened and asked again. One that has answered waits a while for what is got next ([`Idle`]), as
+//! long as the client's own connection is the same one. Beside that, [`Keys`] sends only while that
 //! ([`Gate::connect`]) is up. Nobody else is given the token.
 //!
 //! What this does not stop: the server's id is public, so a server that copies it still gets the
@@ -53,6 +54,7 @@ use crate::http::{HttpError, PROTOCOL};
 use crate::packed::{self, Unpacked};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
+use crate::store::idle::{Checked, Idle};
 use crate::store::{Direct, Session};
 use crate::transport::{self, Over, Trust};
 use crate::wire::{Capabilities, Environment};
@@ -316,6 +318,8 @@ struct Active {
     only: bool,
     /// The other ways, in the order they are tried.
     others: Vec<Way>,
+    /// Of this connection of the client.
+    idle: Idle,
 }
 
 /// What an attempt over all ways came to.
@@ -351,6 +355,7 @@ impl Gate {
                 route: first.clone(),
                 only: true,
                 others: Vec::new(),
+                idle: Idle::default(),
             }),
             routes: Vec::new(),
             trust,
@@ -443,10 +448,11 @@ impl Gate {
         let active = Active {
             only: self.ends_with(&route),
             others: self.beside(&route),
+            idle: Idle::default(),
             route,
         };
         // First, so that nobody who waits for the connection takes the way before.
-        self.active.send_replace(active);
+        self.active.send_replace(active).idle.end();
         self.count += 1;
         self.up.send_replace(self.count);
         paired_anew
@@ -455,12 +461,19 @@ impl Gate {
     /// There is no connection any more.
     pub(crate) fn close(&self) {
         self.up.send_replace(0);
+        self.active.borrow().idle.end();
+    }
+
+    /// The machine slept, or the network is another one: what waited may be dead without knowing.
+    pub(crate) fn clear_idle(&self) {
+        self.active.borrow().idle.clear();
     }
 
     /// For what runs beside the client's connection.
     pub(crate) fn keys(&self) -> Keys {
         Keys {
             by: By::Now(self.active.subscribe()),
+            idle: None,
             trust: self.trust.clone(),
             up: self.up.subscribe(),
         }
@@ -546,6 +559,12 @@ impl Gate {
     pub(crate) async fn over(&self) {
         let way = self.active.borrow().route.way.clone();
         way.over().await;
+    }
+}
+
+impl Drop for Gate {
+    fn drop(&mut self) {
+        self.active.borrow().idle.end();
     }
 }
 
@@ -706,6 +725,9 @@ const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 const CHECK_PATIENCE: Duration = Duration::from_secs(15);
 /// A connection that a server or a proxy closes right after the check is opened again this often.
 const TRIES: u32 = 3;
+/// One that waited may have died without a word. After this time without an answer a new one is opened
+/// beside it, and whichever answers first is taken. The other one failing is no answer.
+pub(crate) const QUIET: Duration = Duration::from_secs(2);
 /// A server's description is small.
 const LARGEST_DESCRIPTION: usize = 64 * 1024;
 /// The largest answer read whole.
@@ -874,6 +896,8 @@ impl Opens {
 #[derive(Clone)]
 pub(crate) struct Keys {
     by: By,
+    /// Those of the client's connection, for what is pinned to it.
+    idle: Option<Idle>,
     trust: Trust,
     up: watch::Receiver<u64>,
 }
@@ -897,6 +921,7 @@ impl Keys {
     fn fixed(&self, way: Way) -> Self {
         Self {
             by: By::Always(way),
+            idle: None,
             ..self.clone()
         }
     }
@@ -904,7 +929,15 @@ impl Keys {
     /// The same for the way in use now, whatever is used later: for what belongs together, as a
     /// ticket and the socket it opens.
     pub(crate) fn pinned(&self) -> Self {
-        self.fixed(self.way())
+        let By::Now(active) = &self.by else {
+            return self.clone();
+        };
+        // Both of the same connection.
+        let active = active.borrow();
+        Self {
+            idle: Some(active.idle.clone()),
+            ..self.fixed(active.route.way.clone())
+        }
     }
 
     /// Whether the server in use runs on this computer. Not said of a way that is fixed.
@@ -961,6 +994,8 @@ impl Keys {
     /// The same way, for as long as it leads to no such number: those are only good while the
     /// connection is held to Tailscale ([`Keys::protected`]).
     pub(crate) fn beside_tailscale(mut self) -> Self {
+        // Those that wait were opened without this.
+        self.idle = None;
         self.trust = self.trust.over(Over::Other);
         self
     }
@@ -1159,12 +1194,13 @@ impl Keys {
         mut request: Request<Full<Bytes>>,
         version: Option<i64>,
         while_up: bool,
-    ) -> Result<(Response<Incoming>, Environment), Unsent> {
+    ) -> Result<(Response<Incoming>, Environment, Checked), Unsent> {
         for _ in 0..TRIES {
             if while_up {
                 self.up().map_err(Unsent::Words)?;
             }
-            let (mut sender, environment) = self.checked(origin).await.map_err(Unsent::Unopened)?;
+            let (sender, environment) = self.checked(origin).await.map_err(Unsent::Unopened)?;
+            let mut one = Checked::now(origin, sender);
             let theirs = environment.orchestration_protocol_version;
             if let Some(ours) = version
                 && theirs != version
@@ -1173,7 +1209,7 @@ impl Keys {
                 return Err(Unsent::Unopened(Unopened::OtherVersion(why)));
             }
             // It may have closed after its answer: then it is opened and asked again.
-            if sender.ready().await.is_err() {
+            if one.sender.ready().await.is_err() {
                 continue;
             }
             // It may have been lost while the address was asked, or the way is not to be used now.
@@ -1181,8 +1217,8 @@ impl Keys {
                 self.up().map_err(Unsent::Words)?;
             }
             self.way().may_be_sent().map_err(Unsent::Words)?;
-            match sender.try_send_request(request).await {
-                Ok(answer) => return Ok((answer, environment)),
+            match one.sender.try_send_request(request).await {
+                Ok(answer) => return Ok((answer, environment, one)),
                 Err(mut error) => match error.take_message() {
                     Some(unsent) => request = unsent,
                     None => return Err(Unsent::Lost(error.into_error().to_string())),
@@ -1222,7 +1258,7 @@ impl Keys {
             .body(Full::new(Bytes::from(body)))
             .map_err(|error| failed(&error))?;
         let answered = self.on_checked(origin, request, None, false).await;
-        let (answer, _) = answered.map_err(|error| match error {
+        let (answer, ..) = answered.map_err(|error| match error {
             Unsent::Words(why) => Unopened::Failed(why.into()),
             Unsent::Lost(why) => failed(&why),
             Unsent::Unopened(why) => why,
@@ -1264,12 +1300,7 @@ impl Keys {
             self.address(&opens, &mut request, signed)?;
             // Kept only where there may be another session to send it with, once.
             let kept = std::mem::take(&mut again).then(|| request.clone());
-            let answer = match self.on_checked(opens.origin(), request, None, true).await {
-                Ok((answer, _)) => answer,
-                Err(Unsent::Words(why)) => return Err(Unanswered::NotSent(why)),
-                Err(Unsent::Unopened(why)) => return Err(Unanswered::NotSent(why.words())),
-                Err(Unsent::Lost(why)) => return Err(Unanswered::Lost(why)),
-            };
+            let answer = self.answer(&opens, request, signed).await?;
             let Some(same) = kept.filter(|_| answer.status() == StatusCode::UNAUTHORIZED) else {
                 return Ok(answer);
             };
@@ -1279,6 +1310,77 @@ impl Keys {
             };
             (pass, request) = (Ok(another), same);
         }
+    }
+
+    /// Sends it on a connection that waits, if there is one, and on a new one otherwise. What waited can
+    /// have died: then it is asked once more. So that is for what changes nothing alone.
+    async fn answer(
+        &self,
+        opens: &Opens,
+        mut request: Request<Full<Bytes>>,
+        signed: bool,
+    ) -> Result<Response<Incoming>, Unanswered> {
+        let origin = opens.origin();
+        let gets = [Method::GET, Method::HEAD].contains(request.method());
+        let waits = { self.idle.as_ref().filter(|_| gets) }
+            .and_then(|idle| Some((idle, idle.take(origin)?)));
+        let Some((idle, mut one)) = waits else {
+            return self.on_new(origin, request).await;
+        };
+        // It may have been lost while the session was asked for, or the way is not to be used now.
+        self.up().map_err(Unanswered::NotSent)?;
+        self.way().may_be_sent().map_err(Unanswered::NotSent)?;
+        let mut asked = std::pin::pin!(one.sender.try_send_request(request.clone()));
+        let quiet = match tokio::time::timeout(QUIET, &mut asked).await {
+            Ok(Ok(answer)) => {
+                idle.give_back(one);
+                return Ok(answer);
+            }
+            Ok(Err(_)) => false,
+            Err(_) => true,
+        };
+        // The others waited as long.
+        idle.clear();
+        // A proof is good for one request.
+        self.address(opens, &mut request, signed)?;
+        let mut anew = std::pin::pin!(self.on_new(origin, request));
+        if !quiet {
+            return anew.await;
+        }
+        let answer = tokio::select! {
+            old = &mut asked => match old {
+                Ok(answer) => answer,
+                Err(_) => return anew.await,
+            },
+            new = &mut anew => match new {
+                Ok(answer) => return Ok(answer),
+                // The old one may only be slow, as long as the server is there at all.
+                Err(why) => tokio::select! {
+                    old = asked => old.map_err(|_| why)?,
+                    () = self.lost() => return Err(why),
+                },
+            },
+        };
+        idle.give_back(one);
+        Ok(answer)
+    }
+
+    /// Sends it on a new connection, which waits for the next one afterwards.
+    async fn on_new(
+        &self,
+        origin: &str,
+        request: Request<Full<Bytes>>,
+    ) -> Result<Response<Incoming>, Unanswered> {
+        let sent = self.on_checked(origin, request, None, true).await;
+        let (answer, _, one) = sent.map_err(|error| match error {
+            Unsent::Words(why) => Unanswered::NotSent(why),
+            Unsent::Unopened(why) => Unanswered::NotSent(why.words()),
+            Unsent::Lost(why) => Unanswered::Lost(why),
+        })?;
+        if let Some(idle) = &self.idle {
+            idle.give_back(one);
+        }
+        Ok(answer)
     }
 
     /// Writes on a request where it goes and who sends it.
@@ -1465,7 +1567,7 @@ impl Keys {
             signing.map_err(|why| Unopened::Failed(Failure::new(why, Stop::at(Hop::Device))))?;
             let origin = opens.origin();
             let answered = self.on_checked(origin, request, version, while_up).await;
-            let (answer, environment) = answered.map_err(|error| match error {
+            let (answer, environment, _) = answered.map_err(|error| match error {
                 Unsent::Words(why) => Unopened::Failed(why.into()),
                 Unsent::Lost(why) => Unopened::Failed(Failure::new(why, Stop::UNREACHABLE)),
                 Unsent::Unopened(why) => why,
@@ -1539,6 +1641,12 @@ impl Keys {
         let mut gate = Gate::by(route.clone(), Vec::new(), trust);
         gate.open(route);
         gate.keys()
+    }
+
+    /// How many connections wait.
+    #[cfg(test)]
+    pub(crate) fn idle(&self) -> usize {
+        self.pinned().idle.map_or(0, |idle| idle.count())
     }
 
     /// Waits for the connection, and gives its number.
