@@ -543,11 +543,7 @@ fn a_message_above_another_one_says_where_it_starts() {
 /// In a thread without a message of its own.
 #[test]
 fn a_long_first_message_of_a_guest_can_be_read_and_answered() {
-    let mut runtime = scene_timed("empty", goes_on);
-    change(&mut runtime, |main| {
-        offered(main, &OWNER);
-        say(main, &tall(&[40]));
-    });
+    let mut runtime = scene_timed("guest-first", goes_on);
     let place = |runtime: &Runtime<App>, key: &str| double_press::places(runtime, key)[0];
     let scroll = |runtime: &mut Runtime<App>, by: f32| {
         let [x, y] = middle(place(runtime, "timeline"));
