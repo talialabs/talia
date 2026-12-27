@@ -320,8 +320,8 @@ fn scroll_to_end_names_the_error_that_is_out_of_sight() {
 #[test]
 fn a_sent_picture_opens_over_the_window_and_closes_again() {
     let mut runtime = scene("sent-pictures");
-    // Two are asked for, the latest first. The scene has them all before the others' turn comes.
-    assert_eq!(pictures_asked(&runtime), ["quay", "south"]);
+    // The scene has them all before one is seen.
+    assert!(pictures_asked(&runtime).is_empty());
 
     // Its close button: a file's card has a part named "preview" too.
     assert!(runtime.find("close-preview").is_none());
@@ -334,7 +334,15 @@ fn a_sent_picture_opens_over_the_window_and_closes_again() {
 #[test]
 fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_not() {
     let mut runtime = scene("sent-pictures");
-    for (id, tag) in [("south", NOT_REACHED), ("quay", "")] {
+    let sent = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
+    show_pictures(&mut runtime, &sent, true);
+    let times = |runtime: &Runtime<App>, id: &str| {
+        let asked = pictures_asked(runtime);
+        asked.iter().filter(|one| *one == id).count()
+    };
+    let (lost, refused) = ("shot-11", "shot-10");
+    assert_eq!((times(&runtime, lost), times(&runtime, refused)), (1, 1));
+    for (id, tag) in [(lost, NOT_REACHED), (refused, "")] {
         let asked = { actions(&runtime).iter() }.find_map(|action| match action {
             Action::Call { number, call } if call.payload["resource"]["attachmentId"] == id => {
                 Some(*number)
@@ -350,8 +358,16 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
         main.heard(Event::Answered { number, answer });
     }
     let pictures = main_of(&runtime).sent_pictures();
-    assert!(!pictures.contains_key("south"));
-    assert!(matches!(pictures.get("quay"), Some(Loaded::Gone)));
+    assert!(!pictures.contains_key(lost));
+    assert!(matches!(pictures.get(refused), Some(Loaded::Gone)));
+    // The server is there again. The row has not moved, and nobody scrolled.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let view = main.view.clone();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!((times(&runtime, lost), times(&runtime, refused)), (2, 1));
 }
 
 /// The attachments that were asked for, in their order. A project's own icon is asked for with the
@@ -412,7 +428,7 @@ fn show_pictures(runtime: &mut Runtime<App>, sent: &Item, with: bool) {
 }
 
 #[test]
-fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
+fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     let mut runtime = scene("sent-pictures");
     let sent = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
     let before = pictures_asked(&runtime).len();
@@ -423,9 +439,23 @@ fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
     assert!(!first.contains(&"shot-0".to_owned()), "{first:?}");
     assert!(first.contains(&"shot-11".to_owned()), "{first:?}");
 
-    // The others follow by themselves, each once.
-    runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
-    settle(&mut runtime);
+    // Nor are they when those are here.
+    let served = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
+        settle(runtime);
+    };
+    served(&mut runtime);
+    assert_eq!(pictures_asked(&runtime).split_off(before), first);
+
+    // Each once, as somebody scrolls to it.
+    let to_the_top = |runtime: &mut Runtime<App>| {
+        for _ in 0..20 {
+            runtime.wheel(800.0, 450.0, 200.0);
+            settle(runtime);
+            served(runtime);
+        }
+    };
+    to_the_top(&mut runtime);
     let mut all = pictures_asked(&runtime).split_off(before);
     assert_eq!(all.len(), 12, "{all:?}");
     all.sort_unstable();
@@ -436,8 +466,8 @@ fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
     show_pictures(&mut runtime, &sent, false);
     assert!(main_of(&runtime).sent_pictures().is_empty());
     show_pictures(&mut runtime, &sent, true);
-    runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
-    settle(&mut runtime);
+    served(&mut runtime);
+    to_the_top(&mut runtime);
     let here = main_of(&runtime).sent_pictures().values();
     assert_eq!(
         { here }

@@ -185,6 +185,8 @@ pub struct Seen {
     opening: Option<String>,
     /// How wide the row of a message with pictures is, by [`kept`] and the message's id.
     rooms: HashMap<String, f32>,
+    /// What is on the screen of what names or brings pictures (`media::in_sight`).
+    sight: HashSet<String>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -342,6 +344,19 @@ impl Seen {
         if wide > 0.0 && self.room(beside, item) != wide {
             self.rooms.insert(kept(beside, item), wide);
             self.version += 1;
+        }
+    }
+
+    /// Whether this is on the screen, by the name it was given there.
+    pub(crate) fn sees(&self, name: &str) -> bool {
+        self.sight.contains(name)
+    }
+
+    pub(crate) fn see(&mut self, name: &str, on: bool) {
+        if on {
+            self.sight.insert(name.to_owned());
+        } else {
+            self.sight.remove(name);
         }
     }
 
@@ -975,13 +990,11 @@ impl Main {
             return;
         }
         let thread = self.thread_id().map(str::to_owned);
-        let under_way = self.shelf.begin();
         self.picture_file(beside, origin, move |main, file| {
             // Another thread is open now.
             if main.thread_id().map(str::to_owned) == thread {
                 main.keep_answer(key, file);
             }
-            main.picture_came(under_way);
         });
     }
 
@@ -1012,7 +1025,6 @@ impl Main {
         let call = pictures::file_address(&written.thread, &written.path, written.relative);
         let of = Key::File(written.thread.clone(), written.path.clone());
         let thread = self.thread_id().map(str::to_owned);
-        let under_way = self.shelf.begin();
         self.call(call, move |main, answer| {
             let is_here = main.thread_id().map(str::to_owned) == thread;
             let wanted = match answer {
@@ -1027,7 +1039,6 @@ impl Main {
                 }
             };
             let Some((address, revision)) = wanted else {
-                main.picture_came(under_way);
                 return;
             };
             main.get_file(
@@ -1044,7 +1055,6 @@ impl Main {
                     if main.thread_id().map(str::to_owned) == thread {
                         main.keep_answer(key, file);
                     }
-                    main.picture_came(under_way);
                 },
             );
         });

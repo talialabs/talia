@@ -649,6 +649,52 @@ fn a_thread_opened_again_has_its_answers_pictures_and_asks_whether_they_changed(
     pictured(&mut runtime, "Preview The two curves");
 }
 
+#[test]
+fn a_picture_of_an_answer_nobody_scrolled_to_is_not_got() {
+    let mut runtime = scene("answer-pictures");
+    main_mut(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let first = |is: fn(&Kind) -> bool| {
+            let found = thread.items.iter().find(|item| is(&item.kind));
+            (**found.expect("one of the kind")).clone()
+        };
+        let asks = first(|kind| matches!(kind, Kind::User { .. }));
+        let says = first(|kind| matches!(kind, Kind::Assistant { .. }));
+        let turn = |at: usize| {
+            let of = |item: &Item, name: &str| {
+                let mut item = item.clone();
+                item.id = format!("{name}-{at}");
+                item.message = Some(item.id.clone());
+                item.run = Some(format!("run-{at}"));
+                item
+            };
+            let mut says = of(&says, "says");
+            says.kind = Kind::Assistant {
+                text: format!("Here:\n\n![Picture {at}](charts/far-{at}.png)"),
+                streaming: false,
+            };
+            [Arc::new(of(&asks, "asks")), Arc::new(says)]
+        };
+        let items: Vec<_> = (0..12).flat_map(turn).collect();
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    main_mut(&mut runtime, serve);
+    let seen = (0..12).filter(|at| times(&runtime, &format!("far-{at}.png")) > 0);
+    let seen: Vec<usize> = seen.collect();
+    assert_eq!(seen.last(), Some(&11), "{seen:?}");
+    assert!(!seen.contains(&0) && seen.len() < 4, "{seen:?}");
+    for _ in 0..40 {
+        runtime.wheel(800.0, 450.0, 200.0);
+        settle(&mut runtime);
+    }
+    for at in 0..12 {
+        assert_eq!(times(&runtime, &format!("far-{at}.png")), 1, "{at}");
+    }
+}
+
 /// Refuses the address of every file asked for after the first `answered` actions.
 fn refuse(main: &mut Main, answered: usize) {
     let talia_native::app::Server::Scripted(actions) = &main.server else {
