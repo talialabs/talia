@@ -9,7 +9,7 @@ use talia_native_client::guest_share::Share;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::details_card_scenes::allow;
-use crate::scenes::{Scene, answer_call, tools};
+use crate::scenes::{NOW, Scene, answer_call, tools};
 use crate::{labs_view, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -110,6 +110,8 @@ pub fn say(main: &mut Main, share: &Value) {
 
 fn shared(app: &mut App, dark: bool, share: &Value) {
     tools(app, dark);
+    // Else every link has expired by the day the picture is taken.
+    app.hold_clock(|| NOW);
     if let Some(main) = app.main_mut() {
         // As soon as it is shown, the app asks what the session may.
         say(main, share);

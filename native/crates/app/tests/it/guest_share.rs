@@ -114,7 +114,7 @@ fn who_may_make_a_link_is_offered_it_in_both_menus() {
     assert!(runtime.find("guest-dialog").is_some());
     press(&mut runtime, "guest-cancel");
     assert!(runtime.find("guest-dialog").is_none());
-    right_click(&mut runtime, "thread-t1");
+    right_click(&mut runtime, "t1");
     assert!(entries(&runtime).iter().any(|one| one == ENTRY));
     press(&mut runtime, "thread-menu-share-with-guest");
     assert!(runtime.find("guest-dialog").is_some());
