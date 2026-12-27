@@ -229,6 +229,29 @@ fn off(runtime: &Runtime<App>, key: &str) -> bool {
     element(runtime, key).disabled
 }
 
+/// In a narrow window the QR code goes under the link, which keeps a width to be read in, and in a
+/// wide one it stands beside it.
+#[test]
+fn the_pairing_link_is_not_squeezed_by_its_code_in_a_narrow_window() {
+    let runtime = scene_in("access", (400.0, 860.0), || scenes::NOW);
+    let [left, top, wide, high] = element(&runtime, "share-panel").rect;
+    let [_, link, link_wide, link_high] = element(&runtime, "url").rect;
+    assert!(
+        link_wide >= wide - 1.0,
+        "the link has {link_wide} of {wide}"
+    );
+    let [x, y, w, h] = element(&runtime, "qr").rect;
+    assert!(y >= link + link_high, "the code is beside the link");
+    assert!(x >= left && x + w <= left + wide, "the code is cut off");
+    assert!(y + h <= top + high, "the code runs out of its card");
+    crate::still::forget();
+    let runtime = scene("access");
+    let [_, link, link_wide, _] = element(&runtime, "url").rect;
+    let [_, y, ..] = element(&runtime, "scan").rect;
+    assert!(link_wide >= 240.0, "{link_wide}");
+    assert!((y - link).abs() < 1.0, "the code is under the link");
+}
+
 /// In a narrow window the buttons go under the title, and in a wide one they stand beside it.
 #[test]
 fn the_buttons_of_pairing_are_not_cut_off_in_a_narrow_window() {
