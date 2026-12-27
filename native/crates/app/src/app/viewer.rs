@@ -21,6 +21,7 @@ use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
 use super::pages::Page;
+use super::picture_shelf::Key;
 use super::players::{self, Shelf};
 use super::{Main, PaneId, settings};
 
@@ -740,7 +741,10 @@ impl Main {
             Origin::Draft(bytes)
             | Origin::Hosted { bytes, .. }
             | Origin::Diagram { file: bytes, .. } => then(self, Ok(bytes)),
-            Origin::Attachment(id) => self.asked_file(attached::ask(&id), then),
+            Origin::Attachment(id) => {
+                let call = attached::ask(&id);
+                self.kept_file(Key::Attachment(id), call, then);
+            }
             Origin::Named { source, .. } => self.named_file(beside, &source, then),
             Origin::Viewed { path, .. } => {
                 let cwd = self.folder_of(beside).unwrap_or_default();
@@ -749,7 +753,8 @@ impl Main {
             }
             Origin::Output { item, index } => match self.thread_of_item(beside, &item) {
                 Some(thread) => {
-                    self.asked_file(pictures::output_address(&thread, &item, index), then);
+                    let call = pictures::output_address(&thread, &item, index);
+                    self.kept_file(Key::Output(item, index), call, then);
                 }
                 None => then(self, Err(no_file())),
             },
@@ -788,6 +793,24 @@ impl Main {
             }
             None => then(self, Err(no_file())),
         }
+    }
+
+    /// One that never changes: from the shelf, or from the server and then kept there.
+    fn kept_file(
+        &mut self,
+        key: Key,
+        call: Call,
+        then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
+    ) {
+        if let Some((file, _)) = self.shelf.get(&key) {
+            return then(self, Ok(file));
+        }
+        self.asked_file(call, move |main, file| {
+            if let Ok(file) = &file {
+                main.shelf.put(key, file, None);
+            }
+            then(main, file);
+        });
     }
 
     /// Asks where the file is, and gets it.
@@ -907,24 +930,32 @@ impl Main {
         if let Some((path, relative)) = self.host_path(beside, &origin)
             && let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned)
         {
+            let of = Key::File(thread.clone(), path.clone());
+            let (file, revision) = self.shelf.get(&of).unzip();
             let written = Written {
                 beside: beside.map(str::to_owned),
                 thread,
                 path,
                 relative,
                 mark: self.view_of(beside).and_then(pictures::written_mark),
-                revision: None,
+                revision: revision.flatten(),
             };
             self.seen.files.insert(key.clone(), written);
+            // Shown as it was last, until the server says that it is another now.
+            if let Some(file) = file {
+                self.keep_answer(key.clone(), Ok(file));
+            }
             self.ask_written(key);
             return;
         }
         let thread = self.thread_id().map(str::to_owned);
+        let under_way = self.shelf.begin();
         self.picture_file(beside, origin, move |main, file| {
             // Another thread is open now.
             if main.thread_id().map(str::to_owned) == thread {
                 main.keep_answer(key, file);
             }
+            main.picture_came(under_way);
         });
     }
 
@@ -953,41 +984,61 @@ impl Main {
             return;
         };
         let call = pictures::file_address(&written.thread, &written.path, written.relative);
+        let of = Key::File(written.thread.clone(), written.path.clone());
         let thread = self.thread_id().map(str::to_owned);
+        let under_way = self.shelf.begin();
         self.call(call, move |main, answer| {
-            if main.thread_id().map(str::to_owned) != thread {
-                return;
-            }
-            let answer = match answer {
-                Ok(answer) => answer,
+            let is_here = main.thread_id().map(str::to_owned) == thread;
+            let wanted = match answer {
+                _ if !is_here => None,
+                Ok(answer) => main.changed_file(&key, &answer),
                 Err(refusal) => {
-                    main.keep_answer(key, Err(refusal));
-                    return;
+                    if refusal.tag != NOT_REACHED {
+                        main.shelf.forget(&of);
+                    }
+                    main.keep_answer(key.clone(), Err(refusal));
+                    None
                 }
             };
-            let revision = answer["fileRevision"].as_str().map(str::to_owned);
-            let shown = matches!(main.seen.answers.get(&key), Some(Answer::Ready(_)));
-            let Some(written) = main.seen.files.get_mut(&key) else {
-                return;
-            };
-            if shown && revision.is_some() && written.revision == revision {
-                return;
-            }
-            written.revision = revision;
-            let Some(address) = attached::address(&answer).map(str::to_owned) else {
-                main.keep_answer(key, Err(no_file()));
+            let Some((address, revision)) = wanted else {
+                main.picture_came(under_way);
                 return;
             };
             main.get_file(
                 Source::Path(address),
                 |_| None,
                 move |main, file| {
-                    if main.thread_id().map(str::to_owned) == thread {
-                        main.keep_answer(key, file.map(|file| file.bytes));
+                    let file = file.map(|file| file.bytes);
+                    // Without a word for its state it could not be told from the next one.
+                    match &file {
+                        Ok(file) if revision.is_some() => main.shelf.put(of, file, revision),
+                        Ok(_) => main.shelf.forget(&of),
+                        Err(_) => {}
                     }
+                    if main.thread_id().map(str::to_owned) == thread {
+                        main.keep_answer(key, file);
+                    }
+                    main.picture_came(under_way);
                 },
             );
         });
+    }
+
+    /// Where the file is to be got that the server speaks of in `answer`, and its revision. None
+    /// when the one that is shown is that one.
+    fn changed_file(&mut self, key: &str, answer: &Value) -> Option<(String, Option<String>)> {
+        let revision = answer["fileRevision"].as_str().map(str::to_owned);
+        let shown = matches!(self.seen.answers.get(key), Some(Answer::Ready(_)));
+        let written = self.seen.files.get_mut(key)?;
+        if shown && revision.is_some() && written.revision == revision {
+            return None;
+        }
+        written.revision.clone_from(&revision);
+        let address = attached::address(answer).map(str::to_owned);
+        if address.is_none() {
+            self.keep_answer(key.to_owned(), Err(no_file()));
+        }
+        Some((address?, revision))
     }
 
     fn keep_answer(&mut self, key: String, file: Result<Arc<[u8]>, Refusal>) {
@@ -1020,8 +1071,9 @@ impl Main {
         self.seen.version += 1;
     }
 
-    /// The agent may have written files: their pictures are asked for again.
-    pub(crate) fn reask_written(&mut self) {
+    /// The agent may have written files: their pictures are asked for again. And so are, once the
+    /// server is there `again`, those it could not be asked about.
+    pub(crate) fn reask_written(&mut self, again: bool) {
         if self.seen.files.is_empty() {
             return;
         }
@@ -1038,7 +1090,7 @@ impl Main {
             let Some(mark) = marks.get(&written.beside) else {
                 continue;
             };
-            if *mark != written.mark {
+            if *mark != written.mark || (again && written.revision.is_none()) {
                 written.mark.clone_from(mark);
                 stale.push(key.clone());
             }

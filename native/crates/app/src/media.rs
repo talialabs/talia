@@ -66,6 +66,21 @@ pub fn above(
         [one] => Some(lone(look, one, loaded.get(&one.id))),
         many => Some(shared(look, many, loaded)),
     };
+    let waiting: Vec<String> = { pictures.iter() }
+        .filter(|one| matches!(loaded.get(&one.id), Some(Loaded::Waiting)))
+        .map(|one| one.id.clone())
+        .collect();
+    // Those on screen are got before the others of the thread.
+    let shown = shown.map(|shown| {
+        if waiting.is_empty() {
+            return shown;
+        }
+        shown.on_layout(move |app: &mut App, _: [f32; 4]| {
+            if let Some(main) = app.main_mut() {
+                main.want_sent_pictures(&waiting);
+            }
+        })
+    });
     let folds = files.len() > FOLD_AT;
     let first = if folds && !all {
         FOLD_AT - 1
