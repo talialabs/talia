@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::Pixels;
+use rune_text_fonts::fonts::default_fonts::native_inter_bytes;
 use serde_json::json;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::connection::State as Connection;
@@ -57,11 +58,29 @@ fn key(project: &wire::Project) -> Key {
     (project.workspace_root.clone(), project.favicon_path.clone())
 }
 
-/// An SVG is drawn by Rune, which fetches nothing it names.
+/// Whether an SVG may have words in it: only then the fonts are worth reading. A compressed one
+/// does not say.
+fn has_words(file: &[u8]) -> bool {
+    file.starts_with(&[0x1F, 0x8B]) || file.windows(4).any(|four| four == b"text")
+}
+
+/// The size and the pixels of an SVG, drawn by Rune, which fetches nothing the file names and knows
+/// no font but those it is given: without one it leaves the words out. They are set in the app's
+/// own Inter, regular or semibold, whatever font the file names.
+pub(crate) fn svg(file: &[u8], side: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let mut options = rune::SvgRasterOptions::new(side);
+    if has_words(file) {
+        for weight in [0, 2] {
+            options = options.font_bytes(Arc::clone(native_inter_bytes(weight)));
+        }
+    }
+    rune::svg_rgba_with_options(file, &options).ok()
+}
+
+/// The pixels of a picture or an SVG.
 pub(crate) fn drawn(file: &[u8], side: u32) -> Option<Decoded> {
     decode(file, side, side).or_else(|| {
-        let options = rune::SvgRasterOptions::new(side);
-        let (width, height, rgba) = rune::svg_rgba_with_options(file, &options).ok()?;
+        let (width, height, rgba) = svg(file, side)?;
         Some(Decoded {
             natural: (width, height),
             size: (width, height),
@@ -402,6 +421,65 @@ mod tests {
 
     const PICTURE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
 <rect width="8" height="8" fill="#c02"/></svg>"##;
+
+    /// An icon as many projects have it: a letter on a tile, in the fonts of whoever looks at it.
+    fn letter(font: &str) -> String {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="14" fill="#dc2626"/>
+<text x="32" y="32" dy="0.35em" text-anchor="middle" {font} font-size="32" fill="#ffffff">A</text>
+</svg>"##
+        )
+    }
+
+    /// Where the white of the letter is, as left, top, right and bottom, and how much of it.
+    fn white(drawn: &Decoded) -> Option<([usize; 4], usize)> {
+        let width = drawn.size.0 as usize;
+        let (pixels, _) = drawn.rgba.as_chunks::<4>();
+        let white = { pixels.iter().enumerate() }
+            .filter(|(_, pixel)| pixel.iter().all(|part| *part > 200))
+            .map(|(at, _)| (at % width, at / width));
+        let white: Vec<(usize, usize)> = white.collect();
+        let across = || white.iter().map(|at| at.0);
+        let down = || white.iter().map(|at| at.1);
+        let bounds = [
+            across().min()?,
+            down().min()?,
+            across().max()?,
+            down().max()?,
+        ];
+        Some((bounds, white.len()))
+    }
+
+    #[test]
+    fn the_letter_of_an_icon_is_drawn_whatever_font_it_names() {
+        let list = "ui-sans-serif, system-ui, -apple-system, sans-serif";
+        for font in [
+            format!(r#"font-family="{list}""#),
+            r#"font-family="No Such Font""#.to_owned(),
+            r#"font-family="monospace""#.to_owned(),
+            r#"font-family="serif""#.to_owned(),
+            String::new(),
+        ] {
+            let drawn = drawn(letter(&font).as_bytes(), SIDE).expect("a picture");
+            assert_eq!(drawn.size, (SIDE, SIDE));
+            let ([left, top, right, bottom], much) = white(&drawn).expect("a letter");
+            assert!(much > 60, "{font}: {much}");
+            // In the middle of the tile, as a browser has it.
+            assert!((28..=35).contains(&usize::midpoint(left, right)), "{font}");
+            assert!((28..=35).contains(&usize::midpoint(top, bottom)), "{font}");
+            assert!((15..=30).contains(&(bottom - top)), "{font}");
+        }
+    }
+
+    #[test]
+    fn a_bold_letter_is_bolder() {
+        let much = |weight: &str| {
+            let file = letter(&format!(r#"font-weight="{weight}""#));
+            white(&drawn(file.as_bytes(), SIDE).expect("a picture")).map(|(_, much)| much)
+        };
+        assert!(much("600") > much("400"));
+    }
 
     /// A server over SSH is reached through a door on this computer with another port each time.
     #[test]
