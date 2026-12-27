@@ -328,8 +328,10 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
         .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| shown_commit(look, main, sha)))
         .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()));
-    // Two pickers leave less room for the rest.
-    let picks = main.diff_base().is_some() || !main.diff_sections().is_empty();
+    // Two pickers, or a commit's hash that is pressed, leave less room for the rest.
+    let picks = main.diff_commit().is_some()
+        || main.diff_base().is_some()
+        || !main.diff_sections().is_empty();
     row()
         .h(40.0)
         .px(12.0)
