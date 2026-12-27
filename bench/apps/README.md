@@ -34,7 +34,7 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Pictures and videos** are timed until nothing changes any more where the thread ends: a picture that is half there is
   not shown. With the server on another machine that is 62 ms away there and back in this group, at 20 Mbit/s, and what
   came from it is counted at the network, all of it, not the files alone: in the whole step (15 s, or 8 s when it is opened again)
-  with the three seconds before it, and for the first opening of the pictures also until those in sight are whole and ten seconds later. So a picture that an app shows from its own disk is
+  with the three seconds before it (75 in the step after a quiet minute, whose download the table does not show), and for the first opening of the pictures also until those in sight are whole and ten seconds later. So a picture that an app shows from its own disk is
   seen there, also after it was quit and started; what an app loads during that start itself is not in the number. The group
   is the last of a round, after what the memory is counted for, and begins from the kept home again.
 - **After a quiet minute.** An app has connections open from what it fetched a moment ago, and a thread that is opened soon after a
@@ -89,8 +89,8 @@ the first had 1.1 MB and the second 0.2 MB. That measured the test's own data an
 
 - Linux speeds a connection up step by step. When two answers begin together and the small one goes first, it stops too soon with the
   large one, which then takes only about 13 of 20 Mbit/s. When the large one goes first, both together fill the line.
-- Which goes first is chance: talia's server answers the named one first and T3 Code's the sent one, whatever their size and
-  whichever is asked for first.
+- Which goes first says nothing about how quick an app is: talia's server always answered the named one first and T3 Code's the sent
+  one, whatever their size and whichever was asked for first. More rounds do not even that out.
 
 So the sizes decided who was quicker. The servers of talia 0.1.0-rehearsal.51 and T3 Code 0.1.19-nightly.20261227.6872 by themselves,
 asked for both pictures at once on two open connections, 62 ms there and back at 20 Mbit/s, until both are whole (the middle of 6 or 7
