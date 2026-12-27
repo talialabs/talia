@@ -6,6 +6,8 @@
 #[doc(hidden)] pub mod drop_pointer;
 #[cfg(target_os = "macos")]
 #[doc(hidden)] pub mod fn_key;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[doc(hidden)] pub mod even_scroll;
 #[doc(hidden)] pub mod host_events;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 #[doc(hidden)] pub mod mobile_key_code;

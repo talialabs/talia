@@ -354,6 +354,15 @@ impl FrameHost for WindowFrame<'_> {
             self.state.deferred = deferred;
             self.state.shown = shown;
         }
+        // Each frame moves by what the trackpad did in its own stretch of time.
+        #[cfg(target_os = "macos")]
+        {
+            let until = target.and_then(|target| {
+                let period = self.host.win.as_ref()?.native.pacing.as_ref()?.hw_period();
+                target.checked_sub(period + crate::input::even_scroll::BEHIND)
+            });
+            self.host.release_scroll(until);
+        }
         if self.host.gpu.is_none() {
             return Gate::Skip;
         }
