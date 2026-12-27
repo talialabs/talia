@@ -4176,7 +4176,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   launcher of `talia install`), and not a server's own download, known by `web/` beside it, which has `talia update`. An app
   with none of its own **gets none**: which server it uses was the person's choice, and one that appears beside it would be
   started from then on in place of an installed one. The README and licences beside the app follow when the README
-  there is that of the app's own download and of the version before.
+  there is that of the app's own download and of the version before. `VERSION` goes first (`swap::runs`): the new app
+  starts its server at once, which reads that file at its start and would name the version before until the next one.
 - Refused before anything is touched: an archive without a server for an app that has one, a server that does not run here or that
   could not read the data of the one before (`service last-migration`), a `talia` that does not answer as talia's server,
   one that cannot be read, and one from which a server runs that this app did not start (`Failure::Served`, by

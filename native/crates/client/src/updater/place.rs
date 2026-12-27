@@ -42,6 +42,11 @@ impl Drop for Folder {
     }
 }
 
+/// Where the archive was unpacked, in the folder `path`.
+pub(super) fn next(path: &Path) -> PathBuf {
+    path.join(NEXT)
+}
+
 impl Folder {
     /// Where the updates of `app` are made: `.talia-desktop.update` beside `talia-desktop`.
     #[must_use]
@@ -103,7 +108,7 @@ impl Folder {
     /// Where the archive was unpacked.
     #[must_use]
     pub fn next(&self) -> PathBuf {
-        self.path.join(NEXT)
+        next(&self.path)
     }
 
     /// Where the updater of an earlier version of talia kept the version before.
