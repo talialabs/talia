@@ -5,7 +5,7 @@ use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::connect_switch_scenes::{asked, linked, says};
+use talia_native::connect_switch_scenes::{asked, linked, says, unlinked};
 
 use crate::window::main_of;
 use crate::{scene, settle};
@@ -96,6 +96,8 @@ fn the_machine_is_asked_when_the_page_opens() {
     let mut runtime = scene("connect-switch-off");
     settle(&mut runtime);
     let main = runtime.state.main_mut().expect("the main screen");
+    // What the page of the switch has asked: a question that waits is not asked a second time.
+    says(main, &unlinked());
     main.open_settings(Page::General);
     settle(&mut runtime);
     let before = asked(main_of(&runtime)).len();

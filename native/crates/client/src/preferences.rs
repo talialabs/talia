@@ -226,6 +226,7 @@ pub const BUILT: &[&str] = &[
     "preview-tunnel",
     TALIA_CONNECT,
     CONNECT_ACCOUNT,
+    PHONE,
     "hold-webhooks-while-offline",
     "connect-device-approval",
     // Environments
