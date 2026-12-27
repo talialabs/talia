@@ -20,7 +20,7 @@
  *      auth <n> <host> <realm> <again>, authed <n>, files <n> <several> <kinds>, filed <n>,
  *      downloaded <n> <id> <bytes> <name> <url> <ms>, broken <n> <name> <url> <ms>, found <n> <count>, cursor <n> <name>,
  *      local <n> <wish> <|proxy|rules>, free 0 <wish>, begun <n> <loads begun> <address>,
- *      came <n> <loads begun> <address> <status> <back> <forward>, and those of drive.c
+ *      came <n> <loads begun> <address> <status> <back> <forward>, fetches <n> <loads begun>, and those of drive.c
  *
  * A page may say and do anything. So nothing here grows with what it does: its state is told at
  * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
@@ -748,6 +748,11 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
     if (webkit_response_policy_decision_is_mime_type_supported(answer) &&
         !is_attachment(webkit_response_policy_decision_get_response(answer)))
       return FALSE;
+    if (tab->drive && webkit_response_policy_decision_is_main_frame_main_resource(answer)) {
+      char *begun = g_strdup_printf("%u", tab->begun);
+      tell("fetches", tab->number, begun, NULL);
+      g_free(begun);
+    }
     webkit_policy_decision_download(decision);
     return TRUE;
   }

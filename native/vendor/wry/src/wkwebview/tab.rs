@@ -378,6 +378,8 @@ pub enum Said {
     back: bool,
     forward: bool,
   },
+  /// What this load leads to is a file.
+  Fetches(u32),
 }
 
 impl Said {
@@ -402,6 +404,7 @@ impl Said {
       | Self::Ran(..)
       | Self::Pictured(..)
       | Self::Begun { .. }
+      | Self::Fetches(_)
       | Self::Came { .. } => return None,
     })
   }
@@ -1401,6 +1404,10 @@ define_class!(
       let policy = if shows && !is_attachment(&answer) {
         WKNavigationResponsePolicy::Allow
       } else {
+        let state = self.ivars();
+        if state.drive.get().is_some() && unsafe { response.isForMainFrame() } {
+          state.say(Said::Fetches(state.begun.get()));
+        }
         WKNavigationResponsePolicy::Download
       };
       done.call((policy,));

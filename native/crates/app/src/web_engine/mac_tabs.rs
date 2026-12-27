@@ -445,6 +445,7 @@ impl Page {
             Said::Ran(number, ran) => News::Driven(driver::Heard::Ran(number, ran)),
             Said::Pictured(number, png) => News::Driven(driver::Heard::Pictured(number, png)),
             Said::Begun { begun, url } => News::Driven(driver::Heard::Begun { begun, url }),
+            Said::Fetches(begun) => News::Driven(driver::Heard::Fetches(begun)),
             Said::Came {
                 begun,
                 url,

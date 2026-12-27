@@ -610,6 +610,7 @@ fn driven(word: &str, field: &mut dyn FnMut() -> String) -> Option<driver::Heard
             back: field() == "1",
             forward: field() == "1",
         },
+        "fetches" => driver::Heard::Fetches(begun),
         _ => return None,
     })
 }

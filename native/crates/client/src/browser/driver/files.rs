@@ -311,11 +311,15 @@ impl Driver {
         let _ = tokio::time::timeout(PLACED, all).await;
         let is_this = |picker: &&mut Picker| picker.number == number;
         // A later one has taken its place, and ends with its own turn.
-        match self.lock().files.picker.as_mut().filter(is_this) {
-            Some(picker) => picker.is_ended = true,
-            None => return,
+        {
+            let mut state = self.lock();
+            match state.files.picker.as_mut().filter(is_this) {
+                Some(picker) => picker.is_ended = true,
+                None => return,
+            }
+            state.orders.push_back(Order::NoFiles);
         }
-        self.order(Order::NoFiles);
+        (self.0.wake)();
         tokio::time::sleep(NAMED).await;
         let picker = &mut self.lock().files.picker;
         picker.take_if(|picker| picker.number == number);

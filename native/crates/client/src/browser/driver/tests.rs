@@ -1110,3 +1110,28 @@ async fn a_page_gets_only_the_last_that_it_was_given() {
     );
     assert_eq!((&of(2)["result"], gives), (&json!({}), 1));
 }
+
+#[tokio::test(start_paused = true)]
+async fn who_goes_to_a_file_is_told_that_it_is_one() {
+    let mut stage = Stage::on_a_page();
+    for (id, begun) in [(1, 2), (2, 3)] {
+        let url = "https://a.example/tide.csv";
+        stage.asks(id, "Page.navigate", json!({"url": url}));
+        Stage::rest().await;
+        let url = url.to_owned();
+        stage.driver.hears(Heard::Begun { begun, url });
+        if id == 1 {
+            stage.driver.hears(Heard::Fetches(begun));
+        }
+        stage.driver.hears(Heard::At {
+            begun,
+            url: PAGE_OF.into(),
+            loading: false,
+            back: false,
+            forward: false,
+        });
+        let answer = stage.answer(id, |_, _| Value::Null).await;
+        assert_eq!(answer["result"]["errorText"], "net::ERR_ABORTED");
+        assert_eq!(answer["result"]["isDownload"], id == 1, "{answer}");
+    }
+}

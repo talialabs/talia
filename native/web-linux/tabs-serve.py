@@ -131,6 +131,8 @@ class Site(http.server.BaseHTTPRequestHandler):
         elif self.path == "/tide.csv":
             name = 'attachment; filename="tide.csv"'
             self.answer(200, b"noon,4.2", Content_Disposition=name, Content_Type="text/csv")
+        elif self.path == "/leads-tide":
+            self.answer(302, b"", Location="/tide.csv")
         elif self.path == "/zip":
             self.answer(200, b"PK", Content_Type="application/zip")
         elif self.path == "/endless":

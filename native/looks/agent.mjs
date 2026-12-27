@@ -209,7 +209,7 @@ await call("preview_act", { action: "click", selector: "#choose" });
 await comes("another one is told", chooser, Boolean);
 await call("preview_act", { action: "upload", paths: [] });
 await comes("and left without a file", chooser, (is) => is === null);
-const file = await call("preview_navigate", { url: `${site}/tide.csv` });
+const file = await call("preview_navigate", { url: `${site}/leads-tide` });
 holds("going to a file says that it was downloaded", file.failed && file.text.includes("lists it under downloads"), file.text);
 await comes("which it was", saved, (all) => all.length === 2);
 // A page's new tab is of no agent: the list of tabs names it, and this one works in it. A window of its own is the person's.

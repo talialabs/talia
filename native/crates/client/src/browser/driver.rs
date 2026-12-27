@@ -143,6 +143,8 @@ pub enum Heard {
         default: String,
     },
     Asked,
+    /// What this load leads to is a file, and is downloaded. Told before the load ends.
+    Fetches(u32),
 }
 
 type Answer = Result<Value, String>;
@@ -185,6 +187,8 @@ struct Load {
     /// The last one that ended without a page, and why.
     lost: u32,
     why: String,
+    /// The last one that turned out to be a file.
+    file: u32,
     /// The last one that has loaded wholly.
     done: u32,
     url: String,
@@ -1140,6 +1144,7 @@ impl Driver {
                         _ => "ERR_ABORTED",
                     };
                     answer["errorText"] = format!("net::{why}").into();
+                    answer["isDownload"] = (state.load.file == load).into();
                     return Ok(answer);
                 }
             }
@@ -1180,6 +1185,7 @@ impl Driver {
                 back,
                 forward,
             } => self.at(begun, url, loading, (back, forward)),
+            Heard::Fetches(begun) => self.lock().load.file = begun,
             Heard::Failed { begun, description } => self.lost(begun, &description),
             Heard::Crashed => self.ended(),
             Heard::Asks {
