@@ -154,6 +154,7 @@ fn all_of_it_can_be_taken_at_once() {
     assert!(scroll.take(Some(start + FRAME / 2)).is_some());
     let rest: Vec<_> = std::iter::from_fn(|| scroll.take(None)).collect();
     assert!(scroll.is_empty());
+    assert!(!scroll.is_gliding());
     let last = rest.last().expect("the end");
     assert_eq!((last.phase, last.cancelled), (Ended, true));
 }
@@ -176,6 +177,8 @@ fn a_rest_is_not_part_of_the_next_movement() {
     };
     scroll.push(report(Duration::from_secs(1), Began), FRAME);
     while scroll.take(None).is_some() {}
+    // All that has come is shown, but its end has not come yet.
+    assert!(scroll.is_empty() && scroll.is_gliding());
     scroll.push(report(Duration::from_secs(2), Moved), FRAME);
     assert!(
         scroll

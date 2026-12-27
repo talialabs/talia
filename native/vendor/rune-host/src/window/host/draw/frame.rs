@@ -259,7 +259,7 @@ impl FrameHost for WindowFrame<'_> {
                 }
                 (None, false)
             } else {
-                let gliding = !self.host.even_scroll.is_empty();
+                let gliding = self.host.even_scroll.is_gliding();
                 let opp = {
                     let _dl = StageGuard::enter(FrameStage::DisplayLink);
                     crate::platform::display_link::DisplayLink::next_frame_slot_with_retry(

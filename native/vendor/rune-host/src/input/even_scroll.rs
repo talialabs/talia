@@ -74,6 +74,11 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
         self.waiting.is_empty()
     }
 
+    /// Whether the page glides: more is waiting here, or more is to come.
+    pub fn is_gliding(&self) -> bool {
+        self.newest.is_some() || !self.is_empty()
+    }
+
     /// `period`: the time between two frames of the screen.
     pub fn push(&mut self, mut movement: Movement<T>, period: Duration) {
         // A slower screen gets a whole number of reports to each of its frames.
@@ -89,7 +94,7 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
             None => (movement.at.checked_sub(step).unwrap_or(movement.at), movement.at),
         };
         movement.at = at;
-        self.newest = Some(at);
+        self.newest = (movement.phase != GesturePhase::Ended).then_some(at);
         self.waiting.push_back(Waiting { from, movement });
     }
 
