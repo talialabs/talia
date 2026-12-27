@@ -4506,10 +4506,15 @@ Missing or not tried:
   same folder of the repository, all are drawn with the icon of the newest file (`sourceChangedAt`, see
   [`talia-files.md`](talia-files.md)); a copy without a time is the oldest, and with no time at all each keeps its own.
   An icon that was chosen for a copy goes before those that were only found; with two different chosen ones each keeps
-  its own, and the copies without one have the newest that was found. An archived copy lends its icon to none while
-  another is there. This is only drawn (`Main::shown_icon`, which every place that draws an icon asks): nothing is
-  changed on a server, and "Use this icon everywhere" gives the shown one. The time is kept on this device with the
-  icon, so nothing changes while machines connect; therefore a large SVG is kept too, as a thumbnail.
+  its own, and the copies without one have the newest that was found. Where none of those has a time either, a copy with
+  no icon at all has one of the chosen ones, picked by what they are (`Choice::rank`: a picture before a symbol) and not by
+  machine or time, so it is the same at every start. A chosen picture (`Picked`) of the project's folder is known by its
+  place there, one from outside it by the SHA-256 in the revision its server names (`v<sha256>-<name>`): the same file at
+  another path on another machine is one choice, also for the project's page and "Use this icon everywhere". An
+  archived copy lends its icon to none while another is there. This is only drawn (`Main::shown_icon`, which every
+  place that draws an icon asks): nothing is changed on a server, and "Use this icon everywhere" gives the shown one.
+  The time is kept on this device with the icon, so nothing changes while machines connect; therefore a large SVG is
+  kept too, as a thumbnail.
 - A picture as the icon is a path in the project's folder. A machine without that file has its automatic icon there
   (`ProjectFaviconResolver`) and is drawn with the file of another copy. One picked in this machine's own file dialog that is
   inside the folder is saved by its place in it.

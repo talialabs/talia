@@ -21,7 +21,8 @@ use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
 use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::project_copies::{Copied, is_kept, is_outside, picture_name};
+use crate::app::project_copies::{Copied, is_kept, is_outside};
+use crate::app::project_icons::Picked;
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::choose::access_sign;
@@ -401,11 +402,15 @@ fn name_row(
     )
 }
 
-/// Which machines have another icon than `shown`, or that it was not chosen on all, with the button
-/// that gives it to each.
-fn icon_note(look: &Look, shown: &IconChoice, copies: &[Copied], busy: bool) -> Option<El> {
-    let named = |picture: &Option<String>| picture.as_deref().map(picture_name).map(str::to_owned);
-    let same = |one: &Copied| (named(&one.picture), &one.icon) == (named(&shown.0), &shown.1);
+/// Which machines have another icon than the one shown (which picture, or what was chosen instead),
+/// or that it was not chosen on all, with the button that gives it to each.
+fn icon_note(
+    look: &Look,
+    shown: (Option<&Picked>, &Option<Value>),
+    copies: &[Copied],
+    busy: bool,
+) -> Option<El> {
+    let same = |one: &Copied| (one.picked.as_ref(), &one.icon) == shown;
     let automatic = |one: &Copied| one.picture.is_none() && one.icon.is_none();
     let machines = |which: &dyn Fn(&Copied) -> bool| -> Vec<String> {
         let which = copies.iter().filter(|one| which(one));
@@ -479,6 +484,11 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
         button(look, key, words, Variant::Secondary, busy, then).label(label.to_owned())
     };
     let shown = main.icon_choice(project);
+    let picked = match main.lent_choice(project) {
+        Some(lent) => lent.picked.as_ref(),
+        // Itself is the first.
+        None => copies.first().and_then(|own| own.picked.as_ref()),
+    };
     let words = icon_words(&shown);
     let about = if others(app, &copies).is_empty() {
         words
@@ -495,7 +505,7 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
         look,
         "Project icon",
         &about,
-        icon_note(look, &shown, &copies, busy),
+        icon_note(look, (picked, &shown.1), &copies, busy),
         back,
         vec![
             col()
