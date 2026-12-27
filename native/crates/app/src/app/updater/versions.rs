@@ -334,9 +334,7 @@ impl App {
         }
         // The page that adds a server has neither a sidebar nor messages, so nothing would be said.
         // The first page is for setting the app up.
-        let hidden =
-            |main: &Main| main.first_run.welcome.is_some() && main.settings_page().is_none();
-        if self.main().is_none_or(hidden) {
+        if self.main().is_none_or(Main::welcome_shown) {
             return Some(Stands::Open);
         }
         let screens = self.screens_to_ask().into_iter();

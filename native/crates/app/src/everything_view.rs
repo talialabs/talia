@@ -7,7 +7,7 @@ use rune::{Align, Color, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
-use crate::app::everything::capsule::{Act, Capsule, Line, Tone};
+use crate::app::everything::capsule::{Act, Capsule, Line, Tone, WAITS};
 use crate::app::everything::{Plan, Row, Sign};
 use crate::icons;
 use crate::left::Left as _;
@@ -303,12 +303,13 @@ pub fn capsule(app: &App, look: &Look, shown: &Capsule, room: f32) -> Vec<El> {
         Tone::Slow => Some(look.waiting.alpha(0.4)),
         Tone::Failed => Some(look.failed.alpha(0.4)),
     };
-    // The words lie over it and take no press.
-    let button = el()
+    // It holds the words and the sign, and what can be done lies on its end.
+    let button = row()
         .key(SIGN)
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
+        .items_center()
         .radius(HIGH / 2.0)
         .role("button")
         .label(shown.sentence.clone())
@@ -328,10 +329,20 @@ pub fn capsule(app: &App, look: &Look, shown: &Capsule, room: f32) -> Vec<El> {
         .h(HIGH)
         .radius(HIGH / 2.0)
         .items_center()
-        .fill(look.control)
-        .child(button);
+        .fill(look.control);
     if let Some(ring) = ring {
         pill = pill.border(1.0, ring);
+    }
+    if shown.counts {
+        // Once, and not each second.
+        let said = el()
+            .role("status")
+            .label("This app restarts in a few seconds.");
+        pill = pill.child(
+            said.key("update-capsule-said")
+                .absolute(0.0, 0.0)
+                .size(1.0, 1.0),
+        );
     }
     if room < CIRCLE {
         let seconds = shown.short.as_ref().filter(|_| shown.counts);
@@ -344,7 +355,7 @@ pub fn capsule(app: &App, look: &Look, shown: &Capsule, room: f32) -> Vec<El> {
         };
         let gap = el().key("release-gap").grow(1.0);
         let inner = el().size(HIGH, HIGH).center().child(inner);
-        return vec![gap, pill.w(HIGH).child(inner)];
+        return vec![gap, pill.w(HIGH).child(button.child(inner))];
     }
     let act = shown.act.map(|act| {
         let words = act_words(act);
@@ -353,7 +364,8 @@ pub fn capsule(app: &App, look: &Look, shown: &Capsule, room: f32) -> Vec<El> {
             .child(line)
             .border_sides([0.0, 0.0, 1.0, 0.0], look.faint);
         row()
-            .key("update-capsule-act")
+            // Another one is another button: a press that was meant for "Later" is no "Retry".
+            .key(format!("update-capsule:{words}"))
             .role("button")
             .label(words)
             .focusable(true)
@@ -363,7 +375,7 @@ pub fn capsule(app: &App, look: &Look, shown: &Capsule, room: f32) -> Vec<El> {
             .pr(12.0)
             .items_center()
             .child(line)
-            .on_press(act_press(act))
+            .on_press(goes_back(act_press(act)))
     });
     let beside = shown.act.map_or(HIGH, |act| wide_of(act_words(act)) + 18.0);
     let short = { shown.short.as_ref() }.filter(|_| wide_of(&shown.label) > room - 12.0 - beside);
@@ -387,8 +399,17 @@ pub fn capsule(app: &App, look: &Look, shown: &Capsule, room: f32) -> Vec<El> {
         .gap(4.0)
         .child(words)
         .children(elapsed);
-    let end = act.unwrap_or_else(|| el().size(HIGH, HIGH).center().child(mark(app, look)));
-    vec![pill.grow(1.0).min_w(HIGH).child(words).child(end)]
+    let end = match act {
+        Some(_) => el().w(beside),
+        None => el().size(HIGH, HIGH).center().child(mark(app, look)),
+    };
+    let button = button.child(words).child(end);
+    let act = act.into_iter();
+    vec![
+        { pill.grow(1.0).min_w(HIGH).justify_end() }
+            .child(button)
+            .children(act),
+    ]
 }
 
 /// The sign of a run: what is fetched, or the arrow.
@@ -410,6 +431,18 @@ fn act_words(act: Act) -> &'static str {
     }
 }
 
+/// After a press of the keyboard that takes its button away, it goes back to the foot. What opens
+/// over the window has it first.
+fn goes_back(press: fn(&mut App)) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        press(app);
+        let covered = app.everything.open || app.updater.asking();
+        if !app.everything.listed && !covered && tx.press_point().is_none() {
+            tx.focus_when_shown(SIGN, true);
+        }
+    }
+}
+
 fn act_press(act: Act) -> fn(&mut App) {
     match act {
         Act::Later => App::restart_later,
@@ -418,47 +451,38 @@ fn act_press(act: Act) -> fn(&mut App) {
     }
 }
 
-/// What the list offers under its lines.
-fn offers(app: &App, look: &Look, shown: &Capsule) -> Vec<El> {
-    let quiet = |key, words, press| button(look, key, words, Variant::Outline, press);
-    if app.everything.waits() {
-        return vec![quiet(
-            "updates-wait-no-more",
-            "Do not wait",
-            App::wait_no_more,
-        )];
-    }
+/// What the list offers under its lines: for this app's restart, and for the run.
+fn offers(app: &App, look: &Look, shown: &Capsule) -> [Vec<El>; 2] {
+    let button = |key, words, variant, press: fn(&mut App)| {
+        button(look, key, words, variant, press).on_press(goes_back(press))
+    };
+    let quiet = |key, words, press| button(key, words, Variant::Outline, press);
     let mut offers = Vec::new();
     if app.updater.versions.waits() {
         offers.push(quiet("updates-later", "Later", App::restart_later));
         let press = App::restart_now;
-        let now = button(
-            look,
+        offers.push(button(
             "updates-restart",
             "Restart now",
             Variant::Default,
             press,
-        );
-        offers.push(now);
+        ));
     }
-    match shown.act {
-        Some(Act::Retry) => {
-            offers.push(quiet("updates-go", "Retry", App::update_everything));
-            let dismiss = App::dismiss_updates;
-            offers.push(button(
-                look,
-                "updates-dismiss",
-                "Dismiss",
-                Variant::Ghost,
-                dismiss,
-            ));
-        }
-        Some(Act::Dismiss) => {
-            offers.push(quiet("updates-dismiss", "Dismiss", App::dismiss_updates));
-        }
-        Some(Act::Later) | None => {}
+    if app.everything.waits() {
+        let press = App::wait_no_more;
+        return [
+            offers,
+            vec![quiet("updates-wait-no-more", "Do not wait", press)],
+        ];
     }
-    offers
+    let mut run = Vec::new();
+    if shown.act == Some(Act::Retry) {
+        run.push(quiet("updates-go", "Retry", App::update_everything));
+    }
+    if matches!(shown.act, Some(Act::Retry | Act::Dismiss)) {
+        run.push(quiet("updates-dismiss", "Dismiss", App::dismiss_updates));
+    }
+    [offers, run]
 }
 
 fn list_line(look: &Look, at: usize, line: &Line) -> El {
@@ -471,11 +495,12 @@ fn list_line(look: &Look, at: usize, line: &Line) -> El {
             Variant::Outline,
             press,
         )
+        .on_press(goes_back(press))
     } else {
         let color = if line.failed { look.failed } else { look.muted };
+        // No "status": it is another one each second or minute, and would be read out each time.
         text(line.says.clone())
             .label(line.says.clone())
-            .role("status")
             .font(TINY)
             .color(color)
     };
@@ -526,7 +551,15 @@ pub fn list(app: &App, dark: bool) -> Vec<El> {
             press,
         )
     });
-    let offers = others.into_iter().chain(offers(app, look, &shown));
+    let [restart, run] = offers(app, look, &shown);
+    let restart: Vec<El> = others.into_iter().chain(restart).collect();
+    let offers = [("updates-restarts", restart), ("updates-run", run)].into_iter();
+    let offers = offers
+        .filter(|(_, ones)| !ones.is_empty())
+        .map(|(key, ones)| {
+            let ones = row().children(ones);
+            ones.key(key).pt(4.0).gap(4.0).justify_end()
+        });
     let offers: Vec<El> = offers.collect();
     let list = col()
         .key(LIST)
@@ -534,7 +567,7 @@ pub fn list(app: &App, dark: bool) -> Vec<El> {
         // Not a `surface`: it has the keyboard itself, and Space would press it and not page.
         .hit()
         .role("dialog")
-        .label(shown.sentence.clone())
+        .label("Updates")
         .anchored(SIGN.to_owned(), Side::Top, Align::End, 4.0)
         .w(256.0)
         .max_h(420.0)
@@ -553,11 +586,9 @@ pub fn list(app: &App, dark: bool) -> Vec<El> {
             tx.focus(SIGN, true);
         })
         .closes_when_left(App::close_updates)
-        .children(waits.then(|| line(shown.sentence.clone(), look.muted)))
+        .children(waits.then(|| line(WAITS, look.muted).key("updates-waits")))
         .children(lines.map(|(at, line)| list_line(look, at, line)))
-        .children(
-            (!offers.is_empty()).then(|| row().pt(4.0).gap(4.0).justify_end().children(offers)),
-        );
+        .children(offers);
     vec![scrim, list]
 }
 

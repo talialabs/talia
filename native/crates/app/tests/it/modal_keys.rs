@@ -108,8 +108,10 @@ const NOT_IN_THE_WAY: [&str; 2] = ["palette", "theme-editor"];
 
 /// Dialogs by their role that are popovers and menus in the web app: they hold back only what waits
 /// for a list, [`WAITS_FOR_LISTS`].
-const LISTS: [&str; 4] = [
+const LISTS: [&str; 5] = [
     "pressure-list",
+    // `SidebarUpdateCapsule.tsx`.
+    "updates-list",
     "pull-menu",
     "layout-menu-popover-content",
     // What is known of a part of a limit's bar (`SegmentPopover` in `UsageLimitsPooled.tsx`).

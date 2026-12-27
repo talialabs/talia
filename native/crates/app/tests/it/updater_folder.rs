@@ -784,7 +784,7 @@ fn later_keeps_the_app_from_its_restart_wherever_it_is_pressed() {
         let mut folder = about_to_restart();
         if from == "foot" {
             assert!(folder.runtime.find("updates-list").is_none());
-            folder.click("update-capsule-act");
+            folder.click("update-capsule:Later");
         } else if from == "list" {
             folder.click("release");
             folder.click("updates-later");
@@ -858,6 +858,65 @@ fn after_a_failure_the_app_restarts_only_when_the_person_says_so() {
     settle(&mut folder.runtime);
     folder.click("updates-restart");
     folder.is_restarting("the person's word");
+}
+
+/// The restart was chosen outside of the run, and a machine that failed keeps the run at the foot.
+#[test]
+fn a_restart_counts_down_at_the_foot_whatever_else_stands_there() {
+    for before in ["asks", "later", "waits"] {
+        let mut folder = with_a_machine();
+        if before == "waits" {
+            folder.runtime.update(|app, _| {
+                app.everything.show(Default::default());
+                app.dismiss_updates();
+                app.update_everything_when_done();
+            });
+            agents_work(&mut folder, true);
+        } else {
+            it_fails(&mut folder);
+        }
+        if before == "later" {
+            folder.runtime.update(|app, _| app.restart_later());
+        }
+        settle(&mut folder.runtime);
+        let foot = |folder: &Folder| folder.runtime.state.capsule().expect("the foot");
+        assert!(!foot(&folder).counts, "{before}");
+        folder
+            .runtime
+            .update(|app, _| app.restart_when_free(app.works_here()));
+        settle(&mut folder.runtime);
+        assert!(folder.counts(), "{before}: {:?}", folder.stands());
+        assert!(foot(&folder).counts, "{before}: {:?}", foot(&folder));
+        folder.click("release");
+        assert!(says(&folder.runtime, "restarts in 5s"), "{before}");
+        // "Later" ends that restart and leaves the rest as it was.
+        folder.click("updates-later");
+        assert!(!folder.counts() && !foot(&folder).counts, "{before}");
+    }
+}
+
+/// "Later", while a machine of the run is not done yet or failed, is no last word.
+#[test]
+fn after_later_the_list_of_a_run_still_offers_the_restart() {
+    let mut folder = with_a_machine();
+    it_fails(&mut folder);
+    folder.runtime.update(|app, _| app.restart_later());
+    settle(&mut folder.runtime);
+    folder.click("release");
+    folder.click("updates-restart");
+    folder.is_restarting("after Later");
+}
+
+/// "Retry" is about the machine that failed.
+#[test]
+fn retry_does_not_take_later_back() {
+    let mut folder = with_a_machine();
+    it_fails(&mut folder);
+    folder.runtime.update(|app, _| app.restart_later());
+    settle(&mut folder.runtime);
+    folder.click("update-capsule:Retry");
+    let run = folder.runtime.state.everything.run().expect("a run");
+    assert!(run.is_open() && run.app.is_none() && run.behind.is_some());
 }
 
 /// The server had taken its update on, and says only then that it failed.
@@ -1101,7 +1160,7 @@ fn an_agent_of_the_press_is_interrupted_and_one_of_later_is_not() {
 fn after_later_in_the_countdown_the_arrow_leads_back() {
     let mut folder = pressed_in_the_window(&[]);
     folder.seconds(2);
-    folder.click("update-capsule-act");
+    folder.click("update-capsule:Later");
     assert!(folder.runtime.find("update-capsule").is_none());
     folder.seconds(60);
     assert!(!folder.runtime.state.updater.preparing());

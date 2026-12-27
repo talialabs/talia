@@ -4397,6 +4397,9 @@ Missing or not tried:
   talia's own in it: what the restart waits for ("Waits for 2 agents", in the list the whole sentence), "Restart now", "Other updates" (the
   window, while only this app's restart waits), and "Do not wait" for "When they are done". A run that went well leaves with a message, or
   when its list is closed.
+  **A countdown always takes the capsule**, also from a run that failed or an update that waits: nothing else would announce the restart.
+  "Later" leaves the restart in the list ("Restart to update", as upstream's `onRestart`) for as long as the run is there, and a "Retry" after
+  it is only about the machines. A machine's time counts from when its own server began, not from the press.
 - The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
   and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
   last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.

@@ -168,7 +168,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         app.everything.listed = true;
     }),
     ("updates-restart-written", |app| {
-        restarts(app, false, true);
+        restarts(app, false, false);
         if let Some(main) = app.main_mut() {
             main.open_settings(Page::Scheduled);
             main.new_task();

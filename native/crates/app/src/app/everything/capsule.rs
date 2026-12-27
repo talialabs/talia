@@ -6,13 +6,15 @@
 use std::borrow::Cow;
 
 use talia_native_client::time::Millis;
-use talia_native_client::updater::states::Status as Download;
+use talia_native_client::updater::states::{Action, Status as Download};
 use talia_native_client::updates::Stage;
 
 use super::super::App;
 use super::super::updater::versions::Stands;
 use super::{Own, OwnStep, Part, Run, Step};
 
+/// What is said of updates that wait (upstream does not have it).
+pub const WAITS: &str = "The updates start when no agent is working.";
 const MINUTE: Millis = 60_000;
 /// From then on a machine is named with its time (`UPDATE_SLOW_AFTER_MS`).
 const SLOW: Millis = 3 * MINUTE;
@@ -184,17 +186,38 @@ fn waits_for(agents: usize) -> (String, String) {
 }
 
 impl App {
+    /// The restart of this app goes on, or is waited for, whoever chose it.
+    fn restarts(&self) -> bool {
+        let state = &self.updater;
+        state.versions.waits() || state.preparing() || state.is_replaced()
+    }
+
+    /// How this app stands beside the machines of a run. It may restart without having been in it, and
+    /// where a version lies ready that the run does not bring, it is offered (`onRestart`).
+    pub(super) fn own_stands(&self) -> Option<Own> {
+        if self.restarts() {
+            return Some(Own::Restarts);
+        }
+        let run = self.everything.run()?;
+        let own = run.own();
+        let update = self.updater.update();
+        let is_ready = update.is_some_and(|update| update.action() == Action::Install);
+        if is_ready && matches!(own, None | Some(Own::Done)) && !run.needs_the_app() {
+            return Some(Own::Asks);
+        }
+        own.cloned()
+    }
+
     /// The run that the capsule shows. A restart that belongs to none, chosen on the About page, is
     /// shown as the end of one.
     fn run_shown(&self) -> Option<Cow<'_, Run>> {
         if let Some(run) = self.everything.run() {
             return Some(Cow::Borrowed(run));
         }
-        let state = &self.updater;
-        if !(state.versions.waits() || state.preparing() || state.is_replaced()) {
+        if !self.restarts() {
             return None;
         }
-        let version = state.update().and_then(|update| update.version());
+        let version = self.updater.update().and_then(|update| update.version());
         Some(Cow::Owned(Run {
             app: Some(OwnStep {
                 to: version.unwrap_or_default().to_owned(),
@@ -219,6 +242,12 @@ impl App {
     /// something of it failed.
     #[must_use]
     pub fn capsule(&self) -> Option<Capsule> {
+        // Whatever else goes on: it is not to come as a surprise.
+        let counts = self.updater.versions.stands().is_some_and(Stands::counts);
+        let begins = self.restarts() && !self.updater.versions.waits();
+        if counts || begins {
+            return Some(self.restart_shown());
+        }
         if self.everything.waits() {
             // Upstream does not wait before a run.
             let (label, short) = match self.everything().interrupted().0 {
@@ -230,30 +259,13 @@ impl App {
             };
             return Some(Capsule {
                 short,
-                sentence: "The updates start when no agent is working.".to_owned(),
+                sentence: WAITS.to_owned(),
                 ..Capsule::new(label)
             });
         }
         let run = self.run_shown()?;
         if run.own() == Some(&Own::Restarts) {
-            let Some(stands) = self.updater.versions.stands() else {
-                let asks = self.updater.asking() && !self.updater.preparing();
-                return Some(Capsule::new(if asks { "Ready" } else { "Restarting…" }));
-            };
-            let (label, short) = waits(stands);
-            let counts = stands.counts();
-            let sentence = if counts {
-                label.clone()
-            } else {
-                stands.words()
-            };
-            return Some(Capsule {
-                short: Some(short),
-                sentence,
-                act: counts.then_some(Act::Later),
-                counts,
-                ..Capsule::new(label)
-            });
+            return Some(self.restart_shown());
         }
         let now = self.time();
         let at_it = run.steps.iter().filter(|step| step.status().is_at_it());
@@ -298,12 +310,36 @@ impl App {
                 ..Capsule::new(label).act(act)
             });
         }
-        let shown = Capsule::new(run.words());
         Some(if run.own() == Some(&Own::Asks) {
-            shown.act(Act::Dismiss)
+            Capsule {
+                sentence: "This app is ready. Restart to update it.".to_owned(),
+                ..Capsule::new("Ready").act(Act::Dismiss)
+            }
         } else {
-            shown
+            Capsule::new(run.words())
         })
+    }
+
+    /// This app's restart, which counts down, waits or has begun.
+    fn restart_shown(&self) -> Capsule {
+        let Some(stands) = self.updater.versions.stands() else {
+            let asks = self.updater.asking() && !self.updater.preparing();
+            return Capsule::new(if asks { "Ready" } else { "Restarting…" });
+        };
+        let (label, short) = waits(stands);
+        let counts = stands.counts();
+        let sentence = if counts {
+            label.clone()
+        } else {
+            stands.words()
+        };
+        Capsule {
+            short: Some(short),
+            sentence,
+            act: counts.then_some(Act::Later),
+            counts,
+            ..Capsule::new(label)
+        }
     }
 
     fn percent(&self) -> Option<i64> {
@@ -319,11 +355,11 @@ impl App {
     /// The lines of its list: this app, and each machine.
     #[must_use]
     pub fn capsule_lines(&self) -> Vec<Line> {
-        let Some(run) = self.run_shown().filter(|_| !self.everything.waits()) else {
+        let Some(run) = self.run_shown() else {
             return Vec::new();
         };
         let now = self.time();
-        let own = run.app.as_ref().map(|app| self.own_line(&app.stands));
+        let own = self.own_stands().map(|own| self.own_line(&own));
         let steps = run.steps.iter().map(|step| step.line(now));
         own.into_iter().chain(steps).collect()
     }
@@ -368,7 +404,7 @@ impl App {
         self.main().is_some_and(|main| {
             let covered = { self.window.width }
                 .is_some_and(|wide| crate::settings_page::covers_threads(main, wide));
-            !main.sidebar_hidden && main.first_run.welcome.is_none() && !covered
+            !main.sidebar_hidden && !main.welcome_shown() && !covered
         })
     }
 }

@@ -791,8 +791,11 @@ impl App {
 
     /// "Dismiss" of a run that failed. This app does not restart after it: the arrow offers that.
     pub fn dismiss_updates(&mut self) {
-        self.everything.run = None;
-        self.updater.versions.wait_no_more();
+        let run = self.everything.run.take();
+        // One that was chosen on the About page meanwhile is not the run's.
+        if run.is_some_and(|run| run.own() == Some(&Own::Restarts)) {
+            self.updater.versions.wait_no_more();
+        }
         self.close_updates();
     }
 
@@ -806,16 +809,26 @@ impl App {
         self.go_on(self.time());
     }
 
-    /// "Restart to update" of a run in which not everything went well.
+    /// "Restart to update" of a run in which not everything went well, or that goes on without this
+    /// app.
     pub fn restart_after_all(&mut self) {
         let update = self.updater.update();
         let is_ready = update.is_some_and(|update| update.action() == Action::Install);
+        if self.own_stands() != Some(Own::Asks) {
+            return;
+        }
+        let to = self.updates_to().unwrap_or_default().to_owned();
         let Some(run) = &mut self.everything.run else {
             return;
         };
-        let Some(app) = run.app.as_mut().filter(|app| app.stands == Own::Asks) else {
-            return;
+        let asks = |app: &OwnStep| app.stands == Own::Asks;
+        let app = OwnStep {
+            to,
+            stands: Own::Asks,
         };
+        let app = run.app.take().filter(asks).unwrap_or(app);
+        let app = run.app.insert(app);
+        run.behind = None;
         self.everything.listed = false;
         // The app that starts says how the rest went.
         self.everything.told = false;
@@ -854,6 +867,8 @@ impl App {
             return;
         }
         let before = self.everything.run.take();
+        // "Later" was said to this app's restart, and "Retry" is about what failed.
+        let stays = before.as_ref().is_some_and(|run| run.behind.is_some());
         self.everything.open = false;
         self.everything.waits = None;
         self.everything.told = false;
@@ -868,7 +883,7 @@ impl App {
         };
         let goal = self.updates_to().or(self.releases.this.as_deref());
         let mut run = Run {
-            app: plan.app().map(own_step),
+            app: plan.app().filter(|_| !stays).map(own_step),
             goal: goal.map(str::to_owned),
             interrupts: if agreed && own.is_some() {
                 self.works_here()
@@ -1333,7 +1348,7 @@ impl Run {
     /// What is said of it in a message (`getUpdateEverythingToastView`). `well`: when all of it went
     /// well.
     fn told(&self, well: &str) -> Option<Notice> {
-        const BEHIND: &str = "This app is not updated yet: press the arrow in the sidebar.";
+        const BEHIND: &str = "This app is not updated yet: see the foot of the sidebar.";
         // This app alone was to be updated, and was closed before: the arrow says it.
         if self.is_empty() {
             return None;
@@ -1450,6 +1465,7 @@ impl Main {
             // The end of an installer is heard a moment after its answer.
             Part::Waits if !self.is_installing() => {
                 self.start_quiet_update();
+                step.started = now;
                 step.itself = if self.server_updating() {
                     Part::Runs
                 } else if self.server_offer().is_none() {

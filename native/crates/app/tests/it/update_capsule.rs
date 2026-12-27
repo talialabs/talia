@@ -3,6 +3,7 @@
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::everything::capsule::{Act, Tone};
+use talia_native::app::settings::Page;
 
 use crate::updates::{label, press};
 use crate::window::main_of;
@@ -58,7 +59,7 @@ fn each_state_is_said_in_the_words_of_the_web_app() {
             Tone::Plain,
             None,
         ),
-        ("updates-waits", "Waits for 2 agents", Tone::Plain, None),
+        ("updates-waits", "Waits for 6 agents", Tone::Plain, None),
     ] {
         let runtime = scene(name);
         let shown = runtime.state.capsule().expect(name);
@@ -104,7 +105,7 @@ fn a_narrow_sidebar_has_a_circle_with_the_seconds_or_the_sign() {
     let runtime = scene("updates-restart-narrow");
     assert_eq!(drawn(&runtime), ["5s"]);
     assert!((wide(&runtime) - 32.0).abs() < 0.5, "{}", wide(&runtime));
-    assert!(!has(&runtime, "update-capsule-act"));
+    assert!(!has(&runtime, "update-capsule:Later"));
     for name in ["updates-slow-narrow", "updates-failed-narrow"] {
         let runtime = scene(name);
         assert!(drawn(&runtime).is_empty(), "{name}");
@@ -141,6 +142,42 @@ fn the_list_goes_with_the_sidebar() {
         assert!(!has(&runtime, "updates-list"));
         assert_eq!(main_of(&runtime).notices_said().len(), usize::from(hidden));
     }
+}
+
+/// By the keyboard, whose button is gone after it.
+#[test]
+fn after_later_the_keyboard_is_at_the_arrow() {
+    let mut runtime = scene("updates-restart-wide");
+    let focused = |runtime: &Runtime<App>| {
+        let one = { runtime.elements().into_iter() }.find(|one| one.focused);
+        one.and_then(|one| one.key)
+    };
+    for _ in 0..200 {
+        if focused(&runtime).as_deref() == Some("update-capsule:Later") {
+            break;
+        }
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(&mut runtime);
+    }
+    assert_eq!(focused(&runtime).as_deref(), Some("update-capsule:Later"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(!has(&runtime, "update-capsule"));
+    assert_eq!(focused(&runtime).as_deref(), Some("release"));
+}
+
+/// The settings of the welcome have a sidebar with its foot.
+#[test]
+fn in_the_settings_of_the_welcome_the_foot_says_it_and_no_message() {
+    let mut runtime = scene("updates-restart-foot");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.first_run.welcome = Some(Default::default());
+        main.open_settings(Page::About);
+    });
+    settle(&mut runtime);
+    assert!(has(&runtime, "update-capsule"));
+    assert!(main_of(&runtime).notices_said().is_empty());
 }
 
 #[test]

@@ -112,10 +112,11 @@ fn a_machine_gets_its_programs_first_and_then_its_server() {
         label(&runtime, "release").as_deref(),
         Some("1 of 1 updated")
     );
-    // Once it was seen, nothing of it is left.
+    // Once it was seen, nothing of it is left. This made-up server goes on saying that it is old, so
+    // the arrow is back.
     press(&mut runtime, "release");
-    assert!(!has(&runtime, "updates-list") && !has(&runtime, "release"));
     assert!(runtime.state.everything.run().is_none());
+    assert!(!has(&runtime, "updates-list") && !has(&runtime, "update-capsule"));
 }
 
 #[test]
@@ -260,7 +261,7 @@ fn what_failed_says_why_and_can_be_tried_again_or_put_away() {
     let foot = label(&runtime, "release").expect("the foot");
     assert!(foot.ends_with(" failed"), "{foot}");
     assert_eq!(
-        label(&runtime, "update-capsule-act").as_deref(),
+        label(&runtime, "update-capsule:Retry").as_deref(),
         Some("Retry")
     );
     press(&mut runtime, "release");
@@ -386,6 +387,13 @@ fn this_app_waits_until_every_server_has_its_update_and_not_for_its_end() {
     assert!(!runtime.state.updater.versions.waits());
     assert_eq!(own(&runtime), None);
     assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
+    // The list goes on offering it, while the arrow is not there.
+    press(&mut runtime, "release");
+    assert_eq!(
+        label(&runtime, "updates-restart").as_deref(),
+        Some("Restart to update")
+    );
+    press(&mut runtime, "release");
     // One message says at the end how all of it went, and no machine has one of its own.
     assert!(main_of(&runtime).notices_said().is_empty());
     aside_is_back(&mut runtime, "attic");
@@ -456,6 +464,7 @@ fn an_update_that_a_server_is_at_already_is_followed() {
     };
     let news = News::Ended(Some(refusal));
     aside_says(&mut runtime, "attic", UPDATE_SERVER_PROGRESS, news);
+    press(&mut runtime, "release");
     assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
     assert!(says(&runtime, "It is updating already…"));
     aside_is(&mut runtime, "attic", "Attic", NEW);
@@ -570,7 +579,7 @@ fn the_app_that_was_closed_too_early_does_not_say_that_everything_is_updated() {
         let said: Vec<_> = { said.iter() }
             .map(|(_, title, text)| (title.as_str(), text.as_deref().unwrap_or_default()))
             .collect();
-        let words = "This app is not updated yet: press the arrow in the sidebar.";
+        let words = "This app is not updated yet: see the foot of the sidebar.";
         assert_eq!(said, [("Everything else is updated", words)], "{name}");
     }
 }
@@ -661,8 +670,9 @@ fn the_arrow_tells_an_update_of_talia_from_one_of_the_programs() {
         &mut runtime,
         &json!({"status": "succeeded", "message": null}),
     );
-    // The server is still to be updated by hand, which is no work for the arrow.
-    assert_eq!(sign(&runtime), None);
+    // This made-up server goes on saying that Claude is old. The run is over all the same.
+    assert!(!has(&runtime, "update-capsule"));
+    assert_eq!(sign(&runtime), Some(Sign::Programs));
 
     // A newer version of this app that is fetched by hand.
     runtime.update(|app, _| {
