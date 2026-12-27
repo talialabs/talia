@@ -664,7 +664,9 @@ mod tests {
         assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
         // Nor when it is encrypted: such a name can be open to all.
         let encrypted = Url::parse(&format!("https://{name}")).expect("an address");
-        let refused = open(&encrypted, &trust.over(Over::Tailscale)).await.err();
+        let held = trust.over(Over::Tailscale);
+        let opened = timeout(Duration::from_secs(10), open(&encrypted, &held)).await;
+        let refused = opened.expect("nobody is called").err();
         let refused = refused.expect("it is not over Tailscale");
         assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
         // Whoever would have been called first is this one.

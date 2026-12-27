@@ -150,6 +150,17 @@ impl Learns {
         self.over(&paired).await;
     }
 
+    /// What came to nothing is tried anew, once the last try is over, and is used then.
+    async fn tries_again(&mut self) {
+        self.comes("a session for it", |one| {
+            one.client.act(Action::RetryNow);
+            !one.learned().is_empty()
+        })
+        .await;
+        let near = self.near.clone();
+        self.over(&near).await;
+    }
+
     fn learned(&self) -> Vec<Learned> {
         self.stage.store().learned_ways(MACHINE)
     }
@@ -478,9 +489,7 @@ async fn a_code_whose_answer_is_lost_is_taken_back_and_nothing_is_kept() {
         .await;
     assert_eq!(learns.learned(), []);
     { learns.stage.there.cut.lock().expect("the cuts") }.clear();
-    learns.client.act(Action::RetryNow);
-    let near = learns.near.clone();
-    learns.over(&near).await;
+    learns.tries_again().await;
     assert_eq!(learns.made(), 2, "the first may be there as well");
 }
 
@@ -555,9 +564,7 @@ async fn not_more_and_more_sessions_are_asked_for() {
     }
     assert_eq!(learns.stage.times(FOR_A_CODE), 0);
     learns.stage.there.later(31 * DAY);
-    learns.client.act(Action::RetryNow);
-    let near = learns.near.clone();
-    learns.over(&near).await;
+    learns.tries_again().await;
     assert_eq!(learns.made(), 1);
 }
 
