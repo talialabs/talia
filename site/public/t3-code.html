@@ -24,7 +24,7 @@
 <link rel="icon" href="/favicon.ico" sizes="32x32 48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/a/archivo.e3a28eade2.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/a/style.7938bcad32.css">
+<link rel="stylesheet" href="/a/style.ce2d8bd354.css">
 </head>
 <body class="read">
 <svg class="shapes" aria-hidden="true"><defs>
@@ -42,18 +42,30 @@
   <nav aria-label="Pages"><a href="/docs">Docs</a><a href="/claude-code">Claude Code</a><a href="/codex">Codex</a><a href="/t3-code" aria-current="page">T3 Code</a><a href="/open-source">Open source</a><a href="/about">About</a></nav>
 </header>
 <main id="text">
+<section class="hero">
 <h1>talia and T3 Code</h1>
+<div>
 <p class="lead"><a href="https://t3.codes">T3 Code</a> is an app for coding agents, made by others. talia began as its server, written anew in Rust, and has a native app of its own. The web app of T3 Code runs on talia unchanged.</p>
-<h2>What is different</h2>
-<ul>
-<li><strong>The app.</strong> talia’s is native, not a web page in a window, and has its server inside.</li>
-<li><strong>The server.</strong> talia’s is one Rust program; T3 Code’s runs on Node.</li>
-<li><strong>How far it is.</strong> talia is an alpha. T3 Code is older and does more. talia answers 280 of the 281 calls that T3 Code’s web app can make, counted on 24 December 2026, and an answered call isn’t always a working feature.</li>
-</ul>
-<h2>Which is faster?</h2>
+<div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="/download/linux"><span class="long">Download for Linux</span><span class="short">Linux</span></a></div>
+</div>
+</section>
+<section class="fast">
+<h2>Less memory. Quicker to start.</h2>
+  <div class="races">
+    <div class="race r1"><h3>Memory with four agents, on a Mac</h3><p class="us"><i></i><b>154 MB</b> talia</p><p><i></i><b>872 MB</b> T3 Code</p></div>
+    <div class="race r2"><h3>Start, until you see your threads</h3><p class="us"><i></i><b>1.1 s</b> talia</p><p><i></i><b>4.6 s</b> T3 Code</p></div>
+    <div class="race r3"><h3>Opening a thread of 30,000 items</h3><p class="us"><i></i><b>0.32 s</b> talia</p><p><i></i><b>0.54 s</b> T3 Code</p></div>
+    <div class="race r4"><h3>Processor, when nothing happens</h3><p class="us"><i></i><b>0.5 %</b> talia</p><p><i></i><b>6.6 %</b> T3 Code</p></div>
+  </div>
+<div class="vow">
 <p>talia, in most of what was measured, and it needs far less memory. T3 Code still finds words in a very long thread sooner, and it is better at a few more rows below. We promise: everything in talia will become faster and smoother than in T3 Code.</p>
+</div>
+</section>
+<section class="part">
+<h2>On a Mac</h2>
+<div>
 <table>
-<caption>On a Mac, app and server together</caption>
+<caption>App and server together</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
 <tr><th scope="row">Memory while four agents answer</th><td class="better">154 MB</td><td>872 MB</td></tr>
@@ -74,8 +86,13 @@
 <tr><th scope="row">Open a thread of 5,000 items again</th><td>0.17 s</td><td class="better">0.16 s</td></tr>
 </tbody>
 </table>
+</div>
+</section>
+<section class="part">
+<h2>On Linux</h2>
+<div>
 <table>
-<caption>On Linux, app and server together</caption>
+<caption>App and server together</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
 <tr><th scope="row">Memory while four agents answer</th><td class="better">550 MB</td><td>1101 MB</td></tr>
@@ -88,8 +105,13 @@
 <tr><th scope="row">Memory of the server alone, at rest after all of it</th><td>337 MB</td><td class="better">318 MB</td></tr>
 </tbody>
 </table>
+</div>
+</section>
+<section class="part">
+<h2>With the server elsewhere</h2>
+<div>
 <table>
-<caption>Linux app, server on another machine</caption>
+<caption>The Linux app, with its server on another machine</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
 <tr><th scope="row">Server memory before anybody connects</th><td class="better">108 MB</td><td>287 MB</td></tr>
@@ -102,15 +124,43 @@
 <tr><th scope="row">Terminal prints 300,000 lines</th><td>1.3 s</td><td class="better">0.5 s</td></tr>
 </tbody>
 </table>
-<p class="note">A selection, measured on 27 December 2026: the middle of five rounds, less is better: talia 0.1.0-rehearsal.44 and T3 Code 0.1.19-nightly.20261227.6872 as released, with the same invented threads and the same key presses, on virtual machines of GitHub’s. The agents are played by a script, and their own memory is not counted. The Linux ones have no graphics chip, and the “other machine” is simulated: 20 ms there and back, 100 Mbit/s. Memory on Mac and on Linux cannot be compared with each other. On the Mac the rounds of the two apps overlap in five rows: changes of 60 files, 300,000 lines, from key to letter, message sent, and 5,000 items again. <a href="https://github.com/talialabs/talia/tree/main/bench/apps">How it is measured</a>, and <a href="https://github.com/talialabs/talia/actions/runs/52093749297">the run</a></p>
+</div>
+</section>
+<section class="part">
+<h2>How it was measured</h2>
+<div>
+<p>A selection, measured on 27 December 2026: the middle of five rounds, less is better: talia 0.1.0-rehearsal.44 and T3 Code 0.1.19-nightly.20261227.6872 as released, with the same invented threads and the same key presses, on virtual machines of GitHub’s. The agents are played by a script, and their own memory is not counted. The Linux ones have no graphics chip, and the “other machine” is simulated: 20 ms there and back, 100 Mbit/s. Memory on Mac and on Linux cannot be compared with each other. On the Mac the rounds of the two apps overlap in five rows: changes of 60 files, 300,000 lines, from key to letter, message sent, and 5,000 items again. <a href="https://github.com/talialabs/talia/tree/main/bench/apps">How it is measured</a>, and <a href="https://github.com/talialabs/talia/actions/runs/52093749297">the run</a></p>
+</div>
+</section>
+<section class="part">
+<h2>What is different</h2>
+<div>
+<ul>
+<li><strong>The app.</strong> talia’s is native, not a web page in a window, and has its server inside.</li>
+<li><strong>The server.</strong> talia’s is one Rust program; T3 Code’s runs on Node.</li>
+<li><strong>How far it is.</strong> talia is an alpha. T3 Code is older and does more. talia answers 280 of the 281 calls that T3 Code’s web app can make, counted on 24 December 2026, and an answered call isn’t always a working feature.</li>
+</ul>
+</div>
+</section>
+<section class="part">
 <h2>Try it with your own threads</h2>
+<div>
 <p>The import copies. T3 Code can go on running, and nothing of it is changed.</p>
 <ul>
 <li>In the app: Settings → Projects → “Import from T3 Code”.</li>
 <li>On a server, before its first start: <code>talia import</code></li>
 </ul>
 <p>Sign-ins do not come along, and API keys only if you tick the box for them in the app. The import names what it left out. Go on with a thread in one of the two apps, not in both. The <a href="https://github.com/talialabs/talia/blob/main/docs/running.md">guide on GitHub</a> has the details, and the <a href="/docs">docs</a> the installation.</p>
-<p class="note">talia is not made by the people of T3 Code. Their source is under the MIT license, and so is talia’s.</p>
+</div>
+</section>
+<section class="get">
+  <h2>Free, and yours to read.</h2>
+  <div>
+    <p>talia is open source under the MIT license, with no telemetry. It is an alpha that changes every day, so expect rough edges.</p>
+    <div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="/download/linux"><span class="long">Download for Linux</span><span class="short">Linux</span></a></div>
+    <p class="note">For Macs with Apple silicon and macOS 13 or newer, and for 64-bit Intel and AMD PCs with Linux. The Linux app is not signed. <a href="/docs">How to install it, and what you need</a><br>talia is not made by the people of T3 Code. Their source is under the MIT license, and so is talia’s.</p>
+  </div>
+</section>
 </main>
 <footer>
   <ul>
@@ -118,6 +168,7 @@
     <li><a href="https://github.com/talialabs/talia">talia on GitHub</a></li>
     <li><a href="https://github.com/talialabs/talia/blob/main/LICENSE">MIT license</a></li>
   </ul>
+  <svg class="big" viewBox="-17.5 -6 153 74" role="img" aria-label="talia, タリア in Japanese"><use href="#name"/><use href="#ja"/></svg>
 </footer>
 </body>
 </html>

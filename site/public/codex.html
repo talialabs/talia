@@ -24,7 +24,7 @@
 <link rel="icon" href="/favicon.ico" sizes="32x32 48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/a/archivo.e3a28eade2.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/a/style.7938bcad32.css">
+<link rel="stylesheet" href="/a/style.ce2d8bd354.css">
 </head>
 <body class="read">
 <svg class="shapes" aria-hidden="true"><defs>
@@ -42,22 +42,47 @@
   <nav aria-label="Pages"><a href="/docs">Docs</a><a href="/claude-code">Claude Code</a><a href="/codex" aria-current="page">Codex</a><a href="/t3-code">T3 Code</a><a href="/open-source">Open source</a><a href="/about">About</a></nav>
 </header>
 <main id="text">
+<section class="hero">
 <h1>A desktop app for Codex</h1>
-<p class="lead">talia runs OpenAI’s Codex through its own <code>codex app-server</code>, with your account. Codex threads stand in the same list as those of <a href="/claude-code">Claude Code</a> and other agents.</p>
-<h2>What works</h2>
+<div>
+<p class="lead">talia runs OpenAI’s Codex through its own <code>codex app-server</code>, with your account, beside <a href="/claude-code">Claude Code</a> and other agents.</p>
+<div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="/download/linux"><span class="long">Download for Linux</span><span class="short">Linux</span></a></div>
+</div>
+</section>
+<section class="show wide">
+<div class="say">
+<h2>One task, two agents.</h2>
+<p>Give the same task to Codex and to Claude Code, each in its own git worktree. Then compare, and open a pull request from the one you like.</p>
+</div>
+<div class="slab"><picture><source media="(max-width: 899px) and (prefers-color-scheme: dark)" srcset="/app/two-narrow-dark.webp" width="2232" height="2856"><source media="(max-width: 899px)" srcset="/app/two-narrow-light.webp" width="2232" height="2856"><source media="(prefers-color-scheme: dark)" srcset="/app/two-dark.webp" width="3200" height="1520"><img src="/app/two-light.webp" width="3200" height="1520" loading="lazy" alt="Codex and Claude Code side by side in talia, both at work on a faster product search."></picture></div>
+</section>
+<section class="part">
+<h2>What works with Codex</h2>
+<div>
 <ul>
 <li><strong>Turns</strong> with text and images. You can write to Codex while it works, and stop it.</li>
 <li><strong>Approvals</strong> of commands and file changes, questions, and plan mode.</li>
 <li><strong>What it does is shown</strong>: commands, file changes, web searches, tool calls and its list of steps.</li>
 <li><strong>Restarts.</strong> After talia’s server restarts, the same thread goes on.</li>
+<li><strong>Limits.</strong> How much is left of your session and week, and when each one starts again.</li>
 </ul>
-<h2>Two agents, one project</h2>
-<p>Give one task to Codex and another to Claude Code. Each thread can have its own git worktree, so they don’t edit the same files. Then compare the changes, comment on lines, and open a pull request from the one you like.</p>
-<h2>Bring your sessions</h2>
-<p>In the app, Settings → Projects → “Import projects and their threads” shows the Codex sessions on this computer. You choose which ones come.</p>
-<h2>Start</h2>
-<p><a href="/download/mac">Download for Mac</a> or <a href="/download/linux">for Linux</a>. The <a href="/docs">docs</a> have the steps. talia is free, open source and an alpha, so expect rough edges.</p>
-<p class="note">talia is not made by OpenAI. Codex is its product, and you need your own account.</p>
+</div>
+</section>
+<section class="show other ink">
+<div class="say">
+<h2>Bring your sessions.</h2>
+<p>talia finds the Codex sessions on this computer, and you choose which ones come. In the app: Settings → Projects → “Import projects and their threads”.</p>
+</div>
+<div class="slab"><picture><source media="(max-width: 899px) and (prefers-color-scheme: dark)" srcset="/app/sessions-narrow-dark.webp" width="2000" height="1920"><source media="(max-width: 899px)" srcset="/app/sessions-narrow-light.webp" width="2000" height="1920"><source media="(prefers-color-scheme: dark)" srcset="/app/sessions-dark.webp" width="3008" height="2144"><img src="/app/sessions-light.webp" width="3008" height="2144" loading="lazy" alt="Earlier sessions of Claude Code and Codex in talia, each with a box to tick."></picture></div>
+</section>
+<section class="get">
+  <h2>Free, and yours to read.</h2>
+  <div>
+    <p>talia is open source under the MIT license, with no telemetry. It is an alpha that changes every day, so expect rough edges.</p>
+    <div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="/download/linux"><span class="long">Download for Linux</span><span class="short">Linux</span></a></div>
+    <p class="note">For Macs with Apple silicon and macOS 13 or newer, and for 64-bit Intel and AMD PCs with Linux. The Linux app is not signed. <a href="/docs">How to install it, and what you need</a><br>talia is not made by OpenAI. Codex is its product, and you need your own account.</p>
+  </div>
+</section>
 </main>
 <footer>
   <ul>
@@ -65,6 +90,7 @@
     <li><a href="https://github.com/talialabs/talia">talia on GitHub</a></li>
     <li><a href="https://github.com/talialabs/talia/blob/main/LICENSE">MIT license</a></li>
   </ul>
+  <svg class="big" viewBox="-17.5 -6 153 74" role="img" aria-label="talia, タリア in Japanese"><use href="#name"/><use href="#ja"/></svg>
 </footer>
 </body>
 </html>

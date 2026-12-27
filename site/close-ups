@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The close-ups on the front page: the real app draws its scenes (invented data), and the part that the page talks about is cut out.
+# The close-ups on the front page and the pages to read: the real app draws its scenes (invented data), and the part that the page talks about is cut out.
 #   site/close-ups <talia-desktop>     writes src/app/<name>-light.webp and -dark.webp
 # On Linux, with gcc and an ffmpeg that writes WebP. By hand, when these parts of the app look different; then look at
 # each picture, because the places below are where things stood on 27 December 2026.
@@ -40,4 +40,12 @@ machines machines-map 1360x860 4 638 414 489 254
 machines-narrow machines-map 1360x860 4 424 340 489 300
 limits usage-limits-three 1360x860 4 1000 296 308 118
 limits-narrow usage-limits-three 1360x860 4 498 296 308 118
+limits-claude usage-limits-three 1360x860 4 1000 142 308 118
+limits-claude-narrow usage-limits-three 1360x860 4 498 142 308 118
+claude claude-agents 1600x940 2 1600 940 0 0
+claude-narrow claude-agents 1600x940 3 672 932 928 8
+two two-agents 1600x760 2 1600 760 0 0
+two-narrow two-agents 1000x960 3 744 952 256 8
+sessions shop-sessions 1360x860 4 752 536 304 136
+sessions-narrow shop-sessions 1360x860 4 500 480 304 136
 T

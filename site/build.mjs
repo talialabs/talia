@@ -14,7 +14,17 @@ for (const made of ["a", "app"]) rmSync(join(out, made), { recursive: true, forc
 mkdirSync(join(out, "a"), { recursive: true });
 
 const names = {};
-const fill = (text) => text.replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
+// {{picture name: what it shows}}: name-light.webp and -dark, and on narrow screens name-narrow-…, with their sizes
+const picture = (name, alt) => {
+  const size = (file) => {
+    const data = readFileSync(join(src, "app", `${file}.webp`));
+    if (data.toString("latin1", 12, 16) !== "VP8 ") throw new Error(`${file}.webp: its size is written another way`);
+    return `width="${data.readUInt16LE(26) & 0x3fff}" height="${data.readUInt16LE(28) & 0x3fff}"`;
+  };
+  const from = (file, media) => `<source media="${media}" srcset="/app/${file}.webp" ${size(file)}>`;
+  return `<picture>${from(`${name}-narrow-dark`, "(max-width: 899px) and (prefers-color-scheme: dark)")}${from(`${name}-narrow-light`, "(max-width: 899px)")}${from(`${name}-dark`, "(prefers-color-scheme: dark)")}<img src="/app/${name}-light.webp" ${size(`${name}-light`)} loading="lazy" alt="${alt}"></picture>`;
+};
+const fill = (text) => text.replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
   if (!(key in names)) throw new Error(`nothing to put in for {{${key}}}`);
   return names[key];
 });
@@ -54,6 +64,8 @@ const sum = (at) => areas.reduce((n, area) => n + area[at], 0);
 names.answered = String(sum(1));
 names.all = String(sum(2));
 names.counted = counted;
+
+names.races = read("races.html").trimEnd();
 
 // The pages to read: src/pages/<address>.html, three lines about it and then its text, inside of page.html
 const pages = ["docs", "claude-code", "codex", "t3-code", "open-source", "about"].map((slug) => {
