@@ -246,13 +246,30 @@ fn an_agents_tab_goes_back_to_the_server_when_the_engine_is_gone() {
     trial.says(0, vec![place(1, AT, "A lamp")]);
     *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
     trial.tick();
-    trial.agents("resized", "tab_7", &json!({}));
     trial.tick();
     assert!(!trial.named("No WebKitGTK."));
     let main = trial.runtime.state.main().expect("main");
     let live = main.page.live.as_ref();
     assert!(live.is_some_and(|live| live.tab == "tab_7" && !live.here));
     assert_eq!(trial.engine.1.borrow().len(), 1);
+}
+
+/// With the server on this computer the person's new tabs are the server's too.
+#[test]
+fn a_servers_tab_that_can_not_start_goes_back_with_its_address() {
+    let mut trial = on();
+    trial.hosts();
+    trial.engine.6.set(true);
+    let asked = trial.opens(Some(AT), "tab_7");
+    assert_eq!(asked["runtime"], "server");
+    trial.tick();
+    trial.tick();
+    let main = trial.runtime.state.main().expect("main");
+    let live = main.page.live.as_ref();
+    assert!(live.is_some_and(|live| live.tab == "tab_7" && !live.here));
+    assert_eq!(*main.page.address.text, *AT);
+    assert!(!trial.named("It does not start."));
+    assert!(trial.engine.1.borrow().is_empty());
 }
 
 #[test]
