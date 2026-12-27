@@ -52,7 +52,7 @@ use crate::http::{HttpError, PROTOCOL};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
 use crate::store::{Direct, Session};
-use crate::transport::{self, Trust};
+use crate::transport::{self, Over, Trust};
 use crate::wire::{Capabilities, Environment};
 
 /// Said when something else answers at the saved address.
@@ -258,6 +258,8 @@ struct Active {
     route: Route,
     /// No other one is left once the sign-in is over that this one came from.
     only: bool,
+    /// The other ways, in the order they are tried.
+    others: Vec<Way>,
 }
 
 /// What an attempt over all ways came to.
@@ -292,6 +294,7 @@ impl Gate {
             active: watch::Sender::new(Active {
                 route: first.clone(),
                 only: true,
+                others: Vec::new(),
             }),
             routes: Vec::new(),
             trust,
@@ -334,6 +337,12 @@ impl Gate {
         self.routes.iter().all(theirs)
     }
 
+    /// All ways but this one.
+    fn beside(&self, route: &Route) -> Vec<Way> {
+        let others = self.routes.iter().filter(|one| !one.is_same(route));
+        others.map(|one| one.way.clone()).collect()
+    }
+
     /// The ways are others now. False when nothing is. One in use that was paired anew stays behind
     /// itself with its token of before, until it is open with the new one.
     pub(crate) fn change(&mut self, mut routes: Vec<Route>) -> bool {
@@ -356,8 +365,12 @@ impl Gate {
             }
         }
         self.routes = routes;
-        let only = self.ends_with(&self.active.borrow().route);
-        self.active.send_modify(|active| active.only = only);
+        let active = self.active.borrow().route.clone();
+        let (only, others) = (self.ends_with(&active), self.beside(&active));
+        self.active.send_modify(|active| {
+            active.only = only;
+            active.others = others;
+        });
         true
     }
 
@@ -371,9 +384,13 @@ impl Gate {
             self.routes.remove(at + 1);
         }
         let paired_anew = self.routes.len() < before;
-        let only = self.ends_with(&route);
+        let active = Active {
+            only: self.ends_with(&route),
+            others: self.beside(&route),
+            route,
+        };
         // First, so that nobody who waits for the connection takes the way before.
-        self.active.send_replace(Active { route, only });
+        self.active.send_replace(active);
         self.count += 1;
         self.up.send_replace(self.count);
         paired_anew
@@ -438,11 +455,7 @@ impl Gate {
     /// the session or the person is sent.
     pub(crate) fn is_there(&self, route: &Route) -> impl Future<Output = bool> + Send + use<> {
         let keys = self.keys().fixed(route.way.clone());
-        async move {
-            let origin = keys.origin();
-            let checked = tokio::time::timeout(CHECK, keys.checked(&origin)).await;
-            matches!(checked, Ok(Ok(_)))
-        }
+        async move { keys.is_answered().await }
     }
 
     /// Keeps the session good while the connection is up. Dropped, it stops.
@@ -652,6 +665,17 @@ enum Way {
 }
 
 impl Way {
+    /// Whether nothing encrypts what leaves this computer over it, as far as its address says. One of
+    /// Tailscale's may be anybody's while Tailscale is off, so it counts too ([`Keys::protected`]).
+    fn is_plain(&self) -> bool {
+        match self {
+            Self::Paired(session) => is_plain(&session.origin),
+            Self::ByKey(by_key) => is_plain(&by_key.session().origin),
+            Self::Connect(machine) => machine.needs_yes(),
+            Self::Shut(..) => false,
+        }
+    }
+
     /// What is believed of a connection over it.
     fn trust(&self, trust: &Trust) -> Trust {
         match self {
@@ -692,6 +716,12 @@ impl Way {
             Self::Connect(machine) => machine.may_be_sent().map_err(|why| why.to_string()),
         }
     }
+}
+
+/// Whether what goes to this address leaves the computer, and is not encrypted. One over SSH leads
+/// to this computer.
+fn is_plain(origin: &str) -> bool {
+    !origin.starts_with("https:") && routes::Kind::of(origin) != routes::Kind::Loopback
 }
 
 /// A header that nothing logs.
@@ -782,6 +812,42 @@ impl Keys {
     /// ticket and the socket it opens.
     pub(crate) fn pinned(&self) -> Self {
         self.fixed(self.way())
+    }
+
+    /// Whether nothing encrypts what goes over the way in use ([`Way::is_plain`]).
+    pub(crate) fn is_plain(&self) -> bool {
+        self.way().is_plain()
+    }
+
+    /// The ways to the server that nobody in between can read, the one in use first, each as
+    /// [`Keys::pinned`]. A plain address is among them for what goes over Tailscale's own interface
+    /// alone: where that is not the way there, nothing is sent.
+    pub(crate) fn protected(&self) -> Vec<Self> {
+        let mut ways = vec![self.way()];
+        if let By::Now(active) = &self.by {
+            ways.extend(active.borrow().others.iter().cloned());
+        }
+        let held = |way: Way| {
+            let is_plain = way.is_plain();
+            // One that the machine told itself is held to the home network.
+            if matches!(way, Way::Shut(..)) || (is_plain && matches!(way, Way::Connect(_))) {
+                return None;
+            }
+            let mut keys = self.fixed(way);
+            if is_plain {
+                keys.trust = self.trust.over(Over::Tailscale);
+            }
+            Some(keys)
+        };
+        ways.into_iter().filter_map(held).collect()
+    }
+
+    /// Whether the server answers there soon. It is asked who it is, and nothing of the session or the
+    /// person is sent.
+    pub(crate) async fn is_answered(&self) -> bool {
+        let origin = self.origin();
+        let checked = tokio::time::timeout(CHECK, self.checked(&origin)).await;
+        matches!(checked, Ok(Ok(_)))
     }
 
     /// The worker's own connection over this way.

@@ -315,6 +315,11 @@ impl Machine {
         self.0.at.as_ref().and_then(Found::over)
     }
 
+    /// Whether the person is asked before it is used: at home, where nothing encrypts it.
+    pub(crate) fn needs_yes(&self) -> bool {
+        self.0.yes.is_some()
+    }
+
     /// What is believed of a connection to it.
     pub(crate) fn trust(&self, trust: &Trust) -> Trust {
         match self.over_what() {

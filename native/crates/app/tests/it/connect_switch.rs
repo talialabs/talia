@@ -11,13 +11,13 @@ use talia_native::app::settings::Page;
 use talia_native::connect_switch_scenes::{
     asked, holds, linked, may_everything, no_place, not_given, says, told, unlinked, unlinked_for,
 };
-use talia_native_client::Event;
 use talia_native_client::connect::{Control, Failure, Heard, LinkStep, Told};
 use talia_native_client::connection::State;
+use talia_native_client::{Action, Event};
 
 use crate::connect::Stage;
 use crate::server::until;
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{FRAME, dimmed_once, goes_on, later, scene_timed, settle};
 
 const SWITCH: &str = "talia-connect";
@@ -78,6 +78,15 @@ fn presses(runtime: &mut Runtime<App>) -> Vec<bool> {
     let main = runtime.state.main_mut().expect("the main screen");
     let asked = asked(main).into_iter();
     asked.filter_map(|(_, switch)| switch).collect()
+}
+
+/// The last thing that was asked about the link, as it is written in a log.
+fn last_asked(runtime: &Runtime<App>) -> String {
+    let asked = actions(runtime).iter().filter_map(|action| match action {
+        Action::Connect { ask, .. } => Some(format!("{ask:?}")),
+        _ => None,
+    });
+    asked.last().expect("a question")
 }
 
 fn shows(runtime: &Runtime<App>, words: &str) -> bool {
@@ -457,6 +466,46 @@ fn a_machine_that_was_paired_without_the_right_has_the_switch() {
         "Could not switch Talia Connect on: The server did not"
     ));
     assert_eq!(switch(&runtime), OFF);
+}
+
+const YES: &str = "talia-connect-unencrypted";
+
+#[test]
+fn over_a_way_that_is_not_encrypted_the_row_asks_before_it_goes_on() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    let before = presses(&mut runtime).len();
+    press(&mut runtime, SWITCH);
+    assert!(runtime.find(YES).is_none());
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Unencrypted);
+    settle(&mut runtime);
+    // It is off, and says why. Nothing goes on by itself.
+    assert_eq!(switch(&runtime), OFF);
+    assert!(shows(&runtime, "Others in this network could read along"));
+    assert_eq!(presses(&mut runtime)[before..], [true]);
+
+    press(&mut runtime, YES);
+    assert_eq!(switch(&runtime), HELD);
+    assert!(runtime.find(YES).is_none());
+    assert_eq!(presses(&mut runtime)[before..], [true, true]);
+    assert_eq!(last_asked(&runtime), "Switch(true, unencrypted)");
+    end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
+    let main = runtime.state.main_mut().expect("the main screen");
+    may_everything(main, "remote-reachable");
+    settle(&mut runtime);
+
+    // The yes was for that one: the next press asks again.
+    press(&mut runtime, SWITCH);
+    assert_eq!(last_asked(&runtime), "Switch(true)");
+    // Whoever has left the page hears that it is not on.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::General);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Unencrypted);
+    settle(&mut runtime);
+    assert_eq!(titles(&mut runtime)[0], "Talia Connect is not on yet");
 }
 
 /// So a sign-in of `talia auth session issue`, among others.

@@ -49,6 +49,7 @@ impl Press {
                     assert_eq!(self.0.recv().await, None);
                     return (steps, done);
                 }
+                Told::Unencrypted => panic!("it asks"),
             }
         }
     }
@@ -74,8 +75,13 @@ impl Stage {
     }
 
     fn press_with(keys: Keys, account: &Account, on: bool) -> Press {
+        Self::press_saying(keys, account, on, false)
+    }
+
+    /// `unencrypted`: with the yes to a way that nothing encrypts.
+    fn press_saying(keys: Keys, account: &Account, on: bool, unencrypted: bool) -> Press {
         let (tell, told) = mpsc::unbounded_channel();
-        let began = account.switch(keys, on, move |one| {
+        let began = account.switch(keys, on, unencrypted, move |one| {
             let _ = tell.send(one);
         });
         assert!(began);
@@ -183,8 +189,12 @@ async fn a_second_press_does_nothing_while_the_first_works() {
     let gate = stage.hold(PROOF);
     let press = stage.press(&account, true);
     heard(&stage, PROOF).await;
-    assert!(!account.switch(stage.paired(), true, |_| panic!("it is told nothing")));
-    assert!(!account.switch(stage.paired(), false, |_| panic!("it is told nothing")));
+    assert!(!account.switch(stage.paired(), true, false, |_| panic!(
+        "it is told nothing"
+    )));
+    assert!(!account.switch(stage.paired(), false, false, |_| panic!(
+        "it is told nothing"
+    )));
     // Nobody listens any more, as when the window is closed; the app that quits waits for it.
     drop(press);
     let quits = tokio::spawn({
@@ -705,7 +715,11 @@ async fn no_secret_is_in_what_a_person_sees() {
     for secret in stage.there.given.lock().expect("given").iter() {
         assert!(!seen.contains(secret), "{seen}");
     }
-    let ask = link::Ask::Switch { account, on: true };
+    let ask = link::Ask::Switch {
+        account,
+        on: true,
+        unencrypted: false,
+    };
     assert_eq!(format!("{ask:?}"), "Switch(true)");
 }
 
@@ -785,5 +799,107 @@ async fn a_sign_in_that_is_not_given_it_asks_for_nothing() {
         let failure = stage.press(&account, true).end().await.1.expect_err("no");
         assert!(failure.words.contains("permission"), "{failure:?}");
         assert_eq!((stage.times(RIGHT), stage.times(PROOF)), (0, 0), "{right}");
+    }
+}
+
+const TAILSCALE: &str = "100.80.1.2";
+
+impl Stage {
+    /// The way by a pairing with this address of the machine.
+    fn by_hand(&self, host: &str) -> Route {
+        let origin = self.there.machine.replace("127.0.0.1", host);
+        let session = Session {
+            origin: origin.clone(),
+            ..self.session()
+        };
+        Route::paired(&origin, session)
+    }
+
+    /// The addresses at which the machine was asked anything about a link.
+    fn linked_at(&self) -> Vec<String> {
+        let all = self.there.linked_at.lock().expect("where").clone();
+        let mut hosts: Vec<String> = { all.into_iter() }
+            .filter_map(|(host, _)| Some(host.split(':').next()?.to_owned()))
+            .collect();
+        hosts.dedup();
+        hosts
+    }
+}
+
+/// Connected over the first of these.
+fn connected(first: Route, others: Vec<Route>, trust: Trust) -> Gate {
+    let mut there = Gate::by(first.clone(), others, trust);
+    there.open(first);
+    there
+}
+
+/// The press ends with the question, and nothing was asked of the machine or the service.
+async fn asks(stage: &Stage, account: &Account, there: &Gate) {
+    let before = stage.linked_at();
+    let mut press = Stage::press_with(there.keys(), account, true);
+    press.reaches(LinkStep::Asking).await;
+    assert_eq!(press.next().await, Told::Unencrypted);
+    assert_eq!(press.0.recv().await, None);
+    assert_eq!(stage.linked_at(), before);
+    assert_eq!((stage.times(CHALLENGES), stage.times(LINKS)), (0, 0));
+    assert!(!account.is_switching(MACHINE));
+}
+
+#[tokio::test]
+async fn a_machine_is_linked_over_a_protected_way_while_another_is_in_use() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let (home, own) = (stage.by_hand("0.0.0.0"), stage.by_hand("127.0.0.1"));
+    let there = connected(home, vec![own], Trust::default());
+    let press = Stage::press_with(there.keys(), &account, true);
+    assert_eq!(press.end().await.1, Ok(None));
+    assert_eq!((stage.times(PROOF), stage.times(CONFIG)), (1, 1));
+    assert_eq!(stage.linked_at(), ["127.0.0.1"]);
+}
+
+#[tokio::test]
+async fn without_a_protected_way_a_machine_is_linked_after_a_yes() {
+    // There is no other way, or its sign-in is not good any more.
+    for has_other in [false, true] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        let session = Session {
+            token: Token::from("made-up-other".to_owned()),
+            ..stage.session()
+        };
+        let other = Route::paired(&session.origin.clone(), session);
+        let others = if has_other { vec![other] } else { Vec::new() };
+        let there = connected(stage.by_hand("0.0.0.0"), others, Trust::default());
+        asks(&stage, &account, &there).await;
+        // The question is asked again as long as nobody says yes.
+        asks(&stage, &account, &there).await;
+        assert_eq!(stage.state()["linked"], false);
+
+        let press = Stage::press_saying(there.keys(), &account, true, true);
+        assert_eq!(press.end().await.1, Ok(None));
+        assert_eq!(stage.linked_at(), ["0.0.0.0"]);
+        assert_eq!(stage.state()["linked"], true);
+    }
+}
+
+#[tokio::test]
+async fn an_address_of_tailscale_that_was_paired_by_hand_is_linked_over_tailscale_alone() {
+    for is_on in [true, false] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        let machine = stage.there.machine.strip_prefix("http://").expect("plain");
+        let machine: std::net::SocketAddr = machine.parse().expect("an address");
+        let ours = [machine.ip()];
+        let tailscale = if is_on { &ours[..] } else { &[] };
+        let trust = Trust::leading(&[TAILSCALE], machine, tailscale);
+        let there = connected(stage.by_hand(TAILSCALE), Vec::new(), trust);
+        if is_on {
+            let press = Stage::press_with(there.keys(), &account, true);
+            assert_eq!(press.end().await.1, Ok(None));
+            assert_eq!(stage.linked_at(), [TAILSCALE]);
+        } else {
+            asks(&stage, &account, &there).await;
+            assert!(stage.linked_at().is_empty());
+        }
     }
 }

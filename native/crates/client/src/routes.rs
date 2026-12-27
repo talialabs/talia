@@ -65,6 +65,9 @@ impl Kind {
     }
 }
 
+/// What it means that nothing encrypts the way to a machine.
+pub const RISK: &str = "Others in this network could read along and give commands.";
+
 /// What a way is called (`connectionRouteLabelText`). One over SSH is named by whoever knows its
 /// host.
 #[must_use]

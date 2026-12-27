@@ -195,6 +195,11 @@ pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
             let more = link_button(look, "talia-connect-more", "More info", address.clone());
             return col().gap(6.0).items_start().child(words).child(more);
         }
+        if shown.asks {
+            let yes = button("talia-connect-unencrypted", "Use it", App::link_unencrypted)
+                .label("Switch Talia Connect on without encryption");
+            return col().gap(6.0).items_start().child(words).child(yes);
+        }
         if !shown.in_account {
             return words;
         }

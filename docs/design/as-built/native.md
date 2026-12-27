@@ -5586,6 +5586,16 @@ check on every connection that it is that one.
   long as for a word to the sign-in service (`asides`), so that it never takes the time that a
   token's renewal needs. A link cut off there may leave the machine in the list of the account; the
   next press replaces it.
+- All of a new link goes to the machine over one protected way (`Keys::protected`): `https`, this
+  computer (SSH ends here too), Talia Connect, or a plain address for as long as the connection is held to
+  Tailscale's interface. The one in use is first, then the others in their order, and the first whose sign-in
+  may link the machine is taken, whichever the app is connected over.
+- Where there is none, the press sends nothing and the row asks (`Told::Unencrypted`), in the words that an
+  address found at home has. "Use it" is a yes for that one link: it is not kept, and the yes to use a found
+  address does not count for it. The question comes with the press, as only a try says whether a
+  way answers and what its sign-in may do. The setup after a sign-in leads to the settings for it. Upstream does not ask.
+- Ending a link and asking how it stands go over the way in use, as before. The app renews no link: a new
+  one is always a press on the switch.
 - The proof has to name the machine that was pressed before the service gets it. Should the service
   name another one all the same, the link of that one is taken back.
 - What the service has given is handed to the machine or taken back: also after signing out in between

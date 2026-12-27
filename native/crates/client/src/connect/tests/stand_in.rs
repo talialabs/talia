@@ -79,6 +79,8 @@ pub struct StandIn {
     pub held: Mutex<BTreeMap<String, Arc<Semaphore>>>,
     /// The machine's own word on its link.
     pub link: Mutex<Value>,
+    /// At which address (`host`) each request about a link came, and its path.
+    pub linked_at: Mutex<Vec<(String, String)>>,
     /// Bodies of the requests about a link, in turn.
     pub said: Mutex<Vec<(String, Value)>>,
     /// The machines that ask to join the account, as the account service has them.
@@ -591,6 +593,8 @@ impl StandIn {
         if asked.token("Bearer ") != PAIRED {
             return refused("no session");
         }
+        let at = (asked.header("host").to_owned(), asked.path.clone());
+        self.linked_at.lock().expect("where").push(at);
         let body = self.note(asked);
         let mut link = self.link.lock().expect("the link");
         match (asked.method.as_str(), asked.path.as_str()) {
