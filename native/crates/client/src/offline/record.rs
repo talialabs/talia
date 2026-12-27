@@ -383,7 +383,7 @@ pub(super) fn read(place: &Place, id: &str) -> Option<Kept> {
         thread: String,
         /// Not in a file of an older version, nor where only the newest was kept.
         #[serde(default)]
-        whole_by: Option<Arc<str>>,
+        whole_by: Option<String>,
         items: Vec<Box<RawValue>>,
     }
     let path = place.thread(id)?;
@@ -398,7 +398,7 @@ pub(super) fn read(place: &Place, id: &str) -> Option<Kept> {
         return None;
     }
     let mut fold = ThreadFold::new(id);
-    let mut by = file.whole_by;
+    let mut by: Option<Arc<str>> = file.whole_by.map(Arc::from);
     let mut record = Record::new(id);
     record.reached(by.clone());
     for raw in file.items {

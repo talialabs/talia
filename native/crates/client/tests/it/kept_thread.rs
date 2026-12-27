@@ -61,7 +61,8 @@ async fn a_thread_on_the_disk_costs_only_what_is_new() {
     store.save(&session).expect("it is kept");
     let session = store.load().expect("it is there");
 
-    let long = "lamp ".repeat(40_000);
+    // A message has 120,000 characters at most.
+    let long = "lamp ".repeat(20_000);
     let say = async |words: &str| {
         let mut client = Client::start(session.clone(), || {}).expect("a thread");
         client.act(Action::Open(Some(THREAD.to_owned())));
