@@ -11,7 +11,7 @@ use axum::handler::Handler;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use talia_app::{BodyDeadline, RpcError, RpcRequest};
+use talia_app::{AlwaysOn, BodyDeadline, Feature, Registry, RpcError, RpcRequest};
 use talia_prims::{SeededRandom, Uuids};
 
 use crate::support::{Answer, Server, facts};
@@ -315,6 +315,35 @@ async fn a_batch_of_spans_is_answered_as_upstream_answers_it() {
             )
             .await;
         assert_eq!(answer.status, status, "{coding}");
+    }
+}
+
+/// In place of talia-connect.
+struct Known(Option<bool>);
+
+impl AlwaysOn for Known {
+    fn always_on(&self) -> Option<bool> {
+        self.0
+    }
+}
+
+impl Feature for Known {
+    fn name(&self) -> &'static str {
+        "known"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn AlwaysOn>(Arc::new(Self(self.0)));
+    }
+}
+
+#[tokio::test]
+async fn the_descriptor_says_whether_the_machine_stays_on_once_that_is_known() {
+    for known in [None, Some(false), Some(true)] {
+        let server = Server::start_with(None, &[&Known(known)]).await;
+        let answer = server.get("/.well-known/t3/environment").await;
+        let descriptor: Value = serde_json::from_slice(&answer.body).expect("JSON");
+        let said = descriptor.get("alwaysOn");
+        assert_eq!(said, known.map(Value::Bool).as_ref());
     }
 }
 

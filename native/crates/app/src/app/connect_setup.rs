@@ -575,7 +575,7 @@ impl App {
             self.ask_account("link");
             return;
         };
-        main.switch_connect(account, true);
+        main.switch_connect(account, true, false);
         if main.switches_connect()
             && let Some(setup) = &mut self.connect_setup.open
         {

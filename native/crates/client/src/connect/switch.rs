@@ -16,6 +16,7 @@ use super::guide::Section;
 use super::link::{ELSEWHERE, Failure, Step};
 use super::place::origin;
 use super::saved::over_connect;
+use crate::routes::RISK;
 use crate::ssh::Target;
 
 /// What the machine says of its link (`EnvironmentCloudLinkStateResult`).
@@ -142,6 +143,12 @@ impl LinkState {
         !self.linked || !self.is_on()
     }
 
+    /// Whether a press to link it comes to something with this session: it may link it or be given the
+    /// right to, or there is nothing to do.
+    pub(super) fn goes_on_here(&self) -> bool {
+        !self.needs_link() || self.linkable_here() || self.is_given_right()
+    }
+
     /// Whether it is on for another account than `user`'s.
     #[must_use]
     pub fn is_anothers(&self, user: Option<&str>) -> bool {
@@ -261,6 +268,8 @@ pub struct Facts<'a> {
     pub doing: Option<Step>,
     /// How the last press ended, when not well.
     pub failure: Option<&'a Failure>,
+    /// The last press sent nothing, as nothing encrypts the way there.
+    pub unencrypted: bool,
     /// There is no connection to the machine.
     pub away: bool,
     /// The app goes by a sign-in of its own there, and not over the account.
@@ -316,6 +325,8 @@ pub struct Row {
     pub bad: bool,
     /// It is put right on the page of the account.
     pub in_account: bool,
+    /// The line below asks whether to go on over a way that nothing encrypts.
+    pub asks: bool,
     /// The address of what helps with it.
     pub more: Option<String>,
     pub control: Control,
@@ -357,6 +368,8 @@ const UNREADABLE: &str = "Whether Talia Connect is on is not known: the tunnel m
 const WAITS: &str = "Finish the sign-in in the browser. The machine is linked right after it.";
 const ANOTHERS: &str = "Talia Connect is on for another account than yours. Turn it off to link \
     this environment to your account.";
+const UNENCRYPTED: &str = "Nothing encrypts the way from this app to the machine.";
+const STAYS_VALID: &str = "What is sent stays valid until you turn Talia Connect off.";
 const SIGNED_OUT: &str = "You are not signed in to Talia Connect here. Turning it off closes the \
     tunnel, and the account goes on listing this machine.";
 
@@ -398,6 +411,7 @@ impl Row {
             note: None,
             bad: false,
             in_account: false,
+            asks: false,
             more: None,
             control,
             command: None,
@@ -460,6 +474,17 @@ impl Row {
             Known::Read(_) if facts.away => Self::new(AWAY, Control::Unknown),
             Known::Read(state) => Self::read(facts, state),
         };
+        let is_off = Control::Switch {
+            on: false,
+            ready: true,
+        };
+        if facts.unencrypted && row.control == is_off {
+            let words = format!("{UNENCRYPTED} {RISK} {STAYS_VALID}");
+            return Self {
+                asks: true,
+                ..row.noted(words, false)
+            };
+        }
         match facts.failure {
             Some(failure) => Self {
                 in_account: failure.full.is_some() || failure.listed,
@@ -658,6 +683,7 @@ pub(super) mod tests {
         doing: Option<Step>,
         away: bool,
         own: bool,
+        unencrypted: bool,
         this_computer: bool,
         name: Option<&'static str>,
         ssh: Option<Target>,
@@ -672,6 +698,7 @@ pub(super) mod tests {
             doing: None,
             away: false,
             own: true,
+            unencrypted: false,
             this_computer: false,
             name: None,
             ssh: None,
@@ -685,6 +712,7 @@ pub(super) mod tests {
             waits: case.waits,
             doing: case.doing,
             failure: None,
+            unencrypted: case.unencrypted,
             away: case.away,
             own: case.own,
             this_computer: case.this_computer,
@@ -918,6 +946,24 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn it_asks_only_where_the_switch_can_be_pressed() {
+        let asks = |state: &Value, change: fn(&mut Case)| {
+            row(state, |case| {
+                case.unencrypted = true;
+                change(case);
+            })
+        };
+        let shown = asks(&off(), |_| {});
+        assert_eq!((shown.asks, shown.bad, shown.control), (true, false, OFF));
+        let note = shown.note.expect("a question");
+        assert!(note.contains(RISK) && note.ends_with(STAYS_VALID), "{note}");
+        assert!(!row(&off(), |_| {}).asks);
+        assert!(!asks(&on(), |_| {}).asks);
+        assert!(!asks(&off(), |case| case.away = true).asks);
+        assert!(!asks(&off(), |case| case.sign_in = SignIn::Out { why: None }).asks);
+    }
+
+    #[test]
     fn webhooks_are_held_only_for_a_machine_with_a_tunnel() {
         let hold = |state: &Value, wanted: Option<bool>, change: fn(&mut Facts<'_>)| {
             let (known, sign_in) = (Known::Read(read(state.clone())), signed_in());
@@ -929,6 +975,7 @@ pub(super) mod tests {
                 waits: false,
                 doing: None,
                 failure: None,
+                unencrypted: false,
                 away: false,
                 own: true,
                 this_computer: false,

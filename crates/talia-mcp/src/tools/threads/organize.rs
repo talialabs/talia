@@ -190,9 +190,18 @@ impl Services {
                     })
             })
             .collect();
-        if following
-            .iter()
-            .any(|later| !automatic(&later["userMessageId"]))
+        // A wake alone does not keep the thread; a message steered into it does.
+        let written = messages.iter().any(|message| {
+            message["role"] == "user"
+                && following
+                    .iter()
+                    .any(|later| later["id"] == message["runId"])
+                && !automatic(&message["id"])
+        });
+        if written
+            || following
+                .iter()
+                .any(|later| !automatic(&later["userMessageId"]))
         {
             return Ok(true);
         }

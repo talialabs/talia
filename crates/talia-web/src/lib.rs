@@ -49,8 +49,8 @@ use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
-    BodyDeadline, DevWeb, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry,
-    RpcRequest, ServerOptions, ServerUpdates, Want, route_of,
+    AlwaysOn, BodyDeadline, DevWeb, Environment, EnvironmentCapabilities, Feature, Need, Phase,
+    Registry, RpcRequest, ServerOptions, ServerUpdates, Want, route_of,
 };
 use talia_auth::SessionCheck;
 use talia_documents::{DocumentText, Reader};
@@ -422,6 +422,7 @@ impl Feature for WebFeature {
             settings,
             capabilities,
             app.wants::<dyn ServerUpdates>(),
+            app.wants::<dyn AlwaysOn>(),
             self.host.clone(),
         );
         app.provides::<dyn Environment>(descriptor.clone());

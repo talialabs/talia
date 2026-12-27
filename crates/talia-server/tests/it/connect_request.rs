@@ -279,9 +279,38 @@ async fn what_is_typed_wrong_is_one_line_and_the_help_has_examples() {
             "Enter a valid email address.",
             "connect",
         ),
-        ("up --lam", "unknown option --lam.", "up"),
+        (
+            "up --lam",
+            "unknown option --lam. Did you mean `--lan`? See `",
+            "up",
+        ),
         ("status here", "unexpected argument here.", "status"),
-        ("service instal", "service instal`.", "service"),
+        ("service instal", "service install`? See `", "service"),
+        ("connect statsu", "connect status`? See `", "connect"),
+        ("conect status", " connect`? See `", ""),
+        (
+            "conect",
+            "no folder conect. To start talia in a new folder, name its path, as in ./conect. Did",
+            "",
+        ),
+        (
+            "tunnel --domian x",
+            " tunnel setup --domain`? See `",
+            "tunnel",
+        ),
+        (
+            "uninstall --yse",
+            "Did you mean `--yes`? See `",
+            "uninstall",
+        ),
+        ("update now", "it installs the newest one", "update"),
+        ("import here", "import does not take here.", "import"),
+        ("install it", "install does not take it", "install"),
+        (
+            "methods --mising",
+            "Did you mean `--missing`? See `",
+            "methods",
+        ),
         ("--nope", "unknown option --nope.", ""),
     ] {
         let arguments: Vec<&str> = typed.split(' ').collect();
@@ -295,7 +324,7 @@ async fn what_is_typed_wrong_is_one_line_and_the_help_has_examples() {
         if !command.is_empty() {
             let (well, help) = run(&[command, "--help"]);
             assert!(
-                well && help.starts_with(&format!("Usage: talia {command} ")),
+                well && help.starts_with(&format!("Usage: talia {command}")),
                 "{help}"
             );
             assert!(

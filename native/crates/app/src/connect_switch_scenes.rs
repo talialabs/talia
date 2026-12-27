@@ -38,6 +38,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-switch-older", |app| older(app, false)),
     ("connect-switch-older-dark", |app| older(app, true)),
+    ("connect-switch-unencrypted", |app| unencrypted(app, false)),
+    ("connect-switch-unencrypted-dark", |app| {
+        unencrypted(app, true);
+    }),
     ("connect-switch-ssh", |app| over_ssh(app, false)),
     ("connect-switch-ssh-dark", |app| over_ssh(app, true)),
 ];
@@ -221,6 +225,14 @@ fn works(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &unlinked());
     if let Some(main) = app.main_mut() {
         main.show_connect_step(LinkStep::Opening);
+    }
+}
+
+/// A press found only a way that nothing encrypts.
+fn unencrypted(app: &mut App, dark: bool) {
+    page(app, dark, signed_in(), &unlinked());
+    if let Some(main) = app.main_mut() {
+        main.show_connect_question();
     }
 }
 

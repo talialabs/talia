@@ -5450,9 +5450,18 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that
-  is told no longer goes, also over a paired way; over SSH nothing is heard. They are no saved ways: the client alone
+  is told no longer goes, also over a paired HTTPS way; over SSH nothing is heard. They are no saved ways: the client alone
   puts them between those the app tells of, the app only shows them, and they are in no question of who is trusted
   with pull requests (upstream leaves them out there too).
+  - **What a machine tells counts only over a connection that nobody in between can change** (`Route::is_sure`): over the
+    account's own way, HTTPS, and a found plain address of Tailscale's, which is held to its interface. Over any other
+    plain HTTP, a found one at home or one that was paired by hand (also with a number of Tailscale's, as that one is
+    not held to the interface), no address comes and none goes.
+  - The `found.json` of an app from before has no `sure`. Of what is in it only the plain addresses at home stay, with the
+    order and the yes; the first start takes the others off the disk, and the machine tells them again over the account.
+    In `direct.json` each entry has `sure`, and the same holds for one without it (`Store::settle`): the person pairs
+    the others once more. An app from before that writes these files drops the mark, so after going back and forth the
+    same happens again.
   - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
     that machine, then the account is asked for a code, and the code is changed for a session at that address.
     Upstream has one session for all addresses. So a renewal asks the account once more, and "Authorized clients" has
@@ -5584,6 +5593,14 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - The question before a desktop app restarts is drawn for whichever machine asks it.
 - "Version" on "Sharing & access" is the row of the About page.
 
+### The menu and the permissions of a machine's row (`app/machine_menu.rs`, `machine_menu_view.rs`)
+
+- "…" has the machine's sign and "Copy MCP URL". "Rename…", "Remove…" and the pin stay buttons of the row, where the
+  web app has them in the menu.
+- What the session may do at a machine is read when its menu or "Permissions" is opened, and again after a new
+  connection. The page "Sharing & access" reads its own, and forgets it when it closes.
+- The menu is drawn over the window, only while the page is open: the row has the button alone.
+
 ### Linking a machine (`connect/link.rs`)
 
 The service gives a challenge, the machine signs it, the service makes the tunnel, the machine takes
@@ -5599,6 +5616,18 @@ check on every connection that it is that one.
   long as for a word to the sign-in service (`asides`), so that it never takes the time that a
   token's renewal needs. A link cut off there may leave the machine in the list of the account; the
   next press replaces it.
+- All of a new link goes to the machine over one protected way (`Keys::protected`): `https`, this
+  computer (SSH ends here too), Talia Connect, or a plain address for as long as the connection is held to
+  Tailscale's interface. The one in use is first, then the others in their order, and the first whose sign-in
+  may link the machine is taken, whichever the app is connected over.
+- Where there is none, the press sends nothing and the row asks (`Told::Unencrypted`), in the words that an
+  address found at home has. "Use it" is a yes for that one link: it is not kept, and the yes to use a found
+  address does not count for it. Nor does a yes count for a number of Tailscale's: when the connection cannot be
+  held to Tailscale, the row says that the machine did not answer over it. All ways are asked at once who is
+  there, and the search ends after 8 s. The question comes with the press, as only a try says whether a
+  way answers and what its sign-in may do. The setup after a sign-in leads to the settings for it. Upstream does not ask.
+- Ending a link and asking how it stands go over the way in use, as before. The app renews no link: a new
+  one is always a press on the switch.
 - The proof has to name the machine that was pressed before the service gets it. Should the service
   name another one all the same, the link of that one is taken back.
 - What the service has given is handed to the machine or taken back: also after signing out in between
