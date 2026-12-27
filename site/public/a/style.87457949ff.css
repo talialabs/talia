@@ -74,8 +74,8 @@ a:hover { text-decoration-color: var(--pink); }
 }
 .half, .bolt { position: absolute; left: var(--mx); top: var(--my); width: calc(64 * var(--u)); height: calc(64 * var(--u)); overflow: visible; fill: var(--ink); }
 /* A hair less than the cut, so that no seam shows between the two. */
-.up { transform: translate(calc((var(--g) - .1 * var(--u)) * -.4), calc((var(--g) - .1 * var(--u)) * -.8)); }
-.lo { transform: translate(calc((var(--g) - .1 * var(--u)) * .4), calc((var(--g) - .1 * var(--u)) * .8)); }
+.up { transform: translate(calc((var(--g) - var(--hair, .1 * var(--u))) * -.4), calc((var(--g) - var(--hair, .1 * var(--u))) * -.8)); }
+.lo { transform: translate(calc((var(--g) - var(--hair, .1 * var(--u))) * .4), calc((var(--g) - var(--hair, .1 * var(--u))) * .8)); }
 .lid { transform: scaleY(calc(var(--lid) * var(--open))); }
 
 .top { position: absolute; inset: 0 0 auto; height: var(--head); padding: 0 var(--side); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
@@ -134,6 +134,7 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 .moves .stage {
   --k: calc(100lvh - var(--b) + 50vw); /* how high the lower side of the page is at the right */
   --full: max(var(--a), var(--k));
+  --hair: 0px; /* the paper lies beside the mark here and moves as far */
   position: sticky; top: 0; height: 100lvh; overflow: clip; isolation: isolate;
 }
 .moves .stage .scene { position: static; height: 0; min-height: 0; overflow: visible; }
@@ -149,10 +150,12 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 .moves .paper.up { left: 0; top: 0; width: calc(2 * var(--a)); height: var(--a); clip-path: polygon(0 0, 100% 0, 0 100%); transform: translate(calc(var(--g) * -.4), calc(var(--g) * -.8)); }
 .moves .paper.lo { left: calc(100vw - 2 * var(--k)); top: calc(100lvh - var(--k)); width: calc(2 * var(--k)); height: var(--k); clip-path: polygon(100% 0, 100% 100%, 0 100%); transform: translate(calc(var(--g) * .4), calc(var(--g) * .8)); }
 .moves :is(.paper, .half, .top, .words, .tell, .bolt, figure) { will-change: translate; }
+/* In a very low window the words are longer than their side of the page: they end at the cut. This shape stays as it is. */
+@media (min-aspect-ratio: 4/5) { .moves .words { --cut: calc(var(--a) - 4.82 * var(--u) - max(17svh, 86px)); clip-path: polygon(-50vw -50vh, calc(2 * var(--cut) - var(--side) + 100vh) -50vh, calc(-1 * var(--side) - 50vw) calc(var(--cut) + 25vw)); } }
 /* The script sets --s and --out on them where a scroll cannot drive an animation by itself. */
 .moves :is(.up, .top, .words) { translate: calc(var(--s, 0) * var(--full) * -.4) calc(var(--s, 0) * var(--full) * -.8); }
 .moves .lo { translate: calc(var(--s, 0) * var(--full) * .4) calc(var(--s, 0) * var(--full) * .8); }
-@media (max-aspect-ratio: 4/5) { .moves .words { translate: calc(var(--s, 0) * var(--full) * .4) calc(var(--s, 0) * var(--full) * .8); } }
+@media not (min-aspect-ratio: 4/5) { .moves .words { translate: calc(var(--s, 0) * var(--full) * .4) calc(var(--s, 0) * var(--full) * .8); } }
 .moves .tell { translate: calc(var(--out, 0) * -125vw) calc(var(--out, 0) * 62.5vw); }
 .moves .bolt { translate: calc(var(--out, 0) * 125vw) calc(var(--out, 0) * -62.5vw); }
 .moves figure { translate: 0 calc((1 - var(--s, 0)) * (1 - var(--s, 0)) * 112svh); }
@@ -161,7 +164,7 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 @supports (animation-timeline: scroll()) {
   .moves :is(.up, .lo, .top, .words, .tell, .bolt, figure) { animation: up cubic-bezier(.33333, 0, .66667, 1) both; animation-timeline: scroll(root); animation-range: 8.118lvh 135.3lvh; }
   .moves .lo { animation-name: lo; }
-  @media (max-aspect-ratio: 4/5) { .moves .words { animation-name: lo; } }
+  @media not (min-aspect-ratio: 4/5) { .moves .words { animation-name: lo; } }
   .moves :is(.tell, .bolt) { animation-timing-function: cubic-bezier(.33333, 0, .66667, .33333); animation-range: 0lvh 56.826lvh; }
   .moves .tell { animation-name: tell; }
   .moves .bolt { animation-name: bolt; }

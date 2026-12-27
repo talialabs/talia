@@ -67,8 +67,9 @@
       setTimeout(() => { el.classList.remove("blink"); setTimeout(ask, 300); }, ms);
     };
 
-    // The eye follows the scroll only until there is a pointer to look at.
+    // Once there is a pointer to look at, the eye has nothing to do before the scroll ends.
     addEventListener("scroll", () => { if (itself && at) return; moved = true; ask(); }, { passive: true });
+    addEventListener("scrollend", ask);
     addEventListener("pointermove", (e) => { at = { x: e.clientX, y: e.clientY }; ask(); }, { passive: true });
     addEventListener("pointerdown", (e) => {
       at = { x: e.clientX, y: e.clientY };
@@ -92,8 +93,11 @@
     const icon = document.getElementById("favicon");
     const tab = () => { icon.href = document.hidden ? "/favicon.svg" : "/favicon-open.svg"; };
     document.addEventListener("visibilitychange", tab);
-    setTimeout(() => { root.classList.remove("closed"); tab(); }, calm.matches ? 0 : 450);
-    // Only the opening is slow; a window that changes its size is followed at once.
-    setTimeout(() => root.classList.remove("opening"), 1300);
+    setTimeout(() => {
+      root.classList.remove("closed");
+      tab();
+      // Only the opening is slow; a window that changes its size is followed at once.
+      setTimeout(() => root.classList.remove("opening"), 850);
+    }, calm.matches ? 0 : 450);
   });
 })();
