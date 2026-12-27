@@ -491,6 +491,8 @@ impl Main {
             return;
         };
         held.wanted = false;
+        // Nor is the rest of it got.
+        held.open = Arc::default();
         held.clip = None;
         held.lost = Some(lost);
         self.players_changed();

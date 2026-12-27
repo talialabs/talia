@@ -32,6 +32,8 @@ pub(crate) struct Room {
     all: Mutex<Vec<Weak<Kept>>>,
     /// Counts what is used, so that the oldest is known.
     turn: AtomicU64,
+    /// The turn of the last start. Only of that file the rest is got.
+    started: AtomicU64,
 }
 
 impl Room {
@@ -41,6 +43,7 @@ impl Room {
             folders,
             all: Mutex::default(),
             turn: AtomicU64::new(1),
+            started: AtomicU64::new(0),
         })
     }
 
@@ -60,6 +63,17 @@ impl Room {
 
     fn turn(&self) -> u64 {
         self.turn.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// The person has started a file, of whatever server. Its number, until the next is started.
+    pub(super) fn start(&self) -> u64 {
+        let turn = self.turn();
+        self.started.store(turn, Ordering::Relaxed);
+        turn
+    }
+
+    pub(super) fn is_last(&self, start: u64) -> bool {
+        self.started.load(Ordering::Relaxed) == start
     }
 
     /// How much may be kept now, where `used` is.
@@ -188,8 +202,8 @@ impl Kept {
         lock(&self.blocks).places * BLOCK
     }
 
-    fn empty(&self) {
-        *lock(&self.blocks) = Blocks::default();
+    fn empty(&self) -> Blocks {
+        std::mem::take(&mut *lock(&self.blocks))
     }
 
     /// Lets a sixteenth go, the parts that were not used for longest.
@@ -210,6 +224,8 @@ impl Kept {
 
     /// A place to write a block to.
     fn place(&self) -> io::Result<(Arc<File>, u64)> {
+        // Closed after the lock is open again: the system may need a while to free a large file.
+        let mut gone = Vec::new();
         // One after the other, over all servers.
         let mut all = lock(&self.room.all);
         loop {
@@ -238,7 +254,7 @@ impl Kept {
                 }
             }
             match others.first() {
-                Some(oldest) => oldest.empty(),
+                Some(oldest) => gone.push(oldest.empty()),
                 None if self.shrink() => {}
                 None => return Err(io::ErrorKind::StorageFull.into()),
             }

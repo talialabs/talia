@@ -4144,7 +4144,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   longest ago goes first, then the oldest parts of the same one. Gone with the client: a sign-out, a server that
   is removed or put off.
 - Never two states of a file in one: the server's `ETag` holds the size and the time of the file and has to be the
-  same on every part. If it is not, the address answers 410 and the app asks for the file again. The server says no
+  same on every part. If it is not, the address answers 410, and the player stops there: as with any that breaks off the
+  app asks for the file again by itself when it was opened a minute ago or more, else "Retry" does. The server says no
   `ETag` for an attachment, which is written once; any other file without one is not kept. Nothing is kept of a
   server on this computer either: its files are on this disk.
 - The server's address of a file lasts an hour. What is here is given for 50 minutes without a question; after that

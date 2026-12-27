@@ -181,7 +181,7 @@ impl Relay {
     }
 
     /// The person has started what is at `address`: the rest of it is got ahead, as long as `open`
-    /// is there, and of no other.
+    /// is there, and of no other, also not of another server.
     pub(crate) fn play(&self, address: &str, open: Weak<()>) {
         let secret = address.rsplit('/').nth(1).unwrap_or_default();
         let files = Arc::clone(&lock(&self.open).files);
@@ -190,11 +190,6 @@ impl Relay {
         let Some((film, path)) = file.and_then(|file| Some((file.film?, file.path))) else {
             return;
         };
-        for other in lock(&self.films).iter() {
-            if !Arc::ptr_eq(other, &film) {
-                other.rest();
-            }
-        }
         film.play(&path, open);
     }
 
@@ -487,6 +482,9 @@ async fn answer_kept(
     let told = answer.headers_mut();
     told.insert(header::CONTENT_LENGTH, HeaderValue::from(last + 1 - first));
     told.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Kind::File(kind) = file.kind {
+        told.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    }
     for (name, value) in [
         (header::ETAG, &film.facts.etag),
         (header::LAST_MODIFIED, &film.facts.modified),

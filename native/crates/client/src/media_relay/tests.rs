@@ -11,7 +11,7 @@ use crate::keys::{Gate, Route};
 use crate::store::Session;
 use crate::transport::Trust;
 
-const BLOCKS: u64 = 40;
+const BLOCKS: u64 = 120;
 /// The last block is a short one.
 const SIZE: u64 = BLOCKS * BLOCK - 5;
 const PATH: &str = "/api/assets/signed/run.mp4";
@@ -182,8 +182,11 @@ async fn play(address: &str, range: &str) -> (u16, Vec<u8>) {
     let _ = within(socket.read_to_end(&mut answer)).await;
     let head = { answer.windows(4) }.position(|four| four == b"\r\n\r\n");
     let body = answer.split_off(head.expect("a head") + 4);
-    let status = std::str::from_utf8(&answer[9..12]).unwrap();
-    (status.parse().unwrap(), body)
+    let head = String::from_utf8(answer).unwrap().to_lowercase();
+    let status: u16 = head[9..12].parse().unwrap();
+    // The system's player goes by it.
+    assert!(status != 206 || head.contains("content-type: video/mp4\r\n"));
+    (status, body)
 }
 
 #[tokio::test]
@@ -244,7 +247,7 @@ async fn it_goes_on_when_the_player_hangs_up_until_the_file_is_put_away() {
     let open = Arc::new(());
     stage.relay.play(&address, Arc::downgrade(&open));
     let mut player = ask(&address, "0-").await;
-    player.read_exact(&mut [0; 200]).await.unwrap();
+    within(player.read_exact(&mut [0; 200])).await.unwrap();
     drop(player);
     line.add_permits(5);
     let used = |blocks: u64| {
@@ -279,15 +282,70 @@ async fn what_is_got_ahead_gives_way_to_a_jump() {
     within(began).await;
     // Dragged along: each jump is given up for the next. The line is stuck for all but the last.
     let film = Arc::clone(&lock(&stage.relay.films)[0]);
-    for at in [20, 25, 30] {
+    for at in [30, 60, 90] {
         let mut jump = ask(&address, &format!("{}-", at * BLOCK)).await;
-        jump.read_exact(&mut [0; 100]).await.unwrap();
-        assert!(film.streams() <= 2, "{}", film.streams());
+        within(jump.read_exact(&mut [0; 100])).await.unwrap();
+        // This one's, and that of the one before until its player is seen to be gone.
+        let few = async {
+            while film.streams() > 2 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        within(few).await;
     }
     *lock(&stage.there.held) = None;
-    let range = format!("{}-{}", 35 * BLOCK, 36 * BLOCK);
-    let body = bytes(0, 35 * BLOCK, 36 * BLOCK);
+    let range = format!("{}-{}", 110 * BLOCK, 111 * BLOCK);
+    let body = bytes(0, 110 * BLOCK, 111 * BLOCK);
     assert_eq!(play(&address, &range).await, (206, body));
+}
+
+#[tokio::test]
+async fn a_second_request_is_not_held_up_by_one_that_reads_no_further() {
+    let stage = Stage::new().await;
+    stage.open(file()).await;
+    let film = Arc::clone(&lock(&stage.relay.films)[0]);
+    let mut slow = film.reader(PATH, 0, SIZE - 1);
+    for _ in 0..2 {
+        within(slow.next()).await.unwrap().unwrap();
+    }
+    // What is got for it waits a little before it.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let at = stage.relay.room.used() + 5 * BLOCK;
+    let mut other = film.reader(PATH, at, SIZE - 1);
+    let came = within(other.next()).await.unwrap().unwrap();
+    assert!(came.starts_with(&bytes(0, at, at + BLOCK - 1)));
+}
+
+#[tokio::test]
+async fn only_of_the_last_that_was_started_the_rest_is_got_over_all_servers() {
+    let stage = Stage::new().await;
+    let other = Relay::within(Arc::clone(&stage.relay.room));
+    let address = stage.open(file()).await;
+    let line = Arc::new(Semaphore::new(0));
+    *lock(&stage.there.held) = Some(Arc::clone(&line));
+    let open = Arc::new(());
+    stage.relay.play(&address, Arc::downgrade(&open));
+    let began = async {
+        while stage.there.times() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    within(began).await;
+    *lock(&stage.there.held) = None;
+    let there = other.open(&stage.gate.keys(), PATH, &file()).await.unwrap();
+    other.play(&there.address, Arc::downgrade(&open));
+    line.add_permits(100);
+    let film = |relay: &Relay| Arc::clone(&lock(&relay.films)[0]);
+    let (first, second) = (film(&stage.relay), film(&other));
+    let quiet = async {
+        while first.streams() + second.streams() > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    within(quiet).await;
+    // The first stopped at the next part that came.
+    assert!(stage.relay.room.used() < (BLOCKS + 10) * BLOCK);
+    assert!(stage.relay.room.used() >= BLOCKS * BLOCK);
 }
 
 #[tokio::test]
@@ -340,7 +398,6 @@ async fn one_larger_than_the_room_is_played_to_its_end_within_it() {
     // Where nothing can be kept at all it is passed on as it comes.
     let none = Stage::at("http://box.example", 0).await;
     let address = none.open(file()).await;
-    let _ = play(&address, "0-").await;
     assert_eq!(play(&address, "0-").await, (206, bytes(0, 0, SIZE - 1)));
 }
 

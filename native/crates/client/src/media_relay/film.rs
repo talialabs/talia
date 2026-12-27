@@ -25,9 +25,9 @@ use super::kept::{BLOCK, Kept, Room};
 use super::lock;
 use crate::keys::Keys;
 
-/// A stream that is this many blocks before what a player wants is waited for, half a second at
-/// 20 Mbit/s: a new one would need nearly as long.
-const NEAR: u64 = 64;
+/// A stream that is this many blocks before what a player wants is waited for, a tenth of a second at
+/// 20 Mbit/s: a new one would need about as long.
+const NEAR: u64 = 16;
 /// So many blocks before the player a stream of a file runs that nobody has started.
 const AHEAD: u64 = 8;
 /// Streams at the same time. A player reads the index at the end and the beginning together.
@@ -106,8 +106,8 @@ struct Desk {
     streams: Vec<Stream>,
     /// Where a player read last.
     last: u64,
-    /// As long as this is there, the rest is got too.
-    open: Option<Weak<()>>,
+    /// As long as this is there, the rest is got too, and the number of that start ([`Room::start`]).
+    open: Option<(Weak<()>, u64)>,
     /// The server's path for it. Another one is given each time the file is asked for.
     path: String,
     /// The file is another one now.
@@ -124,10 +124,9 @@ impl Desk {
         self.count
     }
 
-    fn is_open(&self) -> bool {
-        self.open
-            .as_ref()
-            .is_some_and(|open| open.strong_count() > 0)
+    fn is_open(&self, room: &Room) -> bool {
+        { self.open.as_ref() }
+            .is_some_and(|(open, start)| open.strong_count() > 0 && room.is_last(*start))
     }
 
     /// Ends the streams that no player waits for, or soon will.
@@ -183,8 +182,10 @@ impl Film {
     /// Its beginning, which came with what the server said of it.
     pub(super) async fn begins(&self, bytes: Vec<u8>) {
         let kept = Arc::clone(&self.kept);
-        // Without it, it is asked for like any other part.
-        let _ = tokio::task::spawn_blocking(move || kept.write(0, &bytes)).await;
+        let written = tokio::task::spawn_blocking(move || kept.write(0, &bytes)).await;
+        if !written.is_ok_and(|written| written.is_ok()) {
+            lock(&self.desk).full = true;
+        }
     }
 
     #[cfg(test)]
@@ -220,23 +221,17 @@ impl Film {
         {
             let mut desk = lock(&self.desk);
             path.clone_into(&mut desk.path);
-            desk.open = Some(open);
+            desk.open = Some((open, self.kept.room().start()));
         }
         self.news.send_replace(());
         self.go_on();
-    }
-
-    /// Another one was started.
-    pub(super) fn rest(&self) {
-        lock(&self.desk).open = None;
-        self.news.send_replace(());
     }
 
     /// Gets the next part that is missing, if nothing else is under way.
     fn go_on(self: &Arc<Self>) {
         let mut desk = lock(&self.desk);
         let busy = !desk.streams.is_empty() || desk.readers.iter().any(|reader| reader.hungry);
-        let ended = desk.over || desk.full || desk.stuck || !desk.is_open();
+        let ended = desk.over || desk.full || desk.stuck || !desk.is_open(self.kept.room());
         if busy || ended || self.kept.is_whole() || !self.kept.room().holds(self.size) {
             return;
         }
@@ -265,7 +260,7 @@ impl Film {
             until,
             task: task.abort_handle(),
         });
-        if desk.is_open() {
+        if desk.is_open(self.kept.room()) {
             // For the next jump to a part that is not here.
             self.keys.connect_ahead();
         }
@@ -393,7 +388,7 @@ impl Film {
             .filter(|reader| stream.is_for(reader))
             .map(|reader| reader.at)
             .max();
-        let is_open = desk.is_open();
+        let is_open = desk.is_open(self.kept.room());
         drop(desk);
         let whole = self.kept.room().holds(self.size);
         if self.kept.has(at) {
@@ -422,6 +417,8 @@ impl Film {
             refused: None,
         });
         drop(desk);
+        // A stream that waits for another player may have to go on for this one.
+        self.news.send_replace(());
         Reader {
             film: Arc::clone(self),
             id,
@@ -458,7 +455,7 @@ impl Film {
             && from == block
         {
             // One that is read to its end leaves its connection for the next.
-            let until = if desk.is_open() {
+            let until = if desk.is_open(self.kept.room()) {
                 until
             } else {
                 until.min(enough)
@@ -504,6 +501,7 @@ impl Reader {
         }
         let block = self.at / BLOCK;
         let mut news = self.film.news.subscribe();
+        let mut unread = 0;
         loop {
             news.borrow_and_update();
             if self.film.is_over() {
@@ -521,6 +519,11 @@ impl Reader {
                     self.at = block * BLOCK + end;
                     self.film.moved(self.id, self.at / BLOCK);
                     return Ok(Some(bytes.slice(from..to)));
+                }
+                // It went just now, or the disk does not give it back.
+                unread += 1;
+                if unread > 3 {
+                    return Err(StatusCode::BAD_GATEWAY);
                 }
             }
             self.film.want(self.id, block)?;
