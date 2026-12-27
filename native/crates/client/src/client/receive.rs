@@ -2,6 +2,7 @@
 
 use super::opened::{ask_again_after, denied};
 use super::*;
+use crate::linked;
 
 impl Worker {
     pub(super) async fn receive(&mut self, link: &mut Link, text: &str) -> Result<(), Ended> {
@@ -301,7 +302,12 @@ impl Worker {
                 None
             }
             Origin::Called { number } => {
-                let answer = Ok(value.unwrap_or_default());
+                let mut answer = value.unwrap_or_default();
+                // Whoever stands there would be paired with. The person does that by hand.
+                if command.method == linked::PAIR && self.gate.active().is_plain() {
+                    linked::withhold(&mut answer);
+                }
+                let answer = Ok(answer);
                 self.tell(Event::Answered { number, answer });
                 None
             }
