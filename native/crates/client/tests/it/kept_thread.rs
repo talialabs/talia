@@ -52,7 +52,8 @@ async fn written(client: &Client) {
 async fn a_thread_on_the_disk_costs_only_what_is_new() {
     let _one = ONE_AT_A_TIME.lock().await;
     let home = Home::new();
-    let server = Server::start(&home, 0).await;
+    // Of one that does not say which release it is, all comes each time.
+    let server = Server::start_release(&home, 0, "0.1.0").await;
     let session = server.pair().await;
     server.create_project(&home, &session).await;
     server.create_thread(&session, THREAD, "First thread").await;
