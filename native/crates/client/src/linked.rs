@@ -256,34 +256,26 @@ pub struct Offer {
     pub label: String,
     pub urls: Vec<String>,
     pub credential: Option<String>,
-    /// It came over a way that nothing encrypts, so the addresses and the code were left out.
+    /// The client left out the addresses and the code ([`crate::client::Event::OfferWithheld`]).
     pub withheld: bool,
 }
 
-/// What stands in the answer in the place of the addresses and the code, where the way that it came
-/// over is none to take them from.
-const WITHHELD: &str = "offerWithheld";
-
-/// Takes them out of the answer to [`PAIR`].
-pub(crate) fn withhold(answer: &mut Value) {
-    if let Some(answer) = answer.as_object_mut() {
-        answer.remove("urls");
-        answer.remove("credential");
-        answer.insert(WITHHELD.to_owned(), true.into());
-    }
+/// The answer to [`PAIR`] as one from which nothing can be taken: a server gives such a one too, where
+/// it may not hand on a code. [`crate::client::Event::OfferWithheld`] says that it is not the
+/// server's own.
+pub(crate) fn withhold(answer: &Value) -> Value {
+    json!({
+        "type": "unsupported",
+        "environmentId": answer["environmentId"],
+        "label": answer["label"],
+        "urls": [],
+        "reason": "refused",
+    })
 }
 
 impl Offer {
     #[must_use]
     pub fn of(answer: &Value) -> Option<Self> {
-        if answer[WITHHELD] == true {
-            return Some(Self {
-                label: answer["label"].as_str()?.to_owned(),
-                urls: Vec::new(),
-                credential: None,
-                withheld: true,
-            });
-        }
         let credential = match answer["type"].as_str()? {
             "credential" => Some(answer["credential"].as_str()?.to_owned()),
             "unsupported" => None,
