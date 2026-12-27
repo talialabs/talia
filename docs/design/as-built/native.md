@@ -1055,8 +1055,8 @@ task).
   Until the server's configuration is heard, issues of GitLab and GitHub wait. A
   tracker that refused for too many requests is left alone until the time it
   named; after another failure the wait is 1, 2, 4 ... 10 minutes. One without an
-  answer too, and at once on a new connection. A whole read that failed holds up
-  no state: the read of many goes out at once. The last state stays meanwhile, and
+  answer too, and at once on a new connection. Where many are read together, a
+  whole read that failed sets no such wait. The last state stays meanwhile, and
   an answer with an older `updatedAt` never replaces a newer one. A page or a
   details card whose issue changed is read whole again, once. A failure of a
   read nobody asked for is not said. `tests/it/issue_watch.rs`;
@@ -1071,8 +1071,7 @@ task).
 - A card, of a thread or a draft, names its server with the icon of its kind of
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
-  Missing: another server's drafts (only the shown server's are listed), issue
-  states read again from time to time.
+  Missing: another server's drafts (only the shown server's are listed).
 - The hover card (`app/glance/card.rs`, `glance_card_view.rs`; upstream
   `SidebarThreadTooltip`): a row under a resting pointer (600 ms, at once within
   400 ms of the last) says title, project, machine, branch, worktree, the note of

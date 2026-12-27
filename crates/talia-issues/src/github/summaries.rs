@@ -102,8 +102,8 @@ impl GitHubIssues {
             let issue = issues.remove(&format!("i{at}")).unwrap_or_default();
             let issue: Option<Found> = read(issue, context.operation)?;
             // One that was moved to another repository has another number there.
-            let issue = issue.map(shape::found);
-            items.extend(issue.filter(|issue| issue["key"] == number.to_string()));
+            let (issue, key) = (issue.map(shape::found), number.to_string());
+            items.extend(issue.filter(|issue| issue["key"].as_str() == Some(key.as_str())));
         }
         Ok(items)
     }
