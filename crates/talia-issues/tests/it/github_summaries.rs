@@ -57,11 +57,13 @@ async fn asked(
 
 #[tokio::test]
 async fn several_issues_are_read_in_one_request_and_a_missing_one_is_left_out() {
-    let (read, seen) = asked(&["7", "404", "8", "7", "x", "0"], |_| {
+    let (read, seen) = asked(&["7", "404", "8", "7", "x", "0", "9"], |_| {
         Some(Answer::ok(&json!({
             "data": {"repository": {
                 "i0": issue(7, "OPEN", Some("In review")), "i1": null,
                 "i2": issue(8, "CLOSED", None),
+                // It was moved, and is another one there.
+                "i3": issue(12, "OPEN", None),
             }},
             "errors": [{
                 "type": "NOT_FOUND", "path": ["repository", "i1"], "message": "Could not resolve",
@@ -89,7 +91,7 @@ async fn several_issues_are_read_in_one_request_and_a_missing_one_is_left_out() 
     assert_eq!(read[0]["scope"], "Acme/App");
     assert_eq!(read[0]["updatedAt"], "2026-01-02T00:00:00Z");
     assert_eq!(seen.len(), 1);
-    let variables = json!({"owner": "Acme", "name": "App", "n0": 7, "n1": 404, "n2": 8});
+    let variables = json!({"owner": "Acme", "name": "App", "n0": 7, "n1": 404, "n2": 8, "n3": 9});
     assert_eq!(seen[0].body["variables"], variables);
 }
 

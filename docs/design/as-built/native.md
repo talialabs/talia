@@ -1055,7 +1055,7 @@ task).
   Until the server's configuration is heard, issues of GitLab and GitHub wait. A
   tracker that refused for too many requests is left alone until the time it
   named; after another failure the wait is 1, 2, 4 ... 10 minutes. One without an
-  answer is asked again on a new connection. The last state stays meanwhile, and
+  answer too, and at once on a new connection. The last state stays meanwhile, and
   an answer with an older `updatedAt` never replaces a newer one. A page or a
   details card whose issue changed is read whole again, once. A failure of a
   read nobody asked for is not said. `tests/it/issue_watch.rs`;

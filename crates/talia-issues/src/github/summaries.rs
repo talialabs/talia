@@ -97,11 +97,13 @@ impl GitHubIssues {
             return Err(not_found());
         };
         let mut items = Vec::new();
-        for at in 0..numbers.len() {
+        for (at, number) in numbers.iter().enumerate() {
             // `None` stands where nothing was found.
             let issue = issues.remove(&format!("i{at}")).unwrap_or_default();
             let issue: Option<Found> = read(issue, context.operation)?;
-            items.extend(issue.map(shape::found));
+            // One that was moved to another repository has another number there.
+            let issue = issue.map(shape::found);
+            items.extend(issue.filter(|issue| issue["key"] == number.to_string()));
         }
         Ok(items)
     }

@@ -299,14 +299,49 @@ fn after_other_failures_the_wait_grows_and_the_last_state_stays() {
 fn a_question_that_got_no_answer_is_asked_again_on_a_new_connection_once() {
     let mut runtime = rows(&[]);
     let first = count(&runtime, ALONE);
-    let lost = refusal(NOT_REACHED, "The connection broke.");
-    answer(&mut runtime, ALONE, Err(lost));
-    pass(&mut runtime, MINUTE);
+    let lost = || Err(refusal(NOT_REACHED, "The connection broke."));
+    answer(&mut runtime, ALONE, lost());
+    pass(&mut runtime, MINUTE - SECOND);
     assert_eq!(count(&runtime, ALONE), first);
+    // The configuration comes with it, and is the same.
     say(&mut runtime, &[]);
     assert_eq!(count(&runtime, ALONE), first + 1);
     say(&mut runtime, &[]);
     assert_eq!(count(&runtime, ALONE), first + 1);
+    // Too late for an answer, and the connection goes on: after the wait.
+    answer(&mut runtime, ALONE, lost());
+    pass(&mut runtime, 2 * MINUTE - SECOND);
+    assert_eq!(count(&runtime, ALONE), first + 1);
+    pass(&mut runtime, SECOND);
+    assert_eq!(count(&runtime, ALONE), first + 2);
+}
+
+#[test]
+fn one_read_alone_that_failed_is_asked_again_after_the_wait() {
+    let mut runtime = rows(&[]);
+    let first = count(&runtime, ALONE);
+    for wait in [1, 2] {
+        let before = count(&runtime, ALONE);
+        answer(&mut runtime, ALONE, Err(refusal("", "Not now.")));
+        pass(&mut runtime, wait * MINUTE - SECOND);
+        assert_eq!(count(&runtime, ALONE), before, "{wait}");
+        pass(&mut runtime, SECOND);
+        assert_eq!(count(&runtime, ALONE), before + 1, "{wait}");
+    }
+    assert_eq!(count(&runtime, ALONE), first + 2);
+}
+
+#[test]
+fn one_that_the_tracker_does_not_know_is_asked_for_as_seldom_as_a_closed_one() {
+    let mut runtime = rows(&["gitHubIssueSummaries"]);
+    let read = count(&runtime, TOGETHER);
+    let known = said(&[(7, false, 1), (8, false, 1)]);
+    answer(&mut runtime, TOGETHER, Ok(known));
+    pass(&mut runtime, 5 * MINUTE);
+    pass(&mut runtime, 5 * MINUTE - SECOND);
+    assert_eq!(count(&runtime, TOGETHER), read);
+    pass(&mut runtime, SECOND);
+    assert_eq!(count(&runtime, TOGETHER), read + 1);
 }
 
 #[test]

@@ -38,8 +38,10 @@ struct Watched {
     waiting: bool,
     failures: u32,
     not_before: Millis,
-    /// Its question got no answer: it is asked again on a new connection.
+    /// Its question got no answer: a new connection does not wait to ask again.
     lost: bool,
+    /// The tracker's last answer was without it: it is asked for as seldom as a closed one.
+    missing: bool,
     /// The change for which its text was read again.
     reread: Option<Millis>,
 }
@@ -86,12 +88,10 @@ impl State {
         for id in ids {
             let one = self.issues.entry(id.clone()).or_default();
             one.waiting = false;
-            if refusal.tag == NOT_REACHED {
-                one.lost = true;
-            } else if limited.is_some() {
-                // As if it came on the screen when the pause ends.
-                self.shown.remove(id);
-            } else {
+            // As if it came on the screen when the wait ends.
+            self.shown.remove(id);
+            if limited.is_none() {
+                one.lost = refusal.tag == NOT_REACHED;
                 let wait = OPEN_EVERY << one.failures.min(4);
                 one.failures += 1;
                 one.not_before = self.now + wait.min(LONGEST_WAIT);
@@ -164,6 +164,7 @@ impl Main {
     pub(super) fn issue_read(&mut self, id: &str, state: IssueState, updated: Option<Millis>) {
         let one = self.issue_watch.issues.entry(id.to_owned()).or_default();
         one.waiting = false;
+        one.missing = false;
         one.failures = 0;
         one.not_before = 0;
         let older = (updated.zip(one.updated)).is_some_and(|(said, held)| said < held);
@@ -181,6 +182,7 @@ impl Main {
         for one in self.issue_watch.issues.values_mut() {
             if std::mem::take(&mut one.lost) {
                 one.asked = None;
+                one.not_before = 0;
             }
         }
     }
@@ -224,10 +226,8 @@ impl Main {
             let paused = watch.paused.get(&of).copied().unwrap_or_default();
             let one = watch.issues.entry(id.clone()).or_default();
             let from = paused.max(one.not_before);
-            if from > now || one.lost {
-                if from > now {
-                    wake(from);
-                }
+            if from > now {
+                wake(from);
                 if !appears {
                     shown.insert(id);
                 }
@@ -250,7 +250,11 @@ impl Main {
             }
             let age = one.asked.map_or(Millis::MAX, |at| now - at);
             let closed = one.state.as_ref().is_some_and(|it| it.category != "open");
-            let every = if closed { CLOSED_EVERY } else { OPEN_EVERY };
+            let every = if closed || one.missing {
+                CLOSED_EVERY
+            } else {
+                OPEN_EVERY
+            };
             let due = (appears && age >= FRESH) || (grouped && age >= every);
             if !grouped {
                 if due || one.asked.is_none() {
@@ -329,6 +333,7 @@ impl Main {
                 for id in &ids {
                     if let Some(one) = main.issue_watch.issues.get_mut(id) {
                         one.waiting = false;
+                        one.missing = true;
                     }
                 }
                 for (key, state, updated) in issues::read_summaries(&answer) {
