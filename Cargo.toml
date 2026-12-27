@@ -147,10 +147,17 @@ debug = false
 # Without lto: it took 18 of 52 minutes on GitHub's Mac, and it forbids going on from the build before (CARGO_INCREMENTAL, as the
 # versions have it). A large home was as fast without it, a page drew 4 % slower (docs/design/as-built/versions.md).
 # Nor lines for a backtrace: what is given out never had them. Set CARGO_PROFILE_RELEASE_DEBUG=line-tables-only to look for something.
+# "s" for our own crates: the compiler shares generic code, such as the JSON of a type, and does not write it again in every crate that
+# uses it. After a change that nearly every crate sees GitHub's Linux builds the server in less than half the time. What a person waits
+# for takes as long as before, some steps a tenth more processor time (the same notes). The crates of others are compiled at 3.
 [profile.release]
+opt-level = "s"
 lto = false
 codegen-units = 1
 debug = false
+
+[profile.release.package."*"]
+opt-level = 3
 
 # talia-pages draws with native/crates/page, and that with Blitz as native/ has it: the same lines as at the end of
 # native/Cargo.toml.
