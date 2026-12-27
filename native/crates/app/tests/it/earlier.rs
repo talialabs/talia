@@ -84,7 +84,8 @@ fn asked(runtime: &Runtime<App>) -> usize {
 }
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
-    { runtime.elements().iter() }.any(|one| one.text.as_deref() == Some(words))
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| one.text.as_deref() == Some(words))
 }
 
 /// The top and the lower edge of an element, if it is drawn.
