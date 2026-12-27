@@ -26,6 +26,9 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(30);
 const TRAILER: [u8; 4] = [0, 0, 0xff, 0xff];
 
 const EXTENSION: &str = "permessage-deflate";
+/// Upstream's is 6. This one takes half the time for 7 % more bytes, so that packing is still faster
+/// than sending it all on a line of 600 Mbit/s and not only on one of 350.
+const LEVEL: Compression = Compression::new(3);
 
 const CONTINUATION: u8 = 0;
 const TEXT: u8 = 1;
@@ -366,7 +369,7 @@ impl Deflater {
         // zlib cannot write a raw stream with a window of 8 bits; sending
         // uncompressed is always allowed.
         (bits > 8).then(|| Self {
-            compress: Compress::new_with_window_bits(Compression::default(), false, bits),
+            compress: Compress::new_with_window_bits(LEVEL, false, bits),
             reset: terms.server_no_context_takeover,
         })
     }
