@@ -5,7 +5,7 @@
 
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::groups::{Group, groups};
+use talia_native_client::shell::groups::{Group, Member, groups};
 
 use super::everywhere::SHARED;
 use super::preferences::SCOPED_PAGES;
@@ -282,23 +282,15 @@ impl App {
         let Some((first, _)) = lists.first() else {
             return Vec::new();
         };
-        let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
         let several = lists.len() > 1;
         let projects =
             { lists.iter() }.map(|(id, main)| (id.as_str(), &main.view.shell.projects[..]));
         let mut groups = groups(projects, first, &main.grouping_rules());
         // What only a server has that is not there cannot be changed.
-        groups.retain(|group| !several || group.members.iter().any(|one| there(one.server)));
+        let there = |one: &Member| self.takes_changes(one.server);
+        groups.retain(|group| !several || group.members.iter().any(there));
         groups.sort_by_key(|group| group.label.to_lowercase());
-        let machines_of = |group: &Group| {
-            let mut names: Vec<&str> = Vec::new();
-            for (id, screen) in &lists {
-                if group.members.iter().any(|one| one.server == id.as_str()) {
-                    names.push(&screen.environment);
-                }
-            }
-            names.join(", ")
-        };
+        let machines_of = |group: &Group| self.machines_of(group, &lists);
         let named = |group: &Group| {
             let folder = &group.representative.project.workspace_root;
             let machines = machines_of(group);
@@ -329,12 +321,7 @@ impl App {
                 let current = group.members.iter().any(|one| {
                     one.server == subject && shows.is_some_and(|shown| one.project.id == shown)
                 });
-                // One that can be changed, for the shown server may be away.
-                let mut copies = [group.representative]
-                    .into_iter()
-                    .chain(group.members.clone());
-                let stands = copies.find(|one| there(one.server));
-                let stands = stands.unwrap_or(group.representative);
+                let stands = self.stands_for_copies(group);
                 Offered {
                     of: Of {
                         server: stands.server.to_owned(),
@@ -346,6 +333,67 @@ impl App {
                 }
             })
             .collect()
+    }
+
+    /// The rows of the page "Projects": the projects of all servers, those that are away too, the
+    /// copies of one repository as one (`SettingsScopeNotice`). Of one name each says its machines.
+    pub(crate) fn listed_projects(&self, main: &Main) -> Vec<Offered> {
+        let lists: Vec<(&str, &Main)> = self.every_screen(main).collect();
+        let shown = self.shown_server();
+        let projects = { lists.iter() }.map(|(id, main)| (*id, &main.view.shell.projects[..]));
+        let mut groups = groups(projects, shown, &main.grouping_rules());
+        // Of one name the shown machine's is first.
+        groups.sort_by_cached_key(|group| (group.label.to_lowercase(), group.label.clone()));
+        { groups.iter() }
+            .map(|group| {
+                let mut named = groups.iter().filter(|one| one.label == group.label);
+                let same = named.nth(1).is_some();
+                let archived = group.archived().then(|| "Archived".to_owned());
+                let machines = (same && lists.len() > 1).then(|| self.machines_of(group, &lists));
+                let stands = self.stands_for_copies(group);
+                let folder = stands.project.workspace_root.clone();
+                let detail = [archived, machines, Some(folder)].into_iter().flatten();
+                Offered {
+                    of: Of {
+                        server: stands.server.to_owned(),
+                        project: stands.project.id.clone(),
+                    },
+                    title: group.label.clone(),
+                    detail: detail.collect::<Vec<_>>().join(" · "),
+                    current: false,
+                }
+            })
+            .collect()
+    }
+
+    /// The copy whose page a project of several opens: one that can be changed, for the shown
+    /// server may be away, else one whose settings are at least known. One that was put away is last.
+    fn stands_for_copies<'a>(&self, group: &Group<'a>) -> Member<'a> {
+        let mut members = group.members.clone();
+        members.sort_by_key(|one| one.project.archived);
+        let copies = || std::iter::once(group.representative).chain(members.iter().copied());
+        let known = |id: &str| {
+            let screen = self.server_screen(id);
+            screen.is_some_and(|main| main.server_config().loaded())
+        };
+        { copies() }
+            .find(|one| self.takes_changes(one.server))
+            .or_else(|| copies().find(|one| known(one.server)))
+            .unwrap_or(group.representative)
+    }
+
+    fn takes_changes(&self, server: &str) -> bool {
+        self.server_screen(server).is_some_and(Main::takes_settings)
+    }
+
+    /// The names of the machines of `lists` that have a copy.
+    fn machines_of(&self, group: &Group, lists: &[(impl AsRef<str>, &Main)]) -> String {
+        let having = lists.iter().filter(|(id, _)| {
+            let mut members = group.members.iter();
+            members.any(|one| one.server == id.as_ref())
+        });
+        let names = having.map(|(id, screen)| self.machine_name(id.as_ref(), screen));
+        names.collect::<Vec<_>>().join(", ")
     }
 
     /// The folders of the chosen project, where one machine has several of them and what is changed

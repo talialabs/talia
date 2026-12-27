@@ -1486,10 +1486,12 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projectSettingsOverrides` holds it with `hold_project_entry`, since the server
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
-- The list has the projects of every paired server, the shown one's first, with
-  the server's name where there are several; a press opens the page on the
-  project's server (`App::open_project_page_on`). Unlike the web app, the list has
-  a row per checkout, not per group, and a page writes to its own checkout.
+- The list has the projects of every paired server, those that are away too, a row per
+  group as in the web app (`App::listed_projects`), with the machines only where two
+  groups have one name. A press opens the shown server's copy, or one that is connected
+  while that is not, on its own server (`App::open_project_page_on`). Unlike the web
+  app, a page is of one checkout and writes its defaults, folders and removal there: the
+  others, and a second project at the same folder, are opened from its "Checkouts".
 - "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
   project's group its grouping rule, kept on the device as the web app's
   `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked

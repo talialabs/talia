@@ -138,6 +138,14 @@ impl App {
         }
     }
 
+    /// Another copy of the project whose page is open, which is left as by "All projects".
+    pub(crate) fn open_copy_page(&mut self, server: &str, project: &str) {
+        if let Some(main) = self.main_mut() {
+            main.leave_project_page();
+        }
+        self.open_project_page_on(server, project);
+    }
+
     /// "All projects" of such a page: the list is again that of the shown server's settings.
     pub(crate) fn leave_project_page_on(&mut self) {
         if let Some(main) = self.main_mut() {
