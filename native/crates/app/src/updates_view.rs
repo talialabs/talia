@@ -253,14 +253,14 @@ fn note_command(app: &mut App, command: &str, name: &str, then: &str) {
     }
 }
 
-type Press = Box<dyn Fn(&mut App, &mut Tx)>;
+type HelpPress = Box<dyn Fn(&mut App, &mut Tx)>;
 
 /// What helps where a machine and this app speak different versions: the words of the button, what
 /// it is called, and the press.
 pub(crate) struct Help {
     pub words: &'static str,
     pub named: String,
-    pub press: Press,
+    pub press: HelpPress,
 }
 
 /// This app is the older one: its own update is on the About page.
