@@ -160,7 +160,7 @@ fn provider(app: &mut App, dark: bool, instance: &str) {
     if let Some(main) = open(app, dark) {
         main.show_model_tab(Whose::Message, Some(instance.to_owned()));
         if instance == "opencode" {
-            main.toggle_model_group("backend:opencode:OpenRouter");
+            main.toggle_model_group(Whose::Message, "backend:opencode:OpenRouter");
         }
     }
 }

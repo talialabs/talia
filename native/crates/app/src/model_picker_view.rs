@@ -195,10 +195,7 @@ const OPENER: &str = "model";
 /// The keys of the rail's button `from`: Right goes back to the search, Up and Down go round it.
 /// Shift+Tab leaves the list, which closes it: the rail is one stop ahead of the search in the web
 /// app, while here the search is drawn first and would send the keyboard back to the rail.
-fn rail_key(
-    whose: Whose,
-    from: String,
-) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
+fn rail_key(whose: Whose, from: String) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
     move |app, event, tx| {
         let Some(main) = app.main_mut() else {
             return false;
@@ -389,10 +386,10 @@ fn star(look: &Look, open: &Open, entry: &Entry, model: &Listed, favourite: bool
         return star.disabled(true);
     }
     star.on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.mark_model(whose, &instance, &slug);
-            }
-        })
+        if let Some(main) = app.main_mut() {
+            main.mark_model(whose, &instance, &slug);
+        }
+    })
 }
 
 /// One model. `second` adds the line that says whose it is.
@@ -406,8 +403,8 @@ fn model(
     jump: Option<String>,
 ) -> El {
     let whose = open.whose;
-    let several = { main.several_has(&entry.instance, &model.slug) }
-        .filter(|_| whose == Whose::Message);
+    let several =
+        { main.several_has(&entry.instance, &model.slug) }.filter(|_| whose == Whose::Message);
     let on = several.unwrap_or_else(|| open.is_chosen(&entry.instance, &model.slug));
     let why_not = open.why_not(&entry.instance, &model.slug);
     let owner = model.backend.as_ref().unwrap_or(&entry.name);
@@ -478,20 +475,24 @@ fn model(
         .child(star(look, open, entry, model, favourite));
     if let Some(why) = why_not {
         // It is told, to the pointer and to a screen reader, and cannot be taken.
-        return line.help(why.clone()).description(why).aria_disabled(true).opacity(0.5);
+        return line
+            .help(why.clone())
+            .description(why)
+            .aria_disabled(true)
+            .opacity(0.5);
     }
     line.on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                if tx.mods().shift && main.adds_models(whose) {
-                    main.toggle_model(&instance, &slug);
-                    focus(main, whose, tx, SEARCH, false);
-                } else {
-                    may_close(main, whose, tx, |main| {
-                        main.take_model(whose, &instance, &slug);
-                    });
-                }
+        if let Some(main) = app.main_mut() {
+            if tx.mods().shift && main.adds_models(whose) {
+                main.toggle_model(&instance, &slug);
+                focus(main, whose, tx, SEARCH, false);
+            } else {
+                may_close(main, whose, tx, |main| {
+                    main.take_model(whose, &instance, &slug);
+                });
             }
-        })
+        }
+    })
 }
 
 /// A line that opens or closes a group.
@@ -597,15 +598,7 @@ fn lines(look: &Look, main: &Main, shown: &Open) -> El {
                     .flatten();
                 (
                     key,
-                    model(
-                        look,
-                        main,
-                        shown,
-                        (entry, &found),
-                        favourite,
-                        second,
-                        jump,
-                    ),
+                    model(look, main, shown, (entry, &found), favourite, second, jump),
                 )
             }
             Line::Older { key, open } => {

@@ -79,7 +79,9 @@ pub(crate) fn able(config: &Config, investigates: bool) -> Catalog {
         })
         .filter_map(|one| one["instanceId"].as_str())
         .collect();
-    config.catalog().only(|instance| !cannot.contains(&instance))
+    config
+        .catalog()
+        .only(|instance| !cannot.contains(&instance))
 }
 
 impl Offer {
@@ -133,13 +135,13 @@ pub(crate) struct Own {
 /// What writes commit messages and pull requests.
 pub(crate) fn writer_model() -> Place {
     Place {
-    model: "writer-model",
-    options: "writer-effort",
-    name: "Source control writer model",
-    sets_up: true,
-    read: Box::new(|main| Offer::of(&main.scoped_config(), WRITER, false)),
-    take: saves(WRITER),
-}
+        model: "writer-model",
+        options: "writer-effort",
+        name: "Source control writer model",
+        sets_up: true,
+        read: Box::new(|main| Offer::of(&main.scoped_config(), WRITER, false)),
+        take: saves(WRITER),
+    }
 }
 
 fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {

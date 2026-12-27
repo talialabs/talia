@@ -128,8 +128,8 @@ fn writer(app: &mut App, dark: bool) {
 
 /// "Tower", which gets what is changed on "Desk", has no Codex.
 fn not_everywhere(app: &mut App) {
-    let scene = { everywhere_scenes::ALL.iter() }
-        .find(|(name, _)| *name == "settings-everywhere-threads");
+    let scene =
+        { everywhere_scenes::ALL.iter() }.find(|(name, _)| *name == "settings-everywhere-threads");
     if let Some((_, fill)) = scene {
         fill(app);
     }

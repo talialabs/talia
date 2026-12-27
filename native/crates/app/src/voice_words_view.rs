@@ -11,7 +11,6 @@ use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::model_picker::{Offer, Place};
-use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::saves;

@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use rune::{Align, El, HasPopup, Side, Tx, icon};
-use rune_kit::Select;
+use rune_kit::{Select, SelectOption};
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::popover;
@@ -48,7 +48,7 @@ fn button(main: &Main, place: &Rc<Place>, part: Part) -> Select {
     let key = place.key(part);
     let open = { main.picking() }.is_some_and(|one| one.place.key(one.part) == key);
     let place = Rc::clone(place);
-    Select::options(key, Vec::new())
+    Select::options(key, Vec::<SelectOption>::new())
         .label(name(&place, part))
         .open(open)
         .on_toggle_tx(move |app: &mut App, tx: &mut Tx| {

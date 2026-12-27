@@ -344,12 +344,7 @@ fn start_from_remote_row(look: &Look, main: &Main, defaults: &Defaults) -> El {
 }
 
 /// The model that writes titles and other text.
-fn writer_row(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    config: &Config,
-) -> El {
+fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
     const KEY: &str = TEXT;
     let kept = &config.settings()[KEY];
     let current = settings::selection(kept);

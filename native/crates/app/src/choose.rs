@@ -21,7 +21,8 @@ use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::model_picker_view::may_close;
 use crate::{
-    agent_sign, branch_menu_view, composer, icons, model_options_view, model_picker_view, pane_view, starts_view,
+    agent_sign, branch_menu_view, composer, icons, model_options_view, model_picker_view,
+    pane_view, starts_view,
 };
 
 /// The words of an access mode.
@@ -256,8 +257,7 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         None => shown.words.into_owned(),
     };
     let as_bars = preferences::effort_bars(main.device());
-    let option =
-        model_options_view::said(main.catalog(), &selection, &main.words_in(of), as_bars);
+    let option = model_options_view::said(main.catalog(), &selection, &main.words_in(of), as_bars);
     let agent = |instance: &str| {
         let driver = agent_sign::driver(main, instance);
         agent_sign::of_agent(look, main, Some(instance), driver, 13.0)

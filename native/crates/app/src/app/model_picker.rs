@@ -296,7 +296,8 @@ impl Main {
             if !open.query().trim().is_empty() {
                 return Some(0);
             }
-            { open.taken().iter() }.position(|line| {
+            let taken = open.taken();
+            taken.iter().position(|line| {
                 matches!(line, Line::Model { entry, model, .. }
                     if open.is_chosen(&entry.instance, &model.slug))
             })

@@ -166,7 +166,11 @@ fn an_option_is_saved_with_the_model_it_is_of() {
             "writer",
             "sourceControlWriterModelSelection",
         ),
-        ("settings-writer-model", "guide", "reviewGuideModelSelection"),
+        (
+            "settings-writer-model",
+            "guide",
+            "reviewGuideModelSelection",
+        ),
     ] {
         let mut runtime = scene(name);
         let thread = threads_model(&runtime);

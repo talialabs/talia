@@ -61,7 +61,9 @@ impl Elsewhere {
         Self {
             name: main.environment.clone(),
             catalog: Arc::clone(&main.view.catalog),
-            generators: generators.map(|one| (one.id.clone(), one.enabled())).collect(),
+            generators: generators
+                .map(|one| (one.id.clone(), one.enabled()))
+                .collect(),
         }
     }
 

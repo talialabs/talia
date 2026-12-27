@@ -483,7 +483,7 @@ impl Main {
     }
 
     /// The draft that a pick was made for, if it is still open and nothing was picked since.
-    fn picking(&mut self, number: u64, id: &str) -> Option<&mut Draft> {
+    fn draft_picking(&mut self, number: u64, id: &str) -> Option<&mut Draft> {
         let open = self.new_draft().is_some_and(|draft| draft.row.id == id);
         if !open || self.starts.picked != number {
             return None;
@@ -508,7 +508,7 @@ impl Main {
             starts::selection_target(&draft.row.root, checkout.as_deref(), draft.held(), &picked);
         // A session that may not write takes a worktree's ref as it is there.
         if target.reuse && !(target.stays && writes) {
-            if let Some(draft) = self.picking(number, &id) {
+            if let Some(draft) = self.draft_picking(number, &id) {
                 draft.take(target.worktree, Some(picked));
             }
             self.reload_refs();
@@ -523,7 +523,7 @@ impl Main {
                 name,
                 ..Ref::default()
             };
-            if let Some(draft) = main.picking(number, &id) {
+            if let Some(draft) = main.draft_picking(number, &id) {
                 draft.take(target.worktree, Some(branch));
             }
             main.reload_refs();
@@ -712,7 +712,7 @@ impl Main {
                         name: made,
                         ..Ref::default()
                     };
-                    if let Some(draft) = main.picking(number, &id) {
+                    if let Some(draft) = main.draft_picking(number, &id) {
                         let held = draft.held().map(str::to_owned);
                         draft.take(held, Some(branch));
                     }

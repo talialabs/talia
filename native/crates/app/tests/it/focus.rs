@@ -104,11 +104,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         1,
         "the list of a setting: the settings are in no pane, and one list is open",
     ),
-    (
-        "model_place_view.rs",
-        1,
-        "the same list, when it opens",
-    ),
+    ("model_place_view.rs", 1, "the same list, when it opens"),
     (
         "preferences_view.rs",
         2,
