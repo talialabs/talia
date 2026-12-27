@@ -223,7 +223,7 @@ async fn a_thread_loaded_ahead_is_there_when_it_is_opened_and_not_asked_for_agai
     assert!(matches!(ended, Ended::Closed));
 }
 
-/// A client with a copy of the thread, which had 11 as its last number, by the release "one".
+/// A client with a copy of the thread, which had 12 as its last number, by the release "one".
 async fn kept(folder: &std::path::Path) -> Session {
     let store = Store::new(folder);
     let session = Session {
@@ -244,7 +244,10 @@ async fn kept(folder: &std::path::Path) -> Session {
     let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
         let (request, payload) = asked(&mut server, THREAD).await;
         assert!(payload.get("afterSequence").is_none(), "{payload}");
-        chunk(&mut server, &request, json!([snapshot(), second()])).await;
+        // The last is one that this version passes over. A later one may read it.
+        let unread = json!({"kind": "event", "sequence": 12, "event": {
+            "type": "something.new", "payload": {"id": "x"}}});
+        chunk(&mut server, &request, json!([snapshot(), second(), unread])).await;
         view.wait_for(|view| shown(view).0 == 2).await.unwrap();
         actions.send(Action::Close).unwrap();
     });
@@ -291,7 +294,7 @@ async fn opened_again(
 #[tokio::test]
 async fn a_thread_on_the_disk_is_asked_only_for_what_is_new() {
     opened_again(Some("one"), async |server, request, payload, mut view| {
-        assert_eq!(payload["afterSequence"], 11);
+        assert_eq!(payload["afterSequence"], 12);
         let third = json!({"kind": "event", "sequence": 14, "event": {
             "type": "turn-item.updated", "payload": answer("third", 3, "Three")}});
         chunk(server, &request, json!([third, {"kind": "synchronized"}])).await;
@@ -302,6 +305,29 @@ async fn a_thread_on_the_disk_is_asked_only_for_what_is_new() {
         assert!(!view.thread.as_ref().unwrap().behind);
     })
     .await;
+}
+
+/// Beside the open one, and before anybody opens it.
+#[tokio::test]
+async fn a_thread_beside_or_ahead_goes_on_from_its_copy_too() {
+    let threads = || vec!["t".to_owned()];
+    for action in [Action::OnScreen(threads()), Action::Ahead(threads())] {
+        let folder = tempfile::tempdir().unwrap();
+        let session = kept(folder.path()).await;
+        let (mut worker, actions, _said) = worker();
+        let mut keeper = Keeper::new(Store::new(folder.path()), &session);
+        keeper.reached(Some("one".to_owned()));
+        worker.kept = Some(keeper);
+        let (mut link, mut server) = link().await;
+        let (_pages, mut incoming) = mpsc::unbounded_channel();
+        actions.send(action).unwrap();
+        let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+            let (_, payload) = asked(&mut server, THREAD).await;
+            assert_eq!(payload["afterSequence"], 12);
+            actions.send(Action::Close).unwrap();
+        });
+        assert!(matches!(ended, Ended::Closed));
+    }
 }
 
 #[tokio::test]
@@ -333,7 +359,7 @@ async fn a_server_that_cannot_go_on_from_the_copy_sends_all_of_it() {
     .await;
     // Or asked once more, as what comes does not fit.
     opened_again(Some("one"), async |server, request, _, mut view| {
-        let text = json!({"kind": "text-delta", "sequence": 12, "target": "turn-item",
+        let text = json!({"kind": "text-delta", "sequence": 13, "target": "turn-item",
             "id": "unknown", "offset": 0, "chunk": "Lost"});
         chunk(server, &request, json!([text])).await;
         let (request, payload) = asked(server, THREAD).await;
@@ -358,7 +384,7 @@ async fn a_thread_that_is_gone_from_the_server_does_not_stay_as_it_was() {
     })
     .await;
     opened_again(Some("one"), async |server, request, _, mut view| {
-        let gone = json!({"kind": "event", "sequence": 12, "event": {
+        let gone = json!({"kind": "event", "sequence": 13, "event": {
             "type": "thread.deleted", "payload": {"id": "t"}}});
         chunk(server, &request, json!([gone, {"kind": "synchronized"}])).await;
         view.wait_for(|view| view.thread.as_ref().is_some_and(|thread| thread.put_away))

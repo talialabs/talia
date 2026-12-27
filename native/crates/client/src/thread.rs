@@ -1288,6 +1288,12 @@ impl ThreadFold {
             .any(|request| !asked(&request.id))
     }
 
+    /// A subagent is at work. It can end on the server without an event that would be sent again, so
+    /// upstream does not go on from such a copy (`forceSnapshot`).
+    pub(crate) fn has_live_subagent(&self) -> bool {
+        self.subagents.values().any(|record| record.is_live())
+    }
+
     /// Empties a fold that holds the copy, where the server does not send the thread.
     pub(crate) fn drop_copy(&mut self) {
         if self.copied {

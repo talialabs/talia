@@ -52,13 +52,16 @@ pub struct Environment {
 }
 
 impl Environment {
-    /// Another one with each release of the server. `serverVersion` alone is the same through many of
-    /// talia. None where it does not say.
+    /// Another one with each release of the server. None where it does not say: talia's `serverVersion`
+    /// is the same through many releases, and while an update waits it names that one.
     pub(crate) fn release(&self) -> Option<String> {
         let installation = self.capabilities.server_installation.as_ref();
         let release = installation.and_then(|it| it["release"].as_str());
-        let version = self.server_version.as_ref()?;
-        Some(format!("{version} {}", release.unwrap_or_default()))
+        if let Some(release) = release {
+            return Some(format!("talia {release}"));
+        }
+        let is_talia = installation.is_some_and(|it| it["kind"] == "talia");
+        self.server_version.clone().filter(|_| !is_talia)
     }
 }
 
@@ -1013,6 +1016,33 @@ mod tests {
         match serde_json::from_value(value).expect("the list is read") {
             ShellItem::Snapshot { snapshot, .. } => snapshot,
             other => panic!("not a list: {other:?}"),
+        }
+    }
+
+    /// A copy of a thread goes on only with the release that sent it.
+    #[test]
+    fn a_server_says_which_release_it_is_or_that_is_not_known() {
+        let release = |version: &str, installation: Value| {
+            let told = json!({"environmentId": "e", "label": "A machine", "serverVersion": version,
+                "capabilities": {"serverInstallation": installation}});
+            serde_json::from_value::<super::Environment>(told)
+                .expect("it is read")
+                .release()
+        };
+        let one = json!({"kind": "talia", "release": "0.1.20"});
+        let known = release("0.1.17", one.clone());
+        assert!(known.is_some());
+        // An update that waits makes no other server of it.
+        assert_eq!(release("talia 0.1.20 (0.1.21 is ready)", one), known);
+        let next = json!({"kind": "talia", "release": "0.1.21"});
+        assert_ne!(release("0.1.17", next), known);
+        // One that somebody built has the version of all others.
+        assert_eq!(release("0.1.17", json!({"kind": "talia"})), None);
+        // T3 Code's version is its release.
+        for installation in [json!({"kind": "npx"}), Value::Null] {
+            let theirs = release("0.1.18", installation.clone());
+            assert!(theirs.is_some());
+            assert_ne!(release("0.1.19", installation), theirs);
         }
     }
 

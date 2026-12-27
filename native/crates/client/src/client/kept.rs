@@ -31,22 +31,23 @@ impl Worker {
 
     /// The followed threads of which nothing is known yet.
     pub(super) async fn show_kept_threads(&mut self) {
-        let Some(kept) = &mut self.kept else {
+        let Some(kept) = &self.kept else {
             return;
         };
-        let mut read = Vec::new();
-        for one in self
-            .threads
-            .iter_mut()
-            .filter(|one| !one.asked && one.fold.is_untouched())
-        {
-            if let Some(thread) = kept.read_thread(one.fold.id()).await {
+        // All at once, and each is shown when it is read.
+        let untouched = { self.threads.iter() }.filter(|one| !one.asked && one.fold.is_untouched());
+        let reads: Vec<_> = untouched
+            .map(|one| (one.fold.id().to_owned(), kept.read_thread(one.fold.id())))
+            .collect();
+        for (id, read) in reads {
+            let Ok(Some(thread)) = read.await else {
+                continue;
+            };
+            let opened = { self.threads.iter_mut() }.find(|one| one.fold.id() == id);
+            if let (Some(one), Some(kept)) = (opened, &mut self.kept) {
                 one.keep(thread, kept);
-                read.push(one.fold.id().to_owned());
+                self.publish_thread(&id);
             }
-        }
-        for thread in read {
-            self.publish_thread(&thread);
         }
     }
 }

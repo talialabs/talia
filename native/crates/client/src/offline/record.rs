@@ -416,8 +416,11 @@ pub(super) fn read(place: &Place, id: &str) -> Option<Kept> {
         if matches!(item, ThreadItem::Synchronized | ThreadItem::Other) {
             return None;
         }
-        // Each changed the thread when it came. Where one does not now, this is not that thread.
-        if !fold.apply(item).ok()? {
+        // Each was new when it came, if only to be passed over. Where one is not now, this is not that
+        // thread.
+        let before = fold.sequence();
+        fold.apply(item).ok()?;
+        if fold.sequence() == before {
             by = None;
         }
         if by.is_some() {
@@ -426,7 +429,7 @@ pub(super) fn read(place: &Place, id: &str) -> Option<Kept> {
     }
     fold.sequence()?;
     // The server sends no row again that had come before.
-    by = by.filter(|_| !fold.lacks_a_question());
+    by = by.filter(|_| !fold.lacks_a_question() && !fold.has_live_subagent());
     fold.set_copied(by.is_some());
     if by.is_none() {
         record = Record::new(id);

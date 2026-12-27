@@ -269,16 +269,24 @@ fn long_stream() -> Vec<Value> {
         ),
         event(
             32,
+            "subagent.updated",
+            json!({"id": "helper", "status": "completed",
+            "title": "Look at the lamp"}),
+        ),
+        // Nothing reads it yet.
+        event(33, "something.new", json!({"id": "y"})),
+        event(
+            34,
             "thread.model-selection-updated",
             json!({"id": "t", "title": "Renamed twice"}),
         ),
-        event(33, "turn-item.updated", row("b", 5, "Buoys", false)),
+        event(35, "turn-item.updated", row("b", 5, "Buoys", false)),
         event(
-            34,
+            36,
             "run.updated",
             json!({"id": "second", "status": "rolled_back", "ordinal": 2}),
         ),
-        event(35, "thread.archived", json!({"id": "t"})),
+        event(37, "thread.archived", json!({"id": "t"})),
     ]);
     all
 }
@@ -297,9 +305,9 @@ fn all_of(fold: &ThreadFold) -> String {
     format!("{} {shown:?} {rest:?} {last:?}", fold.title())
 }
 
-fn apply(fold: &mut ThreadFold, item: &Value) -> bool {
+fn apply(fold: &mut ThreadFold, item: &Value) {
     let item: ThreadItem = serde_json::from_value(item.clone()).unwrap();
-    fold.apply(item).unwrap()
+    fold.apply(item).unwrap();
 }
 
 /// As the client writes it that is connected to `server`.
@@ -308,9 +316,8 @@ fn keep_of(place: &Place, server: Option<&str>, items: &[Value]) -> ThreadFold {
     let mut record = Record::new("t");
     record.reached(server.map(Arc::from));
     for item in items {
-        if apply(&mut fold, item) {
-            record.hear(&raw(item.clone()));
-        }
+        apply(&mut fold, item);
+        record.hear(&raw(item.clone()));
     }
     record.changed(true, Instant::now());
     place.prepare();
@@ -326,17 +333,25 @@ fn a_kept_thread_is_the_live_one_and_goes_on_as_that_does() {
     for upto in 1..=all.len() {
         let mut live = keep_of(&place, Some("one"), &all[..upto]);
         let kept = record::read(&place, "t").unwrap();
+        if live.has_live_subagent() {
+            // It can end without an event that is sent again.
+            assert_eq!(upto, all.len() - 6);
+            assert!(kept.by.is_none() && kept.fold.sequence().is_none());
+            assert_eq!(all_of(&kept.fold), all_of(&live));
+            continue;
+        }
         assert_eq!(kept.by.as_deref(), Some("one"), "after {upto}");
         let (mut fold, mut record) = (kept.fold, kept.record);
         assert_eq!(all_of(&fold), all_of(&live), "after {upto}");
-        // What changed nothing is not in the copy, and comes once more.
+        // Also what nothing reads is in the copy.
         let from = fold.sequence().unwrap();
-        assert!(Some(from) <= live.sequence(), "after {upto}");
+        assert_eq!(Some(from), live.sequence(), "after {upto}");
         for item in &all[upto..] {
             apply(&mut live, item);
         }
         for item in &all[1..] {
-            if item["sequence"].as_i64().unwrap() > from && apply(&mut fold, item) {
+            if item["sequence"].as_i64().unwrap() > from {
+                apply(&mut fold, item);
                 record.hear(&raw(item.clone()));
             }
         }
@@ -346,7 +361,7 @@ fn a_kept_thread_is_the_live_one_and_goes_on_as_that_does() {
         perform(&place, record.take().unwrap()).unwrap();
         let kept = record::read(&place, "t").unwrap();
         assert_eq!(all_of(&kept.fold), all_of(&live), "again, from {upto} on");
-        assert_eq!(kept.fold.sequence(), Some(35));
+        assert_eq!(kept.fold.sequence(), Some(37));
     }
 }
 
@@ -377,7 +392,7 @@ fn a_copy_in_doubt_is_shown_and_not_gone_on_from() {
     let odd = text.replace("\"sequence\":17", "\"sequence\":3");
     assert_ne!(odd, text);
     std::fs::write(&file, odd).unwrap();
-    only_shown("an item changes nothing");
+    only_shown("an item is not new");
 
     // More came than is kept of what came.
     let mut items = stream();

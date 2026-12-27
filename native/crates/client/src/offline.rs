@@ -3,10 +3,10 @@
 //!
 //! - It holds what the server sent, as it sent it, and is read by the folds that read the server.
 //! - It belongs to one server and one sign-in, and goes when the session is removed.
-//! - It is only shown. No stream goes on from it: the first subscription after a start asks for a
-//!   whole snapshot, which replaces everything that came from the copy, so that no row of it can
-//!   outlive what the server says. (The web app goes on from a copy that is young enough and of
-//!   the same server build.)
+//! - The list is only shown: the first subscription after a start asks for a whole snapshot, which
+//!   replaces everything that came from the copy, so that no row of it can outlive what the server
+//!   says. A thread goes on from its copy, as in the web app, unless that is in doubt
+//!   (`record::read`, `Keeper::is_by_this`): then the same holds for it.
 //! - It is written as seldom as the web app writes its own, on a thread of its own.
 
 mod config;
@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use serde_json::value::RawValue;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 pub use diagnosis::{SIGN_IN, awaiting, countdown, headline, in_short};
@@ -283,12 +284,10 @@ impl Keeper {
         (fold, by)
     }
 
-    /// A thread as it was kept.
-    pub(crate) async fn read_thread(&self, id: &str) -> Option<Kept> {
+    /// A thread as it was kept. It is read from now on, whether it is waited for or not.
+    pub(crate) fn read_thread(&self, id: &str) -> JoinHandle<Option<Kept>> {
         let (place, id) = (self.place.clone(), id.to_owned());
         tokio::task::spawn_blocking(move || record::read(&place, &id))
-            .await
-            .ok()?
     }
 
     /// An item of the list's stream that the fold could read. Returns a followed thread that

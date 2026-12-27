@@ -3269,11 +3269,13 @@ thread and the width of the list stay.
   thread cannot be read, what came from the copy is emptied.
 - An opened thread goes on from its copy: that is read first, and the server is asked for what came after its last number
   (`afterSequence`), as the web app does. The server sends all of it by itself where it cannot go on from there or too
-  much is new (128 events, 1 MiB). The file has the snapshot and every later item that changed the thread, in its order;
+  much is new (128 events, 1 MiB). The file has the snapshot and every later item, in its order, also those this
+  version passes over (a later one may read them, and the server does not send them again);
   only that is left out which a later update of the same row replaces, as the server does.
 - In doubt the copy is only shown, and all of the thread is asked for: the server is another release than the one that
-  sent the snapshot or does not say which it is, the app asks for threads in another way than then (`opened::subscription`),
-  the file is of an older version of the app, an item of it changes nothing, a question waits whose row is not there, or
+  sent the snapshot or does not say which it is (a talia that somebody built), the app asks for threads in another way than then (`opened::subscription`),
+  the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
+  a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
 - Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
   app does not notice it either, and neither does a connection that comes back.
