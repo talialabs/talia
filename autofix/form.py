@@ -6,6 +6,7 @@ Usage: form.py < issue.md > fields.json"""
 import json
 import re
 import sys
+from html.parser import HTMLParser
 
 KINDS = {"Something is wrong", "Something small is missing"}
 PLACES = {"Mac app", "Linux app", "Server", "Web app", "Command line", "Something else"}
@@ -14,6 +15,8 @@ HEADINGS = [("kind", "Kind"), ("place", "Where"), ("version", "Version"), ("happ
             ("steps", "How to see it"), ("more", "Anything else")]
 NONE = "_No response_"
 MOST = {"happened": 3000, "steps": 3000, "more": 2000}
+# Signs of a free text, as only a trusted account's issue has one.
+FREE = 30000
 # Not seen by the person who reads the issue, but by an agent.
 HIDDEN = re.compile("[\u00ad\u034f\u061c\u115f-\u1160\u17b4-\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e0fff]")
 
@@ -22,9 +25,13 @@ class NoForm(Exception):
     pass
 
 
+def visible(text):
+    return "".join(it for it in HIDDEN.sub("", text) if it in "\n\t" or it.isprintable())
+
+
 def plain(text):
     """What a person sees of it. Again until nothing changes: what is taken out can bring together what stood around it."""
-    text = "".join(it for it in HIDDEN.sub("", text) if it in "\n\t" or it.isprintable())
+    text = visible(text)
     for _ in range(20):
         before, text = text, once(text)
         if text == before:
@@ -69,6 +76,81 @@ def read(body):
             raise NoForm(f"{key} is too long")
         if not fields[key] and key != "more":
             raise NoForm(f"{key} is empty")
+    return fields
+
+
+class Shown(HTMLParser):
+    """The words of an issue as GitHub shows it. Comments, the words of a picture and where a link leads are no words of that page."""
+    LINES = {"p", "div", "li", "tr", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "details", "summary", "table", "ul", "ol"}
+    # Formulas and diagrams can have words that are not drawn.
+    DRAWN = {"math-renderer", "svg", "script", "style", "template"}
+
+    def __init__(self, page):
+        super().__init__()
+        self.lines, self.quotes, self.code, self.drawn, self.depth = [""], 0, 0, None, 0
+        self.feed(page)
+        self.close()
+        self.text = re.sub(r"\n{3,}", "\n\n", visible("\n".join(it.rstrip() for it in self.lines))).strip()
+
+    def line(self, empty=False):
+        if empty or self.lines[-1].strip("> "):
+            self.lines.append("")
+        self.lines[-1] = "> " * self.quotes
+
+    def handle_starttag(self, tag, attrs):
+        about = dict(attrs)
+        if self.drawn:
+            self.depth += tag == self.drawn
+            return
+        if tag in self.DRAWN or tag == "section" and "js-render" in (about.get("class") or ""):
+            self.drawn, self.depth = tag, 1
+            self.lines[-1] += "[picture]"
+        self.quotes += tag == "blockquote"
+        if tag in self.LINES:
+            self.line()
+        if tag == "pre":
+            self.code += 1
+            self.lines[-1] += "```"
+            self.line()
+        self.lines[-1] += {"li": "- ", "img": "[picture]"}.get(tag, "")
+        if tag == "input":
+            self.lines[-1] += "[x]" if "checked" in about else "[ ]"
+
+    def handle_endtag(self, tag):
+        if self.drawn:
+            self.depth -= tag == self.drawn
+            self.drawn = self.drawn if self.depth else None
+            return
+        if tag == "pre":
+            self.line()
+            self.lines[-1] += "```"
+            self.code -= 1
+        self.quotes -= tag == "blockquote"
+        if tag in self.LINES:
+            self.line()
+        elif tag in ("td", "th"):
+            self.lines[-1] += " | "
+
+    def handle_data(self, data):
+        if self.drawn:
+            return
+        # What stands between two tags of the page only sets them apart there.
+        if not self.code and not data.strip():
+            data = " "
+        first, *others = data.split("\n")
+        self.lines[-1] += first if self.code or self.lines[-1].strip("> ") else first.lstrip()
+        for it in others:
+            self.line(empty=self.code > 0)
+            self.lines[-1] += it
+
+
+def free(title, page):
+    """An issue of a trusted account, which needs no form. `page`: its text as GitHub shows it, in HTML."""
+    fields = {"title": visible(title).strip(), "text": Shown(page).text}
+    if not fields["title"]:
+        raise NoForm("it has no title")
+    if len(fields["text"]) > FREE:
+        raise NoForm("it is too long")
     return fields
 
 
