@@ -190,239 +190,63 @@ fn check(before: &[Sight], now: &Sight, presses: &str, usual: bool) {
     }
 }
 
-/// [`WALK`], from each start.
-fn walk(wide: f32, placement: &str, fill: bool, by_key: bool, starts: &[&str]) {
+/// [`WALK`], by the buttons or by their keys.
+fn walk(wide: f32, placement: &str, fill: bool, by_key: bool, start: &str) {
     let usual = placement == "new-column";
-    for start in starts {
-        let mut runtime = opened(wide, placement, start);
-        if fill {
-            if runtime.find("panel-fill").is_none() {
-                continue;
-            }
-            click(&mut runtime, "panel-fill");
+    let mut runtime = opened(wide, placement, start);
+    if fill {
+        if runtime.find("panel-fill").is_none() {
+            return;
         }
-        let mut seen = vec![sight(&runtime)];
-        check(&[], &seen[0], "", usual);
-        for (at, which) in WALK.chars().enumerate() {
-            press(&mut runtime, which, by_key);
-            let now = sight(&runtime);
-            let presses = &WALK[..=at];
-            let last = seen.last().expect("one before");
-            println!("{wide} {placement} [{start}] {presses}: {last:?} -> {now:?}");
-            check(&seen, &now, presses, usual);
-            seen.push(now);
-        }
+        click(&mut runtime, "panel-fill");
+    }
+    let mut seen = vec![sight(&runtime)];
+    check(&[], &seen[0], "", usual);
+    for (at, which) in WALK.chars().enumerate() {
+        press(&mut runtime, which, by_key);
+        let now = sight(&runtime);
+        let presses = &WALK[..=at];
+        let last = seen.last().expect("one before");
+        println!("{wide} {placement} {fill} {by_key} [{start}] {presses}: {last:?} -> {now:?}");
+        check(&seen, &now, presses, usual);
+        seen.push(now);
     }
 }
 
+/// From each of [`STARTS`]; all that break are named.
+fn walk_all(wide: f32, placement: &str, fill: bool) {
+    let mut broken = Vec::new();
+    for start in STARTS {
+        for by_key in [false, true] {
+            let done = std::panic::catch_unwind(|| walk(wide, placement, fill, by_key, start));
+            if done.is_err() {
+                broken.push((start, by_key));
+            }
+        }
+    }
+    assert!(broken.is_empty(), "{broken:?}");
+}
+
 macro_rules! walks {
-    ($($name:ident: $wide:literal $placement:literal $fill:literal $keys:literal $starts:expr;)*) => {$(
+    ($($name:ident: $wide:literal $placement:literal $fill:literal;)*) => {$(
         #[test]
         fn $name() {
-            walk($wide, $placement, $fill, $keys, $starts);
+            walk_all($wide, $placement, $fill);
         }
     )*};
 }
 
 walks! {
-    wide_below_buttons_0: 1360.0 "attached-below" false false &STARTS[0..=0];
-    wide_below_buttons_1: 1360.0 "attached-below" false false &STARTS[1..=1];
-    wide_below_buttons_2: 1360.0 "attached-below" false false &STARTS[2..=2];
-    wide_below_buttons_3: 1360.0 "attached-below" false false &STARTS[3..=3];
-    wide_below_buttons_4: 1360.0 "attached-below" false false &STARTS[4..=4];
-    wide_below_buttons_5: 1360.0 "attached-below" false false &STARTS[5..=5];
-    wide_below_buttons_6: 1360.0 "attached-below" false false &STARTS[6..=6];
-    wide_below_buttons_7: 1360.0 "attached-below" false false &STARTS[7..=7];
-    wide_below_buttons_8: 1360.0 "attached-below" false false &STARTS[8..=8];
-    wide_below_keys_0: 1360.0 "attached-below" false true &STARTS[0..=0];
-    wide_below_keys_1: 1360.0 "attached-below" false true &STARTS[1..=1];
-    wide_below_keys_2: 1360.0 "attached-below" false true &STARTS[2..=2];
-    wide_below_keys_3: 1360.0 "attached-below" false true &STARTS[3..=3];
-    wide_below_keys_4: 1360.0 "attached-below" false true &STARTS[4..=4];
-    wide_below_keys_5: 1360.0 "attached-below" false true &STARTS[5..=5];
-    wide_below_keys_6: 1360.0 "attached-below" false true &STARTS[6..=6];
-    wide_below_keys_7: 1360.0 "attached-below" false true &STARTS[7..=7];
-    wide_below_keys_8: 1360.0 "attached-below" false true &STARTS[8..=8];
-    wide_tab_buttons_0: 1360.0 "new-tab" false false &STARTS[0..=0];
-    wide_tab_buttons_1: 1360.0 "new-tab" false false &STARTS[1..=1];
-    wide_tab_buttons_2: 1360.0 "new-tab" false false &STARTS[2..=2];
-    wide_tab_buttons_3: 1360.0 "new-tab" false false &STARTS[3..=3];
-    wide_tab_buttons_4: 1360.0 "new-tab" false false &STARTS[4..=4];
-    wide_tab_buttons_5: 1360.0 "new-tab" false false &STARTS[5..=5];
-    wide_tab_buttons_6: 1360.0 "new-tab" false false &STARTS[6..=6];
-    wide_tab_buttons_7: 1360.0 "new-tab" false false &STARTS[7..=7];
-    wide_tab_buttons_8: 1360.0 "new-tab" false false &STARTS[8..=8];
-    wide_tab_keys_0: 1360.0 "new-tab" false true &STARTS[0..=0];
-    wide_tab_keys_1: 1360.0 "new-tab" false true &STARTS[1..=1];
-    wide_tab_keys_2: 1360.0 "new-tab" false true &STARTS[2..=2];
-    wide_tab_keys_3: 1360.0 "new-tab" false true &STARTS[3..=3];
-    wide_tab_keys_4: 1360.0 "new-tab" false true &STARTS[4..=4];
-    wide_tab_keys_5: 1360.0 "new-tab" false true &STARTS[5..=5];
-    wide_tab_keys_6: 1360.0 "new-tab" false true &STARTS[6..=6];
-    wide_tab_keys_7: 1360.0 "new-tab" false true &STARTS[7..=7];
-    wide_tab_keys_8: 1360.0 "new-tab" false true &STARTS[8..=8];
-    wide_column_buttons_0: 1360.0 "new-column" false false &STARTS[0..=0];
-    wide_column_buttons_1: 1360.0 "new-column" false false &STARTS[1..=1];
-    wide_column_buttons_2: 1360.0 "new-column" false false &STARTS[2..=2];
-    wide_column_buttons_3: 1360.0 "new-column" false false &STARTS[3..=3];
-    wide_column_buttons_4: 1360.0 "new-column" false false &STARTS[4..=4];
-    wide_column_buttons_5: 1360.0 "new-column" false false &STARTS[5..=5];
-    wide_column_buttons_6: 1360.0 "new-column" false false &STARTS[6..=6];
-    wide_column_buttons_7: 1360.0 "new-column" false false &STARTS[7..=7];
-    wide_column_buttons_8: 1360.0 "new-column" false false &STARTS[8..=8];
-    wide_column_keys_0: 1360.0 "new-column" false true &STARTS[0..=0];
-    wide_column_keys_1: 1360.0 "new-column" false true &STARTS[1..=1];
-    wide_column_keys_2: 1360.0 "new-column" false true &STARTS[2..=2];
-    wide_column_keys_3: 1360.0 "new-column" false true &STARTS[3..=3];
-    wide_column_keys_4: 1360.0 "new-column" false true &STARTS[4..=4];
-    wide_column_keys_5: 1360.0 "new-column" false true &STARTS[5..=5];
-    wide_column_keys_6: 1360.0 "new-column" false true &STARTS[6..=6];
-    wide_column_keys_7: 1360.0 "new-column" false true &STARTS[7..=7];
-    wide_column_keys_8: 1360.0 "new-column" false true &STARTS[8..=8];
-    middle_below_buttons_0: 900.0 "attached-below" false false &STARTS[0..=0];
-    middle_below_buttons_1: 900.0 "attached-below" false false &STARTS[1..=1];
-    middle_below_buttons_2: 900.0 "attached-below" false false &STARTS[2..=2];
-    middle_below_buttons_3: 900.0 "attached-below" false false &STARTS[3..=3];
-    middle_below_buttons_4: 900.0 "attached-below" false false &STARTS[4..=4];
-    middle_below_buttons_5: 900.0 "attached-below" false false &STARTS[5..=5];
-    middle_below_buttons_6: 900.0 "attached-below" false false &STARTS[6..=6];
-    middle_below_buttons_7: 900.0 "attached-below" false false &STARTS[7..=7];
-    middle_below_buttons_8: 900.0 "attached-below" false false &STARTS[8..=8];
-    middle_below_keys_0: 900.0 "attached-below" false true &STARTS[0..=0];
-    middle_below_keys_1: 900.0 "attached-below" false true &STARTS[1..=1];
-    middle_below_keys_2: 900.0 "attached-below" false true &STARTS[2..=2];
-    middle_below_keys_3: 900.0 "attached-below" false true &STARTS[3..=3];
-    middle_below_keys_4: 900.0 "attached-below" false true &STARTS[4..=4];
-    middle_below_keys_5: 900.0 "attached-below" false true &STARTS[5..=5];
-    middle_below_keys_6: 900.0 "attached-below" false true &STARTS[6..=6];
-    middle_below_keys_7: 900.0 "attached-below" false true &STARTS[7..=7];
-    middle_below_keys_8: 900.0 "attached-below" false true &STARTS[8..=8];
-    narrow_below_buttons_0: 700.0 "attached-below" false false &STARTS[0..=0];
-    narrow_below_buttons_1: 700.0 "attached-below" false false &STARTS[1..=1];
-    narrow_below_buttons_2: 700.0 "attached-below" false false &STARTS[2..=2];
-    narrow_below_buttons_3: 700.0 "attached-below" false false &STARTS[3..=3];
-    narrow_below_buttons_4: 700.0 "attached-below" false false &STARTS[4..=4];
-    narrow_below_buttons_5: 700.0 "attached-below" false false &STARTS[5..=5];
-    narrow_below_buttons_6: 700.0 "attached-below" false false &STARTS[6..=6];
-    narrow_below_buttons_7: 700.0 "attached-below" false false &STARTS[7..=7];
-    narrow_below_buttons_8: 700.0 "attached-below" false false &STARTS[8..=8];
-    narrow_below_keys_0: 700.0 "attached-below" false true &STARTS[0..=0];
-    narrow_below_keys_1: 700.0 "attached-below" false true &STARTS[1..=1];
-    narrow_below_keys_2: 700.0 "attached-below" false true &STARTS[2..=2];
-    narrow_below_keys_3: 700.0 "attached-below" false true &STARTS[3..=3];
-    narrow_below_keys_4: 700.0 "attached-below" false true &STARTS[4..=4];
-    narrow_below_keys_5: 700.0 "attached-below" false true &STARTS[5..=5];
-    narrow_below_keys_6: 700.0 "attached-below" false true &STARTS[6..=6];
-    narrow_below_keys_7: 700.0 "attached-below" false true &STARTS[7..=7];
-    narrow_below_keys_8: 700.0 "attached-below" false true &STARTS[8..=8];
-    narrow_tab_buttons_0: 700.0 "new-tab" false false &STARTS[0..=0];
-    narrow_tab_buttons_1: 700.0 "new-tab" false false &STARTS[1..=1];
-    narrow_tab_buttons_2: 700.0 "new-tab" false false &STARTS[2..=2];
-    narrow_tab_buttons_3: 700.0 "new-tab" false false &STARTS[3..=3];
-    narrow_tab_buttons_4: 700.0 "new-tab" false false &STARTS[4..=4];
-    narrow_tab_buttons_5: 700.0 "new-tab" false false &STARTS[5..=5];
-    narrow_tab_buttons_6: 700.0 "new-tab" false false &STARTS[6..=6];
-    narrow_tab_buttons_7: 700.0 "new-tab" false false &STARTS[7..=7];
-    narrow_tab_buttons_8: 700.0 "new-tab" false false &STARTS[8..=8];
-    narrow_tab_keys_0: 700.0 "new-tab" false true &STARTS[0..=0];
-    narrow_tab_keys_1: 700.0 "new-tab" false true &STARTS[1..=1];
-    narrow_tab_keys_2: 700.0 "new-tab" false true &STARTS[2..=2];
-    narrow_tab_keys_3: 700.0 "new-tab" false true &STARTS[3..=3];
-    narrow_tab_keys_4: 700.0 "new-tab" false true &STARTS[4..=4];
-    narrow_tab_keys_5: 700.0 "new-tab" false true &STARTS[5..=5];
-    narrow_tab_keys_6: 700.0 "new-tab" false true &STARTS[6..=6];
-    narrow_tab_keys_7: 700.0 "new-tab" false true &STARTS[7..=7];
-    narrow_tab_keys_8: 700.0 "new-tab" false true &STARTS[8..=8];
-    narrow_column_buttons_0: 700.0 "new-column" false false &STARTS[0..=0];
-    narrow_column_buttons_1: 700.0 "new-column" false false &STARTS[1..=1];
-    narrow_column_buttons_2: 700.0 "new-column" false false &STARTS[2..=2];
-    narrow_column_buttons_3: 700.0 "new-column" false false &STARTS[3..=3];
-    narrow_column_buttons_4: 700.0 "new-column" false false &STARTS[4..=4];
-    narrow_column_buttons_5: 700.0 "new-column" false false &STARTS[5..=5];
-    narrow_column_buttons_6: 700.0 "new-column" false false &STARTS[6..=6];
-    narrow_column_buttons_7: 700.0 "new-column" false false &STARTS[7..=7];
-    narrow_column_buttons_8: 700.0 "new-column" false false &STARTS[8..=8];
-    narrow_column_keys_0: 700.0 "new-column" false true &STARTS[0..=0];
-    narrow_column_keys_1: 700.0 "new-column" false true &STARTS[1..=1];
-    narrow_column_keys_2: 700.0 "new-column" false true &STARTS[2..=2];
-    narrow_column_keys_3: 700.0 "new-column" false true &STARTS[3..=3];
-    narrow_column_keys_4: 700.0 "new-column" false true &STARTS[4..=4];
-    narrow_column_keys_5: 700.0 "new-column" false true &STARTS[5..=5];
-    narrow_column_keys_6: 700.0 "new-column" false true &STARTS[6..=6];
-    narrow_column_keys_7: 700.0 "new-column" false true &STARTS[7..=7];
-    narrow_column_keys_8: 700.0 "new-column" false true &STARTS[8..=8];
-    filled_below_buttons_0: 1360.0 "attached-below" true false &STARTS[0..=0];
-    filled_below_buttons_1: 1360.0 "attached-below" true false &STARTS[1..=1];
-    filled_below_buttons_2: 1360.0 "attached-below" true false &STARTS[2..=2];
-    filled_below_buttons_3: 1360.0 "attached-below" true false &STARTS[3..=3];
-    filled_below_buttons_4: 1360.0 "attached-below" true false &STARTS[4..=4];
-    filled_below_buttons_5: 1360.0 "attached-below" true false &STARTS[5..=5];
-    filled_below_buttons_6: 1360.0 "attached-below" true false &STARTS[6..=6];
-    filled_below_buttons_7: 1360.0 "attached-below" true false &STARTS[7..=7];
-    filled_below_buttons_8: 1360.0 "attached-below" true false &STARTS[8..=8];
-    filled_below_keys_0: 1360.0 "attached-below" true true &STARTS[0..=0];
-    filled_below_keys_1: 1360.0 "attached-below" true true &STARTS[1..=1];
-    filled_below_keys_2: 1360.0 "attached-below" true true &STARTS[2..=2];
-    filled_below_keys_3: 1360.0 "attached-below" true true &STARTS[3..=3];
-    filled_below_keys_4: 1360.0 "attached-below" true true &STARTS[4..=4];
-    filled_below_keys_5: 1360.0 "attached-below" true true &STARTS[5..=5];
-    filled_below_keys_6: 1360.0 "attached-below" true true &STARTS[6..=6];
-    filled_below_keys_7: 1360.0 "attached-below" true true &STARTS[7..=7];
-    filled_below_keys_8: 1360.0 "attached-below" true true &STARTS[8..=8];
-    filled_tab_buttons_0: 1360.0 "new-tab" true false &STARTS[0..=0];
-    filled_tab_buttons_1: 1360.0 "new-tab" true false &STARTS[1..=1];
-    filled_tab_buttons_2: 1360.0 "new-tab" true false &STARTS[2..=2];
-    filled_tab_buttons_3: 1360.0 "new-tab" true false &STARTS[3..=3];
-    filled_tab_buttons_4: 1360.0 "new-tab" true false &STARTS[4..=4];
-    filled_tab_buttons_5: 1360.0 "new-tab" true false &STARTS[5..=5];
-    filled_tab_buttons_6: 1360.0 "new-tab" true false &STARTS[6..=6];
-    filled_tab_buttons_7: 1360.0 "new-tab" true false &STARTS[7..=7];
-    filled_tab_buttons_8: 1360.0 "new-tab" true false &STARTS[8..=8];
-    filled_tab_keys_0: 1360.0 "new-tab" true true &STARTS[0..=0];
-    filled_tab_keys_1: 1360.0 "new-tab" true true &STARTS[1..=1];
-    filled_tab_keys_2: 1360.0 "new-tab" true true &STARTS[2..=2];
-    filled_tab_keys_3: 1360.0 "new-tab" true true &STARTS[3..=3];
-    filled_tab_keys_4: 1360.0 "new-tab" true true &STARTS[4..=4];
-    filled_tab_keys_5: 1360.0 "new-tab" true true &STARTS[5..=5];
-    filled_tab_keys_6: 1360.0 "new-tab" true true &STARTS[6..=6];
-    filled_tab_keys_7: 1360.0 "new-tab" true true &STARTS[7..=7];
-    filled_tab_keys_8: 1360.0 "new-tab" true true &STARTS[8..=8];
-    filled_column_buttons_0: 1360.0 "new-column" true false &STARTS[0..=0];
-    filled_column_buttons_1: 1360.0 "new-column" true false &STARTS[1..=1];
-    filled_column_buttons_2: 1360.0 "new-column" true false &STARTS[2..=2];
-    filled_column_buttons_3: 1360.0 "new-column" true false &STARTS[3..=3];
-    filled_column_buttons_4: 1360.0 "new-column" true false &STARTS[4..=4];
-    filled_column_buttons_5: 1360.0 "new-column" true false &STARTS[5..=5];
-    filled_column_buttons_6: 1360.0 "new-column" true false &STARTS[6..=6];
-    filled_column_buttons_7: 1360.0 "new-column" true false &STARTS[7..=7];
-    filled_column_buttons_8: 1360.0 "new-column" true false &STARTS[8..=8];
-    filled_column_keys_0: 1360.0 "new-column" true true &STARTS[0..=0];
-    filled_column_keys_1: 1360.0 "new-column" true true &STARTS[1..=1];
-    filled_column_keys_2: 1360.0 "new-column" true true &STARTS[2..=2];
-    filled_column_keys_3: 1360.0 "new-column" true true &STARTS[3..=3];
-    filled_column_keys_4: 1360.0 "new-column" true true &STARTS[4..=4];
-    filled_column_keys_5: 1360.0 "new-column" true true &STARTS[5..=5];
-    filled_column_keys_6: 1360.0 "new-column" true true &STARTS[6..=6];
-    filled_column_keys_7: 1360.0 "new-column" true true &STARTS[7..=7];
-    filled_column_keys_8: 1360.0 "new-column" true true &STARTS[8..=8];
-    middle_filled_buttons_0: 900.0 "attached-below" true false &STARTS[0..=0];
-    middle_filled_buttons_1: 900.0 "attached-below" true false &STARTS[1..=1];
-    middle_filled_buttons_2: 900.0 "attached-below" true false &STARTS[2..=2];
-    middle_filled_buttons_3: 900.0 "attached-below" true false &STARTS[3..=3];
-    middle_filled_buttons_4: 900.0 "attached-below" true false &STARTS[4..=4];
-    middle_filled_buttons_5: 900.0 "attached-below" true false &STARTS[5..=5];
-    middle_filled_buttons_6: 900.0 "attached-below" true false &STARTS[6..=6];
-    middle_filled_buttons_7: 900.0 "attached-below" true false &STARTS[7..=7];
-    middle_filled_buttons_8: 900.0 "attached-below" true false &STARTS[8..=8];
-    middle_filled_keys_0: 900.0 "attached-below" true true &STARTS[0..=0];
-    middle_filled_keys_1: 900.0 "attached-below" true true &STARTS[1..=1];
-    middle_filled_keys_2: 900.0 "attached-below" true true &STARTS[2..=2];
-    middle_filled_keys_3: 900.0 "attached-below" true true &STARTS[3..=3];
-    middle_filled_keys_4: 900.0 "attached-below" true true &STARTS[4..=4];
-    middle_filled_keys_5: 900.0 "attached-below" true true &STARTS[5..=5];
-    middle_filled_keys_6: 900.0 "attached-below" true true &STARTS[6..=6];
-    middle_filled_keys_7: 900.0 "attached-below" true true &STARTS[7..=7];
-    middle_filled_keys_8: 900.0 "attached-below" true true &STARTS[8..=8];
+    below_in_a_wide_window: 1360.0 "attached-below" false;
+    below_in_a_smaller_window: 900.0 "attached-below" false;
+    below_in_a_window_for_one_pane: 700.0 "attached-below" false;
+    below_behind_a_pane_that_fills_the_window: 1360.0 "attached-below" true;
+    in_a_tab_in_a_wide_window: 1360.0 "new-tab" false;
+    in_a_tab_in_a_window_for_one_pane: 700.0 "new-tab" false;
+    in_a_tab_behind_a_pane_that_fills_the_window: 1360.0 "new-tab" true;
+    in_the_side_panel_in_a_wide_window: 1360.0 "new-column" false;
+    in_the_side_panel_in_a_window_for_one_pane: 700.0 "new-column" false;
+    in_the_side_panel_that_fills_the_window: 1360.0 "new-column" true;
 }
 /// The terminals of the open thread, by where they stand.
 fn terminals(runtime: &Runtime<App>) -> Vec<Where> {
@@ -463,15 +287,14 @@ fn the_terminal_that_was_in_front_comes_back_in_front() {
         front.expect("a terminal").id.clone()
     };
     let second = tab(&runtime);
-    let layout = main_of(&runtime).layout().expect("tabs");
-    let mut all = layout
-        .tabs()
-        .filter(|tab| name(&tab.content).starts_with("terminal:"));
-    let first = all
-        .find(|tab| tab.id != second)
-        .expect("another")
-        .id
-        .clone();
+    let first = {
+        let layout = main_of(&runtime).layout().expect("tabs");
+        let mut all = layout
+            .tabs()
+            .filter(|tab| name(&tab.content).starts_with("terminal:"));
+        let other = all.find(|tab| tab.id != second);
+        other.expect("another").id.clone()
+    };
     runtime.update(|app, _| app.main_mut().expect("main").show_tab(&first));
     settle(&mut runtime);
     for _ in 0..2 {
@@ -528,4 +351,30 @@ fn both_buttons_move_their_pane_in_the_chosen_time() {
             }
         }
     }
+}
+
+/// Of two threads beside each other the buttons mean the one that is worked in, also while it is
+/// its empty side panel that has the keyboard.
+#[test]
+fn beside_two_threads_the_buttons_are_of_the_one_that_is_worked_in() {
+    let mut runtime = crate::scene("beside-streaming");
+    let main = main_of(&runtime);
+    let of = |main: &Main| main.thread_id().map(str::to_owned);
+    let panes = main.panes().into_iter();
+    let threads: Vec<String> = panes
+        .filter_map(|pane| main.with_pane(pane, of).flatten())
+        .collect();
+    assert_eq!(threads.len(), 2, "{threads:?}");
+    for thread in &threads {
+        runtime.update(|app, _| app.main_mut().expect("main").open_thread(thread));
+        settle(&mut runtime);
+        assert!(!is_on(&runtime, "terminal-toggle"), "the other's");
+        assert!(!is_on(&runtime, "panel-toggle"), "the other's");
+        click(&mut runtime, "panel-toggle");
+        click(&mut runtime, "terminal-toggle");
+        assert!(is_on(&runtime, "terminal-toggle"));
+        assert!(is_on(&runtime, "panel-toggle"));
+        assert_eq!(main_of(&runtime).thread_id(), Some(thread.as_str()));
+    }
+    assert_eq!(terminals(&runtime), [Where::Below, Where::Below]);
 }
