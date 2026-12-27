@@ -295,6 +295,10 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
                     main.cancel_field_dictation(Field::Mark);
                 } else {
                     main.end_element_pick();
+                    // The field goes with it, and the page has the keyboard as before.
+                    if main.watches_here() {
+                        tx.focus_in(main.pane_key(), crate::app::browser::PAGE, false);
+                    }
                 }
             }
             sends || ends

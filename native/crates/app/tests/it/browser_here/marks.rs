@@ -257,6 +257,9 @@ fn a_page_that_is_left_or_let_go_is_put_back() {
             .is_some_and(|tool| tool != Default::default())
     );
     trial.answers(|_| selected());
+    // With something marked the keyboard is in the field for the comment.
+    settle(&mut trial.runtime);
+    assert!(!trial.has_keys(PAGE), "{:?}", trial.focused());
     trial.runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut trial.runtime);
     trial.tick();

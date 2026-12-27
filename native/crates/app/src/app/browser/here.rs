@@ -393,7 +393,7 @@ impl Main {
     }
 
     /// Whether the watched tab is one of these.
-    pub(in crate::app) fn watches_here(&self) -> bool {
+    pub(crate) fn watches_here(&self) -> bool {
         self.page.live.as_ref().is_some_and(|live| live.here)
     }
 
