@@ -681,18 +681,20 @@ fn a_picture_of_an_answer_far_from_the_window_is_not_got() {
         view.thread = Some(Arc::new(thread));
         main.show_at_once(view);
     });
-    main_mut(&mut runtime, serve);
-    let seen = (0..12).filter(|at| times(&runtime, &format!("far-{at}.png")) > 0);
-    let seen: Vec<usize> = seen.collect();
+    let asked = |runtime: &Runtime<App>| -> Vec<usize> {
+        let asked = (0..12).filter(|at| times(runtime, &format!("far-{at}.png")) > 0);
+        asked.collect()
+    };
+    let seen = asked(&runtime);
     assert_eq!(seen.last(), Some(&11), "{seen:?}");
     assert!(!seen.contains(&0) && seen.len() < 5, "{seen:?}");
-    // Those are here, so the next one above is got before somebody scrolls there.
-    let next = format!("far-{}.png", seen[0] - 1);
-    assert_eq!(times(&runtime, &next), 0);
+    // Once those are here, the next two above are got before somebody scrolls there.
+    main_mut(&mut runtime, serve);
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });
-    assert_eq!(times(&runtime, &next), 1);
+    let with_next: Vec<usize> = (seen[0] - 2..12).collect();
+    assert_eq!(asked(&runtime), with_next, "{seen:?}");
     for _ in 0..40 {
         runtime.wheel(800.0, 450.0, 200.0);
         settle(&mut runtime);

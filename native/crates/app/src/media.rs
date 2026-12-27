@@ -56,8 +56,8 @@ pub(crate) fn in_sight(
     shown.on_intersection(
         IntersectionSpec::new(),
         move |app: &mut App, entry: IntersectionEntry, tx: &mut Tx| {
-            // Not now: other rows, which are seen too, are told after this one.
-            tx.wake_at_unix_key(viewer::AHEAD_WAKE, app.time());
+            // What is ahead of it is got next ([`viewer::ahead`]).
+            tx.request_poll();
             pane_view::act_in(app, pane, |app| {
                 let Some(main) = app.main_mut() else {
                     return;
@@ -66,6 +66,7 @@ pub(crate) fn in_sight(
                     main.seen_mut().see(name, entry.is_intersecting);
                 }
                 if entry.is_intersecting {
+                    main.rows_are_placed();
                     want(main);
                 }
             });

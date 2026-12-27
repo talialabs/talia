@@ -463,7 +463,8 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
 
     // Each once, as somebody scrolls to it.
     let to_the_top = |runtime: &mut Runtime<App>| {
-        for _ in 0..20 {
+        // Pictures that came above the window are part of the way.
+        for _ in 0..40 {
             runtime.wheel(800.0, 450.0, 200.0);
             settle(runtime);
             served(runtime);

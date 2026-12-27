@@ -3,6 +3,8 @@
 //! By the rows of the thread and not by what is drawn: the list makes its rows half a window ahead
 //! only, which at a wheel's speed is no time at all on a slow line.
 
+use std::ops::Range;
+
 use talia_native_client::attached;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
@@ -42,6 +44,7 @@ impl Main {
     pub(in crate::app) fn get_pictures_ahead(&mut self) {
         let (mut ahead, mut seen) = (0, 0);
         self.every_pane(|main| {
+            main.seen.looked = main.navigate.seen.clone();
             for name in main.pictures_under_way() {
                 if main.seen.ahead.contains(&name) {
                     ahead += 1;
@@ -68,6 +71,29 @@ impl Main {
         });
     }
 
+    /// The rows that the list says are on the screen are those of this moment.
+    pub(crate) fn rows_are_placed(&mut self) {
+        let first = self.rows.get(self.navigate.seen.start);
+        self.seen.first = first.map(|entry| entry.row.key().to_owned());
+    }
+
+    /// Somebody has scrolled on since it was last looked for what is ahead.
+    pub(crate) fn sees_other_rows(&self) -> bool {
+        self.seen.looked != self.navigate.seen
+    }
+
+    /// The rows on the screen, also when others came before them since the list told of them.
+    fn rows_on_screen(&self) -> Option<Range<usize>> {
+        let (seen, first) = (&self.navigate.seen, self.seen.first.as_deref()?);
+        let is_first = |entry: &Entry| entry.row.key() == first;
+        let start = if self.rows.get(seen.start).is_some_and(is_first) {
+            seen.start
+        } else {
+            self.rows.iter().position(is_first)?
+        };
+        Some(start..(start + seen.len()).min(self.rows.len()))
+    }
+
     fn pictures_under_way(&self) -> Vec<String> {
         let sent = { self.sent_pictures().iter() }
             .filter(|(_, one)| matches!(one, Loaded::Loading))
@@ -80,16 +106,15 @@ impl Main {
 
     /// The nearest that nobody asked for, above or below. What lies behind was mostly seen.
     fn next_ahead(&self) -> Option<Next> {
-        if !self.seen.placed || !matches!(self.view.connection, Connection::Connected { .. }) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
             return None;
         }
+        let seen = self.rows_on_screen()?;
         let cwd = self.folder_of(None);
         let of = |entry: &Entry| pictures_of(&entry.row, cwd.as_deref());
         let up = |entry: &Entry| of(entry).into_iter().rev();
-        let seen = &self.navigate.seen;
-        let end = seen.end.min(self.rows.len());
-        let (before, below) = self.rows.split_at(end);
-        let (above, shown) = before.split_at(seen.start.min(end));
+        let (before, below) = self.rows.split_at(seen.end);
+        let (above, shown) = before.split_at(seen.start);
         let above: Vec<Next> = { above.iter().rev().take(ROWS) }
             .flat_map(up)
             .take(AHEAD)

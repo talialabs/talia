@@ -6,10 +6,11 @@ mod ahead;
 mod closer;
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rune::{Image, WakeKey};
+use rune::Image;
 use serde_json::Value;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
@@ -149,11 +150,6 @@ impl Open {
     }
 }
 
-/// Other pictures are on the screen: those ahead of them are got ([`ahead`]).
-pub(crate) const AHEAD_WAKE: WakeKey = WakeKey::new(702);
-/// The same once somebody has scrolled past words only.
-pub(crate) const SCROLLED_WAKE: WakeKey = WakeKey::new(703);
-
 /// A picture an answer names, shown in it.
 pub enum Answer {
     Loading,
@@ -195,8 +191,11 @@ pub struct Seen {
     sight: HashSet<String>,
     /// Those that were asked for before they were seen, and were not seen since.
     ahead: HashSet<String>,
-    /// It is known which rows of this thread are on the screen.
-    placed: bool,
+    /// The first row on the screen, by its key: the list tells of others a moment after there are
+    /// others.
+    first: Option<String>,
+    /// The rows on the screen when it was last looked for what is ahead.
+    looked: Range<usize>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -364,16 +363,10 @@ impl Seen {
 
     pub(crate) fn see(&mut self, name: &str, on: bool) {
         if on {
-            self.placed = true;
             self.sight.insert(name.to_owned());
         } else {
             self.sight.remove(name);
         }
-    }
-
-    /// The list has said which rows are on the screen.
-    pub(crate) fn place(&mut self) {
-        self.placed = true;
     }
 
     /// Somebody looks at this picture: nothing else is asked for before it is here.
@@ -1357,7 +1350,7 @@ impl Main {
         self.seen.rooms.clear();
         self.seen.coming.clear();
         self.seen.ahead.clear();
-        self.seen.placed = false;
+        self.seen.first = None;
     }
 
     // What is done with the shown one.
