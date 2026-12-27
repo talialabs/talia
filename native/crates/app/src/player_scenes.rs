@@ -137,6 +137,8 @@ pub struct Made {
     pub times: Cell<usize>,
     /// A sound's file can be read whole.
     pub reads: Cell<bool>,
+    /// Nothing is known of a new one yet, as of one over a slow line.
+    pub slow: Cell<bool>,
 }
 
 impl Made {
@@ -155,12 +157,15 @@ impl Made {
     fn make(&self, address: &str, video: bool) -> Rc<MadeUp> {
         let name = address.rsplit('/').next().unwrap_or_default().to_owned();
         self.times.set(self.times.get() + 1);
+        let slow = self.slow.get();
+        let state = if slow { State::Loading } else { State::Ready };
+        let length = if video { 42.0 } else { 108.0 };
         let clip = Rc::new(MadeUp {
             video,
-            state: Cell::new(State::Ready),
+            state: Cell::new(state),
             time: Cell::new(0.0),
-            length: Cell::new(Some(if video { 42.0 } else { 108.0 })),
-            size: Cell::new(video.then_some((1280, 720))),
+            length: Cell::new((!slow).then_some(length)),
+            size: Cell::new((video && !slow).then_some((1280, 720))),
             rate: Cell::new(1.0),
             muted: Cell::new(false),
             roughly: Cell::new(false),
@@ -207,8 +212,19 @@ fn sent(id: &str, name: &str, mime: &str, bytes: u64) -> Value {
     json!({"type": "file", "id": id, "name": name, "mimeType": mime, "sizeBytes": bytes})
 }
 
-/// A message with a sound and a video, and an answer with a sound and two videos.
+/// A message with a sound, and an answer with a sound and two videos.
 pub fn set_up(app: &mut App, dark: bool) -> Rc<Made> {
+    let made = put_up(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.want_answer_media("said");
+        main.want_attached_media("hum", Media::Audio);
+        serve(main);
+    }
+    made
+}
+
+/// The same, of which nothing was asked for yet.
+pub fn put_up(app: &mut App, dark: bool) -> Rc<Made> {
     let made = Rc::new(Made::default());
     made.reads.set(true);
     let asked = Kind::User {
@@ -227,9 +243,6 @@ pub fn set_up(app: &mut App, dark: bool) -> Rc<Made> {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     if let Some(main) = app.main_mut() {
         main.set_clips(Some(Rc::new(Shelf(Rc::clone(&made)))), None);
-        main.want_answer_media("said");
-        main.want_attached_media("hum", Media::Audio);
-        serve(main);
     }
     made
 }

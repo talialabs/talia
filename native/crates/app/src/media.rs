@@ -47,7 +47,7 @@ pub fn above(
     loaded: &HashMap<String, Loaded>,
     item: &str,
     all: bool,
-    seen: &viewer::Seen,
+    main: &Main,
     player: impl Fn(&Attached, f32) -> El,
 ) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
@@ -112,7 +112,7 @@ pub fn above(
     shown
         .into_iter()
         .chain(recordings)
-        .chain(files.iter().take(first).map(|file| sent(look, file, seen)))
+        .chain(files.iter().take(first).map(|file| sent(look, file, main)))
         .chain(toggle)
         .collect()
 }
@@ -297,13 +297,14 @@ pub fn inline(
     markdown: Markdown,
     item: &str,
     words: &str,
-    seen: &viewer::Seen,
+    main: &Main,
     beside: Option<&str>,
     cwd: Option<&str>,
 ) -> Markdown {
     if !words.contains("![") {
         return markdown;
     }
+    let seen = main.seen();
     let mut ready = HashMap::new();
     let mut players = HashMap::new();
     // Those that are not here, and whether they never will be.
@@ -312,7 +313,15 @@ pub fn inline(
         let key = viewer::kept(beside, &source);
         if let Some(said) = played_as(&source) {
             let address = seen.played(&key).map(str::to_owned);
-            let shown = seen.player(&key);
+            let media = match said {
+                "video" => Media::Video,
+                _ => Media::Audio,
+            };
+            // Nothing is asked for one that is in no place it could be got from.
+            let shown = match pictures::named(&source, cwd) {
+                Named::Web(_) | Named::File { .. } => main.player(&key, media),
+                Named::Data(_) | Named::Blocked => seen.player(&key),
+            };
             players.insert(source.clone(), (index, said, address, key, shown));
             ready.insert(source, stand());
             continue;
@@ -667,7 +676,7 @@ fn pressed(one: &Attached, box_: El) -> El {
 
 /// A sent file's card: a press previews it, the button beside saves it. A video or a sound is
 /// its player.
-fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
+fn sent(look: &Look, file: &Attached, main: &Main) -> El {
     if file.sending {
         return card(look, file, face(look, file).disabled(true));
     }
@@ -687,7 +696,7 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
         }
     };
     let key = viewer::attached_key(&file.id);
-    let address = seen.played(&key);
+    let address = main.seen().played(&key);
     let id = file.id.clone();
     let laid = file.id.clone();
     let open = opens(address.map(str::to_owned), move |main| {
@@ -702,7 +711,7 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
             }
         }
     });
-    let shown = if let Some(shown) = seen.player(&key) {
+    let shown = if let Some(shown) = main.player(&key, media) {
         let of = player_view::Of {
             key,
             name: file.name.clone(),

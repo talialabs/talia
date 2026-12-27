@@ -41,6 +41,15 @@ fn says(runtime: &Runtime<App>) -> Option<String> {
         .and_then(|element| element.label)
 }
 
+/// Where everything else is, from the top of the window.
+fn rest(runtime: &Runtime<App>) -> Vec<(String, f32)> {
+    let elements = runtime.elements().into_iter();
+    elements
+        .filter(|one| !one.path.contains("sync-"))
+        .map(|one| (one.path, one.rect[1]))
+        .collect()
+}
+
 #[test]
 fn a_thread_whose_messages_are_still_coming_says_so_after_a_moment() {
     let folder = crate::scene_folder();
@@ -65,8 +74,10 @@ fn a_thread_whose_messages_are_still_coming_says_so_after_a_moment() {
     });
     pass(&mut runtime, 399);
     assert_eq!(says(&runtime), None);
+    let before = rest(&runtime);
     pass(&mut runtime, 1);
     assert_eq!(says(&runtime).as_deref(), Some("Syncing messages..."));
+    assert_eq!(rest(&runtime), before, "nothing moves for it");
 
     // Once shown it stays for as long, so that it does not flicker.
     told(&mut runtime, |mut thread| {

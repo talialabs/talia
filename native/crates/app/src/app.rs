@@ -211,6 +211,7 @@ pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
 pub(crate) mod settings_scope;
+mod shapes;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -697,6 +698,7 @@ pub struct Main {
     pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
     shelf: picture_shelf::Shelf,
+    shapes: shapes::Shapes,
     players: players::Machine,
     pub workflows: workflows::State,
     pub issues: issues::State,
@@ -2179,6 +2181,7 @@ impl Main {
             credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
             shelf: picture_shelf::Shelf::default(),
+            shapes: shapes::Shapes::default(),
             players: players::Machine::default(),
             restoring: restoring::State::default(),
             workflows: workflows::State::default(),

@@ -4070,6 +4070,10 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   file" loads the rest whole.
 - The server's address of a file lasts an hour. One that breaks off after that is asked for again and goes on at
   its second.
+- Nothing moves while one loads. A video has its room from the first picture on, 16:9 as in the web app, and that
+  room stays as long as the thread is open, also when the video turns out to have another shape or is lost. Its own
+  shape, once known, is for the next time (`app/src/app/shapes.rs`, as long as the app runs). The server sends the
+  sizes of pictures but none of videos.
 - A row is drawn again when its player shows something else (`players_version`), a long sound once a second. A
   video whose controls are gone (2.5 s after the pointer rests) draws its pictures alone; one that stands still
   draws nothing.

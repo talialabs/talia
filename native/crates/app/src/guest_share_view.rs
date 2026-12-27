@@ -314,7 +314,7 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
         main.sent_pictures(),
         &message.id,
         main.open.contains(&media::files_key(&message.id)),
-        main.seen(),
+        main,
         |file, total| recording_view::sent(look, main, thread, file, total),
     );
     let answer = |words: &str, send: bool, variant| {

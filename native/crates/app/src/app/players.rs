@@ -70,7 +70,11 @@ pub struct Face {
     /// The second it is at.
     pub at: f64,
     pub length: Option<f64>,
+    /// Of its picture, once it is known.
     pub size: Option<(u32, u32)>,
+    /// The shape of the room a video has where it stands, if it was known when that was first drawn.
+    /// It stays that, whatever becomes known later: nothing under it moves.
+    pub room: Option<(u32, u32)>,
     /// It has sound, as far as is known.
     pub sound: bool,
     pub muted: bool,
@@ -86,6 +90,8 @@ pub struct Face {
 
 struct Held {
     media: Media,
+    /// As in [`Face`].
+    room: Option<(u32, u32)>,
     place: Option<Place>,
     clip: Option<Rc<dyn Clip>>,
     size: Option<u64>,
@@ -117,9 +123,10 @@ struct Held {
 }
 
 impl Held {
-    fn new(media: Media) -> Self {
+    fn new(media: Media, room: Option<(u32, u32)>) -> Self {
         Self {
             media,
+            room,
             place: None,
             clip: None,
             size: None,
@@ -220,6 +227,7 @@ impl Held {
             },
             length: self.seconds,
             size: self.clip.as_ref().and_then(|clip| clip.size()),
+            room: self.room,
             sound: sound != Some(false),
             muted: self.muted,
             rate: self.rate,
@@ -314,13 +322,28 @@ impl Main {
         self.players.clips.is_some()
     }
 
+    /// What a view has of a player, and also of one whose file is asked for only once its row was laid
+    /// out: its room is there from the first picture. None where nothing plays.
+    #[must_use]
+    pub(crate) fn player(&self, key: &str, media: Media) -> Option<Shown> {
+        let coming = || {
+            self.plays_media().then(|| Shown {
+                face: Held::new(media, self.shape_of(key)).face(0),
+                bars: Rc::default(),
+                clip: None,
+            })
+        };
+        self.seen.players.get(key).or_else(coming)
+    }
+
     /// The file's address is asked for with `call`, now and once it has run out.
     pub(super) fn player_asked(&mut self, key: &str, media: Media, call: &Call) {
         if self.plays_media() {
+            let room = self.shape_of(key);
             let shelf = &mut self.seen.players;
             shelf.asks.insert(key.to_owned(), call.clone());
             let held = shelf.held.entry(key.to_owned());
-            let held = held.or_insert_with(|| Held::new(media));
+            let held = held.or_insert_with(|| Held::new(media, room));
             held.lost = None;
             self.players_changed();
         }
@@ -335,8 +358,9 @@ impl Main {
 
     pub(super) fn player_at_address(&mut self, key: &str, media: Media, address: &str) {
         if self.plays_media() {
+            let room = self.shape_of(key);
             let held = self.seen.players.held.entry(key.to_owned());
-            held.or_insert_with(|| Held::new(media));
+            held.or_insert_with(|| Held::new(media, room));
             self.place_player(key, Place::Web(address.to_owned()));
         }
     }
@@ -395,10 +419,11 @@ impl Main {
     /// The server gives no address for it. Said also where nothing plays: there a card stands for
     /// it that would open another program.
     pub(super) fn refuse_player(&mut self, key: &str, media: Media, call: Call) {
+        let room = self.shape_of(key);
         let shelf = &mut self.seen.players;
         shelf.asks.insert(key.to_owned(), call);
         let held = shelf.held.entry(key.to_owned());
-        held.or_insert_with(|| Held::new(media));
+        held.or_insert_with(|| Held::new(media, room));
         self.lose_player(key, Lost::Gone);
     }
 
@@ -488,11 +513,17 @@ impl Main {
     fn players_changed(&mut self) {
         let now = self.players.now;
         let shelf = &mut self.seen.players;
-        for held in shelf.held.values_mut() {
+        let mut sizes = Vec::new();
+        for (key, held) in &mut shelf.held {
             held.note();
-            held.drawn = held.face(now);
+            let face = held.face(now);
+            sizes.extend(face.size.map(|size| (key.clone(), size)));
+            held.drawn = face;
         }
         shelf.version += 1;
+        for (key, size) in sizes {
+            self.learn_shape(&key, size);
+        }
         if let Some(waker) = &self.players.waker {
             waker();
         }
@@ -657,6 +688,7 @@ impl Main {
         let clips = self.players.clips.clone();
         let waker = self.players.waker.clone();
         let mut failed = Vec::new();
+        let mut sizes = Vec::new();
         let mut changed = false;
         let mut due = None;
         for (key, held) in &mut self.seen.players.held {
@@ -697,9 +729,13 @@ impl Main {
                 due = Some(due.map_or(next, |due: Millis| due.min(next)));
             }
             if held.drawn != face {
+                sizes.extend(face.size.map(|size| (key.clone(), size)));
                 held.drawn = face;
                 changed = true;
             }
+        }
+        for (key, size) in sizes {
+            self.learn_shape(&key, size);
         }
         for (key, old) in failed {
             self.player_failed(&key, old);
