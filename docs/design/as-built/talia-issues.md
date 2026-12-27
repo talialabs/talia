@@ -6,7 +6,11 @@ Jira, and the threads that work on them.
 ## What exists
 
 - All twelve `issues.*` methods of the web app, and the commands `thread.issue.link` and
-  `thread.issue.unlink`. `issues.summaries` answers that GitHub has no such read, as upstream does.
+  `thread.issue.unlink`.
+- `issues.summaries` reads up to 64 issues of one project at once, on GitLab and, unlike upstream,
+  on GitHub (`github/summaries.rs`): one GraphQL request instead of a whole detail for each, so that
+  the app can look at linked issues every minute. The app is told by the capability
+  `gitHubIssueSummaries`, which upstream's contract does not have; the unmodified web app never asks.
 - The tracker is behind `IssueTracker` (`tracker.rs`); `service.rs` picks it by the project's
   binding, then by its repository (and a fork's parent on the same server), reads several projects at
   once and keeps a detail for 30 s. GitHub's tracker goes through the pull requests' client, so it

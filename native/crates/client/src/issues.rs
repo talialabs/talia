@@ -701,14 +701,15 @@ pub fn summaries(scope: &Reference, keys: &[String]) -> Call {
     Call::read("issues.summaries", payload)
 }
 
-/// Each key that was found, with where it stands.
+/// Each key that was found, with where it stands and when it was changed last.
 #[must_use]
-pub fn read_summaries(value: &Value) -> Vec<(String, IssueState)> {
+pub fn read_summaries(value: &Value) -> Vec<(String, IssueState, Option<Millis>)> {
     let items = value.as_array().into_iter().flatten();
     items
         .filter_map(|item| {
             let key = item["key"].as_str()?.to_owned();
-            Some((key, IssueState::deserialize(&item["state"]).ok()?))
+            let updated = item["updatedAt"].as_str().and_then(millis);
+            Some((key, IssueState::deserialize(&item["state"]).ok()?, updated))
         })
         .collect()
 }
@@ -873,6 +874,14 @@ pub fn said(refusal: &Refusal) -> String {
         }
         _ => refusals::said(refusal),
     }
+}
+
+/// A tracker that takes no more requests for now: until when, or 0 where it did not say.
+#[must_use]
+pub fn rate_limited(refusal: &Refusal) -> Option<Millis> {
+    let error: Value = serde_json::from_str(&refusal.text).ok()?;
+    let limited = refusal.tag == "IssueOperationError" && error["reason"] == "rate-limited";
+    limited.then(|| error["retryAt"].as_i64().unwrap_or_default())
 }
 
 /// Why something was not written, without the call's name (`readableFailure`).

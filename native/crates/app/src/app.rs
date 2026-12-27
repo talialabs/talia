@@ -87,6 +87,7 @@ pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
 pub mod issue_links;
+mod issue_watch;
 pub mod issues;
 mod keeping;
 mod kept_list;
@@ -764,6 +765,7 @@ pub struct Main {
     pub ways: ways::State,
     recall: recall::State,
     pub glance: glance::State,
+    issue_watch: issue_watch::State,
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
@@ -1328,6 +1330,7 @@ impl App {
         main.set_picture_waker(self.waker.clone());
         main.set_pull_media_waker(self.waker.clone());
         main.set_page_waker(self.waker.clone());
+        main.set_issue_waker(self.waker.clone());
         main.load_page_heights(self.store.clone());
         if self.pages_here {
             main.draw_pages_here();
@@ -1838,7 +1841,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(PRESSURE, due);
     }
     app.follow_ahead(now, tx);
-    if let Some(due) = app.glance_tick(now) {
+    if let Some(due) = app.glance_tick(now, tx.window_visible()) {
         tx.wake_at_unix_key(MARKS, due);
     }
     changed |= app.each_on_window(|app| {
@@ -2260,6 +2263,7 @@ impl Main {
             ways: ways::State::default(),
             recall: recall::State::default(),
             glance: glance::State::default(),
+            issue_watch: issue_watch::State::default(),
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),

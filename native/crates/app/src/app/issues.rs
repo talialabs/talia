@@ -4,11 +4,11 @@ use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
 use talia_native_client::issues::{
-    self, Candidates, Comment, CommentsPage, Detail, Entry, Filter, Link, LinkedThread, Listing,
-    Order, Part, Picks, Reference, Scope, Status, Who,
+    self, Candidates, Comment, CommentsPage, Detail, Entry, Filter, IssueState, Link, LinkedThread,
+    Listing, Order, Part, Picks, Reference, Scope, Status, Who,
 };
 use talia_native_client::reactions::{self, Reaction};
-use talia_native_client::time::Millis;
+use talia_native_client::time::{Millis, millis};
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use super::Main;
@@ -339,6 +339,16 @@ impl State {
     #[must_use]
     pub fn selected(&self) -> Option<&str> {
         self.selected.as_deref()
+    }
+
+    /// Whatever shows this issue says the same.
+    pub(super) fn stands(&mut self, id: &str, state: &IssueState) {
+        if let Some(opened) = self.opened.get_mut(id) {
+            let detail = opened.detail.as_mut().map(|detail| &mut detail.entry);
+            for entry in detail.into_iter().chain(&mut opened.seed) {
+                entry.state.clone_from(state);
+            }
+        }
     }
 
     #[must_use]
@@ -835,6 +845,7 @@ impl Main {
         opened.url.clone_from(&entry.url);
         self.issues.selected = Some(id.clone());
         self.close_issue_menu();
+        self.issue_read(&id, entry.state.clone(), millis(&entry.updated_at));
         self.load_issue(&id, false);
         self.note_page(Page::Issues);
     }
@@ -915,6 +926,11 @@ impl Main {
 
     /// Reads an issue, and the threads it is linked to.
     pub fn load_issue(&mut self, id: &str, refresh: bool) {
+        self.read_issue(id, refresh, false);
+    }
+
+    /// `quiet`: nobody asked for it, so what is here stays as it is when it fails.
+    pub(super) fn read_issue(&mut self, id: &str, refresh: bool, quiet: bool) {
         self.check_pull_session();
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
@@ -927,6 +943,7 @@ impl Main {
         opened.loading = true;
         let reference = opened.reference.clone();
         let of = id.to_owned();
+        self.issue_asked(id);
         self.call(issues::detail(&reference, refresh), move |main, answer| {
             let refused = !main.pull_may_write();
             let picking = main.issues.picking.as_deref() == Some(of.as_str());
@@ -937,10 +954,11 @@ impl Main {
                 return;
             }
             opened.loading = false;
-            match answer
-                .map_err(|refusal| issues::said(&refusal))
-                .and_then(Detail::read)
-            {
+            let read = answer.and_then(|answer| {
+                let tag = String::new();
+                Detail::read(answer).map_err(|text| Refusal { tag, text })
+            });
+            match read {
                 Ok(mut detail) => {
                     detail.session_refused = refused;
                     // Picks made against an older read are not a later picker's.
@@ -956,9 +974,15 @@ impl Main {
                     opened.error = None;
                     let entry = detail.entry.clone();
                     opened.detail = Some(detail);
-                    main.note_issue_state(&entry);
+                    let updated = millis(&entry.updated_at);
+                    main.issue_read(&of, entry.state, updated);
                 }
-                Err(error) => opened.error = Some(error),
+                Err(refusal) => {
+                    if !quiet || opened.detail.is_none() {
+                        opened.error = Some(issues::said(&refusal));
+                    }
+                    main.issue_unread(&reference, &refusal);
+                }
             }
         });
         self.load_linked_threads(id);

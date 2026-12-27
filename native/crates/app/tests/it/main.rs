@@ -112,6 +112,7 @@ mod held_keys;
 mod html;
 mod idle_compaction;
 mod issue_links;
+mod issue_watch;
 mod issues;
 mod kept_words;
 mod keyboard;

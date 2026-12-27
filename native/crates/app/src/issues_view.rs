@@ -1308,6 +1308,7 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
     let Some(opened) = main.issues.opened(id) else {
         return el();
     };
+    main.sees_issue(&opened.reference, true);
     let Some(detail) = &opened.detail else {
         return unread(look, id, opened);
     };

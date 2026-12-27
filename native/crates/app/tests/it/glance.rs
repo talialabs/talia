@@ -83,27 +83,6 @@ fn the_marks_of_a_row_open_what_they_stand_for() {
 }
 
 #[test]
-fn an_issue_whose_question_got_no_answer_is_asked_again_on_a_new_connection() {
-    let mut runtime = scene("marks");
-    // The rows are drawn, so their issues have been asked for.
-    let first = asked(&runtime, "issues.detail").len();
-    assert!(first > 1, "{first}");
-    let lost = Refusal {
-        tag: NOT_REACHED.to_owned(),
-        text: "The connection broke.".into(),
-    };
-    reply(&mut runtime, "issues.detail", Err(lost));
-    settle(&mut runtime);
-    assert_eq!(asked(&runtime, "issues.detail").len(), first);
-    change(&mut runtime, |main| main.set_config(&json!({})));
-    let again = asked(&runtime, "issues.detail");
-    assert_eq!(again.len(), first + 1, "{again:?}");
-    // And no more than once, however often the connection is new.
-    change(&mut runtime, |main| main.set_config(&json!({})));
-    assert_eq!(asked(&runtime, "issues.detail").len(), first + 1);
-}
-
-#[test]
 fn a_card_and_a_draft_show_the_kind_of_machine_of_their_server() {
     let mut runtime = drafted();
     let signs = |runtime: &Runtime<App>, kind: &str| -> Vec<String> {
@@ -135,45 +114,6 @@ fn a_card_and_a_draft_show_the_kind_of_machine_of_their_server() {
         }),
         "{drawn:?} {changed:?}"
     );
-}
-
-#[test]
-fn issues_of_the_drawn_rows_are_asked_for_once() {
-    let mut runtime = scene("marks");
-    let now = talia_native::scenes::NOW;
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.glance_tick(now);
-    main.glance_tick(now + 120_000);
-    // Three issues in two rows.
-    assert_eq!(asked(&runtime, "issues.detail").len(), 3);
-    assert!(
-        asked(&runtime, "pullRequests.summary").is_empty(),
-        "it was given"
-    );
-}
-
-#[test]
-fn a_server_that_can_is_asked_for_gitlabs_issues_together() {
-    let mut runtime = scene("marks");
-    let main = runtime.state.main_mut().expect("the main screen");
-    let config = json!({"environment": {"capabilities": {"gitLabIssueSummaries": true}}});
-    main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
-    for row in &mut Arc::make_mut(&mut main.view.shell).threads {
-        for link in Arc::make_mut(&mut Arc::make_mut(row).issues) {
-            link.tracker = "gitlab".to_owned();
-        }
-    }
-    main.glance_tick(talia_native::scenes::NOW);
-    let detail = asked(&runtime, "issues.detail");
-    assert!(
-        detail.iter().all(|one| one["tracker"] != "gitlab"),
-        "{detail:?}"
-    );
-    let read = asked(&runtime, "issues.summaries");
-    assert_eq!(read.len(), 1, "one tracker project, one read");
-    assert_eq!(read[0]["keys"].as_array().map(Vec::len), Some(3));
-    assert_eq!(read[0]["scope"], "keeper/lamp");
-    assert_eq!(read[0]["key"], Value::Null);
 }
 
 const PAINT: &str = "Paint the lantern room before the inspection";

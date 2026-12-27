@@ -751,7 +751,7 @@ impl Main {
                 // A new connection: an open page of links asks again.
                 self.recheck_session();
                 self.links_opened();
-                self.glance_reconnected();
+                self.issues_reconnected();
             }
             // A host that was turned off is left for the next one.
             if self.publish.dialog.is_some() {

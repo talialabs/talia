@@ -259,7 +259,7 @@ impl Main {
     /// Where an issue of a row stands, once somebody has said.
     #[must_use]
     pub fn row_issue_state(&self, link: &issues::Link) -> Option<&IssueState> {
-        self.glance.issues.get(&super::issue_key(link))?.as_ref()
+        self.issue_state(&super::issue_id(&link.reference()))
     }
 
     /// A press on an issue of a row's card: the thread, with the issue beside it.

@@ -111,6 +111,12 @@ const FIELDS: &[(&str, &str, &str)] = &[
     // and imports from the other app (`talia-import`)
     ("ExecutionEnvironmentCapabilities", "appImport", FLAG),
     ("ExecutionEnvironmentCapabilities", "appImportKeys", FLAG),
+    // and reads GitHub's issues together (`talia-issues`)
+    (
+        "ExecutionEnvironmentCapabilities",
+        "gitHubIssueSummaries",
+        FLAG,
+    ),
     // and keeps the picture that is a project's icon (`talia-projects`)
     (
         "ExecutionEnvironmentCapabilities",

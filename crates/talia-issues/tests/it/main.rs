@@ -7,6 +7,7 @@ mod azure;
 #[path = "../../../talia-pull-requests/tests/it/fake.rs"]
 mod fake;
 mod forgejo;
+mod github_summaries;
 mod gitlab;
 mod hosted;
 mod linked;

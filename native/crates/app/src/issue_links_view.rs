@@ -61,9 +61,11 @@ struct Shown<'a> {
 }
 
 fn shown<'a>(look: &Look, main: &'a Main, link: &'a Link, id: &str) -> Shown<'a> {
+    main.sees_issue(&link.reference(), true);
     let detail = main.issues.opened(id).and_then(|one| one.detail.as_ref());
-    let (sign, color) = detail.map_or((&icons::CIRCLE_DOT, look.muted), |detail| {
-        state_sign(look, &detail.entry.state)
+    let state = main.issue_state(id);
+    let (sign, color) = state.map_or((&icons::CIRCLE_DOT, look.muted), |state| {
+        state_sign(look, state)
     });
     Shown {
         detail,

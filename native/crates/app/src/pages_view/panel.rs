@@ -35,13 +35,9 @@ fn sign(look: &Look, main: &Main, item: &Item) -> El {
             Some((_, true)) | None => (&icons::PULL_REQUEST, look.muted),
         },
         Item::Issue(_) => {
-            let opened = main.issues.opened(&item.id());
-            let entry = opened.and_then(|opened| {
-                let read = opened.detail.as_ref().map(|detail| &detail.entry);
-                read.or(opened.seed.as_ref())
-            });
-            match entry {
-                Some(entry) => state_sign(look, &entry.state),
+            main.sees_issue_of(&item.id());
+            match main.issue_state(&item.id()) {
+                Some(state) => state_sign(look, state),
                 None => (&icons::CIRCLE_DOT, look.muted),
             }
         }
