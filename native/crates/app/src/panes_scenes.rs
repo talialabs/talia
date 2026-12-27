@@ -387,7 +387,7 @@ fn fill(app: &mut App, dark: bool, works: &[Work], also: &[&str]) {
 
 /// What the list says of the thread in pane `at`: the open ones are pinned, in their order.
 fn entry(at: usize, work: &Work) -> Entry {
-    let seconds = work.seconds / SECOND;
+    let seconds = work.seconds;
     Entry {
         id: work.id,
         title: work.title,
