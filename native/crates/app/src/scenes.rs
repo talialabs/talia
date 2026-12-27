@@ -917,6 +917,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser-more-dark", |app| {
         browser_extras_scenes::more(app, true)
     }),
+    ("browser-no-sandbox", |app| {
+        browser_extras_scenes::no_sandbox(app, false);
+    }),
+    ("browser-no-sandbox-dark", |app| {
+        browser_extras_scenes::no_sandbox(app, true);
+    }),
     ("browser-file", |app| {
         browser_extras_scenes::file(app, false)
     }),

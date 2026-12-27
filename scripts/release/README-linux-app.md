@@ -5,6 +5,8 @@ The native app, `talia-desktop`, with a talia server beside it, `talia`. Early p
 Vulkan, fontconfig, `git`, and an agent that is signed in, such as `claude` or `codex`. On Debian and Ubuntu, what may
 be missing: `sudo apt install git libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0 procps`.
 HTML files run as in a browser with `libwebkit2gtk-4.1-0` (Fedora: `webkit2gtk4.1`); without it the app draws them itself.
+Websites run on this computer (Settings, Browser, off at first) only inside WebKit's sandbox, which also needs `bubblewrap`
+and `xdg-dbus-proxy`. Where it does not start, as on a new Ubuntu 24.04, that setting says what to do.
 
 - **Start:** `./talia-desktop`. It starts the server by itself when none runs here. One on another machine is paired too:
   run `talia serve` there, `ssh -L 4773:127.0.0.1:4773 <machine>`, and paste the link after `Pairing URL:`.

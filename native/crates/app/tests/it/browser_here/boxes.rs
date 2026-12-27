@@ -107,6 +107,9 @@ fn without_a_sandbox_tabs_open_in_the_servers_browser_and_it_is_said_once() {
     // Beside the setting it stays, with what to do.
     trial.settings();
     assert!(trial.named(WHY) && trial.named(RUN) && trial.named("Copy command"));
+    // The row is near the end of the page.
+    trial.runtime.wheel(800.0, 450.0, -2000.0);
+    settle(&mut trial.runtime);
     trial.runtime.click("browser-check-again");
     settle(&mut trial.runtime);
     assert_eq!(trial.engine.5.borrow().1, 1);

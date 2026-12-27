@@ -634,7 +634,9 @@ pub(crate) fn command_row(look: &Look, command: &str) -> El {
             text(command.to_owned())
                 .font(TINY.mono())
                 .color(look.text)
-                .wrap(),
+                .shrink()
+                .min_w(0.0)
+                .wrap_anywhere(),
         )
         .child(copy_button(
             look.muted,
