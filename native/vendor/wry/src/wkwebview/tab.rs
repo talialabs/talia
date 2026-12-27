@@ -44,6 +44,7 @@ use objc2_web_kit::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub use super::drive::{Button, MenuEdit, Point, Press, Scripts, Stroke};
+pub use super::mark::Mark;
 use super::drive::Drive;
 use super::far::{Decision, Far};
 pub use super::far::{Lead, Names, Rules};
@@ -1596,6 +1597,7 @@ pub struct Tab {
   state: Rc<State>,
   view: Retained<View>,
   delegate: Retained<Delegate>,
+  mark: RefCell<Option<Retained<super::mark::Shown>>>,
 }
 
 impl std::fmt::Debug for Tab {
@@ -1684,6 +1686,7 @@ impl Tab {
       state,
       view,
       delegate,
+      mark: RefCell::default(),
     }
   }
 
@@ -1821,6 +1824,11 @@ impl Tab {
     if let Some(drive) = self.state.drive.get() {
       drive.pictures(&self.state, number);
     }
+  }
+
+  /// Shows where an agent's pointer is, or takes it away. No picture of the page has it.
+  pub fn marks(&self, mark: Option<Mark>) {
+    super::mark::Shown::on(&self.view, &mut self.mark.borrow_mut(), mark);
   }
 
   pub fn points(&self, at: &Point) {

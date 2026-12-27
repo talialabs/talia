@@ -304,7 +304,9 @@ impl Host {
         page.is_some_and(|page| page.driver.is(driver))
     }
 
-    fn hears(&self, words: &str) {
+    /// What the server says of a tab. Public for the app's tests.
+    #[doc(hidden)]
+    pub fn hears(&self, words: &str) {
         let Ok(said) = serde_json::from_str::<Value>(words) else {
             return;
         };

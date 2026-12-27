@@ -163,6 +163,7 @@ features = [
     "NSButton",
     "NSControl",
     "NSEvent",
+    "NSBezierPath",
     "NSBitmapImageRep",
     "NSGraphicsContext",
     "NSColor",

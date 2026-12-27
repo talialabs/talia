@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
-use rune::{El, Key, KeyEvent, NativeView, Tx};
+use rune::{Color, El, Key, KeyEvent, NativeView, Tx};
 use talia_native_client::browser::driver::{self, MacEdit, Order};
 use talia_native_client::browser::rules;
 use talia_native_client::browser::stand_in::{self, StandIn};
@@ -21,8 +21,8 @@ use wry::tab::{
 
 use super::system::has_corners;
 use super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab,
-    all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Found, Mark, News, Opened, Place, Profile, Question,
+    Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::{Lost, Web};
 use crate::app::App;
@@ -380,6 +380,22 @@ impl Tab for Page {
 
     fn names(&self) -> Option<StandIn> {
         Some(self.names.clone())
+    }
+
+    fn marks(&self, mark: Option<Mark>) -> bool {
+        // As sRGB has it.
+        let colour = |colour: Color| {
+            let [red, green, blue, _] = Color { a: 1.0, ..colour }.premul_srgb(1.0);
+            [red, green, blue].map(f64::from)
+        };
+        self.view.marks(mark.map(|mark| wry::tab::Mark {
+            at: mark.at,
+            opacity: mark.opacity.into(),
+            presses: mark.presses,
+            fill: colour(mark.fill),
+            line: colour(mark.line),
+        }));
+        true
     }
 }
 

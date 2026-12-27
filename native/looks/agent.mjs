@@ -81,7 +81,9 @@ const act = async (what, action, words) => {
 const opened = await call("preview_open", { url: `${site}/agent`, show: process.env.SHOW === "1" });
 holds("a page opens", opened.value?.url === `${site}/agent` && opened.value.loading === false && !opened.failed, opened.text);
 // The answer waits a quarter of a second for the title, and a page's first script can take longer.
-await comes("and has its title", async () => (await call("preview_status")).value?.title, (title) => title === "Harbour desk");
+const title = async () => (await call("preview_status")).value?.title;
+const arrived = ({ value, failed }) => !failed && value?.url === `${site}/two` && value.loading === false;
+await comes("and has its title", title, (is) => is === "Harbour desk");
 // The page says itself what draws it. In the server's Chromium every other step would prove nothing of the app.
 const engine = await run("('userAgentData' in navigator ? 'Chromium: ' : '') + navigator.userAgent");
 const isTheApps = /AppleWebKit\/605/.test(engine) && !/Chrom/.test(engine);
@@ -142,7 +144,8 @@ keep("agent-dark", shot);
 await call("preview_set_appearance", { colorScheme: "system" });
 
 const went = await call("preview_navigate", { url: `${site}/two` });
-holds("it goes to another page", went.value?.title === "Two", went.text);
+holds("it goes to another page", arrived(went), went.text);
+await comes("and has its title there", title, (is) => is === "Two");
 await run("history.back()");
 await comes("and back", () => run("document.title"), (title) => title === "Harbour desk");
 const nowhere = await call("preview_navigate", { url: "http://127.0.0.1:59999/" });
@@ -166,7 +169,8 @@ await comes("and the page is as it was", () => run("ship.value + ' ' + said.last
 await call("preview_act", { action: "click", selector: "#stuck" });
 await delay(500);
 const left = await call("preview_navigate", { url: `${site}/two` });
-holds("a page that never ends is left for another", left.value?.title === "Two", left.text);
+holds("a page that never ends is left for another", arrived(left), left.text);
+await comes("and it is the other", title, (is) => is === "Two");
 await call("preview_navigate", { url: `${site}/agent` });
 await call("preview_act", { action: "click", selector: "#stuck" });
 await delay(500);
@@ -174,7 +178,7 @@ await call("preview_evaluate", { expression: "1" });
 await comes("a page that never ends is there again", () => run("document.title"), (title) => title === "Harbour desk");
 await run("addEventListener('pagehide', () => { for (;;); }), 0");
 const bye = await call("preview_navigate", { url: `${site}/two` });
-if (bye.value?.title !== "Two") await call("preview_navigate", { url: `${site}/two` });
+if (!arrived(bye)) await call("preview_navigate", { url: `${site}/two` });
 await comes("a page whose farewell never ends is left too", () => run("document.title"), (title) => title === "Two");
 const status = await call("preview_status");
 holds("it is the same tab all the time", status.value?.tabId === tab, status.text);

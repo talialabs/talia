@@ -12,7 +12,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use rune::Waker;
+use rune::{Color, Waker};
 use talia_native_client::browser::driver::{self, Order};
 use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser_extras::Scheme;
@@ -340,6 +340,18 @@ pub enum News {
     Driven(driver::Heard),
 }
 
+/// An agent's pointer on a page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    /// Where its tip is, in points from the corner of the page as it is drawn.
+    pub at: (f64, f64),
+    pub opacity: f32,
+    /// It presses just now.
+    pub presses: bool,
+    pub fill: Color,
+    pub line: Color,
+}
+
 /// Why the engine can take no door.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cannot {
@@ -367,6 +379,11 @@ pub trait Tab: Web {
     /// another one.
     fn names(&self) -> Option<StandIn> {
         None
+    }
+    /// Draws an agent's pointer on the page, or takes it away. False where the app is to draw it: over a
+    /// view of the system's, what the app draws would also take the person's presses at that place.
+    fn marks(&self, _mark: Option<Mark>) -> bool {
+        false
     }
 }
 

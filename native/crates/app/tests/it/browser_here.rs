@@ -830,6 +830,22 @@ impl Trial {
         self.hears(Said::Values(vec![event]));
     }
 
+    /// An agent presses at 50, 40 of the page of `tab_7`.
+    fn points(&mut self) {
+        let main = self.runtime.state.main().expect("main");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let host = actions.iter().rev().find_map(|action| match action {
+            Action::Host { host, .. } => Some(host.clone()),
+            _ => None,
+        });
+        let said = json!({"type": "pointer", "threadId": self.thread(), "tabId": "tab_7",
+            "phase": "click", "x": 50, "y": 40});
+        host.expect("a host").hears(&said.to_string());
+        self.tick();
+    }
+
     fn thread(&self) -> String {
         let lists = calls(&self.runtime, "preview.list");
         let (_, asked) = lists.last().expect("the tabs were asked for");
@@ -953,4 +969,37 @@ fn a_server_that_is_not_this_computers_any_more_has_no_app_and_gets_it_again() {
     let opened = trial.engine.1.borrow();
     let last = opened.last().expect("a page");
     assert!(opened.len() > 1 && last.opened.drives);
+}
+
+#[test]
+fn an_agents_pointer_takes_no_press_of_the_persons() {
+    let mut trial = on();
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_7".into()));
+    });
+    trial.tick();
+    // Smaller than the room for it: it stands in the middle, no larger than it is.
+    let small = json!({"viewport": {"_tag": "freeform", "width": 200, "height": 100}});
+    trial.agents("resized", "tab_7", &small);
+    trial.tick();
+    trial.points();
+    let page = trial.runtime.find(PAGE).expect("the page").rect;
+    let mark = trial.runtime.find("browser-agent-pointer").expect("a mark");
+    let tip = (mark.rect[0] + 3.0, mark.rect[1] + 3.0);
+    assert_eq!(tip, (page[0] + 50.0, page[1] + 40.0));
+    // It is over the page, which has the press all the same.
+    assert!(!trial.has_keys(PAGE));
+    trial.runtime.pointer_down(tip.0 + 4.0, tip.1 + 6.0);
+    trial.runtime.pointer_up(tip.0 + 4.0, tip.1 + 6.0);
+    settle(&mut trial.runtime);
+    assert!(trial.has_keys(PAGE));
+    // Over a page that is a view of the system's the app draws nothing.
+    trial.page(0).draws_mark.set(true);
+    trial.points();
+    assert!(trial.runtime.find("browser-agent-pointer").is_none());
+    let mark = trial.page(0).mark.get().expect("the page's own");
+    assert_eq!((mark.at, mark.presses), ((50.0, 40.0), true));
 }

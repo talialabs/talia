@@ -433,7 +433,7 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
         let control = live.control.as_ref();
         let yours = control.is_some_and(|control| control.yours());
         let agent = control.is_some_and(|control| control.controller == Controller::Agent);
-        room = room.children(browser_extras::pointer(look, main, agent));
+        room = room.children(browser_extras::pointer(look, main, tab, agent));
         room = room.children(choices(look, main, live));
         // Under what the page asks: the marking covers no dialog and no password.
         room = crate::browser_mark_view::over(room, look, main, &tab.id);

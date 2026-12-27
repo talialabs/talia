@@ -598,6 +598,8 @@ never an agent's; its agents have that server's Chromium, as upstream.
   take ⌘Q for the person's. A monitor takes out the agent's (tried on macOS 15 and 26). A field that an agent presses does not
   take the keyboard from where the person types.
 - The person may press and type at any time. As in upstream's desktop app nobody "takes control": the only mark is the agent's pointer.
+  It takes no press. On a Mac the page's own view draws it (`vendor/wry/src/wkwebview/mark.rs`): whatever Rune
+  draws over a native view is cut out of it, for the eye and for the mouse, also what is `inert`.
 - WebKit gives a service worker the rules of the page that came last, also when that page is gone. So on Linux the tabs
   nobody drives share one set of rules, and the set of each driven one stays and is kept up to date (`contents`).
 - Still the server's Chromium: a tab while no app is connected, or with the switch off; the tabs of another computer's

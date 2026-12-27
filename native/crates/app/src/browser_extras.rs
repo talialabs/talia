@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use rune::{Color, El, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::attached::bytes;
-use talia_native_client::browser::origin;
+use talia_native_client::browser::{Tab, origin};
 use talia_native_client::browser_extras::{Chooser, endings};
 use talia_native_parts::button::{Button, Size, Variant};
 
@@ -15,6 +15,7 @@ use crate::app::{App, Main, PaneId};
 use crate::dialogs;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::web_engine::tab::{Mark, Tab as _};
 
 /// A card over the page, which takes the presses that fall on it.
 fn card(look: &Look) -> El {
@@ -426,11 +427,17 @@ pub fn overlays(look: &Look, main: &Main, tab: &str, yours: bool, can_save: bool
     over
 }
 
-/// Where the agent's pointer is, at a place in the room for the page.
+/// Where the agent's pointer is, at a place in the room for the page. The person's presses go through
+/// it to the page. None also where the page draws it itself.
 #[must_use]
-pub fn pointer(look: &Look, main: &Main, agent: bool) -> Option<El> {
-    let pointer = main.browser_pointer()?;
-    let (x, y) = main.browser_place(pointer.at.0, pointer.at.1)?;
+pub fn pointer(look: &Look, main: &Main, tab: &Tab, agent: bool) -> Option<El> {
+    let here = main.drawn_here(tab);
+    let Some(pointer) = main.browser_pointer() else {
+        if let Some((web, _)) = here {
+            web.marks(None);
+        }
+        return None;
+    };
     // Bright while it moves; then it steps back.
     let opacity = match (pointer.active, agent) {
         (true, _) => 1.0,
@@ -438,12 +445,26 @@ pub fn pointer(look: &Look, main: &Main, agent: bool) -> Option<El> {
         (false, false) => 0.18,
     };
     let ring = pointer.click && pointer.active;
+    if let Some((web, frame)) = here {
+        let mark = Mark {
+            at: (pointer.at.0 * frame.zoom, pointer.at.1 * frame.zoom),
+            opacity,
+            presses: ring,
+            fill: look.panel,
+            line: look.working,
+        };
+        if web.marks(Some(mark)) {
+            return None;
+        }
+    }
+    let (x, y) = main.browser_place(pointer.at.0, pointer.at.1)?;
     let mark = el()
         .key("browser-agent-pointer")
         .role("image")
         .label("Agent pointer")
         .absolute(x - 3.0, y - 3.0)
         .size(20.0, 20.0)
+        .inert()
         .opacity(opacity)
         .children(ring.then(|| {
             el().absolute(-6.0, -6.0)

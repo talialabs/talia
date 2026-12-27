@@ -1139,15 +1139,17 @@ impl Main {
     pub fn browser_place(&self, x: f64, y: f64) -> Option<(f32, f32)> {
         let area = self.page.area?;
         let live = self.page.live.as_ref()?;
-        let (width, height) = if live.here {
+        let (width, height, scale) = if live.here {
             let tabs = self.browser.threads.get(&live.thread)?;
             let frame = self.frame_here(tabs.get(&live.tab)?)?;
             let points = |side: f32| f64::from(side) / frame.zoom;
-            (points(frame.width), points(frame.height))
+            // It is not made larger than it was asked for, as a picture is.
+            (points(frame.width), points(frame.height), frame.zoom)
         } else {
-            live.page?
+            let (width, height) = live.page?;
+            let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
+            (width, height, scale)
         };
-        let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
         #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
         let place = |value: f64, room: f32, side: f64| {
             ((f64::from(room) - side * scale) / 2.0 + value * scale) as f32
