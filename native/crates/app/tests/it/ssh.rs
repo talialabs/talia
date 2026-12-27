@@ -763,8 +763,9 @@ fn calls(machines: &Machines) -> Vec<String> {
     calls.expect("calls").lines().map(str::to_owned).collect()
 }
 
-/// A question to a server goes through the sign-in that is there, by an `ssh -W` of its own. A
-/// connected app asks when it likes, so these say nothing of what is connected.
+/// A question to a server goes through the sign-in that is there, by an `ssh -W`: one of its own, or
+/// for what only reads, one that waits from before. A connected app asks when it likes, so these say
+/// nothing of what is connected.
 fn is_question(call: &str) -> bool {
     call.contains(r#""-W""#)
 }
@@ -788,7 +789,8 @@ fn sign_ins(machines: &Machines) -> Vec<String> {
         .collect()
 }
 
-/// The app asks the machine that is shown something, and that has gone out.
+/// The app asks the machine that is shown something, and that has gone out. It is a `POST`, which never
+/// takes a connection that waits, so it always runs an `ssh`. The server has no such link.
 fn asks_something(machines: &Machines, runtime: &mut Runtime<App>) {
     let questions = || {
         let calls = calls(machines).into_iter();
@@ -798,7 +800,9 @@ fn asks_something(machines: &Machines, runtime: &mut Runtime<App>) {
     let main = runtime.state.main_mut().expect("a screen");
     main.act(Action::Access {
         number: u64::MAX,
-        ask: Ask::Session,
+        ask: Ask::RevokeLink {
+            id: "none".to_owned(),
+        },
     });
     until(runtime, "the question to go out", |_| questions() > before);
 }
