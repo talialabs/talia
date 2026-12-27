@@ -141,7 +141,7 @@ static guint next_new = FIRST_OF_PAGES, next_download = 1;
 static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives);
 static gboolean is_local(const char *address);
 
-static char *cut(const char *words, glong most) {
+char *cut(const char *words, glong most) {
   char *whole = g_utf8_make_valid(words ? words : "", -1);
   if (g_utf8_strlen(whole, -1) > most) *g_utf8_offset_to_pointer(whole, most) = 0;
   return whole;

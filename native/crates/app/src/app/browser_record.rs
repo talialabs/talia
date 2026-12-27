@@ -46,6 +46,8 @@ pub struct State {
     screens: HashMap<u64, (String, Tap)>,
     /// Movies being finished, with their thread.
     ending: Vec<(String, Finishing)>,
+    /// Those said on this server, by the number of the message, while it stands.
+    said: Vec<(u64, PathBuf)>,
     /// The page each watched socket is of, by its number.
     sockets: HashMap<u64, Page>,
     /// The colours a recording that begins draws with.
@@ -169,15 +171,15 @@ fn file_in(folder: &Path, of: &str, now: Millis) -> PathBuf {
     path
 }
 
-/// A movie that was ended because its server's screen went.
-pub struct Ended {
-    path: PathBuf,
-    failed: Option<String>,
+/// A movie of a server that is no longer shown.
+pub(crate) enum Movie {
+    Ending(Finishing),
+    There(PathBuf),
 }
 
 impl App {
-    /// Ends every recording of the shown server, before its screen or the program goes, and waits
-    /// a little for the files. What was saved is said by [`App::say_recordings`].
+    /// Ends every recording of the shown server, before the program goes, and waits a little for the
+    /// files. What was saved is said by [`App::say_recordings`].
     pub(crate) fn end_recordings(&mut self) {
         if let Some(main) = self.main_mut() {
             let ended = main.end_all_recordings();
@@ -185,21 +187,44 @@ impl App {
         }
     }
 
-    /// Says where those movies are, on whatever server is shown now.
+    /// The same before the server's screen goes.
+    pub(crate) fn leave_recordings(&mut self) {
+        if let Some(main) = self.main_mut() {
+            let left = main.leave_all_recordings();
+            self.recorded.extend(left);
+        }
+    }
+
+    /// When one of them that is not written yet is asked after again.
+    pub(crate) fn left_recordings_due(&self) -> Option<Millis> {
+        (!self.recorded.is_empty() && !self.is_window_closed()).then(|| self.now + TICK)
+    }
+
+    /// Says where those movies are, on whatever server is shown now, once they are written.
     pub(crate) fn say_recordings(&mut self) -> bool {
         if self.recorded.is_empty() || self.main().is_none() || self.is_window_closed() {
             return false;
         }
-        let ended = std::mem::take(&mut self.recorded);
-        let Some(main) = self.main_mut() else {
+        let (done, ending): (Vec<_>, Vec<_>) = std::mem::take(&mut self.recorded)
+            .into_iter()
+            .partition(|movie| match movie {
+                Movie::Ending(finishing) => finishing.done(),
+                Movie::There(_) => true,
+            });
+        self.recorded = ending;
+        let Some(main) = self.main_mut().filter(|_| !done.is_empty()) else {
             return false;
         };
-        for Ended { path, failed } in ended {
-            match failed {
-                Some(why) => {
+        for movie in done {
+            let written = match movie {
+                Movie::Ending(finishing) => finishing.take().map(|(path, _)| path),
+                Movie::There(path) => Ok(path),
+            };
+            match written {
+                Ok(path) => main.say_recorded(None, path),
+                Err(why) => {
                     main.notify(Notice::error("Unable to stop recording").text(why));
                 }
-                None => main.say_recorded(None, path),
             }
         }
         true
@@ -482,7 +507,7 @@ impl Main {
         format!("{}:{:02}", seconds / 60, seconds % 60)
     }
 
-    pub(super) fn end_all_recordings(&mut self) -> Vec<Ended> {
+    fn end_all_recordings(&mut self) -> Vec<Movie> {
         let pages: Vec<Page> = self.browser.records.running.iter().cloned().collect();
         for (thread, tab) in pages {
             self.stop_page_recording(&thread, &tab);
@@ -493,22 +518,28 @@ impl Main {
         }
         let ending = std::mem::take(&mut self.browser.records.ending);
         self.browser.records.due = None;
-        let mut tries = LAST_WAIT;
-        (ending.into_iter())
-            .map(|(_, finishing)| {
-                while !finishing.done() && tries > 0 {
-                    tries -= 1;
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let path = finishing.path.clone();
-                let failed = if finishing.done() {
-                    finishing.take().err()
-                } else {
-                    Some(format!("{} was not finished.", path.display()))
-                };
-                Ended { path, failed }
-            })
+        for _ in 0..LAST_WAIT {
+            if ending.iter().all(|(_, finishing)| finishing.done()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        ending
+            .into_iter()
+            .map(|(_, finishing)| Movie::Ending(finishing))
             .collect()
+    }
+
+    /// What is said here of a movie is not seen once this server is not: it goes along.
+    pub(super) fn leave_all_recordings(&mut self) -> Vec<Movie> {
+        let mut movies = self.end_all_recordings();
+        for (id, path) in std::mem::take(&mut self.browser.records.said) {
+            if self.has_notice(id) {
+                self.dismiss_notice(id);
+                movies.push(Movie::There(path));
+            }
+        }
+        movies
     }
 
     pub fn stop_page_recording(&mut self, thread: &str, tab: &str) {
@@ -593,6 +624,7 @@ impl Main {
     fn say_recorded(&mut self, thread: Option<&str>, path: PathBuf) {
         let shown = path.display().to_string();
         let copied = shown.clone();
+        let there = path.clone();
         // The next recording can be started while it says so.
         let mut notice = Notice::success("Recording saved")
             .text(shown)
@@ -612,6 +644,10 @@ impl Main {
                 main.browser.copied = Some(copied);
             });
         }
-        self.notify(notice);
+        let id = self.notify(notice);
+        let mut said = std::mem::take(&mut self.browser.records.said);
+        said.retain(|(id, _)| self.has_notice(*id));
+        said.push((id, there));
+        self.browser.records.said = said;
     }
 }

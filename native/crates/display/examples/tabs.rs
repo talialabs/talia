@@ -4,6 +4,7 @@
 //!     TALIA_WEB_ENGINE=<program> cargo run --example tabs -- <profile or ""> <downloads> <base> < steps
 //!
 //! `> <word> <n> <field>...` goes to the program (`tabs.c`), with `BASE` for the base. `wait <ms>`,
+//! `until <words>` (come from the program in a line, or 20 seconds),
 //! `size <n> <w> <h> <scale>`, `at <n> <x> <y>`, `press`, `middle`, `right`, `focus <n>`,
 //! `type <text>`, `key <name>`, `keep <n> <file>` (a PPM picture), `pictures <n>`, `closed <n>`,
 //! `door [<proxy>]` (the answer to the last wish for one), `save <download>`, `files` (what lies in the downloads), `crash` (ends what runs the pages).
@@ -110,13 +111,19 @@ mod linux {
         let base_of = base.clone();
         let wish = Arc::new(Mutex::new(String::new()));
         let wished = Arc::clone(&wish);
+        let said = Arc::new(Mutex::new(String::new()));
+        let all_said = Arc::clone(&said);
         let printer = std::thread::spawn(move || {
             for line in hears.lines().map_while(Result::ok) {
                 let fields: Vec<_> = line.split(' ').map(plain).collect();
                 if fields[0] == "local" {
                     wished.lock().expect("wished").clone_from(&fields[2]);
                 }
-                println!("{}", fields.join("|").replace(&base_of, "BASE"));
+                let line = fields.join("|").replace(&base_of, "BASE");
+                println!("{line}");
+                let mut said = all_said.lock().expect("said");
+                said.push_str(&line);
+                said.push('\n');
             }
         });
         let mut focused = 0;
@@ -152,6 +159,14 @@ mod linux {
                     writeln!(&ours, "door 0 {wish}{proxy}").expect("told");
                 }
                 "wait" => std::thread::sleep(Duration::from_millis(with[0].parse().expect("ms"))),
+                "until" => {
+                    for _ in 0..400 {
+                        if said.lock().expect("said").contains(&with.join(" ")) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                }
                 "size" => {
                     let (width, height, scale) = (number(1), number(2), number(3));
                     let size = Size {

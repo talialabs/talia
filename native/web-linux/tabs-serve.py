@@ -123,6 +123,28 @@ PAGES = {
     "/": HOME,
     "/two": "<!doctype html><title>Two</title><h1>Two",
     "/child": "<!doctype html><title>Child</title><button style='position:absolute;left:0;top:0;width:200px;height:200px' onclick=\"opener.document.title='from the child';window.close()\">x",
+    # What is shown over the page is as large as the page likes: what is dragged, a tooltip, a list, and what a form says.
+    "/huge": """<!doctype html><title>?</title><style>*{margin:0} div{float:left;width:100px;height:200px}</style>
+<div draggable=true>12000,12000</div><div draggable=true>33000,10</div>
+<p style='clear:both;height:100px'>x</p><select style='width:200px;height:100px;display:block'></select><input style='height:60px'>
+<script>const pictures = new Map(), of = name => document.querySelector(name); let n = 0;
+for (const one of document.querySelectorAll('div')) {
+  const [width, height] = one.textContent.split(','), size = `width="${width}" height="${height}"`;
+  const picture = new Image(); pictures.set(one, picture);
+  picture.onload = () => document.title = 'huge ' + ++n;
+  picture.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><rect ${size} fill="green"/></svg>`);
+}
+ondragstart = event => {
+  event.dataTransfer.setData('text/plain', 'x');
+  event.dataTransfer.setDragImage(pictures.get(event.target), 5, 5);
+};
+ondragend = event => document.title = 'dragged ' + event.target.textContent;
+of('p').title = ('w'.repeat(60) + '\\n').repeat(3000);
+of('p').onpointerenter = () => document.title = 'over';
+for (let i = 0; i < 5; i++) of('select').add(new Option('w'.repeat(20000) + i));
+of('select').onpointerdown = () => document.title = 'opens';
+of('input').setCustomValidity('w\\n'.repeat(3000));
+of('input').onpointerenter = () => { document.title = 'wrong'; of('input').reportValidity(); };</script>""",
     "/unasked": "<title>unasked",
     "/flood": "<title>flood</title><script>let n=0;setInterval(()=>{for(let i=0;i<500;i++)document.title='flood '+(++n)},1);</script>",
     "/dark": "<title>?</title><script>const q=matchMedia('(prefers-color-scheme: dark)');const t=()=>document.title='dark '+q.matches;q.onchange=t;t()</script>",

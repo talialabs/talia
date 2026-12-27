@@ -1,0 +1,45 @@
+# What GTK shows over a page, larger than there is memory for: a tooltip, a list, what a form says is wrong, and
+# two pictures of what is dragged. Then another tab, which goes with the program if it ends.
+> here 0 1
+size 1 640 480 2
+> open 1 BASE/huge
+> seen 1 1
+focus 1
+until |huge 2|
+at 1 50 250
+wait 100
+at 1 52 252
+until |over|
+wait 1500
+at 1 50 350
+wait 200
+press
+until |opens|
+wait 1000
+key Escape
+wait 300
+at 1 50 430
+until |wrong|
+wait 1500
+at 1 50 30
+hold
+wait 100
+at 1 60 40
+at 1 65 58
+wait 700
+at 1 70 70
+let
+until |dragged 12000,12000|
+at 1 150 30
+wait 100
+hold
+wait 100
+at 1 160 40
+at 1 165 58
+wait 700
+at 1 170 70
+let
+until |dragged 33000,10|
+> open 2 BASE/two
+until |Two|
+wait 500
