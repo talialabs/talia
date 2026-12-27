@@ -135,6 +135,7 @@ pub async fn told(
             },
             lines: &mut typed,
         },
+        draws: Some(|_| Some("a code".to_owned())),
         is_watched: true,
     };
     let done = run(command, &mut around).await;
@@ -950,6 +951,7 @@ async fn another_service_that_is_set_by_half_is_refused() {
             browse: &|_| false,
             lines: &mut nothing_typed(),
         },
+        draws: None,
         is_watched: true,
     };
     let refused = run(Command::Link(None), &mut around).await.unwrap_err();

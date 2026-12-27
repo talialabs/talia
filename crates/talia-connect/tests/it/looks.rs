@@ -87,7 +87,8 @@ async fn a_machine_that_others_reach_says_so_and_how() {
         said,
         format!(
             "✓ This machine can be reached from anywhere: {HOST}\nOpen https://page.example on \
-             any device and sign in with the same account.\n"
+             any device and sign in with the same account.\nOr scan this with your phone. It opens \
+             that page, where you sign in:\n\na code\n"
         )
     );
 
@@ -131,6 +132,8 @@ async fn an_address_that_is_new_and_not_known_yet_is_no_failure() {
         assert!(said.contains(&part), "{part}: {said}");
     }
     assert!(!said.contains('✕'), "{said}");
+    // A phone would not get there yet.
+    assert!(!said.contains("a code"), "{said}");
     server.stop().await;
 }
 

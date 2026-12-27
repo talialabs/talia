@@ -11,7 +11,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::{
-    Environment, EnvironmentCapabilities, HookError, Need, ServerOptions, ServerUpdates, Want,
+    AlwaysOn, Environment, EnvironmentCapabilities, HookError, Need, ServerOptions, ServerUpdates,
+    Want,
 };
 use talia_contracts::{EnvironmentMachineKind, ExecutionEnvironmentDescriptor};
 use talia_kernel::{Env, SettingsReader};
@@ -257,6 +258,7 @@ pub(crate) struct Descriptor {
     pub settings: Want<dyn SettingsReader>,
     pub capabilities: Need<EnvironmentCapabilities>,
     pub updates: Want<dyn ServerUpdates>,
+    pub always_on: Want<dyn AlwaysOn>,
     /// `None` reads the real machine.
     pub host: Option<HostFacts>,
     fixed: OnceCell<Fixed>,
@@ -269,6 +271,7 @@ impl Descriptor {
         settings: Want<dyn SettingsReader>,
         capabilities: Need<EnvironmentCapabilities>,
         updates: Want<dyn ServerUpdates>,
+        always_on: Want<dyn AlwaysOn>,
         host: Option<HostFacts>,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -277,6 +280,7 @@ impl Descriptor {
             settings,
             capabilities,
             updates,
+            always_on,
             host,
             fixed: OnceCell::new(),
         })
@@ -362,7 +366,7 @@ impl Descriptor {
             }
             None => SERVER_VERSION.to_owned(),
         };
-        let descriptor = json!({
+        let mut descriptor = json!({
             "environmentId": fixed.environment_id,
             "label": named.unwrap_or_else(|| fixed.label.clone()),
             "platform": fixed.platform,
@@ -374,6 +378,9 @@ impl Descriptor {
             "databaseMigration": talia_store::HEAD,
             "capabilities": capabilities,
         });
+        if let Some(always_on) = self.always_on.get().and_then(|it| it.always_on()) {
+            descriptor["alwaysOn"] = Value::Bool(always_on);
+        }
         // Through the contract's type: it checks the values and fixes the order.
         Ok(serde_json::from_value(descriptor)?)
     }
@@ -423,6 +430,7 @@ pub async fn environment_beside(
         Need::ready(Arc::new(env)),
         Want::absent(),
         Need::ready(Arc::new(EnvironmentCapabilities::default())),
+        Want::absent(),
         Want::absent(),
         None,
     );

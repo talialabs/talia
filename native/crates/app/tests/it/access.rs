@@ -18,7 +18,7 @@ use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
+use crate::{FRAME, enter, goes_on, later, scene, scene_in, scene_timed, settle};
 
 const CODE: &str = "EXAMPLE2CODE";
 
@@ -227,6 +227,25 @@ fn line(runtime: &Runtime<App>, key: &str) -> String {
 
 fn off(runtime: &Runtime<App>, key: &str) -> bool {
     element(runtime, key).disabled
+}
+
+/// In a narrow window the buttons go under the title, and in a wide one they stand beside it.
+#[test]
+fn the_buttons_of_pairing_are_not_cut_off_in_a_narrow_window() {
+    let runtime = scene_in("access", (400.0, 860.0), || scenes::NOW);
+    let [_, top, ..] = element(&runtime, "pairing-head").rect;
+    for key in ["use-in-another-app", "create-link"] {
+        let [x, y, w, _] = element(&runtime, key).rect;
+        assert!(x >= 0.0 && x + w <= 384.0, "{key}: {x} to {}", x + w);
+        assert!(y >= top + 24.0, "{key} is beside the title");
+    }
+    crate::still::forget();
+    let runtime = scene("access");
+    let [_, y, _, h] = element(&runtime, "pairing-head").rect;
+    for key in ["use-in-another-app", "create-link"] {
+        let [_, at, ..] = element(&runtime, key).rect;
+        assert!(at < y + h && h < 48.0, "{key} is under the title");
+    }
 }
 
 pub(crate) fn polled(runtime: &mut Runtime<App>) {

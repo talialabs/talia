@@ -226,6 +226,7 @@ pub const BUILT: &[&str] = &[
     "preview-tunnel",
     TALIA_CONNECT,
     CONNECT_ACCOUNT,
+    PHONE,
     "hold-webhooks-while-offline",
     "connect-device-approval",
     // Environments
@@ -301,13 +302,16 @@ pub const TALIA_CONNECT: &str = "talia-connect";
 pub const CONNECT_ACCOUNT: &str = "talia-connect-account";
 /// Its page, which the web app does not have: there the account opens over the settings.
 pub const ACCOUNT_PAGE: &str = "talia-connect";
+/// How a phone or any browser gets to the person's machines, and its page.
+pub const PHONE: &str = "phone-and-browser";
+pub const PHONE_PAGE: &str = "phone";
 /// Whether it is told that a machine asks to join the person's account. Upstream's
 /// `host-request-notifications`, which has its name in the title.
 pub const JOIN_REQUESTS: &str = "talia-connect-join-requests";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 8]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 9]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -373,6 +377,19 @@ fn own() -> &'static [Item] {
                 windows: false,
             },
             Item {
+                id: PHONE.to_owned(),
+                title: "Use Talia on your phone or in a browser".to_owned(),
+                page: PHONE_PAGE.to_owned(),
+                terms: vec![
+                    "mobile app iphone ipad android tablet safari chrome web".to_owned(),
+                    "qr code scan camera home screen install notices notifications".to_owned(),
+                    "talia connect away from home anywhere remote another device".to_owned(),
+                ],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
                 id: JOIN_REQUESTS.to_owned(),
                 title: "Talia Connect join requests".to_owned(),
                 page: "general".to_owned(),
@@ -414,6 +431,9 @@ pub fn item(id: &str) -> Option<&'static Item> {
 pub fn page_name(page: &str) -> &'static str {
     if page == ACCOUNT_PAGE {
         return "Talia Connect";
+    }
+    if page == PHONE_PAGE {
+        return "Phone & browser";
     }
     items()
         .pages

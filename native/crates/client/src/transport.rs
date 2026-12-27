@@ -61,6 +61,8 @@ pub(crate) enum Over {
     Tailscale,
     /// The network this computer is in.
     Home,
+    /// Anything that has none of Tailscale's numbers.
+    Other,
 }
 
 /// Whether a network at home gives this number to its devices, or they to themselves: it leads
@@ -76,14 +78,19 @@ pub(crate) fn is_at_home(ip: IpAddr) -> bool {
 }
 
 /// Whether Tailscale gives this number to its devices (`100.64.0.0/10`, which others use as well, and
-/// its own `fd7a:115c:a1e0::/48`).
+/// its own `fd7a:115c:a1e0::/48`). Not those that stand for a device behind a subnet router
+/// (`fd7a:115c:a1e0:b1a::/64`, "4via6"): Tailscale ends at the router, and the network behind it is as
+/// one at home.
 pub(crate) fn is_tailscales(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(ip) => {
             let [a, b, ..] = ip.octets();
             a == 100 && b & 0xc0 == 64
         }
-        IpAddr::V6(ip) => matches!(ip.segments(), [0xfd7a, 0x115c, 0xa1e0, ..]),
+        IpAddr::V6(ip) => {
+            let all = ip.segments();
+            all.starts_with(&[0xfd7a, 0x115c, 0xa1e0]) && all[3] != 0x0b1a
+        }
     }
 }
 
@@ -191,6 +198,12 @@ impl Trust {
         tailscales_interface(ours, &held).map(str::to_owned)
     }
 
+    /// Whether an address leads to a number of Tailscale's, whoever has it now. Nothing is sent there.
+    pub(crate) async fn leads_to_tailscale(&self, url: &Url) -> bool {
+        let there = self.addresses(&host_of(url), port_of(url)).await;
+        there.is_ok_and(|all| all.iter().any(|one| self.is_tailscales(one.ip())))
+    }
+
     async fn addresses(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
         #[cfg(test)]
         if let Some(there) = self.leads.lock().expect("the names").get(host) {
@@ -268,6 +281,18 @@ const IDLE: Duration = Duration::from_secs(30);
 const PROBE_EVERY: Duration = Duration::from_secs(10);
 const PROBES: u32 = 3;
 
+/// An IPv6 address has brackets in a URL and none anywhere else.
+fn host_of(url: &Url) -> String {
+    let host = url.host_str().unwrap_or_default();
+    { host.trim_start_matches('[') }
+        .trim_end_matches(']')
+        .to_owned()
+}
+
+fn port_of(url: &Url) -> u16 {
+    url.port_or_known_default().unwrap_or(80)
+}
+
 /// Connects to the host and port of an `http`, `https`, `ws` or `wss` address.
 pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>> {
     let encrypted = match url.scheme() {
@@ -275,15 +300,9 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         "http" | "ws" => false,
         _ => return Err(io::ErrorKind::Unsupported.into()),
     };
-    let host = url.host_str().unwrap_or_default();
-    // An IPv6 address has brackets in a URL and none anywhere else.
-    let host = host
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .to_owned();
-    let port = url.port_or_known_default().unwrap_or(80);
+    let host = host_of(url);
     let over = trust.over.filter(|_| !encrypted);
-    let socket = dial(&host, port, over, trust).await?;
+    let socket = dial(&host, port_of(url), over, trust).await?;
     if !encrypted {
         return Ok(Box::new(socket));
     }
@@ -310,7 +329,10 @@ async fn dial(host: &str, port: u16, over: Option<Over>, trust: &Trust) -> io::R
         Some(Over::Home) if !addresses.iter().all(|one| is_at_home(one.ip())) => {
             return Err(refused("It is not in the home network."));
         }
-        Some(Over::Home) | None => {}
+        Some(Over::Other) if addresses.iter().any(|one| trust.is_tailscales(one.ip())) => {
+            return Err(not_over_it());
+        }
+        Some(Over::Home | Over::Other) | None => {}
     }
     let socket = connect(&addresses, TcpStream::connect).await?;
     // While Tailscale is off, somebody else in the network may have the machine's number.
@@ -476,6 +498,9 @@ mod tests {
         for one in ["100.63.0.1", "100.128.0.1", "192.168.1.1", "fd7a:115c::1"] {
             assert!(!is_tailscales(one.parse().expect("a number")), "{one}");
         }
+        // One behind a subnet router is as one at home.
+        let behind = "fd7a:115c:a1e0:b1a:0:7:a01:101".parse().expect("a number");
+        assert!(!is_tailscales(behind) && is_at_home(behind));
     }
 
     /// A network at home, or another VPN, may give this computer any number.

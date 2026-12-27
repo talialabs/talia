@@ -16,6 +16,7 @@ use tokio::sync::Notify;
 use crate::dead::Dead;
 use crate::files::{Files, Link};
 use crate::guide::Section;
+use crate::uptime::Uptime;
 
 /// Of Cloudflare, where `cloudflared` connects to.
 pub(crate) const EDGE_PORT: u16 = 7844;
@@ -295,11 +296,13 @@ pub(crate) struct Reach {
     asked: Notify,
     /// Puts a command that a text names as it is called on this machine.
     pub(crate) name: Box<dyn Fn(&str) -> String + Send + Sync>,
+    pub(crate) uptime: Uptime,
 }
 
 impl Reach {
     pub(crate) fn new(files: Files, lent: Arc<Lent>, env: Env, outside: Arc<dyn Outside>) -> Self {
         Self {
+            uptime: Uptime::new(files.clone(), env.clone()),
             files,
             lent,
             env,
@@ -381,6 +384,11 @@ impl Reach {
         facts
     }
 
+    async fn link(&self) -> Option<Link> {
+        let link = self.files.aside(Files::link).await;
+        link.ok().flatten()
+    }
+
     /// Looks now.
     pub(crate) async fn check(&self) -> Reached {
         self.look(true).await
@@ -393,17 +401,21 @@ impl Reach {
             memory.begun += 1;
             memory.begun
         };
-        let files = self.files.clone();
-        let link = tokio::task::spawn_blocking(move || files.link()).await;
-        let link = link.ok().and_then(Result::ok).flatten();
+        let link = self.link().await;
         let facts = self.facts(link.as_ref()).await;
         let about = checked(link.as_ref(), facts.program.as_ref());
         let now = DateTimeUtc::now(self.env.clock.as_ref());
         let found = classified(&facts, now, &*self.name);
+        // Without a tunnel nothing says whether others get here, so that this
+        // server runs is enough.
+        let reached = matches!(found, Reached::Reachable { .. });
+        if reached || !facts.has_tunnel {
+            self.uptime.is_on().await;
+        }
         let now = self.env.clock.monotonic();
         let before = {
             let mut memory = self.memory();
-            if matches!(found, Reached::Reachable { .. }) {
+            if reached {
                 memory.dead.reached(number);
             }
             // A slow older one does not take the place of a newer.
@@ -501,6 +513,8 @@ impl Reach {
             };
             if let Some(again) = again.filter(|_| seen.is_some()) {
                 self.look(again).await;
+            } else if regular && self.link().await.is_none_or(|it| it.tunnel.is_none()) {
+                self.uptime.is_on().await;
             }
         }
     }

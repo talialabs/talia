@@ -3660,6 +3660,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   lists in `directEndpoints`; a loopback address gets no QR code, as the web
   app. The code is made by `qrcodegen` (MIT), as the server's is; a test reads
   it back with `rqrr` (dev-dependency, MIT or Apache-2.0, and ISC).
+- Settings, "Phone & browser" (`phone_view.rs`): the page of Talia Connect as a QR code, the steps on the phone,
+  and whether this computer is reached there. It is `PhoneSection` of the web app's welcome, where the code leads to
+  upstream's own app. The code holds the page's address alone. While the page is open, this computer's server is
+  asked as for the setup after a sign-in (`look_at_own_link`), and nothing heard before that is shown as now.
 - Not upstream's: a link can also name the machine's Talia Connect address
   (`tunnelHostname` of the link state, which the server says only while the
   tunnel is open; asked every 30 seconds while the page is shown). It is offered
@@ -5621,6 +5625,18 @@ check on every connection that it is that one.
   long as for a word to the sign-in service (`asides`), so that it never takes the time that a
   token's renewal needs. A link cut off there may leave the machine in the list of the account; the
   next press replaces it.
+- All of a new link goes to the machine over one protected way (`Keys::protected`): `https`, this
+  computer (SSH ends here too), Talia Connect, or a plain address for as long as the connection is held to
+  Tailscale's interface. The one in use is first, then the others in their order, and the first whose sign-in
+  may link the machine is taken, whichever the app is connected over.
+- Where there is none, the press sends nothing and the row asks (`Told::Unencrypted`), in the words that an
+  address found at home has. "Use it" is a yes for that one link: it is not kept, and the yes to use a found
+  address does not count for it. Nor does a yes count for a number of Tailscale's: when the connection cannot be
+  held to Tailscale, the row says that the machine did not answer over it. All ways are asked at once who is
+  there, and the search ends after 8 s. The question comes with the press, as only a try says whether a
+  way answers and what its sign-in may do. The setup after a sign-in leads to the settings for it. Upstream does not ask.
+- Ending a link and asking how it stands go over the way in use, as before. The app renews no link: a new
+  one is always a press on the switch.
 - The proof has to name the machine that was pressed before the service gets it. Should the service
   name another one all the same, the link of that one is taken back.
 - What the service has given is handed to the machine or taken back: also after signing out in between
