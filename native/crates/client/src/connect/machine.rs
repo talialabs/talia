@@ -561,7 +561,7 @@ impl Machine {
     pub(crate) async fn pairs(
         &self,
         keys: &Keys,
-        found: &Found,
+        (found, sure): (&Found, bool),
         yes: &Yes,
         account: &str,
         unwanted: &Unwanted,
@@ -608,7 +608,7 @@ impl Machine {
             link: code.id,
             token: given.token,
             expires_at: given.expires_at,
-            sure: true,
+            sure,
         };
         // Where it is not kept, the session stays in the machine's list of clients until its owner ends
         // it there, or thirty days have passed: only the address itself could say which one it is.

@@ -106,16 +106,18 @@ impl Drop for Looking {
 
 impl Ways {
     /// Whether this address is from an app before, and the machine's list was not heard over the
-    /// account since. Until then it is behind the account.
-    pub(super) fn doubts(&self, origin: &str) -> bool {
-        if self.checked {
-            return false;
-        }
+    /// account since.
+    pub(super) fn is_in_doubt(&self, origin: &str) -> bool {
         let direct = self.direct.iter().find(|one| one.found.origin == origin);
         direct.map_or_else(
             || self.told.from_before && self.told.found.iter().any(|one| one.origin == origin),
             |one| !one.sure,
         )
+    }
+
+    /// The same, while that list may still come in this run. Until then it is behind the account.
+    pub(super) fn doubts(&self, origin: &str) -> bool {
+        !self.checked && self.is_in_doubt(origin)
     }
 
     fn doubts_any(&self) -> bool {
@@ -324,8 +326,8 @@ impl Worker {
     }
 
     fn look_later(&mut self) {
-        let better =
-            self.places_before() > 0 || !self.waiting().is_empty() || self.ways.doubts_any();
+        let asks_account = || self.account_way().is_some() && self.ways.doubts_any();
+        let better = self.places_before() > 0 || !self.waiting().is_empty() || asks_account();
         self.ways.look_at = better.then(|| Instant::now() + LOOK_AFTER);
     }
 

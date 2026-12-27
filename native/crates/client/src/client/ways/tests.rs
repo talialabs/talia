@@ -4,8 +4,10 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::client::calls::tests::{link, worker};
+use crate::connect::Yes;
 use crate::offline::Keeper;
-use crate::store::Store;
+use crate::routes::Found;
+use crate::store::{Direct, Store};
 
 const OWN: &str = "http://192.168.1.10:3773";
 const FARTHER: &str = "https://desk.example.com";
@@ -322,4 +324,89 @@ async fn the_ways_the_app_gave_are_each_there_once() {
     let saved: Vec<_> = own.iter().map(Route::saved).collect();
     assert_eq!(saved, [OWN, FARTHER]);
     assert!(!worker.change_ways(own));
+}
+
+const ACCOUNT: &str = "https://0123456789abcdef.connect.invalid";
+
+fn found(origin: &str) -> Found {
+    Found {
+        origin: origin.to_owned(),
+        tailscale: false,
+    }
+}
+
+/// An app from before kept this address at home, to which the person said yes.
+fn with_one_from_before() -> Worker {
+    let (mut worker, _actions, _said) = worker();
+    worker.ways.unencrypted.allowed = true;
+    worker.ways.yes = Yes::new(true);
+    worker.ways.told = Arc::new(FoundWays {
+        account: ACCOUNT.to_owned(),
+        found: vec![found(OWN)],
+        from_before: true,
+        ..FoundWays::default()
+    });
+    worker
+}
+
+fn saved(worker: &Worker) -> Vec<&str> {
+    worker.gate.routes().iter().map(Route::saved).collect()
+}
+
+/// It has an older talia, or its configuration does not come.
+#[tokio::test]
+async fn a_machine_that_tells_no_list_is_waited_for_a_minute_and_no_longer() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let mut worker = with_one_from_before();
+    let account = Route::over_connect(ACCOUNT, machine);
+    worker.change_ways(vec![account.clone()]);
+    assert_eq!(saved(&worker), [ACCOUNT, OWN]);
+    worker.gate.open(account);
+    worker.went_over(Some(&Tried::default()), false);
+    let (link, _server) = link().await;
+    assert_eq!(worker.ways.when(), Some(Instant::now() + LOOK_AFTER));
+    worker.look(true);
+    assert!(worker.ways.looking.is_none(), "the list may come");
+
+    tokio::time::sleep(LOOK_AFTER).await;
+    assert!(worker.switch_or_look(&link).is_ok());
+    assert_eq!(saved(&worker), [OWN, ACCOUNT]);
+    assert!(worker.ways.looking.is_some(), "the one at home is tried");
+    // The next start waits for the list again, and what is paired until then is not sure either.
+    assert!(worker.ways.told.from_before && worker.ways.is_in_doubt(OWN));
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_the_account_nobody_wakes_for_what_is_in_doubt() {
+    let mut worker = with_one_from_before();
+    worker.change_ways(vec![route(FARTHER)]);
+    worker.gate.open(route(FARTHER));
+    worker.went_over(Some(&Tried::default()), false);
+    assert_eq!(worker.ways.when(), None);
+}
+
+/// The way over the account is another one since.
+#[tokio::test]
+async fn what_was_paired_over_another_account_does_not_come_back_with_the_list() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    let mut worker = with_one_from_before();
+    let told = Arc::make_mut(&mut worker.ways.told);
+    told.account = "https://fedcba9876543210.connect.invalid".to_owned();
+    told.paired = vec![found(OWN)];
+    worker.ways.direct = vec![Direct {
+        found: found(OWN),
+        link: "made-up".to_owned(),
+        token: "made-up".into(),
+        expires_at: 0,
+        sure: false,
+    }];
+    let account = Route::over_connect(ACCOUNT, machine);
+    worker.change_ways(vec![account.clone()]);
+    worker.gate.open(account);
+    let told = json!([{"httpBaseUrl": OWN, "kind": "lan"}]);
+    let mut events = [json!({"type": "snapshot", "config": {"directEndpoints": told}})];
+    worker.hear_addresses(&mut events);
+    assert_eq!(worker.ways.told.account, ACCOUNT);
+    assert!(worker.ways.direct.is_empty() && worker.ways.told.paired.is_empty());
 }
