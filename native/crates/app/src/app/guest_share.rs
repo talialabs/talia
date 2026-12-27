@@ -150,7 +150,8 @@ impl Main {
         }
         dialog.step = Step::Creating;
         let number = dialog.number;
-        self.call(guest_share::create(&dialog.thread), move |main, answer| {
+        let call = guest_share::create(&dialog.thread);
+        self.call(call, move |main, answer| {
             let step = match answer {
                 Ok(answer) => guest_share::link(&answer).map(Step::Created),
                 Err(refusal) if refusal.text.is_empty() => None,
