@@ -72,6 +72,7 @@ the highest there was, given out or built. (`plan-test`.)
   What a person waits for (`tests/web/large`, ten rounds each: start, thread list, long thread, scrolling, sending, search) takes the same time within
   the noise, and an import too. The server's processor time is up to a tenth higher in some steps, by 10 to 30 ms. Ranking 10,000 threads for
   the palette took 57 ms instead of 46 for nine searches (x86-64). A page is drawn as before: other people's crates and `native/crates/page` do that.
+  GitHub's Mac, once, seconds: from nothing 1132 (1630 to 2460 at 3), the same wide step 849 (2116), a small one 110.
   `package."*"` also builds build scripts and macros at 3; that costs little.
 - **A folder that cannot be kept or unpacked costs time and nothing else.** On December 26 the app's had filled the Mac's disk, and a finished
   version was red for it.
