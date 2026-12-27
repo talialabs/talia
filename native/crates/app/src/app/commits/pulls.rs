@@ -18,6 +18,8 @@ use super::super::Main;
 use super::super::pages::Page as Open;
 use super::super::right::Surface;
 
+mod watch;
+
 /// A merge is the host's work and can take a while.
 const MERGE_WITHIN: Duration = Duration::from_secs(120);
 /// How long the merge button asks to be pressed again (`useInlineActionConfirm`).
@@ -83,6 +85,7 @@ pub struct Page {
     lost: Option<u64>,
     /// The number of the last read: an answer to an earlier one is dropped.
     number: u64,
+    reads: watch::Reads,
 }
 
 impl Page {
@@ -124,6 +127,7 @@ pub struct State {
     last_method: Option<String>,
     /// The clock on the wall, when the server was last heard.
     now: Millis,
+    watch: watch::State,
 }
 
 impl State {
@@ -213,6 +217,8 @@ impl Asked {
 /// What follows a read.
 enum Then {
     Show,
+    /// Nobody asked for it.
+    Update,
     /// A merge was confirmed: it is sent if what is read still is what was asked about.
     Merge(Asked),
 }
@@ -534,6 +540,7 @@ impl Main {
             .entry(shown.key.clone())
             .or_default();
         page.number = number;
+        page.reads.begin(&shown.payload);
         page.reading = true;
         page.armed = None;
         page.error = None;
@@ -626,36 +633,33 @@ impl Main {
         // may have been asking for it.
         if page.talk.is_none() {
             let number = page.number;
-            self.ask_activity(shown, number);
+            self.ask_activity(shown, number, false);
         }
     }
 
-    fn ask_activity(&mut self, shown: &Shown, number: u64) {
-        let call = Call::read(pulls::ACTIVITY, shown.payload.clone());
-        let key = shown.key.clone();
-        self.call(call, move |main, answer| {
-            let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
-            let Some(page) = main.read_page(&key, number) else {
-                return;
-            };
-            page.lost = page.lost.or(lost);
-            match answer {
-                Ok(mut answer) => {
-                    page.loaded.put(&mut answer);
-                    main.keeping_spoken(|main| {
-                        if let Some(page) = main.commits.pulls.pages.get_mut(&key) {
-                            page.talk = Some(pull_talk::read(&answer));
-                        }
-                        main.pull_talk.read_back(&key);
-                        main.hear_pull_activity(&key, &answer);
-                        main.settle_pull_link(&key);
-                    });
-                    main.hear_pull_verdicts(&key, &answer);
-                    main.reach_pull_rewrite(&key);
-                }
-                Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
+    fn heard_activity(&mut self, key: &str, number: u64, answer: Result<Value, Refusal>) {
+        let lost = answer.as_ref().err().and_then(|one| self.lost_on(one));
+        let Some(page) = self.read_page(key, number) else {
+            return;
+        };
+        page.lost = page.lost.or(lost);
+        match answer {
+            Ok(mut answer) => {
+                page.said_error = None;
+                page.loaded.put(&mut answer);
+                self.keeping_spoken(|main| {
+                    if let Some(page) = main.commits.pulls.pages.get_mut(key) {
+                        page.talk = Some(pull_talk::read(&answer));
+                    }
+                    main.pull_talk.read_back(key);
+                    main.hear_pull_activity(key, &answer);
+                    main.settle_pull_link(key);
+                });
+                self.hear_pull_verdicts(key, &answer);
+                self.reach_pull_rewrite(key);
             }
-        });
+            Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
+        }
     }
 
     /// What was asked for of long threads on this page.
@@ -676,6 +680,7 @@ impl Main {
         let mut payload = shown.payload.clone();
         payload["allowStale"] = false.into();
         let merges = matches!(then, Then::Merge(_));
+        self.note_pull_asked(&shown.key, number);
         // A read is asked again on a new connection, however late that is. Not this one.
         let call = if merges {
             Call::change(pulls::DETAIL, payload).within(CONFIRMED_WITHIN)
@@ -687,7 +692,7 @@ impl Main {
             main.keeping_spoken(|main| main.read_detail(shown, number, answer, then));
         });
         if !merges {
-            self.ask_activity(&asked, number);
+            self.ask_activity(&asked, number, false);
         }
     }
 
@@ -716,7 +721,10 @@ impl Main {
             Err(refusal) => Err(refusal_words(&refusal)),
         };
         let detail = match read {
-            Ok(detail) => detail,
+            Ok(mut detail) => {
+                page.reads.keep_newer_checks(&mut detail);
+                detail
+            }
             Err(words) => {
                 page.fresh = false;
                 page.error = Some(words.clone());
@@ -771,6 +779,7 @@ impl Main {
         let said = { page.report_auto.take() }.map(|one| say_auto(one, shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
+        let page_stack = page.stack;
         self.pull_head_read(&shown.key);
         self.pull_checks_read(&shown.key);
         // Commits pushed since the Code tab was read are read now, not at the next change of
@@ -789,13 +798,16 @@ impl Main {
         if let Some(said) = said {
             self.notify(said);
         }
+        // The stack has times of its own, once it is known.
+        let known = matches!(page_stack, Stack::Alone | Stack::Stacked);
+        let stacked = stacked && !(known && matches!(then, Then::Update));
         let merge = match then {
             Then::Merge(asked) if holds => Some(asked),
             Then::Merge(_) => {
                 self.drop_merge(&shown, changed(shown.number));
                 None
             }
-            Then::Show => None,
+            Then::Show | Then::Update => None,
         };
         match merge {
             Some(asked) if !stacked => self.run_merge(shown, asked),
@@ -806,6 +818,7 @@ impl Main {
 
     /// `merge`: what is sent if the host has the pull request in no stack.
     fn ask_stack(&mut self, shown: Shown, number: u64, merge: Option<Asked>) {
+        self.note_stack_asked(&shown.key, number);
         let payload = shown.payload.clone();
         let call = if merge.is_some() {
             Call::change(pulls::STACK, payload).within(CONFIRMED_WITHIN)
@@ -821,7 +834,13 @@ impl Main {
             let Some(page) = main.read_page(&shown.key, number) else {
                 return;
             };
+            Self::note_stack_heard(page);
             page.lost = page.lost.or(lost);
+            let known = matches!(page.stack, Stack::Alone | Stack::Stacked);
+            if answer.is_err() && known && merge.is_none() {
+                // It could not be read again: it is what it was.
+                return;
+            }
             page.stack_number = answer.as_ref().ok().and_then(|one| one["number"].as_u64());
             let layers = answer
                 .as_ref()

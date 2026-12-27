@@ -1,0 +1,386 @@
+//! The open pull request is read again by itself, at the web app's times
+//! (`usePullRequestDetail`, `PullRequestDetailPanel` and `state/pullRequests.ts`): on its clocks,
+//! when somebody comes back to the app, when the server says that it may have changed, and over a
+//! new connection. What was read stays on the page until the answer is there, and stays when none
+//! comes.
+
+use std::collections::HashSet;
+
+use serde_json::Value;
+use talia_native_client::commits::pulls::{ACTIVITY, DETAIL, Detail};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::pull_refresh::{self, Checks, Heard, Told, checks_every};
+use talia_native_client::time::Millis;
+use talia_native_client::{Call, News, Refusal};
+
+use super::{Page, Shown, Then};
+use crate::app::Main;
+use crate::app::in_use::Look;
+
+/// A little more than the server holds it (`refreshIntervalMs`).
+const DETAIL_EVERY: Millis = 65_000;
+/// What is younger is not read again when it comes on the screen (`staleTimeMs`).
+const FRESH: Millis = 60_000;
+const CHECKS_FRESH: Millis = 45_000;
+/// Nor on coming back to the app (`LIVE_REFRESH_MIN_INTERVAL_MS`).
+const JUST_READ: Millis = 10_000;
+
+#[derive(Default)]
+pub(super) struct State {
+    now: Millis,
+    /// The pages that were on the screen at the last look.
+    shown: HashSet<String>,
+    /// The connection was gone since the last look.
+    parted: bool,
+    following: Option<u64>,
+    heard: Heard,
+}
+
+/// One of the questions a page is read with.
+#[derive(Debug, Default)]
+struct Part {
+    asked: Option<Millis>,
+    waiting: bool,
+    /// The server said that it may have changed.
+    told: bool,
+}
+
+impl Part {
+    fn ask(&mut self, now: Millis) {
+        *self = Self {
+            asked: Some(now),
+            waiting: true,
+            told: false,
+        };
+    }
+
+    /// Since it was asked for. What was asked before the first look at the clock was asked now.
+    fn age(&mut self, now: Millis) -> Millis {
+        let asked = self.asked.get_or_insert(now);
+        if *asked == 0 {
+            *asked = now;
+        }
+        now - *asked
+    }
+}
+
+/// When a page was read, by its parts.
+#[derive(Debug, Default)]
+pub(super) struct Reads {
+    /// The pull request, as the server is asked for it.
+    of: Value,
+    detail: Part,
+    activity: Part,
+    stack: Part,
+    checks: Part,
+    /// The change the conversation was last read for.
+    talked: Option<String>,
+    /// The host does not tell the checks alone.
+    no_checks: bool,
+    /// The checks that were read alone last.
+    alone: Option<Checks>,
+}
+
+impl Reads {
+    /// All of it is asked for: what is on its way for the page is not heard any more.
+    pub(super) fn begin(&mut self, of: &Value) {
+        self.of = of.clone();
+        self.detail.waiting = false;
+        self.activity.waiting = false;
+        self.stack.waiting = false;
+        self.checks.waiting = false;
+        self.talked = None;
+    }
+
+    /// The server may hold a detail longer than the checks alone.
+    pub(super) fn keep_newer_checks(&self, detail: &mut Detail) {
+        if let Some(checks) = &self.alone {
+            checks.put(detail, false);
+        }
+    }
+
+    /// It may all have changed.
+    fn doubt(&mut self) {
+        self.detail.told = true;
+        self.activity.told = true;
+        self.stack.told = true;
+    }
+}
+
+/// What a page is due for.
+#[derive(Default)]
+struct Due {
+    detail: bool,
+    activity: bool,
+    stack: bool,
+    checks: bool,
+    threads: bool,
+    /// When to look again.
+    next: Millis,
+}
+
+impl Page {
+    /// `alone`: the server can be asked for the checks alone.
+    fn due(&mut self, now: Millis, look: Look, appears: bool, alone: bool) -> Due {
+        let reads = &mut self.reads;
+        let stale = |age: Millis, fresh: Millis| appears && age >= fresh;
+        let returned = |age: Millis| look.came && age >= JUST_READ;
+        let age = reads.detail.age(now);
+        let idle = !self.reading && !reads.detail.waiting;
+        let told = reads.detail.told;
+        let detail = idle && (told || stale(age, FRESH) || returned(age) || age >= DETAIL_EVERY);
+        let wait = if detail {
+            DETAIL_EVERY
+        } else {
+            DETAIL_EVERY - age
+        };
+        let mut due = Due {
+            detail,
+            threads: idle && told,
+            // Past its time and still on its way, its answer is what is waited for.
+            next: now + if wait > 0 { wait } else { DETAIL_EVERY },
+            ..Due::default()
+        };
+        let Some(read) = self.detail.as_ref().filter(|_| !self.reading) else {
+            return due;
+        };
+        if !reads.activity.waiting {
+            // The first one came along with the page.
+            let changed = read.updated_at.clone().unwrap_or_default();
+            let moved = *reads.talked.get_or_insert_with(|| changed.clone()) != changed;
+            let age = reads.activity.age(now);
+            due.activity = reads.activity.told || moved || stale(age, FRESH);
+        }
+        if read.may_be_stacked() && !reads.stack.waiting {
+            let age = reads.stack.age(now);
+            due.stack = reads.stack.told || stale(age, FRESH);
+        }
+        // They have a clock of their own, as they change while nothing else does.
+        if alone && read.state == "open" && !reads.no_checks {
+            let every = checks_every(&read.checks);
+            let age = reads.checks.age(now);
+            let wanted = stale(age, CHECKS_FRESH) || returned(age) || look.used && age >= every;
+            // A page that is read brings them.
+            due.checks = wanted && idle && !detail && !reads.checks.waiting;
+            if look.used {
+                let wait = if age < every { every - age } else { every };
+                due.next = due.next.min(now + wait);
+            }
+        }
+        due
+    }
+}
+
+impl Main {
+    /// Reads of the pull requests on the screen what is due. Returns when to look again.
+    pub(crate) fn pull_watch_tick(&mut self, now: Millis, look: Look) -> Option<Millis> {
+        let pulls = &mut self.commits.pulls;
+        pulls.watch.now = now;
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            pulls.watch.parted = true;
+            return None;
+        }
+        if std::mem::take(&mut pulls.watch.parted) {
+            for page in pulls.pages.values_mut() {
+                page.reads.doubt();
+            }
+        }
+        let before = std::mem::take(&mut pulls.watch.shown);
+        if pulls.pages.is_empty() {
+            return None;
+        }
+        let looked = self.of_all_panes(Self::shown_pull);
+        let mut shown: Vec<Shown> = looked.into_iter().flatten().collect();
+        shown.sort_by(|one, other| one.key.cmp(&other.key));
+        shown.dedup_by(|one, other| one.key == other.key);
+        shown.retain(|one| self.commits.pulls.pages.contains_key(&one.key));
+        if shown.is_empty() {
+            return None;
+        }
+        self.follow_pull_refreshes();
+        let can = &self.server_config().value()["environment"]["capabilities"];
+        let alone = can["pullRequestChecks"] == true;
+        self.commits.pulls.watch.shown = shown.iter().map(|one| one.key.clone()).collect();
+        let mut next: Option<Millis> = None;
+        for one in shown {
+            let appears = !before.contains(&one.key);
+            let Some(page) = self.commits.pulls.pages.get_mut(&one.key) else {
+                continue;
+            };
+            // The merge reads it.
+            if page.merging {
+                continue;
+            }
+            let number = page.number;
+            let due = page.due(now, look, appears, alone);
+            next = Some(next.map_or(due.next, |next| next.min(due.next)));
+            if due.threads {
+                self.load_pull_threads(&one);
+            }
+            if due.activity {
+                self.ask_activity(&one, number, true);
+            }
+            if due.stack {
+                self.ask_stack(one.clone(), number, None);
+            }
+            if due.checks {
+                self.ask_checks(&one, number);
+            }
+            if due.detail {
+                self.ask_detail_again(one, number);
+            }
+        }
+        next
+    }
+
+    fn follow_pull_refreshes(&mut self) {
+        if self.commits.pulls.watch.following.is_some() {
+            return;
+        }
+        let number = self.follow(pull_refresh::follow(), |main, news| match news {
+            News::Again => {}
+            News::Values(signals) => {
+                for signal in signals {
+                    if let Some(told) = main.commits.pulls.watch.heard.hear(signal) {
+                        main.pulls_told(&told);
+                    }
+                }
+            }
+            // A server that does not have it: there are the clocks.
+            News::Ended(why) => main.ended_with(why.as_ref(), Self::forget_pull_refreshes),
+        });
+        self.commits.pulls.watch.following = Some(number);
+    }
+
+    fn forget_pull_refreshes(&mut self) {
+        self.commits.pulls.watch.following = None;
+    }
+
+    /// The server says that these may have changed. One that is not on the screen is read when it
+    /// comes there.
+    fn pulls_told(&mut self, told: &Told) {
+        for page in self.commits.pulls.pages.values_mut() {
+            let reads = &mut page.reads;
+            if told.covers(&reads.of) {
+                reads.detail.told = true;
+                reads.activity.told = true;
+            }
+            reads.stack.told |= told.covers_stack(&reads.of);
+        }
+    }
+
+    /// The page is asked for by somebody, and says so.
+    pub(super) fn note_pull_asked(&mut self, key: &str, number: u64) {
+        let now = self.commits.pulls.watch.now;
+        if let Some(page) = self.read_page(key, number) {
+            page.reads.detail.ask(now);
+            page.reads.detail.waiting = false;
+            // They come along.
+            page.reads.checks.asked = Some(now);
+        }
+    }
+
+    pub(super) fn note_stack_asked(&mut self, key: &str, number: u64) {
+        let now = self.commits.pulls.watch.now;
+        if let Some(page) = self.read_page(key, number) {
+            page.reads.stack.ask(now);
+        }
+    }
+
+    pub(super) fn note_stack_heard(page: &mut Page) {
+        page.reads.stack.waiting = false;
+    }
+
+    fn ask_detail_again(&mut self, shown: Shown, number: u64) {
+        let now = self.commits.pulls.watch.now;
+        let Some(page) = self.read_page(&shown.key, number) else {
+            return;
+        };
+        page.reads.detail.ask(now);
+        let mut payload = shown.payload.clone();
+        payload["allowStale"] = false.into();
+        self.call(Call::read(DETAIL, payload), move |main, answer| {
+            main.keeping_spoken(|main| main.read_detail_again(shown, number, answer));
+        });
+    }
+
+    fn read_detail_again(&mut self, shown: Shown, number: u64, answer: Result<Value, Refusal>) {
+        let Some(page) = self.read_page(&shown.key, number) else {
+            return;
+        };
+        page.reads.detail.waiting = false;
+        let Ok(answer) = answer else { return };
+        let Ok(mut read) = serde_json::from_value::<Detail>(answer.clone()) else {
+            return;
+        };
+        page.error = None;
+        page.reads.keep_newer_checks(&mut read);
+        if let Some(held) = &mut page.detail {
+            held.observed_at = read.observed_at;
+            // Nothing new: what a button asks may still be answered.
+            if *held == read {
+                page.fresh = true;
+                return;
+            }
+        }
+        self.read_detail(shown, number, Ok(answer), Then::Update);
+    }
+
+    fn ask_checks(&mut self, shown: &Shown, number: u64) {
+        let now = self.commits.pulls.watch.now;
+        let Some(page) = self.read_page(&shown.key, number) else {
+            return;
+        };
+        page.reads.checks.ask(now);
+        let key = shown.key.clone();
+        let call = pull_refresh::checks(shown.payload.clone());
+        self.call(call, move |main, answer| {
+            let Some(page) = main.read_page(&key, number) else {
+                return;
+            };
+            page.reads.checks.waiting = false;
+            let Ok(answer) = answer else { return };
+            if answer.is_null() {
+                page.reads.no_checks = true;
+                return;
+            }
+            let Ok(checks) = serde_json::from_value::<Checks>(answer) else {
+                return;
+            };
+            let Some(held) = &page.detail else { return };
+            let mut read = held.clone();
+            checks.put(&mut read, true);
+            page.reads.alone = Some(checks);
+            if *held == read {
+                return;
+            }
+            page.detail = Some(read);
+            // What a question was asked about may not be so any more.
+            page.armed = None;
+            main.disarm_pull_branch_of(&key);
+            main.pull_checks_read(&key);
+        });
+    }
+
+    /// Asks for the conversation; `again` when nobody asked for it, and then it is not said that
+    /// it could not be read.
+    pub(super) fn ask_activity(&mut self, shown: &Shown, number: u64, again: bool) {
+        let now = self.commits.pulls.watch.now;
+        if let Some(page) = self.read_page(&shown.key, number) {
+            page.reads.activity.ask(now);
+            let read = page.detail.as_ref().filter(|_| again);
+            page.reads.talked = read.map(|read| read.updated_at.clone().unwrap_or_default());
+        }
+        let call = Call::read(ACTIVITY, shown.payload.clone());
+        let key = shown.key.clone();
+        self.call(call, move |main, answer| {
+            if let Some(page) = main.read_page(&key, number) {
+                page.reads.activity.waiting = false;
+                if again && answer.is_err() && page.talk.is_some() {
+                    return;
+                }
+                main.heard_activity(&key, number, answer);
+            }
+        });
+    }
+}

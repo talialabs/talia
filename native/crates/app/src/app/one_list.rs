@@ -643,8 +643,7 @@ impl App {
 
     /// Asks what the rows need and nobody has, of every server that is connected. Returns when to
     /// look again.
-    pub(super) fn glance_tick(&mut self, now: Millis, visible: bool) -> Option<Millis> {
-        let looked_at = self.in_use.look(rune::last_input(), visible, now);
+    pub(super) fn glance_tick(&mut self, now: Millis, looked_at: bool) -> Option<Millis> {
         let shown = match &mut self.screen {
             Screen::Main(main) => Some(&mut **main),
             Screen::Pairing(_) => None,

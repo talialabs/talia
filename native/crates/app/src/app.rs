@@ -1846,7 +1846,17 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(PRESSURE, due);
     }
     app.follow_ahead(now, tx);
-    if let Some(due) = app.glance_tick(now, tx.window_visible()) {
+    let focused = app.main().is_some_and(Main::viewing);
+    let look = (app.in_use).look(rune::last_input(), tx.window_visible(), focused, now);
+    let mut due = app.glance_tick(now, look.used);
+    app.each_on_window(|app| {
+        let pulls = app
+            .main_mut()
+            .and_then(|main| main.pull_watch_tick(now, look));
+        due = [due, pulls].into_iter().flatten().min();
+        false
+    });
+    if let Some(due) = due {
         tx.wake_at_unix_key(MARKS, due);
     }
     changed |= app.each_on_window(|app| {

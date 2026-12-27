@@ -5,6 +5,12 @@ Upstream is `apps/web/src/components/pullRequest/*` at the pin. Paths are below
 The other parts of the page (summary, header, checks, merge box, guide, stacks)
 and the words and narrow layout of a row are other builders'.
 
+The open page is read again by itself (`app/commits/pulls/watch.rs`, the server's word in
+`client/src/pull_refresh.rs`) at the web app's times; docs/design/as-built/refreshing.md has them,
+and what is still different. Such a read never empties the page, never says that it failed, and
+leaves a question a button asks alone unless something changed. It does not make the server forget
+what it holds (`pullRequests.invalidate`), as a press of Refresh does.
+
 A field of the page finds its text by the pane it is drawn in, not by the pane with the keyboard:
 with two pages beside each other the words went to the other pull request (322).
 
