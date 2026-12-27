@@ -117,7 +117,8 @@ numbers are from before commands were left out of a history page (below).
 
 After our pin upstream made about 40 commits "… no longer reads the whole history". Whether talia needs them was
 measured, not read: release 0.1.0-rehearsal.39 and upstream's pin on the home above with 900 threads and one of 2,000
-turns (7,200 steps, 14 MB). Medians of 3 to 9, one run each, load 3 to 9. In ms:
+turns (7,200 steps, 14 MB). One run of each server, at a load of 3 to 9; in it each command was
+sent 3 to 9 times and the median taken, but archive and delete only once. In ms:
 
 | In the long thread | talia | talia, a short thread | upstream's pin | What upstream did later |
 | --- | ---: | ---: | ---: | --- |
@@ -130,15 +131,17 @@ turns (7,200 steps, 14 MB). Medians of 3 to 9, one run each, load 3 to 9. In ms:
 | Find in the thread, first letter / next | 204 / 8 | 5 / 3 | 472 / 22 | #63096 |
 | Archive | 108 | | 128 | |
 | Delete | 225 | | 162 | #62966 |
-| Mark as unread | 144 | 5 | 12 | |
+| Mark as unread, before the repair below | 144 | 5 | 12 | |
 
 So none of upstream's commits is worth taking for speed: nearly all of talia's reads name the rows they want, and to
-read all runs of 2,000 turns takes about 15 ms. The same reads are behind a delegated task's question, its end, its
+read all runs of 2,000 turns takes about 15 ms. Delete is the exception. It reads everything and is slower than
+upstream's pin, but a thread is deleted once and it takes a quarter of a second, so #62966 was left too. The same reads are behind a delegated task's question, its end, its
 follow-up and its stop (#63372, #64306, #64412, #64990, #64019) and a schedule that steers (#65008); those were read,
 not measured. #65692 (a scan at the start) is not in talia.
 
 Two reads of talia's own were too wide and are repaired: "Mark as unread" read every step for a usage limit or a failed
-compaction, and an agent that settles its own thread had the whole thread read every second until its turn ended.
+compaction, and an agent that settles its own thread had all its runs, messages and steps read every second until its
+turn ended.
 
 In the browser on the same home, talia and upstream: open the long thread 447 and 646, scroll 40 turns back 634 and
 679, jump to the start 228 and 181, back to the end 161 and 390, a message until its answer 562 and 471; memory at rest
