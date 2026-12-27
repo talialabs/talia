@@ -304,7 +304,7 @@ jobs:
   long:
     needs: app
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -315,7 +315,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n talia-mac-app-arm64 -D "$RUNNER_TEMP/zip"
           ditto -x -k "$RUNNER_TEMP/zip/talia-mac-app-arm64.zip" "$RUNNER_TEMP"
       - name: The app with a server
-        timeout-minutes: 20
+        timeout-minutes: 35 # 17 on December 27, and 4 more since an agent's work in the browser tab is tried, too
         run: |
           app=$RUNNER_TEMP/talia-mac-app-arm64/talia.app
           native/scripts/mac-run "$app" "$app/Contents/MacOS/talia" pictures
