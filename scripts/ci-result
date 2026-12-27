@@ -12,7 +12,7 @@ def gh(*a):
 
 jobs = json.loads(gh(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100") or "{}").get("jobs", [])
 FAILED = re.compile(r"error(\[|:)|^\s*--> |\bFAIL\b|panicked at|\.\.\. FAILED|^Diff in|^source rules:|^DIED |TIMEOUT|^warning: no test")
-SAID = re.compile(r"^\s*Summary \[.*|FLAKY .*|test result: .*|^PASS: .*|warning: no test.*|\d+ of \d+ tests|^changed files: .*")
+SAID = re.compile(r"^\s*Summary \[.*|FLAKY .*|test result: .*|^PASS: .*|warning: no test.*|\d+ of \d+ tests|^changed files: .*|changed screens: .*")
 lines = []
 for job in jobs:
     if job["conclusion"] in (None, "skipped"):

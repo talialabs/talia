@@ -307,6 +307,7 @@ mod waiting;
 mod waits;
 mod wake_keys;
 mod walk;
+mod walk_changed;
 mod ways;
 mod ways_on;
 mod window;

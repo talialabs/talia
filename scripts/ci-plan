@@ -47,6 +47,10 @@ else:
     # Most files of the app have no tests of their name, and a page breaks another one's: so all that are not slow.
     if any(not re.match(r"native/(crates/app/tests|scripts|looks|tools)/", p) for p in app + both):
         words.insert(0, "quick")
+# The pictures whose own file is changed: every control of them is pressed too, which for all of them is among the slowest tests.
+scenes = [os.path.basename(p) for p in changed if re.match(r"native/crates/app/src/\w+_scenes\.rs$", p) and os.path.exists(p)]
+if everything:
+    scenes = []
 crates = len(scope.split()) // 2
 wide = scope == "--workspace" or crates > FEW
 parity = []
@@ -81,7 +85,8 @@ else:
     slow = [line.split() for line in open("scripts/ci-slow-tests") if line[0].isdigit()]
     seconds = 30 * len(words) + sum(int(s) for s, name in slow if any(name.startswith(w) if w.endswith("::") else w in name for w in words))
     parts = min(NATIVE_PARTS, 1 + seconds // 400)
-out["native_parts"] = ["rest"] + [f"{i}/{parts}" for i in range(1, parts + 1)]
+out["native_parts"] = ["rest"] + [f"{i}/{parts}" for i in range(1, parts + 1)] + ["screens"] * bool(scenes)
+out["scenes"] = " ".join(scenes)
 out["native_tests"] = " ".join(words)
 out["server"] = bool(out["native"] or out["walks"] or parity)
 with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
@@ -91,4 +96,4 @@ with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
         else:
             f.write(f"{name}={value if isinstance(value, str) else json.dumps(value)}\n")
 print(f"changed files: {len(changed) if changed else 'all'}; server: {scope or 'nothing'}; native: "
-      f"{'nothing' if not native else 'everything' if everything else 'lint, client, library, a trial and ' + (' '.join(words) or 'no named test') + f' in {parts} parts'}", file=sys.stderr)
+      f"{'nothing' if not native else 'everything' if everything else 'lint, client, library, a trial and ' + (' '.join(words) or 'no named test') + f' in {parts} parts' + (', the controls of ' + ' '.join(scenes) if scenes else '')}", file=sys.stderr)

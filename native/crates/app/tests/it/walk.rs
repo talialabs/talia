@@ -861,13 +861,24 @@ fn every_control_does_something_or_says_that_it_cannot_part_4() {
 const PARTS: usize = 4;
 
 fn every_control_of(part: usize) {
-    // One thread for each screen: a build without optimisations draws slowly.
-    let screens = { scenes::ALL.iter() }
+    let (pressed, dead) = press_all(screens().skip(part).step_by(PARTS));
+    assert!(dead.is_empty(), "{pressed} presses, dead: {dead:#?}");
+}
+
+/// The screens whose controls are pressed.
+pub(crate) fn screens() -> impl Iterator<Item = &'static str> {
+    { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
         // The dark ones have the same controls, and the longest thread only takes long.
         .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
-        .skip(part)
-        .step_by(PARTS);
+}
+
+/// Presses every control of these screens. How many presses that were, and what does nothing without
+/// a reason, with the screens it is dead on.
+pub(crate) fn press_all(
+    screens: impl Iterator<Item = &'static str>,
+) -> (usize, BTreeMap<String, Vec<&'static str>>) {
+    // One thread for each screen: a build without optimisations draws slowly.
     let taken = &Mutex::new(BTreeSet::new());
     let walked: Vec<_> = std::thread::scope(|scope| {
         let threads: Vec<_> = screens
@@ -893,7 +904,7 @@ fn every_control_of(part: usize) {
             .map(|thread| thread.join().expect("the walk of a screen"))
             .collect()
     });
-    let mut dead: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let mut dead: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
     let mut off = BTreeSet::new();
     let mut pressed = 0;
     for (screen, presses, here, disabled) in walked {
@@ -906,5 +917,5 @@ fn every_control_of(part: usize) {
         }
     }
     println!("{pressed} presses; shown as disabled: {off:#?}");
-    assert!(dead.is_empty(), "{pressed} presses, dead: {dead:#?}");
+    (pressed, dead)
 }
