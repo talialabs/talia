@@ -290,11 +290,16 @@ impl Main {
                 // At the start nobody has said yet how it stands.
                 None => offline.changed.is_some() || offline.seen.is_none(),
             };
+        let may_pair = !awaits && !self.over_connect();
         let (blocked, pair, first) = match state {
             Connection::Connected { .. } => return None,
             Connection::Connecting { .. } | Connection::Waiting { .. } if quick => return None,
-            Connection::Connecting { failures } => (false, false, *failures == 0),
-            Connection::Waiting { .. } => (false, !awaits && !self.over_connect(), false),
+            // As while it waits for this attempt: a button that comes and goes with each of them
+            // moves the others, which take no press then (`pill_view::once_still`).
+            Connection::Connecting { failures } => {
+                (false, *failures > 0 && may_pair, *failures == 0)
+            }
+            Connection::Waiting { .. } => (false, may_pair, false),
             Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
