@@ -249,3 +249,97 @@ async fn none_waits_for_long_or_through_a_sleep() {
     }
     assert_eq!(there.opened(), opened + 2);
 }
+
+impl There {
+    /// Connected, and nothing was asked for yet.
+    async fn fresh() -> Self {
+        let there = Self::new().await;
+        there.gate.clear_idle();
+        there
+    }
+
+    /// So many wait.
+    async fn wait(&self, count: usize) {
+        let waiting = async {
+            while self.gate.keys().idle() < count {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let waiting = tokio::time::timeout(PATIENCE, waiting).await;
+        waiting.expect("they are opened");
+    }
+}
+
+#[tokio::test]
+async fn two_opened_ahead_take_what_is_got_next() {
+    let there = There::fresh().await;
+    let (opened, asked) = (there.opened(), there.stage.times(FILE));
+    there.gate.keys().connect_ahead();
+    // They are still coming, and neither is opened twice.
+    there.gate.keys().connect_ahead();
+    tokio::join!(gets(&there.gate), gets(&there.gate));
+    there.wait(2).await;
+    there.gate.keys().connect_ahead();
+    tokio::join!(gets(&there.gate), gets(&there.gate));
+    there.wait(2).await;
+    assert_eq!(there.opened(), opened + 2);
+    assert_eq!(there.stage.times(FILE), asked + 4);
+}
+
+#[tokio::test]
+async fn nothing_is_opened_ahead_while_the_client_is_not_connected() {
+    let mut there = There::fresh().await;
+    let opened = there.opened();
+    there.gate.close();
+    there.gate.keys().connect_ahead();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!((there.opened(), there.gate.keys().idle()), (opened, 0));
+
+    // Lost while they are opened: none is kept for the next one.
+    there.gate.open(there.gate.routes()[0].clone());
+    there.gate.keys().connect_ahead();
+    there.gate.close();
+    there.gate.open(there.gate.routes()[0].clone());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(there.gate.keys().idle(), 0);
+}
+
+#[tokio::test]
+async fn another_server_at_the_address_is_not_kept_ahead_and_gets_nothing() {
+    let there = There::fresh().await;
+    let (opened, asked) = (there.opened(), there.stage.times(FILE));
+    let another = Some("environment-9".to_owned());
+    *there.stage.there.claims.lock().expect("the claim") = another;
+    there.gate.keys().connect_ahead();
+    let refused = ask(there.gate.keys(), Method::GET).await;
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(there.opened() > opened + 1);
+    assert_eq!(there.gate.keys().idle(), 0);
+    assert_eq!(there.stage.times(FILE), asked);
+}
+
+#[tokio::test]
+async fn one_ahead_that_is_stuck_costs_a_short_wait() {
+    let there = There::fresh().await;
+    let opened = there.opened();
+    let stuck = Arc::new(Semaphore::new(0));
+    let held = &there.stage.there.held;
+    { held.lock().expect("what waits") }.insert(OPENED.to_owned(), Arc::clone(&stuck));
+    there.gate.keys().connect_ahead();
+    let tried = async {
+        while there.opened() < opened + 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let tried = tokio::time::timeout(PATIENCE, tried).await;
+    tried.expect("both are tried");
+    held.lock().expect("what waits").remove(OPENED);
+    let asking = tokio::spawn(ask(there.gate.keys(), Method::GET));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!asking.is_finished());
+    assert_eq!(there.opened(), opened + 2);
+    later(crate::keys::QUIET).await;
+    let got = asking.await.expect("no panic");
+    assert_eq!(got.expect("an answer"), StatusCode::OK);
+    assert_eq!(there.opened(), opened + 3);
+}

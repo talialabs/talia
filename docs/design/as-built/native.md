@@ -5401,6 +5401,10 @@ and what a folder says are recorded from the web app's own code
   used for another machine, way, sign-in or network; sleep and a change of network close them too. One that
   died without a word: after two seconds a new one is opened beside it. What changes something always goes
   on a new one, as it cannot be asked twice.
+- Two are opened ahead when a thread comes on the screen (`Keys::connect_ahead`), each with the same question
+  who is there, and nothing of the session goes over them before a `GET` does. Not for a thread that is here
+  and has no pictures (`pictures::are_in`), not for one that is only loaded ahead, and not to this computer's
+  own server, where it saves nothing. A `GET` waits for one that is coming, two seconds at most.
 - A proxy that closes the connection after every answer can no longer be used:
   the request would need a second connection, on which nothing says who answers,
   so it fails with "The server closed the connection before anything was sent."

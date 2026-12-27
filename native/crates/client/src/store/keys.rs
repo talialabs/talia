@@ -730,6 +730,9 @@ const TRIES: u32 = 3;
 /// One that waited may have died without a word. After this time without an answer a new one is opened
 /// beside it, and whichever answers first is taken. The other one failing is no answer.
 pub(crate) const QUIET: Duration = Duration::from_secs(2);
+/// So many connections wait for the pictures of a thread that is opened. More take part of a slow line
+/// from its text.
+const AHEAD: usize = 2;
 /// A server's description is small.
 const LARGEST_DESCRIPTION: usize = 64 * 1024;
 /// The largest answer read whole.
@@ -1316,6 +1319,35 @@ impl Keys {
         }
     }
 
+    /// Opens connections for `GET`s that will come soon, so that they need not wait for that. On each the
+    /// server says that it is the one of this session, as on every other, and it gets nothing of the
+    /// session. Only to the server the client is connected to, and over the same way. Whoever asks for
+    /// something hears what goes wrong there.
+    pub(crate) fn connect_ahead(&self) {
+        let up = *self.up.borrow();
+        // On this computer it takes no time.
+        if up == 0 || self.is_here() {
+            return;
+        }
+        let keys = self.pinned();
+        if keys.way().may_be_sent().is_err() {
+            return;
+        }
+        for coming in { keys.idle.iter() }.flat_map(|idle| idle.expect(AHEAD)) {
+            let keys = keys.clone();
+            tokio::spawn(async move {
+                let origin = keys.origin();
+                let opened = tokio::select! {
+                    opened = keys.checked(&origin) => opened,
+                    () = keys.lost_after(up) => return,
+                };
+                if let Ok((sender, _)) = opened {
+                    coming.is_here(Checked::now(&origin, sender)).await;
+                }
+            });
+        }
+    }
+
     /// Sends it on a connection that waits, if there is one, and on a new one otherwise. What waited can
     /// have died: then it is asked once more. So that is for what changes nothing alone.
     async fn answer(
@@ -1326,9 +1358,12 @@ impl Keys {
     ) -> Result<Response<Incoming>, Unanswered> {
         let origin = opens.origin();
         let gets = [Method::GET, Method::HEAD].contains(request.method());
-        let waits = { self.idle.as_ref().filter(|_| gets) }
-            .and_then(|idle| Some((idle, idle.take(origin)?)));
-        let Some((idle, mut one)) = waits else {
+        let Some(idle) = self.idle.as_ref().filter(|_| gets) else {
+            return self.on_new(origin, request).await;
+        };
+        // One that is still coming began before a new one would, but may be stuck.
+        let one = tokio::time::timeout(QUIET, idle.next(origin)).await;
+        let Some(mut one) = one.ok().flatten() else {
             return self.on_new(origin, request).await;
         };
         // It may have been lost while the session was asked for, or the way is not to be used now.

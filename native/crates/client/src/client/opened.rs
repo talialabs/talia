@@ -6,6 +6,7 @@
 
 use super::details::Published;
 use super::*;
+use crate::pictures;
 
 /// A thread that is followed.
 pub(super) struct Opened {
@@ -17,6 +18,8 @@ pub(super) struct Opened {
     pub(super) request: Option<RequestId>,
     /// It was asked for on this socket.
     pub(super) asked: bool,
+    /// It was on the screen when that was last looked at ([`Worker::brings_pictures`]).
+    on_screen: bool,
     /// How often in a row its stream has failed. The problem shown is that failure's.
     pub(super) failed: u32,
     /// When the failed stream is asked for again.
@@ -36,6 +39,7 @@ impl Opened {
             details: Details::default(),
             request: None,
             asked: false,
+            on_screen: false,
             failed: 0,
             again_at: None,
             printed: Published::default(),
@@ -245,7 +249,25 @@ impl Worker {
         self.subscribe_threads(link).await
     }
 
+    /// Whether a thread that is on the screen since this was last asked has pictures or videos to get,
+    /// or may have: nothing is known of one that is not here yet.
+    fn brings_pictures(&mut self) -> bool {
+        let shown: Vec<bool> = { self.threads.iter() }
+            .map(|one| self.is_shown(one.fold.id()))
+            .collect();
+        let mut brings = false;
+        for (one, shown) in self.threads.iter_mut().zip(shown) {
+            let is_new = shown && !std::mem::replace(&mut one.on_screen, shown);
+            brings |= is_new && (!one.shown.loaded || pictures::are_in(&one.shown));
+        }
+        brings
+    }
+
+    /// Asks for those that are not followed yet. They are shown as far as this computer kept them.
     pub(super) async fn subscribe_threads(&mut self, link: &mut Link) -> Result<(), Ended> {
+        if self.brings_pictures() {
+            self.gate.keys().connect_ahead();
+        }
         let mut anew = Vec::new();
         for one in self.threads.iter_mut().filter(|one| !one.asked) {
             if let Some(old) = one.request.take() {
