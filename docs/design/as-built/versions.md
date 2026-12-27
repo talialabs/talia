@@ -48,6 +48,11 @@ the highest there was, given out or built. (`plan-test`.)
   | none, 16, yes | 1544 | 316 | 195 | 397 | 170 |
   | **none, 1, yes, no line tables** | 875 | 193 | 79 | 274 | not measured |
 
+  Going on from the build before is by crate, under a name that holds the crate's own `Cargo.toml` and those of all crates below it. So a new
+  function in `talia-contracts`, which 90 crates see, took 80 s; one more library in `talia-settings` took 383 s, because 19 crates began
+  from nothing; and a version that did both, in several crates, took as long as one from nothing (35 minutes on GitHub's Mac). More
+  codegen-units (4, 16, 64, 256) did not help there and made the program larger. One of the seven versions before December 27 was like that.
+
   Speed with a home of 930 MB (`tests/web/large`, eight rounds each): start, thread list, long thread and search are the same within the
   noise for all of them. A large page is drawn in 188 to 190 ms of processor time instead of 185 to 188. Line tables were never in what is given out.
 - **A folder that cannot be kept or unpacked costs time and nothing else.** On December 26 the app's had filled the Mac's disk, and a finished
