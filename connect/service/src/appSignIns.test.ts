@@ -1,5 +1,6 @@
 // Signing the app of a lost computer out from another device, on T3's own test kit: who may, what the lost
 // app and a copy of its sign-in can still do afterwards, and what goes on as before.
+import { hostKeyThumbprint } from "@t3tools/shared/hostRequest";
 import { describe, expect, it } from "@effect/vitest";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
@@ -260,6 +261,60 @@ describe("a computer that was signed out", () => {
       const { endedAt } = (yield* all.listed).find(({ key }) => key === lost.key)!;
       expect(yield* all.end(lost.key)).toMatchObject({ body: { ok: true } });
       expect((yield* all.listed).find(({ key }) => key === lost.key)).toMatchObject({ endedAt });
+    }),
+  );
+});
+
+describe("a machine that asks to join the account", () => {
+  plays("does not get in later because the lost app had approved it", (all, state) =>
+    Effect.gen(function* () {
+      const lost = all.computer();
+      yield* lost.signIn();
+      const machine = Story.Host.ref("env-asks");
+      const theirs = Story.Host.ref("env-bob-asks");
+      const linked = Effect.fnUntraced(function* (asks: Runner.HostRef) {
+        yield* Story.Host.pollEnrollment(asks).run(state);
+        const answer = state.lastResponse;
+        if (state.getEnrollment(asks).challenge !== null) {
+          yield* Story.Host.linkEnrollment(asks).run(state);
+        }
+        return { polled: answer, last: state.lastResponse };
+      });
+      const approve = (bearer: string) =>
+        all.ask(
+          "POST",
+          `/v1/client/host-requests/${state.getEnrollment(machine).requestId}/approve`,
+          bearer,
+          { hostKeyThumbprint: hostKeyThumbprint(state.ensureHost(machine).publicKeyPem) },
+        );
+      const asks = Story.Host.requestEnrollment(machine, { address: "user_alice@example.test" });
+      yield* asks.run(state);
+      expect(yield* approve(all.app)).toMatchObject({ status: 200, body: { status: "approved" } });
+      // Somebody else's approval has nothing to do with it.
+      yield* Story.Host.requestEnrollment(theirs, { address: "user_bob@example.test" }).run(state);
+      yield* Story.User.approveHostRequest(bob, theirs).run(state);
+      expect(state.lastResponse).toMatchObject({ status: 200 });
+
+      // It has a challenge already, and does not use it before the press.
+      yield* Story.Host.pollEnrollment(machine).run(state);
+      const { challenge } = state.getEnrollment(machine);
+      expect(challenge).not.toBeNull();
+      yield* all.end(lost.key);
+      yield* Story.Host.linkEnrollment(machine).run(state);
+      expect(state.lastResponse).toMatchObject({ status: 409 });
+      state.getEnrollment(machine).challenge = null;
+
+      yield* TestClock.adjust("6 days");
+      expect(yield* linked(machine)).toMatchObject({
+        polled: { status: 200, body: { status: "rejected", challenge: null } },
+      });
+      expect(yield* approve(all.app)).toMatchObject(refusal("unconfirmed"));
+      expect(yield* linked(theirs)).toMatchObject({ last: { status: 200 } });
+
+      // The person lets it in, when it was theirs: it asks once more.
+      yield* asks.run(state);
+      expect(yield* approve(all.page)).toMatchObject({ status: 200 });
+      expect(yield* linked(machine)).toMatchObject({ last: { status: 200 } });
     }),
   );
 });

@@ -17,7 +17,10 @@ the service ends the app's key instead, which the app shows at each sign-in here
    "Sign out" ends all codes of the account.
  - Before that nothing changes for an app that knows nothing of it: it is listed without a name. T3's page has
    keys of its own and no row. The refusals are those of before, with one more field, appSignIn.
- - When the table does not answer, the app is refused, and the page's list goes on.
+ - A "Sign out" also takes back approvals of machines that have not come yet: the lost app may have given
+   them, and such a machine needs nothing but its own key afterwards.
+ - When the table does not answer, the app is refused, and opening a machine fails for a page or a phone too.
+   Only what a page does with its session goes on: the list, linking, unlinking.
 
 The step for the table is our own, beside T3's. Steps are taken by name, so a later one of T3 does not
 collide with it. When the pin moves, leave its name as it is.
@@ -330,10 +333,10 @@ index f3008f08b5..fc86d76240 100644
          ),
 diff --git a/infra/relay/src/accounts/AppSignIns.ts b/infra/relay/src/accounts/AppSignIns.ts
 new file mode 100644
-index 0000000000..8680648c67
+index 0000000000..ab65ecd2b8
 --- /dev/null
 +++ b/infra/relay/src/accounts/AppSignIns.ts
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,351 @@
 +import { and, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 +import type { RelayAppSignIn, RelayAppSignInRefusal } from "@t3tools/contracts/relay";
 +import * as Context from "effect/Context";
@@ -347,7 +350,7 @@ index 0000000000..8680648c67
 +import * as Schema from "effect/Schema";
 +
 +import * as RelayDb from "../db.ts";
-+import { relayAppSignIns } from "../persistence/schema.ts";
++import { relayAppSignIns, relayHostRequests } from "../persistence/schema.ts";
 +
 +export class AppSignInPersistenceError extends Schema.TaggedError<AppSignInPersistenceError>()(
 +  "AppSignInPersistenceError",
@@ -414,7 +417,7 @@ index 0000000000..8680648c67
 +    readonly list: (input: {
 +      readonly userId: string;
 +    }) => Effect.Effect<ReadonlyArray<RelayAppSignIn>, AppSignInPersistenceError>;
-+    /** Ends a key for good. False when the account has no such one. */
++    /** Ends a key for good, and what an app may have left open. False when the account has no such one. */
 +    readonly end: (input: {
 +      readonly userId: string;
 +      readonly key: string;
@@ -645,6 +648,17 @@ index 0000000000..8680648c67
 +          .update(t)
 +          .set({ codeHash: null, codeExpiresAt: null })
 +          .where(and(eq(t.userId, input.userId), isNotNull(t.codeHash)));
++        // Or have let a machine in that has not come yet: it needs nothing but its own key for that, for days.
++        // Nobody wrote down which sign-in approved it, so the person approves their own once more.
++        yield* db
++          .update(relayHostRequests)
++          .set({ status: "rejected", decidedAt: now })
++          .where(
++            and(
++              eq(relayHostRequests.approverUserId, input.userId),
++              eq(relayHostRequests.status, "approved"),
++            ),
++          );
 +        return rows.length > 0;
 +      }),
 +    );

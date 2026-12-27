@@ -103,6 +103,12 @@ a private copy of it and puts the patches on it, and everything else here works 
    - Until then nothing changes, for older apps either. They are in the list without a name.
    - The refusal is the 401 of before with `appSignIn`: `ended` or `unconfirmed`.
    - Machines hear nothing of it from here: what the app has there is ended there.
+   - "Sign out" also takes back the account's approvals of machines that have not come yet (`talia connect --for`), as the lost app may have
+     given one, and they last for 7 days. A machine of the person's own has to ask again. One that was linked before stays: look at the list.
+   - A **browser** on the lost computer is a sign-in of its own, which ends in Clerk's list. End it first. Afterwards its page gets no new
+     token after about a minute, but a token for machines that it has already is good for up to 30 minutes.
+   - An account has room for 50 apps that signed in without a code. So whoever has a copied token can, before anybody presses "Sign out", keep
+     a further app of an older version out. An app that shows a code gets in all the same.
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
@@ -325,7 +331,7 @@ without asking Clerk.
 
 So whoever copies the app's access token gets into the account's machines until its day is over, unless the person has
 signed a computer out from elsewhere (patch 13): then a copy without the app's key brings nothing. The same goes for **a
-person who is locked or deleted at Clerk**: their app's token works for up to a day more, a page's session for a minute.
+person who is locked or deleted at Clerk**: their app's token works for up to a day more, a page's session for a minute, and a token for machines made from either for up to 30 minutes.
 (The machines of a deleted account are removed, and removed again if the token links one.) A renewing token that was used
 once is taken a second time for some seconds, so that a lost answer does not sign anybody out.
 
@@ -523,7 +529,9 @@ A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new one
 (step 3).
 
 **To go back to the version before**: revert its pull request on `main` and run `connect.yml` again; a run takes nothing but
-`main`.
+`main`. **Not past patch 13, once anybody has signed a computer out**: the program from before does not read that table, so every
+computer that was signed out is in again, and nobody is told; `deploy` does this without asking a person. If it has to be, set
+`CLERK_APP_OAUTH_CLIENT_ID` to `none` first, and leave it so until patch 13 is back. The rows stay in the table, and count again then.
 
 **When a machine was taken over** (or its disk copied): it has the push addresses of the phones that get notices from
 it, and with a signature, which is good for up to 12 hours, it can go on calling them. Any linked machine's signature fits, as all share one key.
