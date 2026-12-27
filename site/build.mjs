@@ -16,6 +16,7 @@ mkdirSync(join(out, "a"), { recursive: true });
 const names = {};
 // {{picture name: what it shows}}: name-light.webp and -dark, and on narrow screens name-narrow-…, with their sizes
 const picture = (name, alt) => {
+  if (/["<]/.test(alt)) throw new Error(`the words for ${name} have a mark that ends them`);
   const size = (file) => {
     const data = readFileSync(join(src, "app", `${file}.webp`));
     if (data.toString("latin1", 12, 16) !== "VP8 ") throw new Error(`${file}.webp: its size is written another way`);
@@ -24,10 +25,14 @@ const picture = (name, alt) => {
   const from = (file, media) => `<source media="${media}" srcset="/app/${file}.webp" ${size(file)}>`;
   return `<picture>${from(`${name}-narrow-dark`, "(max-width: 899px) and (prefers-color-scheme: dark)")}${from(`${name}-narrow-light`, "(max-width: 899px)")}${from(`${name}-dark`, "(prefers-color-scheme: dark)")}<img src="/app/${name}-light.webp" ${size(`${name}-light`)} loading="lazy" alt="${alt}"></picture>`;
 };
-const fill = (text) => text.replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
-  if (!(key in names)) throw new Error(`nothing to put in for {{${key}}}`);
-  return names[key];
-});
+const fill = (text) => {
+  const filled = text.replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
+    if (!(key in names)) throw new Error(`nothing to put in for {{${key}}}`);
+    return names[key];
+  });
+  if (filled.includes("{{")) throw new Error(`not put in: ${filled.slice(filled.indexOf("{{")).slice(0, 60)}`);
+  return filled;
+};
 const add = (file, content = readFileSync(join(src, file))) => {
   const end = extname(file);
   const hash = createHash("sha256").update(content).digest("hex").slice(0, 10);

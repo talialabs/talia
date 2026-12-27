@@ -424,25 +424,25 @@ fn search_too() -> Vec<Arc<Item>> {
             "Product search takes almost two seconds. Get it under 100 ms.",
         ),
         ran("plan", "psql -f explain-search.sql", Status::Done),
-        edited("column", "src/search/query.ts", (38, 52)),
+        edited("column", "migrations/0042_search_column.sql", (7, 0)),
         writes(
-            "The slow part is not the database but what comes after it: the code sorts all matches \
-itself, and asks for each price one by one. Now one query does both:
+            "Every search made the search words anew for all 480,000 products. Now they are kept \
+in a column, with an index on it:
 
 ```sql
-select p.id, p.name, min(v.price) as price
-from products p
-join variants v on v.product_id = p.id
-where p.search @@ plainto_tsquery($1)
-group by p.id
-order by ts_rank(p.search, plainto_tsquery($1)) desc
-limit 24;
+alter table products
+  add column search tsvector
+  generated always as
+    (to_tsvector('english', name)) stored;
+
+create index products_search
+  on products using gin (search);
 ```
 
-- shoes: 1,840 ms before, 58 ms now
-- red shoes 42: 1,910 ms before, 63 ms now
+- shoes: 1,840 ms before, 24 ms now
+- red shoes 42: 1,910 ms before, 37 ms now
 
-No migration is needed. I'm running",
+The column stays right by itself when a name changes. I'm running",
         ),
     ]
 }
