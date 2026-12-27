@@ -70,14 +70,15 @@ pub enum Error {
     NoSpace(NoSpace),
 
     #[error(
-        "The disk filled up while the import ran. What was copied is removed again, and T3 Code's data is as it was. Free some \
-         space and import again. ({0})"
+        "The disk filled up while the import ran. What was copied is removed again, and T3 Code's \
+         data is as it was. Free some space and import again. ({0})"
     )]
     Filled(String),
 
     #[error(
-        "The disk filled up while the import ran. Every thread that came is whole, nothing that was here is changed, and T3 Code's \
-         data is as it was. Free some space and import again: it goes on with the rest. ({0})"
+        "The disk filled up while the import ran. Every thread that came is whole, nothing that \
+         was here is changed, and T3 Code's data is as it was. Free some space and import again: \
+         it goes on with the rest. ({0})"
     )]
     FilledHere(String),
 

@@ -85,9 +85,9 @@ More on the import:
   it copies nothing, and says on which disk how much more to free. On a Mac, and on Btrfs or XFS, the new talia shares its data with
   T3 Code's files where both are on one disk: that takes next to nothing at first, and more as either app goes on. Elsewhere, and for a
   database that T3 Code made before 0.1.10, which is written anew, it takes about
-  a third more than what `~/.t3/userdata/statev2.sqlite` holds, and up to five times its messages more for a T3 Code before 0.1.10. What can be done when it does not fit:
+  a third more than what `~/.t3/userdata/statev2.sqlite` holds. The database of a T3 Code before 0.1.17 takes more, for a new index of its messages. What can be done when it does not fit:
   - Import to another disk: `talia import --to /Volumes/other/talia`.
-  - Delete old tool calls in T3 Code, 0.1.18 and newer, if you do not need them: Settings, Labs, "Delete old tool calls". They are gone for good.
+  - Delete old tool calls and reasoning in T3 Code, 0.1.18 and newer, if you do not need them: Settings, Labs, "Delete old tool calls". They are gone for good.
   - `TMPDIR` names a folder on another disk for what is sorted meanwhile.
 
   Two Btrfs subvolumes of one disk are counted as two disks, so leave room there.

@@ -55,7 +55,31 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   refuses the import and is named; nothing is guessed. The threads of such a copy are all read once, also those at rest, because a
   record may say something talia cannot read. It is the shape that decides, not a list of versions, so a new T3 Code
   needs no new talia as long as it only adds.
-- **Space** (`space.rs`): the numbers follow with the measurement.
+- **Space** (`space.rs`): asked for before anything is copied, from what the database holds, its messages, its release, and
+  whether blocks can be shared. `tests/space/measure` found the parts, with made-up homes of six releases (0.0.45 to the nightly) and up
+  to six shapes on disks of their own (`space.yml`; ext4, XFS, btrfs, APFS): the worst of each, and 10 % on top, at least 256 MB. On Linux
+  each import then ran on a disk with no more free than it asked for. What is asked for a stable T3 Code
+  with 1 GB of attachments, in GB; in use, talia has 2 GB of its own (`what_is_asked_for`):
+
+  | T3 Code's database | into | disk | before | now | of that stays | only while it runs |
+  |---|---|---|---|---|---|---|
+  | 12 | a new talia | APFS | 25 | 1.0 | 0.7 | 0.3 |
+  | 25 | a new talia | APFS | 51 | 1.8 | 1.5 | 0.3 |
+  | 12 | one in use | APFS | 51 | 11.7 | 8.9 | 2.8 |
+  | 25 | one in use | APFS | 103 | 22.0 | 17.5 | 4.5 |
+  | 12 | a new talia | ext4 | 25 | 15.1 | 13.4 | 1.7 |
+  | 25 | a new talia | ext4 | 51 | 30.3 | 26.8 | 3.5 |
+  | 12 | one in use | ext4 | 51 | 19.7 | 10.0 | 9.7 |
+  | 25 | one in use | ext4 | 103 | 36.3 | 17.5 | 18.8 |
+
+  A talia that shares blocks grows as either app changes its file. Used at the worst moment, in parts of the database (0.1.18, mostly tool
+  outputs, without the copy of talia's own): new on ext4 1.0 at 3 GB; in use on ext4 1.1 at 2 GB, on APFS 0.25 at 3 GB. Converting the threads
+  of 0.0.45 takes far more, up to 7.4 for one that is nearly all messages.
+  - XFS sets blocks aside for a file that grows, and gives them back when the disk is short: what is measured there with room is too high.
+  - A btrfs that is really full kills the process with SIGBUS, as SQLite maps its `-shm`. That is as any kill: nothing of T3 Code is
+    touched, and the next import removes the rest.
+  - Looked at and not done: deleting the rows of the copy as their threads arrive, a smaller way back than a whole copy of talia's own
+    database where blocks cannot be shared, and leaving out a new talia's event log.
 - **One import at a time** on a target: a `flock` on the folder itself, from before leftovers are removed until
   the new state is in place; it leaves no file and goes with the process. A server asks for it
   (`talia_import::is_running`) before it writes into `userdata`, and while it is held does not start: one
