@@ -583,7 +583,7 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - On Linux GTK ends the program, and all tabs with it, when it gets no memory for a window, and the page chooses
   how large a tooltip, a list of choices, what a form says is wrong and the picture of what is dragged are. So each of them
   is at most 2048 points a side (`cut_kind` in `web-linux/main.c`, for files and MCP apps too) and the rest is cut off; a tooltip
-  and what a form says have at most 4096 letters, since GTK lays out more for seconds. A picture longer than 32767 pixels is none for
+  and what a form says have at most 4096 letters, since GTK lays out more for seconds (not the tooltip of a choice in a list, which GTK sets itself). A picture longer than 32767 pixels is none for
   cairo, and the engine does not look: `cairo_surface_set_device_offset` is ours. A tooltip taller than the tab is not seen.
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
@@ -729,7 +729,8 @@ A device's screen is recorded the same way, from the button of its rail, out of
 the pictures that are drawn (turned as shown); it is saved when no pane watches
 the screen any more. Quitting, pairing and showing another server end every
 recording first, waiting two seconds at most. A movie that takes longer is said once it
-is there; quitting does not wait for it.
+is there; quitting does not wait for it. What a server says of a movie goes along when it leaves the window
+(`leave_all_recordings`): it is tied to a thread that is not seen then.
 
 ## Devices
 

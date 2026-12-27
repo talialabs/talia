@@ -578,7 +578,7 @@ impl App {
         if let Some(main) = self.machines.parked_main(id)
             && !main.aside
         {
-            let ended = main.end_all_recordings();
+            let ended = main.leave_all_recordings();
             let said = main.put_aside();
             self.recorded.extend(ended);
             self.machines.keep_unsaid(said);

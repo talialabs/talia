@@ -285,7 +285,7 @@ fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is()
     }
     assert_eq!(saved(folder.path()).len(), 1);
     assert_eq!(runtime.state.main().expect("one").environment, "Tower");
-    // The movie may take longer than the app waits for it.
+    // Whether it was written before that server went, and said there, or after.
     finished(&mut runtime, &CLOCK, "Recording saved");
 }
 

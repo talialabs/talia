@@ -388,7 +388,7 @@ pub struct App {
     /// The app or its window is asked to go while a draft is unsaved.
     parting: Option<Parting>,
     /// Movies ended with their server's screen, to be said.
-    recorded: Vec<talia_native_client::browser_record::Finishing>,
+    recorded: Vec<browser_record::Movie>,
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
@@ -1231,7 +1231,7 @@ impl App {
                 self.show_machine(session, tx);
             }
             Err(unopened) => {
-                self.end_recordings();
+                self.leave_recordings();
                 self.machines.current = None;
                 self.screen = Screen::Pairing(Box::new(Pairing {
                     phase: Phase::Unopened {
@@ -1249,7 +1249,7 @@ impl App {
     /// `restore` is false where a screen of this server goes over to the new one: what it holds
     /// is all that the files say.
     fn enter(&mut self, session: Session, restore: bool) {
-        self.end_recordings();
+        self.leave_recordings();
         self.machines.current = Some(session.environment_id.clone());
         self.screen = match self.connected(session, restore) {
             Ok(main) => Screen::Main(main),
