@@ -5,25 +5,29 @@ use futures_util::FutureExt as _;
 
 use super::unencrypted::{leading, port};
 use super::*;
-use crate::client::Event;
+use crate::client::{Event, News};
 use crate::offline::headline;
 
 const HOST: &str = "100.80.1.2";
 
 impl Both {
-    /// Hears what the machine tells now, and waits until that is over.
-    async fn has_heard(&mut self, number: u64) {
+    /// Hears what the machine tells now, and waits until that is over. What the app is told of its
+    /// addresses then.
+    async fn has_heard(&mut self, number: u64) -> Value {
         self.hears(number);
         let heard = async {
             loop {
                 let event = self.client.next_event().await.expect("an event");
-                if matches!(event, Event::Streamed { number: one, .. } if one == number) {
-                    return;
+                if let Event::Streamed { number: one, news } = event
+                    && one == number
+                    && let News::Values(values) = news
+                {
+                    return values[0]["config"]["directEndpoints"].clone();
                 }
             }
         };
         let heard = tokio::time::timeout(PATIENCE, heard).await;
-        heard.expect("it is heard in time");
+        heard.expect("it is heard in time")
     }
 
     /// What is on the disk, as an app from before writes it, with these addresses more.
@@ -53,6 +57,29 @@ fn file_of(folder: &std::path::Path) -> Option<std::path::PathBuf> {
         true => Some(one.path()),
         false => file_of(&one.path()),
     })
+}
+
+/// The app offers them to others: in a link that lets a device in, and to another machine.
+#[tokio::test]
+async fn the_app_is_told_only_of_those_that_it_may_offer() {
+    let stage = Stage::new().await;
+    let own = Door::to(&stage.there.machine, false).await;
+    let door = Door::to(&stage.there.machine, false).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(Some(&own), door, stage, false).await;
+    both.over(ACCOUNT).await;
+    let all = json!([{"httpBaseUrl": near, "kind": "lan"}]);
+    assert_eq!(both.has_heard(1).await, all);
+    both.door.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    both.over(&near).await;
+    assert_eq!(both.has_heard(2).await, Value::Null);
+    // At an address of this computer itself nobody is in between.
+    own.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    both.over(&own.origin).await;
+    assert_eq!(both.has_heard(3).await, all);
 }
 
 /// An encrypted address where nobody answers. It is taken for as long as the listener is there.
