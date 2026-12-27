@@ -97,9 +97,11 @@ run "" "$here/drive-popup-steps"
 heard 'popup\|1\|1073741824\|0\|1'
 heard 'popup\|1\|1073741825\|1\|1'
 says() { heard "said\|$1\|[0-9]*\|\{\"of\":\"[a-z0-9]*\",\"is\":\"$2\"\}"; }
-for one in '1 /agent' '1 /agent-frame' '107374182[45] /quay' '107374182[45] /quay-frame' '1073741824 /two'; do says $one; done
-never '^said\|1\|.*(quay|two)'
-[ "$(grep -c '^said.*"/quay-frame"' "$work/heard")" = 2 ] || fail 'a tab of a page is not heard once'
+for one in '1 /agent' '1 /agent-frame' '1073741824 /quay' '1073741824 /quay-frame' '1073741825 /gate' '1073741825 /quay-frame' '1073741824 /two'; do says $one; done
+never '^said\|1\|.*(quay|gate|two)'
+never '^said\|1073741824\|.*gate|^said\|1073741825\|.*(/quay"|two)'
+for one in 26 27 28 29 30; do heard "popup\|1\|10737418$one\|1\|1"; done
+heard 'popup\|1\|1073741831\|0\|1'
 
 other=$(python3 -c 'import socket; s = socket.socket(type=socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
 python3 "$here/tabs-door.py" "$other" >"$work/asked" 2>&1 & doors=$!

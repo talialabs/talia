@@ -1397,17 +1397,29 @@ impl Main {
         if self.is_full_here() {
             return;
         }
-        let mut call = browser::open(&key.0, None);
-        browser_settings::open_with(&mut call, self.device());
         let page = self.browser.here.pages.get(key);
         let is_driven = page.is_some_and(|page| page.driver.is_some());
         let is_servers = is_driven && !is_window && self.draws_for_server();
+        let profile = self.browser_profile_of(&key.0, &key.1);
+        let profile = profile.unwrap_or_else(|| "default".to_owned());
+        let stays_behind = is_servers && by_agent;
+        self.names_opened(key.clone(), web, profile, is_servers, stays_behind);
+    }
+
+    fn names_opened(
+        &mut self,
+        opener: Key,
+        web: Rc<dyn Tab>,
+        profile: String,
+        is_servers: bool,
+        stays_behind: bool,
+    ) {
+        let mut call = browser::open(&opener.0, None);
+        browser_settings::open_with(&mut call, self.device());
         if !is_servers {
             here::runs(&mut call);
         }
-        let profile = self.browser_profile_of(&key.0, &key.1);
-        call.payload["profileId"] = profile.unwrap_or_else(|| "default".to_owned()).into();
-        let opener = key.clone();
+        call.payload["profileId"] = profile.as_str().into();
         self.browser.opening += 1;
         self.call(call, move |main, answer| {
             main.browser.opening = main.browser.opening.saturating_sub(1);
@@ -1423,8 +1435,11 @@ impl Main {
             };
             let key = (opener.0.clone(), tab.clone());
             let known = { main.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&tab));
-            if !known.is_some_and(|tab| tab.here) {
-                // The server stopped having its tabs here meanwhile.
+            if is_servers && !known.is_some_and(|tab| tab.here) {
+                // The server's tabs are not here any more: the page goes on as one of the person's.
+                main.drop_surface(&key.0, &Surface::Browser(tab).id());
+                main.closed_browser(&key.0, &key.1);
+                main.names_opened(opener, web, profile, false, stays_behind);
                 return;
             }
             let mut page = Page::new(Some(web), Place::default());
@@ -1434,7 +1449,7 @@ impl Main {
             main.browser.here.pages.insert(key.clone(), page);
             main.gives_page(&key);
             main.add_surface(&opener.0, &Surface::Browser(tab.clone()));
-            if !(is_servers && by_agent) {
+            if !stays_behind {
                 main.says_here(&opener, json!({"type": "popup", "tabId": tab}));
             }
             main.sync_browser();

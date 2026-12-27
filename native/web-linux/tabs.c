@@ -793,18 +793,27 @@ typedef struct {
   gboolean is_agents;
 } New;
 
-/* As the page asked for it: WebKit knows the shape once it has the view. */
+/* Whether the page asked for more than a tab. WebKit says what it wants to be without, a size and a
+ * place, but not `popup`, nor what it wants to have; and a size or a place of nothing is as none. */
+static gboolean is_window(WebKitWindowProperties *of) {
+  GdkRectangle at;
+  webkit_window_properties_get_geometry(of, &at);
+  return at.x || at.y || at.width || at.height || !webkit_window_properties_get_toolbar_visible(of) ||
+         !webkit_window_properties_get_menubar_visible(of) ||
+         !webkit_window_properties_get_locationbar_visible(of) ||
+         !webkit_window_properties_get_statusbar_visible(of) ||
+         !webkit_window_properties_get_scrollbars_visible(of) ||
+         !webkit_window_properties_get_resizable(of);
+}
+
+/* WebKit knows what was asked for once it has the view. */
 static gboolean tells_new(gpointer data) {
   New *new = data;
   Tab *tab = g_hash_table_lookup(all, GUINT_TO_POINTER(new->number));
   if (!tab) return G_SOURCE_REMOVE;
-  WebKitWindowProperties *shape = webkit_web_view_get_window_properties(tab->view);
-  GdkRectangle at;
-  webkit_window_properties_get_geometry(shape, &at);
-  gboolean is_window = at.x || at.y || at.width || at.height ||
-                       !webkit_window_properties_get_toolbar_visible(shape);
   char *number = g_strdup_printf("%u", new->number);
-  tell("popup", new->opener, number, yes(is_window), yes(new->is_agents), NULL);
+  tell("popup", new->opener, number, yes(is_window(webkit_web_view_get_window_properties(tab->view))),
+       yes(new->is_agents), NULL);
   g_free(number);
   return G_SOURCE_REMOVE;
 }

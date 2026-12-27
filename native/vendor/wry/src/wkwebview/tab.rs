@@ -1558,8 +1558,13 @@ fn is_window(features: &WKWindowFeatures) -> bool {
   // SAFETY: only read, on the main thread.
   unsafe {
     let place = [features.x(), features.y(), features.width(), features.height()];
-    place.iter().any(Option::is_some)
-      || features.toolbarsVisibility().is_some_and(|are| !are.as_bool())
+    let has = [
+      features.toolbarsVisibility(),
+      features.menuBarVisibility(),
+      features.statusBarVisibility(),
+      features.allowsResizing(),
+    ];
+    place.iter().any(Option::is_some) || has.iter().flatten().any(|has| !has.as_bool())
   }
 }
 

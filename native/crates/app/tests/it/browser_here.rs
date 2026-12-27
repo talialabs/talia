@@ -1002,6 +1002,35 @@ fn a_tab_that_an_agents_page_opens_is_the_servers_and_stays_behind() {
     assert!(last.opened.drives && !seen(&last));
 }
 
+#[test]
+fn a_page_that_opened_a_tab_as_the_server_let_go_keeps_it() {
+    let mut trial = on();
+    let number = trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    let new = by_page(&trial.page(0));
+    trial.says(0, vec![popup(&new, false, true)]);
+    let over = Seen::Over {
+        code: 0,
+        reason: String::new(),
+    };
+    trial.host_says(number, over);
+    assert_eq!(trial.names("tab_8")["runtime"], "server");
+    let closed = calls(&trial.runtime, "preview.close");
+    let closed: Vec<_> = closed.iter().map(|one| &one.1["tabId"]).collect();
+    assert_eq!(closed, ["tab_8"], "an empty one, for the server's browser");
+    // The page runs on, as a tab of the person's.
+    assert_eq!(trial.names("tab_9")["runtime"], "desktop");
+    let of_a_page = "https://a.example/new";
+    new.says.borrow_mut().push(place(1, of_a_page, "New lamp"));
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_9".into()));
+    });
+    trial.tick();
+    assert!(trial.named("New lamp") && new.did.borrow().contains(&Does::Seen(true)));
+    assert_eq!(calls(&trial.runtime, "preview.close").len(), 1);
+}
+
 /// As when it is switched off and on again, or a server elsewhere has the same id.
 #[test]
 fn a_server_that_is_not_this_computers_any_more_has_no_app_and_gets_it_again() {

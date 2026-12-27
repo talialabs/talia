@@ -12,8 +12,25 @@ wait 1200
 > run 1 6 apart.click()%3B%20return%20'a%20window'
 wait 1200
 > take 1073741825
-# Any page can load such an address, and it says nothing of another's frame.
-> run 1073741825 7 fetch('talia-driver:guess').catch(()%20%3D%3E%20%7B%7D)%3B%20return%20document.title
+# What a page wants to be without, or a place, makes a window too. A page may open four in a second.
+> run 1 20 open('/two'%2C%20'_blank'%2C%20'menubar%3Dno')%3B%20return%20'opened'
+wait 500
+> close 1073741826
+> run 1 21 open('/two'%2C%20'_blank'%2C%20'location%3Dno')%3B%20return%20'opened'
+wait 500
+> close 1073741827
+> run 1 22 open('/two'%2C%20'_blank'%2C%20'status%3Dno')%3B%20return%20'opened'
+wait 500
+> close 1073741828
+> run 1 23 open('/two'%2C%20'_blank'%2C%20'resizable%3Dno')%3B%20return%20'opened'
+wait 500
+> close 1073741829
+> run 1 24 open('/two'%2C%20'_blank'%2C%20'left%3D5%2Ctop%3D5')%3B%20return%20'opened'
+wait 500
+> close 1073741830
+> run 1 25 open('/two'%2C%20'_blank'%2C%20'noopener')%3B%20return%20'opened'
+wait 500
+> close 1073741831
 # The one that opened them goes, and they go on.
 > close 1
 wait 300

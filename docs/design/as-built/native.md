@@ -609,8 +609,9 @@ never an agent's; its agents have that server's Chromium, as upstream.
   server; a tab the app did not take within ten seconds.
 - A tab that such a page opens is one of the server's too, with the page that already runs. As in upstream's desktop app it
   is of no agent: the list of tabs names it, and any agent works in it. It stays behind what is shown when an agent's press or script
-  opened it. A window of its own (`window.open` with a size, a place or no toolbar), as one to sign in is, is the person's
-  alone, as there. WebKit does not say `popup` or `resizable` alone, so such a window counts as a tab.
+  opened it. A window of its own, as one to sign in is, is the person's alone, as there: `window.open` with a size, a place, or with
+  "no" to a bar or to resizing. WebKit does not say that a page asked for `popup` or named what it wants to have (`scrollbars=yes`), nor
+  on Linux a size or a place of 0. Such a window counts as a tab, which upstream's desktop app gives to no agent.
 - On Linux a page's new tab has the scripts and the ways to the app of the page that opened it, whatever it is made with (since
   WebKitGTK 2.46), and a message does not say of which tab it is. So a frame that is not known is asked to load
   `talia-driver:<its name>`, which nobody else can guess, and WebKit says of a load which tab asks (`web-linux/drive.c`).

@@ -71,7 +71,7 @@ document.addEventListener('keydown', (e) => { if (e.target !== ship) say('key ' 
 berth.onchange = () => say('berth ' + berth.value);
 box.onscroll = () => { box.onscroll = null; say('scrolled'); };
 ask.onclick = () => say('answered ' + confirm('Light the lamp?'));
-apart.addEventListener("click", () => window.open('/quay', 'gate', 'width=420,height=300'));
+apart.addEventListener("click", () => window.open('/gate', 'gate', 'width=420,height=300'));
 stuck.onclick = () => setTimeout(() => { for (;;); });
 addEventListener('message', (e) => say('frame ' + e.data));
 console.log('the desk is open');
@@ -147,7 +147,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             at = "style='position:absolute;left:10px;top:"
             self.answer(200, f"<title>leads</title><a {at}10px' href='http://{to}'>there</a><a {at}50px' href='https://{to}'>"
                              f"with TLS</a><a {at}90px' download href='/led'>file</a>".encode())
-        elif self.path == "/quay":
+        elif self.path in ("/quay", "/gate"):
             # As strict as a page can be, with a frame that belongs to nobody.
             self.answer(200, b"<!doctype html><title>Quay</title><h1>Quay</h1><button onclick='1'>Moor</button>"
                              b"<iframe sandbox=allow-scripts src=/quay-frame title=Crane></iframe>",
