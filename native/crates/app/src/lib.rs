@@ -231,6 +231,7 @@ mod palette_scenes;
 pub mod palette_view;
 mod pane_view;
 pub mod panel;
+mod panes_scenes;
 mod pasted_scenes;
 mod pasted_view;
 pub mod pdf;
