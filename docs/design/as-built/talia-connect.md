@@ -189,6 +189,10 @@ Cloudflare's servers answer 530 for a minute or two. The app then shows the red
 line with "Restart talia", as upstream's does, until the look at two minutes at
 the latest finds it well.
 
+Where the terminal or the log says that it does not work, "More info" names the heading of
+`docs/connect-troubleshooting.md` that helps (`guide.rs`; the app has its own list, and a test compares
+each with the headings). `status` knows no cause and names the beginning.
+
 **What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
 `/api/t3-connect/mint-credential` for a code for one device's key. Both take
 only questions signed with the key that the service gave when the link was made,
