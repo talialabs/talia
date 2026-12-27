@@ -353,7 +353,7 @@ fn three(runtime: &mut Runtime<App>) -> [&'static str; 3] {
             (drawn.map(|one| one.signature()), own)
         })
     });
-    of.clone().map(|(drawn, _)| {
+    of.map(|(drawn, _)| {
         let Some(drawn) = drawn else { return "letters" };
         let whose = of.iter().position(|(_, own)| *own == Some(drawn));
         all[whose.expect("a picture of one of them")]
