@@ -76,17 +76,22 @@ pub(crate) fn with_keys(place: El, main: &Main) -> El {
 
 /// The command that lets pages run here, where there is one, and a way to have that tried again.
 fn can_be_done(look: &Look, unfit: &Unfit) -> Vec<El> {
-    let command = unfit
-        .command
-        .as_deref()
-        .map(|command| command_row(look, command));
+    let command = { unfit.command.as_deref() }
+        .map(|command| {
+            [
+                line(look, "Run this in a terminal once, then check again:"),
+                command_row(look, command),
+            ]
+        })
+        .into_iter()
+        .flatten();
     let tries = again(look, "Check again", |app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.tries_tabs_again();
         }
     })
     .key("browser-check-again");
-    command.into_iter().chain([tries]).collect()
+    command.chain([tries]).collect()
 }
 
 /// Under the setting that has pages run here: why they do not, and what the person can do.

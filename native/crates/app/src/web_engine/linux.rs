@@ -221,9 +221,7 @@ fn unfit(why: &Boxless) -> Unfit {
             )
         }
         Boxless::AppArmor => (
-            format!(
-                "{FOR} This system does not let it start. Run this in a terminal once, then check again:"
-            ),
+            format!("{FOR} This system does not let it start."),
             Some(LETS_BWRAP.to_owned()),
         ),
         Boxless::Refused => (

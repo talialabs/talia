@@ -455,9 +455,14 @@ impl Main {
             return;
         }
         self.keep_preference(browser_settings::TOLD_WHY_NOT, unfit.why.as_str().into());
+        let more = if unfit.command.is_some() {
+            " One command in a terminal changes that."
+        } else {
+            ""
+        };
         self.notify(
             Notice::warning("New tabs open in the server's browser")
-                .text(unfit.why)
+                .text(format!("{}{more}", unfit.why))
                 .action_tx("Show", |main, tx| {
                     main.open_setting("browser-on-this-computer", tx);
                 })
