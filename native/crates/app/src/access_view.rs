@@ -62,6 +62,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         let create = (write == Some(true)).then(|| {
             row()
                 .key("pairing-actions")
+                .flex_wrap()
+                .max_w_full()
                 .gap(8.0)
                 .child(button(
                     look,
@@ -120,9 +122,11 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     page
 }
 
+/// What does not fit beside the title goes on under it.
 fn section(look: &Look, key: &str, title: &str, action: Option<El>) -> El {
     row()
         .key(format!("{key}-head"))
+        .flex_wrap()
         .gap(8.0)
         .pt(8.0)
         .items_center()
