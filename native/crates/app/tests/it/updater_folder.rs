@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell};
+use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell, TextEdit};
 use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::everything::Own;
 use talia_native::app::settings::Page;
@@ -1006,20 +1006,23 @@ fn an_agent_that_begins_while_the_quit_asks_is_not_interrupted() {
 #[test]
 fn a_name_half_written_behind_the_window_is_waited_for() {
     let mut folder = pressed_in_the_window(&[]);
-    let names = |folder: &mut Folder, ask| {
+    let names = |folder: &mut Folder, words: &'static str| {
         let name = move |app: &mut App, _: &mut rune::Tx| {
-            app.main_mut().expect("main").name_definition(ask);
+            let main = app.main_mut().expect("main");
+            main.name_definition(true);
+            *main.naming_mut() = TextEdit::new(words);
         };
         folder.runtime.update(name);
         settle(&mut folder.runtime);
     };
-    names(&mut folder, true);
+    names(&mut folder, "ship");
     folder.seconds(60);
     assert!(!folder.runtime.state.updater.preparing());
     assert!(says(&folder.runtime, "the name of a new workflow"));
-    names(&mut folder, false);
+    // The field stays open when its page is left. Empty, it holds nothing.
+    names(&mut folder, "");
     folder.seconds(6);
-    folder.is_restarting("it is put away");
+    folder.is_restarting("nothing is written");
 }
 
 #[test]

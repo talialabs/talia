@@ -1415,7 +1415,8 @@ impl Main {
             (self.binding_edit().is_some(), "the changed shortcut"),
             (self.writes_a_reason(), "the reason for a workflow"),
             (
-                self.definition_naming().is_some(),
+                // It stays open when its page is left, also while it is empty.
+                { self.definition_naming() }.is_some_and(|name| !name.text.trim().is_empty()),
                 "the name of a new workflow",
             ),
             (

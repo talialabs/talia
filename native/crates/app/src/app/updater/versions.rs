@@ -332,7 +332,8 @@ impl App {
         if self.is_dictated_to() {
             return Some(Stands::Dictates);
         }
-        // The page that adds a server and the welcome show neither the window nor the message.
+        // The page that adds a server shows neither the window nor the message. The welcome does not
+        // show the window, and the message is said only while that is closed.
         let hidden =
             |main: &Main| main.first_run.welcome.is_some() && main.settings_page().is_none();
         if self.main().is_none_or(hidden) {

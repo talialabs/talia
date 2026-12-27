@@ -4329,8 +4329,8 @@ Missing or not tried:
 - **A restart that begins by itself** (`App::restart_when_free`, `Stands`) counts down five seconds, as upstream, with "Restart now" and
   "Later" in the window of the arrow, or in a message while that is closed. The mouse and the keyboard do not stop it. Whatever does is
   said there, on the arrow and on the About page: agents (how many), nobody there, dictation, something on the screen that is kept nowhere
-  (`Main::only_on_screen`, which names it, also behind the window), an open dialog, a field other than a message's, a page that shows
-  neither the window nor the message (adding a server, the welcome). Menus, searches and the window of the updates hold nothing.
+  (`Main::only_on_screen`, which names it, also behind the window), an open dialog, a field other than a message's, a page
+  without the window (adding a server, the welcome). Menus, searches and the window of the updates hold nothing.
   When the wait begins, the messages that the version is there ("is ready", "Update downloaded") go: one about an update is enough.
   Anything that comes between begins the countdown anew, which is also the pause that an agent between two turns needs.
 - It waited for a pause of 5 to 50 seconds before, and said nothing: whoever watched it and moved the mouse kept it waiting for ever.
@@ -4341,7 +4341,8 @@ Missing or not tried:
   as long as the restart does, also when they leave. It used to end when they left, because it was for every agent, also those that
   began since; now one that begins later, or the same thread's next run, is waited for in any case.
   A quit that first asked about files or words looks at the agents once more before it goes (`App::stays_for_agents`).
-- Not seen: what is typed into a page of the in-app browser. Every quit loses that.
+- Not seen: what is typed into a page of the in-app browser, and a comment on such a page once its marking ended (it is kept in memory
+  only). Every quit loses both.
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
