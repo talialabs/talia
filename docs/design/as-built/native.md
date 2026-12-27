@@ -581,8 +581,10 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - A size of a device's is reached by zoom where the panel has less room, so a page can measure a
   point more than was asked (1281 for 1280).
 - On Linux GTK ends the program, and all tabs with it, when it gets no memory for a window, and the page chooses
-  how large a tooltip, a list of choices and the picture of what is dragged are. So no such window is larger than 2048 points a
-  side (`cut_windows` in `web-linux/main.c`, for files and MCP apps too); the rest is cut off. A tooltip that is taller than the tab is not seen.
+  how large a tooltip, a list of choices, what a form says is wrong and the picture of what is dragged are. So each of them
+  is at most 2048 points a side (`cut_kind` in `web-linux/main.c`, for files and MCP apps too) and the rest is cut off; a tooltip
+  and what a form says have at most 4096 letters, since GTK lays out more for seconds. A picture longer than 32767 pixels is none for
+  cairo, and the engine does not look: `cairo_surface_set_device_offset` is ours. A tooltip taller than the tab is not seen.
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
