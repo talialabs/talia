@@ -1,8 +1,8 @@
 @font-face {
   font-family: Archivo;
   src: url("{{archivo.woff2}}") format("woff2");
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
+  font-weight: 450 800;
+  font-stretch: 100% 125%;
   font-display: swap;
 }
 /* Close to Archivo's widths, so that nothing moves when the font arrives. */
@@ -80,7 +80,7 @@ a:hover { text-decoration-color: var(--pink); }
 
 .top { position: absolute; inset: 0 0 auto; height: var(--head); padding: 0 var(--side); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
 .top a { padding: 8px 0; }
-.name { display: block; height: 28px; fill: var(--ink); overflow: visible; }
+.name { display: block; height: 28px; fill: var(--ink); overflow: visible; pointer-events: none; }
 
 .words { position: absolute; left: var(--side); right: var(--side); top: max(var(--my) + 67 * var(--u), var(--b) + 4.82 * var(--u) - var(--side) / 2 + 12px); display: grid; gap: 14px; }
 .words h1 { font-size: var(--h1); }
@@ -105,8 +105,9 @@ a:hover { text-decoration-color: var(--pink); }
 
 /* A low window: a phone on its side */
 @media (min-aspect-ratio: 4/5) and (max-height: 639px) { .words .what { display: none; } }
-@media (max-width: 640px) { .act .long { display: none; } }
-@media (min-width: 641px) { .act .short { display: none; } }
+/* Where the window is about as wide as it is high, the long name would run into the mark. */
+.act .short { display: none; }
+@media (max-width: 640px), (min-aspect-ratio: 4/5) and (max-width: 1080px) { .act .long { display: none; } .act .short { display: inline; } }
 
 /* What is written in the cut, up to where the eye begins */
 .tell {
