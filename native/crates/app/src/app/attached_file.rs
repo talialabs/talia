@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::{NOT_REACHED, Refusal};
+use talia_native_client::{NOT_REACHED, Refusal, approval_text};
 
 use crate::app::Main;
 use crate::app::conversation::{Picture, large};
@@ -42,7 +42,9 @@ pub enum Shape {
     None,
 }
 
-fn shape(name: &str, bytes: &Arc<[u8]>, picture: Option<Picture>) -> Shape {
+/// `guests`: a guest's file, about which the owner still has to decide. Its words show each character
+/// that a screen would not draw, and Markdown begins as its source.
+fn shape(name: &str, bytes: &Arc<[u8]>, picture: Option<Picture>, guests: bool) -> Shape {
     if let Some(picture) = picture {
         return Shape::Picture(picture);
     }
@@ -59,6 +61,8 @@ fn shape(name: &str, bytes: &Arc<[u8]>, picture: Option<Picture>) -> Shape {
     if words.contains('\0') {
         return Shape::None;
     }
+    let named = guests.then(|| approval_text::named(words));
+    let words = named.as_deref().unwrap_or(words);
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
     let markdown = ending.is_some_and(|ending| {
         ending.eq_ignore_ascii_case("md") || ending.eq_ignore_ascii_case("markdown")
@@ -68,7 +72,7 @@ fn shape(name: &str, bytes: &Arc<[u8]>, picture: Option<Picture>) -> Shape {
         whole: Arc::from(words),
         truncated,
         markdown,
-        source: false,
+        source: guests,
     }
 }
 
@@ -128,7 +132,7 @@ impl Main {
                         .decoded
                         .map(|decoded| Picture::of(Arc::clone(&file.bytes), decoded))
                         .map(|picture| picture.with_large_frames(main));
-                    let shown = shape(&name, &file.bytes, picture);
+                    let shown = shape(&name, &file.bytes, picture, main.is_guests_file(&id));
                     let bytes = file.bytes;
                     main.keep_attachment(&id, Opened::Ready { bytes, shown });
                 }

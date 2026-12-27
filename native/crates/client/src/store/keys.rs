@@ -154,6 +154,11 @@ impl Route {
         }
     }
 
+    /// See [`Keys::is_plain`].
+    pub(crate) fn is_plain(&self) -> bool {
+        self.way.is_plain()
+    }
+
     /// Whether the account opens it, with a session that can bring this device in elsewhere
     /// (`signsInThroughConnect`).
     pub(crate) fn is_opened_by_account(&self) -> bool {
@@ -590,10 +595,7 @@ pub(crate) fn silent() -> Failure {
 /// `theirs`: the version that the server speaks, which one from before there were versions does not
 /// say.
 fn other_version(theirs: Option<i64>, ours: i64) -> Failure {
-    let cause = match theirs.unwrap_or(1) < ours {
-        true => Cause::Outdated,
-        false => Cause::Newer,
-    };
+    let cause = Cause::between(theirs.unwrap_or(1), ours);
     let stop = Stop::at(Hop::Machine).cause(cause);
     Failure::new("This server speaks another version.", stop)
 }
@@ -823,7 +825,8 @@ impl Keys {
         self.fixed(self.way())
     }
 
-    /// Whether nothing encrypts what goes over the way in use ([`Way::is_plain`]).
+    /// Whether nothing encrypts what goes over the way in use ([`Way::is_plain`]). Then the app offers
+    /// to nobody, in a link or to another machine, the addresses of itself that the machine tells over it.
     pub(crate) fn is_plain(&self) -> bool {
         self.way().is_plain()
     }

@@ -11,3 +11,5 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 env -i PATH="$PATH" HOME="$tmp" TMPDIR="$tmp" TALIA_UPSTREAM="$TALIA_UPSTREAM" \
   node --no-warnings "$here/record.mjs"
+env -i PATH="$PATH" HOME="$tmp" TMPDIR="$tmp" TALIA_UPSTREAM="$TALIA_UPSTREAM" \
+  node --no-warnings "$here/policy.mjs"

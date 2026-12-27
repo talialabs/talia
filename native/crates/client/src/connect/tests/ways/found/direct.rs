@@ -273,9 +273,9 @@ async fn one_that_is_taken_away_before_its_code_came_is_not_paired() {
 }
 
 /// The person takes the address away while the machine makes a session for it, and it was paired
-/// before.
+/// before. The machine is not told to end any by what the address says.
 #[tokio::test]
-async fn a_session_that_comes_after_it_was_taken_away_is_ended() {
+async fn a_session_that_comes_after_it_was_taken_away_is_not_kept() {
     let (mut both, near) = at_home().await;
     both.pairs(&near);
     both.directly(&near).await;
@@ -291,17 +291,21 @@ async fn a_session_that_comes_after_it_was_taken_away_is_ended() {
     let gone = |view: &View| view.pairing.is_none() && !view.found.is_paired(&near);
     both.until("the end of it", gone).await;
     there.lets_go(REDEEMED);
-    both.was_asked(TAKEN_BACK, 1).await;
-    let taken_back = async {
-        while there.direct_devices() > 0 {
+    let comes = async {
+        while there.direct_devices() == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };
-    let taken_back = tokio::time::timeout(PATIENCE, taken_back).await;
-    taken_back.expect("the machine lets go of it");
+    let comes = tokio::time::timeout(PATIENCE, comes).await;
+    comes.expect("the machine makes it");
     assert_eq!(both.kept(), []);
     let view = both.until("it stays away", |_| true).await;
     assert!(view.pairing.is_none() && !view.found.is_paired(&near));
+    // By the end of the next one it would have been asked.
+    both.pairs(&near);
+    both.directly(&near).await;
+    assert_eq!(there.count(TAKEN_BACK), 0);
+    assert_eq!(both.kept().len(), 1);
 }
 
 /// What comes after the sign-out is kept nowhere, and nothing is sent any more.

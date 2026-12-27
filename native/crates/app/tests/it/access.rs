@@ -229,6 +229,29 @@ fn off(runtime: &Runtime<App>, key: &str) -> bool {
     element(runtime, key).disabled
 }
 
+/// In a narrow window the QR code goes under the link, which keeps a width to be read in, and in a
+/// wide one it stands beside it.
+#[test]
+fn the_pairing_link_is_not_squeezed_by_its_code_in_a_narrow_window() {
+    let runtime = scene_in("access", (400.0, 860.0), || scenes::NOW);
+    let [left, top, wide, high] = element(&runtime, "share-panel").rect;
+    let [_, link, link_wide, link_high] = element(&runtime, "url").rect;
+    assert!(
+        link_wide >= wide - 1.0,
+        "the link has {link_wide} of {wide}"
+    );
+    let [x, y, w, h] = element(&runtime, "qr").rect;
+    assert!(y >= link + link_high, "the code is beside the link");
+    assert!(x >= left && x + w <= left + wide, "the code is cut off");
+    assert!(y + h <= top + high, "the code runs out of its card");
+    crate::still::forget();
+    let runtime = scene("access");
+    let [_, link, link_wide, _] = element(&runtime, "url").rect;
+    let [_, y, ..] = element(&runtime, "scan").rect;
+    assert!(link_wide >= 240.0, "{link_wide}");
+    assert!((y - link).abs() < 1.0, "the code is under the link");
+}
+
 /// In a narrow window the buttons go under the title, and in a wide one they stand beside it.
 #[test]
 fn the_buttons_of_pairing_are_not_cut_off_in_a_narrow_window() {
@@ -248,7 +271,7 @@ fn the_buttons_of_pairing_are_not_cut_off_in_a_narrow_window() {
     }
 }
 
-fn polled(runtime: &mut Runtime<App>) {
+pub(crate) fn polled(runtime: &mut Runtime<App>) {
     runtime.update(|app, tx| {
         poll(app, 0.0, tx);
     });
@@ -437,14 +460,58 @@ fn the_qr_code_reads_as_the_link() {
 
 /// The machine says how its link stands, when it is asked again. The scene's clock goes on.
 fn link_stands(runtime: &mut Runtime<App>, state: &serde_json::Value) {
+    link_stands_over(runtime, state, true);
+}
+
+/// The same over a way over which the machine's word for its addresses counts or does not.
+fn link_stands_over(runtime: &mut Runtime<App>, state: &serde_json::Value, is_sure: bool) {
     later(31.0);
     polled(runtime);
     let state = state.clone();
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
-        connect_switch_scenes::says(main, &state);
+        connect_switch_scenes::says_over(main, &state, is_sure);
     });
     settle(runtime);
+}
+
+/// Over a way that is not sure.
+#[test]
+fn where_talia_connect_leads_is_offered_only_as_the_account_has_it() {
+    let far = format!("https://{ANYWHERE}");
+    let state = connect_switch_scenes::linked_open();
+    let mut runtime = scene_timed("access-anywhere", goes_on);
+    assert_eq!(main_of(&runtime).link_address("made"), Some(far.clone()));
+    link_stands_over(&mut runtime, &state, false);
+    let near = "http://192.0.2.10:4773";
+    let main = main_of(&runtime);
+    assert_eq!(main.link_connect_address("made"), None);
+    assert_eq!(main.link_address("made").as_deref(), Some(near));
+    assert_eq!(main.mcp_url(), None);
+    assert!(!said(&runtime).contains(ANYWHERE));
+    assert!(said(&runtime).contains("signed in to the account that this machine is in"));
+
+    // The account has the machine elsewhere, then there.
+    runtime.update(|app, _| app.list_shown("https://prod-fedcba9876543210.example.org"));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).link_connect_address("made"), None);
+    assert!(!said(&runtime).contains(ANYWHERE));
+    let listed = far.clone();
+    runtime.update(move |app, _| app.list_shown(&listed));
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.link_connect_address("made"), Some(far.clone()));
+    assert_eq!(main.mcp_url().expect("a URL").0, format!("{far}/mcp"));
+}
+
+/// The switch is on already, so it is not what helps.
+#[test]
+fn use_in_another_app_says_why_there_is_no_url() {
+    let mut runtime = scene_timed("access-cloud-on", goes_on);
+    main_mut(&mut runtime).origin = "http://192.0.2.10:4773".into();
+    link_stands_over(&mut runtime, &connect_switch_scenes::linked_open(), false);
+    assert!(said(&runtime).contains("The URL is not known here."));
+    assert!(runtime.find("not-public").is_none() && !said(&runtime).contains(ANYWHERE));
 }
 
 #[test]
@@ -719,6 +786,68 @@ fn the_server_s_addresses_are_said_and_one_is_chosen() {
     );
     let reachable = main_of(&runtime).reachable().expect("an address");
     assert_eq!(reachable.url, "http://198.51.100.7:4773");
+}
+
+/// Over plain HTTP at home the app does not learn them, which is not as if there were none.
+#[test]
+fn addresses_that_are_not_shown_over_this_way_are_said_to_be_there() {
+    let mut runtime = scene("access-network");
+    assert!(runtime.find("copy-address").is_some());
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let all = config.as_object_mut().expect("an object");
+    all.remove("directEndpoints");
+    all.insert("directEndpointsWithheld".to_owned(), true.into());
+    main_mut(&mut runtime).set_config(&config);
+    settle(&mut runtime);
+    assert!(runtime.find("reachable").is_some() && runtime.find("copy-address").is_none());
+    assert!(said(&runtime).contains("Shown when connected over Talia Connect, HTTPS or SSH."));
+}
+
+#[test]
+fn the_tailscale_switch_asks_first_and_is_locked_by_a_policy() {
+    let mut runtime = scene("access-tailscale-on");
+    assert!(said(&runtime).contains("Everyone on your tailnet can reach this server here."));
+    assert!(said(&runtime).contains("https://box.example.ts.net"));
+    press(&mut runtime, "tailscale-switch");
+    assert!(said(&runtime).contains("Disable Tailscale HTTPS?"));
+    press(&mut runtime, "tailscale-no");
+    assert!(runtime.state.tailnet.question().is_none());
+
+    // It is off, and Tailscale still has the route.
+    let runtime = scene("access-tailscale-left");
+    let left = "The Tailscale route on port 443 could not be taken down yet";
+    assert!(said(&runtime).contains(left));
+    assert!(said(&runtime).contains("tailscale serve --https=443 --set-path=/ off"));
+    let runtime = scene("access-tailscale-network");
+    assert!(said(&runtime).contains("Tailscale is on another network now."));
+    let runtime = scene("access-tailscale-program");
+    assert!(said(&runtime).contains("on port 443 leads to another program now. Look before"));
+    assert!(said(&runtime).contains("nothing is published on port 8443"));
+    // What becomes of somebody's own lines is said before.
+    let runtime = scene("access-tailscale-own-lines");
+    assert!(said(&runtime).contains("Lines that go: Nice=5."));
+
+    let mut runtime = scene("access-tailscale-managed");
+    assert!(said(&runtime).contains("Example's policy does not allow"));
+    assert!(!runtime.state.may_publish());
+    runtime.update(|app, _| app.press_tailnet());
+    assert!(runtime.state.tailnet.question().is_none());
+
+    // The port that was not looked at yet is not taken for the one that was.
+    let mut runtime = scene("access-tailscale-setup");
+    assert!(said(&runtime).contains("Restart and enable"));
+    runtime.update(|app, _| *app.tailnet_port() = rune::TextEdit::new("0"));
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("Enter a port from 1 to 65535."));
+    assert!(!said(&runtime).contains("Restart and enable"));
+}
+
+/// Another machine's server is not this computer's to change.
+#[test]
+fn a_server_elsewhere_has_no_tailscale_switch() {
+    let runtime = scene("access-network");
+    assert!(runtime.find("tailscale").is_some());
+    assert!(runtime.find("tailscale-switch").is_none());
 }
 
 #[test]

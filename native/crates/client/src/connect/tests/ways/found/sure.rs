@@ -5,25 +5,33 @@ use futures_util::FutureExt as _;
 
 use super::unencrypted::{leading, port};
 use super::*;
-use crate::client::Event;
+use crate::client::{Event, News};
+use crate::connect::Yes;
+use crate::network;
 use crate::offline::headline;
+use crate::routes::Found;
 
 const HOST: &str = "100.80.1.2";
 
 impl Both {
-    /// Hears what the machine tells now, and waits until that is over.
-    async fn has_heard(&mut self, number: u64) {
+    /// Hears what the machine tells now, and waits until that is over. What the app is told of its
+    /// addresses then, and whether that some are not shown.
+    async fn has_heard(&mut self, number: u64) -> (Value, bool) {
         self.hears(number);
         let heard = async {
             loop {
                 let event = self.client.next_event().await.expect("an event");
-                if matches!(event, Event::Streamed { number: one, .. } if one == number) {
-                    return;
+                if let Event::Streamed { number: one, news } = event
+                    && one == number
+                    && let News::Values(values) = news
+                {
+                    let config = &values[0]["config"];
+                    return (config["directEndpoints"].clone(), network::withheld(config));
                 }
             }
         };
         let heard = tokio::time::timeout(PATIENCE, heard).await;
-        heard.expect("it is heard in time");
+        heard.expect("it is heard in time")
     }
 
     /// What is on the disk, as an app from before writes it, with these addresses more.
@@ -53,6 +61,32 @@ fn file_of(folder: &std::path::Path) -> Option<std::path::PathBuf> {
         true => Some(one.path()),
         false => file_of(&one.path()),
     })
+}
+
+/// The app offers them to others: in a link that lets a device in, and to another machine.
+#[tokio::test]
+async fn the_app_is_told_only_of_those_that_it_may_offer() {
+    let stage = Stage::new().await;
+    let own = Door::to(&stage.there.machine, false).await;
+    let door = Door::to(&stage.there.machine, false).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(Some(&own), door, stage, false).await;
+    both.over(ACCOUNT).await;
+    let all = json!([{"httpBaseUrl": near, "kind": "lan"}]);
+    assert_eq!(both.has_heard(1).await, (all.clone(), false));
+    both.door.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    both.over(&near).await;
+    assert_eq!(both.has_heard(2).await, (Value::Null, true));
+    tells(&both.stage.there, &[]);
+    assert_eq!(both.has_heard(3).await, (Value::Null, false));
+    tells(&both.stage.there, &[&near]);
+    // At an address of this computer itself nobody is in between.
+    own.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    both.over(&own.origin).await;
+    assert_eq!(both.has_heard(4).await, (all, false));
 }
 
 /// An encrypted address where nobody answers. It is taken for as long as the listener is there.
@@ -263,4 +297,63 @@ async fn while_it_cannot_be_told_again_the_app_says_what_is_the_matter() {
         );
     }
     drop(listener);
+}
+
+/// Over which kinds of way the app offers to others the addresses that the machine tells.
+#[tokio::test]
+async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let paired = |saved: &str, origin: &str| {
+        let session = Session {
+            origin: origin.to_owned(),
+            environment_id: MACHINE.to_owned(),
+            label: "A machine".to_owned(),
+            token: PAIRED.into(),
+        };
+        Route::paired(saved, session)
+    };
+    let by_hand = |origin: &str| paired(origin, origin);
+    let itself = |origin: &str, tailscale: bool| {
+        let origin = origin.to_owned();
+        Route::found(&Found { origin, tailscale }, &machine, &Yes::new(true))
+    };
+    for (what, way, are_offered) in [
+        (
+            "SSH",
+            paired("http://made-up.ssh.invalid", "http://127.0.0.1:4773"),
+            true,
+        ),
+        ("this computer", by_hand("http://127.0.0.1:4773"), true),
+        ("HTTPS", by_hand("https://box.example.org"), true),
+        ("home, by hand", by_hand("http://192.168.1.20:4773"), false),
+        (
+            "Tailscale, by hand",
+            by_hand("http://100.80.1.2:4773"),
+            false,
+        ),
+        (
+            "Tailscale's name, by hand",
+            by_hand("http://desk.tail1234.ts.net:4773"),
+            false,
+        ),
+        (
+            "the account",
+            Route::over_connect(ACCOUNT, machine.clone()),
+            true,
+        ),
+        (
+            "Tailscale, found",
+            itself("http://100.80.1.2:4773", true),
+            true,
+        ),
+        (
+            "home, found",
+            itself("http://192.168.1.20:4773", false),
+            false,
+        ),
+    ] {
+        assert_eq!(!way.is_plain(), are_offered, "{what}");
+    }
 }

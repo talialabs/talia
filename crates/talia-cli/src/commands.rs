@@ -1195,6 +1195,16 @@ const SERVICE_COMMANDS: &[Spec] = &[
                 description: "Accept connections from your local network and tailnet.",
             },
             Flag {
+                name: "tailscale-serve",
+                kind: Kind::Switch,
+                description: "Publish it over HTTPS on your tailnet with Tailscale Serve.",
+            },
+            Flag {
+                name: "tailscale-serve-port",
+                kind: Kind::Positive,
+                description: "HTTPS port of that address (default 443).",
+            },
+            Flag {
                 name: "static-dir",
                 kind: Kind::Text,
                 description: "The built web app.",

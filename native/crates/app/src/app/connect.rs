@@ -531,7 +531,7 @@ impl App {
                 .filter(|one| {
                     let id = &one.linked.environment_id;
                     one.reach != Reach::Checking
-                        && !one.other_version
+                        && one.other_version.is_none()
                         && here.as_ref() != Some(id)
                         && !self.connect.removed.contains(id)
                         && !self.connect.moving.contains(id)
@@ -833,7 +833,7 @@ impl App {
     pub(super) fn begin_of_account(&mut self, environment_id: &str) -> bool {
         let mut listed = self.connect.roster.machines.iter();
         let listed = listed.find(|one| one.linked.environment_id == environment_id);
-        let Some(listed) = listed.filter(|one| !one.other_version).cloned() else {
+        let Some(listed) = listed.filter(|one| one.other_version.is_none()).cloned() else {
             return false;
         };
         let has_own = self.lacks_way_over_account(environment_id);
@@ -996,7 +996,7 @@ mod tests {
 
     #[test]
     fn other_machines_are_told_where_one_of_the_account_is() {
-        let mut app = scene("connect-map");
+        let app = scene("connect-map");
         let saved = |app: &App, id: &str| {
             let mut known = app.machines.known.iter();
             known
@@ -1021,6 +1021,20 @@ mod tests {
             app.link_urls(&paired),
             ["https://studio.example.net", "https://studio.example.org"]
         );
+        // It is offered first where this app reaches it now: at home, though it is saved as one of
+        // the account.
+        let mut app = scene("connect-routes");
+        let mut workshop = saved(&app, "workshop");
+        let near = "http://192.168.1.21:3773";
+        let screen = app.screen_of_mut("workshop").expect("its screen");
+        let way = screen.view.way.as_mut().expect("a way");
+        near.clone_into(&mut way.origin);
+        workshop.origin.clone_from(&way.saved);
+        assert_eq!(
+            app.link_urls(&workshop),
+            [near, "https://workshop.example.org"]
+        );
+        let mut app = scene("connect-map");
         app.connect.roster = Arc::default();
         let studio = saved(&app, "studio");
         assert_eq!(app.link_urls(&studio), Vec::<String>::new());

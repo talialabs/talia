@@ -67,6 +67,8 @@ pub struct State {
     sign_in: Option<SignIn>,
     /// The address of the account service. None in a picture.
     service: Option<String>,
+    /// Where the account has the machine, as of the last look.
+    listed: Option<String>,
     /// A press has ended, and the account's list is of before it.
     unlisted: bool,
     /// It is the server of the computer that the app runs on.
@@ -352,8 +354,23 @@ impl Main {
     }
 
     /// Where its tunnel leads to it, for a pairing link: only while it is linked with Talia Connect,
-    /// the tunnel is open, and nothing is being changed about that.
+    /// the tunnel is open, and nothing is being changed about that. Over a way over which the machine's
+    /// word does not count for that, only where the account has it too.
     pub(crate) fn connect_address(&self) -> Option<String> {
+        self.current_link()?.address(self.listed_at())
+    }
+
+    /// Whether it leads there, and the app does not say where, as it is not sure of it.
+    pub(crate) fn withholds_connect_address(&self) -> bool {
+        { self.current_link() }.is_some_and(|link| link.withholds_address(self.listed_at()))
+    }
+
+    fn listed_at(&self) -> Option<&str> {
+        self.connect_switch.listed.as_deref()
+    }
+
+    /// Its link with Talia Connect as it is now, with nothing being changed about it.
+    fn current_link(&self) -> Option<&LinkState> {
         let state = &self.connect_switch;
         let Known::Read(link) = &state.known else {
             return None;
@@ -361,7 +378,7 @@ impl Main {
         let service = state.service.as_deref();
         let elsewhere = service.is_some_and(|service| link.is_elsewhere(service));
         let holds = state.fresh && !state.stale && state.switching.is_none() && !elsewhere;
-        link.address().filter(|_| holds)
+        holds.then_some(link)
     }
 
     /// Whether the machine was reached at that address when it last looked.
@@ -682,6 +699,7 @@ impl App {
         let sign_in = self.connect_sign_in().cloned();
         let (mut changed, mut due, mut asks) = (false, None, false);
         for server in self.all_servers() {
+            let listed = self.connect.origin_of(&server).map(str::to_owned);
             // As the setup after a sign-in names it.
             let here = self.this_computer() == Some(&*server);
             let Some(main) = self.server_mut(&server) else {
@@ -690,6 +708,8 @@ impl App {
             changed |= main.hear_link_behind();
             let state = &mut main.connect_switch;
             changed |= std::mem::replace(&mut state.this_computer, here) != here;
+            changed |= state.listed != listed;
+            state.listed = listed;
             if state.sign_in != sign_in || state.service.as_deref() != service {
                 state.sign_in.clone_from(&sign_in);
                 state.service = service.map(str::to_owned);

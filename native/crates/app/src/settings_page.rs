@@ -388,7 +388,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Maintenance => upkeep_view::maintenance(look, app, main, layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, layer),
         Page::Reports => crate::fault_reports_view::page(look, app, main, layer),
-        Page::Labs => crate::labs_view::page(look, main, layer),
+        Page::Labs => crate::labs_view::page(look, app, main, layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, layer),
         Page::Links => col()
@@ -437,6 +437,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .chain(sign_in_view::dialogs(look, main, window))
             .chain(trackers_view::question(look, main, window))
             .chain(access_view::dialogs(look, main, window))
+            .chain(crate::network_view::question(look, app, window))
             .chain(tools_view::dialogs(look, main, window))
             .chain(secrets_page_view::dialogs(look, main, window))
             .chain(device_settings_view::dialogs(look, main, window))
