@@ -168,7 +168,9 @@ async fn replay(name: &str) {
         let at = format!("{name}: {label}");
         let answer = replay.send(&exchange["request"]).await;
         let caller = exchange["request"]["headers"]["authorization"].as_str();
-        let expected = match caller.is_some_and(|it| replay.tokens.contains_key(it)) {
+        // One that is not let in may be an agent whose thread has ended.
+        let agent = caller.is_none_or(|it| replay.tokens.contains_key(it));
+        let expected = match agent || exchange["response"]["status"] == 401 {
             true => &told(&exchange["response"]),
             false => &exchange["response"],
         };

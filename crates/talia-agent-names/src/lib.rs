@@ -142,7 +142,7 @@ pub fn text(words: &str) -> Cow<'_, str> {
         Regex::new(concat!(
             r"(?P<call>mcp__t3[-_]code(?P<direct>-direct)?__(?P<tool>[a-z0-9_]*))",
             r"|(?P<tag>t3_code(?:_[a-z0-9_]+)?)",
-            r"|(?P<name>t3_[a-z][a-z0-9_]*)",
+            r"|(?P<name>t3_[a-z][a-z0-9_]*|talia_(?:report|import))",
             r"|(?P<server>t3-code(?P<second>-direct)?)",
             r"|(?P<kept>T3 Code for GitHub)",
             r"|(?P<connect>T3 Connect)",

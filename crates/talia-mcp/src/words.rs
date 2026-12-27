@@ -14,7 +14,8 @@ use talia_agent_names::{shown_call, text, texts};
 use crate::methods::{CallResult, Refused};
 
 /// The fields of an answer that hold a sentence of the server's.
-const OWN_WORDS: [&str; 12] = [
+const OWN_WORDS: [&str; 13] = [
+    "detail",
     "next",
     "note",
     "notListed",

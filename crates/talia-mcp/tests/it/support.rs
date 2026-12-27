@@ -42,9 +42,20 @@ pub fn fixture(name: &str) -> Value {
 }
 
 /// What upstream was recorded to answer, as an agent of a thread here reads it.
+/// Ids of themes stay, and what a report is about, which the agent wrote itself.
 pub fn told(recorded: &Value) -> Value {
+    const NO_WORDS: [&str; 4] = ["builtIn", "current", "subject", "themeId"];
     let mut told = recorded.clone();
-    talia_agent_names::texts(&mut told);
+    match &mut told {
+        Value::Object(fields) => {
+            let words = { fields.iter_mut() }.filter(|(key, _)| !NO_WORDS.contains(&key.as_str()));
+            words.for_each(|(_, value)| *value = self::told(value));
+        }
+        Value::Array(values) => values
+            .iter_mut()
+            .for_each(|value| *value = self::told(value)),
+        value => talia_agent_names::texts(value),
+    }
     told
 }
 

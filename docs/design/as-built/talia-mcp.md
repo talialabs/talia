@@ -1,6 +1,6 @@
 # talia-mcp (T31)
 
-The server's own MCP server, `t3-code`: every session of an agent gets it.
+The server's own MCP server: every session of an agent gets it, as `talia` and with talia's names of the tools (`talia-agent-names.md`). Here they are named as they are stored, by upstream's.
 
 ## What exists
 

@@ -10,6 +10,8 @@ use crate::support::fixture;
 use crate::threads::{Stage, stage_of};
 
 const TOOL: &str = "talia_report";
+/// As agents know it.
+const SHOWN: &str = "report_app_fault";
 
 async fn staged() -> Stage {
     let mut recorded = fixture("wire/widget-tools.json");
@@ -48,11 +50,12 @@ fn it_is_beside_upstreams_tools_and_takes_what_the_folder_takes() {
     assert_eq!(properties["place"]["enum"], json!(PLACES));
     // A report names the tool it is about; every other word there is refused.
     for tool in DEFINITIONS.iter().chain(OWN.iter()) {
-        assert!(
-            talia_reports::is_subject(&tool.name),
-            "data/tools.txt lacks {}",
-            tool.name
-        );
+        for name in [&*tool.name, talia_agent_names::shown(&tool.name)] {
+            assert!(
+                talia_reports::is_subject(name),
+                "data/tools.txt lacks {name}"
+            );
+        }
     }
 }
 
@@ -64,9 +67,14 @@ async fn agents_have_it_until_a_person_switches_it_off() {
     let agent = session.authorization.reveal();
     let link = "Bearer link-full-access";
     let with_it = names(&stage, agent).await;
-    assert_eq!(with_it.last().map(String::as_str), Some(TOOL));
+    assert_eq!(with_it.last().map(String::as_str), Some(SHOWN));
     // Another machine's agents have a talia of their own.
-    assert!(!names(&stage, link).await.iter().any(|name| name == TOOL));
+    assert!(
+        !names(&stage, link)
+            .await
+            .iter()
+            .any(|name| name == TOOL || name == SHOWN)
+    );
 
     let folder = Folder::of(stage.state_dir());
     folder.offer_to_agents(false).unwrap();
@@ -74,7 +82,7 @@ async fn agents_have_it_until_a_person_switches_it_off() {
     let refused = report(&stage, agent, draft("It was lost.")).await;
     assert_eq!(
         refused["error"]["message"],
-        format!("Tool '{TOOL}' not found")
+        format!("Tool '{SHOWN}' not found")
     );
     folder.offer_to_agents(true).unwrap();
     assert_eq!(names(&stage, agent).await, with_it);
@@ -133,7 +141,7 @@ async fn an_agent_that_writes_a_report_is_offered_nothing() {
         let refused = stage.passing_time(asked).await;
         assert_eq!(
             refused["error"]["message"],
-            format!("Tool '{tool}' not found")
+            format!("Tool '{}' not found", talia_agent_names::shown(tool))
         );
     }
 }

@@ -284,18 +284,19 @@ pub fn combine_pull_request_watch_wakes(
         return Some((only.text.clone(), only.outcome, only.summary.clone()));
     }
     let closing = format!("\n\n{PULL_REQUEST_WATCHING_CLOSING}");
+    // A wake that was queued before the agents were told of talia by its name.
+    let older = closing.replace("talia wakes", "T3 Code wakes");
     let mut watching = false;
     let mut parts: Vec<&str> = sections
         .iter()
-        .map(
-            |section| match section.text.strip_suffix(closing.as_str()) {
-                Some(text) => {
-                    watching = true;
-                    text
-                }
-                None => &section.text,
-            },
-        )
+        .map(|section| {
+            let text = section.text.as_str();
+            let ending = [&closing, &older]
+                .into_iter()
+                .find_map(|closing| text.strip_suffix(closing.as_str()));
+            watching |= ending.is_some();
+            ending.unwrap_or(text)
+        })
         .collect();
     if watching {
         parts.push(WATCHING_CLOSING_PLURAL);

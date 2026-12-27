@@ -483,7 +483,8 @@ async fn as_closed_inside(name: &str) {
         let call = &told(call);
         let (their_not_run, theirs) = outcome(call);
         let closed = |text: &str| refuses(text) || text.contains("\"code\":\"parent_not_active\"");
-        if not_run == Some(&format!("Tool '{tool}' not found")) || their_not_run.is_some() {
+        let shown = talia_agent_names::shown(tool);
+        if not_run == Some(&format!("Tool '{shown}' not found")) || their_not_run.is_some() {
             absent.insert(format!(
                 "{tool}: talia {not_run:?}, upstream {their_not_run:?}"
             ));

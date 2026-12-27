@@ -459,7 +459,7 @@ impl Cli {
         self.record(&stored);
         let prompt = prompt.rsplit("User message:\n").next().unwrap_or_default();
         // A task comes with a line about its sender before it. A wake only quotes one.
-        let task = { prompt.strip_prefix("[T3 Code: ") }
+        let task = { prompt.strip_prefix("[talia: ") }
             .and_then(|rest| rest.split_once("]\n\n"))
             .map_or(prompt, |(_, task)| task);
         self.init();

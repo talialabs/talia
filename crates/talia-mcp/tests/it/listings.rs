@@ -55,7 +55,9 @@ async fn every_caller_sees_what_upstream_lists() {
             let definition = DEFINITIONS.iter().find(|it| it.name == name).unwrap();
             let description = talia_agent_names::text(&definition.description);
             assert_eq!(tool["description"], *description);
-            assert_eq!(tool["inputSchema"], told(&definition.input_schema));
+            let mut schema = definition.input_schema.clone();
+            talia_agent_names::told(&mut schema);
+            assert_eq!(tool["inputSchema"], schema);
         }
     }
 }

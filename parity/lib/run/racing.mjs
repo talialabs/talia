@@ -154,7 +154,8 @@ const unsaid = (value) => {
 
 // What an agent is told: talia calls itself and its tools by its own names there (talia-agent-names), and says in one
 // sentence whose they are. Both sides are read in talia's names. Everything else, the wire and what is stored, has
-// upstream's names on both sides and is compared as it is.
+// upstream's names on both sides and is compared as it is, but for two things that follow from what an agent is told:
+// the texts for agents that are stored too (SAID_TO_AGENTS), and how many bytes of texts Claude was sent.
 const TOLD = /^(?:claude|codex|agy) conversations$|^claude one-shot calls$|^(?:what|how) .* (?:asked|told|sent|given|read|wrote)\b|^the servers opencode was told of$/;
 const TOOLS = new Map(
   readFileSync(new URL("../../../crates/talia-agent-names/data/tools.txt", import.meta.url), "utf8")
@@ -167,6 +168,7 @@ const WHOSE_TOOLS = new RegExp(`\n\n${WHOSE}|\n${WHOSE}\n|${WHOSE}\n\n`, "g");
 const inTalias = (text) =>
   text
     .replace(WHOSE_TOOLS, "")
+    .replace(/\bmcp__t3-code(?=(?:-direct)?__)|\bmcp_servers\.t3-code\b/g, (name) => name.replace("t3-code", "talia"))
     .replace(/\bt3_[a-z_]+/g, (name) => TOOLS.get(name) ?? (name.endsWith("_") ? name.slice(3) : name))
     .replace(/\bt3_code_(?=\w+)/g, "talia_")
     .replace(/(?<![\w./-])t3-code(?=-direct|-[0-9a-f]{16}|(?![\w-]))/g, "talia")
@@ -178,11 +180,46 @@ const renamed = (value) => {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [inTalias(key), renamed(item)]));
 };
 
+// Whole texts for an agent, by how they begin: what was said before in the thread, and what happened while it was away.
+const SAID_TO_AGENTS = /^Provider context handoff\. |^Note: the (?:T3|talia) server restarted, /;
+const mapped = (value, change) => {
+  if (Array.isArray(value)) return value.map((item) => mapped(item, change));
+  if (value === null || typeof value !== "object") return change(value);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, change(mapped(item, change), key)]));
+};
+
+// `claudeAttachmentBudget.bytesUsed` is the sum of the messages a session was sent, as JSON. Each sum of a side, with
+// what it is once the messages are in talia's names: worked out and not let pass, so that a wrong sum still shows.
+const bytes = (text) => Buffer.byteLength(JSON.stringify(text));
+function sentBytes(records) {
+  const sums = new Map();
+  for (const conversation of records.find(({ label }) => label === "claude conversations")?.value ?? []) {
+    let [sum, now] = [0, 0];
+    for (const { prompt } of conversation.filter((entry) => entry.prompt !== undefined)) {
+      sum += bytes(prompt);
+      now += bytes(inTalias(prompt));
+      if (sum !== now) sums.set(sum, now);
+    }
+  }
+  return sums;
+}
+
+// talia forbids a thread of OpenCode the server's own tools under the names of other threads, as upstream does, and as
+// an older version named them too: one rule more, which only forbids.
+const isOwnRule = (rule) => rule?.action === "talia-????????????????_*" && rule.effect === "deny";
+const withoutOwnRule = (value) =>
+  mapped(value, (item, key) => (key === "permissions" && Array.isArray(item) ? item.filter((rule) => !isOwnRule(rule)) : item));
+
 /** A side with what its agents were told in talia's names. */
-export const inTaliasNames = (side) => ({
-  ...side,
-  records: side.records.map((record) => (TOLD.test(record.label) ? { ...record, value: renamed(record.value) } : record)),
-});
+export function inTaliasNames(side) {
+  const sums = sentBytes(side.records);
+  const stored = (value, key) => {
+    if (key === "bytesUsed") return sums.get(value) ?? value;
+    return typeof value === "string" && SAID_TO_AGENTS.test(value) ? inTalias(value) : value;
+  };
+  const read = (record) => (TOLD.test(record.label) ? renamed(withoutOwnRule(record.value)) : mapped(record.value, stored));
+  return { ...side, records: side.records.map((record) => ({ ...record, value: read(record) })) };
+}
 
 /** A side without what talia leaves out of the agents' instructions. */
 export const withoutFeedback = (side) => ({
