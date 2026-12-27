@@ -349,6 +349,9 @@ impl Screens {
         let folder = crate::scene_folder();
         let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
         let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+        // What counts is where the screen comes to rest. The frames until then were most of the
+        // walk's time.
+        runtime.set_system_reduced_motion(true);
         let (_, fill) = { scenes::ALL.iter() }
             .find(|(scene, _)| *scene == self.screen)
             .expect("a scene");
@@ -884,30 +887,46 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static str> {
 pub(crate) fn press_all(
     screens: impl Iterator<Item = &'static str>,
 ) -> (usize, BTreeMap<String, Vec<&'static str>>) {
-    // One thread for each screen: a build without optimisations draws slowly.
     let taken = &Mutex::new(BTreeSet::new());
+    let left = &Mutex::new(screens.collect::<Vec<_>>().into_iter());
+    let next = || {
+        left.lock()
+            .expect("nothing fails while it holds this")
+            .next()
+    };
+    let one = |screen: &'static str| {
+        let start = Instant::now();
+        let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
+        let pressed = walk(screen, taken, &mut dead, &mut off);
+        println!(
+            "{screen}: {pressed} presses in {}ms, dead: {dead:?}",
+            start.elapsed().as_millis()
+        );
+        (screen, pressed, dead, off)
+    };
+    // As many screens at once as there are cores. All 240 of a part at once kept 5 GB of windows.
+    let cores = std::thread::available_parallelism().map_or(4, usize::from);
     let walked: Vec<_> = std::thread::scope(|scope| {
-        let threads: Vec<_> = screens
-            .map(|screen| {
-                // Named after its screen: an overflow says nothing but the name of the thread.
-                let thread = std::thread::Builder::new()
-                    .name(screen.to_owned())
-                    .stack_size(STACK);
-                let walked = thread.spawn_scoped(scope, move || {
-                    let start = Instant::now();
-                    let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
-                    let pressed = walk(screen, taken, &mut dead, &mut off);
-                    println!(
-                        "{screen}: {pressed} presses in {}s, dead: {dead:?}",
-                        start.elapsed().as_secs()
-                    );
-                    (screen, pressed, dead, off)
-                });
-                walked.expect("a thread")
+        let workers: Vec<_> = { 0..cores }
+            .map(|_| {
+                scope.spawn(|| {
+                    let walk_next = |screen: &'static str| {
+                        // Named after its screen: an overflow says nothing but the name of the thread.
+                        let thread = std::thread::Builder::new()
+                            .name(screen.to_owned())
+                            .stack_size(STACK);
+                        std::thread::scope(|scope| {
+                            let walked = thread.spawn_scoped(scope, || one(screen));
+                            let walked = walked.expect("a thread");
+                            walked.join().expect("the walk of a screen")
+                        })
+                    };
+                    std::iter::from_fn(next).map(walk_next).collect::<Vec<_>>()
+                })
             })
             .collect();
-        { threads.into_iter() }
-            .map(|thread| thread.join().expect("the walk of a screen"))
+        { workers.into_iter() }
+            .flat_map(|worker| worker.join().expect("the walks of a core"))
             .collect()
     });
     let mut dead: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();

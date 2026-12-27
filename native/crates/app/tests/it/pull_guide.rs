@@ -7,6 +7,7 @@ use talia_native::app::pull_code::Tab;
 use talia_native::pull_guide_scenes::{failed, writing};
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::{comment_help_scenes, issues_scenes, pull_code_scenes, pull_guide_scenes};
+use talia_native_client::pull_code::context;
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::beside;
@@ -471,6 +472,22 @@ fn a_comment_on_lines_of_the_guide_waits_for_the_review() {
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
     reach(&mut runtime, "pull-held-delete:held-1");
     assert!(waiting(&runtime).is_empty());
+}
+
+/// The rows of the code are kept while the tab moves, and a press on one has to reach the pane the
+/// guide is in now: it did nothing at all.
+#[test]
+fn hidden_lines_of_the_guide_are_read_after_it_moved_to_the_side_panel() {
+    let mut runtime = timed("pull-help-guide");
+    press(&mut runtime, "to-panel");
+    let texts = |runtime: &Runtime<App>| asked(runtime, context::CONTENTS).len();
+    assert_eq!(texts(&runtime), 0);
+    let hidden = { runtime.elements().into_iter() }
+        .find(|one| one.accessible_name.as_deref() == Some("Show 1 hidden lines"))
+        .expect("the button");
+    runtime.click(&hidden.path);
+    settle(&mut runtime);
+    assert_eq!(texts(&runtime), 1);
 }
 
 /// Removing the server takes a comment typed under lines of the guide with it.

@@ -277,6 +277,7 @@ pub struct DiffView<S> {
     whole: bool,
     fold_row: FoldRow,
     header_height: Option<f32>,
+    handlers_version: u64,
     trailing_space_on_double_click: bool,
     touch_select_code: bool,
     caret_browsing: bool,
@@ -299,6 +300,7 @@ impl<S: 'static> DiffView<S> {
             whole: false,
             fold_row: FoldRow::default(),
             header_height: None,
+            handlers_version: 0,
             trailing_space_on_double_click: false,
             touch_select_code: false,
             caret_browsing: false,
@@ -313,6 +315,16 @@ impl<S: 'static> DiffView<S> {
     /// The view's element key (`"diff"` by default); give each diff in a window its own.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = key.into();
+        self
+    }
+
+    /// What the handlers have captured that can change while the diff stays the same, as the place
+    /// it is shown in. A row that is kept has the handlers it was built with, so with another
+    /// version every row is built again.
+    pub fn handlers_version(mut self, version: impl std::hash::Hash) -> Self {
+        let mut hasher = std::hash::DefaultHasher::new();
+        version.hash(&mut hasher);
+        self.handlers_version = std::hash::Hasher::finish(&hasher);
         self
     }
 
@@ -388,6 +400,7 @@ impl<S: 'static> DiffView<S> {
             whole: self.whole,
             fold_row: self.fold_row,
             header_height: self.header_height,
+            handlers_version: self.handlers_version,
             trailing_space_on_double_click: self.trailing_space_on_double_click,
             touch_select_code: self.touch_select_code,
             caret_browsing: self.caret_browsing,
@@ -441,6 +454,7 @@ struct View {
     whole: bool,
     fold_row: FoldRow,
     header_height: Option<f32>,
+    handlers_version: u64,
     trailing_space_on_double_click: bool,
     touch_select_code: bool,
     caret_browsing: bool,
@@ -592,7 +606,7 @@ impl View {
         let r = st.rows[i];
         let key_buf = st.keys[i].format_buf();
         let key = key_buf.as_str();
-        let base_ver = (self.look.version, st.rev, st.view_width().to_bits(), self.labels_version);
+        let base_ver = (self.look.version, st.rev, st.view_width().to_bits(), self.labels_version, self.handlers_version);
         let el = match r {
             Row::File(f) => self.file_header(s, st, f as usize, false),
             Row::Note(f) => {
@@ -613,7 +627,7 @@ impl View {
                 let split_w = if !st.wraps() && st.mode() == DiffMode::Split { st.view_width().to_bits() } else { 0 };
                 let (highlights, marked) = (self.row_highlights(s, st, r), self.bind.row_marked(s, st, r));
                 let version = (
-                    (self.look.version, st.rev, split_w, self.labels_version),
+                    (self.look.version, st.rev, split_w, self.labels_version, self.handlers_version),
                     (st.row_selected(i, Some(Side::Old)), st.row_selected(i, Some(Side::New)), marked),
                     (st.row_cursor(i), st.copy_side(), self.comment_sides(st, r)),
                     (
