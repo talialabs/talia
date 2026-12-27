@@ -23,6 +23,7 @@ use super::notices::Notice;
 use super::pages::Page;
 use super::picture_shelf::Key;
 use super::players::{self, Shelf};
+use super::tab_player::is_of_tab;
 use super::{Main, PaneId, settings};
 
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
@@ -50,6 +51,8 @@ pub enum Origin {
     },
     /// A diagram of a text, by its source: drawn anew at every size. The file is what is saved.
     Diagram { source: String, file: Arc<[u8]> },
+    /// What has a tab of its own to play in, by the key of its player.
+    Tab(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -259,6 +262,9 @@ pub(super) fn played_origin(key: &str) -> (Option<&str>, Origin) {
     if let Some(id) = key.strip_prefix("\0attachment:") {
         return (None, Origin::Attachment(id.to_owned()));
     }
+    if is_of_tab(key) {
+        return (None, Origin::Tab(key.to_owned()));
+    }
     let aside = key.strip_prefix("\0beside:");
     let (beside, source) = match aside.and_then(|rest| rest.split_once('\0')) {
         Some((thread, source)) => (Some(thread), source),
@@ -358,6 +364,17 @@ impl Seen {
     #[must_use]
     pub fn played(&self, source: &str) -> Option<&str> {
         self.played.get(source)?.as_deref()
+    }
+
+    /// None when nobody asked for its address, else whether that is here.
+    pub(super) fn is_placed(&self, key: &str) -> Option<bool> {
+        self.played.get(key).map(Option::is_some)
+    }
+
+    /// Lets go of a player and of where it had its file from.
+    pub(super) fn forget_player(&mut self, key: &str) {
+        self.played.remove(key);
+        self.players.forget(key);
     }
 
     /// The player of a video or a sound, by the same key.
@@ -784,6 +801,8 @@ impl Main {
                 }
                 None => then(self, Err(no_file())),
             },
+            // A video or a sound, never a picture.
+            Origin::Tab(_) => then(self, Err(no_file())),
         }
     }
 
@@ -1253,13 +1272,16 @@ impl Main {
         let origin = self.origin.clone();
         let of = self.shelf_of();
         self.call(call, move |main, answer| {
-            // Another thread is open now.
-            if main.shelf_of() != of {
+            // Another thread is open now, or its tab has gone.
+            if main.shelf_of() != of || main.seen.is_placed(&key).is_none() {
                 return;
             }
             let address = answer.ok();
             match address.as_ref().and_then(attached::address) {
                 Some(path) => {
+                    if let Some(answer) = &address {
+                        main.seen.players.keep_revision(&key, answer);
+                    }
                     let address = format!("{}{path}", origin.trim_end_matches('/'));
                     main.player_at_path(&key, path);
                     main.seen.played.insert(key, Some(address));

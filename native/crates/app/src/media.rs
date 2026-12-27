@@ -668,7 +668,7 @@ pub(crate) fn open_checked(app: &mut App, tx: &mut Tx) -> bool {
 }
 
 /// Opens `address` in the program the system has for it; without one yet, it is asked for again.
-fn opens(
+pub(crate) fn opens(
     address: Option<String>,
     again: impl Fn(&mut Main) + 'static,
 ) -> impl Fn(&mut App) + 'static {

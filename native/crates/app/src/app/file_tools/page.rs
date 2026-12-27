@@ -120,7 +120,7 @@ impl Main {
             .as_ref()
             .and_then(|(_, path)| match self.opened_file(path)? {
                 Opened::Ready { text, .. } => Some(Arc::clone(text)),
-                Opened::Loading | Opened::Failed(_) => None,
+                Opened::Loading | Opened::Binary | Opened::Failed(_) => None,
             });
         let is_same = |preview: &Preview| {
             let wanted = wanted.as_ref();

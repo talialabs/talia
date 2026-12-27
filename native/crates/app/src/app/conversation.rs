@@ -52,6 +52,8 @@ pub enum Opened {
         /// Only the beginning of a large file came.
         truncated: bool,
     },
+    /// It is no text, and nothing here shows it.
+    Binary,
     Failed(String),
 }
 
@@ -175,11 +177,11 @@ pub struct ErrorPlace {
     pub retry: Option<(String, bool)>,
 }
 
-/// What the tab of a file says instead of it.
-fn why_unreadable(refusal: Refusal) -> String {
+/// What the tab of a file has instead of it.
+fn unreadable(refusal: Refusal) -> Opened {
     match refusal.tag == file_link::BINARY {
-        true => "No preview for this file".to_owned(),
-        false => refusal.text,
+        true => Opened::Binary,
+        false => Opened::Failed(refusal.text),
     }
 }
 
@@ -717,9 +719,7 @@ impl Main {
             }
             Err(refusal) => {
                 main.file_unreadable(&key);
-                main.file_tools
-                    .files
-                    .insert(key, Opened::Failed(why_unreadable(refusal)));
+                main.file_tools.files.insert(key, unreadable(refusal));
             }
         });
     }
@@ -755,9 +755,7 @@ impl Main {
                 Err(refusal) if refusal.tag == NOT_REACHED => {}
                 Err(refusal) => {
                     main.file_unreadable(&key);
-                    main.file_tools
-                        .files
-                        .insert(key, Opened::Failed(why_unreadable(refusal)));
+                    main.file_tools.files.insert(key, unreadable(refusal));
                 }
             },
         );

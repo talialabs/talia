@@ -21,6 +21,12 @@ const NARROWEST: f32 = 260.0;
 const SHAPE: f32 = 16.0 / 9.0;
 /// A sound's card in an answer, and in a message, where it is as wide as any file's.
 const SOUND: (f32, f32) = (320.0, 256.0);
+/// The most a video and a sound take in a tab of their own, across.
+const TAB: (f32, f32) = (1024.0, 576.0);
+/// A video that is narrower or flatter than this stands between dark strips there: its controls want
+/// room.
+const TALLEST: f32 = 9.0 / 16.0;
+const FLATTEST: f32 = 2.4;
 /// How high what stands under a sound's name is.
 const LINE: f32 = 18.0;
 /// As the pictures and the cards of files have it.
@@ -110,6 +116,39 @@ pub(crate) fn inline(inks: Inks, of: &Of, shown: &Shown) -> El {
     } else {
         sound(inks, of, shown)
     };
+    told_of(of, whole)
+}
+
+/// The player where it has a tab of its own: a video as large as there is room, a sound in the middle.
+pub(crate) fn tab(inks: Inks, of: &Of, shown: &Shown) -> El {
+    let whole = if of.video {
+        // Until its own shape is known it has the usual one. Nothing stands beside it that would move.
+        let face = &shown.face;
+        let shape = shape(face.size.or(face.room)).clamp(TALLEST, FLATTEST);
+        let place = el()
+            .aspect_fit(shape)
+            .max_w(TAB.0)
+            .radius(RADIUS)
+            .clip_rounded(RADIUS)
+            .border(1.0, inks.line);
+        filled(inks, of, shown, place)
+    } else if shown.face.lost.is_some() {
+        lost(inks, of, &shown.face).w(TAB.1)
+    } else {
+        sound(inks, of, shown).w(TAB.1)
+    };
+    col()
+        .key("tab-player")
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .padding(16.0)
+        .center()
+        .child(told_of(of, whole).key("player"))
+}
+
+/// A player with its name, and with its menu.
+fn told_of(of: &Of, whole: El) -> El {
     let whole = whole
         .role("group")
         .label(format!("{} {}", titled(of), of.name));
@@ -305,16 +344,22 @@ fn keyed(of: &Of, whole: El) -> El {
     })
 }
 
+/// Its width over its height.
+fn shape(size: Option<(u32, u32)>) -> f32 {
+    let (width, height) = size.unwrap_or((0, 0));
+    #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+    let shape = width as f32 / height as f32;
+    if width > 0 && height > 0 {
+        shape
+    } else {
+        SHAPE
+    }
+}
+
 /// A video where the conversation has it. Its room is the same from the first picture on, whether it
 /// loads, is there or is lost.
 fn framed(inks: Inks, of: &Of, shown: &Shown) -> El {
-    let (width, height) = shown.face.room.unwrap_or((0, 0));
-    #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-    let shape = if width > 0 && height > 0 {
-        width as f32 / height as f32
-    } else {
-        SHAPE
-    };
+    let shape = shape(shown.face.room);
     let across = VIDEO.0.min(VIDEO.1 * shape).max(NARROWEST);
     let down = (across / shape).min(VIDEO.1);
     let place = el()
@@ -324,6 +369,11 @@ fn framed(inks: Inks, of: &Of, shown: &Shown) -> El {
         .radius(RADIUS)
         .clip_rounded(RADIUS)
         .border(1.0, inks.line);
+    filled(inks, of, shown, place)
+}
+
+/// A video in `place`, or what is said there instead of it.
+fn filled(inks: Inks, of: &Of, shown: &Shown, place: El) -> El {
     if shown.face.lost.is_some() {
         let said = Said::of(of, &shown.face);
         let words = col()

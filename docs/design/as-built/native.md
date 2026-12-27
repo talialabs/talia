@@ -3316,6 +3316,9 @@ thread and the width of the list stay.
 
 - A PNG, JPEG, GIF, WebP or SVG is a picture, through `assets.createUrl`
   (`media-file`): its size, fitted, zoomed by buttons or pinch.
+- A file that is no text and has no view here says "No preview for this file" with "Download", and with "Open" and
+  "Reveal in …" where the host has a file manager (`no_preview_view.rs`, scene `file-binary`). "Save file" and
+  "Download" of any file write it as it comes, so its size does not matter.
 - A Markdown file has Preview and Source; the choice is kept on the device.
   Preview leaves front matter out, and links and pictures start from the file's
   own folder (`tests/upstream/file_markdown.mjs`).
@@ -3979,12 +3982,12 @@ words, files and pictures. Every one gets a worktree of its own.
 - A message's files are cards above it (name, ending and size; "Pasted text" for pasted words), each with
   "Download"; past four, the first three and "Show N more". Words that only name the files get no bubble. A card
   or a file's chip opens a tab of the right panel (`app/attached_file.rs`, `attached_view.rs`): text (the first
-  1 MB), Markdown drawn with a switch to its source, a picture, or "No preview for this file", with "Copy
-  contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
+  1 MB), Markdown drawn with a switch to its source, a picture, a video or a sound in its player, or "No preview
+  for this file" with "Download", with "Copy contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
   `events-files` and `events-file-open`.
 
 Left out on purpose: in the panel no drawn HTML, CSV table, PDF, archive, font or office preview, no streaming of
-texts over 1 MB, no word-wrap switch, no "Add to chat"; video and audio attachments have no player (row 49);
+texts over 1 MB, no word-wrap switch, no "Add to chat";
 chips have no tooltip (name and size, "This context is no longer available."); the terminal, page and skill
 popovers are one list under the message; "Sending…" cards of a message not yet stored are not shown; the sign-in
 of an MCP notice follows the card of row 38.
@@ -4109,6 +4112,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   of it is there, never over a file. One of the web is got as an answer's pictures are, without the session; a web
   page in its place is refused. The web app has only "Save video" in the menu of a right press. How far a download
   is, is not told, only that it is under way. A playlist (HLS) is no player here, so there is none for it.
+- One that is opened as a file, or as a message's attachment, plays in its tab (`app/tab_player.rs`,
+  `tab_player_view.rs`; scenes `file-video`, `file-sound`), as large as the tab lets it be. The name is taken as the
+  disk has it, not as an address. The file is asked for as a picture's is (`media-file`), so it may lie anywhere on
+  the host. The tab's player is another than the conversation's of the same file: another tab in its place pauses it,
+  and closing the tab ends it. Shown again, the file is asked for again, and begins anew only when the server's
+  `fileRevision` is another one. While its tab stays in front, a file that is written again is not looked at.
 - Not there: picture in picture, volume, captions.
 
 ## When a picture is got, and what is kept
@@ -5085,7 +5094,7 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
 Differences from the web app in these two:
 
 - Link reference definitions outside a `<details>` are not seen inside it.
-- "Preview media" is offered for pictures only and opens the file panel.
+- "Preview media" opens the file panel.
 - "Open diff" does not look at other repositories under the thread's folder.
 
 A link to a forge's page has that forge's mark before it (`forge_signs.rs`; the pictures are made from the

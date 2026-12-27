@@ -331,6 +331,7 @@ impl Main {
 
     /// A tab has gone.
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {
+        self.forget_tab_player(thread, surface);
         match surface {
             Surface::Diff => self.forget_diff(thread),
             Surface::File(path) => self.forget_file_of(thread, path),

@@ -270,6 +270,7 @@ mod sweep;
 mod switched_off;
 mod sync_line;
 mod tab_out;
+mod tab_player;
 mod tab_strip;
 mod tabs;
 mod task_line;

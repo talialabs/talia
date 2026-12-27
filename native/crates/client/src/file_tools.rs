@@ -76,6 +76,19 @@ pub fn picture_address(thread: &str, cwd: &str, path: &str) -> Call {
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
 
+/// Asks where a video or a sound can be got, in the thread's folder or anywhere on the host
+/// (`workspaceAssetResource`). A thread that is only `begun` names the folder, being unknown to the
+/// server yet.
+#[must_use]
+pub fn played_address(thread: &str, cwd: &str, path: &str, begun: bool) -> Call {
+    if !begun {
+        return picture_address(thread, cwd, path);
+    }
+    let whole = absolute(cwd, path);
+    let resource = json!({"_tag": "draft-workspace-file", "cwd": cwd, "path": whole});
+    Call::read("assets.createUrl", json!({ "resource": resource }))
+}
+
 /// Asks where an HTML file can be got, with what lies beside it (`WorkspaceBrowserPreview`). The
 /// server serves a file of the thread's folder with the files of its folder that a page loads; one
 /// outside it alone. A thread that is only begun names the folder, having none at the server yet.

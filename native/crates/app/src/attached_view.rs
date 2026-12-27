@@ -12,12 +12,14 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::select_all::SelectAll as _;
 use crate::tables;
+use crate::{no_preview_view, tab_player_view};
 
 const LINE: f32 = 18.0;
 
 pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
     let look = app.look(dark);
     let opened = main.opened_attachment(id);
+    let player = tab_player_view::of_attachment(look, main, id, name);
     let size = match opened {
         Some(Opened::Ready { bytes: file, .. }) => bytes(file.len() as u64),
         _ => String::new(),
@@ -33,11 +35,17 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
         .child(text(name).font(TINY).color(look.text).truncate().min_w(0.0))
         .child(text(size).font(TINY).color(look.muted))
         .child(el().grow(1.0))
-        .children(buttons(app, look, id, name, opened));
-    let (note, body) = match opened {
-        Some(Opened::Ready { shown, .. }) => shape(app, look, dark, id, name, shown),
-        Some(Opened::Failed(why)) => (None, failed(look, id, why)),
-        _ => (None, said(look, "Loading...")),
+        .children(match &player {
+            Some(_) => saves(app, look, id, name).into_iter().collect(),
+            None => buttons(app, look, id, name, opened),
+        });
+    let (note, body) = match (player, opened) {
+        (Some(player), _) => (None, player),
+        (None, Some(Opened::Ready { bytes, shown })) => {
+            shape(app, look, dark, id, name, bytes, shown)
+        }
+        (None, Some(Opened::Failed(why))) => (None, failed(look, id, why)),
+        (None, _) => (None, said(look, "Loading...")),
     };
     col()
         .grow(1.0)
@@ -101,20 +109,35 @@ fn buttons(app: &App, look: &Look, id: &str, name: &str, opened: Option<&Opened>
         );
     }
     if app.downloads.is_some() {
-        let file = Arc::clone(file);
-        let name = name.to_owned();
-        buttons.push(
-            button(look, "attachment-save", "Save file", &icons::DOWNLOAD).on_press(
-                move |app: &mut App| {
-                    let folder = app.downloads.clone();
-                    if let (Some(folder), Some(main)) = (folder, app.main_mut()) {
-                        main.save_attachment(folder, name.clone(), Arc::clone(&file));
-                    }
-                },
-            ),
-        );
+        let button = button(look, "attachment-save", "Save file", &icons::DOWNLOAD);
+        buttons.push(button.on_press(keeps(name, file)));
     }
     buttons
+}
+
+/// Writes the file, which is here already, into the folder for downloads.
+fn keeps(name: &str, file: &Arc<[u8]>) -> impl Fn(&mut App) + 'static {
+    let (name, file) = (name.to_owned(), Arc::clone(file));
+    move |app: &mut App| {
+        let folder = app.downloads.clone();
+        if let (Some(folder), Some(main)) = (folder, app.main_mut()) {
+            main.save_attachment(folder, name.clone(), Arc::clone(&file));
+        }
+    }
+}
+
+/// "Save file" of what is played here, which is got anew: only parts of it are here.
+fn saves(app: &App, look: &Look, id: &str, name: &str) -> Option<El> {
+    app.downloads.as_ref()?;
+    let (id, name) = (id.to_owned(), name.to_owned());
+    let save = move |app: &mut App| {
+        let folder = app.downloads.clone();
+        if let (Some(folder), Some(main)) = (folder, app.main_mut()) {
+            main.download_attachment(folder, &id, &name);
+        }
+    };
+    let button = button(look, "attachment-save", "Save file", &icons::DOWNLOAD);
+    Some(button.on_press(save))
 }
 
 /// The note above the body, and the body.
@@ -124,6 +147,7 @@ fn shape(
     dark: bool,
     id: &str,
     name: &str,
+    file: &Arc<[u8]>,
     shown: &Shape,
 ) -> (Option<El>, El) {
     match shown {
@@ -170,24 +194,11 @@ fn shape(
             (None, body)
         }
         Shape::None => {
-            let ending = name.rsplit_once('.').map(|(_, ending)| ending);
-            let hint = match ending.filter(|ending| !ending.is_empty()) {
-                Some(ending) => {
-                    format!("Save it to open in an app that supports {ending} files.")
-                }
-                None => "Save it to open in an app that supports this format.".to_owned(),
-            };
-            let body = col()
-                .grow(1.0)
-                .center()
-                .px(24.0)
-                .gap(4.0)
-                .child(
-                    text("No preview for this file")
-                        .font(SMALL)
-                        .color(look.text),
-                )
-                .child(text(hint).font(TINY).color(look.muted).wrap());
+            let save = app.downloads.is_some().then(|| {
+                let button = no_preview_view::download(look, name);
+                button.on_press(keeps(name, file))
+            });
+            let body = no_preview_view::view(look, name, save.into_iter().collect());
             (None, body)
         }
     }

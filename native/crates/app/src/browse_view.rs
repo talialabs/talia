@@ -477,7 +477,7 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
         buttons.push(
             button(look, "file-back", words, sign).on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.browsing = (!browsing).then(|| path.clone());
+                    main.browse_in_place((!browsing).then(|| path.clone()));
                     main.load_tree_now();
                 }
             }),

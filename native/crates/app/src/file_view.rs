@@ -9,6 +9,7 @@ use crate::app::conversation::Opened;
 use crate::app::{App, Main};
 use crate::file_tools_view;
 use crate::look::{Look, SMALL, TINY};
+use crate::no_preview_view;
 
 /// The viewport, to scroll it to a line.
 pub const SCROLL: &str = "file";
@@ -66,6 +67,7 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
                     dark,
                 ))
         }
+        Some(Opened::Binary) => no_preview_view::of_file(look, app, main, path),
         Some(Opened::Failed(reason)) => said(look, reason),
         _ => said(look, "Loading..."),
     };

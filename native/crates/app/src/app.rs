@@ -238,6 +238,7 @@ pub mod strip;
 pub(crate) mod sweep;
 pub mod switched_off;
 pub(crate) mod sync_line;
+pub(crate) mod tab_player;
 pub mod tabs;
 pub mod tailnet;
 pub mod terminal;

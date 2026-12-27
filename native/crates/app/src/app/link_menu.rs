@@ -8,6 +8,7 @@ use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::file_link::{self, Target};
 use talia_native_client::file_tools::{self, Form};
+use talia_native_client::pictures;
 use talia_native_client::thread_pulls::url;
 use talia_native_client::{Call, attached, changes};
 
@@ -187,7 +188,9 @@ impl Main {
                 if self.changed_in(open, target).is_some() {
                     add(Entry::OpenDiff, "Open diff");
                 }
-                if file_tools::form(&target.path) == Form::Picture {
+                if file_tools::form(&target.path) == Form::Picture
+                    || pictures::played(&target.path).is_some()
+                {
                     add(Entry::PreviewMedia, "Preview media");
                 }
                 match self.preferred_editor() {

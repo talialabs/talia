@@ -11,14 +11,16 @@ use std::sync::mpsc::{Receiver, channel};
 use rune::{AudioClip, Color, El, Waker, el};
 use serde_json::{Value, json};
 use talia_native_client::events::Author;
+use talia_native_client::file_link;
 use talia_native_client::pictures::Media;
 use talia_native_client::raw_audio::BARS;
 use talia_native_client::thread::{Kind, RunStatus, Status};
 
 use crate::app::App;
 use crate::app::players::Lost;
+use crate::app::right::Surface;
 use crate::clips::{Clip, Clips, Decoded, State};
-use crate::scenes::{Scene, answer, item, show, thread_of};
+use crate::scenes::{Scene, answer, item, show, thread_of, tools};
 use crate::viewer_scenes::serve;
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -27,6 +29,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("players-lost", |app| shown(app, false, Now::Lost)),
     ("players-lost-dark", |app| shown(app, true, Now::Lost)),
     ("players-full", |app| shown(app, false, Now::Full)),
+    ("file-video", |app| tab(app, false, CLIP)),
+    ("file-video-dark", |app| tab(app, true, CLIP)),
+    ("file-sound", |app| tab(app, false, BELL)),
+    ("file-sound-dark", |app| tab(app, true, BELL)),
 ];
 
 enum Now {
@@ -155,7 +161,7 @@ impl Made {
     }
 
     fn make(&self, address: &str, video: bool) -> Rc<MadeUp> {
-        let name = address.rsplit('/').next().unwrap_or_default().to_owned();
+        let name = file_link::decode(address.rsplit('/').next().unwrap_or_default());
         self.times.set(self.times.get() + 1);
         let slow = self.slow.get();
         let state = if slow { State::Loading } else { State::Ready };
@@ -298,4 +304,33 @@ fn shown(app: &mut App, dark: bool, now: Now) {
             main.fill_with_player(QUAY, "quay.mp4");
         }
     }
+}
+
+/// A video of the project, open in a tab.
+pub const CLIP: &str = "charts/night run.mp4";
+/// A sound that is no file of the project.
+pub const BELL: &str = "/srv/sounds/harbour bell.mp3";
+
+/// The tab of this file beside a thread that names no video or sound itself.
+pub fn set_up_tab(app: &mut App, dark: bool, path: &str) -> Rc<Made> {
+    let made = Rc::new(Made::default());
+    tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_clips(Some(Rc::new(Shelf(Rc::clone(&made)))), None);
+        main.open_surface(Surface::File(path.to_owned()));
+        serve(main);
+    }
+    made
+}
+
+fn tab(app: &mut App, dark: bool, path: &str) {
+    let made = set_up_tab(app, dark, path);
+    let Some(main) = app.main_mut() else { return };
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let Some((key, _)) = main.player_of_tab(&Surface::File(path.to_owned())) else {
+        return;
+    };
+    main.press_player(&key);
+    made.clip(name).time.set(17.0);
+    main.press_player(&key);
 }
