@@ -54,6 +54,8 @@ struct Drive {
   /* The last one who pressed or typed was the agent, and that is being done now. */
   gboolean is_agents, acts;
   Opens opens;
+  /* The last press was with Shift, in whichever frame. */
+  gboolean is_shifted;
 };
 
 typedef struct {
@@ -172,10 +174,17 @@ void drive_named(Drive *drive, const char *frame) {
   }
 }
 
+static gboolean shifts(GtkWidget *view, GdkEvent *event, gpointer data) {
+  GdkModifierType state = 0;
+  if (gdk_event_get_state(event, &state) && state & GDK_SHIFT_MASK) ((Drive *)data)->is_shifted = TRUE;
+  return FALSE;
+}
+
 static gboolean acted(GtkWidget *view, GdkEvent *event, gpointer data) {
   Drive *drive = data;
   drive->is_agents = drive->acts;
-  return FALSE;
+  drive->is_shifted = FALSE;
+  return shifts(view, event, data);
 }
 
 /* A menu that an agent's press opens would lie over the page until the person closes it. */
@@ -183,9 +192,11 @@ gboolean drive_is_agents(const Drive *drive) { return drive && drive->is_agents;
 
 Opens drive_opens(Drive *drive) {
   Opens what = drive->opens;
-  drive->opens = OPENS_UNSAID;
-  return what;
+  if (what == OPENS_TAB) drive->opens = OPENS_UNSAID;
+  return drive->is_shifted ? OPENS_WINDOW : what;
 }
+
+void drive_leaves(Drive *drive) { drive->opens = OPENS_UNSAID; }
 
 /* The list of a <select>, which would stay open as a menu does. An agent chooses without it. */
 static gboolean lists(WebKitWebView *view, WebKitOptionMenu *menu, GdkEvent *event, GdkRectangle *at,
@@ -248,6 +259,7 @@ Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *co
   drive->questions = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL,
                                            (GDestroyNotify)webkit_script_message_reply_unref);
   g_signal_connect(view, "button-press-event", G_CALLBACK(acted), drive);
+  g_signal_connect(view, "button-release-event", G_CALLBACK(shifts), drive);
   g_signal_connect(view, "key-press-event", G_CALLBACK(acted), drive);
   g_signal_connect(view, "show-option-menu", G_CALLBACK(lists), drive);
   return drive;

@@ -10,6 +10,7 @@ const texts = [
   "", " ", ",", "=", " , = ,",
   "popup", "popup=1", "popup=yes", "popup=true", "popup=no", "popup=0", "popup=false", "popup=2", "popup=-1", "popup=+1", "popup=1px",
   "popup=px", "popup=0.9", "popup=99999999999", "popup=", "popup = 1", "popup=\t0", "POPUP", "PopUp=No", "popup,popup=0", "popup=0,popup",
+  "popup=\v1", "popup=\u20031", "popup=\u00a01", "popup=\v\u3000-1", "popup=\u20291", "popup=\ufeff1", "menubar,toolbar,status,scrollbars,popup=\v1", "menubar,toolbar,status,scrollbars=\u00a01",
   "popup=0,width=300,height=200", "popup=0,resizable=no", "popup=0,menubar=no,toolbar=no", "popups", "popup;width=300", "pop up", "popu\u212a",
   "width=300,height=200", "width=300", "height=200", "width=0,height=0", "innerWidth=300", "innerheight=9", "width", "width=", "outerwidth=300",
   "left=0,top=0", "left=5", "top=5", "screenX=0", "screenY=0", "left=-1",

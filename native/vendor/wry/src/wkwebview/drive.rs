@@ -127,8 +127,10 @@ pub(super) struct Drive {
   pub(super) presses: Cell<bool>,
   /// This key is an agent's, and the page has it now.
   pub(super) types: Cell<bool>,
-  /// What the script in the page says that it opens now. It counts once.
+  /// What the script in the page says that it opens now.
   pub(super) opens: Cell<Opens>,
+  /// The last press was with Shift, in whichever frame.
+  is_shifted: Cell<bool>,
   /// The app was told of the end that [`Drive::kill`] made.
   is_killed: Cell<bool>,
   strokes: RefCell<Vec<(Retained<NSEvent>, Option<MenuEdit>)>>,
@@ -203,6 +205,7 @@ impl Drive {
       presses: Cell::new(false),
       types: Cell::new(false),
       opens: Cell::default(),
+      is_shifted: Cell::new(false),
       is_killed: Cell::new(false),
       strokes: RefCell::default(),
       monitor: RefCell::default(),
@@ -254,6 +257,12 @@ impl Drive {
       if is_key && weak.upgrade().is_some_and(|drive| drive.came_back(one)) {
         return null_mut();
       }
+      if let Some(drive) = weak.upgrade() {
+        drive.shifts(one);
+      }
+      if one.r#type() == NSEventType::LeftMouseUp {
+        return event.as_ptr();
+      }
       // Another tab's agent has its key back: it is of no window, or of that one's room.
       let of = MainThreadMarker::new().and_then(|mtm| one.window(mtm));
       if !is_key || of.is_some_and(|of| of.downcast_ref::<Room>().is_none()) {
@@ -265,6 +274,7 @@ impl Drive {
     let monitor = unsafe {
       let all = NSEventMask::KeyDown
         | NSEventMask::LeftMouseDown
+        | NSEventMask::LeftMouseUp
         | NSEventMask::RightMouseDown
         | NSEventMask::OtherMouseDown;
       NSEvent::addLocalMonitorForEventsMatchingMask_handler(all, &hears)
@@ -306,6 +316,22 @@ impl Drive {
 
   pub(super) fn scripts(&self) -> Scripts {
     self.scripts
+  }
+
+  /// A press says it anew, and the end of one only that Shift is held by now: Chromium goes by that.
+  fn shifts(&self, event: &NSEvent) {
+    let is = event.modifierFlags().contains(NSEventModifierFlags::Shift);
+    let is_end = event.r#type() == NSEventType::LeftMouseUp;
+    self.is_shifted.set(is || is_end && self.is_shifted.get());
+  }
+
+  /// What the page opens now, by its script and by Shift. That it is a tab counts once.
+  pub(super) fn opens(&self) -> Opens {
+    let what = self.opens.get();
+    if what == Opens::Tab {
+      self.opens.set(Opens::Unsaid);
+    }
+    if self.is_shifted.get() { Opens::Window } else { what }
   }
 
   fn acts(&self) {
@@ -440,6 +466,9 @@ impl Drive {
       if at.press == Press::Down { 1.0 } else { 0.0 },
     );
     let Some(event) = event else { return };
+    if at.press == Press::Down || kind == NSEventType::LeftMouseUp {
+      self.shifts(&event);
+    }
     if at.press == Press::Down {
       self.acts();
       self.presses.set(true);
@@ -487,6 +516,7 @@ impl Drive {
       (strokes.len() > MOST_STROKES).then(|| strokes.remove(0))
     };
     drop(old);
+    self.shifts(&event);
     self.acts();
     self.types.set(true);
     view.keyDown(&event);

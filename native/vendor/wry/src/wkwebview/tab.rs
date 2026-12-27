@@ -1403,6 +1403,8 @@ define_class!(
       self.ivars().gives(&[]);
       self.ivars().signs_in(None);
       if let Some(drive) = state.drive.get() {
+        // Of this page nothing is said yet.
+        drive.opens.set(Opens::Unsaid);
         state.say(Said::Came {
           begun: state.begun.get(),
           url: state.shown(&at),
@@ -1558,7 +1560,7 @@ define_class!(
 /// Whether nothing but a tab can be meant: a link or a form asks for no more, and what a script asked for
 /// its own script knows. Whatever is not known to be a tab is a window, which no agent has.
 fn is_tabs(drive: &Drive, action: &WKNavigationAction) -> bool {
-  let said = drive.opens.take();
+  let said = drive.opens();
   let kind = unsafe { action.navigationType() };
   let is_plain = kind == WKNavigationType::LinkActivated || kind == WKNavigationType::FormSubmitted;
   let is_shifted = unsafe { action.modifierFlags() }.contains(NSEventModifierFlags::Shift);

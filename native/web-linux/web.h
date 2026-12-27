@@ -36,9 +36,11 @@ void drive_named(Drive *drive, const char *frame);
 void drive_free(Drive *drive);
 /* Whether what the page does now is the agent's doing and not the person's. */
 gboolean drive_is_agents(const Drive *drive);
-/* What the script in the page says that it opens now. It counts once. */
+/* What the page opens now, by its script and by Shift. That it is a tab counts once. */
 typedef enum { OPENS_UNSAID, OPENS_TAB, OPENS_WINDOW } Opens;
 Opens drive_opens(Drive *drive);
+/* Another page comes, of which nothing is said yet. */
+void drive_leaves(Drive *drive);
 /* Whether it was for it. `with` has `count` fields. */
 gboolean drive_told(Drive *drive, const char *what, guint count, char **with);
 

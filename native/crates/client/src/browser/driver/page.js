@@ -272,7 +272,9 @@ ${valued(Function, script)}`;
     for (const [, key, words = ""] of text.matchAll(
       /[ \t\n\r\f=,]*([^ \t\n\r\f=,]+)[ \t\n\r\f]*(?:=[ \t\n\r\f=]*([^ \t\n\r\f=,]*))?/g,
     )) {
-      const number = Number(/^[+-]?\d+/.exec(words)?.[0] ?? 0);
+      // Chromium leaves out these spaces before a number, and no others.
+      const digits = /^[\v\u1680\u2000-\u200a\u2028\u205f\u3000]*([+-]?\d+)/.exec(words)?.[1];
+      const number = Number(digits ?? 0);
       const is = /^(yes|true)?$/.test(words) || (number !== 0 && number === (number | 0));
       if (!isGiven && !["noopener", "noreferrer", "attributionsrc"].includes(key))
         [isGiven, menu, status, tool, scroll] = [true, false, false, false, false];
@@ -285,18 +287,19 @@ ${valued(Function, script)}`;
     }
     return resizable && (popup === null ? menu && status && tool && scroll : !popup);
   };
-  // With Shift a new window is wanted, whatever the page asks: with the real one, and with that of a
-  // click which the page makes itself.
+  // With Shift a new window is wanted, whatever the page asks. The engine sees the real one as well, in
+  // whichever frame it is. Of a click that the page makes itself only this knows, and not when the link
+  // opens: so it holds until the next real press.
   let [isHeld, isMade] = [false, false];
-  const opens = (what) => say({ opens: isHeld || isMade ? "window" : what });
+  const opens = (what) => say({ opens: isMade ? "window" : what });
   for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keyup"])
     addEventListener(
       kind,
       ({ isTrusted, shiftKey }) => {
-        const before = isHeld || isMade;
+        const before = isMade;
         if (isTrusted) isHeld = shiftKey;
-        isMade = !isTrusted && shiftKey;
-        if (before !== (isHeld || isMade)) opens("none");
+        isMade = !isTrusted && (isMade || (kind === "click" && shiftKey));
+        if (before !== isMade) opens("none");
       },
       true,
     );
@@ -305,7 +308,9 @@ ${valued(Function, script)}`;
   let line = document.lastChild;
   if (line?.nodeType === 8 && line.data === MARK) line.remove();
   else line = document.appendChild(document.createComment(MARK));
-  line.addEventListener(MARK, ({ detail }) => opens(detail !== null && isTab(detail) ? "tab" : "none"));
+  line.addEventListener(MARK, ({ detail }) =>
+    opens(detail === null ? "none" : isHeld ? "window" : isTab(detail) ? "tab" : "none"),
+  );
 
   if (window === window.parent)
     addEventListener("resize", (event) => event.isTrusted && say({ sized: true }));

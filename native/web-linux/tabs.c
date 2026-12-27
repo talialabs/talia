@@ -233,6 +233,7 @@ static void tell_load(Tab *tab, WebKitLoadEvent event) {
   if (event == WEBKIT_LOAD_STARTED) {
     tell("begun", tab->number, begun, address, NULL);
   } else {
+    drive_leaves(tab->drive);
     WebKitWebResource *page = webkit_web_view_get_main_resource(tab->view);
     WebKitURIResponse *response = page ? webkit_web_resource_get_response(page) : NULL;
     char *status = g_strdup_printf("%u", response ? webkit_uri_response_get_status_code(response) : 0);

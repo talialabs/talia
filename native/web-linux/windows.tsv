@@ -25,6 +25,14 @@
 0	PopUp%3DNo
 0	popup%2Cpopup%3D0
 1	popup%3D0%2Cpopup
+1	popup%3D%0B1
+1	popup%3D%E2%80%831
+0	popup%3D%C2%A01
+1	popup%3D%0B%E3%80%80-1
+0	popup%3D%E2%80%A91
+0	popup%3D%EF%BB%BF1
+1	menubar%2Ctoolbar%2Cstatus%2Cscrollbars%2Cpopup%3D%0B1
+1	menubar%2Ctoolbar%2Cstatus%2Cscrollbars%3D%C2%A01
 0	popup%3D0%2Cwidth%3D300%2Cheight%3D200
 1	popup%3D0%2Cresizable%3Dno
 0	popup%3D0%2Cmenubar%3Dno%2Ctoolbar%3Dno

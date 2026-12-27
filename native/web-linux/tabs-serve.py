@@ -157,9 +157,13 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.answer(200, b"<!doctype html><title>Windows</title>"
                              b"<button id=asks style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='window.open(\"/two\")'>Ask</button>"
                              b"<button id=early style='position:absolute;left:240px;top:0;width:200px;height:60px' onpointerdown='window.open(\"/two\")'>Early</button>"
+                             b"<button style='position:absolute;left:480px;top:0;width:140px;height:60px' onclick='link.click();link.click()'>Twice</button>"
+                             b"<iframe src=/asks-above style='position:absolute;left:0;top:200px;width:300px;height:80px'></iframe>"
                              b"<a id=link href=/two target=_blank style='position:absolute;left:0;top:80px'>Two</a>"
                              b"<a id=apart href=/two target=_blank rel=noopener></a><form id=form action=/two target=_blank></form>"
                              b"<iframe name=inner src=/two></iframe>")
+        elif self.path == "/asks-above":
+            self.answer(200, b"<!doctype html><button style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='parent.open(\"/two\")'>Ask</button>")
         elif self.path == "/quay-frame":
             self.answer(200, b"<!doctype html><title>Crane</title><p>Crane", Cross_Origin_Resource_Policy="cross-origin",
                         Cross_Origin_Embedder_Policy="require-corp", Content_Security_Policy="default-src 'none'")

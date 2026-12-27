@@ -39,7 +39,8 @@
   if (line?.nodeType === 8 && line.data === MARK) line.remove();
   else line = document.appendChild(document.createComment(MARK));
   const [tells, apply] = [Function.prototype.call.bind(EventTarget.prototype.dispatchEvent), Reflect.apply];
-  const told = (detail) => tells(line, new Said(MARK, { detail }));
+  // Without a prototype: a page could else have its own code run by what is asked for and not there.
+  const told = (detail) => tells(line, new Said(MARK, { __proto__: null, detail }));
   const text = (one) => (one === undefined ? one : `${one}`);
   window.open = new Proxy(window.open, {
     apply(own, self, all) {

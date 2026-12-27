@@ -21,6 +21,9 @@ SHIFT = 8
 # WebKit's own word is for a window, whatever the text comes to: so it is one here and a tab in Chromium.
 WINDOWS = ["popup=0,width=300,height=200", "popup=0,menubar=no,toolbar=no", "menubar,toolbar,location=no,status,scrollbars",
            "menubar,toolbar,status,scrollbars,width=300,height=200", "toolbar,toolbar=no,menubar,status,scrollbars"]
+SHIFTED = "link.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))"
+# On nothing. What the page made itself of Shift is over with it.
+PRESS = ((600, 400, 0), "")
 FRESH = "document.body.append(window.fresh = document.createElement('iframe')); "
 
 # A script, and for each page that it opens whether that is a window of its own.
@@ -28,7 +31,12 @@ OTHERS = [
     ("open()", "0"),
     ("open('/two', '_blank', null)", "0"),
     ("open('/two', '_blank', undefined)", "0"),
-    ("link.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))", "1"),
+    (SHIFTED + "; " + SHIFTED, "11"),
+    ("link.click()", "1"),
+    PRESS,
+    ("link.addEventListener('click', () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })), { once: true }); "
+     + SHIFTED, "1"),
+    PRESS,
     ("link.click()", "0"),
     ("apart.click()", "0"),
     ("form.submit()", "0"),
@@ -48,6 +56,11 @@ OTHERS = [
      " { detail: '' })); open('/two', '_blank', 'popup')", "1"),
     ("const line = document.appendChild(document.createComment('talia-opens')); line.dispatchEvent(new"
      " CustomEvent('talia-opens', { detail: '' })); " + FRESH + "fresh.contentWindow.open('/two', '_blank', 'popup')", "1"),
+    # Its own code in the midst of what is said, by what every object has, with an `open` that nobody watches.
+    (FRESH + "window.native = fresh.contentWindow.open; let n = 0; Object.defineProperty(Object.prototype, 'bubbles', { configurable: true,"
+     " get() { if (n++) throw 1; } }); try { open('/two', 'inner') } catch {} native.call(window, '/two', '_blank', 'popup')", "1"),
+    ("Object.defineProperty(Object.prototype, 'bubbles', { configurable: true, get() { delete Object.prototype.bubbles;"
+     " native.call(window, '/two', '_blank', 'popup') } }); open('/two', 'inner'); new CustomEvent('any', {})", "1"),
     # It writes itself anew.
     ("document.open(); document.write('<p>Anew'); document.close(); open('/two')", "0"),
     ("open('/two', '_blank', 'popup')", "1"),
@@ -68,9 +81,13 @@ def features():
 def cases(part):
     if part == 0:
         # A press on the page's buttons, with Shift and without: one opens as it goes down.
-        for x in (50, 290):
-            yield (x, SHIFT), "1"
-            yield (x, 0), "0"
+        for x, y in ((50, 20), (290, 20)):
+            yield (x, y, SHIFT), "1"
+            yield (x, y, 0), "0"
+        # Two links at once, and a frame that has the one above it open the page.
+        for x, y, comes in ((530, 20, 2), (50, 230, 1), (530, 20, 2)):
+            yield (x, y, SHIFT), "1" * comes
+            yield (x, y, 0), "0" * comes
         yield from OTHERS
         return
     for is_window, text in features()[part - 1 :: PARTS - 1]:
@@ -87,10 +104,10 @@ def steps(part):
         if isinstance(script, str):
             print(f"> run 1 {number} " + quote(script + "; return 'done'", safe=""))
         else:
-            x, holds = script
-            print(*(f"> point 1 {what} {x} 20 0 {held} 1 {holds}" for what, held in (("down", 1), ("up", 0))), sep="\n")
+            x, y, holds = script
+            print(*(f"> point 1 {what} {x} {y} 0 {held} 1 {holds}" for what, held in (("down", 1), ("up", 0))), sep="\n")
         # A page may open four in a second.
-        print(f"wait {400 * len(comes)}")
+        print(f"wait {400 * max(len(comes), 1)}")
         for _ in comes:
             print(f"> close {new}")
             new += 1
