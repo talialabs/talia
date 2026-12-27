@@ -104,11 +104,14 @@ const WAITING: usize = 4;
 /// What time it is, for the pictures' places in the movie.
 pub type Clock = Arc<dyn Fn() -> Millis + Send + Sync>;
 
+/// A picture's RGBA, which is large, so nobody copies it.
+pub type Pixels = Arc<Vec<u8>>;
+
 /// A picture as it comes: the file a server sends, or pixels that are decoded already.
 #[derive(Clone)]
 enum Source {
     File(Vec<u8>),
-    Pixels(Arc<Vec<u8>>, (u32, u32)),
+    Pixels(Pixels, (u32, u32)),
 }
 
 struct Picture {
@@ -191,7 +194,7 @@ impl Tap {
 
     /// The same for a picture that is decoded already, in RGBA. It costs nothing while nothing
     /// is recorded; [`Tap::keep`] says what a recording starts with.
-    pub fn seen_pixels(&self, rgba: &Arc<Vec<u8>>, size: (u32, u32)) {
+    pub fn seen_pixels(&self, rgba: &Pixels, size: (u32, u32)) {
         if let Some(take) = &mut self.state().take {
             take.take_in(|| Source::Pixels(rgba.clone(), size));
         }
@@ -379,7 +382,7 @@ struct Reel {
     movie: Option<Movie<File>>,
     over: Option<(Overlay, Stamp)>,
     /// The picture that is seen, without what is drawn over it.
-    seen: Option<(Arc<Vec<u8>>, (u32, u32))>,
+    seen: Option<(Pixels, (u32, u32))>,
     /// When the movie's newest picture is, and whether something happened after it.
     at: u64,
     changed: bool,
