@@ -154,6 +154,8 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     let name = (resource["path"].as_str())
                         .and_then(|path| path.rsplit('/').next())
                         .unwrap_or("output.png");
+                    // The server writes a name as an address has it.
+                    let written = name.replace('%', "%25").replace(' ', "%20");
                     if name == "gone.png" {
                         let refusal = Refusal {
                             tag: String::new(),
@@ -168,7 +170,7 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     main.heard(Event::Answered {
                         number,
                         answer: Ok(json!({
-                            "relativeUrl": format!("/api/assets/t/{name}"),
+                            "relativeUrl": format!("/api/assets/t/{written}"),
                             "fileRevision": revision,
                         })),
                     });

@@ -13,7 +13,7 @@ use talia_native::viewer_scenes::{serve, serve_at};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::Source;
 use talia_native_client::browser_files::Job;
-use talia_native_client::{Action, Store};
+use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::window::{actions, main_of};
 use crate::{scene, scene_folder, settle};
@@ -132,7 +132,7 @@ fn a_video_of_the_project_plays_in_its_tab_and_only_when_it_is_told_to() {
         press(&mut runtime, button);
         let (path, name) = saved(&mut runtime);
         assert_eq!(name, "night run.mp4", "{button}");
-        assert_eq!(path, "/api/assets/t/night run.mp4", "{button}");
+        assert_eq!(path, "/api/assets/t/night%20run.mp4", "{button}");
     }
 }
 
@@ -180,6 +180,65 @@ fn another_tab_pauses_it_and_closing_its_own_ends_it() {
     main.close_surface(&Surface::File(CLIP.to_owned()).id());
     settle(&mut runtime);
     assert!(Rc::strong_count(&newer) < held, "it is let go");
+}
+
+#[test]
+fn an_address_that_comes_after_its_tab_was_closed_is_not_kept() {
+    let (mut runtime, made) = ready(CLIP);
+    let dawn = Surface::File("charts/dawn.mp4".to_owned());
+    open(&mut runtime, dawn.clone());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_surface(&dawn.id());
+    serve(main);
+    settle(&mut runtime);
+    assert_eq!(made.times.get(), 1, "nothing plays it any more");
+    open(&mut runtime, dawn);
+    serve(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    press(&mut runtime, "start");
+    assert_eq!(made.clip("dawn.mp4").state.get(), State::Playing);
+}
+
+#[test]
+fn it_falls_silent_when_the_tree_takes_its_place() {
+    let (mut runtime, made) = ready(CLIP);
+    press(&mut runtime, "start");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_folder("charts", CLIP, true);
+    assert_eq!(made.clip("night run.mp4").state.get(), State::Ready);
+}
+
+#[test]
+fn a_video_of_a_message_that_could_not_be_had_is_asked_for_when_it_is_opened_again() {
+    let (mut runtime, made) = ready(CLIP);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_attachment("sent-1", "Quay.mov");
+    let asked = |runtime: &Runtime<App>| {
+        let all = actions(runtime);
+        let numbers = all.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "assets.createUrl" => Some(*number),
+            _ => None,
+        });
+        numbers.expect("asked for")
+    };
+    let number = asked(&runtime);
+    let refusal = Refusal {
+        tag: "AssetWorkspaceContextNotFoundError".to_owned(),
+        text: "No such file.".to_owned(),
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Err(refusal),
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Video unavailable"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_attachment("sent-1", "Quay.mov");
+    assert_ne!(asked(&runtime), number);
+    serve(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    assert_eq!(made.times.get(), 2);
 }
 
 #[test]

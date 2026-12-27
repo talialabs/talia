@@ -11,6 +11,7 @@ use std::sync::mpsc::{Receiver, channel};
 use rune::{AudioClip, Color, El, Waker, el};
 use serde_json::{Value, json};
 use talia_native_client::events::Author;
+use talia_native_client::file_link;
 use talia_native_client::pictures::Media;
 use talia_native_client::raw_audio::BARS;
 use talia_native_client::thread::{Kind, RunStatus, Status};
@@ -160,7 +161,7 @@ impl Made {
     }
 
     fn make(&self, address: &str, video: bool) -> Rc<MadeUp> {
-        let name = address.rsplit('/').next().unwrap_or_default().to_owned();
+        let name = file_link::decode(address.rsplit('/').next().unwrap_or_default());
         self.times.set(self.times.get() + 1);
         let slow = self.slow.get();
         let state = if slow { State::Loading } else { State::Ready };

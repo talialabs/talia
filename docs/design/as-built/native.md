@@ -5094,7 +5094,7 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
 Differences from the web app in these two:
 
 - Link reference definitions outside a `<details>` are not seen inside it.
-- "Preview media" is offered for pictures only and opens the file panel.
+- "Preview media" opens the file panel.
 - "Open diff" does not look at other repositories under the thread's folder.
 
 A link to a forge's page has that forge's mark before it (`forge_signs.rs`; the pictures are made from the

@@ -1272,8 +1272,8 @@ impl Main {
         let origin = self.origin.clone();
         let of = self.shelf_of();
         self.call(call, move |main, answer| {
-            // Another thread is open now.
-            if main.shelf_of() != of {
+            // Another thread is open now, or its tab has gone.
+            if main.shelf_of() != of || main.seen.is_placed(&key).is_none() {
                 return;
             }
             let address = answer.ok();

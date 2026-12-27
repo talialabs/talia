@@ -77,7 +77,9 @@ pub(crate) fn view(look: &Look, name: &str, buttons: Vec<El>) -> El {
             .key("no-preview-ways")
             .pt(8.0)
             .gap(8.0)
+            .flex_wrap()
             .items_center()
+            .justify_center()
             .children(buttons)
     });
     col()

@@ -173,7 +173,7 @@ impl Main {
             at = calls::parent(at);
         }
         if stacked {
-            self.browsing = Some(file.to_owned());
+            self.browse_in_place(Some(file.to_owned()));
         } else if self.browse.explorer_hidden {
             self.browse.explorer_hidden = false;
             self.keep_preference(EXPLORER_OPEN, true.into());

@@ -589,6 +589,10 @@ impl Main {
         });
     }
 
+    pub(super) fn pause_player(&mut self, key: &str) {
+        self.with_player(key, Held::pause);
+    }
+
     /// The bar was pressed: `roughly` while it is held.
     pub fn drag_player(&mut self, key: &str, seconds: f64, held_down: bool) {
         self.with_player(key, |held| {

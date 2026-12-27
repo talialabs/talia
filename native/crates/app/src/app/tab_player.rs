@@ -78,7 +78,7 @@ impl Main {
 
     fn want_tab_player(&mut self, key: String, media: Media, call: Call, anew: bool) {
         if self.seen.players.is_lost(&key) {
-            // Its own button asks again, and so does opening it.
+            // Its own button asks again, and so does showing it again.
             if anew {
                 self.reopen_player(&key);
             }
@@ -101,6 +101,29 @@ impl Main {
             if changed && main.seen.is_placed(&key).is_some() {
                 main.seen.forget_player(&key);
                 main.play_from(key, media, call);
+            }
+        });
+    }
+
+    /// The tree is shown in the place of the file `path` of a narrow pane, or the file again. A player
+    /// that is not seen is not heard.
+    pub(crate) fn browse_in_place(&mut self, path: Option<String>) {
+        if path.is_some()
+            && let Some(key) = self.tab_player()
+        {
+            self.pause_player(&key);
+        }
+        self.browsing = path;
+    }
+
+    /// A file of a message is opened: one that could not be had is asked for again.
+    pub(super) fn forget_lost_player(&mut self, surface: &Surface) {
+        let Some((key, _)) = self.player_of_tab(surface) else {
+            return;
+        };
+        self.every_pane(|main| {
+            if main.seen.players.is_lost(&key) {
+                main.seen.forget_player(&key);
             }
         });
     }
