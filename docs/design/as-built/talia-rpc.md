@@ -47,7 +47,8 @@ for `RpcRequest::cancelled`. `RpcError::Die(text)` is
   `Ack` per chunk on an `ackWindow` of 4, a slow reader was 84 chunks ahead
   here and 92 upstream. Upstream's own session batches its acks and is not
   affected.
-- Compressed bytes are zlib-rs's, not zlib's; the content is the same.
+- Compressed bytes are zlib-rs's at level 3, not zlib's at 6; the content is the same. 5 MB of a thread: 45 ms for
+  1.31 MB instead of 84 ms for 1.23 MB (zlib: 111 ms).
 - `talia_json`'s limits: nesting over 1000 is refused as bad JSON.
 
 ## What surprised us

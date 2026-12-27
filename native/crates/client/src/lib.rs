@@ -132,6 +132,7 @@ pub mod offline;
 pub mod other_tools;
 pub mod output;
 pub mod outside;
+mod packed;
 pub mod page_heights;
 pub mod pages;
 pub mod pairing;
