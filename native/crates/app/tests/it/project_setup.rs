@@ -897,10 +897,17 @@ fn the_list_has_one_row_for_the_copies_of_a_repository() {
 }
 
 /// A row opens the shown machine's copy, whose page leads to the others, one that is away too. A
-/// name that is written goes to the server before.
+/// name that is written is sent before, as when the page is left in any other way.
 #[test]
 fn the_other_copies_are_reached_from_the_page_of_one() {
     let mut runtime = of_three("projects-machines");
+    let connect = |runtime: &mut Runtime<App>, connection: Connection| {
+        let quay = runtime.state.scripted_aside("env-quay").expect("the quay");
+        quay.view.connection = connection;
+        settle(runtime);
+    };
+    // No machine takes a name while one that has the project is away.
+    connect(&mut runtime, Connection::Connected { failures: 0 });
     runtime.click("open-project-desk-light");
     settle(&mut runtime);
     let shown = |runtime: &Runtime<App>| {
@@ -923,6 +930,7 @@ fn the_other_copies_are_reached_from_the_page_of_one() {
     assert_eq!(payload["title"], "Lighthouse two");
     let tower = Some("env-tower".to_owned());
     assert_eq!(shown(&runtime), (tower, "tower-light".to_owned()));
+    connect(&mut runtime, Connection::Connecting { failures: 1 });
     runtime.click("checkout-open-env-quay:quay-light");
     settle(&mut runtime);
     let quay = Some("env-quay".to_owned());

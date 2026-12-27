@@ -367,12 +367,11 @@ impl App {
     }
 
     /// The copy whose page a project of several opens: one that can be changed, for the shown
-    /// server may be away, else one whose settings are at least known.
+    /// server may be away, else one whose settings are at least known. One that was put away is last.
     fn stands_for_copies<'a>(&self, group: &Group<'a>) -> Member<'a> {
-        let copies = || {
-            let first = std::iter::once(group.representative);
-            first.chain(group.members.iter().copied())
-        };
+        let mut members = group.members.clone();
+        members.sort_by_key(|one| one.project.archived);
+        let copies = || std::iter::once(group.representative).chain(members.iter().copied());
         let known = |id: &str| {
             let screen = self.server_screen(id);
             screen.is_some_and(|main| main.server_config().loaded())

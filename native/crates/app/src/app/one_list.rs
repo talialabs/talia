@@ -138,7 +138,7 @@ impl App {
         }
     }
 
-    /// Another copy of the project whose page is open: what is written there is kept first.
+    /// Another copy of the project whose page is open, which is left as by "All projects".
     pub(crate) fn open_copy_page(&mut self, server: &str, project: &str) {
         if let Some(main) = self.main_mut() {
             main.leave_project_page();
