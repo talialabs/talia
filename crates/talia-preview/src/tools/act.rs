@@ -126,6 +126,16 @@ fn one_target(input: &Map<String, Value>) -> Result<(), String> {
     Ok(())
 }
 
+/// The flat schema does not say how many a list may have.
+fn no_more_than(most: usize, input: &Map<String, Value>, name: &str) -> Result<(), String> {
+    let all = input.get(name).and_then(Value::as_array);
+    if all.is_some_and(|all| all.len() > most) {
+        let problem = format!("Expected a value with a length of at most {most}");
+        return Err(at(&problem, name));
+    }
+    Ok(())
+}
+
 fn at_most_one(input: &Map<String, Value>) -> Result<(), String> {
     if input.contains_key("selector") && input.contains_key("locator") {
         return Err("Provide at most one of selector or locator.".to_owned());
@@ -160,6 +170,7 @@ pub(super) fn check_act(
     match operation {
         Operation::Click | Operation::Hover => one_target(&input)?,
         Operation::Select => {
+            no_more_than(100, &input, "values")?;
             if input.contains_key("selector") == input.contains_key("locator") {
                 return Err("Provide exactly one of selector or locator.".to_owned());
             }
@@ -175,6 +186,7 @@ pub(super) fn check_act(
                     "Expected a value with a length of at least 1\n  at [\"paths\"][{index}]"
                 ));
             }
+            no_more_than(20, &input, "paths")?;
             at_most_one(&input)?;
         }
         Operation::Type => at_most_one(&input)?,

@@ -182,7 +182,10 @@ if (!arrived(bye)) await call("preview_navigate", { url: `${site}/two` });
 await comes("a page whose farewell never ends is left too", () => run("document.title"), (title) => title === "Two");
 // Files. The server runs on this computer too: what a page downloads lies where the list says, and it is given what lies here.
 await call("preview_navigate", { url: `${site}/agent` });
-const saved = async () => (await call("preview_status")).value?.downloads ?? [];
+const listed = async () => (await call("preview_status")).value?.downloads ?? [];
+// The tab may have been worked in before, and its list goes on.
+const earlier = (await listed()).map((one) => one.path);
+const saved = async () => (await listed()).filter((one) => !earlier.includes(one.path));
 await call("preview_act", { action: "click", selector: "#tide" });
 await comes("what a page downloads is listed", saved, (all) => all.length === 1 && all[0].fileName === "tide.csv" && all[0].url === `${site}/tide.csv`);
 const table = (await saved())[0]?.path;
