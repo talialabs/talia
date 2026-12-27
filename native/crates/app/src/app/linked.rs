@@ -20,6 +20,7 @@ use crate::app::notices::Notice;
 use crate::app::one_row::Came;
 use crate::app::right::Surface;
 use crate::app::{App, Aside, Main, PaneId, Screen, WHOLE};
+use crate::group_box::{Top, top_of};
 use crate::ssh_view::name_of_way;
 use talia_native_client::connection::State as Connection;
 
@@ -45,6 +46,8 @@ pub struct State {
 struct Drawn {
     rows: Vec<Row>,
     open: HashSet<String>,
+    /// The first row is in sight, as the list said of these rows.
+    top: Option<Top>,
 }
 
 /// How far "Connect to interact" is.
@@ -266,6 +269,11 @@ impl Main {
                 self.follow_linked(&prefix);
             }
             self.in_pane(pane, |main| main.linked_rows(&prefix));
+            // The page that came shows no row, and the list will not say so again ([`top_of`]).
+            if self.is_at_linked_top(pane, &prefix) {
+                self.page_linked(&prefix);
+                self.in_pane(pane, |main| main.linked_rows(&prefix));
+            }
         }
     }
 
@@ -400,7 +408,8 @@ impl Main {
             let open = self.open.clone();
             let state = &mut self.linked_threads;
             if let Some(read) = state.read.get_mut(prefix) {
-                read.drawn.insert(pane, Drawn { rows, open });
+                let top = read.drawn.remove(&pane).and_then(|drawn| drawn.top);
+                read.drawn.insert(pane, Drawn { rows, open, top });
                 state.revision += 1;
             }
         }
@@ -421,6 +430,35 @@ impl Main {
                 ),
             }
         });
+    }
+
+    /// The list of a pane says whether its first row is in sight.
+    pub(crate) fn linked_first_in_sight(
+        &mut self,
+        pane: PaneId,
+        (machine, thread): (&str, &str),
+        is_in_sight: bool,
+    ) -> bool {
+        let prefix = linked::prefix(machine, thread);
+        let read = self.linked_threads.read.get_mut(&prefix);
+        if let Some(drawn) = read.and_then(|read| read.drawn.get_mut(&pane)) {
+            drawn.top = is_in_sight.then(|| top_of(drawn.rows.iter()));
+        }
+        let asks = self.is_at_linked_top(pane, &prefix);
+        if asks {
+            self.load_older_linked(machine, thread);
+        }
+        asks
+    }
+
+    /// The first row is in sight, and there is a page before it to ask for.
+    fn is_at_linked_top(&self, pane: PaneId, prefix: &str) -> bool {
+        let Some(read) = self.linked_threads.read.get(prefix) else {
+            return false;
+        };
+        let more = { read.view.as_ref() }.is_some_and(|view| view.older == Older::More);
+        let drawn = read.drawn.get(&pane).filter(|_| more);
+        drawn.is_some_and(|drawn| drawn.top.as_ref() == Some(&top_of(drawn.rows.iter())))
     }
 
     /// The turns before the ones shown.

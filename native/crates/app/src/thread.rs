@@ -300,9 +300,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             })
         })
         .on_visible_rows(move |app: &mut App, visible| {
-            let now = app.time();
-            visible.start == 0 && { app.main_with_mut(pane) }
-                .and_then(|main| main.in_pane(pane, |main| main.earlier_in_sight(now)))
+            let (now, first) = (app.time(), visible.start == 0 && !visible.is_empty());
+            { app.main_with_mut(pane) }
+                .and_then(|main| main.in_pane(pane, |main| main.first_in_sight(first, now)))
                 .unwrap_or(false)
         })
         .visible_rows_inset(navigate_view::INSET, 0.0)

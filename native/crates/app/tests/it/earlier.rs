@@ -141,8 +141,7 @@ fn several_long_turns_in_a_row_load_until_the_window_is_full() {
     let mut runtime = scene("one-fold");
     let whole = turns(&runtime, &[150; 30]);
     let (pages, left_out) = opens(&mut runtime, &whole, 75, 60);
-    println!("{pages} pages, {left_out} of {} left", whole.items.len());
-    assert!(left_out > 0, "not the whole thread");
+    assert!(left_out > 0, "not the whole thread, in {pages} pages");
     let (window, _) = edges(&runtime, "timeline").expect("the conversation");
     assert!(edges(&runtime, "earlier").is_none_or(|(_, end)| end <= window));
     for turn in [27, 28, 29] {

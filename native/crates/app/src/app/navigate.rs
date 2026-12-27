@@ -13,6 +13,7 @@ use talia_native_client::thread::{Item, Kind, Older};
 use talia_native_client::time::Millis;
 
 use super::*;
+use crate::group_box::{Top, top_of};
 
 /// The wake of the find field's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(31);
@@ -33,6 +34,8 @@ pub struct State {
     /// last told of.
     rested: Option<(f32, [f32; 2])>,
     earlier: Earlier,
+    /// The first row is in sight, as its list said at this time of these rows.
+    top: Option<(Millis, Top)>,
     /// The rows of the user's messages.
     pub turns: Arc<[usize]>,
     /// The approvals of this thread that wait, and those of its subagents.
@@ -191,6 +194,7 @@ impl Main {
             self.navigate.was_there = self.thread().is_some();
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
+            self.navigate.top = None;
         }
         if { self.thread() }.is_some_and(|thread| thread.older == Older::Loading) {
             self.navigate.earlier.loading();
@@ -229,6 +233,7 @@ impl Main {
             find.stale = true;
         }
         self.find_reveal();
+        self.earlier_goes_on();
     }
 
     /// The conversation has moved, or its size has changed. True when it was at its end and has
@@ -263,11 +268,48 @@ impl Main {
         }
     }
 
-    /// The first row is in sight. Where loading failed, the row asks to be pressed.
-    pub(crate) fn earlier_in_sight(&mut self, now: Millis) -> bool {
+    /// The list says whether its first row is in sight.
+    pub(crate) fn first_in_sight(&mut self, is_in_sight: bool, now: Millis) -> bool {
+        self.navigate.top = is_in_sight.then(|| (now, self.top()));
+        is_in_sight && self.earlier_in_sight(now)
+    }
+
+    fn top(&self) -> Top {
+        top_of(self.rows.iter().map(|entry| &entry.row))
+    }
+
+    /// The first row is in sight. Where loading failed, the row asks to be pressed. Without a
+    /// connection nobody would hear it: [`Main::earlier_goes_on`] asks once there is one.
+    fn earlier_in_sight(&mut self, now: Millis) -> bool {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return false;
+        }
         let first = self.first_loaded().filter(|(_, more)| *more);
         first.is_some_and(|(first, _)| self.navigate.earlier.at_top(&first, now))
             && self.load_older()
+    }
+
+    /// Asks for the next page where the first row stays in sight and its list will not say so
+    /// again ([`top_of`]): what came shows no row, or a connection has come.
+    fn earlier_goes_on(&mut self) {
+        let Some((at, top)) = &self.navigate.top else {
+            return;
+        };
+        let more = self.first_loaded().is_some_and(|(_, more)| more);
+        if !more || *top != self.top() {
+            return;
+        }
+        let now = self.time_noted().max(*at);
+        if !self.earlier_in_sight(now) {
+            return;
+        }
+        // Else the row would offer to load for a moment between any two pages.
+        if let Some(entry) = self.rows.first_mut()
+            && let Row::Older(older) = &mut entry.row
+        {
+            *older = Older::Loading;
+            entry.version = self.revision;
+        }
     }
 
     /// The first item of the open thread that is loaded, and whether a page before it can be

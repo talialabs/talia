@@ -111,6 +111,21 @@ pub(crate) fn place_of<'a>(rows: impl Iterator<Item = &'a Row>, key: &str) -> (S
     (key.to_owned(), false)
 }
 
+/// What tells whether a list still has the same places: how many, and the key of the second. The
+/// first is the row that loads the page before.
+pub(crate) type Top = (usize, Option<String>);
+
+/// A list says that its first row is in sight, and says so again only when the keys of its places
+/// change. A page of steps that all stand under a line that was there changes none.
+pub(crate) fn top_of<'a>(mut rows: impl Iterator<Item = &'a Row> + Clone) -> Top {
+    let places = Places::of(rows.clone());
+    let second = rows.nth(places.rows(1).start);
+    (
+        places.count(),
+        second.map(|row| place_key(row).into_owned()),
+    )
+}
+
 /// How high a room of `count` steps is taken for, before it was drawn.
 pub(crate) fn estimate(count: usize) -> f32 {
     let lines = f32::from(u16::try_from(count).unwrap_or(u16::MAX));
