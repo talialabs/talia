@@ -256,6 +256,13 @@ async fn taken_back_what_is_forwarded_there_ends_and_nothing_more_is_sent() {
     let mut open = call().await.expect("a listener");
     heard(&stage, TUNNEL, 1).await;
     let pinned = gate.keys().pinned();
+    // A connection waits there for the next request.
+    let request = Request::builder().uri("/api/anything");
+    let got = { pinned.transfer(PATIENCE, request, Bytes::new(), true) }.await;
+    assert_eq!(got.expect("an answer").0, 200);
+    while pinned.idle() == 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 
     yes.take_back();
     let read = tokio::time::timeout(PATIENCE, open.read(&mut [0])).await;

@@ -5355,6 +5355,12 @@ and what a folder says are recorded from the web app's own code
 - `client/src/store/keys.rs` opens a connection, asks on it who the server is and
   sends the signed request or upgrade on that same connection. Nothing else can
   read the token (`store::Token`).
+- A connection that has answered waits for the next `GET` (`client/src/store/idle.rs`): six at most, for a
+  minute, and five minutes after the server said on it who it is. Opening and asking are two ways there and
+  back for each picture otherwise. They belong to one connection of the client and end with it, so none is
+  used for another machine, way, sign-in or network; sleep and a change of network close them too. One that
+  died without a word: after two seconds a new one is opened beside it. What changes something always goes
+  on a new one, as it cannot be asked twice.
 - A proxy that closes the connection after every answer can no longer be used:
   the request would need a second connection, on which nothing says who answers,
   so it fails with "The server closed the connection before anything was sent."

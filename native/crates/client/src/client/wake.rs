@@ -100,6 +100,9 @@ impl Worker {
         let ask = link.answer_by.is_none() || wake == Wake::Slept;
         link.answer_by = Some(link.answer_by.map_or(by, |old| old.min(by)));
         link.woken = true;
+        if wake != Wake::Seen {
+            self.gate.clear_idle();
+        }
         if wake == Wake::Slept {
             link.out.slept();
         }

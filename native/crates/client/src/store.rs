@@ -29,6 +29,8 @@ pub(crate) mod connect;
 /// What this device was given at other addresses of the account's machines. A child for the same
 /// reason.
 mod direct;
+/// Connections that wait for the next request. A child, as `keys` alone uses them.
+mod idle;
 /// The one place that sends the token. A child of this module, so that it can read it.
 pub(crate) mod keys;
 /// And at those of a server that was paired by its address.
