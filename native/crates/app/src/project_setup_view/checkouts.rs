@@ -47,6 +47,8 @@ pub(super) fn section(
             None => member.server.to_owned(),
         };
         let title = name.as_deref().unwrap_or("Environment");
+        // Another checkout may come before it while its button is pressed.
+        let key = format!("checkout-{}:{}", member.server, member.project.id);
         let open = (member.server != shown || member.project.id != project.id).then(|| {
             let (server, id) = (member.server.to_owned(), member.project.id.clone());
             Button::new("Open")
@@ -63,7 +65,8 @@ pub(super) fn section(
         // Another project at the same folder goes by the folder's rule, but has a page of its own.
         if seen.contains(&checkout) {
             let about = format!("{folder} · {}", member.project.title);
-            rows.extend(open.map(|open| setting(look, title, &about, None, vec![open])));
+            let row = open.map(|open| setting(look, title, &about, None, vec![open]).key(key));
+            rows.extend(row);
             continue;
         }
         let index = seen.len();
@@ -99,7 +102,7 @@ pub(super) fn section(
         }
         let control = select.build(&look.kit, layer);
         let controls = open.into_iter().chain([control]).collect();
-        rows.push(setting(look, title, folder, None, controls));
+        rows.push(setting(look, title, folder, None, controls).key(key));
     }
     let note = "Grouping rule decides how each checkout joins project groups in the sidebar. \
                 Changing it can move a checkout to a different project.";
