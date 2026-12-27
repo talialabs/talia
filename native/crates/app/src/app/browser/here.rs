@@ -432,9 +432,9 @@ impl Main {
         if !is_new && self.browser.here.opens.is_empty() {
             return false;
         }
-        let pages = self.browser.here.pages.iter_mut();
+        let pages = self.browser.here.pages.iter();
         let starts = pages.filter(|_| runs == Tabs::Run);
-        let starts = starts.filter_map(|(key, page)| Some((key.clone(), page.starts.take()?)));
+        let starts = starts.filter_map(|(key, page)| Some((key.clone(), page.starts.clone()?)));
         for (key, url) in starts.collect::<Vec<_>>() {
             self.start_here(&key, &url);
         }
@@ -555,7 +555,11 @@ impl Main {
         let is_servers = known.is_servers;
         let place = Place {
             url: url.to_owned(),
-            title: known.title.clone(),
+            // One that waits goes on being told: not by the name of the page before.
+            title: { Some(&known.title) }
+                .filter(|_| runs || known.url == url)
+                .cloned()
+                .unwrap_or_default(),
             loading: runs && !url.is_empty(),
             ..Place::default()
         };
@@ -646,6 +650,7 @@ impl Main {
             return;
         };
         page.web = None;
+        page.starts = None;
         self.stopped(key, why);
     }
 
@@ -840,8 +845,13 @@ impl Main {
             page.waits = false;
             page.epoch = epoch;
             page.told_anew();
+            let starts = page.starts.clone();
             self.browser.here.pages.insert(new.clone(), page);
             self.is_at(&new);
+            // It became known that it runs while the tab had no name of the server's.
+            if let Some(url) = starts {
+                self.start_here(&new, &url);
+            }
         }
     }
 
@@ -1758,6 +1768,7 @@ impl Main {
                 if let Some(page) = self.browser.here.pages.get(&key) {
                     page.does(Does::HardReload);
                 }
+                self.tries_tabs_again();
                 return true;
             }
             Adjust::ClearCookies => Clear::Cookies,

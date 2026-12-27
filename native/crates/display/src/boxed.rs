@@ -3,6 +3,8 @@
 //! of ours in one and looks at the process that has it (`native/web-linux/box.c`).
 
 use std::io::{self, BufRead as _, BufReader};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -12,6 +14,8 @@ use crate::{Screen, Size, Tell};
 
 /// It takes half a second. A computer that has much to do gets more.
 const LONGEST: Duration = Duration::from_secs(20);
+/// For the sandbox's program alone, which says its version at once.
+const LONGEST_ALONE: Duration = Duration::from_secs(5);
 /// What the shell and the system's loader end with where a program or a library is not there.
 const NOT_THERE: i32 = 127;
 /// What the engine makes a sandbox with. The packages have the same names.
@@ -73,19 +77,36 @@ fn runs() -> io::Result<bool> {
 
 fn folders() -> Vec<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut all: Vec<_> = std::env::split_paths(&path).collect();
-    all.push("/usr/bin".into());
+    // The engine takes those of the system.
+    let mut all = vec![PathBuf::from("/usr/bin")];
+    all.extend(std::env::split_paths(&path));
     all
 }
 
-/// Whether the system lets this `bwrap` shut something in, here itself: it says its version and ends.
+/// Whether the system lets this `bwrap` shut something in, here itself: it says its version and ends. One that says
+/// nothing for long is not refused either.
 fn makes_one(bwrap: &Path) -> bool {
-    let mut tries = Command::new(bwrap);
-    tries.args(["--unshare-user", "--unshare-pid", "--unshare-net"]);
-    tries.args(["--ro-bind", "/", "/"]).arg(bwrap);
-    let tries = tries.arg("--version").stdin(Stdio::null());
-    let ended = tries.stdout(Stdio::null()).stderr(Stdio::null()).status();
-    ended.is_ok_and(|ended| ended.success())
+    let tries = || {
+        let (line, theirs) = UnixStream::pair()?;
+        line.set_read_timeout(Some(LONGEST_ALONE))?;
+        let mut tries = Command::new(bwrap);
+        tries.args(["--unshare-pid", "--unshare-net", "--ro-bind", "/", "/"]);
+        tries.arg(bwrap).arg("--version");
+        tries.stdin(Stdio::null()).stderr(Stdio::null());
+        let child = tries.stdout(OwnedFd::from(theirs)).spawn()?;
+        // Its end is the program's alone from here.
+        drop(tries);
+        io::Result::Ok((line, child))
+    };
+    let Ok((line, mut child)) = tries() else {
+        return false;
+    };
+    let said = BufReader::new(line).read_line(&mut String::new());
+    let _ = child.kill();
+    if said.is_ok() {
+        let _ = child.wait();
+    }
+    !matches!(said, Ok(0))
 }
 
 /// Why it failed, by what is in the system at `top`, which looks for programs in `folders`.
@@ -141,5 +162,12 @@ mod tests {
         std::fs::write(&rule, "0\n").expect("a rule");
         assert_eq!(why(&top, &folders, refused), Boxless::Refused);
         std::fs::remove_dir_all(&top).expect("gone");
+    }
+
+    #[test]
+    fn a_program_that_ends_without_a_word_was_refused() {
+        assert!(!makes_one(Path::new("/bin/false")));
+        assert!(!makes_one(Path::new("/nowhere/bwrap")));
+        assert!(makes_one(Path::new("/bin/echo")));
     }
 }

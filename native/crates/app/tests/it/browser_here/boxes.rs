@@ -7,7 +7,7 @@ use talia_native::app::settings::Page;
 use talia_native::web_engine::tab::{Tabs, Unfit};
 use talia_native_client::{Action, Event};
 
-use super::{Said, Server, Trial, calls, on};
+use super::{Lost, Said, Server, Trial, calls, on, place};
 use crate::{enter, settle};
 
 const AT: &str = "https://a.example/";
@@ -194,6 +194,39 @@ fn an_address_typed_in_an_empty_tab_that_can_not_run_is_answered() {
     assert!(trial.named("This page can't run on this computer.") && trial.named(RUN));
     trial.runtime.click("browser-check-again");
     trial.is(Tabs::Run);
+    assert_eq!(trial.page(0).opened.address, AT);
+}
+
+#[test]
+fn a_new_address_does_not_have_the_title_of_the_page_before() {
+    let mut trial = on();
+    trial.opens(Some(AT), "tab_5");
+    trial.says(0, vec![place(2, AT, "A lamp")]);
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Page("It ended.".to_owned()));
+    trial.cannot();
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "b.example");
+    settle(&mut trial.runtime);
+    crate::later(1.0);
+    trial.tick();
+    assert_eq!(
+        trial.told().pop().expect("told")["navStatus"],
+        json!({"_tag": "Success", "url": "https://b.example/", "title": ""})
+    );
+}
+
+#[test]
+fn a_tab_that_waits_starts_also_when_its_server_did_so_meanwhile() {
+    let mut trial = on();
+    trial.asks_for(AT);
+    trial.is(Tabs::Trying);
+    trial.names("tab_5");
+    trial.starts_again("two");
+    // The answer comes before the server has given the tab its new name.
+    trial.is(Tabs::Run);
+    assert_eq!(trial.runs(), 0);
+    trial.names("tab_1");
+    assert_eq!(trial.runs(), 1);
     assert_eq!(trial.page(0).opened.address, AT);
 }
 
