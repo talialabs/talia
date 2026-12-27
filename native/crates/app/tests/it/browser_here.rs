@@ -1080,7 +1080,8 @@ fn an_agent_has_a_page_recorded_that_nobody_looks_at() {
     trial.tick();
     trial.says(0, vec![frame(10)]);
     assert_eq!(films(&trial).len(), 1);
-    trial.agents("closed", "tab_7", &json!({}));
+    let closed = json!({"type": "closed", "threadId": trial.thread(), "tabId": "tab_7"});
+    trial.hears(Said::Values(vec![closed]));
     trial.tick();
     assert!(films(&trial).is_empty());
 }
