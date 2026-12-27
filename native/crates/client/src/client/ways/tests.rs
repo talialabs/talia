@@ -333,6 +333,7 @@ fn found(origin: &str) -> Found {
     Found {
         origin: origin.to_owned(),
         tailscale: false,
+        held: false,
     }
 }
 
