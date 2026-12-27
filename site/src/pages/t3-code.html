@@ -1,0 +1,21 @@
+title: talia and T3 Code: a server and app in Rust
+description: talia is a separate project in Rust that the web app of T3 Code runs on unchanged. How the two differ, what is slower, and how to import your threads.
+name: T3 Code
+<h1>talia and T3 Code</h1>
+<p class="lead"><a href="https://t3.codes">T3 Code</a> is an app for coding agents, made by others. talia began as its server, written anew in Rust, and has a native app of its own. The web app of T3 Code runs on talia unchanged.</p>
+<h2>What is different</h2>
+<ul>
+<li><strong>The app.</strong> talia’s is native, not a web page in a window, and has its server inside.</li>
+<li><strong>The server.</strong> talia’s is one Rust program; T3 Code’s runs on Node.</li>
+<li><strong>How far it is.</strong> talia is an alpha. T3 Code is older and does more. talia answers {{answered}} of the {{all}} calls that T3 Code’s web app can make, counted on {{counted}}, and an answered call isn’t always a working feature.</li>
+</ul>
+<h2>Which is faster?</h2>
+<p>It depends. As measured on 22 December 2026, talia’s server started in 0.2–0.5 s against 2.7 s, and took 326–332 MB at rest against 390–475 MB. But a thread of 2,000 turns opened in 2.1–2.4 s, against 0.8–1.1 s in T3 Code. The <a href="/#speed">table on the front page</a> says how it was measured.</p>
+<h2>Try it with your own threads</h2>
+<p>The import copies. T3 Code can go on running, and nothing of it is changed.</p>
+<ul>
+<li>In the app: Settings → Projects → “Import from T3 Code”.</li>
+<li>On a server, before its first start: <code>talia import</code></li>
+</ul>
+<p>Sign-ins do not come along, and API keys only if you tick the box for them in the app. The import names what it left out. Go on with a thread in one of the two apps, not in both. The <a href="https://github.com/talialabs/talia/blob/main/docs/running.md">guide on GitHub</a> has the details, and the <a href="/docs">docs</a> the installation.</p>
+<p class="note">talia is not made by the people of T3 Code. Their source is under the MIT license, and so is talia’s.</p>

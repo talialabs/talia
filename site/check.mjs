@@ -1,5 +1,5 @@
 // Serves site/public as the host does (with _headers) and takes pictures of it in a real browser.
-//   node site/check.mjs <folder for the pictures> [only]
+//   node site/check.mjs <folder for the pictures> [only: the beginning of a size such as 1440x900, or "pages"]
 // PLAYWRIGHT: the path of an installed playwright-core; CHROME: the path of a Chromium.
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -16,6 +16,7 @@ const csp = readFileSync(join(dir, "_headers"), "utf8").match(/Content-Security-
 const server = createServer((request, response) => {
   let path = new URL(request.url, "http://x").pathname;
   if (path === "/") path = "/index.html";
+  if (!extname(path)) path += ".html";
   const found = existsSync(join(dir, path));
   if (!found) path = "/404.html";
   response.writeHead(found ? 200 : 404, { "content-type": types[extname(path)] ?? "text/plain", "content-security-policy": csp });
@@ -80,6 +81,22 @@ for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]
   if (shift > 0.001) complain(`${name}: layout shift ${shift}`);
   if (reducedMotion !== "reduce") { await page.goto(`${url}/nothing`); await page.waitForTimeout(300); await shot("8-404"); }
   await page.close();
+}
+
+// The pages to read: no errors, nothing sideways, and every link inside the site leads somewhere
+const slugs = [...readFileSync(join(dir, "sitemap.xml"), "utf8").matchAll(/talialabs\.dev\/([\w-]+)</g)].map((m) => m[1]);
+for (const slug of slugs) for (const [width, colorScheme] of [[360, "light"], [1440, "dark"]]) {
+  if (only && only !== "pages") continue;
+  const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme });
+  page.on("console", (m) => m.type() === "error" && complain(`${slug} ${width}: ${m.text()}`));
+  await page.goto(`${url}/${slug}`);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (wide > 0) complain(`${slug} ${width}: scrolls sideways by ${wide}px`);
+  await page.screenshot({ path: join(out, `page-${slug}-${width}.png`), fullPage: true });
+  await page.close();
+}
+for (const slug of ["index", ...slugs]) for (const [, to] of readFileSync(join(dir, `${slug}.html`), "utf8").matchAll(/<a [^>]*?href="\/([^"#]*)/g)) {
+  if (to && !to.startsWith("download/") && !slugs.includes(to)) complain(`${slug}: a link to /${to}, which is not there`);
 }
 
 await browser.close();
