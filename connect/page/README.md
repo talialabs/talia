@@ -63,7 +63,7 @@ After the pin moves, run the build. It stops at a patch that no longer applies, 
 
 `curl -fsSL https://app.talialabs.dev/get | sh`. `/get` is only a redirect (`_redirects`: 302, `no-store`) to `scripts/get` in `main` on GitHub, so no build of the page holds an old copy. Cloudflare looks at `_redirects` before the files and before "every address is the page"; the app has no route of that name, and its service worker answers no requests.
 
-The long line in `docs/running.md` has `--proto '=https' --tlsv1.2`, and this one is as safe without them. The address is written with `https://`, and what it leads to is `https://` as well and is said over that connection. So `curl` speaks plain http only if this page or GitHub sends it there, and either could then as well send a bad script over https. GitHub speaks no TLS older than 1.2, and nobody in between can talk two sides that both know a newer one down to an older. What the script fetches, it still fetches with both, and checks it.
+The long line at the top of `scripts/get` has `--proto '=https' --tlsv1.2`, and this one is as safe without them. The address is written with `https://`, and what it leads to is `https://` as well and is said over that connection. So `curl` speaks plain http only if this page or GitHub sends it there, and either could then as well send a bad script over https. GitHub speaks no TLS older than 1.2, and nobody in between can talk two sides that both know a newer one down to an older. What the script fetches, it still fetches with both, and checks it.
 
 ### Notices on the phone
 
