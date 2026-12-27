@@ -169,7 +169,6 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 @media (max-width: 899px) {
   .slab::before { clip-path: polygon(0 26cqw, 100% 0, 100% calc(100% - 26cqw), 0 100%); }
   .slab { padding: 17vw var(--side); }
-  .tall .slab picture { width: min(100%, 340px); }
 }
 @media (min-width: 900px) {
   .show { grid-template-columns: 41fr 59fr; }
@@ -178,21 +177,41 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
   .slab { padding: 9vw var(--side) 9vw 5vw; }
   .other .slab { padding: 9vw 5vw 9vw var(--side); }
   .slab::before { clip-path: polygon(0 29.5cqw, 100% 0, 100% calc(100% - 29.5cqw), 0 100%); }
-  .tall .slab picture { width: min(58%, 460px); }
-  .slab:has([src*="point"]) picture { width: min(72%, 620px); }
   .wide { grid-template-columns: 1fr; }
   .wide .say { grid-template-columns: 1.5fr 1fr; align-items: end; gap: 5vw; }
   .wide .slab { padding: 15vw var(--side); }
   .wide .slab::before { clip-path: polygon(0 24cqw, 100% 0, 100% calc(100% - 24cqw), 0 100%); }
 }
 
-/* The picture comes along the slope of the cut, as far as the page is scrolled. */
+/* The slab rises behind the picture as the page is scrolled. The picture stands still: one that moves is drawn soft. */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    .slab picture { animation: along linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
-    @keyframes along { from { transform: translate(-6cqw, 3cqw); } }
+    .slab { view-timeline: --slab; }
+    .slab::before { animation: along linear both; animation-timeline: --slab; animation-range: entry 0% cover 45%; }
+    @keyframes along { from { transform: translateY(9cqw); } }
+    .race { view-timeline: --race; } /* one for both bars, so that their lengths always compare */
+    .race i { animation: grow linear both; animation-timeline: --race; animation-range: entry 0% entry 100%; transform-origin: 0 0; }
+    @keyframes grow { from { transform: scaleX(0); } }
   }
 }
+
+/* How fast it is: bars as long as the numbers */
+.fast { padding: clamp(60px, 9vw, 170px) var(--side); display: grid; gap: clamp(36px, 5vw, 90px); }
+.fast h2 { font-size: clamp(38px, 7.4vw, 140px); max-width: 9.4em; }
+.races { display: grid; gap: clamp(32px, 4vw, 70px); }
+.race { display: grid; gap: 8px; }
+.race h3 { font-size: clamp(18px, 1.5vw, 27px); font-weight: 650; margin-bottom: 4px; }
+.race p { display: flex; align-items: center; gap: clamp(8px, 1vw, 18px); white-space: nowrap; line-height: 1; color: var(--soft); }
+.race i { --h: clamp(22px, 2.6vw, 48px); flex: none; height: var(--h); width: calc(var(--w, 100%) * var(--room)); background: var(--soft); clip-path: polygon(0 0, 100% 0, calc(100% - var(--h) / 2) 100%, 0 100%); }
+.race { --room: .47; }
+.race b { font: 800 clamp(20px, 2.6vw, 48px)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.03em; }
+.race .us { color: var(--ink); }
+.race .us i { background: var(--pink); }
+.r1 .us { --w: 17.7%; } .r2 .us { --w: 24.3%; } .r3 .us { --w: 58.4%; } .r4 .us { --w: 7.6%; }
+.vow { display: grid; gap: 20px; }
+.vow p:first-child { font-size: clamp(21px, 2.2vw, 40px); line-height: 1.3; font-weight: 600; max-width: 27em; text-wrap: pretty; }
+.vow .note { max-width: 46em; }
+@media (min-width: 600px) { .race { --room: .7; } }
 
 /* The download once more */
 .get { padding: clamp(60px, 8vw, 150px) var(--side) 0; display: grid; gap: clamp(28px, 4vw, 60px); }
@@ -241,6 +260,7 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 .read pre { background: var(--line); padding: 14px 18px; overflow-x: auto; }
 .read pre code { overflow-wrap: normal; }
 
+.read table + table { margin-top: 28px; }
 .read tbody td { font-size: clamp(17px, 1.7vw, 26px); }
 @media (min-width: 641px) { .read th, .read td { padding: 12px 14px 12px 0; } }
 

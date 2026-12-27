@@ -70,7 +70,7 @@ for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]
       await page.waitForTimeout(250);
       await shot(part);
     }
-    for (const [part, selector] of [["3a-agents", ".agents"], ...[1, 2, 3, 4, 5].map((n) => [`4-show-${n}`, `.agents ~ .show:nth-of-type(${n + 2})`]), ["6-get", ".get"], ["7-end", "footer"]]) {
+    for (const [part, selector] of [["3a-agents", ".agents"], ["4-panes", ".show.wide"], ["5-fast", ".fast"], ["5-machines", ".show.other"], ["5-limits", ".show:has([src*=limits])"], ["6-get", ".get"], ["7-end", "footer"]]) {
       await page.evaluate((s) => document.querySelector(s).scrollIntoView(), selector);
       await page.waitForTimeout(700);
       await shot(part);
