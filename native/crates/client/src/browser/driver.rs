@@ -19,12 +19,15 @@ use futures_util::stream::FuturesUnordered;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
+mod drags;
 mod files;
+mod films;
 mod keys;
 #[cfg(test)]
 mod tests;
 
 pub use files::Came;
+pub use films::Film;
 pub use keys::{Key, MacEdit};
 
 /// For every frame, in the world [`WORLD`], when its document begins.
@@ -101,6 +104,8 @@ pub enum Order {
     NoFiles,
     /// Ends the page's process, which holds on to a script.
     Kill,
+    /// Something with the recording of the page, which the app makes ([`Driver::filmed`]).
+    Film(u64, Film),
 }
 
 /// What the engine says.
@@ -111,6 +116,8 @@ pub enum Heard {
     Ran(u64, Result<String, String>),
     /// A PNG, in base64.
     Pictured(u64, Result<String, String>),
+    /// What came of an [`Order::Film`].
+    Filmed(u64, Result<(), String>),
     /// The page begins to load: how many loads were begun until now, and where it goes.
     Begun {
         begun: u32,
@@ -227,6 +234,7 @@ struct State {
     /// The page asks the person something, which holds its scripts and is not being stuck.
     asks: bool,
     files: files::Files,
+    drag: Option<drags::Drag>,
     orders: VecDeque<Order>,
 }
 
@@ -538,11 +546,17 @@ impl Driver {
                 self.input(Order::Key(key)).await
             }
             "Input.insertText" => self.insert(text(given, "text")).await,
-            // A page's own dragging is its engine's.
-            "Input.setInterceptDrags" => match given["enabled"] == true {
-                true => refused("Dragging is not possible in this tab yet"),
-                false => done(),
-            },
+            "Input.setInterceptDrags" => {
+                self.catches_drags(given["enabled"] == true).await;
+                done()
+            }
+            "Input.dispatchDragEvent" => self.drags(given).await,
+            "Talia.startRecording" => self.films(given).await,
+            "Talia.stopRecording" => self.ends_film(given).await,
+            "Talia.dropRecording" => {
+                self.drops_film();
+                done()
+            }
             "Page.captureScreenshot" => {
                 let png = self.engine(false, Order::Picture).await?;
                 Ok(json!({ "data": png }))
@@ -750,22 +764,25 @@ impl Driver {
             "backendNodeId": self.node_id(of, &said["number"])?,
             "nodeName": said["name"],
         });
-        if let Some(child) = said["child"].as_u64() {
-            let frames = self.frames().await;
-            let path = { frames.iter() }.find(|(one, _)| one == of);
-            let shown = path.and_then(|(_, path)| {
-                let is = |one: &Vec<usize>| {
-                    { one.split_last() }.is_some_and(|(at, above)| {
-                        above == path && u64::try_from(*at).is_ok_and(|at| at == child)
-                    })
-                };
-                frames.iter().find(|(_, one)| is(one))
-            });
-            if let Some((shown, _)) = shown {
-                node["frameId"] = shown.as_str().into();
-            }
+        if let Some(child) = said["child"].as_u64()
+            && let Some(shown) = self.inside(of, child).await
+        {
+            node["frameId"] = shown.into();
         }
         Ok(json!({ "node": node }))
+    }
+
+    /// The frame at this place among those of another.
+    async fn inside(&self, of: &str, child: u64) -> Option<String> {
+        let frames = self.frames().await;
+        let (_, path) = frames.iter().find(|(one, _)| one == of)?;
+        let is = |one: &Vec<usize>| {
+            { one.split_last() }.is_some_and(|(at, above)| {
+                above == path && u64::try_from(*at).is_ok_and(|at| at == child)
+            })
+        };
+        let (inner, _) = frames.iter().find(|(_, one)| is(one))?;
+        Some(inner.clone())
     }
 
     /// The frame's place in the one that it is in, and that one.
@@ -971,8 +988,11 @@ impl Driver {
         let (Some(x), Some(y)) = (given["x"].as_f64(), given["y"].as_f64()) else {
             return refused("The pointer has no place");
         };
+        if self.is_carrying(press) {
+            return Ok(json!({}));
+        }
         let small = |name: &str| given[name].as_u64().and_then(|one| u8::try_from(one).ok());
-        self.input(Order::Pointer(Pointer {
+        let pointed = self.input(Order::Pointer(Pointer {
             press,
             x,
             y,
@@ -984,8 +1004,12 @@ impl Driver {
             buttons: small("buttons").unwrap_or(0),
             clicks: small("clickCount").unwrap_or(0).into(),
             modifiers: small("modifiers").unwrap_or(0),
-        }))
-        .await
+        }));
+        let pointed = pointed.await;
+        if press == Press::Up {
+            self.ends_drag(x, y).await;
+        }
+        pointed
     }
 
     async fn insert(&self, words: &str) -> Answer {
@@ -994,18 +1018,8 @@ impl Driver {
         loop {
             let child = self.ask(&of, json!({ "do": "focused" })).await?;
             let Some(child) = child.as_u64() else { break };
-            let frames = self.frames().await;
-            let path = frames.iter().find(|(one, _)| *one == of);
-            let inner = path.and_then(|(_, path)| {
-                let is = |one: &Vec<usize>| {
-                    { one.split_last() }.is_some_and(|(at, above)| {
-                        above == path && u64::try_from(*at).is_ok_and(|at| at == child)
-                    })
-                };
-                frames.iter().find(|(_, one)| is(one))
-            });
-            match inner {
-                Some((inner, _)) => of.clone_from(inner),
+            match self.inside(&of, child).await {
+                Some(inner) => of = inner,
                 None => return Ok(json!({})),
             }
         }
@@ -1164,6 +1178,9 @@ impl Driver {
             Heard::Pictured(number, picture) => {
                 self.engine_did(number, picture.map(Value::from));
             }
+            Heard::Filmed(number, filmed) => {
+                self.engine_did(number, filmed.map(|()| json!({})));
+            }
             Heard::Begun { begun, url } => self.begins(begun, &url),
             Heard::Came {
                 begun,
@@ -1272,6 +1289,8 @@ impl Driver {
         } else if let Some(input) = said["picks"].as_i64() {
             let frame = if is_main { MAIN } else { of };
             self.picks(frame, context * NODES + input % NODES);
+        } else if said["drags"].is_object() {
+            self.carries(of, &said["drags"]);
         } else if said["sized"] == true && is_main {
             self.says("Page.frameResized", &json!({}));
         } else if let Some(stage) = said["stage"].as_u64().filter(|_| is_main) {

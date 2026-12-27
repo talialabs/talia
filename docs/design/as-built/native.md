@@ -574,8 +574,9 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
-- Against the server's tab it lacks: drawing on the page, marking, recording, and touch for the sizes
-  of phones. It has a find bar, sound and the system's scrolling.
+- Against the server's tab it lacks: drawing on the page, marking, the person's own recording, and touch for the sizes
+  of phones. On Linux a person can not drag a thing of the page (`draggable`) to another place in it: the app's display
+  calls such a drag off (`display/src/protocol.rs`, `StartDrag`). It has a find bar, sound and the system's scrolling.
 
 **An agent in a tab on this computer.** With the server on this computer the app is to it what
 upstream's desktop app is to its server, and new tabs are the server's own (`runtime: "server"`): the person
@@ -644,7 +645,19 @@ never an agent's; its agents have that server's Chromium, as upstream.
   so ended without a word to the agent: a field in a closed shadow tree. `cancel` came with Safari 16.4.
 - The files themselves go through `page.js` in parts of 3 MB, and the page holds them in memory: 512 MB at once at most, and no folders.
   Upstream's Chromium reads them from the disk, without a limit.
-- Not there yet: dragging and recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
+- Dragging (`driver/drags.rs`, `page.js`), as Chromium's `Input.setInterceptDrags` does it: what an agent carries never reaches the
+  system, on either computer. The page's own `dragstart` is the engine's; after the page's listeners had it, it is prevented, and what
+  it was to carry goes to the server, which sends enter, over and drop back; a page is told what is in it only at the drop. Those are events of a script, so `isTrusted` is false. A
+  drag stays within its frame when it carries files, and words dropped into a field go in at its caret. A page that hides its `dragstart`
+  (`stopImmediatePropagation`) has its drag called off: on Linux the engine calls the program's own `gtk_drag_begin_with_coordinates`
+  (`drive.c`) in place of GTK's, which ended the program for a drag without a pointer over it; on a Mac the view begins no session.
+- Recordings (`driver/films.rs`, `app/browser/films.rs`), by upstream's rules: an agent that may act in the tab begins and ends one, a
+  second beginning answers with the first's time, the file is the thread's attachment of at most 50 MB, and closing the tab drops
+  it. The person sees no sign of it, as in upstream. The pictures are the engine's of this one page (`Does::Frame`: WebKitGTK's surface,
+  `takeSnapshot` on a Mac), so no other window, no screen, no permission and no sound; the agent's pointer and its
+  presses are painted in. A picture has 1920x1080 points of colour at most, or the encoder does not keep up. A page nobody looks at is kept drawn meanwhile.
+  A server that is put aside for another one is not listened to, so what an agent does in its tabs waits, a recording's end too.
+- Not there yet: a viewer in a web browser or on a phone sees no picture of such a tab.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the

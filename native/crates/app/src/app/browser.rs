@@ -26,6 +26,7 @@ use super::Main;
 use super::right::Surface;
 
 pub(super) mod driven;
+pub(super) mod films;
 pub mod here;
 mod history;
 

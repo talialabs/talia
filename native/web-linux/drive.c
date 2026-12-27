@@ -10,6 +10,8 @@
  * Out: said <n> <question> <text>, ran <n> <number> <went well> <text>,
  *      pictured <n> <number> <PNG in base64, or nothing> */
 
+#define _GNU_SOURCE
+#include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,6 +19,7 @@
 
 #define WORLD "talia-driver"
 #define PORT "taliaDriver"
+#define DRIVE "talia-drive"
 /* Questions of a tab that are open. Each of its frames has one, and what it says has one until the
  * app has it. */
 #define MOST_QUESTIONS 4096
@@ -207,6 +210,28 @@ static gboolean lists(WebKitWebView *view, WebKitOptionMenu *menu, GdkEvent *eve
   return TRUE;
 }
 
+static gboolean ends_drag(gpointer view) {
+  g_signal_emit_by_name(view, "drag-end", NULL);
+  return G_SOURCE_REMOVE;
+}
+
+/* The engine calls this one instead of GTK's. Nothing of a page is carried away by an agent, whatever its
+ * script makes of the press: page.js drops it within the page. And what begins without the person's pointer
+ * over the window has no surface to begin from, which ends the whole program (gdkdnd-wayland.c). */
+GdkDragContext *gtk_drag_begin_with_coordinates(GtkWidget *view, GtkTargetList *kinds, GdkDragAction actions,
+                                                gint button, GdkEvent *event, gint x, gint y) {
+  GdkSeat *seat = gdk_display_get_default_seat(gtk_widget_get_display(view));
+  GdkDevice *pointer = seat ? gdk_seat_get_pointer(seat) : NULL;
+  if (drive_is_agents(g_object_get_data(G_OBJECT(view), DRIVE)) || !pointer ||
+      !gdk_device_get_window_at_position(pointer, NULL, NULL)) {
+    g_idle_add_full(G_PRIORITY_HIGH, ends_drag, g_object_ref(view), g_object_unref);
+    return NULL;
+  }
+  GdkDragContext *(*begin)(GtkWidget *, GtkTargetList *, GdkDragAction, gint, GdkEvent *, gint, gint);
+  *(void **)&begin = dlsym(RTLD_NEXT, "gtk_drag_begin_with_coordinates");
+  return begin(view, kinds, actions, button, event, x, y);
+}
+
 static void act(Drive *drive, GdkEvent *event) {
   drive->acts = TRUE;
   gtk_widget_event(GTK_WIDGET(drive->view), event);
@@ -263,12 +288,14 @@ Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *co
   g_signal_connect(view, "button-release-event", G_CALLBACK(shifts), drive);
   g_signal_connect(view, "key-press-event", G_CALLBACK(acted), drive);
   g_signal_connect(view, "show-option-menu", G_CALLBACK(lists), drive);
+  g_object_set_data(G_OBJECT(view), DRIVE, drive);
   return drive;
 }
 
 void drive_free(Drive *drive) {
   if (!drive) return;
   g_signal_handlers_disconnect_by_data(drive->view, drive);
+  g_object_set_data(G_OBJECT(drive->view), DRIVE, NULL);
   g_hash_table_destroy(drive->questions);
   g_hash_table_remove(drive->ways->tabs, GUINT_TO_POINTER(drive->number));
   if (!g_hash_table_size(drive->ways->tabs)) ways_free(drive->ways);

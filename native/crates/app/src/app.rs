@@ -1657,6 +1657,10 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
         }
         false
     });
+    if let Some(main) = app.main_mut() {
+        main.drop_films();
+    }
+    app.machines.every_parked().for_each(Main::drop_films);
     // What was typed on a page about all servers goes to the others too.
     app.hand_out_settings();
     app.tend_project_copies();
@@ -1845,6 +1849,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.hold_pictures(tx);
     let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
+        app.lends_films();
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();

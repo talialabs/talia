@@ -1,6 +1,7 @@
 //! Recordings of a tab for an agent (`startRecording` and `stopRecording` of
 //! `ServerBrowser.ts`): the tab's screencast is painted into a page of its
-//! own, in a context of its own, whose `MediaRecorder` encodes it.
+//! own, in a context of its own, whose `MediaRecorder` encodes it. A tab that
+//! the app draws is recorded by the app, which writes the file itself.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -42,14 +43,39 @@ const PAINTED: &str = "(async () => {
 })()";
 
 /// A recording under way.
-pub(crate) struct Recording {
+pub(crate) enum Recording {
+    Encoded(Encoded),
+    /// By the app, which draws the tab.
+    Apps {
+        started_at: i64,
+    },
+}
+
+impl Recording {
+    fn started_at(&self) -> i64 {
+        match self {
+            Self::Encoded(encoded) => encoded.started_at,
+            Self::Apps { started_at } => *started_at,
+        }
+    }
+
+    /// The session of the page that paints the video.
+    pub fn encoder(&self) -> Option<&str> {
+        match self {
+            Self::Encoded(encoded) => Some(&encoded.encoder),
+            Self::Apps { .. } => None,
+        }
+    }
+}
+
+pub(crate) struct Encoded {
     /// The context of the page that encodes.
     context: String,
     /// The session of that page.
-    pub encoder: String,
+    encoder: String,
     /// The session of the tab that gets its pictures.
     screencast: String,
-    pub started_at: i64,
+    started_at: i64,
     stop: CancellationToken,
     delivering: JoinHandle<()>,
 }
@@ -64,6 +90,13 @@ fn tagged(tag: &str, message: &str) -> HostError {
         message: message.to_owned(),
         detail: None,
     }
+}
+
+fn too_large() -> HostError {
+    tagged(
+        "PreviewAutomationRecordingTooLargeError",
+        "The recording is larger than the attachment limit.",
+    )
 }
 
 /// What an expression of a page is worth, once it has settled.
@@ -149,7 +182,7 @@ impl Tab {
         self: &Arc<Self>,
         context: &str,
         frame_rate: u32,
-    ) -> Result<Recording, HostError> {
+    ) -> Result<Encoded, HostError> {
         let connection = &self.browser.connection;
         let made = connection
             .send(
@@ -216,7 +249,7 @@ impl Tab {
                 }
             })
         };
-        Ok(Recording {
+        Ok(Encoded {
             context: context.to_owned(),
             encoder,
             screencast,
@@ -228,6 +261,10 @@ impl Tab {
 
     /// Takes away what a recording is made of.
     pub(crate) async fn discard(&self, recording: Recording) {
+        // The app's ends with its page, or was ended.
+        let Recording::Encoded(recording) = recording else {
+            return;
+        };
         recording.stop.cancel();
         recording.delivering.abort();
         let connection = &self.browser.connection;
@@ -254,9 +291,25 @@ impl Tab {
         self: &Arc<Self>,
         frame_rate: u32,
     ) -> Result<Value, HostError> {
-        let running = self.recording().as_ref().map(|running| running.started_at);
+        let running = self.recording().as_ref().map(Recording::started_at);
         let started_at = match running {
             Some(started_at) => started_at,
+            None if self.drawn().is_some() => {
+                let how = json!({ "frameRate": frame_rate, "maxBytes": MAX_BYTES });
+                let starting = self.call("Talia.startRecording", how);
+                match timeout(&*self.clock, SETTLE, starting).await {
+                    Some(started) => started.map_err(failed)?,
+                    None => {
+                        // It may be about to, and nobody would end it.
+                        let connection = &self.browser.connection;
+                        drop(connection.send(&self.session, "Talia.dropRecording", json!({})));
+                        return Err(failed("The app did not start the recording."));
+                    }
+                };
+                let started_at = self.clock.now_millis();
+                *self.recording() = Some(Recording::Apps { started_at });
+                started_at
+            }
             None => {
                 let made = self
                     .browser
@@ -278,7 +331,7 @@ impl Tab {
                     }
                 };
                 let started_at = recording.started_at;
-                *self.recording() = Some(recording);
+                *self.recording() = Some(Recording::Encoded(recording));
                 if self.gone.is_cancelled() {
                     let recording = self.recording().take();
                     if let Some(recording) = recording {
@@ -292,12 +345,20 @@ impl Tab {
         Ok(json!({ "tabId": self.tab_id, "recording": true, "startedAt": iso(started_at) }))
     }
 
-    /// Puts the video in `directory` as a pending attachment.
-    async fn save_recording(
-        &self,
-        recording: &Recording,
-        directory: &Path,
-    ) -> Result<Value, HostError> {
+    /// Waits until the page is painted as it is now. False when it is not.
+    async fn is_painted(&self) -> bool {
+        if self.dialog().is_some() {
+            return false;
+        }
+        let painted = self.call(
+            "Runtime.evaluate",
+            json!({ "expression": PAINTED, "awaitPromise": true }),
+        );
+        timeout(&*self.clock, LAST_FRAME, painted).await.is_some()
+    }
+
+    /// The bytes and the kind of the video in the encoder's page.
+    async fn encoded(&self, recording: &Encoded) -> Result<(Vec<u8>, String), HostError> {
         let connection = &self.browser.connection;
         let encoder = &recording.encoder;
         let stopping = connection.send(&recording.screencast, "Page.stopScreencast", json!({}));
@@ -308,36 +369,22 @@ impl Tab {
         }
         recording.stop.cancel();
         // The screencast can miss the last paint of a page that went idle.
-        if self.dialog().is_none() {
-            let painted = self.call(
-                "Runtime.evaluate",
-                json!({ "expression": PAINTED, "awaitPromise": true }),
-            );
-            if timeout(&*self.clock, LAST_FRAME, painted).await.is_some()
-                && let Some(last) = self.frame_jpeg(LAST_FRAME).await
-            {
-                deliver(connection, encoder, &last, self.layout_size().0).await;
-            }
+        if self.is_painted().await
+            && let Some(last) = self.frame_jpeg(LAST_FRAME).await
+        {
+            deliver(connection, encoder, &last, self.layout_size().0).await;
         }
         let made = evaluate(connection, encoder, "__t3Recorder.stop()".to_owned()).await?;
         let bytes = made["bytes"].as_u64().unwrap_or_default();
         // Checked before the transfer, so that a video over the limit never
         // gets here.
         if bytes > MAX_BYTES {
-            return Err(tagged(
-                "PreviewAutomationRecordingTooLargeError",
-                "The recording is larger than the attachment limit.",
-            ));
+            return Err(too_large());
         }
         let kind = made["mimeType"].as_str().unwrap_or_default();
         if kind.is_empty() || bytes == 0 {
             return Err(failed("The recording captured no frames."));
         }
-        let extension = if kind.starts_with("video/mp4") {
-            "mp4"
-        } else {
-            "webm"
-        };
         let mut data = Vec::new();
         for index in 0..made["count"].as_u64().unwrap_or_default() {
             let chunk = format!("__t3Recorder.chunk({index})");
@@ -350,18 +397,56 @@ impl Tab {
         if data.len() as u64 != bytes {
             return Err(failed("The recording transfer is incomplete."));
         }
+        Ok((data, kind.to_owned()))
+    }
+
+    /// Puts the video in `directory` as a pending attachment.
+    async fn save_recording(
+        &self,
+        recording: &Recording,
+        directory: &Path,
+    ) -> Result<Value, HostError> {
+        let (data, kind) = match recording {
+            Recording::Encoded(encoded) => {
+                let (data, kind) = self.encoded(encoded).await?;
+                (Some(data), kind)
+            }
+            Recording::Apps { .. } => {
+                self.is_painted().await;
+                (None, "video/mp4".to_owned())
+            }
+        };
+        let extension = if kind.starts_with("video/mp4") {
+            "mp4"
+        } else {
+            "webm"
+        };
         let id = format!("pending-{}-{extension}", self.uuids.v4());
         let path = directory.join(format!("{id}.{extension}"));
         let staged = directory.join(format!("{id}.{extension}.partial"));
         let written = async {
-            tokio::fs::create_dir_all(directory).await?;
-            tokio::fs::write(&staged, &data).await?;
-            tokio::fs::rename(&staged, &path).await
+            tokio::fs::create_dir_all(directory).await.map_err(failed)?;
+            match &data {
+                Some(data) => tokio::fs::write(&staged, data).await.map_err(failed)?,
+                None => {
+                    let to = json!({ "path": staged });
+                    self.call("Talia.stopRecording", to).await.map_err(failed)?;
+                }
+            }
+            let bytes = tokio::fs::metadata(&staged).await.map_err(failed)?.len();
+            if bytes > MAX_BYTES {
+                return Err(too_large());
+            }
+            tokio::fs::rename(&staged, &path).await.map_err(failed)?;
+            Ok(bytes)
         };
-        if let Err(error) = written.await {
-            let _ = tokio::fs::remove_file(&staged).await;
-            return Err(failed(error));
-        }
+        let bytes = match written.await {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                let _ = tokio::fs::remove_file(&staged).await;
+                return Err(error);
+            }
+        };
         Ok(json!({
             "id": id,
             "tabId": self.tab_id,

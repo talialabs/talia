@@ -54,6 +54,41 @@
       }
     },
   });
+
+  // What the page sets on a drag that `page.js` makes, which WebKit would not keep: the one that the page
+  // is told of now, and only while it is told.
+  const getter = (of, name) => {
+    const { get } = Object.getOwnPropertyDescriptor(of.prototype, name);
+    return Function.prototype.call.bind(get);
+  };
+  const [hears, define, split] = [
+    Function.prototype.call.bind(EventTarget.prototype.addEventListener),
+    Object.defineProperty,
+    Function.prototype.call.bind(String.prototype.split),
+  ];
+  const [transferOf, detailOf] = [getter(DragEvent, "dataTransfer"), getter(CustomEvent, "detail")];
+  const EFFECTS = { __proto__: null, none: true, copy: true, link: true, move: true };
+  let [transfer, allowed, effect] = [null, "", "none"];
+  hears(line, "talia-drag", (event) => {
+    if (transfer === transferOf(event)) return;
+    transfer = transferOf(event);
+    const own = { __proto__: null, configurable: true, enumerable: true };
+    define(transfer, "effectAllowed", { __proto__: null, ...own, get: () => allowed, set() {} });
+    define(transfer, "dropEffect", {
+      __proto__: null,
+      ...own,
+      get: () => effect,
+      set(value) {
+        if (EFFECTS[`${value}`]) effect = `${value}`;
+      },
+    });
+  });
+  hears(line, "talia-drag-is", (event) => {
+    const both = split(detailOf(event), " ");
+    [allowed, effect] = [both[0], both[1]];
+  });
+  hears(line, "talia-drag-asks", () => tells(line, new Said("talia-drag-says", { __proto__: null, detail: effect })));
+
   const Picks = FocusEvent;
   for (const [of, name] of [
     [HTMLElement.prototype, "click"],

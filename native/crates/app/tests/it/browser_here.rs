@@ -2,6 +2,7 @@
 //! does to it and what its page asks. The engine is a scripted one.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -10,7 +11,7 @@ use talia_native::app::browser::PAGE;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Server, poll};
 use talia_native::web_engine::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, News, Place, Profile, Question, Way,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Frame, News, Place, Profile, Question, Way,
 };
 use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
 use talia_native_client::browser::Seen;
@@ -999,6 +1000,90 @@ fn files_of_a_page_are_the_persons_unless_an_agent_acts_in_it() {
     says("Input.insertText", json!({"text": "a"}));
     assert_eq!(downloads(false), 1);
     assert_eq!(downloads(true), 1);
+}
+
+/// As in T3 Code: of the page alone, while nobody looks too, and into the file that the server names.
+#[test]
+fn an_agent_has_a_page_recorded_that_nobody_looks_at() {
+    let mut trial = on();
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    let mut serves = tokio::runtime::Builder::new_current_thread();
+    let serves = serves.enable_time().build().expect("a runtime");
+    let host = trial.host();
+    let drives = host.clone();
+    serves.spawn(async move { drives.drivers().await });
+    let thread = trial.thread();
+    let says = |id: u64, method: &str, params: Value| {
+        let message = json!({"id": id, "method": method, "params": params}).to_string();
+        let said = json!({"type": "cdp", "threadId": thread, "tabId": "tab_7", "message": message});
+        host.hears(&said.to_string());
+        serves.block_on(async {
+            for _ in 0..10 {
+                tokio::task::yield_now().await;
+            }
+        });
+    };
+    let frame = |shade: u8| {
+        News::Frame(Some(Frame {
+            rgba: Arc::new([shade, shade, shade, 255].repeat(64 * 48)),
+            size: (64, 48),
+            points: (64.0, 48.0),
+        }))
+    };
+    let asked = |trial: &Trial| {
+        let did = trial.did(0);
+        did.iter()
+            .filter(|one| matches!(one, Does::Frame(_)))
+            .count()
+    };
+    let films = |trial: &Trial| {
+        let folder = trial.folder.path().join("talia/browser/downloads");
+        let folder = folder.join(std::process::id().to_string());
+        let all = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        all.map(|one| one.path()).collect::<Vec<_>>()
+    };
+
+    trial.did(0);
+    let how = json!({"frameRate": 30, "maxBytes": 50_000_000});
+    says(1, "Talia.startRecording", how.clone());
+    trial.tick();
+    let did = trial.did(0);
+    assert!(
+        did.contains(&Does::Kept(true)) && did.contains(&Does::Frame(true)),
+        "{did:?}"
+    );
+    trial.says(0, vec![frame(10)]);
+    trial.points();
+    assert_eq!(films(&trial).len(), 1);
+
+    // It ends with a picture that is newer than the word to end it.
+    let to = trial.folder.path().join("it.mp4.partial");
+    says(2, "Talia.stopRecording", json!({"path": to}));
+    trial.tick();
+    assert!(asked(&trial) > 0);
+    assert!(!to.exists());
+    trial.says(0, vec![frame(200), frame(250)]);
+    trial.tick();
+    for _ in 0..500 {
+        if to.exists() && films(&trial).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let movie = std::fs::read(&to).expect("the movie");
+    assert_eq!(&movie[4..8], b"ftyp");
+    assert!(films(&trial).is_empty(), "nothing is left with the app");
+
+    // One of a tab that is closed goes with it.
+    says(3, "Talia.startRecording", how);
+    trial.tick();
+    trial.says(0, vec![frame(10)]);
+    assert_eq!(films(&trial).len(), 1);
+    let closed = json!({"type": "closed", "threadId": trial.thread(), "tabId": "tab_7"});
+    trial.hears(Said::Values(vec![closed]));
+    trial.tick();
+    assert!(films(&trial).is_empty());
 }
 
 #[test]

@@ -6,6 +6,7 @@
 
 pub mod input;
 
+use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -30,17 +31,87 @@ pub struct Over {
     pub stamp: Stamp,
 }
 
+/// How large a movie may be: its file, and its pictures, which are made smaller.
+#[derive(Clone, Copy, Debug)]
+pub struct Most {
+    pub bytes: u64,
+    pub pixels: u32,
+}
+
+/// The size of a picture of `size` that has at most so many pixels.
+#[must_use]
+pub fn within((width, height): (u32, u32), pixels: u32) -> (u32, u32) {
+    let by = (f64::from(pixels) / (f64::from(width) * f64::from(height))).sqrt();
+    if by >= 1.0 {
+        return (width, height);
+    }
+    let side = |side: u32| ((f64::from(side) * by) as u32).max(2);
+    (side(width), side(height))
+}
+
+/// The whole picture as large as it goes in one of the size `to`, in its middle, on black.
+fn fitted(rgba: &[u8], size: (u32, u32), to: (u32, u32)) -> Vec<u8> {
+    let mut out = [0, 0, 0, 255].repeat(to.0 as usize * to.1 as usize);
+    let (across, down) = (
+        f64::from(to.0) / f64::from(size.0.max(1)),
+        f64::from(to.1) / f64::from(size.1.max(1)),
+    );
+    let by = across.min(down);
+    let side = |side: u32, most: u32| ((f64::from(side) * by).round() as u32).clamp(1, most);
+    let (wide, high) = (side(size.0, to.0), side(size.1, to.1));
+    let (left, top) = ((to.0 - wide) / 2, (to.1 - high) / 2);
+    // For each pixel the two of the picture between which it lies, and how near the second is.
+    let between = |own: u32, many: u32| -> Vec<(usize, usize, u32)> {
+        let last = f64::from(own.max(1) - 1);
+        (0..many)
+            .map(|at| {
+                let from = (f64::from(at) + 0.5) * f64::from(own) / f64::from(many) - 0.5;
+                let from = from.clamp(0.0, last);
+                let first = from.floor();
+                let share = ((from - first) * 256.0) as u32;
+                let next = (first + 1.0).min(last);
+                (first as usize, next as usize, share)
+            })
+            .collect()
+    };
+    let (columns, rows) = (between(size.0, wide), between(size.1, high));
+    let (pixels, _) = rgba.as_chunks::<4>();
+    if pixels.len() < size.0 as usize * size.1 as usize {
+        return out;
+    }
+    let row_of = |at: usize| &pixels[at * size.0 as usize..][..size.0 as usize];
+    let (all, _) = out.as_chunks_mut::<4>();
+    let lines = all.chunks_mut(to.0 as usize).skip(top as usize);
+    for (line, &(above, below, down)) in lines.zip(&rows) {
+        let (above, below) = (row_of(above), row_of(below));
+        let line = line.iter_mut().skip(left as usize);
+        for (pixel, &(first, next, across)) in line.zip(&columns) {
+            for part in 0..3 {
+                let mix = |row: &[[u8; 4]]| {
+                    u32::from(row[first][part]) * (256 - across)
+                        + u32::from(row[next][part]) * across
+                };
+                pixel[part] = ((mix(above) * (256 - down) + mix(below) * down) >> 16) as u8;
+            }
+        }
+    }
+    out
+}
+
 /// Pictures that may wait for the encoder; what arrives beyond them is left out.
 const WAITING: usize = 4;
 
 /// What time it is, for the pictures' places in the movie.
 pub type Clock = Arc<dyn Fn() -> Millis + Send + Sync>;
 
+/// A picture's RGBA, which is large, so nobody copies it.
+pub type Pixels = Arc<Vec<u8>>;
+
 /// A picture as it comes: the file a server sends, or pixels that are decoded already.
 #[derive(Clone)]
 enum Source {
     File(Vec<u8>),
-    Pixels(Vec<u8>, (u32, u32)),
+    Pixels(Pixels, (u32, u32)),
 }
 
 struct Picture {
@@ -125,13 +196,31 @@ impl Tap {
     /// is recorded; [`Tap::keep`] says what a recording starts with.
     pub fn seen_pixels(&self, rgba: &[u8], size: (u32, u32)) {
         if let Some(take) = &mut self.state().take {
-            take.take_in(|| Source::Pixels(rgba.to_vec(), size));
+            take.take_in(|| Source::Pixels(Arc::new(rgba.to_vec()), size));
         }
+    }
+
+    /// The same for one that is not needed elsewhere, or not to be written to.
+    pub fn seen_shared(&self, rgba: &Pixels, size: (u32, u32)) {
+        if let Some(take) = &mut self.state().take {
+            take.take_in(|| Source::Pixels(rgba.clone(), size));
+        }
+    }
+
+    /// Whether another picture would be written now: not while two wait for the encoder, nor once the
+    /// movie takes no more.
+    #[must_use]
+    pub fn has_room(&self) -> bool {
+        let state = self.state();
+        let take = state.take.as_ref();
+        take.is_some_and(|take| {
+            !take.worker.is_finished() && take.waiting.load(Ordering::Acquire) < WAITING / 2
+        })
     }
 
     /// What is seen now, for a recording that begins.
     pub fn keep(&self, rgba: Vec<u8>, size: (u32, u32)) {
-        self.state().last = Some(Source::Pixels(rgba, size));
+        self.state().last = Some(Source::Pixels(Arc::new(rgba), size));
     }
 
     /// Something happened on the page: a running recording draws it, where it draws anything.
@@ -160,10 +249,10 @@ impl Tap {
         frame_rate: u32,
         clock: Clock,
     ) -> io::Result<()> {
-        self.start_over(path, decode, frame_rate, clock, None)
+        self.start_over(path, decode, frame_rate, clock, None, None)
     }
 
-    /// The same, with what happens on the page drawn over its pictures.
+    /// The same, with what happens on the page drawn over its pictures, and no larger than `most`.
     ///
     /// # Errors
     /// When the file or the thread cannot be made.
@@ -174,6 +263,7 @@ impl Tap {
         frame_rate: u32,
         clock: Clock,
         over: Option<Over>,
+        most: Option<Most>,
     ) -> io::Result<()> {
         let mut state = self.state();
         if state.take.is_some() {
@@ -182,7 +272,14 @@ impl Tap {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
-        let file = File::create_new(path)?;
+        let mut options = File::options();
+        options.write(true).create_new(true);
+        // An agent's is no file of the person's.
+        #[cfg(unix)]
+        if most.is_some() {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        let file = options.open(path)?;
         let (to, pictures) = mpsc::channel();
         let waiting = Arc::new(AtomicUsize::new(0));
         let end = Arc::new(AtomicI64::new(0));
@@ -194,7 +291,7 @@ impl Tap {
                 .name("browser recording".to_owned())
                 .spawn(move || {
                     let step = u64::try_from(every).unwrap_or(1);
-                    let reel = Reel::new(file, step, over);
+                    let reel = Reel::new(file, step, over, most);
                     let written = write(reel, &pictures, &decode, &waiting, &end);
                     if written.is_err() {
                         let _ = fs::remove_file(&path);
@@ -292,16 +389,21 @@ struct Reel {
     movie: Option<Movie<File>>,
     over: Option<(Overlay, Stamp)>,
     /// The picture that is seen, without what is drawn over it.
-    seen: Option<(Vec<u8>, (u32, u32))>,
+    seen: Option<(Pixels, (u32, u32))>,
     /// When the movie's newest picture is, and whether something happened after it.
     at: u64,
     changed: bool,
     /// The time between two pictures.
     step: u64,
+    most: Option<Most>,
+    /// The size of its pictures, once there is one.
+    size: (u32, u32),
+    /// It takes no more, and ends with its last picture.
+    is_full: bool,
 }
 
 impl Reel {
-    fn new(file: File, step: u64, over: Option<Over>) -> Self {
+    fn new(file: File, step: u64, over: Option<Over>, most: Option<Most>) -> Self {
         Self {
             file: Some(file),
             movie: None,
@@ -310,6 +412,9 @@ impl Reel {
             at: 0,
             changed: false,
             step,
+            most,
+            size: (0, 0),
+            is_full: false,
         }
     }
 
@@ -321,7 +426,12 @@ impl Reel {
         if self.movie.is_none()
             && let Some(file) = self.file.take()
         {
-            self.movie = Some(Movie::new(file, size.0, size.1)?);
+            self.size = { self.most }.map_or(*size, |most| within(*size, most.pixels));
+            let movie = Movie::new(file, self.size.0, self.size.1)?;
+            self.movie = Some(match self.most {
+                Some(most) => movie.at_most(most.bytes),
+                None => movie,
+            });
         }
         let Some(movie) = &mut self.movie else {
             return Ok(());
@@ -333,14 +443,18 @@ impl Reel {
             }
             None => Vec::new(),
         };
-        match &self.over {
-            Some((_, stamp)) if !marks.is_empty() => {
-                let mut drawn = rgba.clone();
-                stamp(&mut drawn, *size, &marks);
-                movie.push(&drawn, *size, at)?;
-            }
-            _ => movie.push(rgba, *size, at)?,
+        let mut drawn = Cow::Borrowed(&**rgba);
+        if let Some((_, stamp)) = &self.over
+            && !marks.is_empty()
+        {
+            stamp(drawn.to_mut(), *size, &marks);
         }
+        if *size != self.size {
+            drawn = Cow::Owned(fitted(&drawn, *size, self.size));
+        }
+        let pushed = movie.push(&drawn, self.size, at);
+        self.is_full |= matches!(pushed, Err(VideoError::Full));
+        pushed?;
         self.at = self.at.max(at);
         self.changed = false;
         Ok(())
@@ -373,7 +487,7 @@ impl Reel {
         match coming {
             Coming::Picture(picture) => {
                 let picture_of = match picture.from {
-                    Source::File(file) => decode(&file),
+                    Source::File(file) => decode(&file).map(|(rgba, size)| (Arc::new(rgba), size)),
                     Source::Pixels(rgba, size) => Some((rgba, size)),
                 };
                 if let Some(picture_of) = picture_of {
@@ -398,6 +512,10 @@ impl Reel {
     }
 
     fn finish(mut self, end: u64) -> Result<Written, VideoError> {
+        if self.is_full {
+            let movie = self.movie.ok_or(VideoError::Empty)?;
+            return Ok(movie.finish(self.at)?.1);
+        }
         match self.until(end) {
             Ok(()) if self.changed => match self.draw(end) {
                 Ok(()) | Err(VideoError::Full) => {}
@@ -473,6 +591,48 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_of_another_size_is_shown_whole_in_the_middle() {
+        assert_eq!(within((1280, 800), 1920 * 1080), (1280, 800));
+        let (wide, high) = within((2560, 1600), 1920 * 1080);
+        assert!(wide * high <= 1920 * 1080 && wide > 1800, "{wide}x{high}");
+
+        // Half white, half black, twice as wide as high, into a square.
+        let row = [[255_u8; 4].repeat(20), [0, 0, 0, 255].repeat(20)].concat();
+        let square = fitted(&row.repeat(20), (40, 20), (20, 20));
+        let at = |x: usize, y: usize| square[(y * 20 + x) * 4];
+        assert_eq!((at(2, 2), at(2, 17)), (0, 0));
+        assert_eq!((at(2, 10), at(17, 10)), (255, 0));
+        assert_eq!(square.len(), 1600);
+    }
+
+    #[test]
+    fn a_recording_that_is_full_ends_with_its_last_picture() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = File::create_new(folder.path().join("full.mp4")).unwrap();
+        let most = Most {
+            bytes: 4_000,
+            pixels: 1_000,
+        };
+        let mut reel = Reel::new(file, 16, None, Some(most));
+        let ended = (0..500_u64).find(|n| {
+            let shade = (n * 37 % 256) as u8;
+            let picture = Picture {
+                from: Source::Pixels(
+                    Arc::new([shade, shade, shade, 255].repeat(64 * 48)),
+                    (64, 48),
+                ),
+                at: n * 20,
+            };
+            let taken = reel.take_in(Coming::Picture(picture), &decode());
+            matches!(taken, Err(VideoError::Full))
+        });
+        let last = ended.expect("it is full") - 1;
+        let written = reel.finish(60_000).unwrap();
+        assert!(written.bytes <= 4_000, "{written:?}");
+        assert_eq!(written.milliseconds, last * 20 + 33);
+    }
+
+    #[test]
     fn a_recording_without_a_picture_leaves_no_file() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("none.mp4");
@@ -500,11 +660,12 @@ mod tests {
             options: Options {
                 keys: true,
                 mouse: true,
+                stays: false,
             },
             stamp,
         };
         let path = folder.path().join("over.mp4");
-        tap.start_over(&path, decode(), 10, at(&now), Some(over))
+        tap.start_over(&path, decode(), 10, at(&now), Some(over), None)
             .unwrap();
         now.store(1_000, Ordering::SeqCst);
         tap.input(Input::Down(8.0, 8.0));

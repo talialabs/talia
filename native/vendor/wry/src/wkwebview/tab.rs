@@ -21,7 +21,7 @@ use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadOnly, Message, available, define_class, msg_send, sel};
 use objc2_app_kit::{
   NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-  NSAutoresizingMaskOptions, NSEvent, NSEventModifierFlags, NSEventType, NSMenu,
+  NSAutoresizingMaskOptions, NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSPasteboard, NSPasteboardNameDrag,
   NSResponder, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
@@ -44,6 +44,7 @@ use objc2_web_kit::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub use super::drive::{Button, MenuEdit, Point, Press, Scripts, Stroke};
+pub use super::frame::Frame;
 pub use super::mark::Mark;
 use super::drive::{Drive, Opens};
 use super::far::{Decision, Far};
@@ -366,6 +367,8 @@ pub enum Said {
   Ran(u64, Result<String, String>),
   /// A PNG in base64, of [`Tab::pictures`].
   Pictured(u64, Result<String, String>),
+  /// What [`Tab::frame`] got.
+  Frame(Option<Frame>),
   /// A page begins to load in a tab that is driven, and is there.
   Begun {
     begun: u32,
@@ -403,6 +406,7 @@ impl Said {
       | Self::Words(..)
       | Self::Ran(..)
       | Self::Pictured(..)
+      | Self::Frame(_)
       | Self::Begun { .. }
       | Self::Fetches(_)
       | Self::Came { .. } => return None,
@@ -1186,6 +1190,17 @@ define_class!(
       Bool::YES
     }
 
+    /// What an agent drags stays in the page, whose script drops it there: macOS would carry it to the
+    /// person's pointer, and into whatever lies there.
+    #[unsafe(method(beginDraggingSessionWithItems:event:source:))]
+    fn begins_dragging(&self, items: &AnyObject, event: &NSEvent, source: &AnyObject) -> *mut AnyObject {
+      if self.ivars().drive.get().is_some_and(|drive| drive.presses.get()) {
+        self.drags_nothing();
+        return null_mut();
+      }
+      unsafe { msg_send![super(self), beginDraggingSessionWithItems: items, event: event, source: source] }
+    }
+
     #[unsafe(method(willOpenMenu:withEvent:))]
     fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {
       let (): () = unsafe { msg_send![super(self), willOpenMenu: menu, withEvent: event] };
@@ -1218,6 +1233,24 @@ impl View {
   fn undoes(&self) -> Retained<NSUndoManager> {
     let undo = &self.ivars().undo;
     undo.get_or_init(|| NSUndoManager::new(self.mtm())).clone()
+  }
+
+  /// WebKit is told that the drag ended where it began, and what it had put on the pasteboard for it goes.
+  fn drags_nothing(&self) {
+    // SAFETY: AppKit's own name for it.
+    let pasteboard = unsafe { NSPasteboard::pasteboardWithName(NSPasteboardNameDrag) };
+    pasteboard.clearContents();
+    let view = objc2::rc::Weak::new(self);
+    let _ = once(0.0, move || {
+      let ends = sel!(draggingSession:endedAtPoint:operation:);
+      if let Some(view) = view.load()
+        && view.respondsToSelector(ends)
+      {
+        let (nobody, at) = (null_mut::<AnyObject>(), NSPoint::new(0.0, 0.0));
+        // SAFETY: WebKit has it as what it drags from. It does not look at the session.
+        let (): () = unsafe { msg_send![&view, draggingSession: nobody, endedAtPoint: at, operation: 0_usize] };
+      }
+    });
   }
 
   /// A press of an agent's is one of the person's for the page, but shows no menu.
@@ -1935,6 +1968,11 @@ impl Tab {
     if let Some(drive) = self.state.drive.get() {
       drive.pictures(&self.state, number);
     }
+  }
+
+  /// What the page shows, of at most so many pixels: see [`Said::Frame`].
+  pub fn frame(&self, most: u32) {
+    super::frame::takes(&self.view, &self.state, most);
   }
 
   /// Shows where an agent's pointer is, or takes it away. No picture of the page has it.

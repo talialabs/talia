@@ -19,6 +19,7 @@ use talia_native_client::time::Millis;
 
 use talia_native_client::browser::{self, Said, Seen};
 
+use super::browser::films::Lent;
 use super::devices::Live as Screened;
 use super::notices::Notice;
 use super::{Action, App, Main};
@@ -189,6 +190,16 @@ impl App {
         }
     }
 
+    /// Gives the pages that run here what an agent's recording of one takes from the app.
+    pub(super) fn lends_films(&mut self) {
+        let clock = self.clock;
+        let look = self.look(self.dark.unwrap_or(false));
+        let colors = (look.working, look.panel);
+        if let Some(main) = self.main_mut() {
+            main.browser.here.films = Some(Lent { clock, colors });
+        }
+    }
+
     /// Starts recording a tab of the open thread into the downloads folder, or ends it.
     pub fn toggle_page_recording(&mut self, tab: &str) {
         let (clock, folder) = (self.clock, self.downloads.clone());
@@ -233,6 +244,7 @@ impl Main {
         let options = Options {
             keys: self.device().value(KEY_PRESSES) == true,
             mouse: self.device().value(MOUSE_PRESSES) == true,
+            stays: false,
         };
         let over = self.browser.records.colors.map(|(primary, ground)| Over {
             options,
@@ -245,6 +257,7 @@ impl Main {
             frame_rate,
             clock,
             over,
+            None,
         ) {
             Ok(()) => {
                 // What the page is like already, for the marks of this movie.

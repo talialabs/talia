@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use tokio::io::AsyncReadExt as _;
 use tokio::time::Instant;
 
-use super::{Answer, Driver, MAIN, Order, PLACED, owner, refused, text};
+use super::{Answer, Driver, Film, MAIN, Order, PLACED, owner, refused, text};
 use crate::places::files::mime_of;
 
 /// Upstream's `AGENT_INPUT_WINDOW_MS`: what is downloaded so soon after an agent did something in the
@@ -71,6 +71,10 @@ pub(super) struct Files {
     given_up: Vec<String>,
     /// From when to when an agent did something, with the time after it, the last one at the end.
     acted: Vec<(Instant, Instant)>,
+    /// The page is recorded for it.
+    pub films: bool,
+    /// What the page drags is the server's.
+    pub drags: bool,
 }
 
 /// While the server drives the page.
@@ -106,7 +110,7 @@ fn numbered() -> String {
 }
 
 /// Writes a new file that only this person may read, and leaves none that is not whole.
-fn copy(from: &mut File, to: &Path, is_wanted: impl Fn() -> bool) -> io::Result<()> {
+pub(super) fn copy(from: &mut File, to: &Path, is_wanted: impl Fn() -> bool) -> io::Result<()> {
     let mut options = OpenOptions::new();
     let mut file = options.write(true).create_new(true).mode(0o600).open(to)?;
     let copied = loop {
@@ -178,6 +182,14 @@ impl Driver {
     fn leaves(&self, files: Files) {
         if files.picker.is_some_and(|picker| !picker.is_ended) {
             self.order(Order::NoFiles);
+        }
+        // Nobody would end it.
+        if files.films {
+            self.order(Order::Film(0, Film::Drop));
+        }
+        // The person's own presses would be kept from the page.
+        if files.drags {
+            self.leaves_drag();
         }
     }
 

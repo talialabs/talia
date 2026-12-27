@@ -53,7 +53,13 @@ pub struct Movie<W> {
     samples: Vec<Sample>,
     /// Bytes of pictures written so far.
     data: u64,
+    /// So large may the file become.
+    most: u64,
 }
+
+/// What the table of contents takes: at most so much for a picture, and for all else.
+const TOLD: u64 = 16;
+const TABLE: u64 = 2048;
 
 /// The start of the file: what it is, then the box the pictures go into.
 const HEAD: &[u8] = b"\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41\0\0\0\0mdat";
@@ -94,7 +100,16 @@ impl<W: Write + Seek> Movie<W> {
             sets: None,
             samples: Vec::new(),
             data: 0,
+            most: MOST_BYTES,
         })
+    }
+
+    /// The file is never larger than this: the picture that would make it so is refused as
+    /// [`VideoError::Full`].
+    #[must_use]
+    pub fn at_most(mut self, bytes: u64) -> Self {
+        self.most = bytes.min(MOST_BYTES);
+        self
     }
 
     /// The picture that is seen from `at` on, in milliseconds since the recording began. It is
@@ -104,9 +119,6 @@ impl<W: Write + Seek> Movie<W> {
     /// # Errors
     /// When the picture cannot be encoded or written.
     pub fn push(&mut self, rgba: &[u8], size: (u32, u32), at: u64) -> Result<(), VideoError> {
-        if self.data >= MOST_BYTES {
-            return Err(VideoError::Full);
-        }
         convert(rgba, (size.0 as usize, size.1 as usize), &mut self.frame);
         let coded = self.encoder.encode(&self.frame);
         let (mut sample, mut key) = (Vec::with_capacity(coded.len()), false);
@@ -127,6 +139,10 @@ impl<W: Write + Seek> Movie<W> {
         }
         if self.sets.is_none() {
             self.sets = sequence.zip(picture);
+        }
+        let told = (self.samples.len() as u64 + 1) * TOLD + TABLE;
+        if self.data + sample.len() as u64 + told > self.most {
+            return Err(VideoError::Full);
         }
         self.to.write_all(&sample)?;
         self.data += sample.len() as u64;
@@ -463,6 +479,22 @@ mod tests {
             assert!(luma(n * 60 + 20) < 50, "{n}: {}", luma(n * 60 + 20));
             assert!(luma(n * 60 + 50) > 200, "{n}");
         }
+    }
+
+    #[test]
+    fn a_movie_that_is_full_ends_whole_and_within_its_limit() {
+        let size = (320, 200);
+        let movie = Movie::new(Cursor::new(Vec::new()), size.0, size.1).unwrap();
+        let mut movie = movie.at_most(6_000);
+        let full = (0..500).find(|&n| {
+            let pushed = movie.push(&page(size, n % 280), size, u64::from(n) * 33);
+            matches!(pushed, Err(VideoError::Full))
+        });
+        assert!(full.is_some_and(|full| full > 1), "{full:?}");
+        let (file, written) = movie.finish(0).unwrap();
+        let file = file.into_inner();
+        assert!(written.bytes <= 6_000 && written.bytes == file.len() as u64);
+        assert!(!child(&file, "moov").is_empty());
     }
 
     #[test]

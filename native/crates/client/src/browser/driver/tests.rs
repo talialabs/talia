@@ -1135,3 +1135,131 @@ async fn who_goes_to_a_file_is_told_that_it_is_one() {
         assert_eq!(answer["result"]["isDownload"], id == 1, "{answer}");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_is_the_apps_to_make_and_is_dropped_with_the_server() {
+    let mut stage = Stage::on_a_page();
+    let film = |orders: Vec<Order>| {
+        let is = |order: &Order| matches!(order, Order::Film(..));
+        orders.into_iter().filter(is).collect::<Vec<_>>()
+    };
+    let how = json!({"frameRate": 30, "maxBytes": 1000});
+    stage.asks(1, "Talia.startRecording", how);
+    Stage::rest().await;
+    let began = film(stage.driver.orders());
+    let [Order::Film(number, Film::Start { rate, most })] = began[..] else {
+        panic!("{began:?}")
+    };
+    assert_eq!((rate, most), (30, 1000));
+    stage.driver.hears(Heard::Filmed(number, Ok(())));
+    let answer = stage.answer(1, |_, _| Value::Null).await;
+    assert_eq!(answer["result"], json!({}));
+
+    // Nowhere but where the server says, and it says a whole path.
+    stage.asks(2, "Talia.stopRecording", json!({"path": "a.mp4"}));
+    let answer = stage.answer(2, |_, _| Value::Null).await;
+    assert!(answer["error"].is_object(), "{answer}");
+    assert!(film(stage.driver.orders()).is_empty());
+
+    // One that it gave up waiting for.
+    stage.asks(3, "Talia.dropRecording", json!({}));
+    Stage::rest().await;
+    assert_eq!(film(stage.driver.orders()), [Order::Film(0, Film::Drop)]);
+
+    // The server is gone, and nobody would end it.
+    let how = json!({"frameRate": 30, "maxBytes": 1000});
+    stage.asks(4, "Talia.startRecording", how);
+    Stage::rest().await;
+    let _ = stage.driver.orders();
+    let (to_page, _) = mpsc::unbounded_channel();
+    stage.to_page = to_page;
+    Stage::rest().await;
+    assert_eq!(film(stage.driver.orders()), [Order::Film(0, Film::Drop)]);
+}
+
+/// The page begins it, the server says where it goes, and the frame that it is from hears of its end.
+#[tokio::test(start_paused = true)]
+async fn what_an_agent_drags_is_dropped_within_the_page() {
+    let mut stage = Stage::on_a_page();
+    stage.comes("inner", &[0], "https://b.example/");
+    let mut done: Vec<String> = Vec::new();
+    let mut plays = |of: &str, order: &Value| {
+        let does = text(order, "do");
+        match does {
+            "where" => return where_is(if of == "inner" { &[0] } else { &[] }),
+            // The frame stands at 100, 200.
+            "under" if of == "top" && order["y"].as_f64() > Some(200.0) => {
+                let (x, y) = (&order["x"], &order["y"]);
+                let (x, y) = (x.as_f64().unwrap() - 100.0, y.as_f64().unwrap() - 200.0);
+                return json!({"child": 0, "x": x, "y": y});
+            }
+            "under" => return json!({"child": -1}),
+            "engine" => {}
+            _ => {}
+        }
+        if ["drags", "dropped", "catches"].contains(&does) {
+            done.push(format!(
+                "{of} {does} {} {}{}{}",
+                order["type"], order["x"], order["effect"], order["items"][0][1]
+            ));
+        } else if of == "engine" {
+            done.push(order.as_str().unwrap()[..20].to_owned());
+        }
+        json!("copy")
+    };
+    let mouse = |kind: &str, x: u32, y: u32| json!({"type": kind, "x": x, "y": y, "button": "left", "buttons": 1});
+    stage.asks(1, "Input.setInterceptDrags", json!({"enabled": true}));
+    stage.answer(1, &mut plays).await;
+    stage.asks(2, "Input.dispatchMouseEvent", mouse("mousePressed", 5, 5));
+    stage.answer(2, &mut plays).await;
+    let items = json!([["text/plain", "crate"]]);
+    stage.said(json!({"of": "top", "drags": {"items": items, "allowed": "move"}}));
+    let events = stage.events();
+    let (_, told) = { events.iter() }
+        .find(|(method, _)| method == "Input.dragIntercepted")
+        .expect("the server hears of it");
+    let data = &told["data"];
+    assert_eq!(
+        data["items"],
+        json!([{"mimeType": "text/plain", "data": "crate"}])
+    );
+    // The engine has no part in the way.
+    stage.asks(3, "Input.dispatchMouseEvent", mouse("mouseMoved", 50, 50));
+    stage.answer(3, &mut plays).await;
+    for (id, kind) in [(4, "dragEnter"), (5, "dragOver"), (6, "drop")] {
+        let drag = json!({"type": kind, "x": 110, "y": 230, "data": data});
+        stage.asks(id, "Input.dispatchDragEvent", drag);
+        let answer = stage.answer(id, &mut plays).await;
+        assert!(answer["error"].is_null(), "{answer}");
+    }
+    let release = mouse("mouseReleased", 110, 230);
+    stage.asks(7, "Input.dispatchMouseEvent", release);
+    stage.answer(7, &mut plays).await;
+    let engine = "Pointer(Pointer { pr";
+    assert_eq!(
+        done,
+        [
+            "top catches null nullnullnull",
+            "inner catches null nullnullnull",
+            engine,
+            // What it is it hears before, and what is in it only then.
+            "inner drags \"dragEnter\" 10.0null\"\"",
+            "inner drags \"dragOver\" 10.0null\"\"",
+            "inner drags \"drop\" 10.0null\"crate\"",
+            engine,
+            "top dropped null 110.0\"copy\"null",
+        ]
+    );
+
+    // The server goes in the middle of one: the person's presses are the page's again.
+    stage.said(json!({"of": "top", "drags": {"items": [], "allowed": "move"}}));
+    let (nobody, _) = mpsc::unbounded_channel();
+    stage.to_page = nobody;
+    Stage::rest().await;
+    // What it still had to say of it comes too late.
+    stage.said(json!({"of": "top", "drags": {"items": [], "allowed": "move"}}));
+    assert!(stage.driver.lock().drag.is_none());
+    let off = |order: &Order| matches!(order, Order::Reply(_, all) if all.contains("catches") && all.contains("false"));
+    let orders = stage.driver.orders();
+    assert_eq!(orders.iter().filter(|one| off(one)).count(), 2);
+}
