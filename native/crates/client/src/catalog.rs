@@ -177,6 +177,15 @@ impl Catalog {
         }
     }
 
+    /// Only the providers that `keep` says yes to: those a job can be given to.
+    #[must_use]
+    pub fn only(mut self, keep: impl Fn(&str) -> bool) -> Self {
+        self.providers.retain(|one| keep(&one.instance));
+        self.left_out.retain(|one| keep(&one.instance));
+        self.list.keep(keep);
+        self
+    }
+
     #[must_use]
     pub fn provider(&self, instance: &str) -> Option<&Provider> {
         self.providers.iter().find(|one| one.instance == instance)

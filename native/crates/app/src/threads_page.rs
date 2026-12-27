@@ -5,23 +5,27 @@
 use rune::{El, col, icon, text};
 use rune_kit::SelectOption;
 use serde_json::{Value, json};
-use talia_native_client::catalog::{self, Catalog, MODES, chosen};
+use talia_native_client::catalog::{Catalog, MODES};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::{self, Config, Defaults};
-use talia_native_client::wire::ModelSelection;
 
+use crate::app::model_picker::{Offer, Place};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL};
+use crate::model_place_view::{controls, saves};
 use crate::preferences_view::{
     marked, section, shared, source, switch_of, way_back, with_machines,
 };
-use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, setting_noted,
-};
+use crate::settings_page::{Pick, card, heading, pick, setting_noted};
 use crate::snooze_options_view;
+use crate::trackers_writing_view::able;
+
+const DEFAULT: &str = "defaultModelSelection";
+const FALLBACK: &str = "fallbackModelSelection";
+const TEXT: &str = "textGenerationModelSelection";
 
 pub(crate) fn threads(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
     if !main.server_config().loaded() {
@@ -42,7 +46,7 @@ pub(crate) fn threads(look: &Look, app: &App, main: &Main, column: f32, layer: &
     let snoozing = snooze_options_view::section(look, app, main, column, layer);
     let limits = section(look, main, layer, "threads", "Usage limits", Vec::new());
     let settling = section(look, main, layer, "threads", "Auto-settle", Vec::new());
-    let writer = vec![writer_row(look, main, layer, &config, catalog)];
+    let writer = vec![writer_row(look, main, layer, &config)];
     let writing = section(look, main, layer, "threads", "Text generation", writer);
     col()
         .key("settings-threads")
@@ -87,109 +91,52 @@ pub(crate) fn row_of(
     )
 }
 
-/// The selects of one model row.
-pub(crate) struct Picks<'a> {
-    /// The model's list, its key and its name.
-    pub(crate) model: (Choice, &'static str, &'static str),
-    /// The effort's list and its key.
-    pub(crate) effort: (Choice, &'static str),
-    /// The setting both write.
-    pub(crate) key: &'static str,
-    pub(crate) current: Option<&'a ModelSelection>,
-    /// Said instead of the chosen option's label.
-    pub(crate) words: Option<String>,
-}
-
-/// A select of a model and, when the model has one, of its effort.
-pub(crate) fn model_picks(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    catalog: &Catalog,
-    picks: Picks,
-) -> Vec<El> {
-    let (choice, id, name) = picks.model;
-    let (key, current) = (picks.key, picks.current);
-    let kept = current.cloned();
-    let model = pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice,
-            key: id,
-            name,
-            options: models(main, catalog),
-            current: current.map(|one| model_id(&one.instance_id, &one.model)),
-            words: picks.words,
-            sign: current.map(|one| model_sign(look, main, &one.instance_id)),
-        },
-        move |main, chosen| {
-            if let Some(model) = picked(chosen, kept.as_ref()) {
-                main.change_scoped(key, catalog::selection(&model));
+/// The model of new threads.
+pub(crate) fn default_model() -> Place {
+    Place {
+        model: "default-model",
+        options: "default-effort",
+        name: "Default model",
+        sets_up: true,
+        read: Box::new(|main| {
+            let config = main.scoped_config();
+            Offer {
+                catalog: config.catalog(),
+                chosen: settings::defaults(&config).effective,
             }
-        },
-    );
-    let model = match current {
-        Some(current) => of_account(main, model, current),
-        None => model,
-    };
-    let mut controls = vec![model];
-    let (choice, id) = picks.effort;
-    controls
-        .extend(current.and_then(|selection| {
-            effort(look, main, layer, catalog, (choice, id, key), selection)
-        }));
-    controls
+        }),
+        take: saves(DEFAULT),
+    }
 }
 
-/// The model's effort, if it has one, as a select beside the model's.
-fn effort(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    catalog: &Catalog,
-    (choice, key, setting): (Choice, &'static str, &'static str),
-    selection: &ModelSelection,
-) -> Option<El> {
-    let model = catalog.model(selection)?;
-    let one = model
-        .traits
-        .iter()
-        .find(|one| one.id.to_lowercase().contains("effort"))?;
-    let options = one
-        .choices
-        .iter()
-        .enumerate()
-        .filter(|(_, choice)| !choice.typed)
-        .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
-        .collect();
-    let current = chosen(selection, one)
-        .and_then(|set| one.choices.iter().position(|one| one == set))
-        .map(|index| index.to_string());
-    let (id, choices, selection) = (one.id.clone(), one.choices.clone(), selection.clone());
-    Some(pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice,
-            key,
-            name: "Effort",
-            options,
-            current,
-            words: None,
-            sign: None,
-        },
-        move |main, index| {
-            let Some(value) = index.parse::<usize>().ok().and_then(|at| choices.get(at)) else {
-                return;
-            };
-            let mut changed = selection.clone();
-            catalog::set(&mut changed, &id, value.value.clone());
-            main.change_scoped(setting, catalog::selection(&changed));
-        },
-    ))
+/// What takes over from it.
+fn fallback_model() -> Place {
+    Place {
+        model: "fallback-model",
+        options: "fallback-effort",
+        name: "Fallback model",
+        sets_up: false,
+        read: Box::new(|main| {
+            let config = main.scoped_config();
+            Offer {
+                catalog: config.catalog(),
+                chosen: settings::defaults(&config).fallback,
+            }
+        }),
+        take: saves(FALLBACK),
+    }
+}
+
+/// What writes titles.
+fn text_model() -> Place {
+    Place {
+        model: "text-model",
+        options: "text-effort",
+        name: "Text generation model",
+        sets_up: true,
+        read: Box::new(|main| Offer::of(&main.scoped_config(), TEXT, false)),
+        take: saves(TEXT),
+    }
 }
 
 fn model_row(
@@ -199,7 +146,7 @@ fn model_row(
     catalog: &Catalog,
     defaults: &Defaults,
 ) -> El {
-    const KEY: &str = "defaultModelSelection";
+    const KEY: &str = DEFAULT;
     let about = if defaults.model.is_none() {
         "Default model for new threads, selected automatically. Projects can override it."
     } else {
@@ -215,19 +162,7 @@ fn model_row(
     );
     let current = defaults.effective.as_ref();
     let controls = if current.is_some() {
-        model_picks(
-            look,
-            main,
-            layer,
-            catalog,
-            Picks {
-                model: (Choice::Model, "default-model", "Default model"),
-                effort: (Choice::Effort, "default-effort"),
-                key: KEY,
-                current,
-                words: current.and_then(|one| catalog.model(one).map(|model| model.short.clone())),
-            },
-        )
+        controls(look, main, layer, default_model(), catalog, current)
     } else {
         vec![text("No providers available").font(SMALL).color(look.muted)]
     };
@@ -248,7 +183,7 @@ fn fallback_row(
     catalog: &Catalog,
     defaults: &Defaults,
 ) -> El {
-    const KEY: &str = "fallbackModelSelection";
+    const KEY: &str = FALLBACK;
     let back = way_back(
         look,
         main,
@@ -258,23 +193,7 @@ fn fallback_row(
         |main| main.change_scoped(KEY, Value::Null),
     );
     let current = defaults.fallback.as_ref();
-    let words = current.map_or_else(
-        || Some("None".to_owned()),
-        |one| catalog.model(one).map(|model| model.short.clone()),
-    );
-    let controls = model_picks(
-        look,
-        main,
-        layer,
-        catalog,
-        Picks {
-            model: (Choice::Fallback, "fallback-model", "Fallback model"),
-            effort: (Choice::FallbackEffort, "fallback-effort"),
-            key: KEY,
-            current,
-            words,
-        },
-    );
+    let controls = controls(look, main, layer, fallback_model(), catalog, current);
     row_of(
         look,
         main,
@@ -430,19 +349,8 @@ fn writer_row(
     main: &Main,
     layer: &mut Vec<El>,
     config: &Config,
-    mut catalog: Catalog,
 ) -> El {
-    const KEY: &str = "textGenerationModelSelection";
-    let cannot: Vec<&str> = config.value()["providers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|one| one["supportsTextGeneration"] == false)
-        .filter_map(|one| one["instanceId"].as_str())
-        .collect();
-    catalog
-        .providers
-        .retain(|one| !cannot.contains(&one.instance.as_str()));
+    const KEY: &str = TEXT;
     let kept = &config.settings()[KEY];
     let current = settings::selection(kept);
     let changed = !kept.is_null() && *kept != settings::text_generation_default();
@@ -454,25 +362,8 @@ fn writer_row(
         changed,
         |main| main.change_scoped(KEY, settings::text_generation_default()),
     );
-    // A model whose provider is not there is still said by its name.
-    let words = current.as_ref().map(|one| {
-        catalog
-            .model(one)
-            .map_or_else(|| one.model.clone(), |model| model.short.clone())
-    });
-    let controls = model_picks(
-        look,
-        main,
-        layer,
-        &catalog,
-        Picks {
-            model: (Choice::TextModel, "text-model", "Text generation model"),
-            effort: (Choice::TextModelEffort, "text-effort"),
-            key: KEY,
-            current: current.as_ref(),
-            words,
-        },
-    );
+    let catalog = able(config, false);
+    let controls = controls(look, main, layer, text_model(), &catalog, current.as_ref());
     row_of(
         look,
         main,

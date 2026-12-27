@@ -318,7 +318,9 @@ fn a_model_is_chosen_for_new_threads() {
     let mut runtime = scene("settings-threads");
     runtime.click("default-model-trigger");
     settle(&mut runtime);
-    runtime.click("default-model-option-codex\ngpt-6-sol");
+    runtime.click("models-tab:codex");
+    settle(&mut runtime);
+    runtime.click("model:codex:gpt-6-sol");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime);
     assert_eq!(
@@ -526,7 +528,7 @@ fn a_new_thread_takes_the_model_that_was_set_here() {
     runtime.frame(FRAME);
     runtime.click("default-model-trigger");
     runtime.frame(FRAME);
-    runtime.click(&format!("default-model-option-claudeAgent\n{other}"));
+    runtime.click(&format!("model:{other}"));
     until(&mut runtime, "the default model", |_| {
         kept(&home)["defaultModelSelection"]["model"] == json!(other)
     });

@@ -6,8 +6,10 @@
 //! settings are not the same everywhere stands at their rows, with the button that makes them so.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use talia_native_client::Call;
+use talia_native_client::catalog::Catalog;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::everywhere::{self, Change, Other, Varied};
 use talia_native_client::preferences;
@@ -45,6 +47,45 @@ const NO_MODEL: &str = "This model is unavailable there. Select that environment
 const NO_RULES: &str = "The project has no cleanup rules of its own there. Choose Custom first.";
 const NOT_KNOWN: &str = "This environment does not support this setting. Update it.";
 
+/// The models of another server that gets what is changed on the page.
+pub(crate) struct Elsewhere {
+    pub(crate) name: String,
+    catalog: Arc<Catalog>,
+    /// The ids of its text generators, and whether each is on.
+    generators: Vec<(String, bool)>,
+}
+
+impl Elsewhere {
+    fn of(main: &Main) -> Self {
+        let generators = main.generators().into_iter();
+        Self {
+            name: main.environment.clone(),
+            catalog: Arc::clone(&main.view.catalog),
+            generators: generators.map(|one| (one.id.clone(), one.enabled())).collect(),
+        }
+    }
+
+    /// Whether the server takes this model from another's page.
+    pub(crate) fn has(&self, instance: &str, slug: &str) -> bool {
+        if let Some((_, on)) = self.generators.iter().find(|(id, _)| id == instance) {
+            return *on;
+        }
+        let provider = self.catalog.provider(instance);
+        provider.is_some_and(|one| {
+            let mut models = one.models.iter().chain(&one.legacy);
+            models.any(|model| model.slug == slug)
+        })
+    }
+}
+
+impl PartialEq for Elsewhere {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+            && self.generators == other.generators
+            && Arc::ptr_eq(&self.catalog, &other.catalog)
+    }
+}
+
 /// What a server's screen knows of this.
 #[derive(Default)]
 pub struct State {
@@ -64,6 +105,8 @@ pub struct State {
     pub(super) saving: usize,
     /// The names of the servers that also get what is changed on the page.
     others: Vec<String>,
+    /// What those have to pick from.
+    elsewhere: Vec<Elsewhere>,
     /// Those that have the project and are not there to get it.
     away: Vec<String>,
     varied: BTreeMap<&'static str, Varied>,
@@ -212,7 +255,7 @@ impl App {
             return false;
         };
         let compared = subject.shared_project().map(str::to_owned);
-        let (others, away, varied) = if subject.shares_settings() {
+        let (others, away, varied, elsewhere) = if subject.shares_settings() {
             let project = subject.shared_project();
             let others = self.others_with(about, project);
             let others: Vec<(&Main, Option<String>)> = others
@@ -246,9 +289,10 @@ impl App {
                 })
                 .map(|one| one.machine)
                 .collect();
-            (names, away, varied)
+            let elsewhere = others.iter().map(|(main, _)| Elsewhere::of(main));
+            (names, away, varied, elsewhere.collect())
         } else {
-            (Vec::new(), Vec::new(), BTreeMap::new())
+            (Vec::new(), Vec::new(), BTreeMap::new(), Vec::new())
         };
         let Some(subject) = self.server_mut(about) else {
             return false;
@@ -260,6 +304,7 @@ impl App {
             && state.others == others
             && state.away == away
             && state.varied == varied
+            && state.elsewhere == elsewhere
             && state.compared == compared
         {
             return false;
@@ -267,6 +312,7 @@ impl App {
         state.others = others;
         state.away = away;
         state.varied = varied;
+        state.elsewhere = elsewhere;
         state.compared = compared;
         true
     }
@@ -411,16 +457,12 @@ impl Main {
     }
 
     fn has_model(&self, wanted: &ModelSelection) -> bool {
-        let id = &wanted.instance_id;
-        let generators = self.generators();
-        if let Some(generator) = generators.iter().find(|one| one.id == *id) {
-            return generator.enabled();
-        }
-        let provider = self.catalog().provider(id);
-        provider.is_some_and(|one| {
-            let mut models = one.models.iter().chain(&one.legacy);
-            models.any(|model| model.slug == wanted.model)
-        })
+        Elsewhere::of(self).has(&wanted.instance_id, &wanted.model)
+    }
+
+    /// The models of the servers in [`Self::settings_go_to`].
+    pub(crate) fn settings_elsewhere(&self) -> &[Elsewhere] {
+        &self.everywhere.elsewhere
     }
 
     /// The servers besides this one that get what is changed on the page.

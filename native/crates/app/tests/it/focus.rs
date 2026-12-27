@@ -100,6 +100,16 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
     (
+        "model_picker_view.rs",
+        1,
+        "the list of a setting: the settings are in no pane, and one list is open",
+    ),
+    (
+        "model_place_view.rs",
+        1,
+        "the same list, when it opens",
+    ),
+    (
         "preferences_view.rs",
         2,
         "the settings lie over the window: its search and the sign that opens it",

@@ -10,9 +10,11 @@ use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
+use crate::app::model_picker::{Offer, Place};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::model_place_view::saves;
 use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
 use crate::prose::Prose as _;
@@ -334,8 +336,20 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
                 generation model of the Threads page cleans.",
         reset: "Reset cleanup model to default",
         label: "Use a separate cleanup model",
-        model: (Choice::CleanupModel, "cleanup-model", "Cleanup model"),
-        effort: (Choice::CleanupEffort, "cleanup-effort"),
+        place: Place {
+            model: "cleanup-model",
+            options: "cleanup-effort",
+            name: "Cleanup model",
+            sets_up: false,
+            read: Box::new(|main| {
+                let config = main.scoped_config();
+                let catalog = able(&config, false);
+                let config = cleaning_with(main, config, &catalog, KEY);
+                let chosen = settings::selection(&config.settings()[KEY]);
+                Offer { catalog, chosen }
+            }),
+            take: saves(KEY),
+        },
         locked: main.voice_setting_off(KEY),
     };
     Some(model_row(look, main, layer, &config, &catalog, start, own))

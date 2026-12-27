@@ -3698,6 +3698,20 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
   opens the open thread's project, else the first; "Git fetch interval" is in a dialog, so the row that opens it
   is marked.
 
+### A model in a setting
+
+A setting opens the message field's own list (`model_picker_view.rs`, `model_options_view.rs`). `app::model_picker::Place` says what one place may offer
+and what a pick does; `model_place_view::controls` draws its two buttons.
+
+- Every function of the list is told `Whose` it is. A setting's list has a state of its own (`settings.picking`), so a pick there cannot reach a thread or its
+  draft, nor the other way round.
+- `Place::read` is asked again on each draw: a favourite marked in the list, or an account that comes meanwhile, is there at once.
+- The list of a setting is modal, as every list of the settings: Tab stays in it, and the keyboard goes back to the button. No command of a thread runs
+  there, so its number and next/previous keys are taken in the search field (`model_place_key`).
+- `Catalog::only` filters the button's list and the rail alike. Where only one of the two is filtered, a review guide could be given to a writer of text.
+- On a page for every server, a model that one of them lacks stands dimmed with the reason; those servers' lists come with `everywhere::Elsewhere`.
+- No "Add provider" there, and a provider's setup only for the default, the text and the source control writer model, as in the web app.
+
 ## Browsing the project's files
 
 `client/src/browse.rs` and `client/src/file_look.rs`, `app/src/app/browse.rs` (and `browse/`),

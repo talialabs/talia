@@ -8,6 +8,7 @@ use serde_json::json;
 use talia_native_client::attached::{File, Source};
 use talia_native_client::{Action, Event};
 
+use crate::app::model_picker::Whose;
 use crate::app::{App, Server};
 use crate::field::Menu;
 use crate::{model_picker_scenes, providers_scenes, scenes};
@@ -107,6 +108,6 @@ pub(crate) fn models(app: &mut App, dark: bool) {
     let Some(main) = app.main_mut() else { return };
     main.set_config(&config);
     main.open_menu(Menu::Model);
-    main.show_model_tab(Some("goose".to_owned()));
+    main.show_model_tab(Whose::Message, Some("goose".to_owned()));
     hand_over(app, &[("goose", SPARK)]);
 }
