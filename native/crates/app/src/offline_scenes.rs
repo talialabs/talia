@@ -1,4 +1,4 @@
-//! The local copy of the list and the last threads, and why there is no connection: made-up data for its pictures.
+//! The local copy of the list and the last threads, and why there is no connection: made-up data for its pictures. (A trial.)
 
 use std::time::Duration;
 

@@ -64,7 +64,7 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
             .center()
             .child(text(retry).font(SMALL_MEDIUM).color(look.muted))
     } else {
-        let press = press(|app, _| app.retry_connection());
+        let press = press(|_, _| ());
         sidebar::button(look, "retry", retry, press).h(24.0)
     };
     let disconnect = said.disconnects.then(|| {
