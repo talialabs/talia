@@ -1,7 +1,7 @@
 // Makes site/public from site/src. Needs only Node: `node site/build.mjs`.
 // Files that the pages load get a hash of their content in the name, so they can be cached for ever.
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { extname, basename, join } from "node:path";
 
 const here = import.meta.dirname;
@@ -26,9 +26,9 @@ const add = (file, content = readFileSync(join(src, file))) => {
 };
 
 for (const file of ["archivo.woff2", "page.js"]) add(file);
-// Under one name each: the worker puts those of the newest version in their place.
+// Under one name each: the worker puts the newest version's light and dark in their place. The others are close-ups.
 mkdirSync(join(out, "app"), { recursive: true });
-for (const look of ["light", "dark", "light-large", "dark-large", "light-narrow", "dark-narrow"]) copyFileSync(join(src, `app/${look}.webp`), join(out, `app/${look}.webp`));
+for (const file of readdirSync(join(src, "app"))) copyFileSync(join(src, "app", file), join(out, "app", file));
 add("style.css", fill(read("style.css")));
 copyFileSync(join(src, "archivo-LICENSE.txt"), join(out, "a/archivo-LICENSE.txt"));
 
@@ -48,11 +48,8 @@ names.shapes = `<svg class="shapes" aria-hidden="true"><defs>
 <clipPath id="open"><path d="M-9 -4.65H9V4.65H-9Z"/></clipPath>
 </defs></svg>`;
 
-// The wall: one mark for each call of the web app, open if talia answers it
+// How many calls of T3 Code's web app talia answers
 const { areas, counted } = JSON.parse(readFileSync(join(here, "numbers.json"), "utf8"));
-const awake = `<svg viewBox="-4 -4 72 72"><use class="p" href="#u"/><use class="q" href="#l"/><g transform="translate(41.5 28.75) rotate(-26.565)"><g class="d"><use href="#b"/><g class="i"><use href="#i"/></g></g></g></svg>`;
-const shut = awake.replace("<svg ", '<svg class="shut" ');
-names.wall = areas.map(([, answered, all]) => awake.repeat(answered) + shut.repeat(all - answered)).join("\n");
 const sum = (at) => areas.reduce((n, area) => n + area[at], 0);
 names.answered = String(sum(1));
 names.all = String(sum(2));

@@ -147,57 +147,64 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 .moves .bolt { z-index: 2; transform: translate(calc(var(--out) * 125vw), calc(var(--out) * -62.5vw)); }
 .closed .geo { --open: 0; }
 
-/* What it does */
-.does { padding: clamp(80px, 11vw, 190px) var(--side) 0; display: grid; gap: clamp(32px, 4vw, 64px); }
-.does h2 { max-width: 11em; }
-.does ul { list-style: none; padding: 0; display: grid; gap: clamp(28px, 3.4vw, 60px) 4vw; }
-.does li { border-top: 2px solid var(--ink); padding-top: 18px; display: grid; gap: 8px; align-content: start; }
-.does h3 { font: 800 clamp(19px, 1.7vw, 32px)/1.1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.02em; }
-.does p { max-width: 27em; text-wrap: pretty; }
-@media (min-width: 700px) { .does ul { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 1000px) { .does ul { grid-template-columns: 1fr 1fr 1fr; } }
+/* Whose agents */
+.agents { padding: clamp(90px, 12vw, 210px) var(--side) clamp(70px, 9vw, 160px); display: grid; gap: clamp(40px, 5vw, 90px); }
+.agents h2 { font-size: clamp(22px, 2.05vw, 42px); line-height: 1.12; }
+.agents ul { list-style: none; padding: 0; font: 800 min(10.4vw, 200px)/.98 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.045em; margin-left: -.05em; white-space: nowrap; }
+.agents a { text-decoration-thickness: .035em; text-underline-offset: .07em; }
+.agents a:hover { color: var(--pink); }
+@media (min-width: 900px) { .agents { grid-template-columns: 1fr 3.6fr; } .agents ul { font-size: min(9.1vw, 200px); } .agents h2 { padding-top: .5em; } }
 
-/* First steps */
-.start { padding: clamp(80px, 11vw, 190px) var(--side) 0; display: grid; gap: clamp(32px, 4vw, 64px); }
-.start ol { list-style: none; padding: 0; counter-reset: step; }
-.start li { counter-increment: step; border-top: 2px solid var(--ink); padding: 18px 0; display: grid; grid-template-columns: 2.2em 1fr; align-items: baseline; }
-.start li::before { content: counter(step); }
-.start li::before, .start h3 { font: 800 clamp(19px, 2.7vw, 50px)/1.1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.02em; }
-.start li::before { color: var(--pink); }
-.start li p { grid-column: 2; padding-top: 6px; }
-.start .note { max-width: 46em; }
+/* What it does: words, and beside them the app on a slab that has the slope of the cut */
+.show { --slab: var(--pink); display: grid; gap: clamp(8px, 3vw, 40px); padding: clamp(40px, 6vw, 110px) 0; overflow: clip; }
+.ink { --slab: var(--ink); }
+.say { padding: 0 var(--side); display: grid; gap: 18px; align-content: center; }
+.say h2 { font-size: clamp(36px, 5.3vw, 100px); }
+.say p { font-size: clamp(18px, 1.5vw, 27px); max-width: 24em; text-wrap: pretty; }
+.slab { position: relative; display: grid; place-items: center; padding: 24vw var(--side); }
+.slab::before { content: ""; position: absolute; inset: 0; background: var(--slab); clip-path: polygon(0 50cqw, 100% 0, 100% calc(100% - 50cqw), 0 100%); }
+.slab { container-type: inline-size; }
+.slab picture { position: relative; display: block; width: 100%; }
+.slab img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px rgb(13 13 20 / .14), 0 24px 60px -20px rgb(13 13 20 / .45); }
+@media (max-width: 899px) {
+  .slab::before { clip-path: polygon(0 26cqw, 100% 0, 100% calc(100% - 26cqw), 0 100%); }
+  .slab { padding: 17vw var(--side); }
+  .tall .slab picture { width: min(100%, 340px); }
+}
 @media (min-width: 900px) {
-  .start li { grid-template-columns: 6vw 1.2fr 1fr; }
-  .start li p { grid-column: 3; padding: 0; }
+  .show { grid-template-columns: 41fr 59fr; }
+  .other { grid-template-columns: 59fr 41fr; }
+  .other .say { order: 2; padding-left: 1vw; }
+  .slab { padding: 9vw var(--side) 9vw 5vw; }
+  .other .slab { padding: 9vw 5vw 9vw var(--side); }
+  .slab::before { clip-path: polygon(0 29.5cqw, 100% 0, 100% calc(100% - 29.5cqw), 0 100%); }
+  .tall .slab picture { width: min(58%, 460px); }
+  .slab:has([src*="point"]) picture { width: min(72%, 620px); }
+  .wide { grid-template-columns: 1fr; }
+  .wide .say { grid-template-columns: 1.5fr 1fr; align-items: end; gap: 5vw; }
+  .wide .slab { padding: 15vw var(--side); }
+  .wide .slab::before { clip-path: polygon(0 24cqw, 100% 0, 100% calc(100% - 24cqw), 0 100%); }
 }
 
-/* Awake */
-.calls { padding: clamp(80px, 11vw, 190px) 0 0; }
-.text, .speed { padding-left: var(--side); padding-right: var(--side); }
-.text { display: grid; gap: 24px; }
-.text > div { display: grid; gap: 14px; max-width: 36em; }
-.does h2, .start h2, .calls h2, .speed h2 { font-size: clamp(34px, 6vw, 112px); }
-.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(25px, 3.2vw, 64px), 1fr)); gap: clamp(3px, .5vw, 10px); padding: clamp(40px, 5vw, 80px) var(--side) 0; fill: var(--ink); }
-.wall svg { display: block; width: 100%; aspect-ratio: 1; overflow: visible; }
-.wall { position: relative; }
-.wall canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.wall.live .i { display: none; }
-.wall svg { transition: fill .35s; }
-.wall .shut { fill: var(--pink); }
-.wall .p { transform: translate(-.33px, -4.65px); }
-.wall .q { transform: translate(.33px, 4.65px); }
-.asleep .wall .p, .asleep .wall .q, .wall .blink .p, .wall .blink .q, .wall .shut .p, .wall .shut .q { transform: none; }
-.asleep .wall .d, .wall .blink .d, .wall .shut .d { transform: scaleY(0); }
+/* The picture comes along the slope of the cut, as far as the page is scrolled. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .slab picture { animation: along linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    @keyframes along { from { transform: translate(-6cqw, 3cqw); } }
+  }
+}
+
+/* The download once more */
+.get { padding: clamp(60px, 8vw, 150px) var(--side) 0; display: grid; gap: clamp(28px, 4vw, 60px); }
+.get h2 { font-size: clamp(40px, 8vw, 150px); max-width: 8.5em; }
+.get > div { display: grid; gap: 20px; max-width: 34em; }
+.get p:first-child { font-size: clamp(18px, 1.5vw, 27px); }
+.get .act { font-size: clamp(18px, 1.4vw, 24px); }
+
 .bolt.blink { --lid: .06; }
-
-@media (min-width: 900px) {
-  .text { grid-template-columns: 1.5fr 1fr; align-items: end; gap: 5vw; }
-}
 @media (min-width: 1800px) { body { font-size: 21px; } .note { font-size: 17px; } }
 
 /* Numbers */
-.speed { padding-top: clamp(96px, 12vw, 210px); display: grid; gap: clamp(32px, 4vw, 64px); }
-.speed h2 { max-width: 13em; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; font-weight: 450; padding: 18px 16px 18px 0; vertical-align: baseline; }
 tbody tr { border-top: 2px solid var(--ink); }
@@ -205,7 +212,6 @@ caption { text-align: left; color: var(--soft); padding-bottom: 14px; }
 thead th { color: var(--soft); padding-bottom: 10px; }
 tbody td { font-stretch: 125%; font-size: clamp(19px, 2.7vw, 50px); letter-spacing: -.02em; white-space: nowrap; line-height: 1.1; color: var(--soft); }
 tbody .better { font-weight: 800; color: var(--ink); }
-.speed .note { max-width: 46em; }
 @media (max-width: 640px) {
   table, caption, thead, tbody { display: block; }
   tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0 14px; }
@@ -235,6 +241,9 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 .read pre { background: var(--line); padding: 14px 18px; overflow-x: auto; }
 .read pre code { overflow-wrap: normal; }
 
+.read tbody td { font-size: clamp(17px, 1.7vw, 26px); }
+@media (min-width: 641px) { .read th, .read td { padding: 12px 14px 12px 0; } }
+
 /* The page that is not there: the halves have slipped along the cut, and nobody looks out. */
 .lost .geo { --open: 0; }
 .lost .up { transform: translate(calc(4 * var(--u)), calc(-2 * var(--u))); }
@@ -243,6 +252,4 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 @media (prefers-reduced-motion: no-preference) {
   .geo { transition: --open .75s cubic-bezier(.2, 1.3, .4, 1); }
   .lid { transition: --lid .13s ease-in-out; }
-  .wall svg > g { transition-delay: inherit; }
-  .wall .p, .wall .q, .wall .d { transition: transform .35s cubic-bezier(.2, 1.4, .4, 1); transition-delay: inherit; }
 }
