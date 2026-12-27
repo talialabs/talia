@@ -222,6 +222,119 @@ mod tests {
         assert!(theirs.exists());
     }
 
+    const NOTE: &str = "<task-notification>\n<task-id>b1</task-id>\n<note>This conversation is \
+        a copy. This background work belongs to the original conversation.</note>\n\
+        </task-notification>";
+
+    fn note_row() -> serde_json::Value {
+        json!({
+            "type": "user", "uuid": "n1", "parentUuid": "a1", "isMeta": true,
+            "message": {"role": "user", "content": NOTE}, "rowSource": "harness",
+            "origin": {"kind": "task-notification"}, "queueTranscriptOnly": true,
+        })
+    }
+
+    /// What the CLI writes to a copy that was cut at a tool result: it answers
+    /// that, then its own note, and then `/compact` fails.
+    #[test]
+    fn a_copy_that_only_claude_wrote_to_is_deleted() {
+        let home = tempfile::tempdir().unwrap();
+        let enqueue = |text: &str| json!({"type": "queue-operation", "operation": "enqueue", "content": text});
+        let stop = json!({
+            "type": "assistant", "uuid": "a1", "parentUuid": "u1",
+            "message": {
+                "model": "<synthetic>", "stop_reason": "stop_sequence",
+                "content": [{"type": "text", "text": "No response requested."}],
+            },
+        });
+        let failed = json!({"type": "system", "subtype": "local_command", "uuid": "f1"});
+        let command = json!({
+            "type": "user", "uuid": "c1", "rowSource": "local",
+            "message": {"content": "<command-name>/compact</command-name>"},
+        });
+        let mine = json!({"type": "user", "uuid": "m1", "message": {"content": "Mine"}});
+        let worked = json!({
+            "type": "assistant", "uuid": "w1", "parentUuid": "n1",
+            "message": {"model": "claude", "content": [{"type": "text", "text": "Done"}]},
+        });
+        let all = vec![enqueue(NOTE), stop, note_row(), command, failed];
+        let mut by_hand = note_row();
+        by_hand["rowSource"] = json!("local");
+        let cases = [
+            (vec![enqueue(NOTE)], false),
+            (all[..3].to_vec(), false),
+            (all.clone(), false),
+            ([all.clone(), vec![mine]].concat(), true),
+            ([all.clone(), vec![worked]].concat(), true),
+            ([all, vec![enqueue("Mine")]].concat(), true),
+            (vec![by_hand], true),
+        ];
+        for (index, (rows, stays)) in cases.into_iter().enumerate() {
+            let copy = format!("copy{index}");
+            let rows: String = rows.into_iter().map(line).collect();
+            let file = project(&home, "p", &copy, &(unused_copy() + &rows));
+            discard(home.path(), &copy, "s1").unwrap();
+            assert_eq!(file.exists(), stays, "{copy}");
+            assert_eq!(file.with_extension("").exists(), stays, "{copy}");
+        }
+    }
+
+    /// A copy cut at a tool result: the note stands between Claude's stop and the
+    /// boundary, which names it as what came before.
+    #[test]
+    fn a_compacted_copy_with_a_note_can_be_adopted() {
+        let unused = |before: &str| {
+            let rows = [
+                json!({
+                    "type": "assistant", "uuid": "a1", "parentUuid": "u1",
+                    "message": {
+                        "model": "<synthetic>", "stop_reason": "stop_sequence",
+                        "content": [{"type": "text", "text": "No response requested."}],
+                    },
+                }),
+                note_row(),
+                json!({
+                    "type": "system", "subtype": "compact_boundary", "uuid": "b1",
+                    "logicalParentUuid": before,
+                }),
+            ];
+            let mut reader = Reader::new(ReadOptions::default());
+            reader.push(unused_copy().as_bytes());
+            for row in rows {
+                reader.push(line(row).as_bytes());
+            }
+            is_unused_copy(reader.end().entries.as_deref(), None)
+        };
+        assert!(unused("n1"));
+        assert!(!unused("a1") && !unused("elsewhere"));
+    }
+
+    #[test]
+    fn a_shell_named_after_a_compaction_is_taken_out_of_a_copy() {
+        let home = tempfile::tempdir().unwrap();
+        let shell = |session: &str| {
+            line(json!({
+                "type": "attachment", "uuid": "t1",
+                "forkedFrom": {"sessionId": session, "messageUuid": "s2"},
+                "attachment": {
+                    "type": "task_status", "taskId": "b1", "taskType": "local_bash",
+                    "status": "running", "shell": {"command": "sleep 9", "kind": "bash"},
+                },
+            }))
+        };
+        let file = project(&home, "p", "copy", &(shell("src") + &shell("other")));
+        let (_, read) = read(home.path(), "copy", ReadOptions::default())
+            .unwrap()
+            .unwrap();
+        assert!(read.background_tasks);
+        detach_tasks(&file, "src", "1").unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        let mut lines = text.lines();
+        let ours = lines.next().unwrap();
+        assert!(!ours.contains("\"shell\"") && ours.contains("\"taskId\":\"b1\""));
+        assert_eq!(lines.next().unwrap(), shell("other").trim_end());
+    }
+
     #[test]
     fn background_tasks_of_the_source_are_taken_out_of_a_copy() {
         let home = tempfile::tempdir().unwrap();

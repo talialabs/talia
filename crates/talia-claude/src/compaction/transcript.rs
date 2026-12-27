@@ -13,6 +13,16 @@ use talia_prims::js;
 /// claim it.
 pub const TITLE: &str = "T3 Code (background compaction)";
 
+/// What Claude Code queues in a copy, while the original session is open, for
+/// each background task that it finds in the history.
+const COPY_NOTE: &str = "<note>This conversation is a copy.";
+
+fn is_copy_note(content: &str) -> bool {
+    content.starts_with("<task-notification>")
+        && content.contains(COPY_NOTE)
+        && !content.contains("<status>")
+}
+
 /// One line of a transcript.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -96,18 +106,32 @@ impl Entry {
     /// Claude's own report on an inherited background task, written into the
     /// copy on resume.
     fn is_task_notification(&self) -> bool {
-        self.kind() == Some("user")
+        // Newer versions name the harness as the source of the row instead.
+        let by_claude = match self.json.get("promptSource") {
+            Some(source) => source == "system",
+            None => self.text("rowSource") == Some("harness") && self.flag("isMeta"),
+        };
+        by_claude
+            && self.kind() == Some("user")
             && self
                 .json
                 .get("origin")
                 .and_then(|origin| origin.get("kind")?.as_str())
                 == Some("task-notification")
-            && self.text("promptSource") == Some("system")
             && self.flag("queueTranscriptOnly")
             && self
                 .content()
                 .and_then(Value::as_str)
                 .is_some_and(|content| content.starts_with("<task-notification>"))
+    }
+
+    /// Such a report that only says that the task is the original's.
+    fn is_own_copy_note(&self) -> bool {
+        self.is_task_notification()
+            && self
+                .content()
+                .and_then(Value::as_str)
+                .is_some_and(is_copy_note)
     }
 
     /// A tool result, or an assistant message that ended without calling a
@@ -201,7 +225,7 @@ pub struct ReadOptions {
 pub struct Transcript {
     /// `None` when a line is not a JSON object.
     pub entries: Option<Vec<Entry>>,
-    /// Whether any line mentions a background task.
+    /// Whether any line can name a background task that a copy has to lose.
     pub background_tasks: bool,
     pub ends_with_newline: bool,
     pub digest: Option<String>,
@@ -263,7 +287,7 @@ impl Parsing {
             true => bytes,
         };
         let line = String::from_utf8_lossy(bytes);
-        self.background_tasks |= line.contains("\"backgroundTaskId\"");
+        self.background_tasks |= mentions_task(&line);
         if self.failed || js::trim(&line).is_empty() {
             return;
         }
@@ -346,7 +370,8 @@ pub fn is_unused_copy(entries: Option<&[Entry]>, interrupted_cut: Option<&str>) 
     // Only cleanup may accept Claude's queued task notification: a failed copy
     // is still nobody else's work, but applying one would fold the copy's view
     // of the task in. Each notification enqueue must be Claude's own, written
-    // back as a system entry in this copy.
+    // back as a system entry in this copy. The note that a task belongs to the
+    // original says nothing about the task, so it is accepted for both.
     let mut notifications: HashMap<&str, i64> = HashMap::new();
     if interrupted_cut.is_some() {
         for entry in entries {
@@ -372,6 +397,8 @@ pub fn is_unused_copy(entries: Option<&[Entry]>, interrupted_cut: Option<&str>) 
         if entry.is_enqueue() {
             return match entry.json.get("content") {
                 Some(Value::String(content)) if content == "/compact" => true,
+                // The CLI can be closed before it writes the note's entry.
+                Some(Value::String(content)) if is_copy_note(content) => true,
                 // A prompt.submit plugin can strip content from every enqueue,
                 // including ordinary prompts. Only infer /compact for a single
                 // enqueue followed by the copy's own command.
@@ -384,7 +411,7 @@ pub fn is_unused_copy(entries: Option<&[Entry]>, interrupted_cut: Option<&str>) 
                 Some(_) => false,
             };
         }
-        if interrupted_cut.is_some() && entry.is_task_notification() {
+        if is_accepted_notification(entry, interrupted_cut) {
             return true;
         }
         if entry.kind() != Some("user") || entry.flag("isCompactSummary") {
@@ -396,6 +423,10 @@ pub fn is_unused_copy(entries: Option<&[Entry]>, interrupted_cut: Option<&str>) 
                 || text.starts_with("<local-command-stdout>")
         })
     })
+}
+
+fn is_accepted_notification(entry: &Entry, interrupted_cut: Option<&str>) -> bool {
+    entry.is_own_copy_note() || interrupted_cut.is_some() && entry.is_task_notification()
 }
 
 fn is_own_stripped_command(entries: &[Entry], index: usize, title_session: Option<&str>) -> bool {
@@ -443,12 +474,20 @@ fn is_synthetic_stop(entries: &[Entry], index: usize, interrupted_cut: Option<&s
     {
         return false;
     }
-    if let Some(boundary) = entries[index + 1..].iter().find(|row| row.is_chain()) {
-        return boundary.is_boundary() && boundary.text("logicalParentUuid") == Some(uuid);
+    // Claude's notes on inherited tasks can come between the stop and /compact.
+    let mut before = uuid;
+    for row in entries[index + 1..].iter().filter(|row| row.is_chain()) {
+        if row.is_boundary() {
+            return row.text("logicalParentUuid") == Some(before);
+        }
+        match row.uuid() {
+            Some(note) if is_accepted_notification(row, interrupted_cut) => before = note,
+            _ => break,
+        }
     }
-    // A cancelled /compact can end at the synthetic stop. Only cleanup may
-    // accept that case, and only when the stop directly continues the original
-    // copied cut.
+    // A cancelled or failed /compact has no boundary. Only cleanup may accept
+    // that case, and only when the stop directly continues the original copied
+    // cut. The entries after the stop are judged on their own.
     let copied: Vec<&Entry> = entries[..index]
         .iter()
         .filter(|row| row.is_chain())
@@ -461,19 +500,37 @@ fn is_synthetic_stop(entries: &[Entry], index: usize, interrupted_cut: Option<&s
         && entry.text("parentUuid") == cut.uuid()
 }
 
+fn mentions_task(line: &str) -> bool {
+    line.contains("\"backgroundTaskId\"") || line.contains("\"task_status\"")
+}
+
 /// On resume Claude queues a notification for inherited background tasks. Its
 /// result can arrive before `/compact`'s boundary, and only the parent session
-/// owns those tasks. This rewrites one line of an unused copy; `None` leaves it
-/// as it is.
+/// owns those tasks. After a compaction of the source, an attachment about the
+/// shells that still ran names them too: without its `shell`, which older
+/// versions did not write, Claude does not take the shell for its own. This
+/// rewrites one line of an unused copy; `None` leaves it as it is.
 pub fn detach_task(
     line: &str,
     source_session: &str,
 ) -> Result<Option<String>, talia_json::SyntaxError> {
-    if !line.contains("\"backgroundTaskId\"") {
+    if !mentions_task(line) {
         return Ok(None);
     }
     let mut entry = Entry::new(talia_json::parse(line)?);
-    if entry.kind() != Some("user") || entry.forked_from("sessionId") != Some(source_session) {
+    if entry.forked_from("sessionId") != Some(source_session) {
+        return Ok(None);
+    }
+    if entry.kind() == Some("attachment") {
+        let attachment = entry
+            .json
+            .get_mut("attachment")
+            .and_then(Value::as_object_mut)
+            .filter(|it| it.get("type").and_then(Value::as_str) == Some("task_status"));
+        let shell = attachment.and_then(|it| it.shift_remove("shell"));
+        return Ok(shell.map(|_| talia_json::stringify(&entry.json)));
+    }
+    if entry.kind() != Some("user") {
         return Ok(None);
     }
     let result = entry
