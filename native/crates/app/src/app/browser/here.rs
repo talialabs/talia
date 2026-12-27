@@ -540,17 +540,14 @@ impl Main {
 
     /// Starts the page of a tab. What it cannot be started with is said over its place.
     pub(super) fn start_here(&mut self, key: &Key, url: &str) {
-        let (Some(engine), waker) = self.web_engine() else {
-            return;
-        };
         let known = { self.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&key.1));
         let (Some(known), Some(store)) = (known, self.kept_store()) else {
             return;
         };
-        if self.browser.here.gone.is_some() {
-            return;
-        }
-        let runs = engine.tabs() == Tabs::Run;
+        let (engine, waker) = self.web_engine();
+        // One that did not start is not asked again in this run of the app.
+        let engine = engine.filter(|_| self.browser.here.gone.is_none());
+        let runs = { engine.as_ref() }.is_some_and(|engine| engine.tabs() == Tabs::Run);
         let epoch = self.run_of_thread(&key.0);
         let is_servers = known.is_servers;
         let place = Place {
@@ -564,16 +561,18 @@ impl Main {
             ..Place::default()
         };
         // Where it does not run, that is said in its place, and the tab keeps its address.
-        if !runs {
+        let Some(running) = { engine.as_ref() }.filter(|_| runs) else {
             let page = self.browser.here.pages.entry(key.clone());
             let page = page.or_insert_with(|| Page::new(None, Place::default()));
             page.starts = Some(url.to_owned());
             page.place = place;
             page.epoch = epoch;
             page.is_servers = is_servers;
-            engine.tries_tabs(false, waker);
+            if let Some(engine) = engine {
+                engine.tries_tabs(false, waker);
+            }
             return self.is_at(key);
-        }
+        };
         let folder = store.browser_folder();
         let profile = self.profile_here(key);
         let downloads = match &self.browser.here.downloads {
@@ -586,7 +585,7 @@ impl Main {
                 self.browser.here.downloads = Some(downloads.clone());
                 // What a page made itself is gone with that page.
                 let address = if is_web(url) { url } else { BLANK };
-                engine.browse(Opened {
+                running.browse(Opened {
                     address: address.to_owned(),
                     profile,
                     downloads,
