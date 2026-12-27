@@ -150,7 +150,7 @@ impl Open {
 }
 
 /// Has the pictures near the window got, unless some that are seen are still on their way.
-pub(crate) const NEAR: WakeKey = WakeKey::new(702);
+pub(crate) const NEAR_WAKE: WakeKey = WakeKey::new(702);
 /// Gets the pictures of a row.
 pub(crate) type Want = Rc<dyn Fn(&mut Main)>;
 

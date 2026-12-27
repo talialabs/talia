@@ -102,7 +102,7 @@ pub(crate) fn near(
                 let want = entry.is_intersecting.then(|| Rc::clone(&want));
                 // Not now: rows further down, which are seen, are told after this one.
                 if want.is_some() {
-                    tx.wake_at_unix_key(viewer::NEAR, app.time());
+                    tx.wake_at_unix_key(viewer::NEAR_WAKE, app.time());
                 }
                 pane_view::act_in(app, pane, |app| {
                     if let Some(main) = app.main_mut() {
@@ -683,7 +683,7 @@ pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>
         });
     let name = entries.first().map(|entry| viewer::tool_key(&entry.origin));
     let name = name.map(|name| viewer::kept(beside.as_deref(), &format!("strip:{name}")));
-    let names = Vec::from_iter(name);
+    let names: Vec<String> = name.into_iter().collect();
     let want = move |main: &mut Main| main.want_pictures(beside.as_deref(), &entries);
     let pictures = near(main, pictures, &names, want.clone());
     let pictures = in_sight(main, pictures, names, want);
