@@ -13,7 +13,7 @@ use crate::walk::{press_all, screens};
 /// The files, as `offline_scenes.rs updates_scenes.rs`.
 const FILES: &str = "TALIA_WALK_SCENES";
 
-/// A screen takes about eight seconds of a machine at GitHub, and so all of them less than ten minutes.
+/// 24 screens took 82 seconds at GitHub, so these take about four minutes.
 const MOST: usize = 60;
 
 fn source(file: &str) -> String {
@@ -66,6 +66,7 @@ fn every_scene_is_found_by_the_file_it_stands_in() {
         .map(|(name, _)| name.to_owned())
         .collect();
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let walked: BTreeSet<_> = screens().collect();
     let mut empty = Vec::new();
     for entry in fs::read_dir(folder).expect("the folder of the sources") {
         let file = entry.expect("an entry").file_name();
@@ -74,7 +75,9 @@ fn every_scene_is_found_by_the_file_it_stands_in() {
             continue;
         }
         let here = scenes_of(&file, &common, &known);
-        if here.is_empty() && !source(&file).contains("ALL: &[(&str, Scene)] = &[];") {
+        // One with dark scenes alone has nothing to press either.
+        let none = !here.iter().any(|name| walked.contains(name.as_str()));
+        if none && !source(&file).contains("ALL: &[(&str, Scene)] = &[];") {
             empty.push(file.into_owned());
         }
         found.extend(here);
@@ -83,20 +86,23 @@ fn every_scene_is_found_by_the_file_it_stands_in() {
         .filter(|name| !found.contains(**name))
         .collect();
     assert!(lost.is_empty(), "in no file: {lost:?}");
-    assert!(empty.is_empty(), "files without a scene: {empty:?}");
+    assert!(
+        empty.is_empty(),
+        "files without a scene that is walked: {empty:?}"
+    );
 }
 
 #[test]
 #[ignore = "for the files that a pull request changes, named in TALIA_WALK_SCENES"]
 fn every_control_of_the_changed_screens_does_something() {
     let files = std::env::var(FILES).expect("the names of the files in TALIA_WALK_SCENES");
+    assert!(!files.trim().is_empty(), "TALIA_WALK_SCENES names no file");
     let (known, common) = (known(), source("scenes.rs"));
     let changed: BTreeSet<String> = { files.split_whitespace() }
         .flat_map(|file| scenes_of(file, &common, &known))
         .collect();
     let mut walked: Vec<_> = screens().filter(|name| changed.contains(*name)).collect();
     let left = walked.split_off(walked.len().min(MOST));
-    println!("changed screens: {} pressed, of {files}", walked.len());
     if !left.is_empty() {
         println!(
             "changed screens: {} more are left to the complete run, {MOST} is the most here: {}",
@@ -104,8 +110,14 @@ fn every_control_of_the_changed_screens_does_something() {
             left.join(" ")
         );
     }
+    println!("changed screens: {} pressed, of {files}", walked.len());
     let (pressed, dead) = press_all(walked.into_iter());
     println!("changed screens: {pressed} presses");
+    // A file whose list is empty has none, which the test above allows for no other.
+    assert!(
+        pressed > 0 || changed.is_empty(),
+        "nothing was pressed on the screens of {files}"
+    );
     for (control, screens) in &dead {
         for screen in screens {
             println!("error: on the screen {screen:?} a press on {control} does nothing");
