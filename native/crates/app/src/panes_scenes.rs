@@ -269,6 +269,7 @@ fn shop(app: &mut App, dark: bool) {
     view.catalog = Arc::new(Catalog::read(&config()));
     if let Some(changes) = &mut view.changes {
         changes.branch = Some("perf/search".into());
+        (changes.insertions, changes.deletions) = (6, 0);
     }
     let items = vec![
         user(
@@ -284,7 +285,7 @@ fn shop(app: &mut App, dark: bool) {
     view.thread = Some(Arc::new(thread_of(items, &[("r1", RunStatus::Completed)])));
     main.show_at_once(view);
     let open = Entry {
-        doing: Doing::Seen(300),
+        doing: Doing::Seen(60),
         place: Place::Plain,
         pulls: (3, true),
         ..entry(0, &first(WORK[1]))
