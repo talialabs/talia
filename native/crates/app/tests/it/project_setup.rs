@@ -853,3 +853,127 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// A scene of three machines, in a window tall enough for a project's page.
+fn of_three(name: &str) -> Runtime<App> {
+    crate::scene_with(crate::scene_folder(), name, TALL, || scenes::NOW)
+}
+
+/// What a screen reader says of the rows of the list, in their order.
+fn rows(runtime: &Runtime<App>) -> Vec<String> {
+    let rows = runtime.elements().into_iter();
+    rows.filter(|one| one.role == "button" && one.path.contains("open-project-"))
+        .filter_map(|one| one.label)
+        .collect()
+}
+
+/// One repository on three machines is one project of the list. Two projects of one name are two,
+/// and say their machines.
+#[test]
+fn the_list_has_one_row_for_the_copies_of_a_repository() {
+    let runtime = of_three("projects-machines");
+    assert_eq!(
+        rows(&runtime),
+        [
+            "Open Buoys settings",
+            "Open Harbour settings",
+            "Open Harbour settings on Tower",
+            "Open Lighthouse settings",
+            "Open Notes settings",
+            "Open Tide gauge settings on Quay",
+        ]
+    );
+    for place in [
+        "Archived · /work/buoys",
+        "Desk · /work/harbour",
+        "Tower · /srv/harbour",
+        "/work/lighthouse",
+        "/work/notes",
+        "/home/keeper/tide",
+    ] {
+        assert!(says(&runtime, place), "{place}");
+    }
+    assert!(!says(&runtime, "/srv/lighthouse"));
+}
+
+/// A row opens the shown machine's copy, whose page leads to the others, one that is away too. A
+/// name that is written goes to the server before.
+#[test]
+fn the_other_copies_are_reached_from_the_page_of_one() {
+    let mut runtime = of_three("projects-machines");
+    runtime.click("open-project-desk-light");
+    settle(&mut runtime);
+    let shown = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let about = main.settings_about().map(str::to_owned);
+        let (_, project) = { about.as_deref() }
+            .map_or(Some(main), |id| runtime.state.machines.parked(id))
+            .and_then(|main| main.project_page())
+            .expect("the page");
+        (about, project.id.clone())
+    };
+    assert_eq!(shown(&runtime), (None, "desk-light".to_owned()));
+    assert!(runtime.find("checkout-open-env-desk:desk-light").is_none());
+    runtime.click("project-name");
+    settle(&mut runtime);
+    enter_words(&mut runtime, " two");
+    runtime.click("checkout-open-env-tower:tower-light");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["title"], "Lighthouse two");
+    let tower = Some("env-tower".to_owned());
+    assert_eq!(shown(&runtime), (tower, "tower-light".to_owned()));
+    runtime.click("checkout-open-env-quay:quay-light");
+    settle(&mut runtime);
+    let quay = Some("env-quay".to_owned());
+    assert_eq!(shown(&runtime), (quay, "quay-light".to_owned()));
+    runtime.click("checkout-open-env-desk:desk-light");
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), (None, "desk-light".to_owned()));
+    runtime.click("projects-back");
+    settle(&mut runtime);
+    assert!(runtime.find("open-project-desk-light").is_some());
+}
+
+/// While the shown machine is away, a copy that can be changed opens.
+#[test]
+fn a_row_opens_a_copy_whose_machine_is_there() {
+    let mut runtime = of_three("projects-machines");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    view.connection = Connection::Connecting { failures: 1 };
+    main.show_at_once(view);
+    settle(&mut runtime);
+    assert!(says(&runtime, "/srv/lighthouse"));
+    runtime.click("open-project-env-tower:tower-light");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_about(), Some("env-tower"));
+    assert!(runtime.find("project-name").is_some());
+}
+
+/// Two projects at one folder of one machine are one row, and each still has its page.
+#[test]
+fn a_second_project_at_the_same_folder_is_reached_from_the_first() {
+    let mut runtime = of_three("projects-machines");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    let mut second = (*shell.projects[0]).clone();
+    second.id = "desk-second".to_owned();
+    shell.projects.push(Arc::new(second));
+    main.show_at_once(view);
+    settle(&mut runtime);
+    let all = ["desk-light", "desk-second"];
+    let there = |key: &str| runtime.find(&format!("open-project-{key}")).is_some();
+    let listed: Vec<&str> = all.into_iter().filter(|key| there(key)).collect();
+    let [first] = listed[..] else {
+        panic!("one row, not {listed:?}");
+    };
+    let other = all.into_iter().find(|key| *key != first).expect("two");
+    runtime.click(&format!("open-project-{first}"));
+    settle(&mut runtime);
+    runtime.click(&format!("checkout-open-env-desk:{other}"));
+    settle(&mut runtime);
+    let (_, project) = main_of(&runtime).project_page().expect("the page");
+    assert_eq!(project.id, other);
+}

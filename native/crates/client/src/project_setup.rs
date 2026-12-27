@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::Call;
 use crate::catalog;
 use crate::settings;
-use crate::wire::{ModelSelection, Project};
+use crate::wire::ModelSelection;
 
 /// The name of the folder of threads without a project (`SCRATCH_PROJECT_TITLE`).
 pub use crate::starts::NO_PROJECT;
@@ -135,31 +135,6 @@ pub fn image_files(answer: &Value) -> Vec<String> {
         .collect()
 }
 
-/// A project of the page's list.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Listed {
-    pub project: String,
-    pub title: String,
-    pub path: String,
-    pub archived: bool,
-}
-
-/// The projects, by name (`useSettingsProjectGroups`).
-#[must_use]
-pub fn listed<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Vec<Listed> {
-    let mut all: Vec<Listed> = projects
-        .into_iter()
-        .map(|one| Listed {
-            project: one.id.clone(),
-            title: one.title.clone(),
-            path: one.workspace_root.clone(),
-            archived: one.archived,
-        })
-        .collect();
-    all.sort_by_cached_key(|one| (one.title.to_lowercase(), one.title.clone()));
-    all
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,31 +199,5 @@ mod tests {
             call.payload["patch"]["projectSettingsOverrides"]["p"],
             Value::Null
         );
-    }
-
-    #[test]
-    fn the_projects_are_listed_by_name() {
-        let project = |id: &str, title: &str| Project {
-            id: id.into(),
-            title: title.into(),
-            has_custom_title: false,
-            updated_at: String::new(),
-            workspace_root: String::new(),
-            scripts: Vec::new(),
-            repository_identity: None,
-            favicon_path: None,
-            project_icon: None,
-            tracks_folders: false,
-            pinned: false,
-            archived: false,
-            created_at: String::new(),
-        };
-        let all = [
-            project("a", "quay"),
-            project("b", "Lamp"),
-            project("c", "anchor"),
-        ];
-        let names: Vec<_> = listed(&all).into_iter().map(|one| one.title).collect();
-        assert_eq!(names, ["anchor", "Lamp", "quay"]);
     }
 }

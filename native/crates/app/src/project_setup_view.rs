@@ -24,6 +24,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::project_copies::{Copied, is_kept, is_outside};
 use crate::app::project_icons::Picked;
 use crate::app::settings::Choice;
+use crate::app::settings_scope::Of;
 use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::first_run_view;
@@ -73,19 +74,10 @@ fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
         .child(row().key("intro-buttons").gap(8.0).children(controls))
 }
 
-/// The projects of every paired server, by name, each with its machine and its folder.
+/// The projects of every paired server, by name, the copies of one repository as one. The others
+/// are reached from the page of the one that opens (`checkouts`).
 fn chooser(look: &Look, app: &App, main: &Main) -> El {
-    let several = app.several_servers();
-    let mut listed = Vec::new();
-    for (server, screen) in app.every_screen(main) {
-        let projects = screen.view.shell.projects.iter();
-        let here = server == app.shown_server();
-        let label = several.then(|| app.machine_name(server, screen));
-        let found = rules::listed(projects.map(|one| &**one)).into_iter();
-        listed.extend(found.map(|one| (server, screen, here, label.clone(), one)));
-    }
-    // Of one name the shown machine's is first.
-    listed.sort_by_cached_key(|(.., one)| (one.title.to_lowercase(), one.title.clone()));
+    let listed = app.listed_projects(main);
     let add = |variant| {
         button(
             look,
@@ -119,25 +111,24 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
             controls,
         );
     }
-    let rows = listed
-        .into_iter()
-        .map(|(server, screen, here, label, one)| {
-            let project = one.project.clone();
-            // Two servers may have a project of one id.
-            let (key, spoken) = match &label {
-                Some(label) if !here => (
-                    format!("open-project-{server}:{}", one.project),
-                    format!("Open {} settings on {label}", one.title),
-                ),
-                _ => (
-                    format!("open-project-{}", one.project),
-                    format!("Open {} settings", one.title),
-                ),
-            };
-            let server = server.to_owned();
-            let archived = one.archived.then(|| "Archived".to_owned());
-            let place = [archived, label, Some(one.path)].into_iter().flatten();
-            let place = place.collect::<Vec<_>>().join(" · ");
+    let rows = listed.into_iter().filter_map(|one| {
+        let Of { server, project } = one.of;
+        let screen = app.server_screen(&server)?;
+        // Two servers may have a project of one id.
+        let (key, spoken) = if server == app.shown_server() {
+            (
+                format!("open-project-{project}"),
+                format!("Open {} settings", one.title),
+            )
+        } else {
+            let machine = app.machine_name(&server, screen);
+            (
+                format!("open-project-{server}:{project}"),
+                format!("Open {} settings on {machine}", one.title),
+            )
+        };
+        let place = one.detail;
+        Some(
             row()
                 .key(key)
                 .role("button")
@@ -149,7 +140,7 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 .gap(9.0)
                 .items_center()
                 .hover_fill(look.hover)
-                .child(icon::of(look, screen, &one.project, 16.0))
+                .child(icon::of(look, screen, &project, 16.0))
                 .child(
                     text(one.title)
                         .font(SMALL_MEDIUM)
@@ -163,8 +154,9 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                         .child(text(place).font(TINY).color(look.muted).truncate()),
                 )
                 .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
-                .on_press(move |app: &mut App| app.open_project_page_on(&server, &project))
-        });
+                .on_press(move |app: &mut App| app.open_project_page_on(&server, &project)),
+        )
+    });
     col()
         .key("projects-chooser")
         .gap(12.0)

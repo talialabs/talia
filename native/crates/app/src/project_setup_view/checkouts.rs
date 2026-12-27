@@ -1,10 +1,12 @@
 //! How each checkout of the open project's group joins the sidebar's projects: the web app's
-//! "Checkouts" (`ProjectSettingsPanel.tsx`), where each has its grouping rule.
+//! "Checkouts" (`ProjectSettingsPanel.tsx`), where each has its grouping rule. The list of projects
+//! has one row for all of them, so the page of each other one is reached from here.
 
 use rune::El;
 use rune_kit::{Select, SelectOption};
 use talia_native_client::shell::groups::{Mode, checkout_key};
 use talia_native_client::wire::Project;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
@@ -36,11 +38,6 @@ pub(super) fn section(
     for member in &group.members {
         let folder = &member.project.workspace_root;
         let checkout = checkout_key(member.server, folder);
-        if seen.contains(&checkout) {
-            continue;
-        }
-        let index = seen.len();
-        seen.push(checkout.clone());
         let name = app
             .server_screen(member.server)
             .map(|screen| app.machine_name(member.server, screen))
@@ -49,6 +46,28 @@ pub(super) fn section(
             Some(name) => format!("{name} ({})", member.server),
             None => member.server.to_owned(),
         };
+        let title = name.as_deref().unwrap_or("Environment");
+        let open = (member.server != shown || member.project.id != project.id).then(|| {
+            let (server, id) = (member.server.to_owned(), member.project.id.clone());
+            Button::new("Open")
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
+                .build(look.paint())
+                .label(format!("Open the settings of {folder} on {on}"))
+                .on_press(move |app: &mut App| app.open_copy_page(&server, &id))
+                .key(format!(
+                    "checkout-open-{}:{}",
+                    member.server, member.project.id
+                ))
+        });
+        // Another project at the same folder goes by the folder's rule, but has a page of its own.
+        if seen.contains(&checkout) {
+            let about = format!("{folder} · {}", member.project.title);
+            rows.extend(open.map(|open| setting(look, title, &about, None, vec![open])));
+            continue;
+        }
+        let index = seen.len();
+        seen.push(checkout.clone());
         let own = rules.overrides.get(&checkout).copied();
         let options: Vec<SelectOption> = [SelectOption::new(INHERIT, "Use global default")]
             .into_iter()
@@ -78,9 +97,9 @@ pub(super) fn section(
         if own.is_none() {
             select = select.current_label(Some(format!("Default ({})", rules.mode.label())));
         }
-        let title = name.as_deref().unwrap_or("Environment");
         let control = select.build(&look.kit, layer);
-        rows.push(setting(look, title, folder, None, vec![control]));
+        let controls = open.into_iter().chain([control]).collect();
+        rows.push(setting(look, title, folder, None, controls));
     }
     let note = "Grouping rule decides how each checkout joins project groups in the sidebar. \
                 Changing it can move a checkout to a different project.";
