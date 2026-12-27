@@ -271,7 +271,7 @@ fn the_buttons_of_pairing_are_not_cut_off_in_a_narrow_window() {
     }
 }
 
-fn polled(runtime: &mut Runtime<App>) {
+pub(crate) fn polled(runtime: &mut Runtime<App>) {
     runtime.update(|app, tx| {
         poll(app, 0.0, tx);
     });

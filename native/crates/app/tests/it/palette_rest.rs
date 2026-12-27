@@ -7,6 +7,7 @@ use talia_native::app::App;
 use talia_native::app::pages::Page;
 use talia_native::app::palette::Shape;
 use talia_native::app::right::Surface;
+use talia_native::guest_share_scenes;
 use talia_native::scenes::NOW;
 
 use crate::window::main_of;
@@ -33,6 +34,7 @@ const PRESENT: &[(&str, &str)] = &[
     ("action:new-project", "New project"),
     ("find-current-thread", "Find in current thread"),
     ("action:open-thread-subagents", "Show subagents"),
+    ("action:share-thread-with-guest", "Share with guest"),
     (
         "action:use-in-another-app",
         "Use talia in another app (MCP)",
@@ -77,7 +79,6 @@ const ABSENT: &[&str] = &[
     "action:restore-bundled-frontend",
     // Of the desktop app's own web view; a page the server draws has no find bar.
     "find-in-browser-page",
-    "action:share-thread-with-guest",
     "action:design-system",
 ];
 
@@ -113,7 +114,7 @@ fn opened() -> Runtime<App> {
         let main = app.main_mut().expect("the main screen");
         let config = json!({
             "scratchWorkspaceRoot": "/home/keeper/scratch",
-            "settings": {},
+            "settings": {"guestSharingEnabled": true},
             "newProjectsRoot": "/home/keeper/projects",
             "threadFind": true,
             "environment": {"capabilities": {
@@ -127,6 +128,12 @@ fn opened() -> Runtime<App> {
     settle(&mut runtime);
     chord(&mut runtime, 'k', false);
     assert!(runtime.find("palette").is_some());
+    // The palette asked what the session may: what this one may not is not offered.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        guest_share_scenes::offered(main, &guest_share_scenes::OWNER);
+    });
+    settle(&mut runtime);
     runtime
 }
 
