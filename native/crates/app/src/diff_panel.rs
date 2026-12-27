@@ -8,8 +8,8 @@ use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
 
-use crate::about_view::open_link;
 use crate::app::changes::{File, Menu, Phase, Scope};
+use crate::app::notices::Notice;
 use crate::app::small_menu::Act;
 use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
@@ -373,7 +373,11 @@ fn host_link(look: &Look, key: String, sha: &str, address: String) -> El {
             if let Some(main) = app.main_mut() {
                 main.diff_mut().menu = None;
             }
-            open_link(app, &address, tx);
+            if !crate::links_view::open_web(app, &address, tx)
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error("Unable to open link").text(address.clone()));
+            }
         })
 }
 

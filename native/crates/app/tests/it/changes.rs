@@ -13,6 +13,7 @@ use talia_native::app::{App, Main};
 use talia_native::{SIZE, diff_scenes, host_with, issues_scenes};
 use talia_native_client::changes::{Totals, Turn};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::preferences;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
@@ -1165,6 +1166,21 @@ fn a_commit_is_linked_to_its_page_on_the_host() {
     assert!(says(&runtime, link), "in the list of commits");
     press(&mut runtime, "Sound the signal at once");
     assert!(says(&runtime, link), "beside the scope");
+
+    // Where links open in talia, so does this one.
+    let setting = preferences::setting("browserLinkTarget").expect("the setting");
+    runtime.state.set_setting(setting, json!("app"));
+    let config = json!({"environment": {"capabilities": {"serverBrowser": true}}});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.configured(&json!({"version": 1, "type": "snapshot", "config": config.clone()}));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, link);
+    assert_eq!(
+        asked(&runtime, "preview.open")["url"],
+        format!("https://github.com/harbour/lamp/commit/{SHA}")
+    );
 
     // A repository on no forge has no page to open.
     runtime.update(|app, _| {
