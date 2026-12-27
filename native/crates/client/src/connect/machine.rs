@@ -366,11 +366,6 @@ impl Machine {
         }
     }
 
-    /// Whether the person is asked before it is used: at home, where nothing encrypts it.
-    pub(crate) fn needs_yes(&self) -> bool {
-        self.0.yes.is_some()
-    }
-
     /// Waits until the person takes the yes back that this address needs.
     pub(crate) async fn taken_back(&self) {
         match &self.0.yes {

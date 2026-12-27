@@ -671,7 +671,7 @@ impl Way {
         match self {
             Self::Paired(session) => is_plain(&session.origin),
             Self::ByKey(by_key) => is_plain(&by_key.session().origin),
-            Self::Connect(machine) => machine.needs_yes(),
+            Self::Connect(machine) => !machine.is_sure(),
             Self::Shut(..) => false,
         }
     }
