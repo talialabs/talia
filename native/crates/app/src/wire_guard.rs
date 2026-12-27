@@ -89,7 +89,10 @@ fn served(path: &str) -> bool {
                 }
             }
         }
-        assert!(!routes.is_empty(), "no routes in the server's sources");
+        assert!(
+            !routes.is_empty(),
+            "no routes in the server's sources: start a program that GitHub built in a checkout of talia"
+        );
         routes
     });
     let path = path.split('?').next().unwrap_or(path);

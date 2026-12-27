@@ -14,12 +14,12 @@ that build: one here needs more disk than there is. The scripts lie beside this 
   app reads what is in `HOME`, so never start it without a temporary one, not even for a picture. `run.mjs` sees to that, and to ports of its own.
 - **Nothing private in a picture:** the repository is public. Scenes and `run.mjs` have invented data only. Do not add real threads, and
   look at each picture before you put it anywhere.
-- **Stop only what you started, by its id:** `kill $(cat "$T/pid")`. Never `pkill`.
+- **Stop only what you started:** `node $S/run.mjs "$T" --stop` ends what belongs to your folder and nothing else. Never `pkill`.
 - Do not run the build of a stranger's pull request or of an `agent/` branch. `get` refuses both.
 
 ## 1. Get it
 
-From the top of a checkout, in one shell. When each command is a new shell for you, write the path of `$T` down and set `T`, `S` and, further down, `draw` and `ask` again in each.
+From the top of a checkout, in one shell. When each command is a new shell for you, write the path of `$T` down and set `T`, `S` and, further down, `draw`, `started` and `ask` again in each.
 
 ```sh
 T=$(mktemp -d) S=.agents/skills/try-the-app
@@ -42,7 +42,8 @@ draw --snap "$T/narrow.png" --scene light --settle --size 400x860 --scale 1
 ```
 
 - Look at every picture yourself, with the tool that reads files. The lines that begin with `rune:` are no faults.
-- Run it from the top of the checkout: this build reads the names of the server's calls there.
+- Run it from the top of a checkout that has the commit in `$T/commit`: this build reads the names of the server's calls there. "Which the server
+  does not have" for a call that exists means that your checkout is older than the build.
 - Many scenes have a dark one, `<name>-dark`. Where there is none, use step 3 with `--dark`: `--theme` does not change a scene that has a colour of its own.
 - `settings-home` is the first page of the settings, `settings-<page>` the others. `--scale 2` is as sharp as a Mac, `--at 1` draws a second later, when what fades in is there.
 - Your change needs a scene of its own? One entry in the `*_scenes.rs` of its part (`native/crates/app/src/`, all are listed in `scenes.rs`).
@@ -54,14 +55,15 @@ It stays until you stop it, so start it in the background:
 
 ```sh
 node $S/run.mjs "$T" > "$T/run.log" 2>&1 &
-until grep -E '^(ready|stops)' "$T/run.log"; do sleep 1; done        # about 15 seconds
+started() { timeout 60 sh -c "until sleep 1 && grep -E '^(ready|stops)' '$T/run.log'; do :; done"; }
+started                                                      # about 15 seconds; "stops" says why it did not start
 ask() { node $S/ask.mjs "$T" "$@"; }
 ask wait '{"text":"All 14 tests","timeout":20}'
 ask buttons                                                  # what can be pressed: key, role, words, place
 ask input '{"type":"tap","key":"open-settings"}'
 ask wait '{"text":"Keybindings","idle":true,"timeout":5}'      # the words are there, and nothing moves any more
 ask snap "{\"path\":\"$T/settings.png\"}"
-kill $(cat "$T/pid")                                         # ends the app and the server, deletes both homes
+node $S/run.mjs "$T" --stop                                  # ends the app and the server, deletes both homes
 ```
 
 Options of `run.mjs`: `--dark`, `--size 400x860`, `--thread tides` (which one is open; `run.log` lists them). After 30 minutes it ends by itself.
@@ -83,7 +85,8 @@ The time stands still in it (ages do not move), and the agent answers only what 
 ## 4. A slow line, or none
 
 ```sh
-node $S/run.mjs "$T" --slow 400:40 > "$T/run.log" 2>&1 &     # 400 ms there and back, 40 kB a second
+node $S/run.mjs "$T" --slow 400:40 > "$T/run.log" 2>&1 &     # 400 ms there and back, 40 kB a second for everything together
+started
 kill -USR1 $(cat "$T/pid")                                   # cuts the line; once more gives it back
 ```
 
@@ -95,8 +98,7 @@ a stand-in for each (`native/crates/app/tests/it/`: `ssh*`, `connect*`, `updates
 ## 5. Clean up
 
 ```sh
-[ ! -e "$T/pid" ] || kill $(cat "$T/pid")
-until [ ! -e "$T/pid" ]; do sleep 1; done
+node $S/run.mjs "$T" --stop        # also when you did it before
 rm -r "${T:?}"        # first copy the pictures you want to show out of it
 ```
 
