@@ -8,6 +8,8 @@ wait 2000
 > look 1 1 1 return%20typeof%20greedy%20%2B%20'%20'%20%2B%20document.title
 > look 1 2 0 return%20typeof%20greedy%20%2B%20'%20'%20%2B%20typeof%20globalThis.kept
 > look 1 3 1 globalThis.kept%20%3D%201%3B%20dispatchEvent(new%20Event('poke'))%3B%20return%20document.title
+# The engine keeps what it left there, also while nothing is asked.
+wait 3000
 > look 1 4 1 return%20'still%20'%20%2B%20globalThis.kept
 > look 1 5 1 throw%201
 > look 1 6 0 return%20'x'.repeat(300000)

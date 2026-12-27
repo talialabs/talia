@@ -781,6 +781,12 @@ static void looked(GObject *of, GAsyncResult *result, gpointer data) {
 
 /* Runs a script of the app's in the page. It is no press of anybody's. */
 static void looks_at(Tab *tab, const char *number, gboolean is_apart, const char *body) {
+  /* A world that nobody holds is forgotten after a while (seen with WebKitGTK 2.52), with all that a script
+   * left in it. This script is given to no page. */
+  static WebKitUserScript *holds;
+  if (!holds)
+    holds = webkit_user_script_new_for_world("", WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, MARKS, NULL, NULL);
   tab->looked = g_get_monotonic_time();
   Look *look = g_new(Look, 1);
   *look = (Look){tab->number, is_apart, g_strdup(number)};

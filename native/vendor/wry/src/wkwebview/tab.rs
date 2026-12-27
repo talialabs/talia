@@ -501,6 +501,9 @@ pub(super) struct State {
   /// The key that the page was given last. The very same comes again when the page left it.
   given: RefCell<Option<Retained<NSEvent>>>,
   drive: OnceCell<Rc<Drive>>,
+  /// Where the app's scripts are apart from the page's. WebKit forgets a world that nobody holds, with all
+  /// that a script left in it.
+  world: OnceCell<Retained<WKContentWorld>>,
   away: Away,
 }
 
@@ -560,6 +563,7 @@ impl State {
       left: Cell::new(false),
       given: RefCell::default(),
       drive: OnceCell::new(),
+      world: OnceCell::new(),
       away: Away::default(),
     })
   }
@@ -2030,7 +2034,8 @@ impl Tab {
     // SAFETY: on the main thread, and without arguments.
     unsafe {
       let world = if is_apart {
-        WKContentWorld::worldWithName(ns_string!("talia-marks"), mtm)
+        let named = || WKContentWorld::worldWithName(ns_string!("talia-marks"), mtm);
+        self.state.world.get_or_init(named).clone()
       } else {
         WKContentWorld::pageWorld(mtm)
       };
