@@ -67,6 +67,8 @@ const SECOND: &str = "second-start";
 const PROCESS: &str = "process";
 /// The new version ended by itself and well, without having shown its window.
 const LEFT: &str = "left";
+/// What a download says it is. A server reads the one beside it, once, when it starts.
+const VERSION: &str = "VERSION";
 
 /// How long a new version may take to show its window.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -831,15 +833,24 @@ fn names(readme: &Path, version: &str) -> Option<String> {
     line.contains(version).then(|| line.replace(version, ""))
 }
 
-/// The licences and the README of the version that runs now, if the app lies among those of the one
-/// before, as it was unpacked. Another download of talia may lie there too, and has files of the
-/// same names: only a README of this download and of the version before says that they are the app's.
-fn beside(package: Package, app: &Path, top: &Path, (from, to): (&str, &str)) -> io::Result<()> {
+/// Whether the files in `folder`, where the app lies, are those of the version before, as it was
+/// unpacked. Another download of talia may lie there too, and has files of the same names: only a
+/// README of this download and of the version before says that they are the app's.
+fn are_the_apps(folder: &Path, top: &Path, (from, to): (&str, &str)) -> bool {
+    let theirs = names(&folder.join("README.md"), from);
+    theirs.is_some() && theirs == names(&top.join("README.md"), to)
+}
+
+fn may_be_replaced(file: &Path) -> bool {
+    !std::fs::symlink_metadata(file).is_ok_and(|about| !about.is_file())
+}
+
+/// The licences and the README of the version that runs now, where those of the one before are.
+fn beside(package: Package, app: &Path, top: &Path, versions: (&str, &str)) -> io::Result<()> {
     let Some(folder) = app.parent() else {
         return Ok(());
     };
-    let theirs = names(&folder.join("README.md"), from);
-    if theirs.is_none() || theirs != names(&top.join("README.md"), to) {
+    if !are_the_apps(folder, top, versions) {
         return Ok(());
     }
     for entry in std::fs::read_dir(top)? {
@@ -852,7 +863,7 @@ fn beside(package: Package, app: &Path, top: &Path, (from, to): (&str, &str)) ->
             continue;
         }
         let to = folder.join(entry.file_name());
-        if !std::fs::symlink_metadata(&to).is_ok_and(|about| !about.is_file()) {
+        if may_be_replaced(&to) {
             std::fs::rename(entry.path(), to)?;
         }
     }
@@ -935,6 +946,14 @@ pub fn starting(package: Package, app: &Path, this: &str, world: &dyn World) -> 
     Start::Tell
 }
 
+/// The `VERSION` of the new version, where the one beside the app is to become it.
+fn version_beside(package: Package, app: &Path, path: &Path) -> Option<Vec<u8>> {
+    let trying = Notes(path).trying()?;
+    let top = place::next(path).join(package.top);
+    let are_its = are_the_apps(app.parent()?, &top, (&trying.from, &trying.to));
+    { std::fs::read(top.join(VERSION)).ok() }.filter(|_| are_its)
+}
+
 /// The window of the new version has been shown. False when that could not be written down for good:
 /// then the version before may still come back, and no server of this one may touch the data.
 #[must_use]
@@ -942,6 +961,8 @@ pub fn runs(package: Package, app: &Path) -> bool {
     let Some(path) = Folder::seen(app) else {
         return false;
     };
+    // Read before it is said: from then on the watcher moves these files.
+    let version = version_beside(package, app, &path);
     let is_said = [FIRST, SECOND]
         .iter()
         .try_for_each(|sign| place::remove(&path.join(sign)))
@@ -949,6 +970,12 @@ pub fn runs(package: Package, app: &Path) -> bool {
         .and_then(|()| File::open(&path)?.sync_all());
     if is_said.is_err() {
         return false;
+    }
+    // Not left to the watcher: the app starts its server now, which would read the one before.
+    let beside = app.with_file_name(VERSION);
+    if let Some(version) = version.filter(|_| may_be_replaced(&beside)) {
+        let made = path.join(VERSION);
+        let _ = write(&made, &version).and_then(|()| std::fs::rename(&made, &beside));
     }
     // Without a watcher the rest is this app's to do.
     if let Ok(folder) = Folder::take(app)
@@ -1202,6 +1229,34 @@ pub(super) mod tests {
         drop(folder);
         assert_eq!(starting(LINUX, &tried.app, NEW), Start::GoOn);
         assert_eq!(not_applied(&tried.app, NEW), None);
+    }
+
+    #[test]
+    fn the_version_is_there_before_the_app_starts_its_server() {
+        for (words, is_replaced) in [(readme(OLD), true), ("mine".to_owned(), false)] {
+            let tried = Tried::new(&program(NEW, GOOD));
+            let [own_readme, own_version] =
+                ["README.md", VERSION].map(|name| tried.home.path().join(name));
+            std::fs::write(&own_readme, &words).unwrap();
+            std::fs::write(&own_version, "before").unwrap();
+            // The watcher, which has not come to its last step yet.
+            let watcher = tried.folder();
+            let trying = Trying {
+                from: OLD.to_owned(),
+                to: NEW.to_owned(),
+                server: None,
+            };
+            Notes(watcher.path()).begin(&trying).unwrap();
+            assert!(runs(LINUX, &tried.app));
+            let version = std::fs::read_to_string(&own_version).unwrap();
+            assert_eq!(version != "before", is_replaced);
+            assert_eq!(std::fs::read_to_string(&own_readme).unwrap(), words);
+            // It finds all that it moves.
+            keep(LINUX, &tried.app, &watcher, &trying, &Script::default());
+            assert_eq!(std::fs::read_to_string(&own_version).unwrap(), version);
+            let now = std::fs::read_to_string(&own_readme).unwrap();
+            assert_eq!(now == readme(NEW), is_replaced);
+        }
     }
 
     #[test]
