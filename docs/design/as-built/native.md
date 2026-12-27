@@ -4484,6 +4484,10 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
+- "Delete old tool calls" in the same section, where the server has the capability of that name: for the shown machine
+  alone, named where there is more than one, also under "All environments". On asks first and says what goes and when;
+  off does not. The words are short on purpose; when a pass runs and what else stays is in `talia-log.md`. Not under Labs, as
+  upstream has it: there it would be for all machines, and away from the size of the database.
 - One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
   cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
   rule written with the whole set as the web app does. A setting only all projects share says "Set
@@ -5574,6 +5578,24 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   work, and other devices connected to it. "Remove" stops it, as before.
 - This computer's own server has no switch, as upstream's has none, and an entry for it in the file does nothing.
 - With none on there is no window to have the settings in, so the pairing screen offers to switch each on.
+
+### The version of a machine in its row (`updates_view::in_row`)
+
+- A machine that is behind has its version after its address, and "Update" in its row: it updates that machine alone.
+  Its press runs on that machine's screen (`pane_view::own_machine`), which need not be the shown one. How it goes, and
+  why it failed, stands under the row.
+- The server that this app replaces with itself has no "Update" there: it comes with the app.
+- While a server restarts for its update the row says "Restarting", and neither the failure nor "Pair again".
+- The question before a desktop app restarts is drawn for whichever machine asks it.
+- "Version" on "Sharing & access" is the row of the About page.
+
+### The menu and the permissions of a machine's row (`app/machine_menu.rs`, `machine_menu_view.rs`)
+
+- "…" has the machine's sign and "Copy MCP URL". "Rename…", "Remove…" and the pin stay buttons of the row, where the
+  web app has them in the menu.
+- What the session may do at a machine is read when its menu or "Permissions" is opened, and again after a new
+  connection. The page "Sharing & access" reads its own, and forgets it when it closes.
+- The menu is drawn over the window, only while the page is open: the row has the button alone.
 
 ### Linking a machine (`connect/link.rs`)
 

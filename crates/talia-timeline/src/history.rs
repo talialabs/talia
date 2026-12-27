@@ -25,6 +25,7 @@ use std::sync::Arc;
 
 pub use cache::HistoryCache;
 use cache::Index;
+pub use folding::DELETED_STEPS;
 use folding::Folding;
 use window::Below;
 

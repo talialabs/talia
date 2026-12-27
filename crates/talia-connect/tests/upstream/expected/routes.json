@@ -3584,7 +3584,8 @@
      "reason": "The server has not set up a T3 Connect tunnel.",
      "hint": null,
      "fix": "Run `t3 connect`, then restart T3 Code so it applies the link."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The server has not set up a T3 Connect tunnel.\n  Fix: Run `t3 connect`, then restart T3 Code so it applies the link.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#sign-in-account-or-link-problems"
    },
    {
     "facts": {
@@ -3601,7 +3602,8 @@
      "reason": "The tunnel client (cloudflared) is not running.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays down, check the server log for relay client errors."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The tunnel client (cloudflared) is not running.\n  Fix: Restart T3 Code. If it stays down, check the server log for relay client errors.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -3624,7 +3626,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -3647,7 +3650,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -3670,7 +3674,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -3693,7 +3698,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -3716,7 +3722,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -3739,7 +3746,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -3763,7 +3771,8 @@
      "checkedAt": "2026-01-02T03:04:05.678Z",
      "readyConnections": 4,
      "protocol": "quic"
-    }
+    },
+    "said": "✓ Other devices can reach this machine · Tunnel connected · 4 connections · QUIC"
    },
    {
     "facts": {
@@ -3787,7 +3796,8 @@
      "checkedAt": "2026-01-02T03:04:05.678Z",
      "readyConnections": 4,
      "protocol": "quic"
-    }
+    },
+    "said": "✓ Other devices can reach this machine · Tunnel connected · 4 connections · QUIC"
    },
    {
     "facts": {
@@ -3811,7 +3821,8 @@
      "checkedAt": "2026-01-02T03:04:05.678Z",
      "readyConnections": 4,
      "protocol": "quic"
-    }
+    },
+    "said": "✓ Other devices can reach this machine · Tunnel connected · 4 connections · QUIC"
    },
    {
     "facts": {
@@ -3835,7 +3846,8 @@
      "checkedAt": "2026-01-02T03:04:05.678Z",
      "readyConnections": 0,
      "protocol": "quic"
-    }
+    },
+    "said": "✓ Other devices can reach this machine · Tunnel connected · 0 connections · QUIC"
    },
    {
     "facts": {
@@ -3859,7 +3871,8 @@
      "checkedAt": "2026-01-02T03:04:05.678Z",
      "readyConnections": 0,
      "protocol": "quic"
-    }
+    },
+    "said": "✓ Other devices can reach this machine · Tunnel connected · 0 connections · QUIC"
    },
    {
     "facts": {
@@ -3883,7 +3896,8 @@
      "checkedAt": "2026-01-02T03:04:05.678Z",
      "readyConnections": 0,
      "protocol": "quic"
-    }
+    },
+    "said": "✓ Other devices can reach this machine · Tunnel connected · 0 connections · QUIC"
    },
    {
     "facts": {
@@ -3909,7 +3923,8 @@
      "reason": "The T3 Connect address answered with HTTP 404.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address answered with HTTP 404.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -3935,7 +3950,8 @@
      "reason": "The T3 Connect address answered with HTTP 404.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address answered with HTTP 404.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -3961,7 +3977,8 @@
      "reason": "The T3 Connect address answered with HTTP 404.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address answered with HTTP 404.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -3987,7 +4004,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4013,7 +4031,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -4039,7 +4058,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4065,7 +4085,8 @@
      "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
      "hint": null,
      "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The tunnel is up, but it cannot reach the T3 server on this machine.\n  Fix: Restart T3 Code so the tunnel uses the port the server listens on.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4091,7 +4112,8 @@
      "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
      "hint": null,
      "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The tunnel is up, but it cannot reach the T3 server on this machine.\n  Fix: Restart T3 Code so the tunnel uses the port the server listens on.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4117,7 +4139,8 @@
      "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
      "hint": null,
      "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The tunnel is up, but it cannot reach the T3 server on this machine.\n  Fix: Restart T3 Code so the tunnel uses the port the server listens on.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4143,7 +4166,8 @@
      "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
      "hint": null,
      "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The tunnel is up, but it cannot reach the T3 server on this machine.\n  Fix: Restart T3 Code so the tunnel uses the port the server listens on.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4169,7 +4193,8 @@
      "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
      "hint": null,
      "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The tunnel is up, but it cannot reach the T3 server on this machine.\n  Fix: Restart T3 Code so the tunnel uses the port the server listens on.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4195,7 +4220,8 @@
      "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
      "hint": null,
      "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The tunnel is up, but it cannot reach the T3 server on this machine.\n  Fix: Restart T3 Code so the tunnel uses the port the server listens on.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4221,7 +4247,8 @@
      "reason": "Cloudflare has no live connection from this machine for the tunnel.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare has no live connection from this machine for the tunnel.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4247,7 +4274,8 @@
      "reason": "Cloudflare has no live connection from this machine for the tunnel.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare has no live connection from this machine for the tunnel.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4273,7 +4301,8 @@
      "reason": "Cloudflare has no live connection from this machine for the tunnel.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare has no live connection from this machine for the tunnel.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4299,7 +4328,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4325,7 +4355,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -4351,7 +4382,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4378,7 +4410,8 @@
      "reason": "Cloudflare has no live connection from this machine for the tunnel.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare has no live connection from this machine for the tunnel.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4405,7 +4438,8 @@
      "reason": "Cloudflare has no live connection from this machine for the tunnel.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare has no live connection from this machine for the tunnel.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4432,7 +4466,8 @@
      "reason": "Cloudflare has no live connection from this machine for the tunnel.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare has no live connection from this machine for the tunnel.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4459,7 +4494,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4486,7 +4522,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -4513,7 +4550,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4540,7 +4578,8 @@
      "reason": "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
      "hint": null,
      "fix": "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.\n  Fix: Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -4567,7 +4606,8 @@
      "reason": "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
      "hint": null,
      "fix": "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.\n  Fix: Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -4594,7 +4634,8 @@
      "reason": "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
      "hint": null,
      "fix": "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.\n  Fix: Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -4621,7 +4662,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4648,7 +4690,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -4675,7 +4718,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4702,7 +4746,8 @@
      "reason": "The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4729,7 +4774,8 @@
      "reason": "The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4756,7 +4802,8 @@
      "reason": "The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-tunnel-works-but-t3-code-does-not-answer"
    },
    {
     "facts": {
@@ -4783,7 +4830,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4810,7 +4858,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -4837,7 +4886,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4862,7 +4912,8 @@
      "reason": "The T3 Connect address does not resolve from this machine.",
      "hint": null,
      "fix": "Check the DNS settings on this machine or its VPN."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address does not resolve from this machine.\n  Fix: Check the DNS settings on this machine or its VPN.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -4887,7 +4938,8 @@
      "reason": "The T3 Connect address does not resolve from this machine.",
      "hint": null,
      "fix": "Check the DNS settings on this machine or its VPN."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address does not resolve from this machine.\n  Fix: Check the DNS settings on this machine or its VPN.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -4912,7 +4964,8 @@
      "reason": "The T3 Connect address does not resolve from this machine.",
      "hint": null,
      "fix": "Check the DNS settings on this machine or its VPN."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address does not resolve from this machine.\n  Fix: Check the DNS settings on this machine or its VPN.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -4937,7 +4990,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4962,7 +5016,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -4987,7 +5042,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5013,7 +5069,8 @@
      "reason": "The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.",
      "hint": null,
      "fix": "Wait. The cached answer usually clears within about 30 minutes."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.\n  Fix: Wait. The cached answer usually clears within about 30 minutes.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5039,7 +5096,8 @@
      "reason": "The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.",
      "hint": null,
      "fix": "Wait. The cached answer usually clears within about 30 minutes."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.\n  Fix: Wait. The cached answer usually clears within about 30 minutes.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5065,7 +5123,8 @@
      "reason": "The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.",
      "hint": null,
      "fix": "Wait. The cached answer usually clears within about 30 minutes."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.\n  Fix: Wait. The cached answer usually clears within about 30 minutes.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5091,7 +5150,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5117,7 +5177,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5143,7 +5204,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5169,7 +5231,8 @@
      "reason": "The T3 Connect address is missing from public DNS. The relay did not publish it.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address is missing from public DNS. The relay did not publish it.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5195,7 +5258,8 @@
      "reason": "The T3 Connect address is missing from public DNS. The relay did not publish it.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address is missing from public DNS. The relay did not publish it.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5221,7 +5285,8 @@
      "reason": "The T3 Connect address is missing from public DNS. The relay did not publish it.",
      "hint": null,
      "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address is missing from public DNS. The relay did not publish it.\n  Fix: Restart T3 Code. If it stays, run `t3 connect` again.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5247,7 +5312,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5273,7 +5339,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5299,7 +5366,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5324,7 +5392,8 @@
      "reason": "The T3 Connect address did not answer from this machine.",
      "hint": null,
      "fix": "Check the network, VPN, or proxy on this machine."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address did not answer from this machine.\n  Fix: Check the network, VPN, or proxy on this machine.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5349,7 +5418,8 @@
      "reason": "The T3 Connect address did not answer from this machine.",
      "hint": null,
      "fix": "Check the network, VPN, or proxy on this machine."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address did not answer from this machine.\n  Fix: Check the network, VPN, or proxy on this machine.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5374,7 +5444,8 @@
      "reason": "The T3 Connect address did not answer from this machine.",
      "hint": null,
      "fix": "Check the network, VPN, or proxy on this machine."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address did not answer from this machine.\n  Fix: Check the network, VPN, or proxy on this machine.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5399,7 +5470,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5424,7 +5496,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -5449,7 +5522,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5474,7 +5548,8 @@
      "reason": "The T3 Connect address did not answer from this machine.",
      "hint": null,
      "fix": "Check the network, VPN, or proxy on this machine."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address did not answer from this machine.\n  Fix: Check the network, VPN, or proxy on this machine.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5499,7 +5574,8 @@
      "reason": "The T3 Connect address did not answer from this machine.",
      "hint": null,
      "fix": "Check the network, VPN, or proxy on this machine."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address did not answer from this machine.\n  Fix: Check the network, VPN, or proxy on this machine.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5524,7 +5600,8 @@
      "reason": "The T3 Connect address did not answer from this machine.",
      "hint": null,
      "fix": "Check the network, VPN, or proxy on this machine."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The T3 Connect address did not answer from this machine.\n  Fix: Check the network, VPN, or proxy on this machine.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5549,7 +5626,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5574,7 +5652,8 @@
      "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
      "hint": "A VPN, proxy, or firewall may block it.",
      "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  Cloudflare's tunnel port (7844) times out from this machine.\n  A VPN, proxy, or firewall may block it.\n  Fix: Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#port-7844-is-blocked-on-the-host"
    },
    {
     "facts": {
@@ -5599,7 +5678,8 @@
      "reason": "cloudflared has not connected to Cloudflare yet.",
      "hint": null,
      "fix": "Wait a minute. If it stays, check the network and the server log."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  cloudflared has not connected to Cloudflare yet.\n  Fix: Wait a minute. If it stays, check the network and the server log.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
    },
    {
     "facts": {
@@ -5624,7 +5704,8 @@
      "reason": "The network is unreachable from this machine.",
      "hint": null,
      "fix": "Wait for this machine to reconnect to the network."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The network is unreachable from this machine.\n  Fix: Wait for this machine to reconnect to the network.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5649,7 +5730,8 @@
      "reason": "The network is unreachable from this machine.",
      "hint": null,
      "fix": "Wait for this machine to reconnect to the network."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The network is unreachable from this machine.\n  Fix: Wait for this machine to reconnect to the network.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5674,7 +5756,8 @@
      "reason": "The network is unreachable from this machine.",
      "hint": null,
      "fix": "Wait for this machine to reconnect to the network."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The network is unreachable from this machine.\n  Fix: Wait for this machine to reconnect to the network.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5699,7 +5782,8 @@
      "reason": "The network is unreachable from this machine.",
      "hint": null,
      "fix": "Wait for this machine to reconnect to the network."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The network is unreachable from this machine.\n  Fix: Wait for this machine to reconnect to the network.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5724,7 +5808,8 @@
      "reason": "The network is unreachable from this machine.",
      "hint": null,
      "fix": "Wait for this machine to reconnect to the network."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The network is unreachable from this machine.\n  Fix: Wait for this machine to reconnect to the network.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    },
    {
     "facts": {
@@ -5749,7 +5834,8 @@
      "reason": "The network is unreachable from this machine.",
      "hint": null,
      "fix": "Wait for this machine to reconnect to the network."
-    }
+    },
+    "said": "✕ T3 Connect is NOT reachable from other devices\n  The network is unreachable from this machine.\n  Fix: Wait for this machine to reconnect to the network.\n  More info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-t3-connect-address-does-not-resolve-or-answer"
    }
   ]
  }

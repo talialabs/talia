@@ -24,7 +24,11 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
 - `trace summary`: from the server's trace files, with or without a server.
 - `--completions <shell>`: upstream's four generators (`completions/`), compared with their
   output for a tree of commands (`tests/oracle/completions.mjs`). The server's own options are
-  listed for them in `commands.rs`; a test of `talia-server` holds the two together.
+  listed for them in `commands.rs`, and the commands that set up the machine in
+  `commands/setup.rs`; tests of `talia-server`, which reads both, hold them together.
+- "Did you mean …?" (`meant.rs`) goes by the same list, for the lines that `talia-server` reads:
+  the closest name within two letters, as upstream's, but one and in the same line. Upstream
+  prints the whole help first.
 - `--wizard`: upstream's questions, in upstream's order, but a line each: no menus drawn on the
   terminal, and a choice is answered by its number or word. The command it builds runs in the
   program started again.

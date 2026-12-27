@@ -143,7 +143,9 @@ restart for a version alone. Then `pair` gives the code for the device. `status`
 also one that you started by hand, with `--json` for scripts.
 
 **From anywhere, with one command:** `talia connect` signs you in, runs talia in the background if it does not run
-yet, and waits until the machine can be reached. A talia that runs is not restarted. On a machine where you do not
+yet, and waits until other devices can reach the machine; when they cannot it says why and fails, but not for a
+new address that needs some minutes. `talia connect status` looks again at any time. A talia that runs is not
+restarted. On a machine where you do not
 want to sign in, such as a server or one that an agent sets up, `talia connect --for you@example.com` asks your
 account to add it: it prints a code, which you compare and approve on a device that is signed in, also hours later.
 The command does not wait for that. `talia connect request status` says how it stands, `talia connect unlink` ends

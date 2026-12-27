@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::upkeep::database::{self, Storage};
-use talia_native_client::{Call, Follow, News};
+use talia_native_client::upkeep::database::{self, DELETES_OLD, Storage};
+use talia_native_client::{Call, Follow, News, settings};
 
 use super::DOUBLE_CLICK;
 use crate::app::Main;
@@ -24,6 +24,8 @@ pub struct State {
     requested: bool,
     /// The question is up, since this time of the clock.
     asking: Option<Option<f64>>,
+    /// The one before old tool calls are deleted, the same way.
+    asking_old: Option<Option<f64>>,
 }
 
 impl Main {
@@ -42,6 +44,56 @@ impl Main {
             .as_array()
             .is_some_and(|all| all.iter().any(|one| one == here));
         (!put_away).then_some(offer)
+    }
+
+    /// How big the database of this machine is, once the server has said so.
+    #[must_use]
+    pub fn database_size(&self) -> Option<String> {
+        database::size(self.upkeep.database.status.as_ref()?)
+    }
+
+    /// Whether this machine deletes old tool calls; none where its server cannot.
+    #[must_use]
+    pub fn deletes_old_tool_calls(&self) -> Option<bool> {
+        self.can_clean(DELETES_OLD)
+            .then(|| self.upkeep_settings()[DELETES_OLD] == true)
+    }
+
+    #[must_use]
+    pub fn asking_old_tool_calls(&self) -> bool {
+        self.upkeep.database.asking_old.is_some()
+    }
+
+    /// The switch was pressed. What it deletes does not come back, so on is asked about first.
+    pub fn press_old_tool_calls(&mut self) {
+        match self.deletes_old_tool_calls() {
+            Some(true) => self.send_upkeep(settings::patch(DELETES_OLD, json!(false))),
+            Some(false) => self.upkeep.database.asking_old = Some(None),
+            None => {}
+        }
+    }
+
+    /// The question is on the screen.
+    pub fn old_tool_calls_question_shown(&mut self, clock: f64) {
+        if let Some(shown) = &mut self.upkeep.database.asking_old {
+            shown.get_or_insert(clock);
+        }
+    }
+
+    pub fn keep_old_tool_calls(&mut self) {
+        self.upkeep.database.asking_old = None;
+    }
+
+    /// Yes, pressed at `clock`. Of this machine alone, also on a page about all of them.
+    pub fn confirm_old_tool_calls(&mut self, clock: f64, double_click: f64) {
+        let shown = self.upkeep.database.asking_old.flatten();
+        if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
+            return;
+        }
+        self.upkeep.database.asking_old = None;
+        if self.deletes_old_tool_calls() == Some(false) {
+            self.send_upkeep(settings::patch(DELETES_OLD, json!(true)));
+        }
     }
 
     /// Whether the server does it for this session; else there is a command to run.
@@ -140,6 +192,7 @@ impl Main {
     /// Follows the database's size while the page Maintenance is open.
     pub(in crate::app) fn sync_database(&mut self) {
         self.upkeep.database.asking = None;
+        self.upkeep.database.asking_old = None;
         let shown = self.own_settings_page() == Some(Page::Maintenance);
         if shown == self.upkeep.database.following.is_some() {
             return;

@@ -95,3 +95,31 @@ recordings!(
     todo_list,
     web_search,
 );
+
+/// The client says that the output is no longer available.
+#[tokio::test]
+async fn an_item_whose_output_was_deleted_is_answered_as_none() -> anyhow::Result<()> {
+    let fixture: Value = talia_json::from_str(include_str!("../fixtures/syn_bulky.json"))?;
+    let (_directory, store) = database(&fixture["rows"]).await?;
+    let store = Arc::new(store);
+    let (thread, item) = store
+        .write(|tx| {
+            let sql = "UPDATE orchestration_v2_projection_turn_items
+                SET payload_json = json_set(payload_json, '$.outputExpired', json('true'))
+                WHERE rowid = (SELECT MIN(rowid) FROM orchestration_v2_projection_turn_items
+                  WHERE type = 'dynamic_tool')
+                RETURNING thread_id, turn_item_id";
+            let row = tx.query_row(sql, [], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            Ok::<_, talia_store::Error>(row)
+        })
+        .await?;
+    let input = serde_json::json!({ "threadId": thread, "itemId": item });
+    let method = GetTurnItem::new(Arc::clone(&store));
+    let request = RpcRequest::local("orchestration.getTurnItem", input);
+    let answer = method.call(request).await;
+    assert_eq!(answer.ok(), Some(serde_json::json!({ "item": null })));
+    store.close().await;
+    Ok(())
+}
