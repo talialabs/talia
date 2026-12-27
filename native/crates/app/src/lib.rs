@@ -347,6 +347,7 @@ pub mod settings_page;
 pub mod settings_scenes;
 mod settings_scope_view;
 mod setup_card;
+mod shop_list_scenes;
 mod short_list;
 mod short_list_scenes;
 mod shortcut_sheet_view;

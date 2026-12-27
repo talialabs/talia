@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The pictures of the app on the page: the real app draws them, with the invented threads of its scenes `light` and `dark`.
+# The pictures of the app on the page: the real app draws them, with the invented threads of its scenes `shop` and `shop-dark`.
 #   site/app-pictures draw <talia-native> <folder>     the app's own drawings, without a window or a server
 #   site/app-pictures finish <folder> <folder>         light and dark .webp for the page, each also -large and -narrow
 # `finish` needs ImageMagick. site-pictures.yml runs both for each published version.
@@ -11,7 +11,8 @@ case $1 in
 draw)
   home=$(mktemp -d)
   for look in light dark; do
-    HOME=$home "$2" --snap "$3/$look.png" --scene "$look" --settle --size 1360x860 --scale 4
+    scene=shop; [ $look = light ] || scene=shop-dark
+    HOME=$home "$2" --snap "$3/$look.png" --scene "$scene" --settle --size 1360x860 --scale 4
     [ -s "$3/$look.png" ] || fail "$look was not drawn"
   done
   rm -rf "$home"
