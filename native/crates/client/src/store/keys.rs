@@ -1339,8 +1339,12 @@ impl Keys {
                 .to_bytes();
             if packed {
                 let body = packed::body(encoding.as_ref(), body, LARGEST_ANSWER).await;
-                let body = body.map_err(|error| HttpError::Unreadable(error.to_string()))?;
-                return Ok((status, body));
+                return match body {
+                    Ok(body) => Ok((status, body)),
+                    // What a refusal says is lost, but not that it is one.
+                    Err(_) if !status.is_success() => Ok((status, Bytes::new())),
+                    Err(error) => Err(HttpError::Unreadable(error.to_string())),
+                };
             }
             Ok((status, body))
         };

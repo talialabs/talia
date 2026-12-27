@@ -23,7 +23,7 @@ struct Passed {
 }
 
 /// Passes everything on to `port`. As before an older server, `without` the app's offer to unpack.
-async fn relay(port: u16, without: bool) -> (String, Arc<Passed>) {
+async fn relay(port: u16, without: bool) -> (u16, Arc<Passed>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let own = listener.local_addr().expect("an address").port();
     let passed = Arc::<Passed>::default();
@@ -67,7 +67,7 @@ async fn relay(port: u16, without: bool) -> (String, Arc<Passed>) {
             });
         }
     });
-    (format!("http://0.0.0.0:{own}"), passed)
+    (own, passed)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -93,17 +93,25 @@ async fn a_thread_of_another_machine_comes_packed_where_the_server_can() {
         .await;
         client
     };
-    // On this computer nothing is packed.
-    let mut client = open(plain.clone()).await;
+    // Of a server on this computer nothing packed is asked.
+    let (port, passed) = relay(server.port(), false).await;
+    let session = Session {
+        origin: format!("http://127.0.0.1:{port}"),
+        ..plain.clone()
+    };
+    let mut client = open(session).await;
     send(&client, &words);
     until(&mut client, "an answer", |view| answered(view, &answer)).await;
     drop(client);
+    let asked = passed.asked.lock().expect("what was asked").clone();
+    assert!(asked.contains("sec-websocket-key: "), "{asked}");
+    assert!(!asked.contains(OFFER), "{asked}");
 
     let mut came = Vec::new();
     for without in [false, true] {
-        let (origin, passed) = relay(server.port(), without).await;
+        let (port, passed) = relay(server.port(), without).await;
         let session = Session {
-            origin,
+            origin: format!("http://0.0.0.0:{port}"),
             ..plain.clone()
         };
         let mut client = open(session).await;

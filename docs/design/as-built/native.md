@@ -4148,7 +4148,7 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   extensions, so `Unpacked` stands under it and gives it ordinary frames. A server that says nothing of it, or a proxy that
   takes the offer out, is talked to as before. Pictures, videos and what this app sends are not packed.
 - What is unpacked counts against the limits that were there, 64 MiB a message and an answer.
-- On this computer nothing is asked for: packing 5 MB takes the server 45 ms, unpacking the app 10 ms.
+- On this computer nothing is asked for, but for the small answers got with keys that are fixed to a way: packing 5 MB takes the server 45 ms, unpacking the app 10 ms.
 - The text of a thread that is opened again still comes whole. The app has it, on the disk (`Worker::show_kept_threads`),
   but asks the server before it has read it, so without a sequence. The web app keeps the last state in memory and asks for
   what came after it (`resumeCache` in upstream's `environmentThreads.ts`).
