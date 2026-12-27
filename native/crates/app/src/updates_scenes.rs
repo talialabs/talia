@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 use talia_native_client::attached::File;
 use talia_native_client::command_link;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::updater::states::Update;
 use talia_native_client::updates::{self as update, install};
 use talia_native_client::{Action, Event, News, Refusal};
@@ -137,6 +138,27 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         offered(app, false, "respawn");
         if let Some(main) = app.main_mut() {
             main.open_settings(Page::About);
+        }
+    }),
+    ("machines-behind", |app| in_rows(app, false)),
+    ("machines-behind-dark", |app| in_rows(app, true)),
+    ("machines-behind-running", |app| in_rows_running(app, false)),
+    ("machines-behind-running-dark", |app| {
+        in_rows_running(app, true);
+    }),
+    ("machines-behind-desktop", |app| {
+        in_rows(app, false);
+        if let Some(main) = app.server_mut("harbour") {
+            let mut config = config("desktop-managed");
+            config["environment"]["label"] = json!("Harbour");
+            main.set_config(&config);
+            main.update_server();
+        }
+    }),
+    ("access-behind", |app| {
+        offered(app, false, "respawn");
+        if let Some(main) = app.main_mut() {
+            main.open_settings(Page::Access);
         }
     }),
     ("about-command", |app| {
@@ -289,6 +311,58 @@ fn machines(app: &mut App, dark: bool, this: &str) {
     }
     app.everything.open = true;
     app.everything.unfolded = Some(true);
+}
+
+/// The same machines in the settings, each with a sign of its own.
+fn in_rows(app: &mut App, dark: bool) {
+    machines(app, dark, OLD);
+    app.everything.open = false;
+    app.machines.map.as_list = true;
+    let signs = [
+        ("lighthouse", updates_to_newest(OLD), "laptop"),
+        ("harbour", updates_to_newest(OLD), "mac-mini"),
+        ("attic", updates_to_newest("0.1.0-rehearsal.30"), "linux"),
+        ("workshop", by_hand(), "desktop"),
+    ];
+    for (id, installation, sign) in signs {
+        if let Some(main) = app.server_mut(id) {
+            let mut config = talia(&main.environment, &installation);
+            config["environment"]["platform"] = json!({"machine": sign});
+            main.set_config(&config);
+        }
+    }
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Environments);
+    }
+}
+
+/// "Update" was pressed in three rows: one server downloads, one restarts and is away, and one did
+/// not get it.
+fn in_rows_running(app: &mut App, dark: bool) {
+    in_rows(app, dark);
+    for id in ["lighthouse", "harbour", "attic"] {
+        if let Some(main) = app.server_mut(id) {
+            main.update_server();
+            let stage = json!({"type": "progress", "stage": "downloading", "updateId": id});
+            let news = News::Values(vec![stage]);
+            stream(main, update::UPDATE_SERVER_PROGRESS, news);
+        }
+    }
+    accepts(app, "attic");
+    if let Some(main) = app.server_mut("attic") {
+        main.view.connection = Connection::Waiting {
+            failures: 1,
+            reason: "Connection refused (os error 111)".into(),
+        };
+    }
+    if let Some(main) = app.server_mut("harbour") {
+        let refusal = Refusal {
+            tag: "ServerSelfUpdateError".to_owned(),
+            text: json!({"reason": "The download did not finish."}).to_string(),
+        };
+        let news = News::Ended(Some(refusal));
+        stream(main, update::UPDATE_SERVER_PROGRESS, news);
+    }
 }
 
 /// What a server says of itself that is of the old release and that somebody has started.
