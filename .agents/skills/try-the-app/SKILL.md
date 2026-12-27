@@ -41,7 +41,7 @@ draw --snap "$T/dark.png" --scene dark --settle --size 1360x860 --scale 1
 draw --snap "$T/narrow.png" --scene light --settle --size 400x860 --scale 1
 ```
 
-- Look at every picture yourself, with the tool that reads files.
+- Look at every picture yourself, with the tool that reads files. The lines that begin with `rune:` are no faults.
 - Run it from the top of the checkout: this build reads the names of the server's calls there.
 - Many scenes have a dark one, `<name>-dark`. Where there is none, use step 3 with `--dark`: `--theme` does not change a scene that has a colour of its own.
 - `settings-home` is the first page of the settings, `settings-<page>` the others. `--scale 2` is as sharp as a Mac, `--at 1` draws a second later, when what fades in is there.
@@ -59,7 +59,7 @@ ask() { node $S/ask.mjs "$T" "$@"; }
 ask wait '{"text":"All 14 tests","timeout":20}'
 ask buttons                                                  # what can be pressed: key, role, words, place
 ask input '{"type":"tap","key":"open-settings"}'
-ask wait '{"text":"Keybindings","timeout":5}'
+ask wait '{"text":"Keybindings","idle":true,"timeout":5}'      # the words are there, and nothing moves any more
 ask snap "{\"path\":\"$T/settings.png\"}"
 kill $(cat "$T/pid")                                         # ends the app and the server, deletes both homes
 ```
@@ -72,10 +72,11 @@ Options of `run.mjs`: `--dark`, `--size 400x860`, `--thread tides` (which one is
 | type into what has the keyboard | `ask input '{"type":"type","text":"Hello"}'` |
 | a key | `ask input '{"type":"key","name":"Enter"}'`, `Escape`, `ArrowDown`; `'{"type":"key","name":"k","cmd":true}'` is ⌘K, or Ctrl+K on Linux |
 | scroll | `ask input '{"type":"wheel","x":700,"y":400,"dy":-600}'` |
-| wait for words, or until nothing moves | `ask wait '{"text":"…","timeout":10}'`, `ask wait '{"idle":true,"timeout":5}'` |
+| wait for words, for rest, or both | `ask wait '{"text":"…","timeout":10}'`, `ask wait '{"idle":true,"timeout":5}'` |
 | change the window | `ask window.resize '{"width":400,"height":860}'`, `ask window.appearance '{"scheme":"dark"}'` |
 
-A key that several things have needs more of its path: `"tides/card"`. After a press that opens something wait for its words, or the picture is of the moment before.
+A key that several things have needs more of its path: `"tides/card"`. Before a picture wait for the words and for
+rest, or it shows a page half faded in. A thread that works never rests: there wait for the words, then a second.
 
 The time stands still in it (ages do not move), and the agent answers only what `native/looks/turns.mjs` has for it.
 
@@ -85,6 +86,8 @@ The time stands still in it (ages do not move), and the agent answers only what 
 node $S/run.mjs "$T" --slow 400:40 > "$T/run.log" 2>&1 &     # 400 ms there and back, 40 kB a second
 kill -USR1 $(cat "$T/pid")                                   # cuts the line; once more gives it back
 ```
+
+A cut line is seen at a thread that works (`--thread buoys`): one at rest has no mark, as in the web app.
 
 The server still is on this machine. What the app does over SSH, over Talia Connect or with an older server is not tried by this: there are tests with
 a stand-in for each (`native/crates/app/tests/it/`: `ssh*`, `connect*`, `updates*`), and scenes. Real numbers come from `bench/apps`, on GitHub.
