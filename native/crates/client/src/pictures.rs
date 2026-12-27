@@ -278,9 +278,11 @@ pub fn are_in(thread: &ThreadView) -> bool {
     };
     let named = |text: &str| {
         // Any folder will do: only the kind of place is looked at.
-        let is_file = |source: &String| matches!(named(source, Some("/")), Named::File { .. });
-        text.contains("![") && { sources(text).iter() }
-            .any(|source| is_file(source) && media(source) != Some(Media::Audio))
+        let is_got = |source: String| {
+            let is_file = matches!(named(&source, Some("/")), Named::File { .. });
+            is_file && media(&source) != Some(Media::Audio)
+        };
+        text.contains("![") && sources(text).into_iter().any(is_got)
     };
     thread.items.iter().any(|item| match &item.kind {
         Kind::User { attachments, .. } => attached(attachments),
