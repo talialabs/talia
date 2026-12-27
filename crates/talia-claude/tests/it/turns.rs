@@ -704,8 +704,12 @@ fn upstreams(lines: Vec<String>, runs: &[Value]) -> Vec<String> {
     let own = talia_agent_names::text(USER_ACTION_INSTRUCTIONS);
     let own = serde_json::to_string(&format!("\n{own}\n")).unwrap();
     let own = own.trim_matches('"');
+    let whose = format!(
+        "\\n\\n{}",
+        talia_agent_names::WHOSE_TOOLS.replace('"', "\\\"")
+    );
     let mut kept: Vec<String> = { lines.into_iter() }
-        .map(|line| line.replace(own, ""))
+        .map(|line| line.replace(own, "").replacen(&whose, "", 1))
         .collect();
     kept.retain(|line| {
         let ours: Value = serde_json::from_str(line).unwrap_or_default();

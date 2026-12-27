@@ -862,3 +862,12 @@ impl SessionRuntime for Session {
         self.shared.close().await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_session_is_told_no_old_name() {
+        let told = talia_agent_names::text(super::BROWSER);
+        assert_eq!(talia_agent_names::old_name(&told), None, "{told}");
+    }
+}

@@ -153,7 +153,11 @@ function threadRecord({ id, cwd, createdAt, legacy, forkedFromId = null }) {
   };
 }
 
+/** The server's own MCP server, as the thread was given it: `t3-code` by upstream, `talia` by talia. */
+let ownServer = "t3-code";
+
 function loaded(thread, params) {
+  if (params.config?.["mcp_servers.talia"]) ownServer = "talia";
   return {
     thread: threadRecord(thread),
     model: params.model ?? "gpt-parity",
@@ -585,15 +589,16 @@ class Turn {
       this.say(`You chose ${answer.answers.color?.answers.join(", ")}.`, "final_answer");
     } else if (does("FORM") || does("TOOL")) {
       const own = does("TOOL");
+      const tool = ownServer === "talia" ? "thread_list" : "t3_thread_list";
       const answer = await Promise.race([
         ask("mcpServer/elicitation/request", {
           threadId: this.threadId,
           turnId: this.id,
-          serverName: own ? "t3-code" : "notes",
+          serverName: own ? ownServer : "notes",
           mode: "form",
-          message: own ? "Allow the t3-code MCP server to run tool \"t3_thread_list\"?" : "May I keep a note?",
+          message: own ? `Allow the ${ownServer} MCP server to run tool "${tool}"?` : "May I keep a note?",
           _meta: own
-            ? { codex_approval_kind: "mcp_tool_call", tool_name: "t3_thread_list", persist: ["session", "always"] }
+            ? { codex_approval_kind: "mcp_tool_call", tool_name: tool, persist: ["session", "always"] }
             : { app_name: "Notes" },
           requestedSchema: {
             type: "object",

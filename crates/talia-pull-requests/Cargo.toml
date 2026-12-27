@@ -58,6 +58,7 @@ url.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
+talia-agent-names = { path = "../talia-agent-names" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-schema = { path = "../talia-schema" }
 tokio = { workspace = true, features = ["test-util"] }

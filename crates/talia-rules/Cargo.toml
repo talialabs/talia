@@ -27,6 +27,9 @@ thiserror.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
 
+[dev-dependencies]
+talia-agent-names = { path = "../talia-agent-names" }
+
 [[test]]
 name = "it"
 path = "tests/it/main.rs"

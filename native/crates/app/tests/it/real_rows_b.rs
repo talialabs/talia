@@ -590,7 +590,7 @@ fn a_folder_is_published_to_a_real_server_s_scripted_github() {
 /// `show a page` it calls `html_render` there as an agent does, saying what came back; on `send two
 /// messages` it calls `send_to_user` three times between its own words, once with nothing to send.
 const SHOWS: &str = r#"    if request.get("subtype") == "mcp_set_servers":
-        TOOLS.update(request.get("servers", {}).get("t3-code", {}))
+        TOOLS.update(request.get("servers", {}).get("talia", {}))
     if kind == "user" and prompt_of(frame) == "show a page":
         show_a_page()
         continue
@@ -637,7 +637,7 @@ def use(number, name, given):
     done = answer.get("result", {"isError": True})
     content = done.get("content", [{"type": "text", "text": json.dumps(answer)}])
     called = f"toolu_{number}"
-    call = {"type": "tool_use", "id": called, "name": "mcp__t3-code__" + name, "input": given}
+    call = {"type": "tool_use", "id": called, "name": "mcp__talia__" + name, "input": given}
     turn_block(call, {"type": "input_json_delta", "partial_json": json.dumps(given)})
     said = {"type": "tool_result", "tool_use_id": called, "content": content,
             "is_error": bool(done.get("isError"))}

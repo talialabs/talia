@@ -25,6 +25,13 @@ fn differences(path: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>
             }
         }
         _ if ours == theirs => {}
+        // talia's names are a few letters shorter or longer. The text itself is
+        // compared where it is stored.
+        (Value::Number(a), Value::Number(b))
+            if path.ends_with(".inlineContextLength")
+                && a.as_i64()
+                    .zip(b.as_i64())
+                    .is_some_and(|(a, b)| (a - b).abs() <= 12) => {}
         _ => found.push(format!("{path}: ours {ours}, upstream {theirs}")),
     }
 }

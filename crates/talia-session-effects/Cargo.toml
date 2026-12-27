@@ -29,6 +29,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 serde.workspace = true
+talia-agent-names = { path = "../talia-agent-names" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 
 [[test]]

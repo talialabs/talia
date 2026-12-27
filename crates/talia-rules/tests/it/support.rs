@@ -132,7 +132,14 @@ pub fn check(cases: &str, answer: impl Fn(&Case) -> Value) {
             thread: thread.map(|index| &threads[index]),
             capabilities: &capabilities,
         });
-        if found != expected {
+        // What an agent is told has talia's names; a message that was stored
+        // before keeps its own.
+        let told = |value: &Value| {
+            let mut told = value.clone();
+            talia_agent_names::told(&mut told);
+            told
+        };
+        if found != expected && told(&found) != told(&expected) {
             failures.entry(function).or_default().push(format!(
                 "thread {thread:?} args {args}\n  upstream {expected}\n  talia    {found}"
             ));

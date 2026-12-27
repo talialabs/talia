@@ -229,6 +229,23 @@ pub fn texts(value: &mut Value) {
     }
 }
 
+/// [`texts`] of what upstream recorded of a thread, for tests that compare with
+/// it: an agent is told talia's names, but the `summary` of a notice, which has
+/// an `outcome`, is for a person and stays upstream's.
+pub fn told(value: &mut Value) {
+    match value {
+        Value::Array(values) => values.iter_mut().for_each(told),
+        Value::Object(values) => {
+            let notice = values.contains_key("outcome");
+            values
+                .iter_mut()
+                .filter(|(key, _)| !(notice && *key == "summary"))
+                .for_each(|(_, value)| told(value));
+        }
+        value => texts(value),
+    }
+}
+
 /// JSON recorded from upstream, with talia's names in its texts.
 ///
 /// # Errors

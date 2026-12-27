@@ -619,8 +619,8 @@ async fn a_turn_leaves_out_what_is_refused() {
         let texts = sections.map(|(_, entry)| entry["value"].as_str().unwrap().to_owned());
         texts.collect::<Vec<_>>()
     };
-    let recorded: Value =
-        serde_json::from_str(include_str!("../../data/instructions.json")).unwrap();
+    let recorded =
+        talia_agent_names::recorded(include_str!("../../data/instructions.json")).unwrap();
     assert_eq!(json!(sections(&own)), recorded["orchestration"]);
     assert_eq!(json!(sections(&shared)), recorded["orchestration_alone"]);
     assert_ne!(own, shared);

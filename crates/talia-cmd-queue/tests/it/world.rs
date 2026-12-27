@@ -41,7 +41,9 @@ pub fn answer(name: &str) -> Value {
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-    serde_json::from_str(&text).unwrap()
+    let mut answer = serde_json::from_str(&text).unwrap();
+    talia_agent_names::told(&mut answer);
+    answer
 }
 
 /// What upstream's queue wrote, without what its turn start wrote.

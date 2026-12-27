@@ -10,7 +10,7 @@ use talia_app::{Feature, Registry, Want};
 use talia_kernel::{PageMessage, PageNotDrawn, PagePicture, PageRenderer, PageToDraw};
 use talia_mcp::PreviewThemes;
 
-use crate::support::fixture;
+use crate::support::{fixture, told};
 use crate::tools::Server;
 
 /// The recorder's callers, and the rows that are like them here.
@@ -84,7 +84,7 @@ async fn the_html_tools_answer_as_upstream_does() {
         let answer = unnamed(&answer.replace(&machine, "linux-x64"), thread, caller);
         let answer: Value = serde_json::from_str(&answer).unwrap();
         for key in ["result", "error"] {
-            assert_eq!(answer.get(key), call.get(key), "{label}");
+            assert_eq!(answer.get(key), told(call).get(key), "{label}");
         }
         if call["tool"] == "html_render" && answer["result"].get("structuredContent").is_some() {
             shown += 1;

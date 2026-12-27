@@ -5,7 +5,7 @@ use axum::http::Request;
 use serde_json::{Value, json};
 use talia_mcp::DEFINITIONS;
 
-use crate::support::{World, fixture};
+use crate::support::{World, fixture, told};
 
 /// Tool definitions as one caller is sent them.
 async fn listed(world: &World, caller: &str, headers: &[(&str, &str)]) -> Vec<Value> {
@@ -45,12 +45,17 @@ async fn every_caller_sees_what_upstream_lists() {
     ] {
         let tools = listed(&world, caller, &[]).await;
         let names: Vec<&Value> = tools.iter().map(|tool| &tool["name"]).collect();
-        assert_eq!(json!(names), recorded["listings"][caller], "{caller}");
+        assert_eq!(
+            json!(names),
+            told(&recorded["listings"][caller]),
+            "{caller}"
+        );
         for tool in &tools {
-            let name = tool["name"].as_str().unwrap();
+            let name = talia_agent_names::stored(tool["name"].as_str().unwrap());
             let definition = DEFINITIONS.iter().find(|it| it.name == name).unwrap();
-            assert_eq!(tool["description"], definition.description);
-            assert_eq!(tool["inputSchema"], definition.input_schema);
+            let description = talia_agent_names::text(&definition.description);
+            assert_eq!(tool["description"], *description);
+            assert_eq!(tool["inputSchema"], told(&definition.input_schema));
         }
     }
 }
@@ -67,7 +72,11 @@ async fn agents_that_load_tools_are_listed_a_few() {
         let tools = listed(&world, "thread-codex", &[(name, value)]).await;
         let names: Vec<&Value> = tools.iter().map(|tool| &tool["name"]).collect();
         let caller = format!("thread-codex + {name}: {value}");
-        assert_eq!(json!(names), recorded["listings"][&caller], "{caller}");
+        assert_eq!(
+            json!(names),
+            told(&recorded["listings"][&caller]),
+            "{caller}"
+        );
     }
 }
 
@@ -78,11 +87,11 @@ async fn settings_show_and_hide_tools() {
         let tools = listed(&world, "thread-claude", &[]).await;
         tools.iter().any(|tool| tool["name"] == name)
     };
-    assert!(!has("t3_thread_group").await);
-    assert!(has("t3_feedback").await);
+    assert!(!has("thread_group").await);
+    assert!(has("send_feedback").await);
     world.set(json!({ "threadGroupsEnabled": true, "agentFeedback": { "mode": "off" } }));
-    assert!(has("t3_thread_group").await);
-    assert!(!has("t3_feedback").await);
+    assert!(has("thread_group").await);
+    assert!(!has("send_feedback").await);
 }
 
 #[tokio::test]
@@ -92,14 +101,14 @@ async fn agents_are_offered_no_feedback_whatever_the_setting_says() {
         world.set(json!({ "agentFeedback": { "mode": mode } }));
         let tools = listed(&world, "thread-claude", &[]).await;
         assert!(tools.iter().any(|tool| tool["name"] == "send_to_user"));
-        assert!(!tools.iter().any(|tool| tool["name"] == "t3_feedback"));
+        assert!(!tools.iter().any(|tool| tool["name"] == "send_feedback"));
     }
 
     // An agent that calls it all the same is told so.
     let (session, _lease) = world.sign_in("thread-claude").await;
     let body = json!({
         "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-        "params": { "name": "t3_feedback", "arguments": {}, "_meta": {
+        "params": { "name": "send_feedback", "arguments": {}, "_meta": {
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientCapabilities": {},
         } },
@@ -110,7 +119,7 @@ async fn agents_are_offered_no_feedback_whatever_the_setting_says() {
         .header("content-type", "application/json")
         .header("mcp-protocol-version", "2026-07-28")
         .header("mcp-method", "tools/call")
-        .header("mcp-name", "t3_feedback");
+        .header("mcp-name", "send_feedback");
     let request = request.body(Body::from(body.to_string())).unwrap();
     let text = world.send(request).await.text().await;
     assert!(

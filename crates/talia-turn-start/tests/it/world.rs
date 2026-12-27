@@ -120,6 +120,7 @@ impl Scenario {
             serde_json::from_str(include_str!("../upstream/capabilities.json")).unwrap();
         let mut json: Value = serde_json::from_str(text).unwrap();
         expand(&mut json, &capabilities);
+        talia_agent_names::told(&mut json);
         serde_json::from_value(json).unwrap()
     }
 }

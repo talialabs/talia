@@ -135,7 +135,7 @@ impl Services {
             "threadId": caller,
             "messageId": format!("message:launch-notice:{key}"),
             "text": format!(
-                "The thread you launched, {link}, ended: {status}. Read it with t3_thread_read threadId {thread}{place}."
+                "The thread you launched, {link}, ended: {status}. Read it with thread_read threadId {thread}{place}."
             ),
             "notification": {
                 "source": { "kind": "system", "launchedThreadId": thread },

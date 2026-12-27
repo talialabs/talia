@@ -521,7 +521,7 @@ async function titleOfALink(walk) {
 async function sendToUser({ page, settle, shoot }) {
   const sentence = "The walk sends its regards.";
   const shown = page.getByRole("region", { name: "Conversation" }).getByText(sentence, { exact: true });
-  await send(page, `Call the t3-code tool send_to_user once with exactly this message: ${sentence} Then answer with the single word: sent`);
+  await send(page, `Call the talia tool send_to_user once with exactly this message: ${sentence} Then answer with the single word: sent`);
   await said(page, /^sent\W*$/i).waitFor({ timeout: 90_000 });
   await shown.waitFor();
   await settle();
@@ -3708,7 +3708,7 @@ let servers = [];
 // It takes no MCP over HTTP: the server's tools are reached through the command
 // it was given, and through the one its environment names.
 const reaches = async (asked) => {
-  const own = servers.find(({ name }) => name === "t3-code");
+  const own = servers.find(({ name }) => name === "talia");
   const env = { ...process.env, ...Object.fromEntries(own.env.map(({ name, value }) => [name, value])) };
   const bridge = spawn(own.command, own.args, { env, stdio: ["pipe", "pipe", "inherit"] });
   const lines = createInterface({ input: bridge.stdout })[Symbol.asyncIterator]();

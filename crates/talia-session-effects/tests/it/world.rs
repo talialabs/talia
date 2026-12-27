@@ -85,7 +85,9 @@ pub struct Recording {
 
 pub fn recording() -> Recording {
     let text = include_str!("../upstream/recorded/effects.json");
-    serde_json::from_str(text).expect("the recording")
+    let mut recording = serde_json::from_str(text).expect("the recording");
+    talia_agent_names::told(&mut recording);
+    serde_json::from_value(recording).expect("the recording")
 }
 
 pub fn read<T: serde::de::DeserializeOwned>(json: &Value) -> T {

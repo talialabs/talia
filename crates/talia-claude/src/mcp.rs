@@ -370,4 +370,16 @@ mod tests {
         assert!(general.contains("### Background work you wait on\n\nTo wait for"));
         assert!(!general.contains("### Visuals and preview"));
     }
+
+    #[test]
+    fn a_session_is_told_no_old_name() {
+        let texts = &*TEXTS;
+        let mut told = vec![&texts.general, &texts.browser, &texts.device];
+        told.extend(texts.feedback.values());
+        let own = USER_ACTION_INSTRUCTIONS.to_owned();
+        told.push(&own);
+        for text in told {
+            assert_eq!(names::old_name(&names::text(text)), None, "{text}");
+        }
+    }
 }

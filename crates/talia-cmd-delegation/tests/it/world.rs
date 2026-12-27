@@ -40,7 +40,27 @@ pub fn answer(name: &str) -> Value {
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-    serde_json::from_str(&text).unwrap()
+    let mut answer: Value = serde_json::from_str(&text).unwrap();
+    // The tool's answer is put into talia's words where it goes out.
+    let result = answer.get("result").cloned();
+    talia_agent_names::told(&mut answer);
+    if let Some(result) = result {
+        answer["result"] = result;
+    }
+    for_people(&mut answer);
+    answer
+}
+
+/// Within a stored row, which is JSON in a string, the line that people read.
+fn for_people(value: &mut Value) {
+    match value {
+        Value::String(text) if text.contains("talia restarted and ") => {
+            *text = text.replace("talia restarted and ", "T3 Code restarted and ");
+        }
+        Value::Array(values) => values.iter_mut().for_each(for_people),
+        Value::Object(values) => values.values_mut().for_each(for_people),
+        _ => {}
+    }
 }
 
 /// Ids that look like UUIDs, one after the other.

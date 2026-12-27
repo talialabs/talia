@@ -10,7 +10,7 @@ use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use talia_kernel::McpLease;
 
-use crate::support::{Answer, World, fixture};
+use crate::support::{Answer, World, fixture, told};
 
 const SESSION: &str = "<mcp-session-id>";
 
@@ -167,7 +167,11 @@ async fn replay(name: &str) {
         let label = exchange["label"].as_str().unwrap();
         let at = format!("{name}: {label}");
         let answer = replay.send(&exchange["request"]).await;
-        let expected = &exchange["response"];
+        let caller = exchange["request"]["headers"]["authorization"].as_str();
+        let expected = match caller.is_some_and(|it| replay.tokens.contains_key(it)) {
+            true => &told(&exchange["response"]),
+            false => &exchange["response"],
+        };
         assert_eq!(json!(answer.status.as_u16()), expected["status"], "{at}");
         assert_eq!(headers(&answer), sorted(&expected["headers"]), "{at}");
         match expected["bodyKind"].as_str().unwrap() {

@@ -134,7 +134,7 @@ async fn an_agent_answers_the_question_of_its_child() {
         let messages = records(stored, &["message.updated"]);
         messages.iter().find_map(|message| {
             let text = message["text"].as_str()?;
-            let (_, rest) = text.split_once("t3_pending_request action read, threadId ")?;
+            let (_, rest) = text.split_once("pending_request action read, threadId ")?;
             let (thread, rest) = rest.split_once(", and requestId ")?;
             let (request, _) = rest.split_once(". Answer it")?;
             Some((thread.to_owned(), request.to_owned()))

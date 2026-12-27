@@ -128,7 +128,7 @@ async fn an_agent_is_told_when_a_thread_it_launched_ends() {
 
     // Upstream's words, sent to the caller as a system notice.
     let told = format!(
-        "The thread you launched, {link}, ended: completed. Read it with t3_thread_read threadId {id}."
+        "The thread you launched, {link}, ended: completed. Read it with thread_read threadId {id}."
     );
     let notice = |stored: &Stored| {
         let messages = records(stored, &["message.updated"]);

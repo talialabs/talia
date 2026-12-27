@@ -25,7 +25,13 @@ fn a_prompt_is_wrapped_as_upstream_wraps_it() {
             proxy: state["toolExposure"] == "deferred-proxy",
             missing: BTreeSet::new(),
         };
-        assert_eq!(instructions.wrap("Do it"), case["text"], "{state}");
+        let told = instructions.wrap("Do it");
+        // talia's own sentence, which upstream has none of.
+        let whose = format!("{}\n\n", talia_agent_names::WHOSE_TOOLS);
+        assert_eq!(told.contains(&whose), instructions.mcp, "{state}");
+        assert_eq!(talia_agent_names::old_name(&told), None, "{state}");
+        let upstreams = talia_agent_names::text(case["text"].as_str().unwrap());
+        assert_eq!(told.replacen(&whose, "", 1), upstreams, "{state}");
     }
 }
 
@@ -60,6 +66,7 @@ fn the_runtime_is_described_as_upstream_describes_it() {
             linking: input["pullRequestLinking"] != false,
             policy: policy.as_ref(),
         });
-        assert_eq!(told, case["text"], "{input}");
+        let upstreams = talia_agent_names::text(case["text"].as_str().unwrap());
+        assert_eq!(told, upstreams, "{input}");
     }
 }

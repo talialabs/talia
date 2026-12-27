@@ -647,7 +647,7 @@ impl Endpoint {
                     "initialize must not include an MCP-Session-Id header",
                 ),
             )),
-            None if initializes => Ok(self.initialize(&message, &caller)),
+            None if initializes => Ok(self.initialize(&message, caller)),
             None => Err(bad_request(
                 id,
                 &RpcFailure::invalid_request(

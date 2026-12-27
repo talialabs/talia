@@ -19,7 +19,7 @@ use talia_mcp::DEFINITIONS;
 use talia_prims::DateTimeUtc;
 use tokio::sync::watch;
 
-use crate::support::Answer;
+use crate::support::{Answer, told};
 use crate::threads::{Stage, importing_stage, offering_stage, stage};
 
 const UNTIL: &str = "2026-03-03T00:00:00.000Z";
@@ -480,6 +480,7 @@ async fn as_closed_inside(name: &str) {
         let asked = stage.world.ask_as(&authorization, "tools/call", params);
         let answer = stage.passing_time(asked).await;
         let (not_run, failed) = outcome(&answer);
+        let call = &told(call);
         let (their_not_run, theirs) = outcome(call);
         let closed = |text: &str| refuses(text) || text.contains("\"code\":\"parent_not_active\"");
         if not_run == Some(&format!("Tool '{tool}' not found")) || their_not_run.is_some() {

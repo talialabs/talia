@@ -24,7 +24,7 @@ use crate::toolchain::{self, Tool};
 const LAUNCHER: &str = include_str!("agentDeviceLauncher.mjs");
 const SCRIPT: &str = "agent-device-launcher.mjs";
 
-const STALE_RUNTIME: &str = "This agent-device command is out of date because T3 Code moved or \
+const STALE_RUNTIME: &str = "This agent-device command is out of date because talia moved or \
                              updated its runtime. Call device_open again for a fresh one.";
 
 /// `agent-device`'s flags that take a value, so the launcher can find the
@@ -204,7 +204,9 @@ fn write(
         "node": node,
         "platform": if cfg!(target_os = "macos") { "darwin" } else { "linux" },
     }));
-    std::fs::write(&launcher, LAUNCHER.replacen("__options__", &options, 1))?;
+    // What it says is read by the agent that runs it.
+    let said = talia_agent_names::text(LAUNCHER);
+    std::fs::write(&launcher, said.replacen("__options__", &options, 1))?;
     let script = format!(
         "#!/bin/sh\n[ -x {node} ] || {{ echo {stale} >&2; exit 1; }}\nexport \
          ELECTRON_RUN_AS_NODE=1\nexec {node} {launcher} \"$@\"\n",
@@ -460,7 +462,7 @@ mod tests {
         assert!(!refused.status.success());
         assert!(
             String::from_utf8_lossy(&refused.stderr)
-                .contains("T3 Code manages this command's connection")
+                .contains("talia manages this command's connection")
         );
         launchers.release(&launcher).await;
 

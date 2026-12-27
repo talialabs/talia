@@ -204,3 +204,20 @@ pub static DEFINITIONS: LazyLock<Vec<Definition>> = LazyLock::new(|| {
     all.splice(at..at, read(include_str!("../data/widget-tools.json")));
     all
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// talia's own tools may name the other app: they read from it.
+    #[test]
+    fn an_agent_is_shown_no_old_name() {
+        for tool in DEFINITIONS.iter() {
+            let shown = &tool.talias.json;
+            assert_eq!(talia_agent_names::old_name(shown), None, "{shown}");
+        }
+        for tool in OWN.iter() {
+            assert!(!tool.talias.json.contains("t3-code"), "{}", tool.name);
+        }
+    }
+}

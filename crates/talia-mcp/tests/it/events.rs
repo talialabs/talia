@@ -16,10 +16,13 @@ use talia_milestones::{
     ThreadNews, ThreadRef, WorkflowNews, WorkflowRun,
 };
 
-use crate::support::{Answer, World, fixture};
+use crate::support::{Answer, World, fixture, told};
 
 /// 2026-01-01, the clock of the recording.
 pub(crate) const START: i64 = 1_767_225_600_000;
+
+/// The recorded token of an agent of a thread.
+const AGENT: &str = "Bearer tokenthreadclaude";
 
 /// The milestones feature, keeping hold of the hub that the endpoint reads.
 #[derive(Default)]
@@ -71,7 +74,7 @@ impl Stage {
             .header("content-type", "application/json");
         for (name, value) in recorded["headers"].as_object().unwrap() {
             let value = match value.as_str().unwrap() {
-                "Bearer tokenthreadclaude" => self.agent.clone(),
+                AGENT => self.agent.clone(),
                 value => value.to_owned(),
             };
             request = request.header(name, value);
@@ -256,7 +259,12 @@ async fn answers_and_streams_as_upstream_does() {
                 let workflows = !label.contains("without Workflows");
                 stage.world.set(json!({ "workflowsEnabled": workflows }));
                 let answer = stage.send(&step["request"]).await;
-                let response = &step["response"];
+                // Clients from outside a thread know the server by upstream's name.
+                let agent = step["request"]["headers"]["authorization"] == AGENT;
+                let response = match agent {
+                    true => &told(&step["response"]),
+                    false => &step["response"],
+                };
                 assert_eq!(answer.status.as_u16(), response["status"], "{label}");
                 assert_eq!(
                     answer.headers["content-type"],

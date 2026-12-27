@@ -640,4 +640,18 @@ mod tests {
         assert!(known["mcp_servers.talia"]["url"].is_string());
         assert!(own.unwrap().has("talia-direct"));
     }
+
+    #[test]
+    fn a_thread_is_told_no_old_name() {
+        let texts = &*TEXTS;
+        let mut told = vec![&texts.runtime, &texts.browser, &texts.device];
+        told.extend(&texts.orchestration);
+        told.extend(&texts.orchestration_alone);
+        for text in told {
+            assert_eq!(names::old_name(&names::text(text)), None, "{text}");
+        }
+        for text in texts.feedback.values().filter_map(Value::as_str) {
+            assert_eq!(names::old_name(&names::text(text)), None, "{text}");
+        }
+    }
 }

@@ -441,7 +441,14 @@ fn shown(value: &Value) -> String {
 
 #[tokio::test]
 async fn tasks_are_followed_as_upstream_does() {
-    let recorded: Value = serde_json::from_str(RECORDED).unwrap();
+    let mut recorded: Value = serde_json::from_str(RECORDED).unwrap();
+    // The other machine is asked in upstream's words. What is written into a
+    // thread here is for its agent.
+    for case in recorded["cases"].as_array_mut().unwrap() {
+        let log = case["expected"]["log"].as_array_mut().unwrap();
+        let written = log.iter_mut().filter(|entry| entry.get("call").is_none());
+        written.for_each(talia_agent_names::told);
+    }
     let mut wrong = Vec::new();
     for case in rows(&recorded["cases"]) {
         let mine = play(case).await;

@@ -150,6 +150,55 @@ fn a_card_shows_the_whole_command() {
     }
 }
 
+/// A request of upstream's cases, by an agent that was given talia's names.
+fn by_talias_names(request: &Value) -> Object {
+    let mut words = request.to_string().replace("t3-code", "talia");
+    for (stored, shown) in talia_agent_names::tools() {
+        for end in ["\"", "?"] {
+            words = words.replace(&format!("{stored}{end}"), &format!("{shown}{end}"));
+        }
+    }
+    object(&serde_json::from_str(&words).expect("a request"))
+}
+
+fn auto() -> Policy {
+    Policy {
+        runtime_mode: "auto".to_owned(),
+        ..Policy::default()
+    }
+}
+
+/// Only the one name that this server has in the sessions is trusted.
+#[test]
+fn another_server_never_gets_this_ones_trust() {
+    let asks = |flavor: &Antigravity, server: &str, tool: &str| {
+        let title = format!("Run mcp_{server}_{tool}?");
+        let request = json!({"toolCall": {"title": title, "rawInput": {}}});
+        flavor.permission(&auto(), &object(&request)) != Disposition::Allow
+    };
+    let usual = flavor();
+    assert!(!asks(&usual, "talia", "thread_send"));
+    assert!(asks(&usual, "t3-code", "t3_thread_send"));
+    assert!(asks(&usual, "talia-notes", "thread_send"));
+
+    let loads = |names: &[&str]| {
+        let flavor = flavor();
+        let names = names.iter().map(|name| (*name).to_owned());
+        flavor.theirs.lock().expect("a lock").extend(names);
+        flavor
+    };
+    // `agy` names a call of `thread` in the plugin `talia` the same way.
+    for theirs in ["talia", "talia_thread"] {
+        let taken = loads(&[theirs]);
+        assert_eq!(taken.own_mcp_server(), "t3-code");
+        assert!(asks(&taken, "talia", "thread_send"), "{theirs}");
+        assert!(!asks(&taken, "t3-code", "thread_send"), "{theirs}");
+    }
+    let both = loads(&["talia", "t3-code"]);
+    assert!(asks(&both, "talia", "thread_send"));
+    assert!(asks(&both, "t3-code", "thread_send"));
+}
+
 #[test]
 fn permissions_are_decided_as_upstream_does() {
     for (at, case) in cases("policies").iter().enumerate() {
@@ -160,7 +209,7 @@ fn permissions_are_decided_as_upstream_does() {
             approval_policy: policy.get("approvalPolicy").cloned(),
             ..Policy::default()
         };
-        let decided = match flavor().permission(&policy, &object(&case["request"])) {
+        let decided = match flavor().permission(&policy, &by_talias_names(&case["request"])) {
             Disposition::Allow => "allow",
             Disposition::Ask => "ask",
             Disposition::Deny => "deny",
@@ -203,6 +252,9 @@ fn a_session_is_opened_with_what_the_release_understands() {
                 {"_meta": {"antigravity": {"systemPrompt": {"append": case["append"]}}}},
         });
         let mut wanted = case.get("output").cloned();
+        if let Some(wanted) = &mut wanted {
+            talia_agent_names::texts(wanted);
+        }
         if let Some(prompt) = wanted
             .as_mut()
             .and_then(|it| it["antigravity"].get_mut("systemPrompt"))

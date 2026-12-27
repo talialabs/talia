@@ -121,7 +121,7 @@ child.on("exit", (code, signal) => {
 });
 
 /** The server's own MCP server, which it gives to each agent it starts. */
-const OWN = "t3-code";
+const OWN = "talia";
 const isOwnTool = (name) => name === "ToolSearch" || name.startsWith(`mcp__${OWN}__`);
 
 /** What is wrong with a line of the CLI, if anything. */

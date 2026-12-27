@@ -41,6 +41,13 @@ pub fn fixture(name: &str) -> Value {
     serde_json::from_str(&text).expect("JSON")
 }
 
+/// What upstream was recorded to answer, as an agent of a thread here reads it.
+pub fn told(recorded: &Value) -> Value {
+    let mut told = recorded.clone();
+    talia_agent_names::texts(&mut told);
+    told
+}
+
 fn thread(id: &str, subagent: bool) -> Thread {
     const AT: &str = "1970-01-01T00:00:00.000Z";
     let relationship = subagent.then_some("subagent");
