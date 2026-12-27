@@ -349,7 +349,7 @@ pub(super) async fn look(
             schedules: { there.schedules.iter().filter(is_to_come) }
                 .map(|task| task.title.clone())
                 .collect(),
-            file_bytes: needs.files,
+            file_bytes: needs.file_bytes(),
             space: needs.room(needs.how()).to_string(),
             access,
             accounts,

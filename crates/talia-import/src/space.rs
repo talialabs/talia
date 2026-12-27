@@ -122,6 +122,11 @@ impl Needs {
         }
     }
 
+    /// Attachments and conversations.
+    pub fn file_bytes(&self) -> u64 {
+        self.files.attachments + self.files.conversations
+    }
+
     /// The way to copy the database that needs the least room and leaves the
     /// copy as it should be: one that never gives free pages back is written
     /// anew, unless it is thrown away.
@@ -168,7 +173,7 @@ impl Needs {
         // Attachments share their blocks too, by themselves.
         let files = match self.shares.with_source {
             true => self.files.conversations,
-            false => self.files.conversations + self.files.attachments,
+            false => self.file_bytes(),
         };
         let (most, stays) = match self.own {
             None => (while_made.max(copy) + files, copy + files),
