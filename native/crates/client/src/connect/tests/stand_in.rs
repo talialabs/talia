@@ -383,6 +383,16 @@ impl StandIn {
         Ok(hashed(&talia_json::stringify(&named)))
     }
 
+    /// What this request waits for: by its name, or by that and the host it was sent to.
+    fn holds_up(&self, what: &str, host: &str) -> Option<Arc<Semaphore>> {
+        let held = self.held.lock().expect("what waits");
+        let host = host.split(':').next().unwrap_or_default();
+        let one = held
+            .get(what)
+            .or_else(|| held.get(&format!("{what} at {host}")));
+        one.cloned()
+    }
+
     /// No answer cuts the line.
     async fn answer(
         &self,
@@ -409,9 +419,7 @@ impl StandIn {
             .cloned();
         let (cut, held) = (
             self.cut.lock().expect("the cuts").contains(&what),
-            { self.held.lock().expect("what waits") }
-                .get(&what)
-                .cloned(),
+            self.holds_up(&what, asked.header("host")),
         );
         let what = match asked.form().get("grant_type") {
             Some(grant) if origin == self.service && asked.path == "/oauth/token" => {

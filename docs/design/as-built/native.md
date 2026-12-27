@@ -5612,11 +5612,13 @@ check on every connection that it is that one.
   Tailscale's interface. The one in use is first, then the others in their order, and the first whose sign-in
   may link the machine is taken, whichever the app is connected over.
 - Where there is none, the press sends nothing and the row asks (`Told::Unencrypted`), in the words that an
-  address found at home has. "Use it" is a yes for that one link: it is not kept, and the yes to use a found
-  address does not count for it. Nor does a yes count for a number of Tailscale's: when the connection cannot be
+  address found at home has. "Use it" is a yes for that one link and for the address that was asked about: it is not
+  kept, the row asks again when the app goes over another plain one by then, and the yes to use a found address does
+  not count for it. Nor does a yes count for a number of Tailscale's: when the connection cannot be
   held to Tailscale, the row says that the machine did not answer over it. All ways are asked at once who is
-  there, and the search ends after 8 s. The question comes with the press, as only a try says whether a
-  way answers and what its sign-in may do. The setup after a sign-in leads to the settings for it. Upstream does not ask.
+  there and how the link stands, and the search ends after 8 s, also when one of them
+  stops answering in between. The question comes with the press, as only a try says whether a way answers and what its
+  sign-in may do. The setup after a sign-in leads to the settings for it. Upstream does not ask.
 - Ending a link and asking how it stands go over the way in use, as before. The app renews no link: a new
   one is always a press on the switch.
 - The proof has to name the machine that was pressed before the service gets it. Should the service
