@@ -31,6 +31,9 @@ while read -r name scene size scale w h x y; do
     file=$name-$look; [ "$name" != panes-large ] || file=panes-$look-large
     ffmpeg -nostdin -v error -y -i "$drawn" -vf "crop=$((scale * w)):$((scale * h)):$((scale * x)):$((scale * y))" \
       -c:v libwebp -quality 92 -compression_level 6 "$out/$file.webp"
+    # and one that a phone or a plain screen takes, about as large as it is shown there
+    case $name in panes-large) continue ;; *-narrow) small=1200 ;; *) small=1600 ;; esac
+    ffmpeg -nostdin -v error -y -i "$out/$file.webp" -vf "scale=$small:-1:flags=lanczos" -c:v libwebp -quality 90 -compression_level 6 "$out/$file-small.webp"
   done
 done <<'T'
 panes four-agents 1600x1000 2 1600 1000 0 0

@@ -14,6 +14,9 @@ for (const made of ["a", "app"]) rmSync(join(out, made), { recursive: true, forc
 mkdirSync(join(out, "a"), { recursive: true });
 
 const names = {};
+const SMALL = { wide: 1600, narrow: 1200 }; // as in close-ups
+// How the picture rises into the cut: 1-(1-s)² with s = 3n²-2n³, as points between which the browser goes straight
+names.rise = Array.from({ length: 33 }, (_, i) => { const n = i / 32, s = n * n * (3 - 2 * n); return +(1 - (1 - s) ** 2).toFixed(4); }).join(", ");
 // {{picture name: what it shows}}: name-light.webp and -dark, and on narrow screens name-narrow-…, with their sizes
 const picture = (name, alt) => {
   if (/["<]/.test(alt)) throw new Error(`the words for ${name} have a mark that ends them`);
@@ -22,8 +25,9 @@ const picture = (name, alt) => {
     if (data.toString("latin1", 12, 16) !== "VP8 ") throw new Error(`${file}.webp: its size is written another way`);
     return `width="${data.readUInt16LE(26) & 0x3fff}" height="${data.readUInt16LE(28) & 0x3fff}"`;
   };
-  const from = (file, media) => `<source media="${media}" srcset="/app/${file}.webp" ${size(file)}>`;
-  return `<picture>${from(`${name}-narrow-dark`, "(max-width: 899px) and (prefers-color-scheme: dark)")}${from(`${name}-narrow-light`, "(max-width: 899px)")}${from(`${name}-dark`, "(prefers-color-scheme: dark)")}<img src="/app/${name}-light.webp" ${size(`${name}-light`)} loading="lazy" alt="${alt}"></picture>`;
+  // Each also in a smaller size: a picture takes 4 bytes for each of its pixels once it is unpacked, which slow phones feel.
+  const from = (file) => `srcset="/app/${file}-small.webp ${SMALL[file.includes("narrow") ? "narrow" : "wide"]}w, /app/${file}.webp ${size(file).match(/\d+/)[0]}w" sizes="93.2vw" ${size(file)}`;
+  return `<picture><source media="(max-width: 899px) and (prefers-color-scheme: dark)" ${from(`${name}-narrow-dark`)}><source media="(max-width: 899px)" ${from(`${name}-narrow-light`)}><source media="(prefers-color-scheme: dark)" ${from(`${name}-dark`)}><img src="/app/${name}-light.webp" ${from(`${name}-light`)} loading="lazy" decoding="async" alt="${alt}"></picture>`;
 };
 const fill = (text) => {
   const filled = text.replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {

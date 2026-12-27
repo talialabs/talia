@@ -5,7 +5,7 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const setCalm = () => root.classList.toggle("moves", !calm.matches);
   setCalm();
-  if (!calm.matches) root.classList.add("closed");
+  if (!calm.matches) root.classList.add("closed", "opening");
 
   document.addEventListener("DOMContentLoaded", () => {
     const cut = document.getElementById("cut");
@@ -14,13 +14,16 @@
     const clamp = (n) => Math.min(1, Math.max(0, n));
     const inOut = (n) => n * n * (3 - 2 * n);
 
-    // The cut
+    // The cut. Where the scroll can drive it (style.css), nothing is done here.
+    const itself = CSS.supports("animation-timeline", "scroll()");
+    const slides = stage.querySelectorAll(".paper, .half, .top, .words, .tell, .bolt, figure");
     let room = 1;
     const measure = () => { room = Math.max(1, cut.offsetHeight - stage.offsetHeight); };
     const part = () => {
+      if (itself) return;
       const p = clamp(scrollY / room / .82);
-      stage.style.setProperty("--out", (clamp(p / .42) ** 2).toFixed(4));
-      stage.style.setProperty("--s", inOut(clamp((p - .06) / .94)).toFixed(4));
+      const out = (clamp(p / .42) ** 2).toFixed(4), s = inOut(clamp((p - .06) / .94)).toFixed(4);
+      for (const { style } of slides) { style.setProperty("--out", out); style.setProperty("--s", s); }
     };
 
     // The eye. Its place is measured once and kept, so looking around needs no layout.
@@ -64,7 +67,9 @@
       setTimeout(() => { el.classList.remove("blink"); setTimeout(ask, 300); }, ms);
     };
 
-    addEventListener("scroll", () => { moved = true; ask(); }, { passive: true });
+    // Once there is a pointer to look at, the eye has nothing to do before the scroll ends.
+    addEventListener("scroll", () => { if (itself && at) return; moved = true; ask(); }, { passive: true });
+    addEventListener("scrollend", ask);
     addEventListener("pointermove", (e) => { at = { x: e.clientX, y: e.clientY }; ask(); }, { passive: true });
     addEventListener("pointerdown", (e) => {
       at = { x: e.clientX, y: e.clientY };
@@ -80,7 +85,7 @@
       ask();
     });
 
-    const all = () => { measure(); if (calm.matches) { stage.style.removeProperty("--s"); stage.style.removeProperty("--out"); } else part(); place(); see(); };
+    const all = () => { measure(); if (!calm.matches) part(); place(); see(); };
     new ResizeObserver(all).observe(document.body);
     calm.addEventListener("change", () => { setCalm(); root.classList.remove("closed"); all(); });
 
@@ -88,6 +93,11 @@
     const icon = document.getElementById("favicon");
     const tab = () => { icon.href = document.hidden ? "/favicon.svg" : "/favicon-open.svg"; };
     document.addEventListener("visibilitychange", tab);
-    setTimeout(() => { root.classList.remove("closed"); tab(); }, calm.matches ? 0 : 450);
+    setTimeout(() => {
+      root.classList.remove("closed");
+      tab();
+      // Only the opening is slow; a window that changes its size is followed at once.
+      setTimeout(() => root.classList.remove("opening"), 850);
+    }, calm.matches ? 0 : 450);
   });
 })();
