@@ -448,7 +448,7 @@ pub enum Sign {
     Failed,
 }
 
-fn is_connected(main: &Main) -> bool {
+pub(super) fn is_connected(main: &Main) -> bool {
     matches!(main.view.connection, Connection::Connected { .. })
 }
 

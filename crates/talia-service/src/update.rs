@@ -28,7 +28,7 @@ const INSTALLER: &str = include_str!("../../../scripts/install");
 /// A package is a few hundred megabytes, copied and then read twice.
 const COPYING: Duration = Duration::from_secs(15 * 60);
 /// For a program that only prints something.
-const PRINTING: Duration = Duration::from_secs(30);
+pub(crate) const PRINTING: Duration = Duration::from_secs(30);
 /// How often a new version is looked at, twice a second: half an hour, which is
 /// what upstream gives one that changes a large database.
 pub const PATIENCE: u32 = 60 * 60;

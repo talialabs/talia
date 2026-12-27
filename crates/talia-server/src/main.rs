@@ -177,6 +177,9 @@ fn main() -> ExitCode {
         Ok(Command::Service(command)) => {
             return talia_server::service::run(command, program);
         }
+        Ok(Command::LookAtTailscale { base_dir, port }) => {
+            return talia_server::service::look_at_tailscale(&base_dir, port, program);
+        }
         Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
         Ok(Command::Connect(command, state_dir)) => {
             return talia_server::connect::run(command, state_dir);

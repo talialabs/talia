@@ -3673,12 +3673,24 @@ words), `app/src/app/access.rs`, `access_view.rs`.
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.
-- Network access and Tailscale are shown, not switched (`client/src/network.rs`,
-  `network_view.rs`): the web app has the switches only in its desktop app,
+- Network access is shown, not switched (`client/src/network.rs`,
+  `network_view.rs`): the web app has the switch only in its desktop app,
   which starts the server, and no call changes what a server listens on. The
-  app says where the server is changed (`--host`, `--tailscale-serve`), as the
-  web app does in a browser. Who reaches the server is read from the session's
+  app says where the server is changed (`--host`), as the web app does in a
+  browser. Who reaches the server is read from the session's
   `auth.policy` and `directEndpoints`; talia's own tunnel is in neither.
+- "Tailscale HTTPS" is a switch for the server on this computer alone
+  (`app/tailnet.rs`, `client/src/first_run/tailnet.rs`), for a session with
+  `environment:maintain`. The app runs the server's program (`talia service
+  tailscale`) and never asks the server, so a paired device cannot do it. For a
+  server of this app the choice is `servePort` in `local-server.json`, and the
+  supervisor ends the server and starts it with `--tailscale-serve`; a service is
+  installed again with that alone changed; one started by hand has the switch
+  greyed. "Yes" acts only on a port that was looked at: before that the button
+  says "Check". The row reads the server's note of its route
+  (`userdata/tailscale-serve.json`) every two seconds and says when one from
+  before is not down yet, and why. "Off" of a service waits until its file was
+  read for lines of somebody's own, or says that they are not known.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
   brands' logos and with talia's name. The web app opens it only over T3

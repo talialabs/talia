@@ -91,6 +91,7 @@ Examples:
 
 pub const SERVICE: &str = "\
 Usage: talia service install [--port <port>] [--host <host>] [--lan]
+                             [--tailscale-serve] [--tailscale-serve-port <port>]
                              [--static-dir <dir>] [--base-dir <dir>]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
@@ -106,6 +107,8 @@ Examples:
       Run talia in the background, for this machine only.
   talia service install --port 5000
       With another port. An install says all options anew.
+  talia service install --tailscale-serve
+      Also reachable over https for everyone on your tailnet.
   talia service status
       Whether it runs, and its last errors.
   talia service restart
