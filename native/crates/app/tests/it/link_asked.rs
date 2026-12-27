@@ -32,8 +32,7 @@ fn open(runtime: &Runtime<App>) -> bool {
 #[test]
 fn the_agents_words_pick_the_machine_and_nobody_types_a_code() {
     let mut runtime = scene("link-asked");
-    assert!(says(&runtime, "Link Attic"));
-    assert!(says(&runtime, "There is nothing to paste."));
+    assert!(says(&runtime, "gets the pairing code from Attic itself"));
     assert!(says(&runtime, ATTIC[0]));
     assert!(named(&runtime, "address").is_empty());
     // To open the card asks for nothing there.
@@ -56,7 +55,7 @@ fn the_agents_words_pick_the_machine_and_nobody_types_a_code() {
         )]
     );
     assert!(!says(&runtime, "ATTIC-CODE"));
-    answer(&mut runtime, "env-desk", METHOD, Ok(json!({})));
+    answer(&mut runtime, "env-desk", METHOD, Ok(Value::Null));
     assert!(!open(&runtime));
     // The server says yes to a link that failed too, so the code is ended in any case.
     let ended = access(&mut runtime, "env-attic");

@@ -894,6 +894,7 @@ fn dialog_over_window(
         .role("dialog")
         .label(name.to_owned())
         .w(width)
+        .max_w_full()
         .padding(20.0)
         .gap(14.0)
         .radius(14.0)

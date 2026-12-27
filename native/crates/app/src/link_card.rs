@@ -229,7 +229,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             ))
             .child(send),
     );
-    let label = picked.map(|one| one.label.as_str());
+    // The dialog's key is its name, which stays while machines are picked.
+    let label = { picked.filter(|_| !shown.picks) }.map(|one| one.label.as_str());
     let name = match (label, &open.asked.url) {
         (Some(label), _) => format!("Link {label}"),
         (None, Some(_)) => format!("Link {}", open.asked.target()),
