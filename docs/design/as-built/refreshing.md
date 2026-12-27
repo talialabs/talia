@@ -15,7 +15,7 @@ the screen again; the native app what was lost, and the open pull request.
 | its diff | shown 60 s | when head or `updatedAt` of the detail moves | 60 s | same in effect |
 | Server's word (`pullRequests.subscribeRefreshes`: turn, push, change, checks run again) | followed | the open page follows it, the lists not yet | | lists **stale** |
 | List of pull requests | shown 30 s, 5 min*, return, server's word | when the page is opened | 30 s | **stale** |
-| List of issues | shown 30 s, 5 min*, return | when the page is opened | none seen | **stale** |
+| List of issues | shown 30 s, 5 min*, return | when the page is opened | none | **stale** |
 | Linked issue: row, card, list, tab | shown 30 s | shown 30 s, and 1 min (closed 10 min) where read together | 30 s, together: none | wanted difference |
 | Pull request in the details card | detail 10 min*, checks 45/60 s*, return | when the link's snapshot changes; it first makes the server forget | as above | waste |
 | Linked pull requests in rows | server's sync: 1 min, quiet ones 5 min | same | | same |
@@ -30,6 +30,11 @@ the screen again; the native app what was lost, and the open pull request.
 | Diff of the checkout | shown and return (10 s), after changes | when the server says the checkout changed | | small |
 | Settings, source control | return | opened, changed, new connection | 10 s | small |
 | Machine load | 15 s | 15 s | | same |
+| Card over a link to a pull request or an issue, in a message | each time it opens: 60 s, issue 30 s | once in a run of the app (`app/links.rs`) | 60 s, issue 30 s | **stale** |
+| Comment or commit such a link names | with the card, 60 s | once found, never again | 60 s | tiny |
+| Sign-in and installation of an agent | the server's stream | same | | same |
+| Usage limits of the accounts | server: every 5 min by the setting; the usage page when it opens | same, the page at most each 5 min by itself | codex, claude: as the setting says | same |
+| Workflow runs, and the run that is open | the server's stream; the run when the list says that it changed | same, and when the page opens | | same |
 | New version of the app | 1 h | 10 min | | wanted (`app/releases.rs`) |
 
 ## GitHub's side of one hour
