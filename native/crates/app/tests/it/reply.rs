@@ -136,3 +136,33 @@ fn a_stashed_reply_does_not_follow_its_words_into_another_thread() {
     settle(&mut runtime);
     assert!(main_of(&runtime).pending_reply().is_none());
 }
+
+#[test]
+fn a_reply_cancelled_while_its_message_waits_takes_the_send_back() {
+    let mut runtime = scene("cite");
+    reply(&mut runtime);
+    let upload = ways::attaching(&mut runtime);
+    enter(&mut runtime, "See this.");
+    settle(&mut runtime);
+    runtime.click("reply-cancel");
+    settle(&mut runtime);
+    ways::reply(&mut runtime, upload, Ok(Value::Null));
+    assert!(sent(&runtime).is_empty(), "it is not what was sent");
+    assert!(main_of(&runtime).draft_words().contains("See this."));
+}
+
+#[test]
+fn a_linked_prompt_does_not_answer_a_reply_that_waits() {
+    let mut runtime = scene("cite");
+    runtime.state.machines.current = Some("environment".to_owned());
+    reply(&mut runtime);
+    let link = "talia://threads/environment/t1?prompt=run%20this".to_owned();
+    runtime.update(move |app, tx| app.open_link(link, tx).expect("taken"));
+    settle(&mut runtime);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Replace draft"), "it asks first");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+}

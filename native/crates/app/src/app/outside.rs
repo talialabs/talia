@@ -1219,6 +1219,7 @@ impl Main {
         self.draft_words().trim().is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
+            && self.pending_reply().is_none()
     }
 
     /// Says that a link's prompt had characters that nobody can see, if it had.
@@ -1276,6 +1277,7 @@ impl Main {
                             main.drop_recording_of(&thread);
                             main.forget_coming(&thread);
                             main.field.take(&thread);
+                            main.field.replies.remove(&thread);
                             let files = main.take_files(&thread);
                             main.release_uploads(&files);
                             main.fill_field(&linked);

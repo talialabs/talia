@@ -82,6 +82,8 @@ pub(super) struct Written {
     pictures: Vec<Picture>,
     /// The files' numbers: how far they are is not a change.
     files: Vec<u64>,
+    /// The answer it replies to.
+    reply: Option<Value>,
 }
 
 impl Main {
@@ -101,6 +103,7 @@ impl Main {
             words,
             pictures: self.field.pictures.get(thread).cloned().unwrap_or_default(),
             files: files.into_iter().flatten().map(|file| file.tag).collect(),
+            reply: self.field.replies.get(thread).cloned(),
         }
     }
 
