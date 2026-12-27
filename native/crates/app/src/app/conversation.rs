@@ -480,6 +480,9 @@ impl Main {
     /// neither asked for nor blank for a moment.
     pub(super) fn hand_picture_on(&mut self, from: &str, to: String) {
         let ours = self.conversation.pictures.remove(from);
+        if let Some(shape) = self.shape_of(&attached_key(from)) {
+            self.learn_shape(&attached_key(&to), shape);
+        }
         if let Some(Loaded::Ready(picture)) = ours {
             let key = Key::Attachment(to.clone());
             self.shelf.put(key, &picture.file, None);

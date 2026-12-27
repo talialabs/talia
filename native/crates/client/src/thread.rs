@@ -2244,13 +2244,13 @@ impl ThreadFold {
         None
     }
 
-    /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
-    /// provider's turn it came in.
     fn sizes(&self) -> HashMap<String, Sizes> {
         let told = |entry: &Entry| Some((entry.wire.id.clone(), entry.wire.sizes.clone()?));
         self.entries.iter().filter_map(told).collect()
     }
 
+    /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
+    /// provider's turn it came in.
     fn stamps(&self) -> crate::timeline::Stamps {
         let superseded: Vec<_> = (self.attempts.iter())
             .filter(|attempt| attempt.status == "superseded")

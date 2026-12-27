@@ -459,13 +459,6 @@ fn the_pictures_a_line_of_steps_looked_at_stand_under_it() {
     let mut runtime = scene("viewed-strip");
     pictured(&mut runtime, "Preview before.png");
     pictured(&mut runtime, "Preview curves.png");
-    // Before it is here, the first has the room it had.
-    let high = |runtime: &Runtime<App>| {
-        let elements = runtime.elements();
-        let first = { elements.iter() }.find(|one| one.key.as_deref() == Some("viewed-picture-0"));
-        first.expect("the first picture").rect[3]
-    };
-    assert!((high(&runtime) - 160.0).abs() < 1.0);
     // The one a step under way is opening has a place and is not asked for.
     assert!(runtime.find("viewed-picture-2").is_some());
     assert!(!says(&runtime, "Preview next.png"));
@@ -478,6 +471,32 @@ fn the_pictures_a_line_of_steps_looked_at_stand_under_it() {
         .map(|one| one.name.as_str())
         .collect();
     assert_eq!((names, viewer.at), (vec!["before.png", "curves.png"], 1));
+}
+
+#[test]
+fn a_picture_a_step_looked_at_waits_in_the_room_it_will_have() {
+    let mut runtime = scene("viewed-strip");
+    let room = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(key));
+        let [_, _, wide, high] = found.unwrap_or_else(|| panic!("no {key}")).rect;
+        (wide.round(), high.round())
+    };
+    // Nobody knows the size of this one: 16:9.
+    let (wide, high) = room(&runtime, "viewed-picture-2");
+    assert!((wide - 280.0).abs() < 1.0 && (high - 157.5).abs() < 1.0);
+    // This one is a square, which is known once it was decoded.
+    let start = std::time::Instant::now();
+    while room(&runtime, "viewed-picture-0") != (160.0, 160.0) {
+        assert!(start.elapsed().as_secs() < 20, "never there");
+        std::thread::yield_now();
+        main_mut(&mut runtime, |_| ());
+    }
+    let answered = actions(&runtime).len();
+    go_and_come_back(&mut runtime);
+    // It is not to be had now, so this is what is kept of its size.
+    main_mut(&mut runtime, |main| refuse(main, answered));
+    assert_eq!(room(&runtime, "viewed-picture-0"), (160.0, 160.0));
 }
 
 #[test]

@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::conversation::Loaded;
 use talia_native::app::{App, Main};
+use talia_native::viewer_scenes::serve;
 use talia_native_client::connection;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
@@ -601,6 +603,50 @@ fn a_message_stays_with_its_thread_while_another_is_open() {
     assert!(ours(&runtime, &message.id).is_none());
     open(&mut runtime, "t1");
     assert!(ours(&runtime, &message.id).is_some());
+}
+
+#[test]
+fn a_picture_sent_from_here_has_its_room_when_its_thread_is_opened_again() {
+    let mut runtime = scene("tools");
+    let picture = rune::image::encode_png_rgba8(100, 60, &[90; 100 * 60 * 4]).expect("a PNG");
+    runtime.update(|app, _| {
+        let picture = Picture::new("own.png", picture).expect("a picture");
+        app.main_mut().expect("paired").attach(picture);
+    });
+    write(&mut runtime, "Look");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    // It is read from what was attached.
+    runtime.update(|app, _| serve(app.main_mut().expect("paired")));
+    server_says(&mut runtime, |view| {
+        row_of(view, "theirs", &message);
+        let mut items = view.items.to_vec();
+        let last = Arc::make_mut(items.last_mut().expect("the message"));
+        if let Kind::User { attachments, .. } = &mut last.kind {
+            *attachments = vec![json!({"type": "image", "id": "theirs-0", "name": "own.png",
+                "mimeType": "image/png", "sizeBytes": 400})];
+        }
+        view.items = items.into();
+    });
+    let high = |runtime: &Runtime<App>, label: &str| {
+        let elements = runtime.elements();
+        let found = { elements.iter() }.find(|one| one.label.as_deref() == Some(label));
+        found.unwrap_or_else(|| panic!("no {label}")).rect[3]
+    };
+    assert!((high(&runtime, "Preview own.png") - 60.0).abs() < 1.0);
+    let there = main_of(&runtime).view.clone();
+    open(&mut runtime, "t2");
+    server_says(&mut runtime, |view| {
+        view.id = "t2".to_owned();
+        view.items = Vec::new().into();
+    });
+    open(&mut runtime, "t1");
+    runtime.update(|app, _| app.main_mut().expect("paired").show_at_once(there));
+    settle(&mut runtime);
+    let pictures = main_of(&runtime).sent_pictures();
+    assert!(!matches!(pictures.get("theirs-0"), Some(Loaded::Ready(_))));
+    assert!((high(&runtime, "own.png") - 60.0).abs() < 1.0);
 }
 
 #[test]
