@@ -12,7 +12,7 @@ const upstream = process.env.TALIA_UPSTREAM;
 if (!upstream) throw new Error("TALIA_UPSTREAM is not set: . scripts/upstream-env.sh");
 const { chromium } = createRequire(join(upstream, "apps/web/package.json"))("playwright");
 
-const name = readFileSync(join(root, "assets/icon.svg"), "utf8");
+const name = readFileSync(join(root, "docs/design/logo/icon-name.svg"), "utf8");
 const mark = readFileSync(join(root, "docs/design/logo/icon-small.svg"), "utf8");
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
