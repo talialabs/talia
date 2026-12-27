@@ -53,7 +53,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         return page;
     }
     page = page
-        .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
+        .children(crate::network_view::card_of(look, app, main).map(|one| one.key("network")))
         .children(
             crate::access_extras_view::section(look, main, layer)
                 .map(|part| around(look, main, "connections-environment", part)),

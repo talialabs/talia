@@ -348,12 +348,14 @@ When a machine cannot be reached through Talia Connect:
   signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
-- Only the machine itself can reach talia. `--tailscale-serve` publishes it for your devices as
+- Only the machine itself can reach talia. `--tailscale-serve` (also of `service install`, and in the
+  desktop app Settings > Sharing & access > Tailscale HTTPS) publishes it for everyone on your tailnet as
   `https://<machine>.<tailnet>.ts.net` and takes that down when it stops; add
   `--tailscale-serve-port 8443` if T3 Code has the usual port. `talia serve` prints the link with
   that address, and in the app Settings > Connections makes links with it. A route on that port
   that leads to a program which is not listening just then is replaced, with a warning in the
-  log: give talia a port of its own if another app uses that one. (Tried with a scripted
+  log: give talia a port of its own if another app uses that one. Where Tailscale Funnel is on for the
+  port nothing is published, since talia would be open to the whole internet. (Tried with a scripted
   `tailscale`, not with Tailscale itself.)
 - With talia already running, `talia pair --tailscale` publishes it the same way and prints a
   link with that address. That route stays when the command and talia have ended, and then leads
