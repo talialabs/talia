@@ -1167,3 +1167,77 @@ async fn a_recording_is_the_apps_to_make_and_is_dropped_with_the_server() {
     Stage::rest().await;
     assert_eq!(film(stage.driver.orders()), [Order::Film(0, Film::Drop)]);
 }
+
+/// The page begins it, the server says where it goes, and the frame that it is from hears of its end.
+#[tokio::test(start_paused = true)]
+async fn what_an_agent_drags_is_dropped_within_the_page() {
+    let mut stage = Stage::on_a_page();
+    stage.comes("inner", &[0], "https://b.example/");
+    let mut done: Vec<String> = Vec::new();
+    let mut plays = |of: &str, order: &Value| {
+        let does = text(order, "do");
+        match does {
+            "where" => return where_is(if of == "inner" { &[0] } else { &[] }),
+            // The frame stands at 100, 200.
+            "under" if of == "top" && order["y"].as_f64() > Some(200.0) => {
+                let (x, y) = (&order["x"], &order["y"]);
+                let (x, y) = (x.as_f64().unwrap() - 100.0, y.as_f64().unwrap() - 200.0);
+                return json!({"child": 0, "x": x, "y": y});
+            }
+            "under" => return json!({"child": -1}),
+            "engine" => {}
+            _ => {}
+        }
+        if ["drags", "dropped", "catches"].contains(&does) {
+            done.push(format!(
+                "{of} {does} {} {}{}",
+                order["type"], order["x"], order["effect"]
+            ));
+        } else if of == "engine" {
+            done.push(order.as_str().unwrap()[..20].to_owned());
+        }
+        json!("copy")
+    };
+    let mouse = |kind: &str, x: u32, y: u32| json!({"type": kind, "x": x, "y": y, "button": "left", "buttons": 1});
+    stage.asks(1, "Input.setInterceptDrags", json!({"enabled": true}));
+    stage.answer(1, &mut plays).await;
+    stage.asks(2, "Input.dispatchMouseEvent", mouse("mousePressed", 5, 5));
+    stage.answer(2, &mut plays).await;
+    let items = json!([["text/plain", "crate"]]);
+    stage.said(json!({"of": "top", "drags": {"items": items, "allowed": "move"}}));
+    let events = stage.events();
+    let (_, told) = { events.iter() }
+        .find(|(method, _)| method == "Input.dragIntercepted")
+        .expect("the server hears of it");
+    let data = &told["data"];
+    assert_eq!(
+        data["items"],
+        json!([{"mimeType": "text/plain", "data": "crate"}])
+    );
+    // The engine has no part in the way.
+    stage.asks(3, "Input.dispatchMouseEvent", mouse("mouseMoved", 50, 50));
+    stage.answer(3, &mut plays).await;
+    for (id, kind) in [(4, "dragEnter"), (5, "dragOver"), (6, "drop")] {
+        let drag = json!({"type": kind, "x": 110, "y": 230, "data": data});
+        stage.asks(id, "Input.dispatchDragEvent", drag);
+        let answer = stage.answer(id, &mut plays).await;
+        assert!(answer["error"].is_null(), "{answer}");
+    }
+    let release = mouse("mouseReleased", 110, 230);
+    stage.asks(7, "Input.dispatchMouseEvent", release);
+    stage.answer(7, &mut plays).await;
+    let engine = "Pointer(Pointer { pr";
+    assert_eq!(
+        done,
+        [
+            "top catches null nullnull",
+            "inner catches null nullnull",
+            engine,
+            "inner drags \"dragEnter\" 10.0null",
+            "inner drags \"dragOver\" 10.0null",
+            "inner drags \"drop\" 10.0null",
+            engine,
+            "top dropped null 110.0\"copy\"",
+        ]
+    );
+}

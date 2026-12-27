@@ -63,6 +63,7 @@ AGENT = """<!doctype html><title>Harbour desk</title><meta name=color-scheme con
 <div id=box><div style="height:400px">Notes</div></div>
 <iframe src="/agent-frame" width=300 height=60 title="Signals"></iframe><br>
 <a id=tide href="/tide.csv">Tide table</a> <label>Papers <input type=file id=papers multiple></label> <button id=choose>Choose</button>
+<p><span id=crate draggable=true>Crate</span> <span id=cask draggable=true>Cask</span> <span id=barge>Barge</span> <span id=sail>Sail</span> <a id=rope href="/quay">Rope</a></p>
 <ul id=said></ul><p style="margin-top:900px"><button id=deep>Below</button></p>
 <script>
 const say = (words) => { const li = document.createElement('li'); li.textContent = words; said.append(li); };
@@ -95,12 +96,30 @@ choose.addEventListener('click', () => {
 apart.addEventListener("click", () => window.open('/gate', 'gate', 'width=420,height=300'));
 stuck.onclick = () => setTimeout(() => { for (;;); });
 addEventListener('message', (e) => say('frame ' + e.data));
+// One that the engine carries, a place for it and one that takes nothing.
+crate.ondragstart = (e) => {
+  e.dataTransfer.setData('text/plain', 'crate'); e.dataTransfer.setData('x/cargo', '7'); e.dataTransfer.effectAllowed = 'move';
+  say('crate begins ' + e.isTrusted);
+};
+crate.ondragend = (e) => say('crate ends ' + e.dataTransfer.dropEffect);
+crate.onmouseup = crate.onclick = () => say('crate is let go');
+barge.ondragenter = () => say('barge is reached');
+barge.ondragover = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; };
+barge.ondrop = (e) => { e.preventDefault(); const all = e.dataTransfer; say(['barge takes', all.getData('text/plain'), all.getData('x/cargo'), all.getData('text/uri-list'), all.dropEffect].join(' ')); };
+// One that the page moves itself.
+cask.ondragstart = (e) => e.preventDefault();
+cask.onmousedown = () => {
+  let moves = 0;
+  const on = () => moves++;
+  addEventListener('mousemove', on);
+  addEventListener('mouseup', (e) => { removeEventListener('mousemove', on); say(`cask rolls ${moves > 2} to ${e.target.id}`); }, { once: true });
+};
 console.log('the desk is open');
 </script>"""
 
 PAGES = {
     "/agent": AGENT,
-    "/agent-frame": "<!doctype html><title>Signals</title><button onclick=\"parent.postMessage('signal ' + event.isTrusted, '*')\">Signal</button>",
+    "/agent-frame": "<!doctype html><title>Signals</title><button onclick=\"parent.postMessage('signal ' + event.isTrusted, '*')\">Signal</button><b id=hold>Hold</b><script>hold.ondragover=(e)=>e.preventDefault();hold.ondrop=(e)=>{e.preventDefault();parent.postMessage('takes '+e.dataTransfer.getData('x/cargo'),'*')}</script>",
     "/": HOME,
     "/two": "<!doctype html><title>Two</title><h1>Two",
     "/child": "<!doctype html><title>Child</title><button style='position:absolute;left:0;top:0;width:200px;height:200px' onclick=\"opener.document.title='from the child';window.close()\">x",

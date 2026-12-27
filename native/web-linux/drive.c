@@ -207,6 +207,12 @@ static gboolean lists(WebKitWebView *view, WebKitOptionMenu *menu, GdkEvent *eve
   return TRUE;
 }
 
+/* Nothing of a page is carried away by an agent, whatever its script makes of the press: page.js drops it
+ * within the page. */
+static void carried(GtkWidget *view, GdkDragContext *drag, gpointer data) {
+  if (drive_is_agents(data)) gtk_drag_cancel(drag);
+}
+
 static void act(Drive *drive, GdkEvent *event) {
   drive->acts = TRUE;
   gtk_widget_event(GTK_WIDGET(drive->view), event);
@@ -263,6 +269,7 @@ Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *co
   g_signal_connect(view, "button-release-event", G_CALLBACK(shifts), drive);
   g_signal_connect(view, "key-press-event", G_CALLBACK(acted), drive);
   g_signal_connect(view, "show-option-menu", G_CALLBACK(lists), drive);
+  g_signal_connect_after(view, "drag-begin", G_CALLBACK(carried), drive);
   return drive;
 }
 

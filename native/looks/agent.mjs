@@ -215,6 +215,41 @@ await comes("and left without a file", chooser, (is) => is === null);
 const file = await call("preview_navigate", { url: `${site}/leads-tide` });
 holds("going to a file says that it was downloaded", file.failed && file.text.includes("lists it under downloads"), file.text);
 await comes("which it was", saved, (all) => all.length === 2);
+// Dragging: by the engine, within a page and into a frame of it, to a place that takes nothing, and by the page alone.
+await call("preview_navigate", { url: `${site}/agent` });
+await act("something is dragged to its place", { action: "drag", source: "#crate", target: "#barge" }, "crate begins true|barge is reached|barge takes crate 7  move|crate ends move");
+await act("and into a frame", { action: "drag", source: "#crate", target: "iframe >> internal:control=enter-frame >> #hold" }, "frame takes 7");
+await act("where it is not taken it stays", { action: "drag", source: "#crate", target: "#sail" }, "crate ends none");
+holds("the page did not take it for a press", !String(await said()).includes("let go"), await said());
+await act("a link is dragged with its address", { action: "drag", source: "#rope", target: "#barge" }, `barge takes ${site}/quay  ${site}/quay move`);
+await call("preview_act", { action: "drag", source: "#crate", target: "#ship" });
+await comes("a field takes the words", () => run("ship.value"), (words) => words === "crate");
+await act("what the page moves itself is moved", { action: "drag", source: "#cask", target: "#sail" }, "cask rolls true to sail");
+await act("and a press is a press after that", { action: "click", selector: "#crate" }, "crate is let go");
+// Recording: a file of the thread's, with the page alone in it.
+const idle = await call("preview_recording_stop");
+holds("without a recording there is none to end", idle.failed && idle.text.includes("No recording is active"), idle.text);
+const begun = await call("preview_recording_start");
+holds("a page is recorded", !begun.failed && begun.value?.recording === true, begun.text);
+const twice = await call("preview_recording_start");
+holds("once", twice.value?.startedAt === begun.value?.startedAt, twice.text);
+await run("void (globalThis.tides = setInterval(() => { document.body.style.background = `hsl(${(performance.now() / 10) % 360} 60% 80%)`; }, 30))");
+await call("preview_act", { action: "click", locator: "role=button[name='Log it']" });
+await call("preview_act", { action: "drag", source: "#crate", target: "#barge" });
+await run("clearInterval(tides), document.body.style.background = 'rgb(10, 200, 30)', 0");
+const film = await call("preview_recording_stop");
+keep("agent-recorded", await call("preview_snapshot", { includeImage: true }));
+const filmed = film.value?.path && readFileSync(film.value.path);
+holds("and the movie is there", filmed && film.value.mimeType === "video/mp4" && filmed.length === film.value.sizeBytes && filmed.length > 20_000 && filmed.toString("latin1", 4, 8) === "ftyp", film.text);
+if (filmed) writeFileSync(join(out, "agent-recorded.mp4"), filmed);
+// How many pictures it has, and for how long they are seen: in the table at its end.
+const index = filmed ? filmed.subarray(filmed.lastIndexOf("moov")) : Buffer.alloc(0);
+const box = (name, at) => (index.includes(name) ? index.readUInt32BE(index.indexOf(name) + at) : 0);
+const [pictures, seconds] = [box("stsz", 12), box("mvhd", 20) / 1000];
+holds("and moves", pictures > 15 && seconds > 1 && seconds < 60, `${pictures} pictures in ${seconds} s`);
+console.log(`        ${pictures} pictures in ${seconds} s, ${filmed?.length} bytes`);
+const gone = await call("preview_recording_stop");
+holds("it ended", gone.failed && gone.text.includes("No recording is active"), gone.text);
 // A page's new tab is of no agent: the list of tabs names it, and this one works in it. A window of its own is the person's.
 await call("preview_navigate", { url: `${site}/agent` });
 const others = async () => ((await call("preview_status")).value?.tabs ?? []).filter((one) => one.tabId !== tab);

@@ -92,6 +92,7 @@ heard 'ran\|1\|12\|1\|ship z true,Log it true'
 heard 'pictured\|1\|13\|iVBOR.*'
 heard 'crashed\|1\|1'
 heard 'ran\|1\|15\|1\|Harbour desk'
+heard 'ran\|1\|17\|1\|crate begins true,crate ends none,crate is let go.*'
 # A tab that such a page opens is driven as well, with its frames, and a window is told from a tab.
 run "" "$here/drive-popup-steps"
 heard 'popup\|1\|1073741824\|0\|1'

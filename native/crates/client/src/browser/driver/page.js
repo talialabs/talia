@@ -239,6 +239,56 @@ ${valued(Function, script)}`;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     },
     drops: ({ upload }) => void objects.delete(upload),
+    // The frame at this place, and where that is in it.
+    under({ x, y }) {
+      const frame = elementAt(x, y);
+      if (!frame?.contentWindow) return { child: -1 };
+      const [left, top] = does.box({ number: numberOf(frame) });
+      const { width, height } = frame.getBoundingClientRect();
+      const [across, down] = [width / (frame.offsetWidth || 1), height / (frame.offsetHeight || 1)];
+      return { child: indexOf(frame.contentWindow, window), x: (x - left) / across, y: (y - top) / down };
+    },
+    catches({ on }) {
+      catches = on ? performance.now() + LONGEST_DRAG : 0;
+      visited = null;
+      if (!on && carried) does.dropped({ effect: "none", x: 0, y: 0 });
+    },
+    // What is dragged is over this place, or let go there: what becomes of it.
+    drags({ type, x, y, items, allowed }) {
+      const isNew = visited === null;
+      if (isNew) {
+        const own = carried;
+        visited = { transfer: own?.transfer ?? filled(items), allowed: own?.allowed ?? allowed, target: null, effect: "none" };
+      }
+      const visit = visited;
+      const fires = (name, target, relatedTarget = null) => fire(name, target, visit, { x, y, relatedTarget });
+      const target = elementAt(x, y) ?? document.documentElement;
+      if (carried) fire("drag", carried.source, carried, { x, y });
+      if (target !== visit.target) {
+        const before = visit.target;
+        visit.target = target;
+        fires("dragenter", target, before);
+        if (before) fires("dragleave", before, target);
+      }
+      if (type === "dragOver" || isNew) {
+        const { is, effect } = fires("dragover", target);
+        const takes = is ? effect : writes(target, visit) ? usual(visit.allowed) : "none";
+        visit.effect = allows(visit.allowed, takes) ? takes : "none";
+      }
+      if (type !== "drop") return visit.effect;
+      visited = null;
+      if (visit.effect === "none") fires("dragleave", target);
+      else if (!fires("drop", target).is && writes(target, visit)) {
+        target.focus();
+        document.execCommand("insertText", false, visit.transfer.getData("text/plain"));
+      }
+      return visit.effect;
+    },
+    dropped({ effect, x, y }) {
+      const own = carried;
+      carried = null;
+      if (own) fire("dragend", own.source, own, { x, y, effect });
+    },
     hides() {
       hides = performance.now() + 2000;
     },
@@ -366,6 +416,115 @@ ${valued(Function, script)}`;
   );
   // Of a field in no document, or without a click, nothing else tells.
   line.addEventListener("talia-picks", ({ relatedTarget }) => watches(relatedTarget));
+
+  // Dragging. An agent's moves have the engine begin a drag as a person's do, and the page is asked by the
+  // engine itself. But then the system would carry it, to whatever lies at the person's pointer: so that is
+  // called off, and the page is told the rest from here. What a page sets on such a drag `console.js` holds,
+  // since WebKit lets nobody set it on one that is made.
+  const LONGEST_DRAG = 60_000;
+  const LARGEST_DRAG = 8_000_000;
+  // Until when a drag is an agent's, the one that began in this frame, and what is over it.
+  let [catches, carried, visited] = [0, null, null];
+  const elementAt = (x, y) => {
+    let found = document.elementFromPoint(x, y);
+    while (found?.shadowRoot) {
+      const inner = found.shadowRoot.elementFromPoint(x, y);
+      // It says the host itself where nothing inside is there.
+      if (!inner || inner.getRootNode() !== found.shadowRoot) break;
+      found = inner;
+    }
+    return found;
+  };
+  const filled = (items, files = []) => {
+    const transfer = new DataTransfer();
+    for (const [type, words] of items) transfer.setData(type, words);
+    for (const file of files) transfer.items.add(file);
+    return transfer;
+  };
+  const allows = (allowed, effect) =>
+    effect !== "none" && (/^(all|uninitialized)$/.test(allowed) || allowed.toLowerCase().includes(effect));
+  // The effect that it has unless the page says another.
+  const usual = (allowed) => ["copy", "move", "link"].find((one) => allows(allowed, one)) ?? "none";
+  let effectNow = "none";
+  line.addEventListener("talia-drag-says", ({ detail }) => (effectNow = String(detail)));
+  const fire = (name, target, { transfer, allowed }, { x, y, relatedTarget = null, effect }) => {
+    const words = (kind, detail) => line.dispatchEvent(new CustomEvent(kind, { detail }));
+    line.dispatchEvent(new DragEvent("talia-drag", { dataTransfer: transfer }));
+    words("talia-drag-is", `${allowed} ${effect ?? (/^drag(enter|over)$/.test(name) ? usual(allowed) : "none")}`);
+    const event = new DragEvent(name, {
+      bubbles: true,
+      composed: true,
+      cancelable: name !== "dragleave" && name !== "dragend",
+      view: window,
+      dataTransfer: transfer,
+      clientX: x,
+      clientY: y,
+      relatedTarget,
+    });
+    target.dispatchEvent(event);
+    words("talia-drag-asks");
+    return { is: event.defaultPrevented, effect: effectNow };
+  };
+  // A field takes words without the page doing anything.
+  const NO_WORDS = /^(button|checkbox|color|date|datetime-local|file|hidden|image|month|radio|range|reset|submit|time|week)$/;
+  const writes = (target, { transfer }) =>
+    transfer.types.includes("text/plain") &&
+    (target.isContentEditable ||
+      (/^(input|textarea)$/.test(target.localName) && !NO_WORDS.test(target.type) && !target.disabled && !target.readOnly));
+  // What the engine has a link, a picture and marked words be, unless the page says something else.
+  const usually = (path) => {
+    const dragged = path.find((one) => one instanceof HTMLElement && one.draggable);
+    const own = dragged?.getAttribute("draggable") !== "true";
+    if (dragged && own) {
+      const address = dragged.href ?? dragged.src ?? "";
+      return [["text/uri-list", address], ["text/plain", address], ["text/html", dragged.outerHTML]];
+    }
+    const marked = getSelection();
+    if (dragged || !marked.rangeCount || marked.isCollapsed) return [];
+    const html = document.createElement("div");
+    html.append(marked.getRangeAt(0).cloneContents());
+    return [["text/plain", marked.toString()], ["text/html", html.innerHTML]];
+  };
+  const carries = (event, path) => {
+    const { dataTransfer } = event;
+    const items = Array.from(dataTransfer.types)
+      .filter((type) => type !== "Files")
+      .map((type) => [type, dataTransfer.getData(type)]);
+    for (const one of usually(path)) if (!items.some(([type]) => type === one[0])) items.push(one);
+    const allowed = dataTransfer.effectAllowed;
+    const transfer = filled(items, dataTransfer.files);
+    const source = path[0] instanceof Element ? path[0] : path[0].parentElement;
+    carried = { source, transfer, allowed, until: performance.now() + LONGEST_DRAG };
+    source.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true }));
+    const size = items.reduce((sum, [, words]) => sum + words.length, 0);
+    // Another frame gets none of one that is too large.
+    say({ drags: { items: size > LARGEST_DRAG ? [] : items, allowed } });
+  };
+  addEventListener("dragstart", (event) => {
+    if (!event.isTrusted || performance.now() > catches || carried) return;
+    // The page hears it first. These come after its own listeners, and the last of them that is reached
+    // sees what it made of it.
+    const path = event.composedPath();
+    const last = (now) => {
+      if (!event.cancelBubble && now.currentTarget !== window) return;
+      for (const one of path) one.removeEventListener("dragstart", last);
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (event.dataTransfer.effectAllowed !== "none") carries(event, path);
+    };
+    for (const one of path) one.addEventListener("dragstart", last);
+  }, true);
+  // While something is dragged the page hears nothing of the button that is held, nor that it is let go.
+  for (const kind of ["pointermove", "mousemove", "pointerup", "mouseup", "click"])
+    addEventListener(
+      kind,
+      (event) => {
+        if (!event.isTrusted || !carried || performance.now() > carried.until) return;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+      },
+      true,
+    );
 
   if (window === window.parent)
     addEventListener("resize", (event) => event.isTrusted && say({ sized: true }));
