@@ -58,8 +58,22 @@ names.answered = String(sum(1));
 names.all = String(sum(2));
 names.counted = counted;
 
+// The pages to read: src/pages/<address>.html, three lines about it and then its text, inside of page.html
+const pages = ["docs", "claude-code", "codex", "t3-code", "open-source", "about"].map((slug) => {
+  const [title, description, name, ...text] = read(`pages/${slug}.html`).split("\n");
+  const after = (line, key) => { if (!line.startsWith(`${key}: `)) throw new Error(`${slug}: no ${key}`); return line.slice(key.length + 2); };
+  return { slug, title: after(title, "title"), description: after(description, "description"), name: after(name, "name"), text: text.join("\n").trim() };
+});
+for (const page of pages) {
+  names.links = pages.map(({ slug, name }) => `<a href="/${slug}"${slug === page.slug ? ' aria-current="page"' : ""}>${name}</a>`).join("");
+  Object.assign(names, page, { text: fill(page.text) });
+  writeFileSync(join(out, `${page.slug}.html`), fill(read("page.html")));
+}
+names.pages = pages.map(({ slug, name }) => `<li><a href="/${slug}">${name}</a></li>`).join("\n    ");
+names.addresses = ["", ...pages.map(({ slug }) => slug)].map((slug) => `  <url><loc>https://talialabs.dev/${slug}</loc></url>`).join("\n");
+writeFileSync(join(out, "sitemap.xml"), fill(read("sitemap.xml")));
 for (const page of ["index.html", "404.html"]) writeFileSync(join(out, page), fill(read(page)));
 copyFileSync(join(logo, "icon-small.svg"), join(out, "favicon.svg"));
 copyFileSync(join(logo, "icon-open-small.svg"), join(out, "favicon-open.svg"));
-for (const file of ["_headers", "robots.txt", "sitemap.xml"]) copyFileSync(join(src, file), join(out, file));
+for (const file of ["_headers", "robots.txt"]) copyFileSync(join(src, file), join(out, file));
 console.log(`site/public: ${names.answered} of ${names.all}`);
