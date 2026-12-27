@@ -145,6 +145,17 @@ mod tests {
         assert_eq!(idle.count(), 0);
     }
 
+    /// The test's time runs ahead when everything waits.
+    #[tokio::test(start_paused = true)]
+    async fn one_that_nobody_wants_closes_by_itself() {
+        let idle = Idle::default();
+        let (one, mut far) = one("http://here.example").await;
+        let began = Instant::now();
+        idle.give_back(one);
+        assert_eq!(far.read(&mut [0]).await.expect("the end"), 0);
+        assert!(began.elapsed() >= WAITS);
+    }
+
     #[tokio::test]
     async fn only_a_few_wait() {
         let idle = Idle::default();

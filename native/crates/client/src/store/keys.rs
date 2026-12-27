@@ -726,7 +726,7 @@ const CHECK_PATIENCE: Duration = Duration::from_secs(15);
 /// A connection that a server or a proxy closes right after the check is opened again this often.
 const TRIES: u32 = 3;
 /// One that waited may have died without a word. After this time without an answer a new one is opened
-/// beside it, and whichever answers first is taken.
+/// beside it, and whichever answers first is taken. The other one failing is no answer.
 pub(crate) const QUIET: Duration = Duration::from_secs(2);
 /// A server's description is small.
 const LARGEST_DESCRIPTION: usize = 64 * 1024;
@@ -994,6 +994,8 @@ impl Keys {
     /// The same way, for as long as it leads to no such number: those are only good while the
     /// connection is held to Tailscale ([`Keys::protected`]).
     pub(crate) fn beside_tailscale(mut self) -> Self {
+        // Those that wait were opened without this.
+        self.idle = None;
         self.trust = self.trust.over(Over::Other);
         self
     }
@@ -1341,13 +1343,26 @@ impl Keys {
         idle.clear();
         // A proof is good for one request.
         self.address(opens, &mut request, signed)?;
-        tokio::select! {
-            Ok(answer) = asked, if quiet => {
-                idle.give_back(one);
-                Ok(answer)
-            }
-            answer = self.on_new(origin, request) => answer,
+        let mut anew = std::pin::pin!(self.on_new(origin, request));
+        if !quiet {
+            return anew.await;
         }
+        let answer = tokio::select! {
+            old = &mut asked => match old {
+                Ok(answer) => answer,
+                Err(_) => return anew.await,
+            },
+            new = &mut anew => match new {
+                Ok(answer) => return Ok(answer),
+                // The old one may only be slow, as long as the server is there at all.
+                Err(why) => tokio::select! {
+                    old = asked => old.map_err(|_| why)?,
+                    () = self.lost() => return Err(why),
+                },
+            },
+        };
+        idle.give_back(one);
+        Ok(answer)
     }
 
     /// Sends it on a new connection, which waits for the next one afterwards.

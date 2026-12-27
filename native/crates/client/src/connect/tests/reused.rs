@@ -179,6 +179,43 @@ async fn one_that_died_without_a_word_costs_a_short_wait() {
 }
 
 #[tokio::test]
+async fn one_that_is_only_slow_is_waited_for_when_no_other_can_be_opened() {
+    let there = There::new().await;
+    let (opened, before) = (there.opened(), there.stage.times(FILE));
+    let held = Held::at(&there.stage.there, false);
+    let asking = tokio::spawn(ask(there.gate.keys(), Method::GET));
+    held.only(before).await;
+    let another = Some("environment-9".to_owned());
+    *there.stage.there.claims.lock().expect("the claim") = another;
+    later(crate::keys::QUIET).await;
+    let refused = async {
+        while there.opened() == opened {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // Until the app has read that it is another server.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let refused = tokio::time::timeout(PATIENCE, refused).await;
+    refused.expect("a new one is tried");
+    assert!(!asking.is_finished());
+    held.1.add_permits(1);
+    let got = asking.await.expect("no panic");
+    assert_eq!(got.expect("an answer"), StatusCode::OK);
+    assert_eq!(there.stage.times(FILE), before + 1);
+
+    // Unless the client is not connected any more.
+    waits(&there.gate).await;
+    let held = Held::at(&there.stage.there, false);
+    let asking = tokio::spawn(ask(there.gate.keys(), Method::GET));
+    held.only(before + 1).await;
+    later(crate::keys::QUIET).await;
+    there.gate.close();
+    let lost = tokio::time::timeout(PATIENCE, asking).await;
+    let lost = lost.expect("at once").expect("no panic");
+    assert!(matches!(lost, Err(HttpError::NotSent(_))), "{lost:?}");
+}
+
+#[tokio::test]
 async fn what_changes_something_is_asked_once() {
     let there = There::new().await;
     let (opened, before) = (there.opened(), there.stage.times(FILE));
