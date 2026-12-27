@@ -229,6 +229,64 @@ async fn a_port_that_is_left_by_the_other_is_taken() {
     assert!(calls.contains(&last), "{calls:?}");
 }
 
+/// Somebody opens the port to the internet while the server runs.
+#[tokio::test]
+async fn a_port_that_funnel_opens_later_is_given_up_until_that_is_over() {
+    let ports = ports();
+    let mine = route_to("{PORT}");
+    let scenario = serde_json::json!({ "serve": "{}", "after": mine });
+    let machine = Machine::new(&scenario, &ports);
+    let clock = ManualClock::default();
+    let repairs = Arc::new(AtomicUsize::new(0));
+    let counting = Counting {
+        clock: clock.clone(),
+        repairs: Arc::clone(&repairs),
+    };
+    let tailscale = Tailscale::with_program(machine.program.clone(), Arc::new(counting));
+    let waiting = |count| repairs.load(Ordering::SeqCst) == count;
+    let (published, up) = oneshot::channel();
+    let stop = CancellationToken::new();
+    let publication = machine.publication(&ports);
+    let note = publication.note.clone();
+    let managed = tokio::spawn({
+        let stop = stop.clone();
+        async move { manage(&tailscale, publication, published, stop).await }
+    });
+    assert!(up.await.expect("told"));
+    until("wait for a repair", || waiting(1)).await;
+    let count = |words: &str| {
+        let calls = machine.calls(&ports);
+        calls.iter().filter(|call| call.contains(words)).count()
+    };
+    let (publishes, ends) = (|| count("--bg"), || count(" off"));
+    let routes = machine.folder.path().join("serve.json");
+    let open = fill(&mine, &ports).replacen(
+        '{',
+        r#"{"AllowFunnel":{"desktop.tail.ts.net:8443":true},"#,
+        1,
+    );
+    fs::write(&routes, open).expect("written");
+    clock.advance(Duration::from_secs(30)).await;
+    until("second wait", || waiting(2)).await;
+    assert_eq!((publishes(), ends()), (1, 1));
+    assert!(!note.exists());
+
+    // Funnel is still on, and the route is gone: there is nothing more to do.
+    let still = r#"{"AllowFunnel":{"desktop.tail.ts.net:8443":true}}"#;
+    fs::write(&routes, still).expect("written");
+    clock.advance(Duration::from_secs(30)).await;
+    until("third wait", || waiting(3)).await;
+    assert_eq!((publishes(), ends()), (1, 1));
+
+    fs::write(&routes, "{}").expect("written");
+    clock.advance(Duration::from_secs(30)).await;
+    until("fourth wait", || waiting(4)).await;
+    assert_eq!((publishes(), ends()), (2, 1));
+    stop.cancel();
+    managed.await.expect("ends");
+    assert_eq!(ends(), 2);
+}
+
 /// A route at `desktop.tail.ts.net:8443` that leads to `port` here.
 pub(crate) fn route_to(port: &str) -> String {
     format!(

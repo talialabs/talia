@@ -171,10 +171,21 @@ impl Route<'_> {
         Some(false)
     }
 
-    /// Takes the port when it is found empty or on a dead port.
+    /// Takes the port when it is found empty or on a dead port, and gives it up when somebody
+    /// opened it to the internet since. It is taken again once that is over.
     async fn repair(&mut self) {
-        let Ok(holder) = self.holder().await else {
-            return;
+        let holder = match self.holder().await {
+            Ok(holder) => holder,
+            Err(Closed::Funnel) if self.may_own => {
+                tracing::warn!(
+                    serve_port = self.publication.serve_port,
+                    "Tailscale Serve is taken down; Tailscale Funnel was switched on for its port, \
+                     which opens talia to the internet"
+                );
+                self.may_own = !self.release().await;
+                return;
+            }
+            Err(_) => return,
         };
         if matches!(holder, RootHolder::Nobody | RootHolder::Dead(_)) && self.ensure().await.is_ok()
         {
@@ -189,7 +200,8 @@ impl Route<'_> {
 
     /// Turns off the root route, only while it is still this server's: another
     /// may hold it by now, or it may sit under a former name of the machine.
-    async fn release(&self) {
+    /// `false` when it may still be there.
+    async fn release(&self) -> bool {
         let serve_port = self.publication.serve_port;
         let ours = left::is_ours(self.tailscale, serve_port, &self.target).await;
         if ours != Some(true) {
@@ -201,15 +213,17 @@ impl Route<'_> {
             if ours == Some(false) {
                 left::forget(&self.publication.note);
             }
-            return;
+            return ours.is_some();
         }
         match self.tailscale.disable_serve(serve_port).await {
             Ok(()) => {
                 left::forget(&self.publication.note);
                 tracing::info!(serve_port, "Tailscale Serve disabled");
+                true
             }
             Err(error) => {
                 tracing::warn!(serve_port, %error, "Failed to disable Tailscale Serve");
+                false
             }
         }
     }

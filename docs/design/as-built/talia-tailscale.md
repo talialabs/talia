@@ -23,9 +23,9 @@ server's.
 - **Funnel** (`AllowFunnel` of Tailscale's `ipn.ServeConfig`), which upstream does
   not look at: where it is on for the port, or cannot be read, nothing is
   published, since talia would be open to the whole internet; a route of ours that
-  is there goes. This holds for every `--tailscale-serve`. It is read before each
-  publishing, not while a route stands: Funnel that somebody switches on later is
-  not noticed before the next start.
+  is there goes. This holds for every `--tailscale-serve`, and is looked at again
+  with every repair: on Funnel that somebody switches on later the route goes
+  within half a minute, and comes back when Funnel is off.
 - **A route that a killed server left** (`left.rs`): `tailscale-serve.json` in the
   state folder names it from before it is published until it was taken down. The
   next start of the same folder without the option removes it, when the port has
