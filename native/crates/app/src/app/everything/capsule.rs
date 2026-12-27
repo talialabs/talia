@@ -123,7 +123,11 @@ impl Step {
         if self.programs == Part::Runs {
             Status::Programs
         } else if self.itself == Part::Runs {
-            if self.handed.is_some() || self.stage == Some(Stage::Resuming) {
+            // Over SSH the machine has it before anything is fetched, and serves on until then.
+            let by_ssh = self.handed.as_ref().is_none_or(|handed| handed.ssh);
+            let fetches = matches!(self.stage, Some(Stage::Downloading | Stage::Installing));
+            let handed = self.handed.is_some() || self.stage == Some(Stage::Resuming);
+            if handed && !(by_ssh && fetches) {
                 Status::Restarts
             } else {
                 Status::Downloads

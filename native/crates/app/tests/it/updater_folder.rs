@@ -925,7 +925,9 @@ fn after_later_the_restart_of_the_list_asks_about_agents() {
     let run = folder.runtime.state.everything.run().expect("a run");
     // It was none of the run's, and "Retry" leaves it out all the same.
     assert_eq!(run.behind.as_deref(), Some("0.2.0"));
-    folder.click("release");
+    // In a narrow sidebar "Dismiss" lies on the middle of the foot.
+    folder.runtime.update(|app, _| app.open_updates());
+    settle(&mut folder.runtime);
     folder.click("updates-restart");
     assert!(folder.runtime.find("update-question").is_some());
     assert!(!folder.runtime.state.updater.preparing());
@@ -942,7 +944,9 @@ fn dismiss_of_a_failed_machine_keeps_a_restart_that_waits() {
         app.restart_when_free(Default::default());
     });
     settle(&mut folder.runtime);
-    folder.click("release");
+    // In a narrow sidebar "Dismiss" lies on the middle of the foot.
+    folder.runtime.update(|app, _| app.open_updates());
+    settle(&mut folder.runtime);
     folder.click("updates-dismiss");
     assert!(folder.runtime.state.everything.run().is_none());
     assert_eq!(folder.stands(), Some(Stands::Agents(1)));
