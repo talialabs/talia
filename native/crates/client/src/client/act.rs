@@ -197,6 +197,10 @@ impl Worker {
                 self.get(number, source, decode);
                 Ok(())
             }
+            Action::PlayOn { address, open } => {
+                self.relay.play(&address, open);
+                Ok(())
+            }
             Action::Save {
                 number,
                 folder,

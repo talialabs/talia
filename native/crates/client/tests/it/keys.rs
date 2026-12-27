@@ -216,7 +216,10 @@ fn everything(client: &Client, file: &std::path::Path, from: u64) {
         (from + 5, Source::Path("/api/attachments/signed".to_owned())),
         (
             from + 15,
-            Source::Played("/api/assets/s/run.mp4".to_owned()),
+            Source::Played {
+                path: "/api/assets/s/run.mp4".to_owned(),
+                of: serde_json::Value::Null,
+            },
         ),
         (
             from + 16,
@@ -439,7 +442,10 @@ async fn the_systems_player_gets_the_parts_it_asks_for_and_nothing_of_another_se
     connected.await.expect("connected");
     client.act(Action::Fetch {
         number: 1,
-        source: Source::Played("/api/assets/signed/run.mp4".to_owned()),
+        source: Source::Played {
+            path: "/api/assets/signed/run.mp4".to_owned(),
+            of: serde_json::Value::Null,
+        },
         decode: |_| None,
     });
     let mut played = None;
