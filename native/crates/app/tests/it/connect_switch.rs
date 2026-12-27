@@ -82,11 +82,11 @@ fn presses(runtime: &mut Runtime<App>) -> Vec<bool> {
 
 /// The last thing that was asked about the link, as it is written in a log.
 fn last_asked(runtime: &Runtime<App>) -> String {
-    let asked = actions(runtime).iter().filter_map(|action| match action {
+    let mut asked = actions(runtime).iter().filter_map(|action| match action {
         Action::Connect { ask, .. } => Some(format!("{ask:?}")),
         _ => None,
     });
-    asked.last().expect("a question")
+    asked.next_back().expect("a question")
 }
 
 fn shows(runtime: &Runtime<App>, words: &str) -> bool {
