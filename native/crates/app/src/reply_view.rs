@@ -4,6 +4,7 @@
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use serde_json::Value;
 use talia_native_client::reply;
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
@@ -13,16 +14,13 @@ use crate::{icons, keys, quotes_view};
 pub fn button(look: &Look, item: &str) -> El {
     let item = item.to_owned();
     let label = "Reply to this response";
-    el().key("reply-answer")
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(&icons::REPLY, label)
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .variant(Variant::GhostMuted)
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(&icons::REPLY, 12.0).color(look.muted))
+        .build(look.paint())
+        .key("reply-answer")
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut()
                 && main.reply_to(&item)
@@ -43,17 +41,13 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
     let record = main.pending_reply()?;
     let (title, preview) = reply::banner(record);
     let (thread, message) = place(record);
-    let cancel = el()
-        .key("reply-cancel")
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Cancel reply")
+    let cancel = IconButton::new(&icons::CLOSE, "Cancel reply")
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .variant(Variant::GhostMuted)
         .help("Cancel reply")
-        .hover_fill(look.hover)
-        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
+        .build(look.paint())
+        .key("reply-cancel")
         .on_press(keys::answers(|app| {
             if let Some(main) = app.main_mut() {
                 main.cancel_reply();
