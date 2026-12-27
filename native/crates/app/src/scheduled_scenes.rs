@@ -9,6 +9,7 @@ use talia_native_client::{Action, Event};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
+use crate::connect_switch_scenes;
 use crate::details_card_scenes;
 use crate::settings_scenes;
 
@@ -125,12 +126,36 @@ pub fn edit(app: &mut App, dark: bool) {
 
 /// The dialog of the webhook's task, with a filter and a signature.
 pub fn webhook(app: &mut App, dark: bool) {
+    hooked(app, dark, list(), &["orchestration:operate"]);
+}
+
+/// The same for a machine with Talia Connect, where the whole internet can call the address. The
+/// service keeps the requests while the machine is off, or not.
+pub fn webhook_public(app: &mut App, dark: bool, held: bool) {
     let mut list = list();
+    // Made up: no server has this address.
+    list["tasks"][3]["webhook"]["url"] = format!(
+        "https://{}/api/hooks/deploy/made-up-token",
+        connect_switch_scenes::ANYWHERE
+    )
+    .into();
+    hooked(app, dark, list, &["orchestration:operate", "relay:read"]);
+    app.connect.shows(connect_switch_scenes::signed_in());
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        let mut state = connect_switch_scenes::linked();
+        state["holdWebhooksWhileOffline"] = held.into();
+        main.ask_connect_state(now);
+        connect_switch_scenes::says(main, &state);
+    }
+}
+
+fn hooked(app: &mut App, dark: bool, mut list: Value, permissions: &[&str]) {
     list["tasks"][3]["schedule"] = json!({"type": "webhook",
         "signature": {"header": "x-hub-signature-256", "encoding": "hex", "prefix": "sha256="},
         "maxDeliveryAgeMinutes": 60,
         "filters": [{"path": "body.action", "op": "in", "value": ["opened", "reopened"]}]});
-    page(app, dark, &list);
+    page_for(app, dark, &list, permissions);
     if let Some(main) = app.main_mut() {
         main.edit_task("deploy");
     }

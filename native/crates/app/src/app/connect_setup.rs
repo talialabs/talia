@@ -218,7 +218,7 @@ impl App {
     }
 
     /// Has this computer's server asked how it stands, while the dialog or the page about phones
-    /// needs it.
+    /// needs it, and each server whose webhook is looked at.
     fn look_at_own_link(&mut self, now: Millis) {
         let state = &self.connect_setup;
         let wanted = match &state.open {
@@ -231,6 +231,7 @@ impl App {
         for server in self.all_servers() {
             let is = [&wanted, &of_page].contains(&&Some(server.clone()));
             if let Some(main) = self.server_mut(&server) {
+                let is = is || main.webhook_is_public();
                 main.want_connect_state(is, now);
             }
         }

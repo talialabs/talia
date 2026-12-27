@@ -96,6 +96,22 @@ pub(crate) fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> L
     }
 }
 
+/// The account has this many machines, each with a tunnel, and may have `limit`.
+pub(crate) fn has_tunnels(app: &mut App, used: usize, limit: usize) {
+    let names = ["Studio", "Attic", "Barn", "Shed", "Loft"];
+    let machines = names.into_iter().take(used).map(|name| {
+        let id = name.to_lowercase();
+        machine(&id, name, "2026-12-20T09:00:00Z", Reach::Online)
+    });
+    app.connect.roster = Arc::new(Roster {
+        sign_in: Some(SIGN_IN.to_owned()),
+        machines: machines.collect(),
+        tunnels: Some(limit),
+        asking: false,
+        problem: None,
+    });
+}
+
 fn open(app: &mut App, dark: bool, page: Page) {
     environments::scene(app, dark);
     app.machines.map.as_list = true;
