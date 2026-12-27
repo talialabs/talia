@@ -295,7 +295,7 @@ async fn what_is_typed_wrong_is_one_line_and_the_help_has_examples() {
         ),
         (
             "tunnel --domian x",
-            "Did you mean `--domain`? See `",
+            " tunnel setup --domain`? See `",
             "tunnel",
         ),
         (
