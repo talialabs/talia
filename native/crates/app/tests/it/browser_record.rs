@@ -255,8 +255,10 @@ fn a_device_screen_is_recorded_and_saved_when_it_is_no_longer_watched() {
 
 #[test]
 fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    CLOCK.store(scenes::NOW, Ordering::SeqCst);
     let folder = tempfile::tempdir().expect("a folder");
-    let mut runtime = scene("two-servers-browser");
+    let mut runtime = scene_timed("two-servers-browser", || CLOCK.load(Ordering::SeqCst));
     runtime.state.downloads = Some(folder.path().to_owned());
     runtime.update(|_, _| ());
     settle(&mut runtime);
@@ -283,7 +285,8 @@ fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is()
     }
     assert_eq!(saved(folder.path()).len(), 1);
     assert_eq!(runtime.state.main().expect("one").environment, "Tower");
-    assert!(shows(&runtime, "Recording saved"));
+    // The movie may take longer than the app waits for it.
+    finished(&mut runtime, &CLOCK, "Recording saved");
 }
 
 /// What is done on the page while it is recorded.

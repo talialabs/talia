@@ -169,12 +169,6 @@ fn file_in(folder: &Path, of: &str, now: Millis) -> PathBuf {
     path
 }
 
-/// A movie that was ended because its server's screen went.
-pub struct Ended {
-    path: PathBuf,
-    failed: Option<String>,
-}
-
 impl App {
     /// Ends every recording of the shown server, before its screen or the program goes, and waits
     /// a little for the files. What was saved is said by [`App::say_recordings`].
@@ -185,21 +179,27 @@ impl App {
         }
     }
 
-    /// Says where those movies are, on whatever server is shown now.
+    /// When one of them that is not written yet is asked after again.
+    pub(crate) fn left_recordings_due(&self) -> Option<Millis> {
+        (!self.recorded.is_empty() && !self.is_window_closed()).then(|| self.now + TICK)
+    }
+
+    /// Says where those movies are, on whatever server is shown now, once they are written.
     pub(crate) fn say_recordings(&mut self) -> bool {
         if self.recorded.is_empty() || self.main().is_none() || self.is_window_closed() {
             return false;
         }
-        let ended = std::mem::take(&mut self.recorded);
-        let Some(main) = self.main_mut() else {
+        let (done, ending): (Vec<_>, Vec<_>) = std::mem::take(&mut self.recorded)
+            .into_iter()
+            .partition(Finishing::done);
+        self.recorded = ending;
+        let Some(main) = self.main_mut().filter(|_| !done.is_empty()) else {
             return false;
         };
-        for Ended { path, failed } in ended {
-            match failed {
-                Some(why) => {
-                    main.notify(Notice::error("Unable to stop recording").text(why));
-                }
-                None => main.say_recorded(None, path),
+        for finishing in done {
+            match finishing.take() {
+                Ok((path, _)) => main.say_recorded(None, path),
+                Err(why) => main.notify(Notice::error("Unable to stop recording").text(why)),
             }
         }
         true
@@ -482,7 +482,7 @@ impl Main {
         format!("{}:{:02}", seconds / 60, seconds % 60)
     }
 
-    pub(super) fn end_all_recordings(&mut self) -> Vec<Ended> {
+    pub(super) fn end_all_recordings(&mut self) -> Vec<Finishing> {
         let pages: Vec<Page> = self.browser.records.running.iter().cloned().collect();
         for (thread, tab) in pages {
             self.stop_page_recording(&thread, &tab);
@@ -493,22 +493,13 @@ impl Main {
         }
         let ending = std::mem::take(&mut self.browser.records.ending);
         self.browser.records.due = None;
-        let mut tries = LAST_WAIT;
-        (ending.into_iter())
-            .map(|(_, finishing)| {
-                while !finishing.done() && tries > 0 {
-                    tries -= 1;
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let path = finishing.path.clone();
-                let failed = if finishing.done() {
-                    finishing.take().err()
-                } else {
-                    Some(format!("{} was not finished.", path.display()))
-                };
-                Ended { path, failed }
-            })
-            .collect()
+        for _ in 0..LAST_WAIT {
+            if ending.iter().all(|(_, finishing)| finishing.done()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        ending.into_iter().map(|(_, finishing)| finishing).collect()
     }
 
     pub fn stop_page_recording(&mut self, thread: &str, tab: &str) {

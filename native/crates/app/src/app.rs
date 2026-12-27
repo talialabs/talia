@@ -388,7 +388,7 @@ pub struct App {
     /// The app or its window is asked to go while a draft is unsaved.
     parting: Option<Parting>,
     /// Movies ended with their server's screen, to be said.
-    recorded: Vec<browser_record::Ended>,
+    recorded: Vec<talia_native_client::browser_record::Finishing>,
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
@@ -1458,6 +1458,7 @@ impl App {
         { std::iter::once(front).chain(beside) }
             .filter_map(|main| self.next_change_of(main))
             .chain(self.labels_change_at(front))
+            .chain(self.left_recordings_due())
             .min()
     }
 
