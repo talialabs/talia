@@ -285,7 +285,9 @@ pub fn are_in(thread: &ThreadView) -> bool {
         text.contains("![") && sources(text).into_iter().any(is_got)
     };
     thread.items.iter().any(|item| match &item.kind {
-        Kind::User { attachments, .. } => attached(attachments),
+        Kind::User {
+            attachments, text, ..
+        } => attached(attachments) || named(text),
         Kind::Question(asked) => attached(&asked.files),
         Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text) => {
             named(text)

@@ -124,6 +124,8 @@ fn a_thread_has_pictures_when_the_server_is_asked_for_one() {
             json!({"text": "See", "attachments": [file]}),
         ))
     };
+    let words = json!({"text": "See ![a page](/tmp/page.png)"});
+    assert!(has(item("user_message", words)));
     assert!(sent("image", "image/png"));
     assert!(sent("file", "video/mp4"));
     assert!(!sent("file", "application/pdf"));
