@@ -486,7 +486,11 @@ fn over_an_unencrypted_way_the_person_pairs_by_hand_and_reads_why() {
     press(&mut runtime, &button);
     let asked = calls(&runtime, "peerLinks.pairClient");
     let number = asked.last().expect("asked for a pairing").0;
-    let answer = Ok(json!({"type": "credential", "label": "Tide", "offerWithheld": true}));
+    let answer = Ok(
+        json!({"type": "unsupported", "environmentId": "attic", "label": "Tide",
+        "urls": [], "reason": "refused"}),
+    );
+    heard(&mut runtime, Event::OfferWithheld);
     heard(&mut runtime, Event::Answered { number, answer });
     until(&mut runtime, "why", |runtime| {
         says(

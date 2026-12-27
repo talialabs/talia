@@ -305,7 +305,8 @@ impl Worker {
                 let mut answer = value.unwrap_or_default();
                 // Whoever stands there would be paired with. The person does that by hand.
                 if command.method == linked::PAIR && self.gate.active().is_plain() {
-                    linked::withhold(&mut answer);
+                    answer = linked::withhold(&answer);
+                    self.tell(Event::OfferWithheld);
                 }
                 let answer = Ok(answer);
                 self.tell(Event::Answered { number, answer });

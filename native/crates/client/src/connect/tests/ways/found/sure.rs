@@ -39,20 +39,22 @@ impl Both {
         let call = linked::pair("elsewhere");
         self.client.act(Action::Call { number, call });
         let answered = async {
+            let mut withheld = false;
             loop {
-                let event = self.client.next_event().await.expect("an event");
-                if let Event::Answered {
-                    number: one,
-                    answer,
-                } = event
-                    && one == number
-                {
-                    return answer.expect("an answer");
+                match self.client.next_event().await.expect("an event") {
+                    Event::OfferWithheld => withheld = true,
+                    Event::Answered {
+                        number: one,
+                        answer,
+                    } if one == number => return (answer.expect("an answer"), withheld),
+                    _ => {}
                 }
             }
         };
         let answer = tokio::time::timeout(PATIENCE, answered).await;
-        linked::Offer::of(&answer.expect("in time")).expect("an offer")
+        let (answer, withheld) = answer.expect("in time");
+        let offer = linked::Offer::of(&answer).expect("an offer");
+        linked::Offer { withheld, ..offer }
     }
 
     /// What is on the disk, as an app from before writes it, with these addresses more.

@@ -37,6 +37,8 @@ pub struct State {
     /// The moves that are not followed by themselves any more, until their thread is chosen again:
     /// they were followed, or a tab was closed and left the copy here in front.
     gone_to: HashSet<String>,
+    /// The offer of a pairing that is answered next had what is not taken.
+    pub(super) withheld: bool,
 }
 
 /// The rows of a pane and the open ones they were made with.
@@ -613,12 +615,14 @@ impl App {
         }
         let machine = read.machine.clone();
         main.call(linked::pair(&machine), move |main, answer| {
+            let withheld = std::mem::take(&mut main.linked_threads.withheld);
             let Some(read) = main.linked_threads.read.get_mut(&prefix) else {
                 return;
             };
             // Without one the person can still pair by hand.
-            let offer = answer.ok().and_then(|answer| Offer::of(&answer));
-            if let Some(offer) = &offer {
+            let mut offer = answer.ok().and_then(|answer| Offer::of(&answer));
+            if let Some(offer) = &mut offer {
+                offer.withheld = withheld;
                 read.label.clone_from(&offer.label);
             }
             let machine = read.machine.clone();
