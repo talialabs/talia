@@ -988,7 +988,7 @@ fn an_agents_pointer_takes_no_press_of_the_persons() {
     });
     trial.tick();
     // Smaller than the room for it: it stands in the middle, no larger than it is.
-    let small = json!({"viewport": {"_tag": "freeform", "width": 200, "height": 100}});
+    let small = json!({"viewport": {"_tag": "freeform", "width": 240, "height": 240}});
     trial.agents("resized", "tab_7", &small);
     trial.tick();
     trial.points();
