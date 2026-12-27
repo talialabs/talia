@@ -6331,10 +6331,11 @@ page only while it is marked, in a world that the page's scripts do not reach.
   rectangles, and a box or a line would hide what it marks.
 - The page hears no wheel: the app scrolls what is under the pointer by a script, but nothing within a frame. What is
   typed does not reach the page.
-- WebKit takes a script of the app's for a press of the person's, in each world, for the whole process and from when it runs. So from when one is sent
-  until six seconds after its answer (a minute where none comes) the engines refuse what a page may do only after a press: opening tabs, asking for
-  files, going to this computer's addresses. That holds for all tabs that opened one another, since they share a process. A real press ends it for its
-  tab. What they cannot refuse: the page can write to the clipboard then. What an agent's press opens in such a tab can be refused with it.
+- WebKit takes a script of the app's for a press of the person's, in each world, for the whole process, and for what the page then does by a
+  timer. How long that lasts is the page's to choose. So once one ran the engines refuse what a page may do only after a press (opening tabs, asking for
+  files, going to this computer's addresses) until the tab is really pressed again. That holds for all tabs that opened one another, since they share a
+  process. What they cannot refuse: the page can write to the clipboard then. What an agent's press opens in such a tab can be refused with it, and
+  a press by VoiceOver may be until a key or a button is pressed (not tried).
 - One script for the pointer and one for the wheel are under way at a time; what comes meanwhile is taken together.
 - However it ends, the page has the keyboard again (`keys_back`).
 - The page's zoom by two fingers on a Mac goes back to 1 as the marking begins: the boxes are at the page's own places.

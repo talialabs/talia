@@ -67,10 +67,6 @@ const LONGEST_ADDRESS: usize = 16384;
 const LONGEST_QUESTION: usize = 4096;
 /// A click that a script made up has none of the person's before it.
 const PRESS_COUNTS: Duration = Duration::from_secs(2);
-/// So long WebKit may take a script of the app's for a press on the page.
-const LOOK_COUNTS: Duration = Duration::from_secs(6);
-/// One that is not answered may still be to come.
-const UNANSWERED: Duration = Duration::from_secs(60);
 /// Signs of an answer that the page's own scripts may have made.
 const LONGEST_ANSWER: usize = 256 * 1024;
 /// Sites tell a browser by this, and give one they do not know a page for old ones.
@@ -484,7 +480,7 @@ pub(super) struct State {
   running: RefCell<Vec<Running>>,
   opened: Cell<(Option<Instant>, u32)>,
   pressed: Cell<Option<Instant>>,
-  own: Rc<Looks>,
+  looked: Looked,
   /// When somebody pressed here last, whatever became of it.
   hand: Cell<Option<Instant>>,
   new: Cell<Option<New>>,
@@ -538,18 +534,12 @@ fn may_go(address: &str) -> bool {
   is_web(address) || ["about:", "blob:", "data:"].iter().any(|one| begins(address, one))
 }
 
-/// The app's own scripts in a tab and in all that it opened: these share a process, and WebKit takes such a
-/// script for a press of the person's in all of it. A page can hold one up until it likes, so it counts from
-/// its answer.
-#[derive(Default)]
-struct Looks {
-  waits: Cell<u32>,
-  sent: Cell<Option<Instant>>,
-  ended: Cell<Option<Instant>>,
-}
+/// When the app ran a script last in a tab, or in one of those that opened one another. They share a process, and
+/// WebKit takes such a script for a press of the person's in all of it.
+type Looked = Rc<Cell<Option<Instant>>>;
 
 impl State {
-  fn new(store: &Rc<Store>, downloads: &Rc<Downloads>, wakes: &Rc<dyn Fn()>, own: Rc<Looks>) -> Rc<Self> {
+  fn new(store: &Rc<Store>, downloads: &Rc<Downloads>, wakes: &Rc<dyn Fn()>, looked: Looked) -> Rc<Self> {
     Rc::new(Self {
       store: Rc::clone(store),
       downloads: Rc::clone(downloads),
@@ -564,7 +554,7 @@ impl State {
       running: RefCell::default(),
       opened: Cell::new((None, 0)),
       pressed: Cell::new(None),
-      own,
+      looked,
       hand: Cell::new(None),
       new: Cell::new(None),
       ended: Cell::new(false),
@@ -716,17 +706,11 @@ impl State {
     self.hand.set(self.pressed.get());
   }
 
-  /// Whether what WebKit takes for the work of a press can only be that of a script of the app's.
+  /// Whether what WebKit takes for the work of a press may be that of a script of the app's. A page can hold one
+  /// up, and what it does later for it, until it likes: so only a press that came after the last one counts.
   fn is_unasked(&self) -> bool {
-    let own = &self.own;
-    let Some(sent) = own.sent.get() else {
-      return false;
-    };
-    if own.waits.get() > 0 && sent.elapsed() < UNANSWERED {
-      return true;
-    }
-    let is_later = self.hand.get().is_some_and(|at| at > sent);
-    !is_later && own.ended.get().is_some_and(|at| at.elapsed() < LOOK_COUNTS)
+    let looked = self.looked.get();
+    looked.is_some_and(|looked| self.hand.get().is_none_or(|at| at <= looked))
   }
 
   /// One press of the person's, once.
@@ -1237,6 +1221,8 @@ define_class!(
       if let Some(drive) = self.ivars().drive.get() {
         drive.presses.set(false);
       }
+      // What is chosen in the menu then is the person's.
+      self.ivars().hand.set(Some(Instant::now()));
       unsafe { msg_send![super(self), rightMouseDown: event] }
     }
 
@@ -1746,7 +1732,7 @@ fn popup(
   }
   let tab = Tab::with(
     mtm,
-    State::new(&state.store, &state.downloads, &state.wakes, Rc::clone(&state.own)),
+    State::new(&state.store, &state.downloads, &state.wakes, Rc::clone(&state.looked)),
     configuration,
   );
   if let Some(drive) = drive {
@@ -2045,14 +2031,9 @@ impl Tab {
   /// a world where the page's own do not reach, or among them. It is no press of anybody's.
   /// [`Said::Looked`] has this number then.
   pub fn looks(&self, number: u64, is_apart: bool, body: &str) {
-    let own = Rc::clone(&self.state.own);
-    own.waits.set(own.waits.get() + 1);
-    own.sent.set(Some(Instant::now()));
-    own.ended.set(own.sent.get());
+    self.state.looked.set(Some(Instant::now()));
     let state = Rc::downgrade(&self.state);
     let done = RcBlock::new(move |value: *mut AnyObject, _: *mut NSError| {
-      own.waits.set(own.waits.get().saturating_sub(1));
-      own.ended.set(Some(Instant::now()));
       let Some(state) = state.upgrade() else { return };
       // SAFETY: WebKit gives a value that is there while the block runs, or none.
       let words = unsafe { value.as_ref() }.and_then(|value| value.downcast_ref::<NSString>());

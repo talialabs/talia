@@ -40,3 +40,6 @@ wait 800
 wait 800
 > look 2 13 1 dispatchEvent(new%20Event('beside'))%3B%20return%20document.title
 wait 1000
+# What it had the engine do for the script, long after the answer.
+> look 2 14 1 dispatchEvent(new%20Event('soon'))%3B%20return%20document.title
+wait 8000

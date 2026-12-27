@@ -285,7 +285,8 @@ fn a_page_that_is_left_or_let_go_is_put_back() {
 
 #[test]
 fn each_way_out_gives_the_page_its_keys() {
-    let ways: [(&str, fn(&mut Trial)); 3] = [
+    type Way = (&'static str, fn(&mut Trial));
+    let ways: [Way; 3] = [
         ("the button that began it", |trial| {
             trial.clicks("browser-pick");
         }),
