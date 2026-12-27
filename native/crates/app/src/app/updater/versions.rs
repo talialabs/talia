@@ -120,7 +120,7 @@ pub struct Versions {
     /// The window is to be looked at: nothing else is in the way.
     look_at_window: bool,
     /// The countdown is over: the restart begins, unless that look finds something.
-    due: bool,
+    counted: bool,
     /// When it is looked again.
     again: Option<Millis>,
     /// Until when dictated words are waited for.
@@ -171,7 +171,7 @@ impl Versions {
         self.in_use = None;
         self.looked = None;
         self.look_at_window = false;
-        self.due = false;
+        self.counted = false;
         self.again = None;
         self.words = None;
     }
@@ -328,7 +328,7 @@ impl App {
         let in_window = matches!(holds, None | Some(Stands::Field | Stands::Open));
         let stands = if let Some(holds) = holds {
             wait.since = None;
-            versions.due = false;
+            versions.counted = false;
             // Agents, servers and other machines are heard. Nothing tells that somebody comes back or
             // closes what is open.
             versions.again = match holds {
@@ -340,7 +340,7 @@ impl App {
         } else {
             let since = *wait.since.get_or_insert(now);
             let left = (since + COUNTDOWN - now).clamp(0, COUNTDOWN);
-            versions.due |= left == 0;
+            versions.counted |= left == 0;
             let seconds = (left + SECOND - 1) / SECOND;
             let next = left - (seconds - 1) * SECOND;
             versions.again = Some(now + if left == 0 { SECOND } else { next });
@@ -348,7 +348,7 @@ impl App {
         };
         if in_window {
             let lately = |at: Millis| (at..at + SECOND / 2).contains(&now);
-            versions.look_at_window |= versions.due || !versions.looked.is_some_and(lately);
+            versions.look_at_window |= versions.counted || !versions.looked.is_some_and(lately);
         } else {
             versions.in_use = None;
             versions.looked = None;
@@ -364,13 +364,13 @@ impl App {
         let versions = &mut self.updater.versions;
         versions.in_use = in_use;
         versions.looked = Some(now);
-        let due = std::mem::take(&mut versions.due);
+        let counted = std::mem::take(&mut versions.counted);
         let changed = self.tend_the_wait(now);
         let counts = self.updater.versions.stands().is_some_and(Stands::counts);
-        if due && counts {
+        if counted && counts {
             self.restart_agreed();
         }
-        changed || due
+        changed || counted
     }
 
     /// Stops no agent but those that the person agreed to: one that begins until the quit is waited

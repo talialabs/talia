@@ -1139,8 +1139,9 @@ impl App {
             .action("Restart now", |main| main.restart_now = true)
             .stays();
         if let Some((server, number, _)) = before {
-            let main = self.server_mut(&server);
-            if let Some(main) = main.filter(|main| main.has_notice(number)) {
+            if let Some(main) = self.server_mut(&server)
+                && main.has_notice(number)
+            {
                 main.replace_notice(number, notice);
                 self.everything.restarts = Some((server, number, words));
                 return;
