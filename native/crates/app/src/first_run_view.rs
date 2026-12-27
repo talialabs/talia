@@ -139,7 +139,11 @@ pub(crate) fn welcome(
             .chain([end, agents])
             .collect()
     } else {
+        // Opened again it is this page alone, so the other app's card stands on it.
+        let other = (welcome.reopened && main.other_app_is_there())
+            .then(|| other_app(look, main, config, welcome.importing));
         ([agents].into_iter().chain(projects))
+            .chain(other)
             .chain([end])
             .collect()
     };
@@ -546,7 +550,7 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     }
     let part = row().key("end").items_center().gap(12.0);
     // "Back": it was opened from the settings, and leaves without importing.
-    let back = welcome.review.then(|| {
+    let back = (welcome.review || welcome.reopened).then(|| {
         Button::new("Back")
             .variant(Variant::Ghost)
             .size(Size::Micro)

@@ -142,3 +142,24 @@ fn the_licences_are_listed_searched_opened_and_left() {
     press(&mut runtime, "view-licenses");
     assert!(says(&runtime, "tokio "), "the search is emptied");
 }
+
+/// "Welcome page" opens the first start again, from its agents, and it can be left.
+#[test]
+fn the_welcome_is_opened_again_and_left() {
+    let mut runtime = scene("update-about");
+    press(&mut runtime, "about-welcome");
+    assert!(has(&runtime, "welcome-page"));
+    assert!(says(&runtime, "Welcome to talia"));
+    assert!(
+        has(&runtime, "agents"),
+        "the whole of it, not the import alone"
+    );
+    press(&mut runtime, "Back");
+    assert!(!has(&runtime, "welcome-page"));
+
+    let mut runtime = scene("update-about");
+    press(&mut runtime, "about-welcome");
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert!(!has(&runtime, "welcome-page"));
+}

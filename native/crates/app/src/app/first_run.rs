@@ -68,6 +68,8 @@ pub struct Welcome {
     /// Opened from the settings to import projects: the list is there without a ready agent,
     /// and it can be left.
     pub review: bool,
+    /// Opened again from Settings, About: its first page, and it can be left.
+    pub reopened: bool,
     /// A search is under way, and another is due after it.
     pub searching: bool,
     again: bool,
@@ -124,6 +126,7 @@ impl Default for Welcome {
             started: false,
             listing: Listing::default(),
             review: false,
+            reopened: false,
             searching: false,
             again: false,
             setup: VecDeque::new(),
@@ -772,13 +775,32 @@ impl App {
         self.tell_menu_bar();
     }
 
+    /// Settings, About, "Welcome page": the welcome again, from its agents.
+    pub fn open_welcome(&mut self) {
+        let kept = self.kept_import();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.close_settings();
+        // One that is still there, behind the settings, is come back to.
+        if main.first_run.welcome.is_none() {
+            main.first_run.decided = true;
+            main.first_run.welcome = Some(Welcome {
+                reopened: true,
+                ..Welcome::with(kept)
+            });
+            main.welcome_opened();
+        }
+        self.tell_menu_bar();
+    }
+
     /// "Back" and Escape of a welcome that was opened from the settings. True when it was left.
     pub(crate) fn leave_welcome(&mut self) -> bool {
         let Some(main) = self.main_mut() else {
             return false;
         };
         let welcome = main.first_run.welcome.as_ref();
-        if !welcome.is_some_and(|one| one.review && !one.importing) {
+        if !welcome.is_some_and(|one| (one.review || one.reopened) && !one.importing) {
             return false;
         }
         main.first_run.welcome = None;
@@ -929,7 +951,8 @@ impl App {
         let left = failed || unseen || welcome.started && !goes_on;
         // The picks of a list that was hidden are for when it is opened again.
         let picked = welcome.picks.is_some() || welcome.listing.picked_from();
-        let put_by = !main.projects_open() && picked;
+        // Nor was a list seen whose search is not back.
+        let put_by = picked && (!main.projects_open() || !welcome.scan.there());
         let here = self.this_server().is_some();
         if here && left {
             self.keep_import();
@@ -1632,6 +1655,31 @@ mod review {
             !welcome::welcomed(&app.store),
             "nothing came, and it is never offered again"
         );
+    }
+
+    /// "Start" while the folders are still looked for does not forget what was ticked before.
+    #[test]
+    fn what_was_ticked_stays_when_start_comes_before_the_search() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = App::new(Store::in_home(home.path()), || 0);
+        crate::settings_scenes::limits(&mut app, true, 46);
+        app.machines.current = Some("here".into());
+        let ticked = welcome::Kept {
+            server: "here".to_owned(),
+            selection: None,
+            started: false,
+            sessions: Some(vec!["one".to_owned()]),
+        };
+        welcome::keep(&app.store, &ticked).unwrap();
+        let main = app.main_mut().expect("a server is shown");
+        main.set_config(&serde_json::json!({"settings": {}, "providers": [{
+            "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+            "installed": true, "status": "ready", "auth": {"status": "authenticated"},
+        }]}));
+        app.open_welcome();
+        app.start_welcome();
+        let kept = welcome::kept(&app.store).expect("what was ticked");
+        assert_eq!(kept.sessions, ticked.sessions);
     }
 
     /// What "Start" took by the usual rule is still picked after a restart, projects by then.
