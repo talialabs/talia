@@ -33,7 +33,8 @@ is exact to one picture of a 60 Hz display, 17 ms.
   counts as failed and is left out, and the table says so.
 - **Pictures and videos** are timed until nothing changes any more where the thread ends: a picture that is half there is
   not shown. With the server on another machine that is 62 ms away there and back in this group, at 20 Mbit/s, and what
-  came from it is counted at the network, all of it, not the files alone. So a picture that an app shows from its own disk is
+  came from it is counted at the network, all of it, not the files alone: in the whole step (15 s, or 8 s when it is opened again)
+  with the three seconds before it, and for the first opening of the pictures also until those in sight are whole and ten seconds later. So a picture that an app shows from its own disk is
   seen there, also after it was quit and started; what an app loads during that start itself is not in the number. The group
   is the last of a round, after what the memory is counted for, and begins from the kept home again.
 - **The terminal** is timed until its last line stands there: what is printed line by line has no "nearly".

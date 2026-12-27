@@ -17,6 +17,8 @@ const middle = (all) => {
 const shown = (r) => r.shown_ms ?? null;
 /** Until nothing changes any more, for what is written line by line. */
 const still = (r) => r.still_ms ?? null;
+/** What had come from the other machine when nothing changed any more, or so many ms later, if the step was that long. */
+const receivedAt = (later) => (r) => (r.received ? (still(r) === null || r.still_ms + later > r.seconds * 1000 ? null : (r.received.findLast(([ms]) => ms <= r.still_ms + later)?.[1] ?? 0)) : undefined);
 const cpuShare = (r) => r.cpu_ms / (r.seconds * 10);
 const peak = (r) => r.mb_peak;
 const quantile = (all, part) => all.toSorted((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * part))];
@@ -63,6 +65,8 @@ export const TABLE = [
     ["Thread of 20 screenshots, first time, until those in sight are whole", "pictures-first", still, second],
     ["The same, again", "pictures-again", still, second],
     ["The same, after the app was quit and started", "pictures-restarted", still, second],
+    ["Received from the other machine until those in sight are whole, first time", "pictures-first", receivedAt(0), tenth],
+    ["Received after ten seconds more, in which nobody scrolls", "pictures-first", receivedAt(10_000), tenth],
     ["Received from the other machine, first time", "pictures-first", (r) => r.received_mb, tenth],
     ["Received, again", "pictures-again", (r) => r.received_mb, tenth],
     ["Received when it is opened after such a start", "pictures-restarted", (r) => r.received_mb, tenth],
