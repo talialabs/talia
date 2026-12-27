@@ -176,6 +176,23 @@ fn a_thread_opened_before_there_is_a_connection_loads_on_when_it_comes() {
     assert_eq!(asked(&runtime), before + 1);
 }
 
+/// The clock stands still, so an ask that was lost would keep the next one back.
+#[test]
+fn a_reader_at_the_top_before_there_is_a_connection_gets_the_page_when_it_comes() {
+    let mut runtime = scene("one-fold");
+    let whole = turns(&runtime, &[2; 40]);
+    let connects = |to: State| move |view: &mut View| view.connection = to;
+    sees(&mut runtime, connects(State::Connecting { failures: 0 }));
+    shows(&mut runtime, part(&whole, 40));
+    let before = asked(&runtime);
+    runtime.wheel(600.0, 400.0, 100_000.0);
+    drawn(&mut runtime);
+    assert!(edges(&runtime, "earlier").is_some(), "at the top");
+    assert_eq!(asked(&runtime), before, "nobody would hear it");
+    sees(&mut runtime, connects(State::Connected { failures: 0 }));
+    assert_eq!(asked(&runtime), before + 1);
+}
+
 #[test]
 fn a_page_that_failed_is_asked_for_by_a_press_only_and_then_it_goes_on() {
     let mut runtime = scene("one-fold");

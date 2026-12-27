@@ -278,12 +278,8 @@ impl Main {
         top_of(self.rows.iter().map(|entry| &entry.row))
     }
 
-    /// The first row is in sight. Where loading failed, the row asks to be pressed. Without a
-    /// connection nobody would hear it: [`Main::earlier_goes_on`] asks once there is one.
+    /// The first row is in sight. Where loading failed, the row asks to be pressed.
     fn earlier_in_sight(&mut self, now: Millis) -> bool {
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
-            return false;
-        }
         let first = self.first_loaded().filter(|(_, more)| *more);
         first.is_some_and(|(first, _)| self.navigate.earlier.at_top(&first, now))
             && self.load_older()
@@ -314,11 +310,14 @@ impl Main {
     }
 
     /// The first item of the open thread that is loaded, and whether a page before it can be
-    /// asked for.
+    /// asked for. Without a connection nobody would hear it: [`Main::earlier_goes_on`] asks once
+    /// there is one.
     fn first_loaded(&self) -> Option<(String, bool)> {
         let thread = self.thread()?;
         let first = thread.items.first().map(|item| item.id.clone());
-        Some((first.unwrap_or_default(), thread.older == Older::More))
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let more = connected && thread.older == Older::More;
+        Some((first.unwrap_or_default(), more))
     }
 
     /// The conversation has moved. Where the reader is now is to be read from its rows, by the key
