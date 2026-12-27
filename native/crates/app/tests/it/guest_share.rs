@@ -5,7 +5,9 @@ use rune::{Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::SIZE;
 use talia_native::app::{App, Main};
-use talia_native::guest_share_scenes::{LINK, OWNER, active, long_name, messages, offered, say};
+use talia_native::guest_share_scenes::{
+    LINK, OWNER, active, long_name, messages, offered, say, tall,
+};
 use talia_native::scenes::NOW;
 use talia_native_client::alerts::Facts;
 use talia_native_client::attached::{File, Source};
@@ -508,9 +510,74 @@ fn a_message_taller_than_the_pane_says_where_it_starts() {
     assert!(!words(&runtime).contains(says));
 }
 
+/// The messages that say that they start further up.
+fn long_ones(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting && one.key.as_deref() == Some("guest-long"))
+        .filter_map(|one| {
+            let (_, of) = one.path.split_once("guest-message:")?;
+            of.split('/').next().map(str::to_owned)
+        })
+        .collect()
+}
+
+/// Each of them would fit alone, but the later one pushes the beginning of the earlier one out of
+/// sight.
+#[test]
+fn a_message_above_another_one_says_where_it_starts() {
+    let mut runtime = scene("guest-messages");
+    assert!(long_ones(&runtime).is_empty());
+    let [_, _, _, room] = double_press::places(&runtime, "timeline")[0];
+    // More than half of the pane.
+    let (mut lines, mut height) = (0, 66.0);
+    while height < room * 0.6 {
+        lines += 1;
+        height += 22.0;
+    }
+    change(&mut runtime, move |main| say(main, &tall(&[lines, lines])));
+    assert_eq!(long_ones(&runtime), ["guest-1"]);
+    change(&mut runtime, move |main| say(main, &tall(&[lines])));
+    assert!(long_ones(&runtime).is_empty());
+}
+
+/// In a thread without a message of its own.
+#[test]
+fn a_long_first_message_of_a_guest_can_be_read_and_answered() {
+    let mut runtime = scene_timed("empty", goes_on);
+    change(&mut runtime, |main| {
+        offered(main, &OWNER);
+        say(main, &tall(&[40]));
+    });
+    let place = |runtime: &Runtime<App>, key: &str| double_press::places(runtime, key)[0];
+    let scroll = |runtime: &mut Runtime<App>, by: f32| {
+        let [x, y] = middle(place(runtime, "timeline"));
+        runtime.wheel(x, y, by);
+        wait(runtime, 1.2);
+    };
+    let [_, top, _, height] = place(&runtime, "timeline");
+    let [_, _, _, bubble] = place(&runtime, "guest-bubble");
+    assert!(bubble > height, "{bubble} of {height}");
+    scroll(&mut runtime, 100_000.0);
+    assert!(
+        place(&runtime, "guest-bubble")[1] >= top,
+        "no way to its beginning"
+    );
+    scroll(&mut runtime, -100_000.0);
+    let (_, send) = button(&runtime, "guest-1", "guest-send").expect("Send");
+    assert!(
+        send[1] >= top && send[1] + send[3] <= top + height,
+        "{send:?}"
+    );
+    double_press::press(&mut runtime, middle(send));
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1["guestMessageId"], "guest-1");
+}
+
 /// What the file says is for the owner to judge before the agent reads it.
 #[test]
 fn the_preview_of_a_waiting_file_shows_what_is_in_it() {
+    const TIMES: &str = "/api/assets/t/times.md";
     let read = |guests: bool| {
         crate::still::forget();
         let mut runtime = scene("tools");
@@ -528,13 +595,13 @@ fn the_preview_of_a_waiting_file_shows_what_is_in_it() {
         let asked = { asked.into_iter() }
             .find(|(_, call)| call["resource"]["attachmentId"] == "guest-file");
         let (number, _) = asked.expect("it is asked for");
-        answer(&mut runtime, number, Ok(json!({"relativeUrl": "/times"})));
+        answer(&mut runtime, number, Ok(json!({"relativeUrl": TIMES})));
         let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
             Action::Fetch {
                 number,
                 source: Source::Path(path),
                 ..
-            } if path == "/times" => Some(*number),
+            } if path == TIMES => Some(*number),
             _ => None,
         });
         let number = number.expect("it is got");

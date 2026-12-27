@@ -291,6 +291,19 @@ pub(crate) fn waiting(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
+/// Its height counts for whether the beginning of a message is in sight.
+pub(crate) fn measured(it: El, main: &Main, id: &str) -> El {
+    let (pane, key) = (main.pane(), format!("{}:{id}", main.pane_key()));
+    it.on_layout_tx(
+        move |app: &mut App, [_, _, _, height]: [f32; 4], tx: &mut Tx| {
+            let main = app.main_with_mut(pane);
+            if !main.is_some_and(|main| main.note_guest_height(&key, height)) {
+                tx.live_only();
+            }
+        },
+    )
+}
+
 fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) -> El {
     let guest = glance_view::guest(look);
     let pane = main.pane();
@@ -346,8 +359,7 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
             .wrap_anywhere()
             .selectable(true)
     });
-    let key = format!("{}:{}", main.pane_key(), message.id);
-    let long = main.guest_message_is_long(&key).then(|| {
+    let long = main.guest_message_is_long(&message.id).then(|| {
         text("Long message: starts further up")
             .key("guest-long")
             .font(TINY)
@@ -377,7 +389,7 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
                 .color(guest)
                 .wrap_anywhere(),
         )
-        .child(
+        .child(measured(
             // Not a message of the thread yet: a line in dashes, and no ground.
             col()
                 .key("guest-bubble")
@@ -387,18 +399,12 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
                 .radius(14.0)
                 .border(1.0, guest.alpha(0.5))
                 .border_dash(4.0, 3.0)
-                .on_layout_tx(
-                    move |app: &mut App, [_, _, _, height]: [f32; 4], tx: &mut Tx| {
-                        let main = app.main_with_mut(pane);
-                        if !main.is_some_and(|main| main.note_guest_height(&key, height)) {
-                            tx.live_only();
-                        }
-                    },
-                )
                 .children(files)
                 .children(names)
                 .children(words),
-        )
+            main,
+            &message.id,
+        ))
         .children(long)
         .children(answers)
 }

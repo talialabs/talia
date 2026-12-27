@@ -9,7 +9,7 @@ use talia_native_client::guest_share::Share;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::details_card_scenes::allow;
-use crate::scenes::{NOW, Scene, answer_call, invented, tools};
+use crate::scenes::{NOW, Scene, answer_call, invented, show, thread_of, tools};
 use crate::{labs_view, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -35,8 +35,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("guest-hidden-dark", |app| shared(app, true, &hidden())),
     ("guest-names", |app| names(app, false)),
     ("guest-names-dark", |app| names(app, true)),
-    ("guest-long", |app| shared(app, false, &long())),
-    ("guest-long-dark", |app| shared(app, true, &long())),
+    ("guest-long", |app| shared(app, false, &tall(&[90]))),
+    ("guest-long-dark", |app| shared(app, true, &tall(&[90]))),
+    ("guest-long-two", |app| shared(app, false, &tall(&[16, 16]))),
+    ("guest-long-two-dark", |app| {
+        shared(app, true, &tall(&[16, 16]));
+    }),
+    ("guest-first", |app| first(app, false)),
+    ("guest-first-dark", |app| first(app, true)),
     ("guest-labs", |app| labs(app, false)),
     ("guest-labs-dark", |app| labs(app, true)),
 ];
@@ -143,19 +149,21 @@ fn named() -> Value {
     )
 }
 
-/// A message that is taller than the pane.
-fn long() -> Value {
-    let lines: String = (1..=90)
-        .map(|line| format!("{line}. The lamp turns once in ten seconds.\n"))
-        .collect();
-    share(
-        "2026-12-22T09:00:00.000Z",
-        Some("Ada"),
-        &json!([{
-            "id": "guest-1", "status": "pending", "submittedAt": "2026-12-21T11:58:00.000Z",
-            "text": format!("This is where it starts.\n{lines}Thanks!"), "attachments": [],
-        }]),
-    )
+/// Messages that wait, `guest-1` and on, each with so many lines between its first and its last.
+#[must_use]
+pub fn tall(lines: &[usize]) -> Value {
+    let messages = { lines.iter().enumerate() }.map(|(index, lines)| {
+        let lines: String = (1..=*lines)
+            .map(|line| format!("{line}. The lamp turns once in ten seconds.\n"))
+            .collect();
+        json!({
+            "id": format!("guest-{}", index + 1), "status": "pending", "attachments": [],
+            "submittedAt": "2026-12-21T11:58:00.000Z",
+            "text": format!("This is where it starts.\n{lines}Thanks!"),
+        })
+    });
+    let messages: Vec<Value> = messages.collect();
+    share("2026-12-22T09:00:00.000Z", Some("Ada"), &json!(messages))
 }
 
 /// Guest links are on, and the session may do what `scopes` says.
@@ -177,6 +185,16 @@ pub fn say(main: &mut Main, share: &Value) {
 
 fn shared(app: &mut App, dark: bool, share: &Value) {
     tools(app, dark);
+    share_shown(app, share);
+}
+
+/// A guest writes the first message of a thread, longer than the pane.
+fn first(app: &mut App, dark: bool) {
+    show(app, dark, thread_of(Vec::new(), &[]));
+    share_shown(app, &tall(&[40]));
+}
+
+fn share_shown(app: &mut App, share: &Value) {
     // Else every link has expired by the day the picture is taken.
     app.hold_clock(|| NOW);
     if let Some(main) = app.main_mut() {

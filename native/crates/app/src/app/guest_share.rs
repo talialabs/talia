@@ -24,9 +24,12 @@ const COPIED_FOR: Millis = 2_000;
 /// How long after a question about this session's rights that had no answer it is asked again.
 const ASK_AGAIN: Millis = 5_000;
 
-/// What stands around a message when its buttons are at the end of the pane: the guest's name, the
-/// buttons, and the room that the pill takes.
-const AROUND: f32 = 72.0 + crate::pill_view::ROOM;
+/// What stands around each message that waits: the guest's name, the buttons, and the room to the
+/// next one.
+const AROUND: f32 = 72.0;
+
+/// What stands below the messages while the thread's folder is gone, among their heights.
+pub(crate) const MISSING: &str = "missing-folder";
 
 #[derive(Default)]
 pub struct State {
@@ -36,7 +39,7 @@ pub struct State {
     /// The shares that are being ended and the messages that are being answered, by their ids. One
     /// the server took stays here: its news may come after its answer.
     busy: HashSet<String>,
-    /// How tall the messages that wait are, by their pane and id.
+    /// How tall the messages that wait are, and what stands below them, by their pane and id.
     heights: HashMap<String, f32>,
     /// When to ask again what this session may do.
     ask_at: Option<Millis>,
@@ -221,11 +224,23 @@ impl Main {
         before.is_none_or(|before| (before - height).abs() > 0.5)
     }
 
-    /// The beginning of this message is out of sight when its buttons come into it.
+    /// At the end of the conversation of this pane the beginning of this message is out of sight: it
+    /// and all that stands below it are taller than the pane.
     pub(crate) fn guest_message_is_long(&self, message: &str) -> bool {
+        let share = self.thread().and_then(|thread| thread.shared.as_ref());
+        let height = |id: &str| {
+            let key = format!("{}:{id}", self.pane_key());
+            self.guest_share.heights.get(&key).copied()
+        };
+        let from_here: f32 = { share.into_iter() }
+            .flat_map(|share| share.waiting.iter())
+            .skip_while(|one| one.id != message)
+            .filter_map(|one| height(&one.id))
+            .map(|height| height + AROUND)
+            .sum();
+        let missing = { self.missing_folder() }.and_then(|_| height(MISSING));
         let room = self.navigate.size.1;
-        let height = self.guest_share.heights.get(message);
-        room > 0.0 && height.is_some_and(|height| height + AROUND > room)
+        room > 0.0 && from_here + missing.unwrap_or(0.0) + crate::pill_view::ROOM > room
     }
 
     /// This file came with a message of a guest that waits.

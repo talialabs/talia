@@ -77,7 +77,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - What a person approves is all there and hides nothing (`client/src/approval_text.rs`, the
   web app's `approvalTextParts`): the command, the reason and a change's diff are kept whole,
   past 100,000 characters as their beginning and end, and each character a screen would not
-  draw stands by its name. The worktree commands, an MCP app's question and the handoff, link
+  draw stands by its name. Not as in the web app: of the combining marks on one letter five are drawn and the rest
+  named, since a pile of them covers the lines beside it. The worktree commands, an MCP app's question and the handoff, link
   and secret cards use the same function. Copying from the card gives the characters
   themselves (the web app copies the names). Unlike the form before, a non-breaking or wide
   space is not named. A question of the agent's is not treated so.
@@ -1047,7 +1048,8 @@ task).
   All words of a guest that reach the agent stand on the owner's screen, uncut: the text, the guest's name (the server
   puts it before the text), and the name and the type of each file, listed under the cards, which cut them. `Share::read`
   names the characters that are not drawn and turns long runs of empty lines and spaces into words that say so. A message
-  taller than the pane says above its buttons that it starts further up. The buttons of a message that waits go by `keys::meant_here`: the next message comes up to where the last one was.
+  whose beginning is out of sight at the end of the conversation, because it and what stands below it are taller than
+  the pane, says so above its buttons. In a thread without rows the messages scroll as well (`thread::bare`). The buttons of a message that waits go by `keys::meant_here`: the next message comes up to where the last one was.
   While the switch is off the line says "Guest link paused", since the server keeps the share and only lets nobody in.
   Not as in the web app: the switch in Labs stays while signed out, because `talia tunnel` serves guests without an
   account and because off has to stay possible; "Sign in" stands under it.
