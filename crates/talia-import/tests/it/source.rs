@@ -277,18 +277,18 @@ async fn a_database_with_a_damaged_page_is_copied_all_the_same() {
     let home = Home::at(HEAD).await;
     let db = home.database();
     db.execute_batch(PAIRS).unwrap();
-    let of = |sql: &str| -> u64 { db.query_row(sql, [], |row| row.get(0)).unwrap() };
+    let of = |sql: &str| -> u32 { db.query_row(sql, [], |row| row.get(0)).unwrap() };
     let size = of("PRAGMA page_size");
     let root = of("SELECT rootpage FROM sqlite_schema WHERE name = 'pairs'");
     drop(db);
     let database = home.state().join("statev2.sqlite");
     let mut bytes = std::fs::read(&database).unwrap();
     // The last page of the table, which the last entry of its root names.
-    let root = usize::try_from((root - 1) * size).unwrap();
+    let root = usize::try_from(u64::from(root - 1) * u64::from(size)).unwrap();
     let at = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
     assert_eq!(bytes[root], 5, "the root of a table has pages below it");
     let mut page = at(root + 8);
-    let of_page = |page: u32| usize::try_from((u64::from(page) - 1) * size).unwrap();
+    let of_page = |page: u32| usize::try_from(u64::from(page - 1) * u64::from(size)).unwrap();
     while bytes[of_page(page)] == 5 {
         page = at(of_page(page) + 8);
     }
