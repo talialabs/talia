@@ -10,18 +10,27 @@ name: T3 Code
 <li><strong>How far it is.</strong> talia is an alpha. T3 Code is older and does more. talia answers {{answered}} of the {{all}} calls that T3 Code’s web app can make, counted on {{counted}}, and an answered call isn’t always a working feature.</li>
 </ul>
 <h2>Which is faster?</h2>
-<p>It depends: talia starts sooner and needs less memory, T3 Code opens long threads sooner.</p>
+<p>It depends: talia starts sooner, opens long threads sooner and needs less memory. T3 Code is quicker to find words in a long thread and scrolls it more smoothly.</p>
 <table>
-<caption>As measured on 22 December 2026</caption>
-<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code’s server</th></tr></thead>
+<caption>On a Mac, the app with its server. Measured on 27 December 2026</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Start, until the server answers</th><td class="better">0.2–0.5 s</td><td>2.7 s</td></tr>
-<tr><th scope="row">Memory at rest</th><td class="better">326–332 MB</td><td>390–475 MB</td></tr>
-<tr><th scope="row">Processor time, 60 s idle</th><td class="better">0.3 s</td><td>0.7–1.4 s</td></tr>
-<tr><th scope="row">Open a thread of 2,000 turns</th><td>2.1–2.4 s</td><td class="better">0.8–1.1 s</td></tr>
+<tr><th scope="row">Start the app, until the first page shows</th><td class="better">1.1 s</td><td>4.6 s</td></tr>
+<tr><th scope="row">Memory after the start</th><td class="better">88 MB</td><td>528 MB</td></tr>
+<tr><th scope="row">Open a thread of 30,000 entries</th><td class="better">0.32 s</td><td>0.54 s</td></tr>
+<tr><th scope="row">Find words in that thread</th><td>4.7 s</td><td class="better">2.1 s</td></tr>
+<tr><th scope="row">Short stops while you scroll it for 5 s</th><td>16</td><td class="better">8</td></tr>
 </tbody>
 </table>
-<p class="note">Measured with invented data: 3,000 threads, a 925 MB database. Two runs each on a busy machine; T3 Code’s server is its packaged build on Node. talia did less than it that day.</p>
+<table>
+<caption>On a Linux server, with the app on another computer. Measured on 27 December 2026</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
+<tbody>
+<tr><th scope="row">The server’s memory before you connect</th><td class="better">108 MB</td><td>287 MB</td></tr>
+<tr><th scope="row">Show 300,000 lines in the terminal</th><td>1.3 s</td><td class="better">0.5 s</td></tr>
+</tbody>
+</table>
+<p class="note">Five rounds each; the table has the middle one. The better side is bold, and in every row even its worst round beat the other’s best. A stop is a pause of more than 50 ms. Measured with talia 0.1.0-rehearsal.44 and T3 Code 0.1.19-nightly.20261227.6872 and invented threads, on GitHub’s virtual machines. The one with Linux has no graphics chip, and the other computer is simulated by a network that takes 20 ms there and back. <a href="https://github.com/talialabs/talia/blob/main/bench/apps/README.md">How it is measured, and how to repeat it</a></p>
 <h2>Try it with your own threads</h2>
 <p>The import copies. T3 Code can go on running, and nothing of it is changed.</p>
 <ul>
