@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full, Limited};
-use hyper::body::{Bytes, Incoming};
+use hyper::body::{Body, Bytes, Incoming};
 use hyper::{Method, Request, Response, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
@@ -13,7 +13,7 @@ use url::Url;
 use url::form_urlencoded::Serializer;
 
 use crate::access::{Ask, Reply};
-use crate::keys::Keys;
+use crate::keys::{Keys, Unanswered};
 use crate::pairing::Pairing;
 use crate::store::Session;
 use crate::transport::{self, Trust};
@@ -372,10 +372,38 @@ async fn web_answer(
 /// A file of the server's by the path it gave for it, which says who may have it: no token.
 pub(crate) async fn file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> {
     let request = Request::builder().uri(path);
-    let answer = keys
-        .transfer(PATIENCE, request, Bytes::new(), false)
-        .await?;
-    Ok(read_status(answer.0, answer.1)?.to_vec())
+    let answer = tokio::time::timeout(PATIENCE, keys.request(request, Bytes::new(), false))
+        .await
+        .map_err(|_| HttpError::Silent)?
+        .map_err(|error| match error {
+            Unanswered::NotSent(why) => HttpError::NotSent(why),
+            Unanswered::Lost(why) => HttpError::Unreachable(keys.origin(), why),
+        })?;
+    let status = answer.status();
+    let body = as_long_as_it_comes(answer.into_body(), PATIENCE).await?;
+    Ok(read_status(status, body)?.to_vec())
+}
+
+/// All of a body, however long that takes over a slow line, as in a browser: it is given up only when
+/// nothing of it has come for `quiet`. With a limit for the whole, large pictures that came side by
+/// side were thrown away unfinished and got again from their beginning.
+async fn as_long_as_it_comes<B>(body: B, quiet: Duration) -> Result<Bytes, HttpError>
+where
+    B: Body<Data = Bytes> + Unpin,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let mut body = Limited::new(body, LARGEST_ANSWER);
+    let mut all = Vec::new();
+    loop {
+        let piece = tokio::time::timeout(quiet, body.frame()).await;
+        let Some(piece) = piece.map_err(|_| HttpError::Silent)? else {
+            return Ok(all.into());
+        };
+        let piece = piece.map_err(|error| HttpError::Unreadable(error.to_string()))?;
+        if let Some(piece) = piece.data_ref() {
+            all.extend_from_slice(piece);
+        }
+    }
 }
 
 /// What the server answers to this session.
@@ -646,6 +674,53 @@ mod tests {
             let _ = socket.write_all(&answer);
         });
         format!("http://{address}/a.svg")
+    }
+
+    /// A body of `pieces` of one byte, each `every` after the one before.
+    struct Slow {
+        pieces: usize,
+        every: Duration,
+        next: std::pin::Pin<Box<tokio::time::Sleep>>,
+    }
+
+    impl Slow {
+        fn new(pieces: usize, every: Duration) -> Self {
+            Self {
+                pieces,
+                every,
+                next: Box::pin(tokio::time::sleep(every)),
+            }
+        }
+    }
+
+    impl Body for Slow {
+        type Data = Bytes;
+        type Error = std::io::Error;
+
+        fn poll_frame(
+            mut self: std::pin::Pin<&mut Self>,
+            context: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Result<hyper::body::Frame<Bytes>, Self::Error>>> {
+            if self.pieces == 0 {
+                return std::task::Poll::Ready(None);
+            }
+            std::task::ready!(self.next.as_mut().poll(context));
+            self.pieces -= 1;
+            self.next = Box::pin(tokio::time::sleep(self.every));
+            let piece = hyper::body::Frame::data(Bytes::from_static(b"x"));
+            std::task::Poll::Ready(Some(Ok(piece)))
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_file_may_take_long_and_only_a_silent_server_is_given_up() {
+        // Ten times as long as the server may be silent.
+        let slow = Slow::new(20, PATIENCE / 2);
+        let got = as_long_as_it_comes(slow, PATIENCE).await.unwrap();
+        assert_eq!(got.len(), 20);
+        let silent = Slow::new(1, PATIENCE * 2);
+        let got = as_long_as_it_comes(silent, PATIENCE).await;
+        assert!(matches!(got, Err(HttpError::Silent)));
     }
 
     /// A host that says `answer`, and the request's head as it was asked.
