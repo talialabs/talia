@@ -143,8 +143,6 @@ pub enum Heard {
         default: String,
     },
     Asked,
-    /// The page wants files: whether several.
-    Files(bool),
 }
 
 type Answer = Result<Value, String>;
@@ -1201,7 +1199,6 @@ impl Driver {
                 let closed = json!({ "result": true, "userInput": "" });
                 self.says("Page.javascriptDialogClosed", &closed);
             }
-            Heard::Files(several) => self.wants_files(several),
         }
         self.0.changed.send_replace(());
         (self.0.wake)();

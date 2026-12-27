@@ -470,6 +470,8 @@ impl Host {
                         state.out = None;
                         state.why = Some("the connection to the server ended".into());
                     }
+                    // The pages are the person's again, with their pickers and downloads.
+                    self.begins_anew();
                     tell(Seen::Lost);
                 }
                 Err(why) => {

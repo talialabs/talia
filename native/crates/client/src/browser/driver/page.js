@@ -238,6 +238,7 @@ ${valued(Function, script)}`;
       input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
     },
+    drops: ({ upload }) => void objects.delete(upload),
     hides() {
       hides = performance.now() + 2000;
     },
@@ -341,7 +342,8 @@ ${valued(Function, script)}`;
   let [watched, picked] = [null, null];
   const isPicker = (one) => one?.localName === "input" && one.type === "file";
   const ends = (event) => {
-    if (!event.isTrusted || performance.now() > hides) return;
+    // That of a dialog in the field passes here too, and a page can have one end when it likes.
+    if (!event.isTrusted || event.target !== event.currentTarget || performance.now() > hides) return;
     hides = 0;
     event.stopImmediatePropagation();
     picked = event.currentTarget;

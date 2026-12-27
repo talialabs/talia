@@ -586,12 +586,16 @@ impl ServerBrowser {
         }
     }
 
-    /// Hears what a page the app draws downloads, until the app has it no more.
-    /// Its session stays then, unlike those of a browser that ends.
+    /// Has the app give what its page downloads and hears of it, until the app has
+    /// the page no more. Its session stays then, unlike those of a browser that
+    /// ends. The tab does not wait for the folder to be there.
     fn follow_downloads(&self, browser: &Arc<Running>) {
         let mut events = browser.connection.events(BROWSER);
         let (server, browser) = (self.me.clone(), Arc::downgrade(browser));
         tokio::spawn(async move {
+            if let (Some(server), Some(browser)) = (server.upgrade(), browser.upgrade()) {
+                server.accept_downloads(&browser, None).await;
+            }
             while let Some(event) = events.recv().await {
                 let (Some(server), Some(browser)) = (server.upgrade(), browser.upgrade()) else {
                     break;
@@ -827,7 +831,6 @@ impl ServerBrowser {
                 .and_then(|target| target["targetId"].as_str())
                 .ok_or_else(|| failed("The desktop tab has no page."))?;
             self.follow_downloads(&browser);
-            self.accept_downloads(&browser, None).await;
             let place = Place {
                 browser: Arc::clone(&browser),
                 context: None,

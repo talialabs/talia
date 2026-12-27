@@ -1705,9 +1705,29 @@ impl Tab {
         matches!(self.initial.get(), Some(Ok(loaded)) if loaded.download)
     }
 
+    /// Whether what is at `url` is saved as a file, beside the `before` that the
+    /// tab had, within `ABORTED_WAIT` and `limit`.
+    pub(crate) async fn saves(&self, url: &str, before: u64, limit: Duration) -> bool {
+        let mut changes = self.changed.subscribe();
+        let asked = downloads::address(url);
+        let comes = async {
+            while self.kept.newest_since(asked, before).is_none() {
+                if changes.changed().await.is_err() {
+                    return false;
+                }
+            }
+            true
+        };
+        tokio::select! {
+            comes = timeout(&*self.clock, limit.min(ABORTED_WAIT), comes) => comes.unwrap_or(false),
+            () = self.gone.cancelled() => false,
+        }
+    }
+
     /// Tells of a saved download: a blank tab that was sent to it shows it in
     /// place of a page, and otherwise whoever holds the tab is offered it.
     pub(crate) async fn offer_download(&self, saved: &Saved) {
+        self.changed.send_replace(());
         if let Some(generation) = self.waiting_for(saved.address) {
             self.settle_aborted(generation, Some(saved)).await;
             return;

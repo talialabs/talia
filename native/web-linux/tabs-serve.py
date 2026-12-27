@@ -77,11 +77,20 @@ const given = async ({ target }) => {
   say('given ' + all.join(', '));
 };
 papers.onchange = given;
+// A field that would be taken for the one a picker is for: a dialog in it ends whenever the page likes, with an event of
+// the engine's that passes through the field.
+const decoy = Object.assign(document.createElement('input'), { type: 'file', onchange: () => say('the decoy was given') });
+const dialog = document.createElement('dialog');
+decoy.append(dialog); document.body.append(decoy);
+decoy.click();
+const forges = () => { if (!dialog.open) dialog.show(); dialog.requestClose?.(); };
 // In no document, as most pages do it.
 choose.addEventListener('click', () => {
   const one = Object.assign(document.createElement('input'), { type: 'file', accept: '.csv', onchange: given });
   one.oncancel = () => say('none chosen');
   one.click();
+  const all = setInterval(forges, 1);
+  setTimeout(() => clearInterval(all), 1500);
 });
 apart.addEventListener("click", () => window.open('/gate', 'gate', 'width=420,height=300'));
 stuck.onclick = () => setTimeout(() => { for (;;); });

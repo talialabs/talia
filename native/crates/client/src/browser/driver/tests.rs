@@ -986,16 +986,15 @@ async fn a_picker_is_the_servers_while_it_wants_it() {
     stage.comes("frame", &[0], "https://b.example/");
     let is_on = |on: bool| json!({"enabled": on});
     // The person's, of which the server hears nothing.
-    assert!(!stage.driver.picks_for_server());
+    assert!(!stage.driver.wants_files(true));
     stage.asks(1, "Page.setInterceptFileChooserDialog", is_on(true));
     stage.answer(1, |_, _| Value::Null).await;
-    assert!(stage.driver.picks_for_server());
     stage.events();
     // A frame cannot say that it was asked for.
     stage.said(json!({"of": "frame", "picks": 5}));
     assert!(stage.named().is_empty());
 
-    stage.driver.hears(Heard::Files(true));
+    assert!(stage.driver.wants_files(true));
     let mut hides = Vec::new();
     let mut ended = false;
     for _ in 0..10 {
@@ -1036,16 +1035,30 @@ async fn a_picker_is_the_servers_while_it_wants_it() {
 
     stage.asks(2, "Page.setInterceptFileChooserDialog", is_on(false));
     stage.answer(2, |_, _| Value::Null).await;
-    assert!(!stage.driver.picks_for_server());
+    assert!(!stage.driver.wants_files(true));
+    // The person opens one while the server's is about to end: that is not ended, and nobody hears.
+    stage.asks(4, "Page.setInterceptFileChooserDialog", is_on(true));
+    stage.answer(4, |_, _| Value::Null).await;
+    assert!(stage.driver.wants_files(false));
+    Stage::rest().await;
+    stage.asks(5, "Page.setInterceptFileChooserDialog", is_on(false));
+    Stage::rest().await;
+    assert!(!stage.driver.wants_files(false));
+    stage.answer(5, |_, _| Value::Null).await;
+    tokio::time::advance(Duration::from_secs(1)).await;
+    Stage::rest().await;
+    assert!(!stage.driver.orders().contains(&Order::NoFiles));
+    stage.said(json!({"of": "top", "picks": 7}));
+    assert!(stage.events().is_empty());
     // The server goes while one is open: the page is not left with it.
     stage.asks(3, "Page.setInterceptFileChooserDialog", is_on(true));
     stage.answer(3, |_, _| Value::Null).await;
-    stage.driver.hears(Heard::Files(false));
+    assert!(stage.driver.wants_files(false));
     let (nobody, _) = mpsc::unbounded_channel();
     stage.to_page = nobody;
     Stage::rest().await;
     assert!(stage.driver.orders().contains(&Order::NoFiles));
-    assert!(!stage.driver.picks_for_server());
+    assert!(!stage.driver.wants_files(false));
 }
 
 #[tokio::test(start_paused = true)]

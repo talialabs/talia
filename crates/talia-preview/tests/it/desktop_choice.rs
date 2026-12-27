@@ -629,11 +629,13 @@ async fn files_of_a_page_the_app_draws() -> anyhow::Result<()> {
         answer.map_err(|error| anyhow::anyhow!("{error:?}"))
     };
     let pickers = || std::mem::take(&mut told.lock().expect("told").pickers);
-    until("the end of the opening", || {
-        told.lock().expect("told").pickers.last() == Some(&false)
+    // An opening presses nothing: a picker meanwhile is the person's.
+    until("the folder", || {
+        !told.lock().expect("told").folder.is_empty()
     })
     .await?;
-    pickers();
+    world.settle().await;
+    assert_eq!(pickers(), [false; 0]);
     asks(Operation::Evaluate, json!({ "expression": "1" })).await?;
     until("the person's turn", || {
         told.lock().expect("told").pickers.len() == 2

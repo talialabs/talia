@@ -487,6 +487,7 @@ impl ServerBrowser {
             });
             return Ok(());
         };
+        let downloads_before = tab.kept.count();
         let navigating = tab.unless_signing_in(tab.navigate(url));
         let Some(answer) = timeout(&*self.clock, limit_time, navigating).await else {
             return Err(HostError::timed_out(
@@ -499,14 +500,23 @@ impl ServerBrowser {
             return Ok(());
         };
         let answer = answer.map_err(HostError::execution)?;
-        if answer.download {
+        let is_aborted =
+            { answer.error.as_ref() }.is_some_and(|error| error.contains("ERR_ABORTED"));
+        // The app's engine does not say that it is a file.
+        let is_file = answer.download
+            || is_aborted && tab.drawn().is_some() && {
+                let left =
+                    limit_time.saturating_sub(self.clock.monotonic().saturating_sub(started));
+                tab.saves(url, downloads_before, left).await
+            };
+        if is_file {
             return Err(HostError::execution(format!(
                 "{url} is a file this browser cannot show, so it was downloaded instead. preview_status lists it under downloads."
             )));
         }
         if let Some(error) = &answer.error {
             // So that what is read next is the failed address, not the last one.
-            if !error.contains("ERR_ABORTED") {
+            if !is_aborted {
                 tab.wait_for_error_page(Duration::from_secs(1)).await;
             }
             return Err(HostError::execution(format!(
@@ -633,7 +643,6 @@ impl ServerBrowser {
             {
                 return Err(pending_dialog());
             }
-            let _operates = tab.operates();
             if new {
                 if let Err(error) = self.arrive(&tab, url.as_deref(), limit).await {
                     // The agent gets no id for it; a hidden tab left behind

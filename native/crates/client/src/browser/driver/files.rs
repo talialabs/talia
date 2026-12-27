@@ -8,7 +8,7 @@
 //! and nobody hears of it.
 
 use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::io::{self, Read as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,6 +32,8 @@ const MOST_ACTS: usize = 200;
 const MOST_GIVEN: u64 = 512 * 1024 * 1024;
 const OTHERS: &str = "The page was given other files meanwhile";
 const PART: usize = 3 * 1024 * 1024;
+/// So much is copied until it is asked again whether it is still wanted.
+const COPIED: u64 = 16 * 1024 * 1024;
 /// So long may a page take to say which of its fields the picker was for.
 const NAMED: Duration = Duration::from_secs(2);
 
@@ -54,6 +56,8 @@ struct Picker {
 
 #[derive(Default)]
 pub(super) struct Files {
+    /// Which run of the driver's has it. One that ends may do so after the next has begun.
+    run: u64,
     /// Whether the page's pickers are the server's to answer.
     pub intercepts: bool,
     /// The one that is being looked at.
@@ -70,15 +74,18 @@ pub(super) struct Files {
 }
 
 /// While the server drives the page.
-pub(super) struct Served<'a>(&'a Driver);
+pub(super) struct Served<'a>(&'a Driver, u64);
 
 impl Drop for Served<'_> {
     fn drop(&mut self) {
-        let picker = std::mem::take(&mut self.0.lock().files).picker;
-        // The page could else open no other.
-        if picker.is_some_and(|picker| !picker.is_ended) {
-            self.0.order(Order::NoFiles);
-        }
+        let files = {
+            let mut state = self.0.lock();
+            if state.files.run != self.1 {
+                return;
+            }
+            std::mem::take(&mut state.files)
+        };
+        self.0.leaves(files);
     }
 }
 
@@ -99,10 +106,19 @@ fn numbered() -> String {
 }
 
 /// Writes a new file that only this person may read, and leaves none that is not whole.
-fn copy(from: &mut File, to: &Path) -> io::Result<()> {
+fn copy(from: &mut File, to: &Path, is_wanted: impl Fn() -> bool) -> io::Result<()> {
     let mut options = OpenOptions::new();
     let mut file = options.write(true).create_new(true).mode(0o600).open(to)?;
-    let copied = io::copy(from, &mut file).map(drop);
+    let copied = loop {
+        if !is_wanted() {
+            break Err(io::ErrorKind::Interrupted.into());
+        }
+        match io::copy(&mut from.take(COPIED), &mut file) {
+            Ok(0) => break Ok(()),
+            Ok(_) => {}
+            Err(error) => break Err(error),
+        }
+    };
     if copied.is_err() {
         let _ = fs::remove_file(to);
     }
@@ -145,8 +161,24 @@ async fn looked_at(path: &str) -> Result<(Given, u64), String> {
 
 impl Driver {
     pub(super) fn serves_files(&self) -> Served<'_> {
-        self.lock().files = Files::default();
-        Served(self)
+        let (run, before) = {
+            let mut state = self.lock();
+            let run = state.number();
+            let new = Files {
+                run,
+                ..Files::default()
+            };
+            (run, std::mem::replace(&mut state.files, new))
+        };
+        self.leaves(before);
+        Served(self, run)
+    }
+
+    /// The page could open no other picker, if the server's stayed.
+    fn leaves(&self, files: Files) {
+        if files.picker.is_some_and(|picker| !picker.is_ended) {
+            self.order(Order::NoFiles);
+        }
     }
 
     /// Hears each message of the server's before it is done.
@@ -193,6 +225,20 @@ impl Driver {
         let said: Vec<_> = files.iter().map(|file| file.said.clone()).collect();
         let order = json!({ "do": "takes", "object": object, "files": said });
         let upload = self.ask(of, order).await?;
+        let sent = self.sends(&files, of, &upload, &is_last).await;
+        let last = if sent.is_ok() { "gives" } else { "drops" };
+        let ended = self.ask(of, json!({ "do": last, "upload": upload })).await;
+        sent.and(ended).map(|_| json!({}))
+    }
+
+    /// The bytes of the files, a part at a time.
+    async fn sends(
+        &self,
+        files: &[Given],
+        of: &str,
+        upload: &Value,
+        is_last: &(dyn Fn() -> bool + Sync),
+    ) -> Answer {
         let mut left = MOST_GIVEN;
         for (at, file) in files.iter().enumerate() {
             let failed = |error: io::Error| format!("{}: {error}", file.path.display());
@@ -215,25 +261,27 @@ impl Driver {
                 self.ask(of, order).await?;
             }
         }
-        if !is_last() {
-            return refused(OTHERS);
+        match is_last() {
+            true => Ok(Value::Null),
+            false => refused(OTHERS),
         }
-        self.ask(of, json!({ "do": "gives", "upload": upload }))
-            .await?;
-        Ok(json!({}))
     }
 
     // The page's picker.
 
-    /// Whether the page's next picker is the server's to answer, and not the person's.
+    /// The page has opened a picker, for several files or one. Whether it is the server's to answer,
+    /// and not the person's.
     #[must_use]
-    pub fn picks_for_server(&self) -> bool {
-        self.lock().files.intercepts
-    }
-
-    pub(super) fn wants_files(&self, is_several: bool) {
+    pub fn wants_files(&self, is_several: bool) -> bool {
         {
             let mut state = self.lock();
+            if !state.files.intercepts {
+                // The engine has ended the one before. What is still to come of that one would else
+                // be taken for this one's.
+                state.files.picker = None;
+                state.orders.retain(|order| *order != Order::NoFiles);
+                return false;
+            }
             let number = state.number();
             state.files.picker = Some(Picker {
                 number,
@@ -242,6 +290,7 @@ impl Driver {
             });
         }
         self.0.picks.notify_one();
+        true
     }
 
     /// The engine's own picker ends with nothing chosen, and says so to the field that it was for:
@@ -335,7 +384,12 @@ impl Driver {
         // It may be a large one, and here is the thread that draws.
         std::thread::spawn(move || {
             let to = folder.join(&guid);
-            let is_whole = copy(&mut file, &to).is_ok();
+            let is_wanted = || {
+                let files = &driver.lock().files;
+                let is = |all: &[String]| all.contains(&guid);
+                is(&files.under_way) && !is(&files.given_up)
+            };
+            let is_whole = copy(&mut file, &to, is_wanted).is_ok();
             driver.ends(&guid, is_whole.then_some(&to));
         });
         is_agents

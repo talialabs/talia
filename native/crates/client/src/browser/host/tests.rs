@@ -277,6 +277,30 @@ async fn what_an_earlier_connection_waits_for_ends_with_it() {
 }
 
 #[tokio::test]
+async fn a_page_whose_server_is_gone_asks_the_person_for_files() {
+    let mut stage = stage("here");
+    let driver = stage.host.attach(&key("1"), || {});
+    let mut server = stage.takes_in().await;
+    assert_eq!(next(&mut server).await["type"], "attached");
+    let wants = json!({
+        "id": 1, "method": "Page.setInterceptFileChooserDialog", "params": {"enabled": true},
+    });
+    says(&mut server, cdp("1", &wants)).await;
+    assert_eq!(next(&mut server).await["type"], "cdp");
+    assert!(driver.wants_files(false));
+    // It ends without a word, in the middle of an agent's work, and does not come again.
+    drop(server);
+    assert_eq!(stage.seen.recv().await, Some(Seen::Lost));
+    let is_the_persons = async {
+        while driver.wants_files(false) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(5), is_the_persons).await;
+    assert!(waited.is_ok());
+}
+
+#[tokio::test]
 async fn another_server_is_not_given_the_sign_in() {
     let stage = stage("another");
     assert!(!is_here(stage.folder.path(), "here"));

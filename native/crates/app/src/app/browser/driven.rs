@@ -435,10 +435,9 @@ impl Main {
                 default: question.default.clone(),
             },
             News::Asked => Heard::Asked,
-            News::Files(several, _) if driver.picks_for_server() => Heard::Files(*several),
+            News::Files(several, _) => return driver.wants_files(*several),
             _ => return false,
         });
-        // The person is shown no picker that is not theirs.
-        matches!(news, News::Files(..))
+        false
     }
 }

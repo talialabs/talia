@@ -1097,7 +1097,7 @@ impl Main {
         (changed, due)
     }
 
-    fn hears_here(&mut self, key: &Key, news: News) {
+    fn hears_here(&mut self, key: &Key, mut news: News) {
         // A link, a redirect or a script leads there as well as what is typed.
         let is_elsewhere = match &news {
             News::At(at) => self.is_of_the_server(&at.url),
@@ -1112,7 +1112,11 @@ impl Main {
             { self.browser.here.pages.get(key) }.and_then(|page| page.driver.clone())
             && self.tells_driver(key, &driver, &news)
         {
-            return;
+            if !matches!(news, News::Files(..)) {
+                return;
+            }
+            // The person is not asked for that, and the engine has ended what they were asked before.
+            news = News::Filed;
         }
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;

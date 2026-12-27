@@ -633,7 +633,7 @@ never an agent's; its agents have that server's Chromium, as upstream.
   reaches nothing through the app that it could not reach itself.
 - A page's picker is the agent's only while one acts on the page (or a viewer elsewhere holds it); else the person picks, and the server
   does not hear of it. WebKit does not say which field a picker is for. So the engine's own is ended with nothing chosen, and WebKit sends the
-  field its `cancel`: `page.js` takes that for the answer and keeps it from the page. A page cannot forge it, so a frame cannot get the
+  field its `cancel`: `page.js` takes that for the answer and keeps it from the page. A page cannot forge it (one that only passes through the field, from a dialog in it, does not count), so a frame cannot get the
   file that was meant for another. For a field that stands in no document `console.js` tells of each `click()` and `showPicker()`. Not found, and
   so ended without a word to the agent: a field in a closed shadow tree. `cancel` came with Safari 16.4.
 - The files themselves go through `page.js` in parts of 3 MB, and the page holds them in memory: 512 MB at once at most, and no folders.
