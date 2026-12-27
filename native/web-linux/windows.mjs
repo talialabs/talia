@@ -27,29 +27,34 @@ const texts = [
 ];
 
 const browser = await openBrowser();
-const { product } = await browser.send("Browser.getVersion");
-const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
-const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
-const windowOf = async (id) => (await browser.send("Browser.getWindowForTarget", { targetId: id })).windowId;
-const pages = async () => (await browser.send("Target.getTargets")).targetInfos.filter((one) => one.type === "page").map((one) => one.targetId);
-const own = await windowOf(targetId);
+let product;
 const lines = [];
-for (const text of texts) {
-  const before = await pages();
-  const expression = `void open("about:blank", "_blank", ${JSON.stringify(text)})`;
-  const { exceptionDetails } = await browser.send("Runtime.evaluate", { expression, userGesture: true }, sessionId);
-  if (exceptionDetails) throw new Error(exceptionDetails.text);
-  let opened = [];
-  for (let tries = 0; !opened.length; tries++) {
-    if (tries > 100) throw new Error(`nothing is opened for ${JSON.stringify(text)}`);
-    await delay(20);
-    opened = (await pages()).filter((one) => !before.includes(one));
+try {
+  ({ product } = await browser.send("Browser.getVersion"));
+  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
+  const windowOf = async (id) => (await browser.send("Browser.getWindowForTarget", { targetId: id })).windowId;
+  const pages = async () => (await browser.send("Target.getTargets")).targetInfos.filter((one) => one.type === "page").map((one) => one.targetId);
+  const own = await windowOf(targetId);
+  for (const text of texts) {
+    const before = await pages();
+    const expression = `void open("about:blank", "_blank", ${JSON.stringify(text)})`;
+    const { exceptionDetails } = await browser.send("Runtime.evaluate", { expression, userGesture: true }, sessionId);
+    if (exceptionDetails) throw new Error(exceptionDetails.text);
+    let opened = [];
+    for (let tries = 0; !opened.length; tries++) {
+      if (tries > 100) throw new Error(`nothing is opened for ${JSON.stringify(text)}`);
+      await delay(20);
+      opened = (await pages()).filter((one) => !before.includes(one));
+    }
+    if (opened.length !== 1) throw new Error(`${opened.length} pages for ${text}`);
+    lines.push(`${(await windowOf(opened[0])) === own ? 0 : 1}\t${encodeURIComponent(text)}`);
+    await browser.send("Target.closeTarget", { targetId: opened[0] });
   }
-  if (opened.length !== 1) throw new Error(`${opened.length} pages for ${text}`);
-  lines.push(`${(await windowOf(opened[0])) === own ? 0 : 1}\t${encodeURIComponent(text)}`);
-  await browser.send("Target.closeTarget", { targetId: opened[0] });
+} finally {
+  // Also after a fault: it would go on for ever.
+  await browser.close();
 }
-await browser.close();
 const file = new URL("windows.tsv", import.meta.url);
 writeFileSync(file, `# ${product}, by windows.mjs: 1 for a window of its own, 0 for a tab, and the text.\n${lines.join("\n")}\n`);
 console.log(`${product}: ${lines.length} texts, ${lines.filter((one) => one[0] === "0").length} are tabs`);

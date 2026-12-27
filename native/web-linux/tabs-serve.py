@@ -61,7 +61,8 @@ AGENT = """<!doctype html><title>Harbour desk</title><meta name=color-scheme con
 <a id=beside href="/quay" target=_blank>Quay</a> <button id=apart>Gate</button><br>
 <button id=hover>Tide</button> <span id=tip>High water at noon</span>
 <div id=box><div style="height:400px">Notes</div></div>
-<iframe src="/agent-frame" width=300 height=60 title="Signals"></iframe>
+<iframe src="/agent-frame" width=300 height=60 title="Signals"></iframe><br>
+<a id=tide href="/tide.csv">Tide table</a> <label>Papers <input type=file id=papers multiple></label> <button id=choose>Choose</button>
 <ul id=said></ul><p style="margin-top:900px"><button id=deep>Below</button></p>
 <script>
 const say = (words) => { const li = document.createElement('li'); li.textContent = words; said.append(li); };
@@ -71,6 +72,17 @@ document.addEventListener('keydown', (e) => { if (e.target !== ship) say('key ' 
 berth.onchange = () => say('berth ' + berth.value);
 box.onscroll = () => { box.onscroll = null; say('scrolled'); };
 ask.onclick = () => say('answered ' + confirm('Light the lamp?'));
+const given = async ({ target }) => {
+  const all = await Promise.all([...target.files].map(async (one) => `${one.name} ${one.type} ${one.size > 99 ? one.size : await one.text()}`));
+  say('given ' + all.join(', '));
+};
+papers.onchange = given;
+// In no document, as most pages do it.
+choose.addEventListener('click', () => {
+  const one = Object.assign(document.createElement('input'), { type: 'file', accept: '.csv', onchange: given });
+  one.oncancel = () => say('none chosen');
+  one.click();
+});
 apart.addEventListener("click", () => window.open('/gate', 'gate', 'width=420,height=300'));
 stuck.onclick = () => setTimeout(() => { for (;;); });
 addEventListener('message', (e) => say('frame ' + e.data));
@@ -107,6 +119,9 @@ class Site(http.server.BaseHTTPRequestHandler):
         if self.path == "/file":
             name = 'attachment; filename="../../a b.txt"'
             self.answer(200, b"words of the file", Content_Disposition=name, Content_Type="text/plain")
+        elif self.path == "/tide.csv":
+            name = 'attachment; filename="tide.csv"'
+            self.answer(200, b"noon,4.2", Content_Disposition=name, Content_Type="text/csv")
         elif self.path == "/zip":
             self.answer(200, b"PK", Content_Type="application/zip")
         elif self.path == "/endless":

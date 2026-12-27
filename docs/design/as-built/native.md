@@ -626,7 +626,19 @@ never an agent's; its agents have that server's Chromium, as upstream.
 - A page that another opened and that can still reach it (`window.open`, not a plain link) shares a process with it, on Linux every such
   page. A script without an end in one stops them all. When an agent leaves that page its process is ended, and the others say "This page
   stopped." with a button that loads them again. In upstream's desktop app they go on: Chromium can end the script alone, WebKit cannot.
-- Not there yet: downloads, files for a page and recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
+- Files, by upstream's rules (`driver/files.rs`): an agent gives a page any file of this computer by its whole path, and
+  what such a tab downloads goes to the server as well, whoever began it: its folder is the one an agent reads. The person is
+  offered it too, but not what began within five seconds after an agent did something in the page (`AGENT_INPUT_WINDOW_MS`). The
+  engine tells of a download when it is over and how long it took. The server runs on this computer as the same person, so it
+  reaches nothing through the app that it could not reach itself.
+- A page's picker is the agent's only while one acts on the page (or a viewer elsewhere holds it); else the person picks, and the server
+  does not hear of it. WebKit does not say which field a picker is for. So the engine's own is ended with nothing chosen, and WebKit sends the
+  field its `cancel`: `page.js` takes that for the answer and keeps it from the page. A page cannot forge it, so a frame cannot get the
+  file that was meant for another. For a field that stands in no document `console.js` tells of each `click()` and `showPicker()`. Not found, and
+  so ended without a word to the agent: a field in a closed shadow tree. `cancel` came with Safari 16.4.
+- The files themselves go through `page.js` in parts of 3 MB, and the page holds them in memory: 512 MB at once at most, and no folders.
+  Upstream's Chromium reads them from the disk, without a limit.
+- Not there yet: dragging and recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the
