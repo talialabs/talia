@@ -164,7 +164,7 @@ pub(crate) fn welcome_row(look: &Look, main: &Main) -> El {
     let row = setting(
         look,
         "Welcome page",
-        "See your agents, import projects, and set up your phone.",
+        "See your agents and import projects.",
         None,
         vec![open],
     );

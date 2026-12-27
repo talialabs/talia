@@ -139,7 +139,11 @@ pub(crate) fn welcome(
             .chain([end, agents])
             .collect()
     } else {
+        // Opened again it is this page alone, so the other app's card stands on it.
+        let other = (welcome.reopened && main.other_app_is_there())
+            .then(|| other_app(look, main, config, welcome.importing));
         ([agents].into_iter().chain(projects))
+            .chain(other)
             .chain([end])
             .collect()
     };
