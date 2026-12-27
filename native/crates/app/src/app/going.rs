@@ -230,6 +230,8 @@ impl Main {
         self.turns.task_line_open = None;
         self.swap_queued_edit();
         self.settle_requests();
+        // One that was loaded ahead is drawn at once: its pictures are asked for as its own.
+        self.load_pictures();
         self.refold();
         show(self, id);
         if self.is_front() {

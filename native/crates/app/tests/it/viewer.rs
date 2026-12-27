@@ -13,7 +13,7 @@ use talia_native::viewer_scenes::{serve, serve_at};
 use talia_native_client::report_box::WRITING;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
-use talia_native_client::{Action, Event, Refusal, shortcuts};
+use talia_native_client::{Action, Beside, Event, Refusal, shortcuts};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -621,6 +621,38 @@ fn a_picture_that_comes_while_a_new_thread_is_written_is_there_afterwards() {
         main.show_at_once(there);
     });
     pictured(&mut runtime, "Preview The quay");
+}
+
+#[test]
+fn a_picture_asked_for_in_a_thread_that_was_loaded_ahead_is_shown() {
+    let mut runtime = scene("answer-pictures");
+    let there = main_of(&runtime).view.clone();
+    let mut next = (**there.thread.as_ref().expect("a thread")).clone();
+    let id = if next.id == "t3" { "t4" } else { "t3" };
+    next.id = id.to_owned();
+    let next = Arc::new(next);
+    let one = Beside {
+        thread: next.clone(),
+        changes: None,
+        no_repository: false,
+        details: Arc::default(),
+    };
+    main_mut(&mut runtime, |main| {
+        let mut view = there.clone();
+        view.beside = Arc::new([(id.to_owned(), one)].into());
+        main.show_at_once(view);
+    });
+    let before = fetched(&runtime);
+    main_mut(&mut runtime, |main| main.open_thread(id));
+    // It is on the screen, and its picture on the web on its way, before the server's next word.
+    assert!(fetched(&runtime) > before);
+    main_mut(&mut runtime, |main| {
+        let mut view = there;
+        view.thread = Some(next);
+        main.show_at_once(view);
+    });
+    main_mut(&mut runtime, serve);
+    pictured(&mut runtime, "Preview The harbour");
 }
 
 #[test]
