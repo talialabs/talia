@@ -72,6 +72,7 @@ export async function openBrowser() {
     });
 
   return {
+    send,
     /** A page of `html`, `width` by `height` points at two pixels a point. */
     async page(html, width, height) {
       const { targetId } = await send("Target.createTarget", { url: "about:blank" });
