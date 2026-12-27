@@ -1178,7 +1178,8 @@ impl Main {
             News::Crashed(begun) => {
                 page.failed = Some(begun);
                 // Pages that opened one another share a process, and the engine does not say which of them it was.
-                let why = "It crashed or used up its memory, or a page that it is connected with did.";
+                let why =
+                    "It crashed or used up its memory, or a page that it is connected with did.";
                 self.stopped(key, why.into());
             }
             News::Popup {
