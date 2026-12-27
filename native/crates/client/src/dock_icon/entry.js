@@ -16,6 +16,12 @@ function settings() {
   return dock;
 }
 
+// Whether a profile of the Mac's owner holds what is in the Dock, or that it does not change.
+function managed() {
+  const dock = settings();
+  return [KEY, "contents-immutable", "static-only"].some((key) => Boolean(dock.objectIsForcedForKey(key)));
+}
+
 function entries() {
   const all = settings().arrayForKey(KEY);
   return all.isNil() ? $.NSArray.array : $.NSArray.arrayWithArray(all);
@@ -89,7 +95,7 @@ function differs(before, now, mine, app) {
 }
 
 function renew(app) {
-  if (settings().objectIsForcedForKey(KEY)) return { done: false, why: "managed" };
+  if (managed()) return { done: false, why: "managed" };
   const before = entries();
   const mine = own(before, app);
   if (mine.length === 0) return { done: false, why: "not kept" };
@@ -118,7 +124,7 @@ function look(app) {
     const date = values.isNil() ? values : values.objectForKey("NSURLCreationDateKey");
     return date.isNil() ? null : Math.round(date.timeIntervalSince1970 * 1000);
   });
-  return { managed: Boolean(settings().objectIsForcedForKey(KEY)), kept: made.length, made };
+  return { managed: managed(), kept: made.length, made };
 }
 
 function run([what, app]) {

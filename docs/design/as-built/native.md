@@ -6852,7 +6852,7 @@ in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
 - **Who sees it:** talia was on this computer before the letter t was given out (the time its folder was made, `Store::since`), and the
   Dock's entry was made for an app from before it (the mark says when that app was made, and no update changes the mark). Not "was
   just updated": somebody may have gone to the new icon long before the version with the message. A person who has put talia into
-  the Dock anew has a newer mark. `dockIconSettled` on this device ends it for good: repaired, put away, or nothing to repair.
+  the Dock anew has a newer mark. `dockIconSettled` on this device ends it for good, once it is repaired or put away.
 
 ## The card's workspace row
 

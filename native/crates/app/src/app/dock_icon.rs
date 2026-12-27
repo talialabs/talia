@@ -12,7 +12,7 @@ use talia_native_client::time::Millis;
 use super::notices::Notice;
 use super::{App, Main};
 
-/// Kept once there is nothing to say any more: put away, repaired, or never needed.
+/// Kept once there is nothing to say any more: put away or repaired.
 const SETTLED: &str = "dockIconSettled";
 
 pub const TITLE: &str = "Your Dock still shows talia's old icon";
@@ -24,9 +24,10 @@ const UNDER_WAY: &str = "Updating the Dock icon…";
 const DONE: &str = "The Dock shows talia's new icon";
 const FAILED: &str = "The Dock icon could not be updated";
 /// Proven by hand on macOS 15, 26 and 27.
-const BY_HAND: &str = "Your Dock is as it was. To do it yourself: right-click talia in the Dock and \
-                       choose Options > Keep in Dock. Quit talia and open it again. Then choose \
-                       Options > Keep in Dock once more.";
+const BY_HAND: &str = "To do it yourself: right-click talia in the Dock and choose Options > Keep in \
+                       Dock. Quit talia and open it again. Then choose Options > Keep in Dock once \
+                       more.";
+const READ: &str = "OK";
 
 /// The message on a server's screen.
 #[derive(Debug, Default)]
@@ -45,6 +46,8 @@ enum Heard {
 enum Says {
     Old,
     UnderWay,
+    /// Under way, and the person has closed the message: only the end is said.
+    Unseen,
     Failed,
 }
 
@@ -113,9 +116,6 @@ impl App {
             Some(Heard::Looked(Ok(seen))) => {
                 if seen.is_old(self.dock_icon.since) {
                     self.dock_icon.says = Some(Says::Old);
-                } else if !seen.managed {
-                    // An entry that is made from now on has the new icon.
-                    self.settle_dock_icon();
                 }
             }
             Some(Heard::Looked(Err(why))) => eprintln!("talia: the Dock was not read: {why}"),
@@ -158,8 +158,8 @@ impl App {
                 self.dock_icon.says = Some(Says::UnderWay);
                 self.dock_job(|dock, app| Heard::Renewed(dock.renew(app)));
             }
-            // What is under way goes on, and its end is said.
-            (_, Some(Says::UnderWay)) | (None, _) => {}
+            (Some(_), Some(Says::UnderWay)) => self.dock_icon.says = Some(Says::Unseen),
+            (None, _) => {}
             (Some(_), _) => {
                 self.dock_icon.says = None;
                 self.settle_dock_icon();
@@ -169,14 +169,11 @@ impl App {
     }
 
     fn tell_of_dock(&mut self) -> bool {
-        let Some(what) = self
-            .dock_icon
-            .says
-            .filter(|_| self.dock_icon.told.is_none())
-        else {
-            return false;
-        };
-        self.say_of_dock(says(what))
+        match self.dock_icon.says {
+            None | Some(Says::Unseen) => false,
+            Some(_) if self.dock_icon.told.is_some() => false,
+            Some(what) => self.say_of_dock(says(what)),
+        }
     }
 
     fn say_of_dock(&mut self, notice: Notice) -> bool {
@@ -219,8 +216,9 @@ fn says(what: Says) -> Notice {
             .text(WORDS)
             .action(UPDATE, |_| {})
             .other(LEAVE, |_| {}),
-        Says::UnderWay => Notice::loading(UNDER_WAY),
-        Says::Failed => Notice::warning(FAILED).text(BY_HAND),
+        Says::UnderWay | Says::Unseen => Notice::loading(UNDER_WAY),
+        // With a button it stays on the screen it was said on, and is not said a second time.
+        Says::Failed => Notice::warning(FAILED).text(BY_HAND).action(READ, |_| {}),
     };
     notice.stays().naming_servers().said_again()
 }

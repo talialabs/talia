@@ -83,16 +83,14 @@ impl Mac {
         runtime
     }
 
-    fn has_kept(&self) -> bool {
-        let device = Store::new(self.folder.clone()).device();
-        device.kept("dockIconSettled").is_some()
-    }
-
     /// Whether a further start asks the Dock nothing and says nothing.
     fn is_settled(&self) -> bool {
         let before = self.asked().len();
         let runtime = self.start(SIZE, OLD);
-        self.has_kept() && self.asked().len() == before && toasted(&runtime).is_none()
+        let device = Store::new(self.folder.clone()).device();
+        device.kept("dockIconSettled").is_some()
+            && self.asked().len() == before
+            && toasted(&runtime).is_none()
     }
 }
 
@@ -161,21 +159,50 @@ fn when_it_does_not_work_the_steps_by_hand_are_said() {
     let (_, text) = toasted(&runtime).expect("a message");
     assert!(text.contains("Options > Keep in Dock"), "{text}");
     settle(&mut runtime);
-    press(&mut runtime, "close");
+    press(&mut runtime, "action");
+    until(&mut runtime, "its end", |runtime| {
+        toasted(runtime).is_none()
+    });
     assert!(mac.is_settled());
+}
+
+/// The end is said, and nothing before it.
+#[test]
+fn what_is_under_way_can_be_closed() {
+    let mac = Mac::with_old_icon(DONE);
+    let go = mac.home.path().join("go");
+    let waits = format!(
+        "'; until [ -e '{}' ]; do sleep 0.01; done; echo '{DONE}",
+        go.display()
+    );
+    mac.says(&seen(1, MADE_FROM - 1), &waits);
+    let mut runtime = mac.told();
+    press(&mut runtime, "action");
+    until(&mut runtime, "a start", says("Updating the Dock icon…"));
+    press(&mut runtime, "close");
+    until(&mut runtime, "its end", |runtime| {
+        toasted(runtime).is_none()
+    });
+    std::fs::write(go, "").expect("a file");
+    until(
+        &mut runtime,
+        "the end",
+        says("The Dock shows talia's new icon"),
+    );
 }
 
 #[test]
 fn who_has_no_old_icon_is_told_nothing() {
-    // Not kept in the Dock, and put there anew since: that stays so.
+    // Not kept in the Dock, and put there anew since.
     for looks in [seen(0, 0), seen(1, MADE_FROM)] {
         let mac = Mac::new(&looks, DONE);
         let mut runtime = mac.start(SIZE, OLD);
-        until(&mut runtime, "an answer", |_| mac.has_kept());
+        until(&mut runtime, "a question", |_| !mac.asked().is_empty());
+        settle(&mut runtime);
         assert!(toasted(&runtime).is_none());
-        // What comes into the Dock later has the new icon.
+        // Nothing is kept of it: this copy may have been another one than the one in the Dock.
         mac.says(&seen(1, MADE_FROM - 1), DONE);
-        assert!(mac.is_settled());
+        drop(mac.told());
     }
     // Installed since: the Dock is not even asked.
     for since in [Some(GIVEN_FROM), None] {
