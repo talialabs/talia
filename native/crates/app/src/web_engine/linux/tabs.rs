@@ -316,7 +316,7 @@ impl Browser {
             child: RefCell::new(Some(child)),
             downloads,
             next: Cell::new(1),
-            waker: opened.waker,
+            waker: opened.waker.clone(),
             told,
             drives: Cell::new(false),
             forgotten: RefCell::default(),
