@@ -9,6 +9,9 @@
 //! that. What is left of a run is written down whenever it changes, and the app that starts goes on
 //! with it and says how it went (`startDesktopUpdateLaunchNotice`). A machine that failed holds no
 //! other up; this app then restarts only when the person says so.
+//!
+//! The window is for what is to be updated. Once that began, the foot of the sidebar says how far it
+//! is ([`capsule`]).
 
 use std::collections::HashSet;
 
@@ -24,7 +27,10 @@ use talia_native_client::updates::kept::{self, Kept, KeptApp, KeptRun};
 use talia_native_client::updates::{self as update, Handed, Method, Stage, Way};
 
 use super::updater::versions::{Stands, Works};
+use super::updates::RESUME;
 use super::{App, Main, Notice};
+
+pub mod capsule;
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(259);
 /// How long no agent may work before what waited for that starts.
@@ -182,6 +188,8 @@ impl Part {
 pub struct Step {
     pub server: String,
     pub label: String,
+    /// When its update began.
+    pub started: Millis,
     pub programs: Part,
     /// Its server, or the desktop app it is in.
     pub itself: Part,
@@ -212,6 +220,7 @@ impl Step {
         Self {
             server: server.to_owned(),
             label: label.to_owned(),
+            started: 0,
             programs: Part::No,
             itself: Part::No,
             interrupts: false,
@@ -251,7 +260,10 @@ impl Step {
             (None, None) => Part::Done,
         };
         let goes_on = itself == Part::Runs;
+        // It is waited for so long from the moment on that the server had it.
+        let started = { kept.handed.as_ref() }.map_or(0, |handed| handed.until - RESUME);
         Self {
+            started,
             programs: kept.programs.map_or(Part::No, Part::Failed),
             itself,
             stage: goes_on.then_some(Stage::Resuming),
@@ -363,13 +375,19 @@ impl Run {
         own.is_some() || self.steps.iter().any(|step| step.failure().is_some())
     }
 
-    /// "1 of 2 updated", with this app.
+    /// "1 of 2 updated", without this app: it comes after them.
     #[must_use]
     pub fn words(&self) -> String {
-        let done = { self.steps.iter() }.filter(|step| !step.is_open() && step.failure().is_none());
-        let done = done.count() + usize::from(self.own() == Some(&Own::Done));
-        let all = self.steps.len() + usize::from(self.app.is_some());
-        format!("{done} of {all} updated")
+        match (self.steps.len(), self.own()) {
+            (0, Some(Own::Asks)) => "Ready".to_owned(),
+            (0, Some(Own::Done)) => "Updated".to_owned(),
+            (0, _) => "Updating…".to_owned(),
+            (all, _) => {
+                let done = |step: &&Step| !step.is_open() && step.failure().is_none();
+                let done = self.steps.iter().filter(done).count();
+                format!("{done} of {all} updated")
+            }
+        }
     }
 
     fn is_empty(&self) -> bool {
@@ -386,6 +404,8 @@ impl Run {
 pub struct State {
     /// The window is open.
     pub open: bool,
+    /// The list over the foot of the sidebar is open.
+    pub listed: bool,
     /// So is its list of what is skipped, where the person has pressed it.
     pub unfolded: Option<bool>,
     run: Option<Run>,
@@ -397,6 +417,8 @@ pub struct State {
     tells: Option<Option<Millis>>,
     /// The message that this app will restart, on which server's screen it stands, and what it says.
     restarts: Option<(String, u64, String)>,
+    /// When the time of a machine is drawn again.
+    minute: Option<Millis>,
     /// A look for newer versions answered while a run was open.
     looked: bool,
     /// Until when the machines are waited for that look for newer programs.
@@ -627,32 +649,26 @@ impl App {
     #[must_use]
     pub fn update_sign(&self) -> Option<(Sign, String)> {
         let state = &self.everything;
-        if let Some(run) = &state.run {
-            return Some(if run.steps.iter().any(Step::is_open) {
-                (Sign::Updating, run.words())
-            } else if run.is_open() {
-                self.own_sign()
-            } else if run.has_failed() {
-                (Sign::Failed, format!("{}. See what failed.", run.words()))
-            } else if run.own() == Some(&Own::Asks) {
-                (Sign::Downloaded, "Restart this app to update it".to_owned())
-            } else {
-                let programs = run.steps.iter().all(|step| step.itself == Part::No);
-                let sign = if programs {
-                    Sign::Programs
-                } else {
-                    Sign::Everything
-                };
-                (sign, self.updated().to_owned())
-            });
-        }
-        if state.waits() {
-            let words = "The updates start when no agent is working.".to_owned();
-            return Some((Sign::Updating, words));
-        }
         let update = self.updater.update();
-        if self.updater.is_downloading() || self.updater.versions.waits() {
-            return Some(self.own_sign());
+        let fetched = { update.filter(|_| self.updater.is_downloading()) }
+            .map(|update| (Sign::Downloading(update.percent), update.words()));
+        if let Some(capsule) = self.capsule() {
+            let run = state.run.as_ref();
+            let sign = if run.is_some_and(|run| run.steps.iter().any(Step::is_open)) {
+                Sign::Updating
+            } else if let Some((sign, _)) = fetched {
+                sign
+            } else {
+                match run {
+                    Some(run) if run.has_failed() && !run.is_open() => Sign::Failed,
+                    Some(run) if run.own() == Some(&Own::Asks) => Sign::Downloaded,
+                    _ => Sign::Updating,
+                }
+            };
+            return Some((sign, capsule.sentence));
+        }
+        if fetched.is_some() {
+            return fetched;
         }
         let plan = self.everything();
         if plan.has_others() {
@@ -686,29 +702,8 @@ impl App {
         Some((Sign::Failed, format!("Check for updates: {why}")))
     }
 
-    /// While only this app itself is at something.
-    fn own_sign(&self) -> (Sign, String) {
-        let update = self.updater.update();
-        if let Some(update) = update.filter(|update| update.status == Status::Downloading) {
-            return (Sign::Downloading(update.percent), update.words());
-        }
-        let words = if let Some(stands) = self.updater.versions.stands() {
-            let version = { update }.and_then(|update| update.version());
-            let version = version.unwrap_or_default();
-            format!("Update {version} is ready. {}.", stands.words())
-        } else {
-            "Restarting…".to_owned()
-        };
-        (Sign::Updating, words)
-    }
-
-    /// What is said of a run that went well.
-    #[must_use]
-    pub fn updated(&self) -> &'static str {
-        self.updated_by(self.everything.run.as_ref())
-    }
-
-    /// Right after a start it is not known yet that there is a newer version, but the run knows.
+    /// What is said of a run that went well. Right after a start it is not known yet that there is a
+    /// newer version, but the run knows.
     fn updated_by(&self, run: Option<&Run>) -> &'static str {
         let behind = run.is_some_and(|run| run.behind.is_some());
         if behind || self.updates_to().is_some() || self.everything().needs_a_hand() {
@@ -734,11 +729,29 @@ impl App {
         self.everything.run.is_none() && nothing && !self.everything().has_others()
     }
 
+    /// The window, or the list of what goes on.
     pub fn open_updates(&mut self) {
+        if self.capsule().is_some() {
+            self.everything.listed = true;
+        } else {
+            self.choose_updates();
+        }
+    }
+
+    /// The window: what else can be updated, also while this app waits with its restart.
+    pub fn choose_updates(&mut self) {
+        self.everything.listed = false;
         self.everything.open = true;
-        if self.everything.run.is_none() {
-            // What a machine heard long ago may be old by now.
-            self.ask_the_machines();
+        // What a machine heard long ago may be old by now.
+        self.ask_the_machines();
+    }
+
+    /// The foot was pressed while an update goes on.
+    pub(crate) fn press_capsule(&mut self) {
+        if self.everything.listed {
+            self.close_updates();
+        } else {
+            self.everything.listed = true;
         }
     }
 
@@ -765,24 +778,9 @@ impl App {
         }
     }
 
-    /// The restart that the person chose on the About page, where there is nothing else to do. The
-    /// window shows it as it shows the end of a run.
-    pub(crate) fn restarts_alone(&self, plan: &Plan) -> Option<Run> {
-        if !self.updater.versions.waits() || plan.has_others() {
-            return None;
-        }
-        let app = OwnStep {
-            to: self.updates_to()?.to_owned(),
-            stands: Own::Restarts,
-        };
-        Some(Run {
-            app: Some(app),
-            ..Run::default()
-        })
-    }
-
     pub fn close_updates(&mut self) {
         self.everything.open = false;
+        self.everything.listed = false;
         self.everything.unfolded = None;
         // One that is through has been seen.
         if self.everything.run.as_ref().is_some_and(Run::is_through) {
@@ -818,7 +816,7 @@ impl App {
         let Some(app) = run.app.as_mut().filter(|app| app.stands == Own::Asks) else {
             return;
         };
-        self.everything.open = false;
+        self.everything.listed = false;
         // The app that starts says how the rest went.
         self.everything.told = false;
         run.agreed = true;
@@ -841,6 +839,7 @@ impl App {
 
     pub fn wait_no_more(&mut self) {
         self.everything.waits = None;
+        self.everything.listed = false;
     }
 
     /// "Update", or "Retry" of a run that failed. The window says only before a run what its restarts
@@ -855,6 +854,7 @@ impl App {
             return;
         }
         let before = self.everything.run.take();
+        self.everything.open = false;
         self.everything.waits = None;
         self.everything.told = false;
         self.everything.tells = None;
@@ -898,6 +898,7 @@ impl App {
                 programs,
                 itself: if itself { Part::Waits } else { Part::No },
                 interrupts: agreed && row.running > 0,
+                started: now,
                 ..Step::of(server, &row.label)
             });
         }
@@ -960,6 +961,13 @@ impl App {
             self.update_looked();
             changed = true;
         }
+        let next = { self.everything.run.as_ref() }.and_then(|run| run.next_minute(now));
+        changed |= std::mem::replace(&mut self.everything.minute, next).is_some_and(|at| now >= at);
+        // It hangs on the foot, and does not come back with it.
+        if self.everything.listed && !(self.shows_the_foot() && self.capsule().is_some()) {
+            self.close_updates();
+            changed = true;
+        }
         let quiet = self.everything.waits.flatten().map(|since| since + QUIET);
         let back = self.everything.run.as_ref().and_then(Run::waits_until);
         let due = [
@@ -968,13 +976,14 @@ impl App {
             back,
             self.everything.tells.flatten(),
             replaces,
+            next,
         ];
         (due.into_iter().flatten().min(), changed)
     }
 
     fn go_on(&mut self, now: Millis) -> bool {
         let Some(mut run) = self.everything.run.take() else {
-            self.say_of_restart(false, None);
+            self.say_of_restart(false);
             self.keep_run();
             return false;
         };
@@ -989,12 +998,12 @@ impl App {
             self.go_on_with_own(&mut run);
         }
         let mut changed = run != before;
-        self.say_of_restart(run.own() == Some(&Own::Restarts), Some(&run));
+        self.say_of_restart(run.own() == Some(&Own::Restarts));
         changed |= self.tell_how_it_went(&run, now);
         if before.is_open() && !run.is_open() && !run.is_empty() {
             self.tell_the_end(&run);
         }
-        let is_seen = self.everything.open && !run.is_empty();
+        let is_seen = self.everything.listed && !run.is_empty();
         if !run.is_through() || is_seen || self.everything.tells.is_some() {
             self.everything.run = Some(run);
         }
@@ -1078,7 +1087,7 @@ impl App {
                 let unknown = self.threads_running().0 == 0 && !self.is_quiet();
                 if unknown && run.interrupts.is_empty() {
                     // This app's own server does not say who works: the person is asked.
-                    self.everything.open = false;
+                    self.everything.listed = false;
                     self.begin_restart();
                 } else {
                     self.restart_when_free(run.interrupts.clone());
@@ -1109,13 +1118,12 @@ impl App {
     }
 
     /// The message with "Restart now" and "Later", while this app is about to restart by itself and
-    /// the window does not say so. `of_run`: a run ends with that. Any other restart is only said
-    /// once it counts down.
-    fn say_of_restart(&mut self, of_run: bool, run: Option<&Run>) {
-        let in_window =
-            self.everything.open && run.is_none_or(|run| run.own() == Some(&Own::Restarts));
+    /// there is no sidebar to say so at its foot. `of_run`: a run ends with that. Any other restart
+    /// is only said once it counts down.
+    fn say_of_restart(&mut self, of_run: bool) {
+        let in_foot = self.shows_the_foot();
         let stands = self.updater.versions.stands();
-        let said = stands.filter(|stands| !in_window && (of_run || stands.counts()));
+        let said = stands.filter(|stands| !in_foot && (of_run || stands.counts()));
         // Not each second: a screen reader reads all of it.
         let said = said.map(|stands| match stands {
             Stands::In(_) => (true, "Restarts in a few seconds.".to_owned()),
@@ -1160,13 +1168,13 @@ impl App {
         }
     }
 
-    /// Once nothing of it goes on any more, to whoever has closed the window.
+    /// Once nothing of it goes on any more, to whoever does not have its list open.
     fn tell_the_end(&mut self, run: &Run) {
         self.everything.told = true;
         self.everything.tells = None;
         // The programs of the agents have a message of their own.
         let has_servers = run.steps.iter().any(|step| step.itself != Part::No);
-        if self.everything.open || !(has_servers || run.has_failed()) {
+        if self.everything.listed || !(has_servers || run.has_failed()) {
             return;
         }
         let notice = run.told(self.updated_by(Some(run)));

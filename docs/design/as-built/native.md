@@ -4338,11 +4338,12 @@ Missing or not tried:
   `service last-migration` differs from the one that runs, is refused aloud (`Needs::refusal`). A server that is not connected
   at that moment is not known, so nothing is said of it.
 - One press restarts at once when no agent stops by it; else the question is asked, with "When they are done".
-- **A restart that begins by itself** (`App::restart_when_free`, `Stands`) counts down five seconds, as upstream, with "Restart now" and
-  "Later" in the window of the arrow, or in a message while that is closed. The mouse and the keyboard do not stop it. Whatever does is
-  said there, on the arrow and on the About page: agents (how many), nobody there, dictation, something on the screen that is kept nowhere
-  (`Main::only_on_screen`, which names it, also behind the window), an open dialog, a field other than a message's, a page
-  without the window (adding a server, the welcome). Menus, searches and the window of the updates hold nothing.
+- **A restart that begins by itself** (`App::restart_when_free`, `Stands`) counts down five seconds, as upstream, at the foot of the sidebar with
+  "Later" (the capsule, below); its list has "Restart now" too. The mouse and the keyboard do not stop it. Whatever does is
+  said there and on the About page. Only where there is no sidebar (hidden, or under the settings in a narrow window) a message
+  says it, with both buttons; upstream says nothing then. What stops it: agents (how many), nobody there, dictation, something on the screen that is kept nowhere
+  (`Main::only_on_screen`, which names it), an open dialog, a field other than a message's, a page
+  without sidebar and messages (adding a server) and the welcome. Menus, searches, the window of the updates and that list hold nothing.
   When the wait begins, the messages that the version is there ("is ready", "Update downloaded") go: one about an update is enough.
   Anything that comes between begins the countdown anew, which is also the pause that an agent between two turns needs.
 - It waited for a pause of 5 to 50 seconds before, and said nothing: whoever watched it and moved the mouse kept it waiting for ever.
@@ -4382,11 +4383,20 @@ Missing or not tried:
 
 ### The arrow and its window: update everything
 
-`app/src/app/everything.rs` (the plan, the run, what the arrow shows), `everything_view.rs`, scenes `updates-window*`,
-`app/tests/it/everything.rs`. Upstream: `updateEverything.logic.ts`, `useUpdateEverything.ts`, `UpdateEverythingDialog.tsx`.
+`app/src/app/everything.rs` (the plan, the run, what the arrow shows), `everything/capsule.rs` (what is said while it goes on),
+`everything_view.rs`, scenes `updates-*`, `app/tests/it/everything.rs` and `update_capsule.rs`. Upstream: `updateEverything.logic.ts`,
+`useUpdateEverything.ts`, `UpdateEverythingDialog.tsx`, `SidebarUpdateCapsule.tsx`.
 
 - The arrow is there while something can be updated, is being updated, or failed. A press starts nothing: it opens the window
   and asks every connected machine to look again (`server.refreshProviders`, said for a minute at most).
+- **"Update" closes the window, and the capsule takes the arrow's place** (`App::capsule`, `describeUpdateCapsule`): how many machines are done, one
+  that takes three minutes or more by name with its time, the download of this app, the countdown with "Later", what failed with "Retry" or
+  "Dismiss". Words and measures are upstream's: under 80 points it is a circle with the sign or the seconds, and where "Restart in 5s" has
+  no room beside "Later" only "5s" stands there. How much room there is, is reckoned from the sidebar's width (`pages_view::foot_room`), since
+  a view does not know its own. A press opens the list: this app and each machine with its state and why it failed.
+  talia's own in it: what the restart waits for ("Waits for 2 agents", in the list the whole sentence), "Restart now", "Other updates" (the
+  window, while only this app's restart waits), and "Do not wait" for "When they are done". A run that went well leaves with a message, or
+  when its list is closed.
 - The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
   and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
   last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
@@ -4404,21 +4414,21 @@ Missing or not tried:
   have. A build from source has no goal, and this app's own server never has one.
 - **The goal is fixed at the press** (`Run::goal`): while a run is open a look for newer versions changes nothing, and what one found
   is taken up after it (`App::looks_after_the_run`).
-- What cannot be updated is behind "N skipped", which is open by itself while the person has something to do there (`talia update`
-  on that machine, a page), and is shown after the run too, which then says "Everything else is updated". Why: not connected (offered when it is back), no permission, a manual update,
+- What cannot be updated is behind "N skipped" in the window, which is open by itself while the person has something to do there (`talia update`
+  on that machine, a page). The message after a run then says "Everything else is updated". Why: not connected (offered when it is back), no permission, a manual update,
   the server's own reason, a server that is updating already. With nothing else to do there is no arrow; the About page has the command to copy.
 - A run presses what the pages press (`Main::update_all_providers`, `start_server_update`), so there is one
-  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry" and "Dismiss". One that failed is done
+  way for each update. Closing the list stops nothing. A failure keeps the run with "Retry" and "Dismiss". One that failed is done
   as soon as its machine is up to date, whoever did that (`App::settle`); what "Retry" cannot try stays, with why. A server that
   answers that it is at an update already is followed to that one's end (`Accepted::joined`): no id is known, so its release ends it, or a `ready` with a new `at`. A server of talia that
   does not say its `release` ends it only so: its `0.1.17` compares as newer than every release.
 - **This app is a line of the run** (`OwnStep`), and why it failed stays there. It waits for each server to take its update on, not for the end
   of it, as upstream. Then it counts down and restarts, as above. After a failure it does not restart by
-  itself (`Own::Asks`), also when the failure comes while it is about to: the window has "Restart to update". During a run the machines have no messages of their own (upstream's `quiet`);
-  when nothing of it goes on any more and the window is closed, one message says how all of it went. "Later" and "Dismiss" leave the version ready, and the arrow offers it.
+  itself (`Own::Asks`), also when the failure comes while it is about to: the list has "Restart to update". During a run the machines have no messages of their own (upstream's `quiet`);
+  when nothing of it goes on any more and the list is closed, one message says how all of it went. "Later" and "Dismiss" leave the version ready, and the arrow offers it.
 - **What is left of a run is in `update-run.json`** (`updates/kept.rs`: names, reasons, ids; no token), written whenever it
   changes, so that it outlives the replacement, a quit and a crash. The next start reads it once the list of machines was read
-  (`App::resume`, not `App::found`, which comes before the first frame), says in one message how it went, and the arrow and the window go
+  (`App::resume`, not `App::found`, which comes before the first frame), says in one message how it went, and the foot goes
   on with it. Each server is followed by the id of its update, also one that had only said that it is at it, for what is left of the 32
   minutes. What had not reached its server is not pressed again: it failed, and there is "Retry". An app that was
   put off, or was closed before it was replaced, is remembered (`Run::behind`): the message then says that it is not updated yet, since a start does not
@@ -4428,7 +4438,7 @@ Missing or not tried:
 - The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
   and a server update begun on the About page stay.
 - Not as in the web app: servers in the app are replaced with it and have no row of their own; this app does not
-  restart by itself after a failure; the message after the restart stands beside the run in the arrow; a server is
+  restart by itself after a failure; the message after the restart stands beside the run at the foot; a server is
   fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's
   update, the sidebar does.
 - **A server that this app started over SSH** (`Method::Ssh`, `app/ssh/replace.rs`) and that is too old to be asked: its machine is told over

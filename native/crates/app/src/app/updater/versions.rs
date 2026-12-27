@@ -332,8 +332,8 @@ impl App {
         if self.is_dictated_to() {
             return Some(Stands::Dictates);
         }
-        // The page that adds a server shows neither the window nor the message. The welcome does not
-        // show the window, and the message is said only while that is closed.
+        // The page that adds a server has neither a sidebar nor messages, so nothing would be said.
+        // The first page is for setting the app up.
         let hidden =
             |main: &Main| main.first_run.welcome.is_some() && main.settings_page().is_none();
         if self.main().is_none_or(hidden) {
@@ -407,10 +407,18 @@ impl App {
     /// for again.
     fn restart_agreed(&mut self) {
         self.updater.versions.ends_the_wait();
-        self.everything.open = false;
+        self.everything.listed = false;
         self.updater.asking = self.updater.ready.is_some();
         self.updater.versions.unasked = Some(true);
         self.restart();
+    }
+
+    /// A scene in which the restart has begun.
+    pub(crate) fn show_restarting(&mut self) {
+        self.updater.versions.ends_the_wait();
+        self.updater.versions.unasked = Some(true);
+        self.updater.asking = true;
+        self.updater.preparing = true;
     }
 
     /// "Restart now": the question where it would stop an agent that the person did not agree to.
@@ -421,7 +429,7 @@ impl App {
         if self.stops_only_agreed() {
             self.restart_agreed();
         } else {
-            self.everything.open = false;
+            self.everything.listed = false;
             self.begin_restart();
         }
     }

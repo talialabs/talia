@@ -21,7 +21,12 @@ const GET: &str = "Get the new version from its page and put it in place of this
 
 /// What goes at the right end of the sidebar's foot: the arrow, or for a copy that the app cannot
 /// replace itself the sign of a newer version, with a notice.
-pub fn sign(app: &App, main: &Main, look: &Look) -> Vec<El> {
+pub fn sign(app: &App, main: &Main, look: &Look, wide: f32) -> Vec<El> {
+    if let Some(capsule) = app.capsule() {
+        let room = pages_view::foot_room(app, main, wide);
+        return everything_view::capsule(app, look, &capsule, room);
+    }
+
     let state = &app.releases;
     let by_hand = { state.told() }
         .filter(|_| app.updater.update().is_none())

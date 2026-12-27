@@ -770,15 +770,26 @@ fn about_to_restart() -> Folder {
     folder
 }
 
+fn hide_the_sidebar(folder: &mut Folder, hidden: bool) {
+    let app = move |app: &mut App, _: &mut rune::Tx| {
+        app.main_mut().expect("main").sidebar_hidden = hidden;
+    };
+    folder.runtime.update(app);
+    settle(&mut folder.runtime);
+}
+
 #[test]
-fn later_keeps_the_app_from_its_restart_in_the_window_and_in_the_message() {
-    for from in ["window", "message"] {
+fn later_keeps_the_app_from_its_restart_wherever_it_is_pressed() {
+    for from in ["foot", "list", "message"] {
         let mut folder = about_to_restart();
-        if from == "window" {
-            folder.runtime.update(|app, _| app.open_updates());
-            settle(&mut folder.runtime);
+        if from == "foot" {
+            assert!(folder.runtime.find("updates-list").is_none());
+            folder.click("update-capsule-act");
+        } else if from == "list" {
+            folder.click("release");
             folder.click("updates-later");
         } else {
+            hide_the_sidebar(&mut folder, true);
             let shown = folder.runtime.elements();
             let later = { shown.iter() }.find(|one| {
                 let said = [&one.text, &one.label, &one.accessible_name];
@@ -788,9 +799,12 @@ fn later_keeps_the_app_from_its_restart_in_the_window_and_in_the_message() {
             drop(shown);
             folder.runtime.click(&path);
             settle(&mut folder.runtime);
+            assert!(!says(&folder.runtime, "Restarts in"));
+            hide_the_sidebar(&mut folder, false);
         }
         assert!(folder.runtime.state.everything.run().is_none());
-        assert!(!says(&folder.runtime, "Restarts in"), "{from}");
+        assert!(folder.runtime.find("updates-list").is_none(), "{from}");
+        assert!(!says(&folder.runtime, "Restart in"), "{from}");
         folder.pass(0);
         folder.pass(60_000);
         assert!(!folder.runtime.state.updater.preparing(), "{from}");
@@ -919,7 +933,7 @@ fn a_restart_agreed_to_interrupts_agents_but_not_those_of_later() {
 
 thread_local!(static LATE: Cell<i64> = const { Cell::new(0) });
 
-/// The window of the arrow after "Update", with the clock of the test. Somebody moves the mouse all
+/// "Update" was pressed in the window of the arrow, with the clock of the test. Somebody moves the mouse all
 /// the time. The threads of `at_press` work when it is pressed.
 fn pressed_in_the_window(at_press: &[i64]) -> Folder {
     LATE.set(0);
@@ -937,19 +951,23 @@ fn pressed_in_the_window(at_press: &[i64]) -> Folder {
 }
 
 #[test]
-fn the_window_counts_down_and_moving_the_mouse_does_not_stop_it() {
+fn the_foot_counts_down_and_moving_the_mouse_does_not_stop_it() {
     let mut folder = pressed_in_the_window(&[]);
-    assert!(says(&folder.runtime, "Restarts in 5 seconds"));
-    folder.seconds(3);
-    assert!(says(&folder.runtime, "Restarts in 2 seconds"));
-    // Closed and opened again, it goes on.
-    folder.runtime.update(|app, _| app.close_updates());
-    settle(&mut folder.runtime);
+    assert!(folder.runtime.find("updates-card").is_none());
+    assert!(says(&folder.runtime, "Restart in 5s"));
+    assert!(main_of(&folder.runtime).notices_said().is_empty());
+    folder.seconds(2);
+    assert!(says(&folder.runtime, "Restart in 3s"));
+    // Without the sidebar a message says it, and only then.
+    hide_the_sidebar(&mut folder, true);
     assert!(says(&folder.runtime, "Restarts in a few seconds."));
-    folder.click("release");
-    assert!(!says(&folder.runtime, "Restarts in a few seconds."));
     folder.seconds(1);
-    assert!(says(&folder.runtime, "Restarts in 1 second"));
+    hide_the_sidebar(&mut folder, false);
+    assert!(!says(&folder.runtime, "Restarts in a few seconds."));
+    folder.click("release");
+    assert!(says(&folder.runtime, "restarts in 2s"));
+    folder.seconds(1);
+    assert!(says(&folder.runtime, "restarts in 1s"));
     assert!(!folder.runtime.state.updater.preparing());
     folder.seconds(1);
     folder.is_restarting("the countdown");
@@ -958,13 +976,15 @@ fn the_window_counts_down_and_moving_the_mouse_does_not_stop_it() {
 /// One message at a time says that there is a new version.
 #[test]
 fn the_message_that_a_version_is_ready_goes_when_the_restart_is_said() {
-    let folder = about_to_restart();
+    let mut folder = about_to_restart();
+    assert!(main_of(&folder.runtime).notices_said().is_empty());
+    hide_the_sidebar(&mut folder, true);
     let said = main_of(&folder.runtime).notices_said();
     let titles: Vec<&str> = said.iter().map(|(_, title, _)| title.as_str()).collect();
     assert_eq!(titles, ["talia 0.2.0 is ready"]);
 }
 
-/// The page that adds a server shows neither the window nor the message.
+/// The page that adds a server has neither a sidebar nor messages.
 #[test]
 fn nothing_counts_down_where_it_is_not_seen() {
     let mut folder = pressed_in_the_window(&[]);
@@ -1002,9 +1022,9 @@ fn an_agent_that_begins_while_the_quit_asks_is_not_interrupted() {
     assert_eq!(folder.stands(), Some(Stands::Agents(1)));
 }
 
-/// A field that is neither in a dialog nor written down, while the keyboard is in the window.
+/// A field that is neither in a dialog nor written down, and does not have the keyboard.
 #[test]
-fn a_name_half_written_behind_the_window_is_waited_for() {
+fn a_name_half_written_and_left_is_waited_for() {
     let mut folder = pressed_in_the_window(&[]);
     let names = |folder: &mut Folder, words: &'static str| {
         let name = move |app: &mut App, _: &mut rune::Tx| {
@@ -1028,18 +1048,20 @@ fn a_name_half_written_behind_the_window_is_waited_for() {
 #[test]
 fn restart_now_does_not_wait_for_the_end_of_the_countdown() {
     let mut folder = pressed_in_the_window(&[]);
+    folder.click("release");
     folder.click("updates-restart");
     folder.is_restarting("Restart now");
 }
 
 #[test]
-fn the_window_says_how_many_agents_are_waited_for_and_asks_before_it_stops_them() {
+fn the_foot_says_how_many_agents_are_waited_for_and_asks_before_it_stops_them() {
     let mut folder = pressed_in_the_window(&[]);
     folder.seconds(2);
     works(&mut folder, &[1, 2]);
     assert!(says(&folder.runtime, "Restarts when 2 agents are done"));
     folder.seconds(60);
     assert!(!folder.runtime.state.updater.preparing());
+    folder.click("release");
     folder.click("updates-restart");
     assert!(folder.runtime.find("update-question").is_some());
     assert!(says(&folder.runtime, "will be interrupted"));
@@ -1079,8 +1101,8 @@ fn an_agent_of_the_press_is_interrupted_and_one_of_later_is_not() {
 fn after_later_in_the_countdown_the_arrow_leads_back() {
     let mut folder = pressed_in_the_window(&[]);
     folder.seconds(2);
-    folder.click("updates-later");
-    assert!(folder.runtime.find("updates-card").is_none());
+    folder.click("update-capsule-act");
+    assert!(folder.runtime.find("update-capsule").is_none());
     folder.seconds(60);
     assert!(!folder.runtime.state.updater.preparing());
     assert_eq!(folder.stands(), None);
@@ -1100,8 +1122,6 @@ fn what_is_written_and_kept_nowhere_is_named_and_waited_for() {
         main.new_task();
     });
     settle(&mut folder.runtime);
-    // The keyboard is in the window of the updates, not in what is written.
-    assert!(folder.runtime.find("updates-card").is_some());
     let words = "sent or discarded what is typed into Settings";
     assert!(says(&folder.runtime, words), "{:?}", folder.stands());
     folder.seconds(60);

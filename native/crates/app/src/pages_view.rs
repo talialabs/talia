@@ -186,6 +186,30 @@ pub fn footer(app: &App, look: &Look, main: &Main) -> El {
         .children(notices_view::undo(app, look, main))
 }
 
+/// What is left in the foot of a sidebar that is so wide, beside its signs. What takes it shares it
+/// with the way back from a page, and with an offer to undo.
+pub(crate) fn foot_room(app: &App, main: &Main, wide: f32) -> f32 {
+    const SIGN: f32 = 32.0;
+    const GAP: f32 = 4.0;
+    let mut room = wide - 16.0;
+    if !app.strained(main).is_empty() {
+        room -= SIGN + GAP;
+    }
+    if covered(main) {
+        room /= 2.0;
+    } else {
+        for _ in ENTRIES.iter().filter(|&&page| available(main, page)) {
+            room -= SIGN + GAP;
+        }
+        // The settings.
+        room -= SIGN + GAP;
+    }
+    if app.newest_undo(main).is_some() {
+        room = (room - GAP) / 2.0;
+    }
+    room
+}
+
 fn entry(look: &Look, main: &Main, page: Page) -> El {
     let key = match page {
         Page::Issues => "open-issues",

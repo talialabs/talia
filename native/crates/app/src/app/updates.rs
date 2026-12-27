@@ -25,7 +25,7 @@ use super::{App, Main, Notice};
 
 const WAKE: WakeKey = WakeKey::new(92);
 /// How long a server may take to come back (the launcher's trial and a roll back).
-const RESUME: Millis = 32 * 60 * 1000;
+pub(super) const RESUME: Millis = 32 * 60 * 1000;
 /// While a server restarts, the connection is tried again this often.
 const NUDGE: Millis = 1000;
 /// How long the pill of a success stays.

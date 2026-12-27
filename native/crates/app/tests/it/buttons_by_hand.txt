@@ -41,7 +41,7 @@ draw_view.rs 2
 environments.rs 3
 environments_page.rs 1
 events_view.rs 3
-everything_view.rs 1
+everything_view.rs 3
 failed.rs 3
 file_tools_view.rs 4
 find_view.rs 3

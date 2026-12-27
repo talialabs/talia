@@ -89,6 +89,8 @@ fn update(runtime: &mut Runtime<App>) {
     until(runtime, "the offer", offered);
     press(runtime, "release");
     press(runtime, "updates-go");
+    // As long as its list is open, the end of the run stays to be read.
+    press(runtime, "release");
 }
 
 fn is_done(runtime: &mut Runtime<App>, there: &Setup) {
@@ -102,7 +104,7 @@ fn is_done(runtime: &mut Runtime<App>, there: &Setup) {
     });
     assert_eq!(there.release(), Some(NEW));
     until(runtime, "the connection", connected);
-    assert!(says(runtime, "Everything is updated"));
+    assert!(says(runtime, "1 of 1 updated"));
 }
 
 #[test]
@@ -184,6 +186,7 @@ fn a_server_there_that_can_replace_itself_does() {
     });
     press(&mut runtime, "release");
     press(&mut runtime, "updates-go");
+    press(&mut runtime, "release");
 
     // The program that does it outlives the server that has started it.
     until(&mut runtime, "the end of the old server", |_| !lives(old));
