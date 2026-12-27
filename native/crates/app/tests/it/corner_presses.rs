@@ -310,6 +310,13 @@ fn the_button_puts_away_a_terminal_that_is_in_front_as_a_tab() {
     settle(&mut runtime);
     click(&mut runtime, "terminal-toggle");
     assert_eq!(terminals(&runtime), [Where::Below]);
+
+    // A new one brings it along below, also right after that press.
+    let mut runtime = opened(1360.0, "attached-below", start);
+    click(&mut runtime, "terminal-toggle");
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
+    settle(&mut runtime);
+    assert_eq!(terminals(&runtime), [Where::Below, Where::Below]);
 }
 
 /// Of several terminals the one that was in front is in front again.

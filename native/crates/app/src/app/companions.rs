@@ -303,7 +303,8 @@ impl State {
             layout.move_tabs(&there, &behind, ids);
         }
         // The panel came for them only.
-        if to == Where::Panel && before.is_some_and(|before| before.folded) {
+        let stood = all.iter().any(|(_, stands)| *stands == Where::Panel);
+        if stood && before.is_some_and(|before| before.folded) {
             layout.fold_panel(thread, &mut self.0);
         }
         layout.focus_tab(&front, ids);
@@ -729,6 +730,10 @@ impl Main {
             tabs.any(|(tab, _)| is_shown(layout, &tab))
         });
         if !shown {
+            // Over the conversation is for the button's second press alone.
+            if let Some(front) = &mut self.tabs.turned.front {
+                front.over = false;
+            }
             self.toggle_terminal_tabs();
         }
     }
