@@ -5,7 +5,7 @@ use rune::{El, Key, KeyEvent, Mods, PointerEvent, ScrollSpec, Tx, col, icon, row
 use rune_kit::TextInput;
 use talia_native_client::model_list::{Entry, Line, Listed};
 
-use crate::app::model_picker::{Open, Whose};
+use crate::app::model_picker::{Mark, Open, Whose};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
@@ -16,6 +16,9 @@ use crate::{agent_sign, composer, icons, pane_view};
 pub const SEARCH: &str = "model-search";
 /// The list is as high whatever it holds, so that the rail does not move under the pointer.
 const HEIGHT: f32 = 232.0;
+
+/// The key of the line before the models.
+const ANY: &str = "model-any";
 
 /// The key of a model's row: as short as it was for the thread's own provider.
 fn row_key(open: &Open, instance: &str, slug: &str) -> String {
@@ -35,6 +38,7 @@ fn key_at(open: &Open) -> Option<String> {
     Some(match line {
         Line::Model { entry, model, .. } => row_key(open, &entry.instance, &model.slug),
         Line::Older { key, .. } | Line::Backend { key, .. } => key.clone(),
+        Line::Any { .. } => ANY.to_owned(),
     })
 }
 
@@ -64,7 +68,8 @@ impl Back {
     fn go(&self, main: &Main, tx: &mut Tx) {
         match self {
             Self::Field => composer::focus(main, tx),
-            Self::Button(key) => focus(main, Whose::Place, tx, key, false),
+            // With its ring for a person who works with the keys, as every select has it.
+            Self::Button(key) => focus(main, Whose::Place, tx, key, tx.by_keys()),
         }
     }
 }
@@ -92,20 +97,25 @@ fn shut(main: &mut Main, whose: Whose) {
     }
 }
 
+/// The keys that a list has wherever the keyboard is in it. The message field's has them as the
+/// window's shortcuts.
+fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let back = Back::of(main, Whose::Place);
+    let done = main.model_place_key(event, tx);
+    if done && !is_open(main, Whose::Place) {
+        back.go(main, tx);
+    }
+    done
+}
+
 /// The arrows move over the lines, Enter takes one, Escape closes the list.
 fn search_key(whose: Whose, app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    if whose == Whose::Place {
-        let back = Back::of(main, whose);
-        if main.model_place_key(event, tx) {
-            if !is_open(main, whose) {
-                back.go(main, tx);
-            }
-            return true;
-        }
-    }
     let Some(open) = main.open_models(whose) else {
         return false;
     };
@@ -284,8 +294,7 @@ fn rail(look: &Look, main: &Main, open: &Open) -> El {
         icon(&icons::STAR, 15.0).color(look.muted),
     );
     let providers = open.catalog.list.providers().map(|entry| {
-        let sign = agent_sign::of_agent(look, main, Some(&entry.instance), &entry.driver, 20.0);
-        let account = agent_sign::account(main, &entry.instance);
+        let (sign, account) = agent_sign::of_entry(look, main, entry, 20.0);
         let sign = agent_sign::cornered(look, sign, 20.0, account, look.strip);
         let button = tab(look, open, Some(&entry.instance), &entry.tip, sign);
         // Its list says what is wrong with it.
@@ -438,13 +447,7 @@ fn model(
         row()
             .gap(4.0)
             .items_center()
-            .child(agent_sign::of_agent(
-                look,
-                main,
-                Some(&entry.instance),
-                &entry.driver,
-                10.0,
-            ))
+            .child(agent_sign::of_entry(look, main, entry, 10.0).0)
             .child(text(owner.clone()).font(TINY).color(look.faint).truncate())
     });
     let (instance, slug) = (entry.instance.clone(), model.slug.clone());
@@ -493,6 +496,36 @@ fn model(
             }
         }
     })
+}
+
+/// The line before the models, which stands for none of them.
+fn any(look: &Look, open: &Open, words: &str) -> El {
+    let (whose, on) = (open.whose, open.chosen.is_none());
+    row()
+        .key(ANY)
+        .role("menuitemradio")
+        .focusable(true)
+        .preserve_focus_on_press(true)
+        .label(words.to_owned())
+        .checked(on)
+        .min_h(28.0)
+        .px(8.0)
+        .py(3.0)
+        .gap(6.0)
+        .radius(7.0)
+        .items_center()
+        .child(
+            text(words.to_owned())
+                .font(TINY_MEDIUM)
+                .color(look.text)
+                .truncate(),
+        )
+        .children(on.then(|| icon(&icons::CHECK, 13.0).color(look.text)))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                may_close(main, whose, tx, Main::take_none);
+            }
+        })
 }
 
 /// A line that opens or closes a group.
@@ -579,12 +612,13 @@ fn lines(look: &Look, main: &Main, shown: &Open) -> El {
     let mut rows = Vec::new();
     // The models are numbered from the top, as `jump_model` counts them.
     let mut number = 0;
-    let mut place = 0;
+    let mut empty = true;
     for line in shown.lines() {
         let taken = shown.takes(&line);
-        let here = taken.then_some(place);
-        place += usize::from(here.is_some());
+        let here = taken.then(|| Mark::of(&line));
+        empty &= matches!(line, Line::Any { .. });
         let (key, el) = match line {
+            Line::Any { words } => (ANY.to_owned(), any(look, shown, words)),
             Line::Model {
                 entry,
                 model: found,
@@ -633,7 +667,7 @@ fn lines(look: &Look, main: &Main, shown: &Open) -> El {
         // takes.
         let el = el.on_pointer_move_local(move |app: &mut App, _: PointerEvent, _: &mut Tx| {
             if let Some(main) = app.main_mut().filter(|_| here.is_some()) {
-                main.point_model(whose, here);
+                main.point_model(whose, here.clone());
             }
         });
         rows.push(if at.as_ref() == Some(&key) {
@@ -642,7 +676,7 @@ fn lines(look: &Look, main: &Main, shown: &Open) -> El {
             el
         });
     }
-    if rows.is_empty() && setups(shown).is_empty() {
+    if empty && setups(shown).is_empty() {
         let tab = shown.tab().filter(|_| !searching);
         let entry = tab.and_then(|tab| shown.catalog.list.provider(tab));
         let words = match entry {
@@ -784,9 +818,13 @@ pub(crate) fn view(look: &Look, main: &Main, whose: Whose) -> El {
         return col();
     };
     let searching = !open.query().trim().is_empty();
-    col()
-        // A press on a row leaves the caret in the search field.
-        .preserve_focus_on_press(true)
+    let list = col();
+    let list = match whose {
+        Whose::Message => list,
+        Whose::Place => list.on_key_preview(list_key),
+    };
+    // A press on a row leaves the caret in the search field.
+    list.preserve_focus_on_press(true)
         .shrink()
         .min_h(0.0)
         .child(search(look, main, &open))

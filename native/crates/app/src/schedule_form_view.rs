@@ -2,19 +2,20 @@
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextArea, TextInput};
-use talia_native_client::catalog::{self, chosen};
 use talia_native_client::schedule_form::{Mode, Place};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 
+use crate::app::model_picker::{Offer, Place as ModelPlace};
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
 use crate::app::{App, Main};
 use crate::glance_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::model_place_view::controls;
 use crate::opened::opened;
 use crate::prose::Prose as _;
-use crate::settings_page::{model_id, model_sign, models, of_account, picked, switch};
+use crate::settings_page::switch;
 use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
 
@@ -305,70 +306,27 @@ fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El
     )
 }
 
-/// The model, and its effort if it has one.
-fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
-    let catalog = &main.view.catalog;
-    let selection = editor.form.model.clone();
-    let current = selection
-        .as_ref()
-        .map(|one| model_id(&one.instance_id, &one.model));
-    let kept = selection.clone();
-    let mut picker = select(
-        editor,
-        (List::Model, "task-form-model", "Model"),
-        models(main, catalog),
-        current,
-        move |main, id| {
-            if let Some(model) = picked(id, kept.as_ref()) {
-                main.choose_task_model(model);
-            }
-        },
-    );
-    if let Some(selection) = &selection {
-        let words = catalog
-            .model(selection)
-            .map_or_else(|| selection.model.clone(), |model| model.short.clone());
-        picker = picker.current_label(Some(words)).leading(model_sign(
-            look,
-            main,
-            &selection.instance_id,
-        ));
-    }
-    let picker = picker.placeholder("Select a model").build(&look.kit, layer);
-    let picker = match &selection {
-        Some(selection) => of_account(main, picker, selection),
-        None => picker,
-    };
-    let mut all = row().gap(8.0).child(picker);
-    let effort = selection.and_then(|selection| {
-        let model = catalog.model(&selection)?;
-        let one = (model.traits.iter()).find(|one| one.id.to_lowercase().contains("effort"))?;
-        let options = (one.choices.iter().enumerate())
-            .filter(|(_, choice)| !choice.typed)
-            .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
-            .collect();
-        let current = chosen(&selection, one)
-            .and_then(|set| one.choices.iter().position(|one| one == set))
-            .map(|index| index.to_string());
-        let (id, choices) = (one.id.clone(), one.choices.clone());
-        let effort = select(
-            editor,
-            (List::Effort, "task-form-effort", "Effort"),
-            options,
-            current,
-            move |main, index| {
-                let value = index.parse::<usize>().ok().and_then(|at| choices.get(at));
-                if let Some(value) = value {
-                    let mut changed = selection.clone();
-                    catalog::set(&mut changed, &id, value.value.clone());
-                    main.choose_task_model(changed);
-                }
+/// The model of a task and its options, which the form keeps until it is saved.
+pub(crate) fn task_model() -> ModelPlace {
+    ModelPlace {
+        options: Some("task-form-effort"),
+        unset: "Select a model",
+        ..ModelPlace::new(
+            "task-form-model",
+            "Model",
+            |main| Offer {
+                catalog: main.catalog().clone(),
+                chosen: { main.task_editor() }.and_then(|editor| editor.form.model.clone()),
             },
-        );
-        Some(effort.build(&look.kit, layer))
-    });
-    all = all.children(effort);
-    all
+            Main::choose_task_model,
+        )
+    }
+}
+
+fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    let chosen = editor.form.model.as_ref();
+    let buttons = controls(look, main, layer, task_model(), main.catalog(), chosen);
+    row().gap(8.0).children(buttons)
 }
 
 /// One of a few ways, side by side.

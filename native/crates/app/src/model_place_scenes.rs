@@ -3,14 +3,18 @@
 use std::rc::Rc;
 
 use serde_json::{Value, json};
+use talia_native_client::text_generators::TASKS;
 
 use crate::app::model_picker::{Part, Place, Whose};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::scenes::Scene;
 use crate::threads_page::default_model;
-use crate::trackers_writing_view::writer_model;
-use crate::{everywhere_scenes, settings_scenes, trackers_scenes};
+use crate::{
+    everywhere_scenes, fault_reports_scenes, fault_reports_view, project_setup_scenes,
+    project_setup_view, providers_scenes, schedule_form_view, scheduled_scenes, settings_scenes,
+    text_generators_view, trackers_scenes,
+};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-model", |app| threads(app, false)),
@@ -33,14 +37,19 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("settings-writer-model", |app| writer(app, false)),
     ("settings-writer-model-dark", |app| writer(app, true)),
-    ("settings-writer-model-list", |app| {
-        writer(app, false);
-        open(app, writer_model(), Part::Model);
+    ("project-model-list", |app| project(app, false, Part::Model)),
+    ("project-model-list-dark", |app| {
+        project(app, true, Part::Model);
     }),
-    ("settings-writer-model-list-dark", |app| {
-        writer(app, true);
-        open(app, writer_model(), Part::Model);
+    ("project-model-effort", |app| {
+        project(app, false, Part::Options);
     }),
+    ("task-model-list", |app| task(app, false)),
+    ("task-model-list-dark", |app| task(app, true)),
+    ("report-model-list", |app| report(app, false)),
+    ("report-model-list-dark", |app| report(app, true)),
+    ("generator-model-list", |app| generator(app, false)),
+    ("generator-model-list-dark", |app| generator(app, true)),
     ("settings-model-not-everywhere", not_everywhere),
 ];
 
@@ -126,13 +135,68 @@ fn writer(app: &mut App, dark: bool) {
     }
 }
 
-/// "Tower", which gets what is changed on "Desk", has no Codex.
-fn not_everywhere(app: &mut App) {
-    let scene =
-        { everywhere_scenes::ALL.iter() }.find(|(name, _)| *name == "settings-everywhere-threads");
-    if let Some((_, fill)) = scene {
+/// A scene of another file, to go on from.
+fn from(app: &mut App, of: &[(&str, Scene)], name: &str) {
+    if let Some((_, fill)) = of.iter().find(|(scene, _)| *scene == name) {
         fill(app);
     }
+}
+
+/// A list on the page of a project that has a model of its own.
+fn project(app: &mut App, dark: bool, part: Part) {
+    let name = if dark {
+        "project-settings-dark"
+    } else {
+        "project-settings"
+    };
+    from(app, project_setup_scenes::ALL, name);
+    if let Some(main) = app.main_mut() {
+        give_main(main);
+    }
+    open(app, project_setup_view::project_model("p1"), part);
+}
+
+/// The list of a new task's dialog.
+fn task(app: &mut App, dark: bool) {
+    scheduled_scenes::page(app, dark, &scheduled_scenes::list());
+    if let Some(main) = app.main_mut() {
+        give_main(main);
+        main.new_task();
+    }
+    open(app, schedule_form_view::task_model(), Part::Model);
+}
+
+/// The list of who writes a report, with the line for any of them.
+fn report(app: &mut App, dark: bool) {
+    fault_reports_scenes::page(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&fault_reports_scenes::writers());
+    }
+    open(app, fault_reports_view::writer_model(), Part::Model);
+}
+
+/// The list of a text task in the form of a text generator, at that generator.
+fn generator(app: &mut App, dark: bool) {
+    let name = if dark {
+        "generators-use-dark"
+    } else {
+        "generators-use"
+    };
+    from(app, providers_scenes::ALL, name);
+    let (key, label) = TASKS[0];
+    open(
+        app,
+        text_generators_view::task_model(key, label),
+        Part::Model,
+    );
+    if let Some(main) = app.main_mut() {
+        main.show_model_tab(Whose::Place, Some("openai".to_owned()));
+    }
+}
+
+/// "Tower", which gets what is changed on "Desk", has no Codex.
+fn not_everywhere(app: &mut App) {
+    from(app, everywhere_scenes::ALL, "settings-everywhere-threads");
     if let Some(tower) = app.scripted_aside("env-tower") {
         let mut config = tower.server_config().value().clone();
         if let Some(providers) = config["providers"].as_array_mut() {

@@ -9,7 +9,7 @@ use talia_native_client::catalog::{Catalog, MODES};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::{self, Config, Defaults};
 
-use crate::app::model_picker::{Offer, Place};
+use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::choose::access_sign;
@@ -94,48 +94,57 @@ pub(crate) fn row_of(
 /// The model of new threads.
 pub(crate) fn default_model() -> Place {
     Place {
-        model: "default-model",
-        options: "default-effort",
-        name: "Default model",
+        options: Some("default-effort"),
         sets_up: true,
-        read: Box::new(|main| {
-            let config = main.scoped_config();
-            Offer {
-                catalog: config.catalog(),
-                chosen: settings::defaults(&config).effective,
-            }
-        }),
-        take: saves(DEFAULT),
+        shared: Some(Job::Agent),
+        ..Place::new(
+            "default-model",
+            "Default model",
+            |main| {
+                let config = main.scoped_config();
+                Offer {
+                    catalog: config.catalog(),
+                    chosen: settings::defaults(&config).effective,
+                }
+            },
+            saves(DEFAULT),
+        )
     }
 }
 
-/// What takes over from it.
-fn fallback_model() -> Place {
+/// What takes over from it. While there is none, its list opens where the default model is.
+fn fallback_model(default: Option<ModelSelection>) -> Place {
     Place {
-        model: "fallback-model",
-        options: "fallback-effort",
-        name: "Fallback model",
-        sets_up: false,
-        read: Box::new(|main| {
-            let config = main.scoped_config();
-            Offer {
-                catalog: config.catalog(),
-                chosen: settings::defaults(&config).fallback,
-            }
-        }),
-        take: saves(FALLBACK),
+        options: Some("fallback-effort"),
+        shared: Some(Job::Agent),
+        instead: default,
+        ..Place::new(
+            "fallback-model",
+            "Fallback model",
+            |main| {
+                let config = main.scoped_config();
+                Offer {
+                    catalog: config.catalog(),
+                    chosen: settings::defaults(&config).fallback,
+                }
+            },
+            saves(FALLBACK),
+        )
     }
 }
 
 /// What writes titles.
 fn text_model() -> Place {
     Place {
-        model: "text-model",
-        options: "text-effort",
-        name: "Text generation model",
+        options: Some("text-effort"),
         sets_up: true,
-        read: Box::new(|main| Offer::of(&main.scoped_config(), TEXT, false)),
-        take: saves(TEXT),
+        shared: Some(Job::Writes),
+        ..Place::new(
+            "text-model",
+            "Text generation model",
+            |main| Offer::of(&main.scoped_config(), TEXT, Job::Writes),
+            saves(TEXT),
+        )
     }
 }
 
@@ -193,7 +202,8 @@ fn fallback_row(
         |main| main.change_scoped(KEY, Value::Null),
     );
     let current = defaults.fallback.as_ref();
-    let controls = controls(look, main, layer, fallback_model(), catalog, current);
+    let place = fallback_model(defaults.effective.clone());
+    let controls = controls(look, main, layer, place, catalog, current);
     row_of(
         look,
         main,
@@ -357,7 +367,7 @@ fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) ->
         changed,
         |main| main.change_scoped(KEY, settings::text_generation_default()),
     );
-    let catalog = able(config, false);
+    let catalog = able(config, Job::Writes);
     let controls = controls(look, main, layer, text_model(), &catalog, current.as_ref());
     row_of(
         look,

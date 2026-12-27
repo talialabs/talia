@@ -9,7 +9,7 @@ use talia_native_client::preferences::{self, INSTRUCTIONS};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::ModelSelection;
 
-use crate::app::model_picker::{Offer, Place};
+use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::{App, Main};
 use crate::look::Look;
 use crate::model_place_view::{controls as place_controls, saves};
@@ -66,17 +66,13 @@ fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
         .child(card(look, rows))
 }
 
-/// The models that can do a job: every one writes text but those that say they do not, and only a
-/// coding agent reads a checkout.
-pub(crate) fn able(config: &Config, investigates: bool) -> Catalog {
+/// The models that can do a job.
+pub(crate) fn able(config: &Config, job: Job) -> Catalog {
     let cannot: Vec<&str> = config.value()["providers"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|one| {
-            one["supportsTextGeneration"] == false
-                || (investigates && one["investigatesCheckout"] == false)
-        })
+        .filter(|one| !job.is_for(one))
         .filter_map(|one| one["instanceId"].as_str())
         .collect();
     config
@@ -86,9 +82,9 @@ pub(crate) fn able(config: &Config, investigates: bool) -> Catalog {
 
 impl Offer {
     /// The models that can do a job, and the one that the setting `key` holds.
-    pub(crate) fn of(config: &Config, key: &str, investigates: bool) -> Self {
+    pub(crate) fn of(config: &Config, key: &str, job: Job) -> Self {
         Self {
-            catalog: able(config, investigates),
+            catalog: able(config, job),
             chosen: settings::selection(&config.settings()[key]),
         }
     }
@@ -133,19 +129,22 @@ pub(crate) struct Own {
 }
 
 /// What writes commit messages and pull requests.
-pub(crate) fn writer_model() -> Place {
+fn writer_model() -> Place {
     Place {
-        model: "writer-model",
-        options: "writer-effort",
-        name: "Source control writer model",
+        options: Some("writer-effort"),
         sets_up: true,
-        read: Box::new(|main| Offer::of(&main.scoped_config(), WRITER, false)),
-        take: saves(WRITER),
+        shared: Some(Job::Writes),
+        ..Place::new(
+            "writer-model",
+            "Source control writer model",
+            |main| Offer::of(&main.scoped_config(), WRITER, Job::Writes),
+            saves(WRITER),
+        )
     }
 }
 
 fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
-    let catalog = able(config, false);
+    let catalog = able(config, Job::Writes);
     let kept = config.settings();
     let start = seed(&catalog, &[&kept["textGenerationModelSelection"]]);
     let own = Own {
@@ -163,7 +162,7 @@ fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) ->
 }
 
 fn guide_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
-    let catalog = able(config, true);
+    let catalog = able(config, Job::Investigates);
     let kept = config.settings();
     let start = seed(
         &catalog,
@@ -178,12 +177,14 @@ fn guide_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> 
         reset: "Reset review guide model to default",
         label: "Use a separate review guide model",
         place: Place {
-            model: "guide-model",
-            options: "guide-effort",
-            name: "Review guide model",
-            sets_up: false,
-            read: Box::new(|main| Offer::of(&main.scoped_config(), GUIDE, true)),
-            take: saves(GUIDE),
+            options: Some("guide-effort"),
+            shared: Some(Job::Investigates),
+            ..Place::new(
+                "guide-model",
+                "Review guide model",
+                |main| Offer::of(&main.scoped_config(), GUIDE, Job::Investigates),
+                saves(GUIDE),
+            )
         },
         locked: None,
     };

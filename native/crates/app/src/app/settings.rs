@@ -156,8 +156,6 @@ pub enum Choice {
     Access,
     Workspace,
     MachineIcon,
-    /// What writes a report about talia.
-    ReportWriter,
     /// For which project the page is.
     Scope,
     /// A select of the settings' table, by the setting's id.

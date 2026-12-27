@@ -29,6 +29,19 @@ fn take(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// Takes a model of an account from the open list, whose own rows go by the model alone.
+pub fn take_model(runtime: &mut Runtime<App>, account: &str, model: &str) {
+    take(runtime, &format!("models-tab:{account}"));
+    let short = format!("model:{model}");
+    let long = format!("model:{account}:{model}");
+    let key = if runtime.find(&long).is_some() {
+        long
+    } else {
+        short
+    };
+    take(runtime, &key);
+}
+
 fn stroke(runtime: &mut Runtime<App>, key: Key) {
     runtime.key(KeyEvent::from(key));
     settle(runtime);
@@ -267,6 +280,207 @@ fn the_number_keys_take_a_model_of_the_setting() {
     );
     assert_eq!(threads_model(&runtime), thread);
     assert!(focused(&runtime, "default-model-trigger"));
+}
+
+#[test]
+fn the_list_has_its_keys_wherever_the_keyboard_is_in_it() {
+    let command = |key: Key| {
+        let mac = cfg!(target_os = "macos");
+        KeyEvent {
+            key,
+            mods: Mods {
+                cmd: true,
+                ctrl: !mac,
+                logo: mac,
+                ..Mods::default()
+            },
+        }
+    };
+    let mut runtime = scene("settings-model");
+    press(&mut runtime, "default-model-trigger");
+    // On the rail.
+    stroke(&mut runtime, Key::Left);
+    assert!(focused(&runtime, "models-tab:claude_spare"));
+    runtime.key(command(Key::Command('2')));
+    settle(&mut runtime);
+    assert_eq!(
+        last(&runtime)["defaultModelSelection"]["model"],
+        "claude-sonnet-5-5"
+    );
+    assert!(focused(&runtime, "default-model-trigger"));
+
+    // On a model's own row.
+    press(&mut runtime, "default-model-trigger");
+    runtime.update(|_, tx| tx.focus("model:claude-opus-5-5", true));
+    settle(&mut runtime);
+    runtime.key(command(Key::Command('2')));
+    settle(&mut runtime);
+    assert!(runtime.find("model-search").is_none());
+    assert_eq!(saved(main_of(&runtime)).len(), 2);
+}
+
+#[test]
+fn the_way_back_is_seen_after_a_key_and_not_after_a_press() {
+    let mut runtime = scene("settings-model");
+    press(&mut runtime, "default-model-trigger");
+    stroke(&mut runtime, Key::Escape);
+    assert!(element(&runtime, "default-model-trigger").focus_visible);
+    press(&mut runtime, "default-model-trigger");
+    take(&mut runtime, "model:claude-sonnet-5-5");
+    let button = element(&runtime, "default-model-trigger");
+    assert!(button.focused && !button.focus_visible);
+}
+
+#[test]
+fn a_mark_stays_on_its_model_when_the_list_changes_under_it() {
+    let mut runtime = scene("settings-model");
+    press(&mut runtime, "default-model-trigger");
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Down);
+    // The favourites stand first, so the line that was the second is the first now.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["settings"]["favorites"] =
+            json!([{"provider": "claude_spare", "model": "claude-sonnet-5-5"}]);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(
+        last(&runtime)["defaultModelSelection"]["model"],
+        "claude-sonnet-5-5"
+    );
+}
+
+#[test]
+fn without_a_fallback_its_list_opens_at_the_default_models_account() {
+    let mut runtime = scene("settings-model");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["settings"]["fallbackModelSelection"] = Value::Null;
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "fallback-model-trigger");
+    // Nothing is chosen, so its rows have the account in their keys.
+    assert!(runtime.find("model:claude_spare:claude-opus-5-5").is_some());
+    stroke(&mut runtime, Key::Enter);
+    assert!(saved(main_of(&runtime)).is_empty());
+}
+
+#[test]
+fn a_projects_model_is_picked_for_the_project_alone() {
+    let own = |runtime: &Runtime<App>| {
+        last(runtime)["projectSettingsOverrides"]["p1"]["defaultModelSelection"].clone()
+    };
+    let mut runtime = scene("project-model-list");
+    let thread = threads_model(&runtime);
+    let mut found = tabs(&runtime);
+    found.sort();
+    assert_eq!(
+        found,
+        ["claudeAgent", "claude_spare", "codex", "hands", "words"]
+    );
+    take_model(&mut runtime, "claudeAgent", "claude-sonnet-5-5");
+    assert_eq!(
+        own(&runtime),
+        json!({"instanceId": "claudeAgent", "model": "claude-sonnet-5-5"})
+    );
+    assert!(focused(&runtime, "project-model-trigger"));
+    press(&mut runtime, "project-effort-trigger");
+    take(&mut runtime, "option:effort:Max");
+    assert_eq!(
+        own(&runtime)["options"],
+        json!([{"id": "effort", "value": "max"}])
+    );
+    assert_eq!(own(&runtime)["model"], "claude-sonnet-5-5");
+    assert!(focused(&runtime, "project-effort-trigger"));
+    assert_eq!(threads_model(&runtime), thread);
+}
+
+#[test]
+fn a_tasks_model_is_kept_by_its_form() {
+    let mut runtime = scene("task-model-list");
+    let thread = threads_model(&runtime);
+    let model = |runtime: &Runtime<App>| {
+        let editor = main_of(runtime).task_editor().expect("the form");
+        let model = editor.form.model.clone().expect("a model");
+        (model.instance_id, model.model, model.options.len())
+    };
+    // Escape closes the list and leaves the form.
+    stroke(&mut runtime, Key::Escape);
+    assert!(runtime.find("model-search").is_none());
+    assert!(main_of(&runtime).task_editor().is_some());
+    press(&mut runtime, "task-form-model-trigger");
+    assert!(searching(&runtime));
+    take_model(&mut runtime, "claudeAgent", "claude-sonnet-5-5");
+    let sonnet = |options| {
+        (
+            "claudeAgent".to_owned(),
+            "claude-sonnet-5-5".to_owned(),
+            options,
+        )
+    };
+    assert_eq!(model(&runtime), sonnet(0));
+    assert!(focused(&runtime, "task-form-model-trigger"));
+    press(&mut runtime, "task-form-effort-trigger");
+    take(&mut runtime, "option:effort:Max");
+    assert_eq!(model(&runtime), sonnet(1));
+    assert!(saved(main_of(&runtime)).is_empty(), "no setting");
+    assert_eq!(threads_model(&runtime), thread);
+
+    // The list goes with the form.
+    press(&mut runtime, "task-form-model-trigger");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_task_editor());
+    settle(&mut runtime);
+    assert!(runtime.find("model-search").is_none());
+    runtime.update(|app, _| app.main_mut().expect("the main screen").new_task());
+    settle(&mut runtime);
+    assert!(runtime.find("model-search").is_none());
+}
+
+#[test]
+fn a_generator_is_picked_among_the_accounts_that_write_text() {
+    let mut runtime = scene("generator-model-list");
+    let thread = threads_model(&runtime);
+    assert!(tabs(&runtime).contains(&"openai".to_owned()));
+    take(&mut runtime, "model:openai:tide-3");
+    assert_eq!(
+        last(&runtime),
+        json!({"textGenerationModelSelection": {"instanceId": "openai", "model": "tide-3"}})
+    );
+    let trigger = "generator-task-textGenerationModelSelection-trigger";
+    assert_eq!(words(&runtime, trigger), ["tide-3"]);
+    assert!(focused(&runtime, trigger));
+    assert_eq!(threads_model(&runtime), thread);
+}
+
+#[test]
+fn another_server_has_to_have_the_model_for_the_same_job() {
+    let mut runtime = scene("settings-model-not-everywhere");
+    stroke(&mut runtime, Key::Escape);
+    runtime.update(|app, _| {
+        let tower = app.scripted_aside(TOWER).expect("the tower");
+        let mut config = tower.server_config().value().clone();
+        for one in config["providers"].as_array_mut().expect("providers") {
+            one["supportsTextGeneration"] = false.into();
+        }
+        tower.set_config(&config);
+    });
+    settle(&mut runtime);
+    for (place, refused) in [("default", false), ("text", true)] {
+        press(&mut runtime, &format!("{place}-model-trigger"));
+        take(&mut runtime, "models-tab:claudeAgent");
+        let rows = runtime.elements().into_iter();
+        let row = { rows }.find(|one| {
+            let key = one.key.as_deref().unwrap_or_default();
+            key.starts_with("model:") && key.ends_with("claude-sonnet-5-5")
+        });
+        assert_eq!(row.expect("the model").disabled, refused, "{place}");
+        stroke(&mut runtime, Key::Escape);
+    }
 }
 
 #[test]

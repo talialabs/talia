@@ -14,13 +14,14 @@ mod same_actions;
 use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{SelectOption, TextInput};
 use serde_json::{Value, json};
-use talia_native_client::catalog::{self, Catalog, MODES, chosen};
+use talia_native_client::catalog::{Catalog, MODES};
 use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
 use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::project_copies::{Copied, is_kept, is_outside};
 use crate::app::project_icons::Picked;
 use crate::app::settings::Choice;
@@ -30,11 +31,9 @@ use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::model_place_view::controls;
 use crate::preferences_view::{around, differs, listed, switch_of, with_machines};
-use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset,
-    setting_noted, switch,
-};
+use crate::settings_page::{Pick, card, heading, pick, reset, setting_noted, switch};
 use crate::sign_in_view::button;
 use crate::threads_page::mode_about;
 
@@ -728,6 +727,27 @@ fn toggle(
         })
 }
 
+/// The model of new threads in a project.
+pub(crate) fn project_model(project: &str) -> Place {
+    let (of, to) = (project.to_owned(), project.to_owned());
+    Place {
+        options: Some("project-effort"),
+        sets_up: true,
+        shared: Some(Job::Agent),
+        ..Place::new(
+            "project-model",
+            "Default model",
+            move |main| Offer {
+                catalog: main.server_config().catalog(),
+                chosen: main.project_defaults(&of).model,
+            },
+            move |main, model| {
+                main.set_project(&to, rules::MODEL, Some(rules::model_value(&model)));
+            },
+        )
+    }
+}
+
 fn model_row(
     look: &Look,
     main: &Main,
@@ -736,40 +756,18 @@ fn model_row(
     project: &str,
     values: &Defaults,
 ) -> El {
-    let mut controls = Vec::new();
     let note = values
         .model
         .as_ref()
         .and_then(|model| provider_note(main, model));
-    if let Some(selection) = &values.model {
-        let current = selection.clone();
-        let id = project.to_owned();
-        let model = pick(
-            look,
-            main,
-            layer,
-            Pick {
-                choice: Choice::Setting("project-model"),
-                key: "project-model",
-                name: "Default model",
-                options: models(main, catalog),
-                current: Some(model_id(&selection.instance_id, &selection.model)),
-                words: catalog.model(selection).map(|model| model.short.clone()),
-                sign: Some(model_sign(look, main, &selection.instance_id)),
-            },
-            move |main, chosen| {
-                if let Some(model) = picked(chosen, Some(&current)) {
-                    main.set_project(&id, rules::MODEL, Some(rules::model_value(&model)));
-                }
-            },
-        );
-        controls.push(of_account(main, model, selection));
-        if note.is_none() {
-            controls.extend(effort(look, main, layer, catalog, project, selection));
-        }
+    let controls = if values.model.is_some() {
+        let mut place = project_model(project);
+        // The options of an account that is gone or off cannot be set.
+        place.options = place.options.filter(|_| note.is_none());
+        controls(look, main, layer, place, catalog, values.model.as_ref())
     } else {
-        controls.push(text("No providers available").font(SMALL).color(look.muted));
-    }
+        vec![text("No providers available").font(SMALL).color(look.muted)]
+    };
     let about = match note {
         Some(note) => format!("Model for new threads in this project. {note}"),
         None => "Model for new threads in this project.".to_owned(),
@@ -782,56 +780,6 @@ fn model_row(
         inherited(look, main, project, rules::MODEL, "default model"),
         controls,
     )
-}
-
-/// The model's effort, if it has one, as a select beside the model's.
-fn effort(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    catalog: &Catalog,
-    project: &str,
-    selection: &ModelSelection,
-) -> Option<El> {
-    let model = catalog.model(selection)?;
-    let one = model
-        .traits
-        .iter()
-        .find(|one| one.id.to_lowercase().contains("effort"))?;
-    let options = one
-        .choices
-        .iter()
-        .enumerate()
-        .filter(|(_, choice)| !choice.typed)
-        .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
-        .collect();
-    let current = chosen(selection, one)
-        .and_then(|set| one.choices.iter().position(|one| one == set))
-        .map(|index| index.to_string());
-    let (trait_id, choices) = (one.id.clone(), one.choices.clone());
-    let (selection, project) = (selection.clone(), project.to_owned());
-    Some(pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice: Choice::Setting("project-effort"),
-            key: "project-effort",
-            name: "Effort",
-            options,
-            current,
-            words: None,
-            sign: None,
-        },
-        move |main, index| {
-            let Some(value) = index.parse::<usize>().ok().and_then(|at| choices.get(at)) else {
-                return;
-            };
-            let mut changed = selection.clone();
-            catalog::set(&mut changed, &trait_id, value.value.clone());
-            main.set_project(&project, rules::MODEL, Some(rules::model_value(&changed)));
-        },
-    ))
 }
 
 /// What new threads of the project start with, in the web app's order.

@@ -75,7 +75,7 @@ fn a_project_of_the_list_opens_and_keeps_its_own_model() {
 
     runtime.click("project-model-trigger");
     settle(&mut runtime);
-    runtime.click("project-model-option-claudeAgent\nclaude-sonnet-5-5");
+    crate::setting_models::take_model(&mut runtime, "claudeAgent", "claude-sonnet-5-5");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "server.updateSettings");
     assert_eq!(
@@ -764,7 +764,7 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
     runtime.frame(FRAME);
     runtime.click("project-model-trigger");
     runtime.frame(FRAME);
-    runtime.click(&format!("project-model-option-claudeAgent\n{other}"));
+    crate::setting_models::take_model(&mut runtime, "claudeAgent", &other);
     until(&mut runtime, "the project's model", |_| {
         kept(&home)["projectSettingsOverrides"][PROJECT]["defaultModelSelection"]["model"]
             == json!(other)
