@@ -835,7 +835,7 @@ fn an_order_is_on_the_disk_before_the_app_that_closes_is_told_so() {
     assert_eq!(found::read(&place), None);
     drop(disk);
     waits.recv().unwrap();
-    assert_eq!(found::read(&place), Some(told));
+    assert_eq!(found::read(&place), Some((told, true)));
 }
 
 #[test]

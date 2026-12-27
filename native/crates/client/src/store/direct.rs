@@ -32,10 +32,10 @@ pub(crate) struct Direct {
 }
 
 impl Direct {
-    /// Whether it is still used. What an app from before paired is, but for an encrypted address
-    /// with any name: the person pairs that once more.
+    /// Whether it is still used. Of what an app from before paired only the plain ones at home are:
+    /// the person pairs the others once more.
     fn is_used(&self) -> bool {
-        self.sure || !self.found.is_encrypted_name()
+        self.sure || self.found.stays_from_before()
     }
 }
 
@@ -409,16 +409,23 @@ mod tests {
 
     /// The first start after an app from before, which did not write how an address was told.
     #[test]
-    fn of_those_from_before_an_encrypted_one_with_any_name_is_paired_once_more() {
+    fn of_those_from_before_only_the_plain_ones_at_home_stay() {
         const OWN: &str = "https://mine.example";
         let folder = tempfile::tempdir().expect("a folder");
         let store = Store::new(folder.path().join("app"));
-        let other = way("https://studio.example", "other", 1);
-        let stay = [
-            "http://192.168.7.2:3773",
-            "http://100.80.1.2:3773",
+        let others = [
+            "https://studio.example",
             "https://desk.tail1234.ts.net",
+            "https://192.168.7.2",
+            "http://100.80.1.2:3773",
+            "http://desk.tail1234.ts.net:3773",
         ];
+        let others = others.map(|origin| {
+            let mut other = way(origin, "other", 1);
+            other.found.tailscale = !origin.contains("studio");
+            other
+        });
+        let stay = ["http://192.168.7.2:3773", "http://desk.lan:3773"];
         let stay = stay.map(|origin| Direct {
             sure: false,
             ..way(origin, "one", 1)
@@ -428,8 +435,8 @@ mod tests {
             store.save(&session(id, OWN)).expect("saved");
         }
         let keep = |id, way: &Direct| store.keep_direct(id, ACCOUNT, way).expect("written");
-        assert!(stay.iter().chain([&other]).all(|way| keep("a", way)));
-        assert!(keep("b", &other));
+        assert!(stay.iter().chain(&others).all(|way| keep("a", way)));
+        assert!(keep("b", &others[0]));
         let text = std::fs::read_to_string(store.direct_file()).expect("the file");
         let mut all: serde_json::Value = serde_json::from_str(&text).expect("JSON");
         for one in all.as_object_mut().expect("an object").values_mut() {
@@ -445,7 +452,7 @@ mod tests {
         store.settle().expect("written");
         let text = std::fs::read_to_string(store.direct_file()).expect("the file");
         assert!(
-            !text.contains("studio.example") && !text.contains("\"b\""),
+            !others.iter().any(|one| text.contains(&one.found.origin)) && !text.contains("\"b\""),
             "{text}"
         );
         assert_eq!(at(&store, "a"), stay);
@@ -453,8 +460,8 @@ mod tests {
         assert_eq!(now, servers);
 
         // Paired once more it stays.
-        assert!(keep("b", &other));
+        assert!(others.iter().all(|way| keep("b", way)));
         store.settle().expect("written");
-        assert_eq!(at(&store, "b"), [other]);
+        assert_eq!(at(&store, "b"), others);
     }
 }

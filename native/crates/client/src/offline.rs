@@ -166,7 +166,15 @@ impl Keeper {
             learned: place.learned_ways(),
         };
         let read = tokio::task::spawn_blocking(read).await;
-        read.unwrap_or_default()
+        let (told, allowed, direct) = read.unwrap_or_default();
+        let told = told.map(|(told, is_ours)| {
+            // What is forgotten goes from the disk too.
+            if !is_ours {
+                self.keep_found(&told);
+            }
+            told
+        });
+        (told, allowed, direct)
     }
 
     /// Writes down what this device was given at an address. False when the way that it came over

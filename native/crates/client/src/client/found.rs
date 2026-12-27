@@ -6,16 +6,23 @@
 use super::*;
 use crate::connect::Yes;
 use crate::offline::KeptFound;
+use crate::routes::Kind;
 use crate::ssh::over_ssh;
+
+const ENDPOINTS: &str = "directEndpoints";
+
+/// Where an item of the configuration's stream has the machine's addresses.
+fn part(event: &Value) -> Option<&'static str> {
+    match event["type"].as_str()? {
+        "snapshot" => Some("config"),
+        "discoveryUpdated" => Some("payload"),
+        _ => None,
+    }
+}
 
 /// What an item of the configuration's stream says of the machine's addresses.
 fn endpoints(event: &Value) -> Option<&Value> {
-    let of = match event["type"].as_str()? {
-        "snapshot" => &event["config"],
-        "discoveryUpdated" => &event["payload"],
-        _ => return None,
-    };
-    { of.get("directEndpoints") }.filter(|told| told.is_array())
+    { event[part(event)?].get(ENDPOINTS) }.filter(|told| told.is_array())
 }
 
 impl Worker {
@@ -175,10 +182,25 @@ impl Worker {
         changed
     }
 
-    /// Items of the machine's configuration, which came over the way in use.
-    pub(super) fn hear_addresses(&mut self, events: &[Value]) {
+    /// Items of the machine's configuration, which came over the way in use. Those that stay in them
+    /// are what the app offers to others, in a link or to another machine: where the way is not sure
+    /// they are taken out, and the app offers the address that it reaches the machine at.
+    pub(super) fn hear_addresses(&mut self, events: &mut [Value]) {
         for told in events.iter().filter_map(endpoints) {
             self.hear_told(told);
+        }
+        let active = self.gate.active();
+        // What goes by this computer alone is in nobody's hands but the person's.
+        let is_here = Kind::of(active.saved()) == Kind::Loopback;
+        if active.is_sure() || is_here || over_ssh(active.saved()) {
+            return;
+        }
+        for event in events {
+            if let Some(part) = part(event)
+                && let Some(part) = event[part].as_object_mut()
+            {
+                part.remove(ENDPOINTS);
+            }
         }
     }
 
