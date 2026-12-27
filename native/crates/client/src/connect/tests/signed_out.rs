@@ -6,7 +6,7 @@ use super::*;
 
 const EXCHANGE: &str = "/v1/client/dpop-token";
 const LIST: &str = "/v1/environments";
-const ANOTHER: &str = "the-key-of-another-computer";
+const ANOTHER: &str = "the-key-of-another-computer-_0123456789abcd";
 
 impl Stage {
     async fn new_service() -> Self {
@@ -192,6 +192,106 @@ async fn an_app_from_before_signs_in_once_more_and_keeps_its_key() {
     assert!(stage.known_apps()[&key].confirmed);
 }
 
+/// A key that this computer does not hand out says nothing of the app: somebody would have to sign in
+/// again for a Keychain that was locked for a moment.
+#[tokio::test]
+async fn an_app_that_cannot_read_its_key_stays_signed_in() {
+    let stage = Stage::new_service().await;
+    let account = stage.signed_in().await;
+    account.machines().await.expect("the machines");
+    let key = thumbprint(&account).await;
+    assert!(finish(&account, PATIENCE).await);
+    let file = stage.folder.path().join("app/device-key.json");
+    let kept = stage.key_file();
+    let mut damaged: Value = serde_json::from_str(&kept).expect("the key's file");
+    damaged["key"] = "%".into();
+    std::fs::write(&file, damaged.to_string()).expect("damaged");
+
+    let account = stage.app().await;
+    account.machines().await.expect("no proof is asked for yet");
+    stage.there.signs_out(ANOTHER);
+    for refusal in [
+        account.machines().await.expect_err("no proof"),
+        account.deregister(MACHINE).await.expect_err("no proof"),
+    ] {
+        assert_eq!(refusal.kind(), Kind::Later);
+        let words = refusal.to_string();
+        assert!(words.starts_with("This device's key"), "{words}");
+    }
+    assert!(finish(&account, PATIENCE).await);
+    assert!(matches!(account.sign_in_state(), SignIn::In { .. }));
+
+    std::fs::write(&file, kept).expect("as it was");
+    account.machines().await.expect("the machines");
+    assert_eq!(thumbprint(&account).await, key);
+}
+
+/// Another running app has the files, or a question of the Keychain open.
+#[tokio::test]
+async fn the_browser_opens_while_something_else_has_the_files() {
+    let stage = Stage::new_service().await;
+    stage.there.signs_out(ANOTHER);
+    let account = stage.signed_in().await;
+    let key = thumbprint(&account).await;
+    account.sign_out();
+    assert!(finish(&account, PATIENCE).await);
+    let new = stage.app().await;
+
+    let held = stage.store().hold_connect(PATIENCE).expect("nobody has it");
+    let since = std::time::Instant::now();
+    let (browse, address) = browser();
+    account.sign_in(browse);
+    let address = until(&address).await;
+    let (browse, unnamed) = browser();
+    new.sign_in(browse);
+    let unnamed = until(&unnamed).await;
+    assert!(since.elapsed() < PATIENCE / 2, "{:?}", since.elapsed());
+    assert!(address.contains(&format!("&key={key}&")), "{address}");
+    // One that has not read its key yet signs in without it.
+    assert!(!unnamed.contains("&key="), "{unnamed}");
+    new.cancel();
+    drop(held);
+
+    get(&stage.there.came_back(&address)).await;
+    assert!(matches!(settled(&account).await, SignIn::In { .. }));
+    account.machines().await.expect("the machines");
+    let apps = looked(&account).await.apps.clone().expect("the apps");
+    assert!(apps.confirmed);
+}
+
+/// The key that was named in the browser is not the one on the disk any more: what the browser
+/// brings back is of no use to the new one, and the person signs in once more.
+#[tokio::test]
+async fn a_sign_in_that_named_the_key_of_before_ends_once() {
+    let stage = Stage::new_service().await;
+    stage.there.signs_out(ANOTHER);
+    let account = stage.signed_in().await;
+    let before = thumbprint(&account).await;
+    account.sign_out();
+    assert!(finish(&account, PATIENCE).await);
+    // Another running app has made another.
+    std::fs::remove_file(stage.folder.path().join("app/device-key.json")).expect("removed");
+    let new = thumbprint(&stage.app().await).await;
+    assert_ne!(new, before);
+
+    let held = stage.store().hold_connect(PATIENCE).expect("nobody has it");
+    let (browse, address) = browser();
+    account.sign_in(browse);
+    let address = until(&address).await;
+    assert!(address.contains(&format!("&key={before}&")), "{address}");
+    drop(held);
+    get(&stage.there.came_back(&address)).await;
+    assert!(matches!(settled(&account).await, SignIn::In { .. }));
+    let words = is_out(&account).await;
+    assert!(words.contains("needs a new sign-in"), "{words}");
+    assert!(!stage.known_apps()[&new].confirmed);
+
+    stage.sign_in(&account).await;
+    account.machines().await.expect("the machines");
+    assert_eq!(thumbprint(&account).await, new);
+    assert!(stage.known_apps()[&new].confirmed);
+}
+
 /// Two copies of the app run. The one that hears of it last does not take away what the person has
 /// done in the other one since.
 #[tokio::test]
@@ -218,7 +318,7 @@ async fn the_other_running_app_goes_on_with_the_new_sign_in() {
     other.inner().shuts(
         other.inner().turn(),
         super::super::refusal::Shut::Ended,
-        Some(lost),
+        lost,
     );
     assert!(finish(&other, PATIENCE).await);
     assert_eq!(other.sign_in_state(), account.sign_in_state());

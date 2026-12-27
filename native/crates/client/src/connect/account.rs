@@ -385,10 +385,9 @@ impl Account {
             let (store, name) = (inner.store.clone(), inner.asker.place.name());
             let came = match blocking(move || store.connect_usable(&name)).await {
                 Ok(()) => {
-                    inner.device.read_again();
                     // Without one the person is signed in all the same, and hears later why no
                     // machine opens.
-                    let key = inner.key().await.ok();
+                    let key = inner.device.key_soon().await;
                     let key = key.as_ref().map(|key| key.thumbprint());
                     inner.asker.sign_in(another, key, browse, &say).await
                 }
@@ -905,8 +904,9 @@ impl Inner {
     }
 
     /// The service lets this app in no more: the sign-in of `turn` is over here as well, and the
-    /// tokens go. A key that was ended, `key`, is of no use to anybody, so it goes with them.
-    pub(super) fn shuts(self: &Arc<Self>, turn: u64, shut: Shut, key: Option<String>) {
+    /// tokens go. `key` is the one that it was shown. When that was ended, it is of no use to anybody,
+    /// so it goes with them.
+    pub(super) fn shuts(self: &Arc<Self>, turn: u64, shut: Shut, key: String) {
         let account = Account(Arc::clone(self));
         account.job(|inner| async move {
             let mut live = inner.live.lock().await;
@@ -914,12 +914,10 @@ impl Inner {
             if inner.known(turn, &mut live).await.is_err() {
                 return;
             }
-            if let (Shut::Ended, Some(key)) = (shut, key) {
-                // Where it cannot be removed now, it goes when the service refuses it again. The next
-                // request shows the one that is there instead.
-                if matches!(inner.device.forget(&key).await, Ok(false)) {
-                    return;
-                }
+            // Where it cannot be removed now, it goes when the service refuses it again. The next
+            // request shows the one that is there instead.
+            if shut == Shut::Ended && matches!(inner.device.forget(&key).await, Ok(false)) {
+                return;
             }
             let why = Some(shut.words().to_owned());
             let next = inner.moves(Some(turn), SignIn::Out { why });

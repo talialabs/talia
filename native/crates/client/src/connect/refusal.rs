@@ -33,7 +33,8 @@ pub enum Kind {
 /// Why the service lets this app in no more, although the token is good (`appSignIn`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Shut {
-    /// Somebody signed this app out from another device: its key is of no more use.
+    /// Somebody signed this app out from another device. Its key goes, and with it the servers that
+    /// were paired by their address, also those outside the account.
     Ended,
     /// The account takes only apps that the person signed in by the browser since one was signed
     /// out, and this one has not shown that.
@@ -44,7 +45,7 @@ impl Shut {
     pub(super) fn words(self) -> &'static str {
         match self {
             Self::Ended => {
-                "Signed out from another device. Sign in again to use Talia Connect in this app."
+                "Signed out from another device. Sign in again to use Talia Connect in this app. Servers you paired directly have to be paired again."
             }
             Self::Unconfirmed => {
                 "Talia Connect needs a new sign-in from this app. If that does not help, update talia."

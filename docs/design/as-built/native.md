@@ -5367,12 +5367,23 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - A lost computer's app is signed out on the page (`connect/service/README.md`, 13). For that the app tells the page the
   thumbprint of its key (`key=`), gets a code of one use behind its `state`, and shows it to the service once, with the
   computer's name and system. From then on every request with the account's token also carries a proof of the key.
+  - "Sign in" waits a second for the files that hold the key, not longer: another running app, or a question of the
+    Keychain there, would keep the browser shut (`DeviceKey::key_soon`). Then the browser is told the key that was known
+    before, or none. The question that this read itself asks the Keychain is not cut off; one that another part of the app
+    asks cannot be told from a lock. If the key on the disk turns out to be another one, or none was told, the code does
+    not count. That changes nothing until a computer was signed out in this account. After that the person is signed out
+    once with "Talia Connect needs a new sign-in from this app", and the next sign-in, which reads the right key, holds.
   - The code is shown when a token is asked for next, not at the sign-in. An account in which nobody was signed out yet
     takes a wrong or late code without a word, so the app believes only the list (`Apps::confirmed`), and says on the
     account's page when it has to be signed in once more.
   - "Signed out from another device" (`Shut::Ended`) drops the tokens **and** the key, here and in the Keychain; the next
     sign-in makes a new one. Two running apps: one that still has the old key in memory reads it again first, and leaves
     a newer sign-in alone (`DeviceKey::forget`).
+    Servers that were paired directly are bound to that key and have to be paired again, also those outside the account.
+  - Only a no to a request that carried a proof ends the sign-in. Without one (the Keychain is locked, another running app
+    has the files) the refusal is about the missing key, and the app stays signed in (`Inner::refused`).
+  - Somebody who signs out here and is then ended on the page meets "Signed out from another device" once at the next
+    sign-in: only the service knows that the key is over. That drops it, and the sign-in after it works.
   - The machines ask nobody, so an app that is connected tells them the keys that were signed out
     (`Main::end_signed_out`): only where this session may already change who has access, each key once, also those that are
     not in the list since they were paired by a link. A key that comes in once more is told again. What the service says

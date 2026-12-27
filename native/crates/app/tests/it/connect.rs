@@ -278,6 +278,22 @@ fn rect_of(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     found.unwrap_or_else(|| panic!("no {key}")).rect
 }
 
+/// What a sign-out from another device means here is read to its end, also in a narrow window.
+#[test]
+fn why_this_computer_is_signed_out_is_not_cut_off() {
+    let runtime = crate::scene_in("connect-account-ended", (400.0, 860.0), || scenes::NOW);
+    let [left, top, wide, high] = rect_of(&runtime, "connect-offer");
+    let [x, y, w, h] = rect_of(&runtime, "connect-here-why");
+    assert!(
+        x >= left && x + w <= left + wide,
+        "it is wider than its card"
+    );
+    assert!(y >= top && y + h <= top + high, "it runs out of its card");
+    assert!(left + wide <= 400.0 && top + high <= 860.0);
+    // Three lines at least: it wraps.
+    assert!(h > 36.0, "{h}");
+}
+
 /// In a low window, with the list as a page of its own and beside a page.
 #[test]
 fn the_sign_in_stays_in_sight_below_the_settings_list() {

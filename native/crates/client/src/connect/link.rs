@@ -841,16 +841,15 @@ impl Inner {
     ) -> Result<Link, (Failure, bool)> {
         let address = format!("{}/v1/client/environment-links", self.asker.place.service);
         let body = link_request(proof);
-        let key = self.key().await.ok();
-        let key = key.as_deref();
+        let key = self.key().await;
         let mut again = true;
         loop {
             self.same(turn)
                 .map_err(|_| (Failure::new(CHANGED), false))?;
-            let shown = self.beside(key, &Method::POST, &address, token);
+            let shown = self.beside(&key, &Method::POST, &address, token);
             let by = By::Account {
                 token,
-                proof: shown.as_deref(),
+                proof: shown.as_ref().ok().map(|shown| &*shown.proof),
             };
             let trust = &self.asker.trust;
             let answer = ask(trust, Method::POST, &address, by, Sent::Json(&body)).await;
@@ -860,7 +859,7 @@ impl Inner {
                 let link = answer.json();
                 return link.ok_or_else(|| (Refusal::unreadable().into(), true));
             }
-            let refusal = self.refused(turn, key, &answer);
+            let refusal = self.refused(turn, shown.as_ref().map(|shown| &*shown.key), &answer);
             // Whoever is told no has nothing; one that broke off may have left something.
             let unsure = answer.status >= 500;
             let other = self.instead(turn, refusal, token.clone(), &mut again).await;
@@ -903,13 +902,13 @@ impl Inner {
     async fn take_out(&self, token: &str, id: &str) -> Result<bool, Refusal> {
         let links = "/v1/client/environment-links";
         let address = format!("{}{links}/{}", self.asker.place.service, path_part(id));
-        let key = self.key().await.ok();
+        let key = self.key().await;
         let mut last = Refusal::silent();
         for _ in 0..TAKES {
-            let shown = self.beside(key.as_deref(), &Method::DELETE, &address, token);
+            let shown = self.beside(&key, &Method::DELETE, &address, token);
             let by = By::Account {
                 token,
-                proof: shown.as_deref(),
+                proof: shown.as_ref().ok().map(|shown| &*shown.proof),
             };
             let trust = &self.asker.trust;
             match ask(trust, Method::DELETE, &address, by, Sent::Nothing).await {
@@ -917,7 +916,13 @@ impl Inner {
                     Some(taken) => return Ok(taken.ok),
                     None => last = Refusal::unreadable(),
                 },
-                Ok(answer) => last = Refusal::of_service(answer.status, &answer.body),
+                Ok(answer) => {
+                    last = Refusal::of_service(answer.status, &answer.body);
+                    // Said of a request without a proof.
+                    if let (Some(_), Err(unshown)) = (last.shut, &shown) {
+                        last = unshown.clone();
+                    }
+                }
                 Err(no) => last = no.of_service(),
             }
         }

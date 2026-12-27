@@ -4,8 +4,9 @@
 //! with the sessions.
 //!
 //! The key opens the servers that were paired by their address, too, and those have nothing to do
-//! with a service. So it is in a file of its own, which neither another service, nor a sign-out, nor
-//! a damaged `connect.json` changes. An app from before had a key for each service in
+//! with a service. So it is in a file of its own, which neither another service, nor a sign-out here,
+//! nor a damaged `connect.json` changes. Only when this app was signed out from another device is it
+//! removed ([`Held::forget_key`]), and those servers have to be paired again. An app from before had a key for each service in
 //! `connect.json`: the one of the service in use is taken over, and stays there for that app.
 //!
 //! The files name their Keychain entries themselves, before they are made: `keychain-entries` belongs to

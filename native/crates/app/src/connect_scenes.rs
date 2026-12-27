@@ -43,6 +43,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-account-out", |app| account_out(app, false)),
     ("connect-account-out-dark", |app| account_out(app, true)),
+    ("connect-account-ended", |app| account_ended(app, false)),
+    ("connect-account-ended-dark", |app| account_ended(app, true)),
     ("connect-no-other", |app| no_other(app, false)),
     ("connect-no-other-dark", |app| no_other(app, true)),
     ("connect-deregister", |app| deregister(app, false)),
@@ -213,6 +215,15 @@ fn account_before(app: &mut App, dark: bool) {
 fn account_out(app: &mut App, dark: bool) {
     open(app, dark, Page::Connect);
     app.connect.shows(SignIn::Out { why: None });
+}
+
+/// This computer was signed out from another device.
+fn account_ended(app: &mut App, dark: bool) {
+    open(app, dark, Page::Connect);
+    let why = "Signed out from another device. Sign in again to use Talia Connect in this app. Servers you paired directly have to be paired again.";
+    app.connect.shows(SignIn::Out {
+        why: Some(why.to_owned()),
+    });
 }
 
 /// "Use another account" was given up in the browser.
