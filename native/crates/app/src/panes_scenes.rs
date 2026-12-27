@@ -24,6 +24,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("claude-agents-dark", |app| claude(app, true)),
     ("two-agents", |app| two(app, false)),
     ("two-agents-dark", |app| two(app, true)),
+    ("antigravity-agents", |app| pair(app, false, &antigravity())),
+    ("antigravity-agents-dark", |app| {
+        pair(app, true, &antigravity())
+    }),
+    ("opencode-agents", |app| pair(app, false, &opencode())),
+    ("opencode-agents-dark", |app| pair(app, true, &opencode())),
+    ("kiro-agents", |app| pair(app, false, &kiro())),
+    ("kiro-agents-dark", |app| pair(app, true, &kiro())),
     ("shop-sessions", |app| sessions(app, false)),
     ("shop-sessions-dark", |app| sessions(app, true)),
 ];
@@ -170,6 +178,40 @@ const SAME: [Work; 2] = [
     },
 ];
 
+const PRICES: Work = Work {
+    title: "Import the new price list",
+    project: 1,
+    branch: "feat/price-import",
+    agent: "antigravity",
+    called: "Antigravity",
+    model: "gemini-3-pro",
+    model_called: "Gemini 3 Pro",
+    seconds: 167,
+    items: prices,
+    ..CLAUDE
+};
+
+/// The first of two is the open thread, which has this id in the scenes.
+fn first(work: Work) -> Work {
+    Work { id: "t1", ..work }
+}
+
+fn antigravity() -> [Work; 2] {
+    let [_, _, safari] = SESSIONS;
+    [PRICES, safari]
+}
+
+fn opencode() -> [Work; 2] {
+    let [_, search, vitest, _] = WORK;
+    [first(vitest), search]
+}
+
+/// Beside Kiro one of Claude Code's that asks.
+fn kiro() -> [Work; 2] {
+    let ([_, _, _, dark], [_, release, _]) = (WORK, SESSIONS);
+    [first(dark), release]
+}
+
 /// A thread that is not open, only in the list: its id, title, project, state and age in minutes.
 type Listed = (&'static str, &'static str, usize, ThreadState, Millis);
 
@@ -224,13 +266,20 @@ fn claude(app: &mut App, dark: bool) {
 
 /// Two agents beside each other, at the same task.
 fn two(app: &mut App, dark: bool) {
+    pair(app, dark, &SAME);
+}
+
+/// Two agents beside each other. Those of the list that are open already are not listed twice.
+fn pair(app: &mut App, dark: bool, works: &[Work; 2]) {
     scenes::streaming(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.set_config(&config());
     let left = main.pane();
-    main.open_beside("same", Direction::Right);
+    main.open_beside(works[1].id, Direction::Right);
     main.focus_pane(left);
-    fill(main, &SAME, &[RELEASE, SAFARI, LIMITS]);
+    let mut others = vec![RELEASE, SAFARI, LIMITS];
+    others.retain(|(id, ..)| works.iter().all(|work| work.id != *id));
+    fill(main, works, &others);
 }
 
 /// Earlier sessions of Claude Code and Codex, to choose which ones come.
@@ -537,6 +586,30 @@ Two icons were black on black, so I",
     ]
 }
 
+fn prices() -> Vec<Arc<Item>> {
+    vec![
+        user(
+            "ask",
+            "r1",
+            "Import the supplier's new price list. Tell me what looks wrong before you save it.",
+        ),
+        ran("read", "head -5 imports/prices.csv", Status::Done),
+        edited("import", "src/import/prices.ts", (64, 0)),
+        writes(
+            "The list has 12,400 products. Most prices moved by a few percent, but these three \
+look like mistakes:
+
+| Product | Now | New price |
+| --- | --- | --- |
+| Rain jacket | 89.00 | 8.90 |
+| Trail shoes | 120.00 | 1,200.00 |
+| Wool socks | 14.00 | 0.00 |
+
+Nothing is saved yet. I'm adding a check that",
+        ),
+    ]
+}
+
 fn config() -> Value {
     let one = |work: &Work| {
         json!({"instanceId": work.agent, "driver": work.agent, "displayName": work.called,
@@ -544,5 +617,5 @@ fn config() -> Value {
             "auth": {"status": "authenticated"},
             "models": [{"slug": work.model, "name": work.model_called, "isDefault": true}]})
     };
-    json!({ "providers": WORK.iter().map(one).collect::<Vec<_>>() })
+    json!({ "providers": WORK.iter().chain([&PRICES]).map(one).collect::<Vec<_>>() })
 }

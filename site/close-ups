@@ -49,6 +49,12 @@ claude claude-agents 1600x940 2 1600 940 0 0
 claude-narrow claude-agents 1600x940 3 672 932 928 8
 two two-agents 1600x760 2 1600 760 0 0
 two-narrow two-agents 1000x960 3 744 952 256 8
+antigravity antigravity-agents 1600x760 2 1600 760 0 0
+antigravity-narrow antigravity-agents 1000x960 3 744 952 256 8
+opencode opencode-agents 1600x760 2 1600 760 0 0
+opencode-narrow opencode-agents 1000x960 3 744 952 256 8
+kiro kiro-agents 1600x760 2 1600 760 0 0
+kiro-narrow kiro-agents 1000x960 3 744 952 256 8
 sessions shop-sessions 1360x860 4 752 536 304 136
 sessions-narrow shop-sessions 1360x860 4 500 480 304 136
 T
