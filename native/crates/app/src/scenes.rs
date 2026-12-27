@@ -2201,7 +2201,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
 }
 
 /// A picture nobody took: stripes of one hue.
-fn invented(width: u32, height: u32, hue: u16) -> Option<Vec<u8>> {
+pub(crate) fn invented(width: u32, height: u32, hue: u16) -> Option<Vec<u8>> {
     let (red, green, blue) = match hue {
         0..90 => (200, 140, 90),
         90..180 => (90, 160, 120),

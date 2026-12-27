@@ -20,9 +20,10 @@ pub const SETTING: &str = "guestSharingEnabled";
 /// What making a link takes beside [`WRITE`]: to see the thread.
 const READ: &str = "orchestration:read";
 
-/// The longest names that are shown, in characters.
-const NAME: usize = 80;
-const FILE_NAME: usize = 255;
+/// How many empty lines, and how many spaces, stand as they were written. More of them become words
+/// that say so: they would push what is written before or after them out of sight.
+const EMPTY_LINES: usize = 3;
+const SPACES: usize = 24;
 
 /// "Share with guest" stands in a thread's menu: the session may make the link, the switch is on,
 /// and no policy of the machine turns Talia Connect off (`canShareWithGuestAtom`). A session that is
@@ -42,8 +43,9 @@ pub fn paused(config: &Value) -> bool {
     config["settings"][SETTING] == json!(false)
 }
 
-/// The share of a thread, as its record carries it. What the guest wrote goes to the agent as it
-/// is, so each character that a screen would not draw stands here by its name.
+/// The share of a thread, as its record carries it. The agent gets the guest's name, their words, and
+/// the name and the type of each file as they are, so the owner has to see all of them: each character
+/// that a screen would not draw stands here by its name, and nothing is cut.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Share {
     pub id: String,
@@ -73,7 +75,9 @@ impl Share {
             .filter_map(|message| {
                 Some(Waiting {
                     id: message["id"].as_str()?.to_owned(),
-                    text: approval_text::named(message["text"].as_str().unwrap_or_default()),
+                    text: gathered(&approval_text::named(
+                        message["text"].as_str().unwrap_or_default(),
+                    )),
                     attachments: { message["attachments"].as_array() }
                         .map(|files| files.iter().map(file).collect())
                         .unwrap_or_default(),
@@ -82,7 +86,7 @@ impl Share {
         Some(Self {
             id: value["id"].as_str()?.to_owned(),
             expires: value["expiresAt"].as_str().and_then(time::millis),
-            guest: { value["guestName"].as_str() }.map(|name| approval_text::line(name, NAME)),
+            guest: { value["guestName"].as_str() }.map(line),
             waiting: waiting.collect(),
         })
     }
@@ -118,10 +122,62 @@ impl Share {
 /// A file of a guest's message, its name as it is shown.
 fn file(stored: &Value) -> Value {
     let mut file = stored.clone();
-    if let Some(name) = stored["name"].as_str() {
-        file["name"] = json!(approval_text::line(name, FILE_NAME));
+    for field in ["name", "mimeType"] {
+        if let Some(words) = stored[field].as_str() {
+            file[field] = json!(line(words));
+        }
     }
     file
+}
+
+/// All of a name, on one line.
+fn line(name: &str) -> String {
+    gathered(&approval_text::line(name, usize::MAX))
+}
+
+/// Drawn as nothing: a space of any kind, and the Braille pattern without a dot.
+fn is_blank(one: char) -> bool {
+    one.is_whitespace() || one == '\u{2800}'
+}
+
+/// `text` with a long run of empty lines or of spaces as words that say so.
+fn gathered(text: &str) -> String {
+    let mut lines = Vec::new();
+    let mut empty = Vec::new();
+    for line in text.split('\n') {
+        if line.chars().all(is_blank) {
+            empty.push(line);
+        } else {
+            end_empty(&mut empty, &mut lines);
+            lines.push(spaced(line));
+        }
+    }
+    end_empty(&mut empty, &mut lines);
+    lines.join("\n")
+}
+
+fn end_empty(empty: &mut Vec<&str>, lines: &mut Vec<String>) {
+    if empty.len() > EMPTY_LINES {
+        lines.push(format!("({} empty lines)", empty.len()));
+        empty.clear();
+    }
+    lines.extend(empty.drain(..).map(spaced));
+}
+
+fn spaced(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(first) = rest.chars().next() {
+        let blank = is_blank(first);
+        let end = rest.find(|one: char| is_blank(one) != blank);
+        let (run, after) = rest.split_at(end.unwrap_or(rest.len()));
+        match run.chars().count() {
+            count if blank && count > SPACES => out.push_str(&format!(" ({count} spaces) ")),
+            _ => out.push_str(run),
+        }
+        rest = after;
+    }
+    out
 }
 
 /// "1 guest message waiting".
@@ -309,9 +365,12 @@ mod tests {
         let files = crate::attached::attached(&hidden.waiting[0].attachments);
         assert_eq!(files[0].name, "notesU+202Etxt.exe");
         assert_eq!((files[0].id.as_str(), files[0].size), ("f1", 3));
-        // A name is one line and has an end.
-        let long = share(&format!("Ada\nis {}", "x".repeat(90)), "", "a.csv");
-        assert_eq!(long.from(), format!("Ada is {}…", "x".repeat(73)));
+        // A name is one line, and all of it.
+        let name = "please ".repeat(36) + "a.csv";
+        let long = share(&format!("Ada\nis {}", "x".repeat(90)), "", &name);
+        assert_eq!(long.from(), format!("Ada is {}", "x".repeat(90)));
+        let files = crate::attached::attached(&long.waiting[0].attachments);
+        assert_eq!(files[0].name, name);
         // Everything else stays as it was written.
         let plain = "Ein Schiff, 船, ein Leuchtturm \u{1F469}\u{200D}\u{1F52C}\n\tund Zeilen";
         let shown = share("Zoë", plain, "Zeiten für März.csv");
@@ -321,6 +380,52 @@ mod tests {
         );
         let files = crate::attached::attached(&shown.waiting[0].attachments);
         assert_eq!(files[0].name, "Zeiten für März.csv");
+    }
+
+    #[test]
+    fn empty_room_does_not_push_words_out_of_sight() {
+        let between = |room: &str| gathered(&format!("First.{room}Last."));
+        for few in ["\n", "\n\n\n\n", " ", "\n    indented ", "\n\u{2800}\n"] {
+            assert_eq!(between(few), format!("First.{few}Last."), "{few:?}");
+        }
+        assert_eq!(between(&"\n".repeat(5)), "First.\n(4 empty lines)\nLast.");
+        let hundred = "First.\n(100 empty lines)\nLast.";
+        assert_eq!(between(&"\n".repeat(101)), hundred);
+        // Lines that only look empty.
+        for blank in [
+            " ",
+            "\t",
+            "\u{A0}",
+            "\u{3000}",
+            "\u{2800}",
+            "\u{2800} \u{2800}",
+        ] {
+            let lines = format!("\n{blank}").repeat(100) + "\n";
+            assert_eq!(between(&lines), hundred, "{blank:?}");
+        }
+        for blank in [" ", "\u{A0}", "\u{2800}"] {
+            let run = blank.repeat(300);
+            assert_eq!(between(&run), "First. (300 spaces) Last.", "{blank:?}");
+            let line = format!("\n{run}\n");
+            assert_eq!(between(&line), "First.\n (300 spaces) \nLast.", "{blank:?}");
+        }
+        // At the end and at the beginning too.
+        let around = "\n".repeat(9) + "Words" + &"\n\u{2800}".repeat(9);
+        assert_eq!(gathered(&around), "(9 empty lines)\nWords\n(9 empty lines)");
+        assert_eq!(gathered(""), "");
+        // So in names and types.
+        let value = json!({
+            "id": "share-1", "guestName": format!("A{}da", "\u{2800}".repeat(38)),
+            "messages": [{"id": "m1", "text": "", "status": "pending", "attachments": [
+                {"type": "file", "id": "f1", "name": format!("a{}b.csv", "\u{2800}".repeat(90)),
+                    "mimeType": "text/x\u{200B}y", "sizeBytes": 3},
+            ]}],
+        });
+        let share = Share::read(&value).expect("a share");
+        assert_eq!(share.from(), "A (38 spaces) da");
+        let files = crate::attached::attached(&share.waiting[0].attachments);
+        assert_eq!(files[0].name, "a (90 spaces) b.csv");
+        assert_eq!(files[0].mime, "text/xU+200By");
     }
 
     #[test]

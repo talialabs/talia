@@ -4,7 +4,7 @@
 //! The link lets in whoever has it. It is kept in the open dialog alone and goes with it: no
 //! notice, no error and no name of an element has it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rune::WakeKey;
 use talia_native_client::Call;
@@ -24,6 +24,10 @@ const COPIED_FOR: Millis = 2_000;
 /// How long after a question about this session's rights that had no answer it is asked again.
 const ASK_AGAIN: Millis = 5_000;
 
+/// What stands around a message when its buttons are at the end of the pane: the guest's name, the
+/// buttons, and the room that the pill takes.
+const AROUND: f32 = 72.0 + crate::pill_view::ROOM;
+
 #[derive(Default)]
 pub struct State {
     dialog: Option<Dialog>,
@@ -32,6 +36,8 @@ pub struct State {
     /// The shares that are being ended and the messages that are being answered, by their ids. One
     /// the server took stays here: its news may come after its answer.
     busy: HashSet<String>,
+    /// How tall the messages that wait are, by their pane and id.
+    heights: HashMap<String, f32>,
     /// When to ask again what this session may do.
     ask_at: Option<Millis>,
     /// The time of the last look.
@@ -206,6 +212,32 @@ impl Main {
             let payload = guest_share::close(&command, &thread);
             self.answer_guest(share, payload, "Could not stop sharing");
         }
+    }
+
+    /// Whether it is another height than before.
+    pub(crate) fn note_guest_height(&mut self, message: &str, height: f32) -> bool {
+        let heights = &mut self.guest_share.heights;
+        let before = heights.insert(message.to_owned(), height);
+        before.is_none_or(|before| (before - height).abs() > 0.5)
+    }
+
+    /// The beginning of this message is out of sight when its buttons come into it.
+    pub(crate) fn guest_message_is_long(&self, message: &str) -> bool {
+        let room = self.navigate.size.1;
+        let height = self.guest_share.heights.get(message);
+        room > 0.0 && height.is_some_and(|height| height + AROUND > room)
+    }
+
+    /// This file came with a message of a guest that waits.
+    pub(super) fn is_guests_file(&self, id: &str) -> bool {
+        let here = self.of_all_panes(|main| {
+            let share = main.thread().and_then(|thread| thread.shared.as_ref());
+            let mut files = { share.into_iter() }
+                .flat_map(|share| share.waiting.iter())
+                .flat_map(|message| &message.attachments);
+            files.any(|file| file["id"] == id)
+        });
+        here.contains(&true)
     }
 
     /// "Send" and "Dismiss" of a message that waits in the thread of this pane.

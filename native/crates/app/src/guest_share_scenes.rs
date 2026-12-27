@@ -9,7 +9,7 @@ use talia_native_client::guest_share::Share;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::details_card_scenes::allow;
-use crate::scenes::{NOW, Scene, answer_call, tools};
+use crate::scenes::{NOW, Scene, answer_call, invented, tools};
 use crate::{labs_view, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -33,6 +33,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("guest-messages-dark", |app| shared(app, true, &messages())),
     ("guest-hidden", |app| shared(app, false, &hidden())),
     ("guest-hidden-dark", |app| shared(app, true, &hidden())),
+    ("guest-names", |app| names(app, false)),
+    ("guest-names-dark", |app| names(app, true)),
+    ("guest-long", |app| shared(app, false, &long())),
+    ("guest-long-dark", |app| shared(app, true, &long())),
     ("guest-labs", |app| labs(app, false)),
     ("guest-labs-dark", |app| labs(app, true)),
 ];
@@ -114,6 +118,46 @@ pub fn hidden() -> Value {
     )
 }
 
+/// A long name of a file, as a guest can give it, with an ending.
+#[must_use]
+pub fn long_name(ending: &str) -> String {
+    "the times of the lamp and of the horn, ".repeat(6) + "all of them." + ending
+}
+
+/// A file and a picture with long names, and words after a lot of empty lines.
+fn named() -> Value {
+    let words = format!("The times are in here.{}Thanks!", "\n".repeat(101));
+    share(
+        "2026-12-22T09:00:00.000Z",
+        Some("Ada"),
+        &json!([{
+            "id": "guest-1", "status": "pending", "submittedAt": "2026-12-21T11:58:00.000Z",
+            "text": words,
+            "attachments": [
+                {"type": "file", "id": "guest-file", "name": long_name("csv"),
+                    "mimeType": "text/csv", "sizeBytes": 2_048},
+                {"type": "image", "id": "guest-picture", "name": long_name("png"),
+                    "mimeType": "image/png", "sizeBytes": 20_000},
+            ],
+        }]),
+    )
+}
+
+/// A message that is taller than the pane.
+fn long() -> Value {
+    let lines: String = (1..=90)
+        .map(|line| format!("{line}. The lamp turns once in ten seconds.\n"))
+        .collect();
+    share(
+        "2026-12-22T09:00:00.000Z",
+        Some("Ada"),
+        &json!([{
+            "id": "guest-1", "status": "pending", "submittedAt": "2026-12-21T11:58:00.000Z",
+            "text": format!("This is where it starts.\n{lines}Thanks!"), "attachments": [],
+        }]),
+    )
+}
+
 /// Guest links are on, and the session may do what `scopes` says.
 pub fn offered(main: &mut Main, scopes: &[&str]) {
     let mut config = main.server_config().value().clone();
@@ -139,6 +183,15 @@ fn shared(app: &mut App, dark: bool, share: &Value) {
         // As soon as it is shown, the app asks what the session may.
         say(main, share);
         offered(main, &OWNER);
+    }
+}
+
+fn names(app: &mut App, dark: bool) {
+    shared(app, dark, &named());
+    if let Some(main) = app.main_mut()
+        && let Some(file) = invented(240, 160, 200)
+    {
+        main.keep_picture_file("guest-picture", file);
     }
 }
 

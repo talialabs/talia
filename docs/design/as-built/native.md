@@ -1044,8 +1044,10 @@ task).
   header, so what the web app's header says of a share is a line under the tabs, for everybody who sees the thread;
   "Stop sharing", "Send" and "Dismiss" are there only with `orchestration:operate`. A share stays until somebody ends
   it, also expired. Whether a thread that no pane shows is shared is not known, and the dialog's words say so much.
-  What a guest wrote is read with `approval_text::named` already (`Share::read`), as the server gives the agent all of
-  it. The buttons of a message that waits go by `keys::meant_here`: the next message comes up to where the last one was.
+  All words of a guest that reach the agent stand on the owner's screen, uncut: the text, the guest's name (the server
+  puts it before the text), and the name and the type of each file, listed under the cards, which cut them. `Share::read`
+  names the characters that are not drawn and turns long runs of empty lines and spaces into words that say so. A message
+  taller than the pane says above its buttons that it starts further up. The buttons of a message that waits go by `keys::meant_here`: the next message comes up to where the last one was.
   While the switch is off the line says "Guest link paused", since the server keeps the share and only lets nobody in.
   Not as in the web app: the switch in Labs stays while signed out, because `talia tunnel` serves guests without an
   account and because off has to stay possible; "Sign in" stands under it.

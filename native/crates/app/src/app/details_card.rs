@@ -540,6 +540,7 @@ impl Main {
             // Another connection answers these again.
             self.forget_load();
             self.details_card.session_asked = false;
+            self.details_card.session_failed = false;
             self.details_card.shares = None;
             if let Some(number) = self.details_card.probe.take() {
                 self.act(Action::Unwatch { number });

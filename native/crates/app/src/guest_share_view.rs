@@ -294,10 +294,10 @@ pub(crate) fn waiting(look: &Look, main: &Main) -> Option<El> {
 fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) -> El {
     let guest = glance_view::guest(look);
     let pane = main.pane();
-    let files = attached::attached(&message.attachments);
+    let attached = attached::attached(&message.attachments);
     let files = media::above(
         look,
-        &files,
+        &attached,
         main.sent_pictures(),
         &message.id,
         main.open.contains(&media::files_key(&message.id)),
@@ -332,6 +332,27 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
             .child(answer("Dismiss", false, Variant::Ghost))
             .child(answer("Send", true, Variant::Default))
     });
+    // The agent is told the name and the type of each file. The cards above cut a name, and a picture
+    // has none: so here is all of it.
+    let names = attached.iter().map(|file| {
+        let words = match file.mime.as_str() {
+            "" => file.name.clone(),
+            mime => format!("{} ({mime})", file.name),
+        };
+        text(words)
+            .key(format!("file-name:{}", file.id))
+            .font(TINY)
+            .color(look.muted)
+            .wrap_anywhere()
+            .selectable(true)
+    });
+    let key = format!("{}:{}", main.pane_key(), message.id);
+    let long = main.guest_message_is_long(&key).then(|| {
+        text("Long message: starts further up")
+            .key("guest-long")
+            .font(TINY)
+            .color(look.waiting)
+    });
     let words = (!message.text.is_empty()).then(|| {
         text(message.text.as_str())
             .key("words")
@@ -349,7 +370,13 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
         .w_full()
         .items_end()
         .gap(4.0)
-        .child(text(name).font(TINY).color(guest).truncate())
+        .child(
+            text(name)
+                .key("guest-name")
+                .font(TINY)
+                .color(guest)
+                .wrap_anywhere(),
+        )
         .child(
             // Not a message of the thread yet: a line in dashes, and no ground.
             col()
@@ -360,8 +387,18 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
                 .radius(14.0)
                 .border(1.0, guest.alpha(0.5))
                 .border_dash(4.0, 3.0)
+                .on_layout_tx(
+                    move |app: &mut App, [_, _, _, height]: [f32; 4], tx: &mut Tx| {
+                        let main = app.main_with_mut(pane);
+                        if !main.is_some_and(|main| main.note_guest_height(&key, height)) {
+                            tx.live_only();
+                        }
+                    },
+                )
                 .children(files)
+                .children(names)
                 .children(words),
         )
+        .children(long)
         .children(answers)
 }

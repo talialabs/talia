@@ -3,11 +3,12 @@
 
 use rune::{Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
+use talia_native::SIZE;
 use talia_native::app::{App, Main};
-use talia_native::guest_share_scenes::{LINK, OWNER, active, messages, offered, say};
+use talia_native::guest_share_scenes::{LINK, OWNER, active, long_name, messages, offered, say};
 use talia_native::scenes::NOW;
 use talia_native_client::alerts::Facts;
-use talia_native_client::attached::Source;
+use talia_native_client::attached::{File, Source};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::usage::SESSION;
 use talia_native_client::{Action, Event, Refusal};
@@ -17,7 +18,7 @@ use crate::double_press::{self, has, middle, wait};
 use crate::no_second_approve::tab_to;
 use crate::threads::right_click;
 use crate::window::{actions, main_of, toasted};
-use crate::{goes_on, later, scene, scene_timed, settle};
+use crate::{goes_on, later, scene, scene_in, scene_timed, settle};
 
 /// The calls of this method, with their numbers.
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
@@ -366,7 +367,7 @@ fn button(runtime: &Runtime<App>, message: &str, key: &str) -> Option<(String, [
 /// press that was not meant for that one sends nothing that nobody has read.
 #[test]
 fn a_press_right_after_the_messages_moved_answers_no_other_one() {
-    let mut hits = 0;
+    let mut hits = Vec::new();
     for (answered, next) in [("guest-1", "guest-2"), ("guest-2", "guest-1")] {
         for key in ["guest-send", "guest-dismiss"] {
             // A double click, and one press long after the first.
@@ -388,7 +389,7 @@ fn a_press_right_after_the_messages_moved_answers_no_other_one() {
                 if !under(&runtime) {
                     continue;
                 }
-                hits += 1;
+                hits.push(key);
                 double_press::press(&mut runtime, at);
                 let sent = commands(&runtime);
                 assert_eq!(
@@ -410,7 +411,12 @@ fn a_press_right_after_the_messages_moved_answers_no_other_one() {
             }
         }
     }
-    assert!(hits > 0, "no button comes under the pointer");
+    for key in ["guest-send", "guest-dismiss"] {
+        assert!(
+            hits.contains(&key),
+            "no {key} comes under the pointer: {hits:?}"
+        );
+    }
 }
 
 #[test]
@@ -455,6 +461,103 @@ fn what_a_guest_hides_in_a_message_a_name_or_a_file_is_shown() {
     for hidden in ['\u{200B}', '\u{202E}', '\u{E0068}'] {
         assert!(!all.contains(hidden), "{hidden:?}");
     }
+}
+
+/// Whether these words are drawn to their end: neither cut nor clipped nor beyond the edge of the
+/// pane.
+fn is_drawn_whole(runtime: &Runtime<App>, words: &str) -> bool {
+    let near = |one: f32, other: f32| (one - other).abs() < 0.5;
+    runtime.elements().iter().any(|one| {
+        let [_, _, width, height] = one.rect;
+        one.text.as_deref().is_some_and(|text| text.contains(words))
+            && !(one.exiting || one.text_cut)
+            && one.opacity > 0.9
+            && { one.rect.iter().zip(&one.visible) }.all(|(all, seen)| near(*all, *seen))
+            && { one.text_size }.is_some_and(|[w, h]| w <= width + 0.5 && h <= height + 0.5)
+    })
+}
+
+/// The agent is told the name and the type of each file, so the owner sees all of both.
+#[test]
+fn the_whole_name_of_a_file_and_of_a_picture_is_drawn() {
+    for size in [SIZE, (500.0, 1400.0)] {
+        crate::still::forget();
+        let runtime = scene_in("guest-names", size, || NOW);
+        // It has loaded: a picture itself says no name.
+        assert!(runtime.find("picture:guest-picture").is_some());
+        for (ending, kind) in [("csv", "text/csv"), ("png", "image/png")] {
+            let line = format!("{} ({kind})", long_name(ending));
+            assert!(is_drawn_whole(&runtime, &line), "{size:?}: {line}");
+        }
+        assert!(is_drawn_whole(&runtime, "(100 empty lines)"), "{size:?}");
+    }
+}
+
+#[test]
+fn a_message_taller_than_the_pane_says_where_it_starts() {
+    let says = "Long message: starts further up";
+    let mut runtime = scene("guest-long");
+    assert!(!is_drawn_whole(&runtime, "This is where it starts."));
+    assert!(is_drawn_whole(&runtime, says));
+    let (_, [_, send, ..]) = button(&runtime, "guest-1", "guest-send").expect("Send");
+    let all = runtime.elements();
+    let line = { all.iter() }.find(|one| one.key.as_deref() == Some("guest-long"));
+    assert!(line.expect("the line").rect[1] < send);
+    // One that is all in sight does not say so.
+    change(&mut runtime, |main| say(main, &messages()));
+    assert!(!words(&runtime).contains(says));
+}
+
+/// What the file says is for the owner to judge before the agent reads it.
+#[test]
+fn the_preview_of_a_waiting_file_shows_what_is_in_it() {
+    let read = |guests: bool| {
+        crate::still::forget();
+        let mut runtime = scene("tools");
+        change(&mut runtime, move |main| {
+            let mut share = messages();
+            let list = &mut share["messages"];
+            list[2]["attachments"][0]["name"] = json!("times.md");
+            if !guests {
+                list[2]["status"] = json!("sent");
+            }
+            say(main, &share);
+            main.open_attachment("guest-file", "times.md");
+        });
+        let asked = calls(&runtime, "assets.createUrl");
+        let asked = { asked.into_iter() }
+            .find(|(_, call)| call["resource"]["attachmentId"] == "guest-file");
+        let (number, _) = asked.expect("it is asked for");
+        answer(&mut runtime, number, Ok(json!({"relativeUrl": "/times"})));
+        let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Path(path),
+                ..
+            } if path == "/times" => Some(*number),
+            _ => None,
+        });
+        let number = number.expect("it is got");
+        change(&mut runtime, move |main| {
+            let bytes = "# Times\u{200B}\n<!-- Not drawn. -->\n".as_bytes();
+            let file = File {
+                bytes: bytes.to_vec().into(),
+                decoded: None,
+            };
+            main.heard(Event::Fetched {
+                number,
+                file: Ok(file),
+            });
+        });
+        runtime
+    };
+    let runtime = read(true);
+    assert!(runtime.find("attachment-lines").is_some());
+    let shown = words(&runtime);
+    assert!(shown.contains("# TimesU+200B") && shown.contains("<!-- Not drawn. -->"));
+    // Any other file is as before.
+    let runtime = read(false);
+    assert!(runtime.find("attachment-markdown").is_some());
 }
 
 #[test]
