@@ -601,6 +601,8 @@ impl Main {
         let key = (thread.to_owned(), tab.to_owned());
         self.keep_own_tab(&key, false);
         self.takes_page(&key);
+        // Before another tab can have its name.
+        self.stop_page_recording(thread, tab);
         self.browser.here.pages.remove(&key);
         let saving = |id: &str| {
             let mut offered = self.browser_extras.offered.iter();

@@ -1,7 +1,8 @@
 //! Recording a page that runs in this computer's web engine, for an agent (`preview_recording_start`)
 //! or for the person ([`crate::app::browser_record`]): what the engine shows of that page, and the
-//! pointers of both over it. As in T3 Code it is the page alone, never the window, the screen or a
-//! sound. An agent's lies among the pages' downloads until the server has it.
+//! agent's pointer over it. As in T3 Code it is the page alone, never the window, the screen or a
+//! sound, and the person's own pointer is in their own recording only. An agent's lies among the
+//! pages' downloads until the server has it.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -128,6 +129,13 @@ impl Page {
     fn tells(&self, input: &Input) {
         for tap in self.taps() {
             tap.input(input.clone());
+        }
+    }
+
+    /// What the person does is for their own recording: an agent's shows what the agent does.
+    fn tells_person(&self, input: Input) {
+        if let Some(tap) = &self.movie {
+            tap.input(input);
         }
     }
 
@@ -259,12 +267,12 @@ impl Main {
             Hand::Move(x, y) => Input::Move(x / zoom, y / zoom),
             Hand::Down(x, y) => Input::Down(x / zoom, y / zoom),
             Hand::Up(x, y) => Input::Up(x / zoom, y / zoom),
-            Hand::Left => return page.tells(&Input::Left),
+            Hand::Left => return page.tells_person(Input::Left),
         };
         if page.camera.hand.replace(now + HAND).is_none() {
-            page.tells(&Input::Control(Controller::Human));
+            page.tells_person(Input::Control(Controller::Human));
         }
-        page.tells(&input);
+        page.tells_person(input);
     }
 
     /// The page shows this now, or the same as before.
@@ -277,7 +285,10 @@ impl Main {
         }
         page.camera.owes = page.camera.owes.saturating_sub(1);
         if let Some(frame) = frame {
-            page.takes(frame);
+            // Behind the words that a page did not load the engine still has the one before.
+            if page.place.failure.is_none() {
+                page.takes(frame);
+            }
             if let (Some(film), Some(driver)) = (&mut page.film, &page.driver) {
                 film.begun(driver);
             }
@@ -299,7 +310,7 @@ impl Main {
                 continue;
             }
             if page.camera.hand.take_if(|until| *until <= now).is_some() {
-                page.tells(&Input::Control(Controller::Nobody));
+                page.tells_person(Input::Control(Controller::Nobody));
             }
             let agents = page.film.as_ref().map(|film| film.rate);
             let rate = agents.max(page.movie.is_some().then_some(rate));

@@ -176,6 +176,8 @@ impl Main {
     /// The tab runs in the server's browser from here on.
     fn gives_back(&mut self, key: &Key) {
         self.takes_page(key);
+        // The server's browser has another page.
+        self.stop_page_recording(&key.0, &key.1);
         self.browser.here.pages.remove(key);
         if let Some(tabs) = self.browser.threads.get_mut(&key.0) {
             tabs.runs_at(&key.1, None);

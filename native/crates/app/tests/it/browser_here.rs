@@ -1196,6 +1196,87 @@ fn an_agent_has_a_page_recorded_that_nobody_looks_at() {
     assert!(films(&trial).is_empty());
 }
 
+/// The person's own pointer is in their movie and never in the agent's, and either ends alone.
+#[test]
+fn an_agent_and_the_person_record_the_same_page() {
+    let mut trial = on();
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    let mut serves = tokio::runtime::Builder::new_current_thread();
+    let serves = serves.enable_time().build().expect("a runtime");
+    let host = trial.host();
+    let drives = host.clone();
+    serves.spawn(async move { drives.drivers().await });
+    let thread = trial.thread();
+    let says = |id: u64, method: &str, params: Value| {
+        let message = json!({"id": id, "method": method, "params": params}).to_string();
+        let said = json!({"type": "cdp", "threadId": thread, "tabId": "tab_7", "message": message});
+        host.hears(&said.to_string());
+        serves.block_on(async {
+            for _ in 0..10 {
+                tokio::task::yield_now().await;
+            }
+        });
+    };
+    let movies = trial.folder.path().join("movies");
+    let folder = movies.clone();
+    trial.runtime.update(move |app, _| {
+        app.downloads = Some(folder);
+        app.toggle_page_recording("tab_7");
+    });
+    let how = json!({"frameRate": 30, "maxBytes": 50_000_000});
+    says(1, "Talia.startRecording", how);
+    trial.tick();
+    // Nothing of the page itself is another in any picture.
+    for step in 0..40_u8 {
+        let at = f64::from(step);
+        trial.says(0, vec![News::Hand(Hand::Move(at, 20.0)), frame(200)]);
+        later(0.04);
+        trial.tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let to = trial.folder.path().join("it.mp4.partial");
+    says(2, "Talia.stopRecording", json!({"path": to}));
+    trial.tick();
+    trial.says(0, vec![frame(200), frame(200)]);
+    trial.did(0);
+    later(0.1);
+    trial.tick();
+    let did = trial.did(0);
+    assert!(
+        did.iter().any(|one| matches!(one, Does::Frame(_))),
+        "{did:?}"
+    );
+    // The switch gives the tab back to the server's browser, whose pictures are not for this movie.
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference("browserOnThisComputer", json!(false));
+    });
+    trial.tick();
+    let size = |path: Option<std::path::PathBuf>| {
+        let written = path.and_then(|path| std::fs::read(path).ok());
+        written.filter(|all| all.windows(4).any(|four| four == b"moov"))
+    };
+    let mine = || std::fs::read_dir(&movies).ok()?.flatten().next();
+    let mut both = (None, None);
+    for _ in 0..500 {
+        both = (size(Some(to.clone())), size(mine().map(|one| one.path())));
+        if both.0.is_some() && both.1.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let (Some(agents), Some(mine)) = both else {
+        panic!("two movies")
+    };
+    assert!(
+        agents.len() * 3 / 2 < mine.len(),
+        "a pointer that moves over a page at rest: {} and {}",
+        agents.len(),
+        mine.len()
+    );
+}
+
 #[test]
 fn a_file_that_the_server_reads_has_no_page_here() {
     let mut trial = on();
