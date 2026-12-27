@@ -286,33 +286,32 @@ fn switched_row(
         .children(problem)
 }
 
-/// What a row says of a route from before that is not down yet.
+/// What a row says of a route from before that is not down yet. A command stands at the end, where no
+/// other words run into it.
 fn stands(left: Left, on: Option<u16>) -> String {
     let port = left.serve_port;
     let by_hand = format!("tailscale serve --https={port} --set-path=/ off");
-    let said = match left.stands {
-        Some(Stands::OtherNetwork) => format!(
-            "Tailscale is on another network now. The route on port {port} is still set in the one \
-             before, and talia takes it down only while Tailscale is there."
-        ),
-        Some(Stands::OtherProgram) => format!(
-            "The Tailscale route on port {port} leads to another program now. Look before you \
-             remove it: {by_hand}"
-        ),
-        Some(Stands::Otherwise) | None => format!(
-            "The Tailscale route on port {port} could not be taken down yet, so everyone on your \
-             tailnet may still reach this server. It is tried again every half minute. To take it \
-             down yourself: {by_hand}"
-        ),
-    };
-    match (left.stands, on) {
-        (_, None) => said,
-        (Some(Stands::OtherNetwork), Some(at)) if at == port => format!(
+    let waits = on.map(|at| format!(" Until it is gone nothing is published on port {at}."));
+    let waits = waits.unwrap_or_default();
+    match left.stands {
+        Some(Stands::OtherNetwork) if on == Some(port) => format!(
             "Tailscale is on another network now. This server is published on port {port} in the \
              one before, and not in this one. To have it here, switch this off while Tailscale is \
              there."
         ),
-        (_, Some(at)) => format!("{said} Until it is gone nothing is published on port {at}."),
+        Some(Stands::OtherNetwork) => format!(
+            "Tailscale is on another network now. The route on port {port} is still set in the one \
+             before, and talia takes it down only while Tailscale is there.{waits}"
+        ),
+        Some(Stands::OtherProgram) => format!(
+            "The Tailscale route on port {port} leads to another program now.{waits} Look before \
+             you remove it: {by_hand}"
+        ),
+        Some(Stands::Otherwise) | None => format!(
+            "The Tailscale route on port {port} could not be taken down yet, so everyone on your \
+             tailnet may still reach this server. It is tried again every half minute.{waits} To \
+             take it down yourself: {by_hand}"
+        ),
     }
 }
 
