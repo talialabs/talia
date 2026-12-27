@@ -1,5 +1,5 @@
-# What GTK shows over a page, larger than there is memory for: a tooltip, a list, and the picture of what is
-# dragged. Then another tab, which goes with the program if it ends.
+# What GTK shows over a page, larger than there is memory for: a tooltip, a list, what a form says is wrong, and
+# two pictures of what is dragged. Then another tab, which goes with the program if it ends.
 > here 0 1
 size 1 640 480 2
 > open 1 BASE/huge
@@ -9,13 +9,15 @@ wait 2000
 at 1 50 250
 wait 100
 at 1 52 252
-wait 2000
+wait 1500
 at 1 50 350
 wait 200
 press
-wait 1500
+wait 1000
 key Escape
-wait 500
+wait 300
+at 1 50 430
+wait 1500
 at 1 50 30
 hold
 wait 100
@@ -23,9 +25,16 @@ at 1 60 40
 at 1 65 58
 wait 700
 at 1 70 70
-wait 700
-at 1 75 80
 let
+wait 500
+at 1 150 30
+hold
+wait 100
+at 1 160 40
+at 1 165 58
 wait 700
+at 1 170 70
+let
+wait 500
 > open 2 BASE/two
 wait 1500

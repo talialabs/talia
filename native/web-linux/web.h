@@ -12,6 +12,8 @@ void say(const char *what, const char *with);
 /* Calls `told` with each line of the app's, and ends the program when the app is gone. */
 void listen(void (*told)(char *line));
 gboolean is_web(const char *address);
+/* At most so many signs of it, for g_free. */
+char *cut(const char *words, glong most);
 /* The CSS name of the cursor a window has. */
 const char *cursor_name(GdkWindow *window);
 /* Takes what the app does not do out of a page's menu. True for one with nothing left. */

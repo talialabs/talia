@@ -199,7 +199,9 @@ impl App {
         for finishing in done {
             match finishing.take() {
                 Ok((path, _)) => main.say_recorded(None, path),
-                Err(why) => main.notify(Notice::error("Unable to stop recording").text(why)),
+                Err(why) => {
+                    main.notify(Notice::error("Unable to stop recording").text(why));
+                }
             }
         }
         true
