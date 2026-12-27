@@ -4082,6 +4082,17 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   video with an `http://` address of the web is not played there: it has the card.
 - Not there: picture in picture, volume, captions.
 
+## When a picture is got, and what is kept
+
+`app/src/app/picture_shelf.rs`.
+
+- Pictures of a message or an answer are asked for as their row is laid out, as a browser does with
+  `loading="lazy"`. Those of messages out of sight follow by themselves, the latest first, two at a time and only while
+  nothing more is on its way. Asked for all at once, as before, the ones in sight waited for the line with the rest.
+- The files stay in memory for all panes of a server, 96 MB of them; the pixels go with the thread. So a thread that is
+  opened again asks for none of its attachments. A file of the host is shown as it was last, and got again only when
+  `fileRevision` is another one. Nothing of this is on the disk: after a start of the app all are got once.
+
 ## Pictures that move, and formats
 
 `app/src/app/moving.rs`; Rune's features `animated`, `avif`, `bmp` and `icc`.

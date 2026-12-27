@@ -137,6 +137,7 @@ pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+mod picture_shelf;
 pub mod pill;
 pub mod pill_asks;
 pub mod pill_notices;
@@ -695,6 +696,7 @@ pub struct Main {
     pub usage: usage::State,
     pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
+    shelf: picture_shelf::Shelf,
     players: players::Machine,
     pub workflows: workflows::State,
     pub issues: issues::State,
@@ -2176,6 +2178,7 @@ impl Main {
             usage: usage::State::default(),
             credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
+            shelf: picture_shelf::Shelf::default(),
             players: players::Machine::default(),
             restoring: restoring::State::default(),
             workflows: workflows::State::default(),
