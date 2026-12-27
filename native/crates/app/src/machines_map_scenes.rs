@@ -8,8 +8,10 @@ use talia_native_client::machines_map::{Focus, Place, node_id};
 
 use crate::app::App;
 use crate::app::link_several::{Failure, Outcome};
+use crate::app::linking::Pick;
 use crate::app::settings::Page;
 use crate::app::switched_off::Asked;
+use crate::link_scenes;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
 use crate::spread_scenes;
@@ -29,6 +31,28 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-map-several", |app| several(app, false)),
     ("machines-map-several-dark", |app| several(app, true)),
     ("machines-map-several-came", came),
+    ("link-one", |app| one(app, false)),
+    ("link-one-dark", |app| one(app, true)),
+    ("link-one-list", |app| one_list(app, false)),
+    ("link-one-list-dark", |app| one_list(app, true)),
+    ("link-one-away", |app| one_away(app, false)),
+    ("link-one-away-dark", |app| one_away(app, true)),
+    ("link-asked", |app| wanted(app, false, "my attic")),
+    ("link-asked-dark", |app| wanted(app, true, "my attic")),
+    ("link-asked-list", |app| wanted_list(app, false)),
+    ("link-asked-list-dark", |app| wanted_list(app, true)),
+    ("link-asked-linked", |app| wanted(app, false, "the tower")),
+    ("link-asked-linked-dark", |app| {
+        wanted(app, true, "the tower")
+    }),
+    ("link-asked-away", |app| {
+        wanted(app, false, "porch");
+        away(app);
+    }),
+    ("link-asked-address", |app| {
+        let url = "https://env-attic.example.ts.net/pair";
+        wanted_there(app, false, None, Some(url));
+    }),
     ("machines-map-forget", |app| {
         chosen(app, "env-tower");
         forget(app);
@@ -199,6 +223,9 @@ fn pull(app: &mut App, dark: bool) {
 fn linking(app: &mut App) {
     map(app, false);
     app.link_on_map(&node_id("env-tower"), Some(&node_id("env-shed")));
+    if let Some(main) = app.screen_of_mut("env-tower") {
+        main.same_links();
+    }
 }
 
 /// The question before the link of "Tower" to "Desk" is forgotten.
@@ -235,6 +262,84 @@ fn four(app: &mut App, dark: bool) {
             main.set_config(&config);
             main.handoff.may_link = Some(true);
         }
+    }
+}
+
+/// The page "Linked machines" of "Desk", which is linked to "Tower", with the dialog open.
+fn one_open(app: &mut App, dark: bool) {
+    four(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_settings(Page::Links);
+    main.ask_link();
+    let tower = linked("env-tower", "Tower", "full-access", "reachable", LATER);
+    scenes::answer_call(main, "peerLinks.list", json!({"links": [tower]}));
+}
+
+/// The list of machines is open.
+fn one_list(app: &mut App, dark: bool) {
+    one_open(app, dark);
+    away(app);
+    if let Some(main) = app.main_mut() {
+        main.list_link_machines(true);
+    }
+}
+
+fn pick(app: &mut App, id: &str, label: &str) {
+    if let Some(main) = app.main_mut() {
+        main.pick_link(Pick::Machine {
+            id: id.to_owned(),
+            label: label.to_owned(),
+        });
+    }
+}
+
+/// "Attic" is picked, whose code the app makes.
+fn one(app: &mut App, dark: bool) {
+    one_open(app, dark);
+    pick(app, "env-attic", "Attic");
+}
+
+fn away(app: &mut App) {
+    if let Some(main) = app.screen_of_mut("env-porch") {
+        main.view.connection = Connection::Waiting {
+            failures: 2,
+            reason: "Connection refused (os error 111)".into(),
+        };
+    }
+}
+
+/// "Porch" is picked, which does not answer.
+fn one_away(app: &mut App, dark: bool) {
+    one_open(app, dark);
+    away(app);
+    pick(app, "env-porch", "Porch");
+}
+
+/// An agent on "Desk", which is linked to "Tower", asks for a machine: its card, with the dialog
+/// open.
+fn wanted_there(app: &mut App, dark: bool, hint: Option<&str>, url: Option<&str>) {
+    four(app, dark);
+    link_scenes::wanted(app, dark, hint, url);
+    let tower = linked("env-tower", "Tower", "full-access", "reachable", LATER);
+    answered(app, "env-desk", "Desk", std::slice::from_ref(&tower));
+    let Some(main) = app.main_mut() else { return };
+    main.environment = "Desk".into();
+    main.quotes.environment = "env-desk".into();
+    app.review_link("waits");
+    let Some(main) = app.main_mut() else { return };
+    scenes::answer_call(main, "peerLinks.list", json!({"links": [tower]}));
+}
+
+fn wanted(app: &mut App, dark: bool, hint: &str) {
+    wanted_there(app, dark, Some(hint), None);
+}
+
+/// The list of machines is open, and the agent's words name none of them.
+fn wanted_list(app: &mut App, dark: bool) {
+    wanted(app, dark, "something fast");
+    away(app);
+    if let Some(main) = app.main_mut() {
+        main.list_peer_machines(true);
     }
 }
 

@@ -46,6 +46,11 @@ fn pulsing(look: &Look, picture: El) -> El {
     }
 }
 
+/// The colour of what is a guest's (`--guest-foreground`).
+pub(crate) fn guest(look: &Look) -> Color {
+    sign(look, Mark::Request).1
+}
+
 /// The web app's sign and colour of each word.
 fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
     let dark = look.kit.dark;

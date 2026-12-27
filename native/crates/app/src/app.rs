@@ -95,7 +95,9 @@ pub mod layout_page;
 mod limits_clock;
 pub mod limits_panel;
 pub mod link;
+pub(crate) mod link_ask;
 pub mod link_menu;
+pub(crate) mod link_one;
 mod link_seek;
 pub mod link_several;
 pub mod linked;
@@ -211,6 +213,7 @@ pub(crate) mod settings_scope;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
+pub mod guest_share;
 pub(crate) mod list_motion;
 mod load_ahead;
 pub(crate) mod shift_guard;
@@ -232,6 +235,7 @@ pub(crate) mod sweep;
 pub mod switched_off;
 pub(crate) mod sync_line;
 pub mod tabs;
+pub mod tailnet;
 pub mod terminal;
 pub mod text_generators;
 pub(crate) mod theme_previews;
@@ -392,6 +396,8 @@ pub struct App {
     pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
+    /// The switch that publishes this computer's server on the tailnet.
+    pub tailnet: tailnet::State,
     /// A row the list has just moved takes no press ([`shift_guard`]).
     pub shift_guard: bool,
     pub local_env: local_env::State,
@@ -751,6 +757,7 @@ pub struct Main {
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
+    guest_share: guest_share::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
     pub layout_editor: layout_page::Editor,
@@ -1006,6 +1013,7 @@ impl App {
             presence: presence::Presence::default(),
             everything: everything::State::default(),
             about: about::State::default(),
+            tailnet: tailnet::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             sharing: pull_sharing::State::new(store.clone(), clock),
@@ -1766,6 +1774,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.pass_mark_on(tx);
     changed |= app.relay_handoff_links();
     changed |= app.tend_link_several();
+    changed |= app.settle_link_pick();
+    changed |= app.tend_link_choices();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
     changed |= app.relay_sought(tx);
@@ -1827,6 +1837,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
+    changed |= app.tailnet_tick(now);
+    if let Some(due) = app.tailnet_due() {
+        tx.wake_at_unix_key(tailnet::WAKE, due);
+    }
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     // Once, with the server that has the keyboard in front: never from one on the window to the next.
@@ -2054,6 +2068,9 @@ impl Main {
         changed |= self.tick_git(now);
         self.each_pane(|main| main.resume_tick(now));
         changed |= self.access_tick(now);
+        let (turned, due) = self.guest_share_tick(now);
+        changed |= turned;
+        wakes.at(guest_share::WAKE, due);
         wakes.at(browse::WAKE, self.browse_tick(now));
         wakes.at(device_settings::WAKE, self.ask_rights_again(now));
         self.every_pane(|main| {
@@ -2218,6 +2235,7 @@ impl Main {
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),
+            guest_share: guest_share::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
             layout_editor: layout_page::Editor::default(),
@@ -2595,6 +2613,7 @@ impl Main {
             main.refold();
             main.follow_background();
             main.follow_missing_folder(!was);
+            main.follow_guest_share();
         });
         self.find_target();
         self.reveal_thread();

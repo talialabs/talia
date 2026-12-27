@@ -156,6 +156,7 @@ mod tests {
             resume: Default::default(),
             stamps: Default::default(),
             alone: None,
+            shared: None,
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),

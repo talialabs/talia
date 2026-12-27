@@ -94,10 +94,12 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         if entry.separated {
             menu = menu.separator();
         }
-        if Some(entry.action) == copies
-            && let Some(item) = crate::handoff_view::menu_item(main, &server, row)
-        {
-            menu = menu.item(item);
+        if Some(entry.action) == copies {
+            let elsewhere = crate::handoff_view::menu_item(main, &server, row);
+            let guest = crate::guest_share_view::menu_item(main, &server, row);
+            for item in elsewhere.into_iter().chain(guest) {
+                menu = menu.item(item);
+            }
         }
         let (id, action) = (row.id.clone(), entry.action);
         let enabled =

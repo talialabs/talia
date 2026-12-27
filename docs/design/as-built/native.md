@@ -77,7 +77,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - What a person approves is all there and hides nothing (`client/src/approval_text.rs`, the
   web app's `approvalTextParts`): the command, the reason and a change's diff are kept whole,
   past 100,000 characters as their beginning and end, and each character a screen would not
-  draw stands by its name. The worktree commands, an MCP app's question and the handoff, link
+  draw stands by its name. Not as in the web app: of the combining marks on one letter five are drawn and the rest
+  named, since a pile of them covers the lines beside it. The worktree commands, an MCP app's question and the handoff, link
   and secret cards use the same function. Copying from the card gives the characters
   themselves (the web app copies the names). Unlike the form before, a non-breaking or wide
   space is not named. A question of the agent's is not treated so.
@@ -1040,7 +1041,22 @@ task).
   beside pin, settle and regenerate title. A session the server says may only read sees what changes something greyed,
   in this menu and a row's, with the reason as the entry's help (`ORCHESTRATION_OPERATE_DENIED_MESSAGE`). The server
   is asked what the session may do when a menu first opens. A side chat's panel has no find, as in the web app.
-- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, a guest's link,
+- "Share with guest…" (`client/src/guest_share.rs`, `app/src/app/guest_share.rs`, `guest_share_view.rs`; also in a
+  row's menu and the palette) stands there while Labs has guest links on, no policy turns Connect off, and the session
+  is known to have `access:write` and `orchestration:read`. The server says the link once: it is a `Secret` in the open
+  dialog alone, masked as a pairing link, and the dialog cannot be closed while it is being made. This app has no
+  header, so what the web app's header says of a share is a line under the tabs, for everybody who sees the thread;
+  "Stop sharing", "Send" and "Dismiss" are there only with `orchestration:operate`. A share stays until somebody ends
+  it, also expired. Whether a thread that no pane shows is shared is not known, and the dialog's words say so much.
+  All words of a guest that reach the agent stand on the owner's screen, uncut: the text, the guest's name (the server
+  puts it before the text), and the name and the type of each file, listed under the cards, which cut them. `Share::read`
+  names the characters that are not drawn and turns long runs of empty lines and spaces into words that say so. A message
+  whose beginning is out of sight at the end of the conversation, because it and what stands below it are taller than
+  the pane, says so above its buttons. In a thread without rows the messages scroll as well (`thread::bare`). The buttons of a message that waits go by `keys::meant_here`: the next message comes up to where the last one was.
+  While the switch is off the line says "Guest link paused", since the server keeps the share and only lets nobody in.
+  Not as in the web app: the switch in Labs stays while signed out, because `talia tunnel` serves guests without an
+  account and because off has to stay possible; "Sign in" stands under it.
+- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times,
   and popping the thread out into a window of its own (`thread.popout`, a Labs feature of the web app's desktop): the
   app has no second window that shares its connections and drafts, and `thread.popout` does nothing. A new thread on a thread's
   branch: the web app copies `thread.branch` even for one in the project's folder, where the folder's checked-out
@@ -1048,7 +1064,7 @@ task).
 
 - Not built: the toast for a new title that fails later (only a refused command
   is said), the link to the settings of
-  the listed times, the menu's entries for groups, moving a thread and guests.
+  the listed times, the menu's entries for groups and moving a thread.
 
 Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 `app/src/tidy_view.rs`.
@@ -1929,8 +1945,9 @@ move is sent only after the link was confirmed. A lost answer ends it with the w
 and asks the lists again; nothing is sent twice. The window carries the code between the two
 screens (`relay_handoff_links`), and the move goes on if the user looks at something else.
 
-Not built, so hidden: "Add project and move", synced projects of a linked machine, and the
-machines' own icons. A connected server that offers no links itself is not listed to be linked
+"Add project and move" (`app/second_machine.rs`) stands where the chosen machine has no such project
+and can clone it. Not built, so hidden: the same for a machine that has to be linked first, synced
+projects of a linked machine, and the machines' own icons. A connected server that offers no links itself is not listed to be linked
 (the web app lists it).
 
 ### The card of a link to a machine
@@ -1944,8 +1961,17 @@ The machine the agent named is shown and goes back with the answer. The dialog, 
 it, goes on "Cancel", on a link made, when its card goes and when another thread or server is shown.
 A session without `access:write` gets a line.
 
-Not built: picking a machine that is already known, a code minted on a connected machine, and "use
-the existing link". The address and the code are typed by hand.
+Machines this app knows (`app/link_ask.rs`, `Shown`): where the agent named neither a machine nor an
+address, the dialog lists them, the best match for its words first. That one is picked once, when the dialog opens
+or the first machines are there (`App::settle_link_pick`), and not where two fit equally well. The
+list of links is asked for with every dialog, and before it is there nothing is linked (`lists`). An address the agent
+gave is a machine only where the app reaches exactly one there; the code then goes to the app's own
+addresses of it. For a machine the app is connected to it makes the code after "Link", as the dialog
+"Link a machine" does (`app/link_one.rs`), and ends it whatever the answer is: the server also says
+yes to a link that failed. One that is linked is answered with "Use this link", which says its access;
+where an address is linked already the dialog says what it replaces. The web app asks machine and
+access in two steps, here both are in one dialog. So more access than Supervised is not picked because
+the agent asked for it: that stands beside the list. Another machine begins with the first access again.
 
 ## The row of tabs
 
@@ -2453,8 +2479,12 @@ updates. Nothing starts without a press; the words beside it say what restarts a
 
 **Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
-**Missing**: release notes of a server, updating a server too old to connect
-(`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
+**A server of another protocol version** (`OutdatedServerUpdateAction`): the web app asks the old server all the same, in the
+old protocol. The app does not speak that, so nothing is asked of it: `updates::unasked` gives the update over SSH where the app
+has started the server, else the command to copy, in its row and in the account's list. An app that is the older one says
+"Update this app" and opens About. The run over SSH is not failed by the connection that stays blocked, only by its deadline.
+
+**Missing**: release notes of a server, the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
 **For the successor**: talia's own server advertises no `serverSelfUpdate` and no `serverInstallation` (the coordinator was asked for
@@ -3448,7 +3478,9 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
   and an outcome's name and colour are compared with the web app's code (`tests/upstream/webhook.mjs`). The address
   and a signing secret are in no log; a delivery is plain text and in no `Debug`. Left out: the hosted service's
-  address setting and its notes, and an administrator's ban of webhooks.
+  address setting and its notes, and an administrator's ban of webhooks. Under an address that comes by Talia
+  Connect stands whether requests are held while the machine is off (`Main::webhook_delivery`); the machine is asked
+  for that as long as the dialog is open. Upstream's link to the switch is words here: it would lose what is typed.
 - A session without `orchestration:operate` (or one not heard of yet) finds New, the switch, the row's menu, Save
   and "Rotate" locked.
 - Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
@@ -3673,12 +3705,24 @@ words), `app/src/app/access.rs`, `access_view.rs`.
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.
-- Network access and Tailscale are shown, not switched (`client/src/network.rs`,
-  `network_view.rs`): the web app has the switches only in its desktop app,
+- Network access is shown, not switched (`client/src/network.rs`,
+  `network_view.rs`): the web app has the switch only in its desktop app,
   which starts the server, and no call changes what a server listens on. The
-  app says where the server is changed (`--host`, `--tailscale-serve`), as the
-  web app does in a browser. Who reaches the server is read from the session's
+  app says where the server is changed (`--host`), as the web app does in a
+  browser. Who reaches the server is read from the session's
   `auth.policy` and `directEndpoints`; talia's own tunnel is in neither.
+- "Tailscale HTTPS" is a switch for the server on this computer alone
+  (`app/tailnet.rs`, `client/src/first_run/tailnet.rs`), for a session with
+  `environment:maintain`. The app runs the server's program (`talia service
+  tailscale`) and never asks the server, so a paired device cannot do it. For a
+  server of this app the choice is `servePort` in `local-server.json`, and the
+  supervisor ends the server and starts it with `--tailscale-serve`; a service is
+  installed again with that alone changed; one started by hand has the switch
+  greyed. "Yes" acts only on a port that was looked at: before that the button
+  says "Check". The row reads the server's note of its route
+  (`userdata/tailscale-serve.json`) every two seconds and says when one from
+  before is not down yet, and why. "Off" of a service waits until its file was
+  read for lines of somebody's own, or says that they are not known.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
   brands' logos and with talia's name. The web app opens it only over T3
@@ -4892,7 +4936,7 @@ Absent, each a row of its own (files under `apps/web/src`):
 
 - Find on a browser page: the web app has it only for the desktop app's own web view.
 - Pop out into a window (`threadActionMenu.logic.ts`): the app has no second window.
-- Share with a guest, triage, custom frontend, design system.
+- Triage, custom frontend, design system.
 - App icon (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
@@ -5289,7 +5333,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   for it at a new sign-in, when Environments or the account's page opens, and by their button. It is
   of one sign-in and empty after it. How many tunnels the account may have comes with it, from
   `GET /v1/client/t3chat-link`: only for "2 of 5 tunnels in use", which is not there until the service has
-  answered. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
+  answered. It stands on the account's page and, for whoever is signed in, at the switch in Sharing & access. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
 
 ### What is seen of it
 
@@ -6745,11 +6789,19 @@ points on, else the list. The choice of the list is not kept over a start.
 - **Links from the map** (`app/map_links.rs`): a plus drawn to a machine, "Link", "Link back…" and
   "Forget" only open the dialog and the question of the page "Linked machines", on the server that
   links (`linking::State::on_map`), which name both machines. The address is in the dialog to be
-  read, the code is typed there, and the request names the machine that must answer
-  (`expectedEnvironmentId`) as long as its address is not replaced by another. The web app makes the
-  code itself where its session on the other machine may, and gets one through a third machine:
-  here the person brings it, as on that page. Of several addresses the first is taken, as only that
-  one is shown.
+  read, and the request names the machine that must answer (`expectedEnvironmentId`) as long as its
+  address is not replaced by another.
+- **One machine, by picking it** (`app/link_one.rs`): the dialog lists the saved machines, those that
+  only the account has, and "Another address…". Where this app is connected to the picked one and
+  may make codes there, it makes the code after "Link", for the machine as it was drawn; a machine
+  with another name or address since gets none. The steps are errands of `app/link_several.rs`, so a
+  code whose link fails, or whose dialog is gone, is ended. Else the dialog says why, and takes a
+  code that is typed. A code that is typed is used, whatever the app could do by then. A machine
+  that is switched off is not switched on from here: that shows the machine, and the dialog would
+  go. A link that is there is replaced by another one, so every dialog asks for the list of links
+  and makes nothing before it is there (`Main::links_since`), the dialog says which link and access it replaces, and one that came or changed since the
+  press is left alone (`Held`). Not built: a code through a third machine (`peerLinks.pairLink`), and "Also link back" (a
+  link to several has it).
 - **Several machines at once** (`app/link_several.rs`): here the app makes the codes itself, after one
   dialog that lists every machine, the direction and the access. "Link" takes the plan that was
   drawn with it; each link is held against that plan before its code is asked for and again before

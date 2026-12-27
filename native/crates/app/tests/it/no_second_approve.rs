@@ -44,7 +44,7 @@ fn approves(runtime: &Runtime<App>) -> Vec<String> {
         .collect()
 }
 
-fn tab_to(runtime: &mut Runtime<App>, path: &str) {
+pub(crate) fn tab_to(runtime: &mut Runtime<App>, path: &str) {
     for _ in 0..200 {
         if held(runtime).as_deref() == Some(path) {
             return;

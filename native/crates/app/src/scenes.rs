@@ -105,6 +105,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     dictation_scenes::SCENES,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
+    crate::guest_share_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
     crate::short_list_scenes::ALL,
@@ -322,6 +323,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
     ("scheduled-webhook", |app| {
         scheduled_scenes::webhook(app, false)
+    }),
+    ("scheduled-webhook-live", |app| {
+        scheduled_scenes::webhook_public(app, false, false)
+    }),
+    ("scheduled-webhook-held", |app| {
+        scheduled_scenes::webhook_public(app, true, true)
     }),
     ("scheduled-read-only", |app| {
         let allowed = ["orchestration:read"];
@@ -1568,6 +1575,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         resume: Default::default(),
         stamps: Default::default(),
         alone: None,
+        shared: None,
     }
 }
 
@@ -2200,7 +2208,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
 }
 
 /// A picture nobody took: stripes of one hue.
-fn invented(width: u32, height: u32, hue: u16) -> Option<Vec<u8>> {
+pub(crate) fn invented(width: u32, height: u32, hue: u16) -> Option<Vec<u8>> {
     let (red, green, blue) = match hue {
         0..90 => (200, 140, 90),
         90..180 => (90, 160, 120),

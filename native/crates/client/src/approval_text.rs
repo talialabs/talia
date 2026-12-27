@@ -56,9 +56,21 @@ fn pattern(words: &str) -> Regex {
 
 // Control, format, separator and ignorable characters draw as nothing or as a blank box, and some
 // reorder the text beside them. A line feed and a tab draw as themselves and are not in the set.
+// A run of combining marks longer than `MARKS` is found as a whole.
 static UNDRAWN: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"[\x00-\x08\x0B-\x1F\x7F-\x9F\p{Zl}\p{Zp}\p{Cf}\p{Default_Ignorable_Code_Point}]")
+    let undrawn =
+        r"[\x00-\x08\x0B-\x1F\x7F-\x9F\p{Zl}\p{Zp}\p{Cf}\p{Default_Ignorable_Code_Point}]";
+    let more = MARKS + 1;
+    pattern(&format!(
+        r"{undrawn}|[[\p{{Mn}}\p{{Me}}]--{undrawn}]{{{more},}}"
+    ))
 });
+
+/// How many combining marks on one letter are drawn. More of them pile up over the lines beside it,
+/// so the rest stand there by their names, which the web app does not do. No common language needs
+/// more: a letter of the Hebrew Bible has up to five.
+const MARKS: usize = 5;
+
 static PICTOGRAPH: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^[\p{Extended_Pictographic}&&\p{Emoji}]$"));
 static SKIN_TONE_BASE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\p{Emoji_Modifier_Base}$"));
@@ -129,13 +141,16 @@ fn scan(text: &str, from: usize, to: usize, runs: usize) -> (Vec<Part>, usize) {
     let mut run: Option<Part> = None;
     let mut taken = 0;
     for found in UNDRAWN.find_iter(shown) {
-        let at = found.start();
-        let Some(one) = found.as_str().chars().next() else {
-            continue;
-        };
-        if inside_emoji(shown, at, one) {
+        let mut names = found.as_str().chars();
+        if names.clone().nth(1).is_some() {
+            // The first marks stay with their letter.
+            names.nth(MARKS - 1);
+        } else if { names.clone().next() }
+            .is_some_and(|one| inside_emoji(shown, found.start(), one))
+        {
             continue;
         }
+        let at = found.end() - names.as_str().len();
         if at > end || run.is_none() {
             if taken == runs {
                 stop = at;
@@ -154,7 +169,7 @@ fn scan(text: &str, from: usize, to: usize, runs: usize) -> (Vec<Part>, usize) {
         }
         end = found.end();
         if let Some(run) = &mut run {
-            run.text.push_str(&name(one));
+            run.text.extend(names.map(name));
             run.source.end = from + end;
         }
     }
