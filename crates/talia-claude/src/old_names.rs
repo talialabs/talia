@@ -12,9 +12,12 @@ use serde_json::{Map, Value, json};
 use talia_agent_names as names;
 use yaml_rust2::Yaml;
 
+use self::hooks::{Places, in_hooks};
 use crate::launch;
 use crate::settings::Instance;
 use crate::skills::frontmatter;
+
+pub mod hooks;
 
 const KINDS: [&str; 3] = ["allow", "deny", "ask"];
 /// Deeper nobody sorts agent definitions.
@@ -39,14 +42,27 @@ pub struct Told {
     pub warnings: Vec<String>,
     /// Said once on this machine.
     pub found: Vec<Found>,
+    /// Whether it is written down that it was said.
+    pub is_kept: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Hook,
+    /// The definition of a subagent, or a skill.
+    Agent,
 }
 
 /// An old name that no longer does what it was written for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
-    file: PathBuf,
-    place: String,
-    old: String,
+    pub kind: Kind,
+    pub file: PathBuf,
+    /// Where in the file.
+    pub place: String,
+    pub old: String,
+    /// What to write instead, where that can be said.
+    pub new: Option<String>,
 }
 
 impl Found {
@@ -81,6 +97,11 @@ pub fn read(
             carried.rules[kind].extend(renamed_rules(rule));
         }
     }
+    let places = Places {
+        home: &instance.places.home,
+        project: cwd.map(Path::new),
+        plugin: None,
+    };
     let own = instance
         .settings_files(cwd)
         .into_iter()
@@ -111,10 +132,8 @@ pub fn read(
             ]
             .iter()
             .any(|only| settings.get(*only) == Some(&Value::Bool(true)));
-        for (place, old) in hooks(settings.get("hooks")) {
-            let file = file.clone();
-            told.found.push(Found { file, place, old });
-        }
+        told.found
+            .extend(in_hooks(&file, settings.get("hooks"), &places));
     }
     if managed_only && managed_names_old {
         told.warnings.push(format!(
@@ -123,9 +142,57 @@ pub fn read(
             names::SERVER
         ));
     }
-    for file in agent_files(instance, cwd) {
-        told.found.extend(in_agent(&file));
+    let mut agents = agent_files(instance, cwd);
+    for plugin in instance.plugin_folders(cwd) {
+        let manifest = plugin.join(".claude-plugin/plugin.json");
+        let manifest = read_settings(&manifest).ok().flatten().unwrap_or_default();
+        let mut files = vec![plugin.join("hooks/hooks.json")];
+        let places = Places {
+            plugin: Some(&plugin),
+            ..places
+        };
+        for declared in one_or_more(manifest.get("hooks")) {
+            match declared {
+                Value::String(path) => files.push(plugin.join(path)),
+                declared => {
+                    let hooks = declared.get("hooks").unwrap_or(declared);
+                    let file = plugin.join(".claude-plugin/plugin.json");
+                    told.found.extend(in_hooks(&file, Some(hooks), &places));
+                }
+            }
+        }
+        files.sort();
+        files.dedup();
+        for file in files {
+            let hooks = read_settings(&file).ok().flatten().unwrap_or_default();
+            told.found
+                .extend(in_hooks(&file, hooks.get("hooks"), &places));
+        }
+        agents.extend(files_below(vec![plugin.join("agents")], "md"));
+        for path in one_or_more(manifest.get("agents")).filter_map(Value::as_str) {
+            agents.push(plugin.join(path));
+            agents.extend(files_below(vec![plugin.join(path)], "md"));
+        }
     }
+    agents.sort();
+    agents.dedup();
+    told.found.extend(
+        agents
+            .iter()
+            .flat_map(|file| in_frontmatter(file, OF_AGENT, &places)),
+    );
+    let skills = instance.skills(cwd).into_iter().map(|it| it.path.into());
+    let mut skills: Vec<PathBuf> = skills.collect();
+    let project = cwd.map(|cwd| Path::new(cwd).join(".claude/commands"));
+    let commands = [Some(instance.config_dir.join("commands")), project];
+    skills.extend(files_below(commands.into_iter().flatten().collect(), "md"));
+    skills.sort();
+    skills.dedup();
+    told.found.extend(
+        skills
+            .iter()
+            .flat_map(|file| in_frontmatter(file, OF_SKILL, &places)),
+    );
     (carried, told)
 }
 
@@ -295,22 +362,22 @@ fn is_old(written: &str) -> bool {
         && names::text(written) != written
 }
 
-/// The hooks that wait for an old name, each with the event it is for.
-fn hooks(hooks: Option<&Value>) -> Vec<(String, String)> {
-    let mut found = Vec::new();
-    let events = hooks.and_then(Value::as_object);
-    for (event, groups) in events.into_iter().flatten() {
-        for group in groups.as_array().into_iter().flatten() {
-            let within = group["hooks"].as_array().into_iter().flatten();
-            let conditions = within.filter_map(|hook| hook["if"].as_str());
-            for written in group["matcher"].as_str().into_iter().chain(conditions) {
-                if is_old(written) {
-                    found.push((format!("a {event} hook"), written.to_owned()));
-                }
-            }
-        }
+/// What to write instead of a rule, unless that is a long list.
+fn renamed_rule(rule: &str) -> Option<String> {
+    match &renamed_rules(rule)[..] {
+        [] => Some(names::text(rule).into_owned()).filter(|new| new != rule),
+        rules if rules.len() <= 3 => Some(rules.join(", ")),
+        _ => None,
     }
-    found
+}
+
+fn one_or_more(value: Option<&Value>) -> impl Iterator<Item = &Value> {
+    let values = match value {
+        Some(Value::Array(values)) => values.as_slice(),
+        Some(value) => std::slice::from_ref(value),
+        None => &[],
+    };
+    values.iter()
 }
 
 /// The files that may define a subagent for this folder.
@@ -323,61 +390,82 @@ fn agent_files(instance: &Instance, cwd: Option<&str>) -> Vec<PathBuf> {
             break;
         }
     }
+    files_below(folders, "md")
+}
+
+/// All files with this ending in these folders.
+pub fn files_below(folders: Vec<PathBuf>, ending: &str) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut open: Vec<_> = folders.into_iter().map(|folder| (folder, 0)).collect();
     while let Some((folder, depth)) = open.pop() {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
             let path = entry.path();
-            if path.extension().is_some_and(|end| end == "md") {
+            if path.extension().is_some_and(|end| end == ending) {
                 files.push(path);
             } else if depth < AGENT_DEPTH && path.is_dir() {
                 open.push((path, depth + 1));
             }
         }
     }
-    files.sort();
-    files.dedup();
     files
 }
 
-fn in_agent(file: &Path) -> Vec<Found> {
+/// What may be written before the text of an agent.
+const OF_AGENT: (&str, &[&str]) = ("agent", &["tools", "disallowedTools"]);
+/// The same of a skill or a command. `allowed-tools` only gives, and talia
+/// gives its own tools to every session.
+const OF_SKILL: (&str, &[&str]) = ("skill", &["disallowed-tools", "disallowedTools"]);
+
+fn in_frontmatter(file: &Path, (kind, lists): (&str, &[&str]), places: &Places<'_>) -> Vec<Found> {
     let Ok(contents) = std::fs::read_to_string(file) else {
         return Vec::new();
     };
     let Some(Yaml::Hash(fields)) = frontmatter::fields(&contents) else {
         return Vec::new();
     };
-    let mut found = Vec::new();
-    for field in ["tools", "disallowedTools", "hooks"] {
+    let field = |name: &str| fields.get(&Yaml::String(name.to_owned()));
+    let mut found = in_hooks(file, field("hooks").map(as_json).as_ref(), places);
+    for name in lists {
         let mut written = Vec::new();
-        if let Some(value) = fields.get(&Yaml::String(field.to_owned())) {
+        if let Some(value) = field(name) {
             strings(value, &mut written);
         }
-        let text = written.join(", ");
         // One that has both was seen to already.
-        if text.contains(&format!("mcp__{}", names::SERVER)) {
+        let new = format!("mcp__{}", names::SERVER);
+        if written.iter().any(|text| text.contains(&new)) {
             continue;
         }
-        let names = written.iter().flat_map(|words| match field {
-            "hooks" => vec![words.as_str()],
-            _ => split_rules(words),
-        });
-        for old in names.filter(|name| is_old(name)) {
+        let rules = written.iter().flat_map(|words| split_rules(words));
+        for old in rules.filter(|rule| is_old(rule)) {
             found.push(Found {
+                kind: Kind::Agent,
                 file: file.to_owned(),
-                place: format!("`{field}` of the agent"),
+                place: format!("`{name}` of the {kind}"),
                 old: old.to_owned(),
+                new: renamed_rule(old),
             });
         }
     }
     found
 }
 
+fn as_json(value: &Yaml) -> Value {
+    match value {
+        Yaml::String(text) => json!(text),
+        Yaml::Array(values) => values.iter().map(as_json).collect(),
+        Yaml::Hash(fields) => {
+            let fields = fields.iter();
+            let fields = fields.filter_map(|(key, value)| Some((key.as_str()?, as_json(value))));
+            Value::Object(fields.map(|(key, value)| (key.to_owned(), value)).collect())
+        }
+        _ => Value::Null,
+    }
+}
+
 fn strings(value: &Yaml, into: &mut Vec<String>) {
     match value {
         Yaml::String(text) => into.push(text.clone()),
         Yaml::Array(values) => values.iter().for_each(|value| strings(value, into)),
-        Yaml::Hash(fields) => fields.values().for_each(|value| strings(value, into)),
         _ => {}
     }
 }
@@ -397,15 +485,35 @@ impl Told {
             return None;
         }
         let mut text = format!(
-            "Agents now know talia's tools by other names: the MCP server is `{}`, and the tools no longer begin with `t3_`. Your permission rules go over by themselves. These do not, and no longer apply to talia's tools:",
+            "Agents now know talia's tools by other names: the MCP server is `{}`, and the tools no longer begin with `t3_`. Your permission rules in Claude's settings go over by themselves.",
             names::SERVER
         );
-        for Found { file, place, old } in &self.found {
-            let new = names::text(old);
-            let file = file.display();
-            text.push_str(&format!("\n- {file}, {place}: `{old}` is now `{new}`"));
+        for (kind, says) in [
+            (
+                Kind::Hook,
+                "**These hooks do not go over. One that should stop a call of talia's tools does not stop it now, until you write the new name there:**",
+            ),
+            (
+                Kind::Agent,
+                "**These agents and skills do not go over. What they are given or forbidden of talia's tools does not count now, until you write the new name there:**",
+            ),
+        ] {
+            let found = self.found.iter().filter(|found| found.kind == kind);
+            for (at, found) in found.enumerate() {
+                if at == 0 {
+                    text.push_str(&format!("\n\n{says}\n"));
+                }
+                let (file, place, old) = (found.file.display(), &found.place, &found.old);
+                text.push_str(&match &found.new {
+                    Some(new) => format!("\n- {file}, {place}: `{old}` is now `{new}`"),
+                    None => format!(
+                        "\n- {file}, {place}: `{old}` does not match the new names, `mcp__{}__…`",
+                        names::SERVER
+                    ),
+                });
+            }
         }
-        text.push_str("\nWrite the new names there; keep the old ones beside them if you use T3 Code too. This is said once.");
+        text.push_str("\n\nTalia does not change your files. Keep the old names beside the new ones if you use T3 Code too. This is said once.");
         Some(text)
     }
 

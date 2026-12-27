@@ -1,11 +1,13 @@
 //! A turn: its start, and what is said to it while it runs.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
+use talia_claude::old_names::Told;
 use talia_claude::prompt::{PromptError, attachment_path, text_with_attachments, with_images};
 use talia_claude::skills::with_dollar_signs;
+use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
 use talia_model::*;
 use talia_provider::{AdapterError, StartTurn, SteerTurn, TurnMessage};
 use talia_rules::parse_goal_command;
@@ -15,12 +17,42 @@ use super::{DEADLINE, Failed, Shared, required_native_id};
 use crate::adapter::{driver, protocol};
 use crate::audio::Clips;
 use crate::events::{PendingSteer, Permit};
+use crate::old_names;
 use crate::params::{is_name_taken, turn_params, turn_trigger};
 
 const TITLE_TAKEN: &str = "An MCP server has talia's name";
 const NAME_TAKEN: &str = "Your Codex configuration has an MCP server called `talia` or `talia-direct`, which are the names of talia's own. Yours is switched off in talia's threads. Give it another name in Codex's `config.toml` to use it here.";
+const TITLE_OLD_NAMES: &str = "Talia's tools have new names";
 
 impl Shared {
+    /// What the person has to know of hooks and agents that wait for talia's
+    /// tools by their old names. Looked for once in each folder.
+    async fn old_names(&self, turn: &StartTurn) -> Told {
+        let cwd = turn.runtime_policy.cwd.clone();
+        if !self.lock().searched.insert(cwd.clone()) {
+            return Told::default();
+        }
+        let layout = &self.adapter.instance.home;
+        let codex_home = layout.effective().unwrap_or(&layout.shared).to_owned();
+        let (home, memory) = (self.adapter.host.home.clone(), self.told_names());
+        let read = tokio::task::spawn_blocking(move || {
+            let mut told = old_names::read(&codex_home, &home, cwd.as_deref());
+            told.only_new(&memory);
+            told
+        });
+        let mut told = read.await.unwrap_or_default();
+        // A person may never look at the thread of a subagent.
+        let relation = turn.app_thread.lineage.relationship_to_parent;
+        told.is_kept = relation != Some(Relation::Subagent);
+        told
+    }
+
+    /// Where it is kept what the person was told of old tool names.
+    fn told_names(&self) -> PathBuf {
+        let attachments = &self.adapter.host.attachments_dir;
+        attachments.with_file_name("old-tool-names-told.json")
+    }
+
     /// `toCodexInput`. `model`: whether it hears audio decides what it is given.
     pub(super) async fn input(
         &self,
@@ -174,6 +206,10 @@ impl Shared {
         let models = self.adapter.models();
         let shares = self.adapter.shares();
         let name_taken = mcp.is_some() && is_name_taken(config.as_ref());
+        let old = match mcp.is_some() {
+            true => self.old_names(turn).await,
+            false => Told::default(),
+        };
         let knows_old_names = self.lock().old_names.contains(native);
         let mut params = turn_params(
             native,
@@ -263,8 +299,20 @@ impl Shared {
                 step.events.extend(told.events);
                 step.actions.extend(told.actions);
             }
+            // The turn runs only now, and the model has said nothing yet.
+            if let Some(text) = old.text() {
+                let key = "old-tool-names";
+                let told = state.events.warn(id, key, TITLE_OLD_NAMES, &text, now);
+                step.events.extend(told.events);
+                step.actions.extend(told.actions);
+            }
             step
         });
+        if old.is_kept && !old.found.is_empty() {
+            let memory = self.told_names();
+            let kept = tokio::task::spawn_blocking(move || old.remember(&memory));
+            kept.await.ok();
+        }
         Ok(())
     }
 

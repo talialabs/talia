@@ -11,7 +11,7 @@ use talia_prims::js;
 
 use super::frontmatter;
 use super::mention::can_be_named;
-use super::plugins::{self, name_key};
+use super::plugins::{self, Plugin, name_key};
 use super::{Scope, Skill};
 use crate::launch;
 use crate::settings::{Instance, var};
@@ -235,12 +235,8 @@ impl Instance {
                 roots.push(own(directory, Scope::Project));
             }
         }
-        let has_synced_plugins = !switches.plugins_hidden && config.join("plugins/synced").exists();
-        let bucket = (has_synced_plugins || !switches.skills_hidden)
-            .then(|| bucket(self, config))
-            .flatten();
         if !switches.skills_hidden
-            && let Some(bucket) = &bucket
+            && let Some(bucket) = bucket(self, config)
         {
             let synced = config.join("skills/synced");
             if synced.join(format!(".bucket-{bucket}")).exists() {
@@ -252,9 +248,22 @@ impl Instance {
                 });
             }
         }
-        let bucket = bucket.filter(|_| has_synced_plugins);
-        roots.extend(plugins::roots(self, config, cwd, switches, bucket));
+        let plugins = self.plugins(config, cwd, switches);
+        roots.extend(plugins.into_iter().flat_map(|plugin| plugin.roots));
         roots
+    }
+
+    fn plugins(&self, config: &Path, cwd: Option<&str>, switches: &Switches) -> Vec<Plugin> {
+        let has_synced = !switches.plugins_hidden && config.join("plugins/synced").exists();
+        let bucket = has_synced.then(|| bucket(self, config)).flatten();
+        plugins::plugins(self, config, cwd, switches, bucket)
+    }
+
+    /// The folders of the plugins that Claude loads in `cwd`.
+    pub(crate) fn plugin_folders(&self, cwd: Option<&str>) -> Vec<PathBuf> {
+        let config = &self.config_dir_in(cwd);
+        let plugins = self.plugins(config, cwd, &switches(self, config, cwd));
+        plugins.into_iter().map(|plugin| plugin.folder).collect()
     }
 }
 

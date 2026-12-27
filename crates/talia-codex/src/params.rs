@@ -15,6 +15,8 @@ use talia_model::*;
 use talia_prims::js;
 use talia_provider::{MCP_SERVER, McpCapability, McpSession, RuntimePolicy, StartTurn};
 
+use crate::old_names;
+
 /// One tool of the server waits up to an hour for a person.
 const TOOL_TIMEOUT_SECS: u32 = 65 * 60;
 /// Tools Codex must not call from its code mode, where the model would ask
@@ -50,6 +52,8 @@ pub struct Config {
     pub servers: Vec<String>,
     /// Codex compacts when it finds best.
     pub default_compact_limit: bool,
+    /// It says of talia's server, by its old name, what of it may be used.
+    pub restricts_stored: bool,
     pub summary: Option<String>,
 }
 
@@ -69,6 +73,7 @@ impl Config {
                 .map(|(name, _)| (*name).clone())
                 .collect(),
             servers: servers.iter().map(|(name, _)| (*name).clone()).collect(),
+            restricts_stored: old_names::restricts(config),
             default_compact_limit: config["model_auto_compact_token_limit"].is_null(),
             summary: config["model_reasoning_summary"]
                 .as_str()
@@ -118,9 +123,10 @@ impl Own {
     /// Codex joins an override with what the user's configuration has under the
     /// same name, and refuses the thread when the two do not go together. Next
     /// to a server of the user's that is called as talia's, talia's keep the
-    /// names they have on the wire.
+    /// names they have on the wire. So they do for a user who restricted them
+    /// by that name: joined with it, that goes on.
     fn beside(config: Option<&Config>) -> Self {
-        match is_name_taken(config) {
+        match is_name_taken(config) || config.is_some_and(|it| it.restricts_stored) {
             true => Self::STORED,
             false => Self::TALIA,
         }
@@ -639,6 +645,20 @@ mod tests {
         assert_eq!(known["mcp_servers.t3-code.enabled"], false);
         assert!(known["mcp_servers.talia"]["url"].is_string());
         assert!(own.unwrap().has("talia-direct"));
+    }
+
+    #[test]
+    fn what_the_user_forbade_by_the_old_name_goes_on() {
+        let own = |server: Value| {
+            let answer = json!({ "config": { "mcp_servers": { "t3-code": server } } });
+            Own::beside(Some(&Config::read(&answer)))
+        };
+        let url = "http://127.0.0.1:1";
+        assert_eq!(own(json!({ "url": url, "tools": null })), Own::TALIA);
+        let disabled = json!({ "url": url, "disabled_tools": ["t3_thread_launch"] });
+        assert_eq!(own(disabled), Own::STORED);
+        let asks = json!({ "tools": { "preview_open": { "approval_mode": "prompt" } } });
+        assert_eq!(own(asks), Own::STORED);
     }
 
     #[test]

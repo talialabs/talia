@@ -218,6 +218,7 @@ fn hooks_and_agents_with_old_names_are_told_of_once() {
         assert!(text.contains(line), "{line}\n{text}");
     }
     assert_eq!(told.found.len(), 3);
+    assert!(text.contains("does not stop it now, until you write the new name there"));
 
     let memory = world.folder.path().join("told.json");
     told.remember(&memory);
@@ -237,4 +238,140 @@ fn a_transcript_shows_whether_old_names_were_called() {
     )
     .unwrap();
     assert!(were_called(&file).unwrap());
+}
+
+/// The place, the old name and the new one of all that is found.
+fn found(world: &World) -> Vec<(String, String, Option<String>)> {
+    let found = world.read().1.found.into_iter();
+    found.map(|it| (it.place, it.old, it.new)).collect()
+}
+
+#[test]
+fn a_matcher_is_told_of_when_it_does_not_take_a_new_name() {
+    let world = World::new("");
+    let told = |matcher: &str| {
+        let hooks = json!({ "hooks": { "PreToolUse": [{ "matcher": matcher, "hooks": [] }] } });
+        world.write("home/.claude/settings.json", &hooks.to_string());
+        found(&world).pop().map(|(_, _, new)| new)
+    };
+    let new = |name: &str| Some(Some(name.to_owned()));
+    assert_eq!(told("mcp__t3-code__.*"), new("mcp__talia__.*"));
+    assert_eq!(
+        told("Bash|mcp__t3-code__t3_queue"),
+        new("Bash|mcp__talia__thread_queue")
+    );
+    // These take tools by what the names have in common.
+    assert_eq!(told("mcp__t3.*"), Some(None));
+    assert_eq!(told("t3_thread_(send|launch)"), new("thread_(send|launch)"));
+    // Only the first of the two would still be stopped.
+    assert_eq!(
+        told("mcp__(talia__thread_send|t3-code__t3_thread_(send|launch))"),
+        Some(None)
+    );
+    for good in [
+        "",
+        "*",
+        "mcp__.*",
+        "Bash|Edit",
+        ".*preview_open",
+        "mcp__(t3-code|talia)__.*",
+        "mcp__t3-code__preview_open|mcp__talia__preview_open",
+    ] {
+        assert_eq!(told(good), None, "{good}");
+    }
+}
+
+#[test]
+fn a_script_that_looks_for_an_old_name_is_told_of() {
+    let world = World::new("");
+    world.write(
+        "project/.claude/settings.json",
+        r#"{"hooks":{"PreToolUse":[{"matcher":"mcp__.*","hooks":[
+            {"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/guard.sh\" --strict"},
+            {"type":"command","command":"python3 ~/both.py"},
+            {"type":"command","command":"jq -e '.tool_name != \"mcp__t3-code__t3_thread_send\"'"}
+        ]}]}}"#,
+    );
+    world.write(
+        "project/guard.sh",
+        "grep -q t3_context && exit 0\ngrep -q 't3_thread_launch' && exit 2\n",
+    );
+    world.write(
+        "home/both.py",
+        "names = ['mcp__t3-code__x', 'mcp__talia__x']",
+    );
+    let line = |place: &str, old: &str, new: &str| (place.into(), old.into(), Some(new.into()));
+    assert_eq!(
+        found(&world),
+        [
+            line(
+                "the script of a PreToolUse hook",
+                "t3_thread_launch",
+                "thread_launch"
+            ),
+            line(
+                "the command of a PreToolUse hook",
+                "mcp__t3-code__t3_thread_send",
+                "mcp__talia__thread_send"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn hooks_and_agents_of_plugins_are_told_of() {
+    let world = World::new("");
+    let install = world.folder.path().join("store/guard/1.0.0");
+    let installed = json!({ "version": 2, "plugins": {
+        "guard@shop": [{ "scope": "user", "installPath": install }],
+        "off@shop": [{ "scope": "user", "installPath": world.folder.path().join("store/off") }],
+    } });
+    world.write(
+        "home/.claude/plugins/installed_plugins.json",
+        &installed.to_string(),
+    );
+    world.write(
+        "home/.claude/settings.json",
+        r#"{"enabledPlugins":{"guard@shop":true,"off@shop":false}}"#,
+    );
+    let hooks = |matcher: &str, command: &str| {
+        let hooks = json!([{ "type": "command", "command": command }]);
+        json!({ "hooks": { "PreToolUse": [{ "matcher": matcher, "hooks": hooks }] } }).to_string()
+    };
+    world.write(
+        "store/guard/1.0.0/.claude-plugin/plugin.json",
+        r#"{"name":"guard","hooks":"./more.json"}"#,
+    );
+    world.write(
+        "store/guard/1.0.0/hooks/hooks.json",
+        &hooks("mcp__t3-code__preview_open", "true"),
+    );
+    world.write(
+        "store/guard/1.0.0/more.json",
+        &hooks("*", "${CLAUDE_PLUGIN_ROOT}/bin/guard"),
+    );
+    world.write("store/guard/1.0.0/bin/guard", "deny t3_thread_handoff");
+    world.write(
+        "store/guard/1.0.0/agents/careful.md",
+        "---\nname: careful\ndisallowedTools: mcp__t3-code__preview_evaluate\n---\n",
+    );
+    world.write(
+        "store/off/hooks/hooks.json",
+        &hooks("mcp__t3-code__.*", "true"),
+    );
+    world.write(
+        "project/.claude/skills/quiet/SKILL.md",
+        "---\nname: quiet\nallowed-tools: mcp__t3-code__t3_queue\ndisallowed-tools: mcp__t3-code__t3_theme_set\nhooks:\n  PreToolUse:\n    - matcher: mcp__t3-code__html_render\n---\n",
+    );
+    let old: Vec<String> = found(&world).into_iter().map(|(_, old, _)| old).collect();
+    assert_eq!(
+        old,
+        [
+            "mcp__t3-code__preview_open",
+            "t3_thread_handoff",
+            "mcp__t3-code__preview_evaluate",
+            "mcp__t3-code__html_render",
+            "mcp__t3-code__t3_theme_set"
+        ]
+    );
 }

@@ -131,6 +131,8 @@ struct State {
     old_names: HashSet<String>,
     /// The user knows that a server of theirs has talia's name.
     told_name_taken: bool,
+    /// The folders in which old names of talia's tools were looked for.
+    searched: HashSet<Option<String>>,
     /// Native threads Codex keeps in its archive, or has nothing of to archive.
     archived: HashSet<String>,
     /// Who waits for a person.
@@ -263,6 +265,7 @@ pub(crate) async fn open(
             loads: HashMap::new(),
             old_names: HashSet::new(),
             told_name_taken: false,
+            searched: HashSet::new(),
             archived: HashSet::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),

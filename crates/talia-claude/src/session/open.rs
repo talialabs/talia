@@ -1044,7 +1044,7 @@ impl Shared {
                 false => state.events.tell("old-tool-names", &text, now),
             }
         });
-        if !told.found.is_empty() {
+        if told.is_kept && !told.found.is_empty() {
             let memory = self.told_names();
             blocking(move || told.remember(&memory)).await.ok();
         }
@@ -1178,10 +1178,8 @@ fn read(
     let (carried, told) = memory.map_or_else(Default::default, |memory| {
         let (carried, mut told) = old_names::read(instance, cwd, launch_settings.as_ref());
         told.only_new(memory);
-        // Nobody looks at the thread of a subagent for this.
-        if subagent {
-            told.found.clear();
-        }
+        // A person may never look at the thread of a subagent.
+        told.is_kept = !subagent;
         (carried, told)
     });
     Ok(Reads {

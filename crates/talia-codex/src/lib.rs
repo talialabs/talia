@@ -36,6 +36,7 @@ mod host;
 pub mod limits;
 mod login;
 pub mod managed;
+mod old_names;
 #[cfg(test)]
 mod oracle_tests;
 pub mod params;

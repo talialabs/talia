@@ -61,6 +61,9 @@ const TO_AGENTS: &[&str] = &[
     "talia-turn-start/src/prompt.rs",
 ];
 
+/// Lines that look for what an older version stored; nobody is told it.
+const READS_OLDER: &[&str] = &[r#"closing.replace("talia wakes", "T3 Code wakes")"#];
+
 /// What begins like a tool of upstream's and is none.
 const NO_TOOLS: &[&str] = &["t3_code", "t3_context", "t3_guest_", "t3_home"];
 
@@ -129,7 +132,8 @@ fn what_is_written_to_an_agent_names_talia() {
     for wanted in TO_AGENTS {
         let (name, text) = { files.iter().find(|(name, _)| name == wanted) }
             .unwrap_or_else(|| panic!("{wanted} is gone: take it out of the list"));
-        for (at, line) in code(text) {
+        let told = code(text).filter(|(_, line)| !READS_OLDER.iter().any(|it| line.contains(it)));
+        for (at, line) in told {
             let old = ["T3 Code", "T3 server", "T3 thread", "t3-code"];
             let old = old.iter().find(|old| line.contains(*old));
             assert_eq!(old, None, "{name}:{at}: {}", line.trim());

@@ -20,6 +20,11 @@ What agents call talia and its tools. Upstream has "T3 Code", the server `t3-cod
 | Codex, in `config.toml` | keeps its name; this server is given as `t3-code`, and only the names the thread was loaded with are trusted |
 | Antigravity | the same; every server that agy ever named counts, also one that is gone |
 
-Rules of a person's Claude settings for `mcp__t3-code__…` count for the new names too, denials first of all: settings that cannot be read are said to the person. Hooks and agent definitions are not rewritten; the person is told once, by file (`talia-claude/src/old_names.rs`).
+Rules of a person's Claude settings for `mcp__t3-code__…` count for the new names too, denials first of all: settings that cannot be read are said to the person. Hooks, agents and skills are not rewritten, and **a hook that forbids by an old name does not stop the call until its owner changes it**. The person is told so once for each file, before the first turn that is given the new names (`talia-claude/src/old_names.rs`, `talia-codex/src/old_names.rs`). Looked through are:
+
+- Claude: hooks in every settings file and in the plugins that are switched on, the scripts these hooks call, `tools`, `disallowedTools` and `hooks` of agents, `disallowed-tools` and `hooks` of skills and commands. A skill's `allowed-tools` only allows, and talia allows its own tools anyway.
+- Codex: `hooks.json`, `[hooks]` in `config.toml`, plugins that are switched on, and the files of agents (`agents/*.toml`), which can have hooks and restrict an MCP server's tools. Codex names the turn only when it runs, so the notice comes right after the start and before the model's first words. Whoever restricts `mcp_servers.t3-code` in `config.toml` keeps that server name in their threads, and with it what they wrote.
+- A matcher is tried on the old and the new name of each tool, so `mcp__t3.*` is found as well.
+- Not looked through: what Kiro, Antigravity, Muse and other ACP agents keep in files of their own. OpenCode's own rules never counted, as the session's come after them.
 
 **What holds an old name back:** `talia-source-rules` (`names.rs`) looks at every sentence in the sources, and each adapter has a test that what it tells an agent has none (`old_name`; `ALLOWED` lists what may stay, with reasons). Recordings of upstream are compared through `told` and `texts`, so all else in them still counts.

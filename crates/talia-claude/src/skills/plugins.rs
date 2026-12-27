@@ -80,14 +80,20 @@ fn contained(install: &Path, declared: &[String]) -> Vec<PathBuf> {
         .collect()
 }
 
+/// A plugin that Claude loads, and its folders with skills.
+pub(super) struct Plugin {
+    pub folder: PathBuf,
+    pub roots: Vec<Root>,
+}
+
 /// `pluginSkillRoots`. `listed` are the skills a marketplace names.
-fn roots_of(
+fn described(
     install: &Path,
     scope: Scope,
     prefix: &str,
     manifest: &Manifest,
     listed: Option<&[String]>,
-) -> Vec<Root> {
+) -> Plugin {
     let default = install.join("skills");
     let listed = contained(install, listed.unwrap_or_default());
     let directories = if listed.is_empty() {
@@ -109,7 +115,10 @@ fn roots_of(
         prefix: Some(prefix.to_owned()),
         synced: false,
     };
-    directories.into_iter().map(root).collect()
+    Plugin {
+        folder: install.to_owned(),
+        roots: directories.into_iter().map(root).collect(),
+    }
 }
 
 /// `expandInlinePluginDirectory`: a plugin, or the plugins in a folder.
@@ -130,15 +139,15 @@ fn file_name(path: &Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
-/// All plugin folders with skills, in the order in which names are taken.
-pub(super) fn roots(
+/// All plugins, in the order in which names are taken.
+pub(super) fn plugins(
     instance: &Instance,
     config: &Path,
     cwd: Option<&str>,
     switches: &Switches,
     bucket: Option<String>,
-) -> Vec<Root> {
-    let mut roots = Vec::new();
+) -> Vec<Plugin> {
+    let mut found = Vec::new();
     let mut inline = HashSet::new();
     let mut seen = HashSet::new();
     for directory in inline_directories(instance, cwd) {
@@ -155,17 +164,17 @@ pub(super) fn roots(
                 continue;
             }
             inline.insert(name_key(&prefix));
-            roots.extend(roots_of(&install, Scope::User, &prefix, &manifest, None));
+            found.push(described(&install, Scope::User, &prefix, &manifest, None));
         }
     }
     let mut taken = inline.clone();
-    roots.extend(installed(
+    found.extend(installed(
         instance, config, cwd, switches, &inline, &mut taken,
     ));
     if let Some(bucket) = bucket {
-        roots.extend(synced(config, &bucket, switches, taken));
+        found.extend(synced(config, &bucket, switches, taken));
     }
-    roots
+    found
 }
 
 /// `--plugin-dir`, then `CLAUDE_CODE_PLUGIN_DIRS`.
@@ -251,8 +260,8 @@ fn installed(
     switches: &Switches,
     inline: &HashSet<String>,
     taken: &mut HashSet<String>,
-) -> Vec<Root> {
-    let mut roots = Vec::new();
+) -> Vec<Plugin> {
+    let mut found = Vec::new();
     let cache = var(&instance.env, "CLAUDE_CODE_PLUGIN_CACHE_DIR").filter(|it| !it.is_empty());
     let directory = match cache {
         Some(cache) => launch::resolve(cwd, &launch::expand_home(cache, &instance.places.home)),
@@ -265,10 +274,10 @@ fn installed(
     let Some(Value::Object(installed)) =
         read("installed_plugins.json").and_then(|mut file| file.remove("plugins"))
     else {
-        return roots;
+        return found;
     };
     if !installed.values().all(Value::is_array) {
-        return roots;
+        return found;
     }
     // Claude sees its folder without links; the records have it as given.
     let workspace = cwd.map(|cwd| {
@@ -335,9 +344,9 @@ fn installed(
             taken.insert(name_key(&prefix));
         }
         let listed = entry.skills.as_deref();
-        roots.extend(roots_of(&path, scope, &prefix, &manifest, listed));
+        found.push(described(&path, scope, &prefix, &manifest, listed));
     }
-    roots
+    found
 }
 
 /// What a marketplace says about a plugin.
@@ -415,11 +424,11 @@ fn synced(
     bucket: &str,
     switches: &Switches,
     mut taken: HashSet<String>,
-) -> Vec<Root> {
-    let mut roots = Vec::new();
+) -> Vec<Plugin> {
+    let mut found = Vec::new();
     let folder = config.join("plugins/synced");
     if !folder.join(format!(".bucket-{bucket}")).exists() {
-        return roots;
+        return found;
     }
     let folder = folder.join(bucket);
     let off = switches.plugins.iter().filter(|(_, enabled)| !**enabled);
@@ -453,8 +462,8 @@ fn synced(
         let prefix = manifest.name.clone().unwrap_or(name);
         // An installed plugin has the name first, then the first of these.
         if taken.insert(name_key(&prefix)) {
-            roots.extend(roots_of(&path, Scope::User, &prefix, &manifest, None));
+            found.push(described(&path, Scope::User, &prefix, &manifest, None));
         }
     }
-    roots
+    found
 }
