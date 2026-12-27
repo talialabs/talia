@@ -19,6 +19,7 @@ mod group_drag;
 mod group_icon;
 mod groups;
 mod inbox;
+mod kept_thread;
 mod keys;
 mod mcp_frame;
 mod merged;

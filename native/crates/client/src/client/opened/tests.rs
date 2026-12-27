@@ -222,3 +222,174 @@ async fn a_thread_loaded_ahead_is_there_when_it_is_opened_and_not_asked_for_agai
     });
     assert!(matches!(ended, Ended::Closed));
 }
+
+/// A client with a copy of the thread, which had 12 as its last number, by the release "one".
+async fn kept(folder: &std::path::Path) -> Session {
+    let store = Store::new(folder);
+    let session = Session {
+        origin: "http://127.0.0.1:1".into(),
+        environment_id: "environment".into(),
+        label: "A machine".into(),
+        token: "made-up token".into(),
+    };
+    store.save(&session).unwrap();
+    let (mut worker, actions, _said) = worker();
+    let mut keeper = Keeper::new(store, &session);
+    keeper.reached(Some("one".to_owned()));
+    worker.kept = Some(keeper);
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let mut view = worker.publisher.subscribe();
+    actions.send(Action::Open(Some("t".to_owned()))).unwrap();
+    let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        let (request, payload) = asked(&mut server, THREAD).await;
+        assert!(payload.get("afterSequence").is_none(), "{payload}");
+        // The last is one that this version passes over. A later one may read it.
+        let unread = json!({"kind": "event", "sequence": 12, "event": {
+            "type": "something.new", "payload": {"id": "x"}}});
+        chunk(&mut server, &request, json!([snapshot(), second(), unread])).await;
+        view.wait_for(|view| shown(view).0 == 2).await.unwrap();
+        actions.send(Action::Close).unwrap();
+    });
+    assert!(matches!(ended, Ended::Closed));
+    let (done, written) = std::sync::mpsc::channel();
+    worker.keep_now(done);
+    written.recv().unwrap();
+    session
+}
+
+fn second() -> Value {
+    json!({"kind": "event", "sequence": 11, "event": {
+        "type": "turn-item.updated", "payload": answer("second", 2, "Two")}})
+}
+
+/// The app starts again and opens the thread, on a server of this release. Gives what it asks.
+async fn opened_again(
+    release: Option<&str>,
+    then: impl AsyncFnOnce(&mut Server, String, Value, watch::Receiver<View>),
+) {
+    let folder = tempfile::tempdir().unwrap();
+    let session = kept(folder.path()).await;
+    let (mut worker, actions, _said) = worker();
+    let mut keeper = Keeper::new(Store::new(folder.path()), &session);
+    keeper.reached(release.map(str::to_owned));
+    worker.kept = Some(keeper);
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let mut view = worker.publisher.subscribe();
+    actions.send(Action::Open(Some("t".to_owned()))).unwrap();
+    let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        let (request, payload) = asked(&mut server, THREAD).await;
+        // The copy is there before the server says anything, and is said to be behind.
+        let behind = |view: &View| view.thread.as_ref().is_some_and(|thread| thread.behind);
+        view.wait_for(|view| shown(view) == (2, None) && behind(view))
+            .await
+            .unwrap();
+        then(&mut server, request, payload, view).await;
+        actions.send(Action::Close).unwrap();
+    });
+    assert!(matches!(ended, Ended::Closed));
+}
+
+#[tokio::test]
+async fn a_thread_on_the_disk_is_asked_only_for_what_is_new() {
+    opened_again(Some("one"), async |server, request, payload, mut view| {
+        assert_eq!(payload["afterSequence"], 12);
+        let third = json!({"kind": "event", "sequence": 14, "event": {
+            "type": "turn-item.updated", "payload": answer("third", 3, "Three")}});
+        chunk(server, &request, json!([third, {"kind": "synchronized"}])).await;
+        view.wait_for(|view| shown(view) == (3, None))
+            .await
+            .unwrap();
+        let view = view.borrow();
+        assert!(!view.thread.as_ref().unwrap().behind);
+    })
+    .await;
+}
+
+/// Beside the open one, and before anybody opens it.
+#[tokio::test]
+async fn a_thread_beside_or_ahead_goes_on_from_its_copy_too() {
+    let threads = || vec!["t".to_owned()];
+    for action in [Action::OnScreen(threads()), Action::Ahead(threads())] {
+        let folder = tempfile::tempdir().unwrap();
+        let session = kept(folder.path()).await;
+        let (mut worker, actions, _said) = worker();
+        let mut keeper = Keeper::new(Store::new(folder.path()), &session);
+        keeper.reached(Some("one".to_owned()));
+        worker.kept = Some(keeper);
+        let (mut link, mut server) = link().await;
+        let (_pages, mut incoming) = mpsc::unbounded_channel();
+        actions.send(action).unwrap();
+        let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+            let (_, payload) = asked(&mut server, THREAD).await;
+            assert_eq!(payload["afterSequence"], 12);
+            actions.send(Action::Close).unwrap();
+        });
+        assert!(matches!(ended, Ended::Closed));
+    }
+}
+
+#[tokio::test]
+async fn a_copy_of_another_release_is_asked_for_whole_and_nothing_of_it_stays() {
+    for release in [Some("two"), None] {
+        opened_again(release, async |server, request, payload, mut view| {
+            assert!(payload.get("afterSequence").is_none(), "{payload}");
+            // It is shorter by now.
+            let whole = json!([snapshot(), {"kind": "synchronized"}]);
+            chunk(server, &request, whole).await;
+            view.wait_for(|view| shown(view) == (1, None))
+                .await
+                .unwrap();
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_cannot_go_on_from_the_copy_sends_all_of_it() {
+    // By itself: it knows no such number, or too much is new.
+    opened_again(Some("one"), async |server, request, _, mut view| {
+        let whole = json!([snapshot(), {"kind": "synchronized"}]);
+        chunk(server, &request, whole).await;
+        view.wait_for(|view| shown(view) == (1, None))
+            .await
+            .unwrap();
+    })
+    .await;
+    // Or asked once more, as what comes does not fit.
+    opened_again(Some("one"), async |server, request, _, mut view| {
+        let text = json!({"kind": "text-delta", "sequence": 13, "target": "turn-item",
+            "id": "unknown", "offset": 0, "chunk": "Lost"});
+        chunk(server, &request, json!([text])).await;
+        let (request, payload) = asked(server, THREAD).await;
+        assert!(payload.get("afterSequence").is_none(), "{payload}");
+        let whole = json!([snapshot(), {"kind": "synchronized"}]);
+        chunk(server, &request, whole).await;
+        view.wait_for(|view| shown(view) == (1, None))
+            .await
+            .unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_thread_that_is_gone_from_the_server_does_not_stay_as_it_was() {
+    const GONE: &str = "There is no such thread.";
+    opened_again(Some("one"), async |server, request, _, mut view| {
+        fail(server, &request, "OrchestrationV2Error", GONE).await;
+        view.wait_for(|view| shown(view) == (0, Some(GONE)))
+            .await
+            .unwrap();
+    })
+    .await;
+    opened_again(Some("one"), async |server, request, _, mut view| {
+        let gone = json!({"kind": "event", "sequence": 13, "event": {
+            "type": "thread.deleted", "payload": {"id": "t"}}});
+        chunk(server, &request, json!([gone, {"kind": "synchronized"}])).await;
+        view.wait_for(|view| view.thread.as_ref().is_some_and(|thread| thread.put_away))
+            .await
+            .unwrap();
+    })
+    .await;
+}

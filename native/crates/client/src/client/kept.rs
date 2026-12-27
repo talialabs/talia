@@ -34,23 +34,20 @@ impl Worker {
         let Some(kept) = &self.kept else {
             return;
         };
-        let mut read = Vec::new();
-        for one in self
-            .threads
-            .iter_mut()
-            .filter(|one| one.fold.is_untouched())
-        {
-            if let Some(mut thread) = kept.read_thread(one.fold.id()).await {
-                // Already asked for: the copy may lack the latest until the server says.
-                if one.fold.is_behind() {
-                    thread.await_sync();
-                }
-                read.push(thread.id().to_owned());
-                one.fold = thread;
+        // All at once, and each is shown when it is read.
+        let untouched = { self.threads.iter() }.filter(|one| !one.asked && one.fold.is_untouched());
+        let reads: Vec<_> = untouched
+            .map(|one| (one.fold.id().to_owned(), kept.read_thread(one.fold.id())))
+            .collect();
+        for (id, read) in reads {
+            let Ok(Some(thread)) = read.await else {
+                continue;
+            };
+            let opened = { self.threads.iter_mut() }.find(|one| one.fold.id() == id);
+            if let (Some(one), Some(kept)) = (opened, &mut self.kept) {
+                one.keep(thread, kept);
+                self.publish_thread(&id);
             }
-        }
-        for thread in read {
-            self.publish_thread(&thread);
         }
     }
 }

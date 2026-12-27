@@ -327,6 +327,8 @@ pub(crate) struct Landed {
     pub(crate) route: Route,
     pub(crate) socket: Socket,
     pub(crate) capabilities: Capabilities,
+    /// Which release of the server it is ([`Environment::release`]).
+    pub(crate) release: Option<String>,
 }
 
 /// The client's side: it holds the ways to the server and says when the connection is up.
@@ -1030,11 +1032,12 @@ impl Keys {
             by_key.drop_pass(pass);
         }
         let (Way::Connect(machine), Opens::ByKey(pass)) = (&route.way, &pass) else {
-            let (socket, capabilities) = opened?;
+            let (socket, environment) = opened?;
             return Ok(Landed {
                 route,
                 socket,
-                capabilities,
+                release: environment.release(),
+                capabilities: environment.capabilities,
             });
         };
         let opened = opened.map_err(|why| {
@@ -1053,11 +1056,12 @@ impl Keys {
                 why => why,
             }
         });
-        let (socket, capabilities) = opened?;
+        let (socket, environment) = opened?;
         Ok(Landed {
             route,
             socket,
-            capabilities,
+            release: environment.release(),
+            capabilities: environment.capabilities,
         })
     }
 
@@ -1519,7 +1523,7 @@ impl Keys {
         &self,
         address: &str,
         packed: bool,
-    ) -> Result<(Socket, Capabilities), Unopened> {
+    ) -> Result<(Socket, Environment), Unopened> {
         let version = Some(PROTOCOL);
         { self.upgrade_while(address, true, version, false, packed) }.await
     }
@@ -1531,7 +1535,7 @@ impl Keys {
         version: Option<i64>,
         while_up: bool,
         packed: bool,
-    ) -> Result<(Socket, Capabilities), Unopened> {
+    ) -> Result<(Socket, Environment), Unopened> {
         let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string().into());
         let (mut parts, ()) = address
             .into_client_request()
@@ -1607,7 +1611,7 @@ impl Keys {
             Box::new(stream)
         };
         let socket = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
-        Ok((socket, environment.capabilities))
+        Ok((socket, environment))
     }
 
     /// Why the server did not take the session. One that is bound to this device's key ends without

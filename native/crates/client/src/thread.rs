@@ -1263,10 +1263,35 @@ impl ThreadFold {
         self.sequence = None;
     }
 
-    /// After a kept thread was put in: it is shown, and the next subscription asks for all of it.
-    pub(crate) fn set_copied(&mut self) {
+    /// After a kept thread was put in: it is shown, and the next subscription asks for what is new
+    /// since, where the copy is `whole`, and otherwise for all of it.
+    pub(crate) fn set_copied(&mut self, whole: bool) {
         self.copied = true;
-        self.forget_place();
+        if !whole {
+            self.forget_place();
+        }
+    }
+
+    /// The server has not said yet that what is here is so.
+    pub(crate) fn is_copied(&self) -> bool {
+        self.copied
+    }
+
+    /// A question waits whose row is not here (upstream's `hasMissingPendingQuestionCard`).
+    pub(crate) fn lacks_a_question(&self) -> bool {
+        let asked = |id: &str| {
+            let mut items = { self.entries.iter() }.filter_map(|entry| entry.item.as_ref());
+            items.any(|item| matches!(&item.kind, Kind::Question(asked) if asked.request == id))
+        };
+        { self.requests.values() }
+            .filter(|request| request.kind == "user_input" && request.status == "pending")
+            .any(|request| !asked(&request.id))
+    }
+
+    /// A subagent is at work. It can end on the server without an event that would be sent again, so
+    /// upstream does not go on from such a copy (`forceSnapshot`).
+    pub(crate) fn has_live_subagent(&self) -> bool {
+        { self.subagents.values() }.any(|record| crate::turns::compact::is_active(&record.status))
     }
 
     /// Empties a fold that holds the copy, where the server does not send the thread.
@@ -1278,10 +1303,6 @@ impl ThreadFold {
 
     pub fn set_problem(&mut self, problem: String) {
         self.problem = Some(problem);
-    }
-
-    pub(crate) fn is_behind(&self) -> bool {
-        self.behind
     }
 
     /// The stream is asked for anew: until it says so, what is here may lack the latest.
@@ -1320,7 +1341,10 @@ impl ThreadFold {
                 }
                 self.text(&delta)
             }
-            ThreadItem::Synchronized => Ok(std::mem::take(&mut self.behind)),
+            ThreadItem::Synchronized => {
+                self.copied = false;
+                Ok(std::mem::take(&mut self.behind))
+            }
             ThreadItem::Other => Ok(false),
         }
     }

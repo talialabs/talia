@@ -3265,8 +3265,20 @@ thread and the width of the list stay.
   them, 0600 in 0700 folders, at most 200 threads of 4 MiB each. It goes with
   the server's removal; a copy of a revoked sign-in stays until then, as in the
   web app.
-- It is only shown: no stream goes on from it, and if the server's list or a
+- The list is only shown: no stream goes on from it. If the server's list or a
   thread cannot be read, what came from the copy is emptied.
+- An opened thread goes on from its copy: that is read first, and the server is asked for what came after its last number
+  (`afterSequence`), as the web app does. The server sends all of it by itself where it cannot go on from there or too
+  much is new (128 events, 1 MiB). The file has the snapshot and every later item, in its order, also those this
+  version passes over (a later one may read them, and the server does not send them again);
+  only that is left out which a later update of the same row replaces, as the server does.
+- In doubt the copy is only shown, and all of the thread is asked for: the server is another release than the one that
+  sent the snapshot or does not say which it is (a talia that somebody built), the app asks for threads in another way than then (`opened::subscription`),
+  the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
+  a subagent is at work (it can end without an event that would be sent again), or
+  more than 4 MiB came. `Record` then keeps the newest about each thing.
+- Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
+  app does not notice it either, and neither does a connection that comes back.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
   cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
   (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:
@@ -4149,9 +4161,7 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   takes the offer out, is talked to as before. Pictures, videos and what this app sends are not packed.
 - What is unpacked counts against the limits that were there, 64 MiB a message and an answer.
 - On this computer nothing is asked for, but for the small answers got with keys that are fixed to a way: packing 5 MB takes the server 45 ms, unpacking the app 10 ms.
-- The text of a thread that is opened again still comes whole. The app has it, on the disk (`Worker::show_kept_threads`),
-  but asks the server before it has read it, so without a sequence. The web app keeps the last state in memory and asks for
-  what came after it (`resumeCache` in upstream's `environmentThreads.ts`).
+- The text of a thread that is opened again does not come again: see "Without a server".
 
 ## When a picture is got, and what is kept
 
