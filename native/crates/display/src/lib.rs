@@ -9,6 +9,7 @@
 
 #![cfg(target_os = "linux")]
 
+mod drag;
 mod keys;
 pub mod pixels;
 pub mod program;

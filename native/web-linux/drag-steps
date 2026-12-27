@@ -1,0 +1,179 @@
+# What a person drags within a page: to a place that takes it, to one that does not, called off, and out of the
+# page and back. Then a page that would have a file for it, and a word into a field.
+> here 0 1
+size 1 640 480 1
+> open 1 BASE/drags
+> seen 1 1
+focus 1
+wait 1500
+at 1 50 30
+hold
+wait 100
+at 1 60 40
+at 1 65 58
+wait 200
+at 1 60 115
+wait 60
+at 1 58 118
+wait 60
+at 1 55 122
+wait 60
+at 1 52 126
+wait 60
+at 1 50 130
+wait 60
+let
+wait 700
+at 1 50 30
+hold
+wait 100
+at 1 60 40
+at 1 65 58
+wait 200
+at 1 230 115
+wait 60
+at 1 235 120
+wait 60
+at 1 240 125
+wait 60
+at 1 245 130
+wait 60
+let
+wait 700
+at 1 50 30
+hold
+wait 100
+at 1 60 40
+at 1 65 58
+wait 200
+at 1 60 115
+wait 60
+at 1 58 118
+wait 60
+at 1 55 122
+wait 60
+at 1 52 126
+wait 60
+at 1 50 130
+wait 60
+key Escape
+wait 200
+let
+wait 700
+at 1 50 30
+hold
+wait 100
+at 1 60 40
+at 1 65 58
+wait 200
+at 1 60 115
+wait 60
+at 1 58 118
+wait 60
+at 1 55 122
+wait 60
+at 1 52 126
+wait 60
+at 1 50 130
+wait 60
+at 1 300 300
+wait 60
+at 1 -20 100
+wait 60
+at 1 -40 100
+wait 60
+let
+wait 700
+at 1 50 30
+hold
+wait 100
+at 1 60 40
+at 1 65 58
+wait 200
+at 1 60 115
+wait 60
+at 1 58 118
+wait 60
+at 1 55 122
+wait 60
+at 1 52 126
+wait 60
+at 1 50 130
+wait 60
+at 1 300 300
+wait 60
+at 1 -20 100
+wait 60
+at 1 60 115
+wait 60
+at 1 58 118
+wait 60
+at 1 55 122
+wait 60
+at 1 52 126
+wait 60
+at 1 50 130
+wait 60
+let
+wait 700
+at 1 150 20
+hold
+wait 100
+at 1 160 30
+at 1 165 48
+wait 200
+at 1 60 115
+wait 60
+at 1 58 118
+wait 60
+at 1 55 122
+wait 60
+at 1 52 126
+wait 60
+at 1 50 130
+wait 60
+let
+wait 700
+at 1 230 12
+hold
+wait 100
+at 1 240 22
+at 1 245 40
+wait 200
+at 1 60 115
+wait 60
+at 1 58 118
+wait 60
+at 1 55 122
+wait 60
+at 1 52 126
+wait 60
+at 1 50 130
+wait 60
+let
+wait 700
+at 1 315 10
+press
+press
+wait 900
+at 1 315 10
+hold
+wait 100
+at 1 325 20
+at 1 330 38
+wait 200
+at 1 330 115
+wait 60
+at 1 335 120
+wait 60
+at 1 340 125
+wait 60
+at 1 345 130
+wait 60
+keep 1 KEPT
+let
+wait 700
+# It has its pointer and its keys again.
+at 1 450 130
+press
+wait 500

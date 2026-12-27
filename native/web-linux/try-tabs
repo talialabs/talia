@@ -131,6 +131,16 @@ heard 'at\|2\|1\|BASE/sly\|soon 3\|.*'
 [ "$(grep -cE '^popup\|(2|10737418[0-9]*)\|' "$work/heard")" = 1 ] || fail 'a page opens a tab with a script of the app'
 [ "$(grep -n '^popup|2|1073741826|' "$work/heard" | cut -d: -f1)" -gt "$(grep -n '^looked|2|12|' "$work/heard" | cut -d: -f1)" ] ||
   fail 'a script of the app that comes late counts as a press'
+# What a person drags stays within the page, which hears how it ended and gets no file that it only names.
+sed "s#KEPT#$work/drag.ppm#" "$here/drag-steps" >"$work/steps"
+run "" "$work/steps"
+for one in 'takes crate 7 text\/plain\+x\/cargo 0 files, ends move' 'left, ends none' 'ends none(, left)?'; do heard "at\|1\|1\|BASE/drags\|begins true, reached, $one\|.*"; done
+heard 'at\|1\|1\|BASE/drags\|begins true, reached, left, reached, left, ends none\|.*'
+heard 'at\|1\|1\|BASE/drags\|begins true, reached, left, reached, takes crate 7 .*, ends move\|.*'
+heard 'at\|1\|1\|BASE/drags\|thief, .*takes [^|]* 0 files, ends move\|.*'
+heard 'at\|1\|1\|BASE/drags\|link, ends none\|.*'
+heard 'at\|1\|1\|BASE/drags\|link, .*, hull green ?, bell\|.*'
+never 'BASE/drags\|.*(file |root)'
 # Whatever a page asks for, and however: an agent has only what Chromium opens as a tab.
 parts=()
 for part in 0 1 2 3; do

@@ -213,6 +213,9 @@ impl State {
             Tell::Focus(focused) => self.focus(window, focused),
             Tell::Clipboard(text) => self.clipboard(text),
             Tell::Closed => {
+                if self.dragged_in() == Some(window) {
+                    self.end_drag(false);
+                }
                 let before = self.screen();
                 let gone = self.windows.remove(&window);
                 self.screen_changed(before);
@@ -439,7 +442,10 @@ impl State {
             return;
         };
         match said {
-            Request::Attach { buffer, .. } => pending.buffer = Some(buffer),
+            Request::Attach { buffer, x, y } => {
+                pending.buffer = Some(buffer);
+                self.offset(&surface.id(), [x, y]);
+            }
             Request::Damage {
                 x,
                 y,
@@ -619,6 +625,9 @@ impl State {
         over.filter_map(|id| {
             let surface = self.surfaces.get(id)?;
             surface.picture.as_ref()?;
+            if self.is_dragged(id) {
+                return None;
+            }
             let (of, [left, top]) = self.place(id)?;
             if of != window {
                 return None;

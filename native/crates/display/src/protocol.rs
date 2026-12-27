@@ -1,7 +1,7 @@
 //! What the program may ask for: surfaces, shared memory, windows with menus, a pointer, a
 //! keyboard and a clipboard. That is what GTK needs.
 //!
-//! Nothing is dragged out of it or into it, and the cursor's picture is not used.
+//! What is dragged stays within its window ([`crate::drag`]), and the cursor's picture is not used.
 
 use std::fs::File;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,6 +19,7 @@ use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
+use crate::drag::Has;
 use crate::pixels::Part;
 use crate::seat::give;
 use crate::state::{Buffer, Pool, Role, State};
@@ -450,7 +451,7 @@ answers!(
 
 // The clipboard.
 
-type Names = Mutex<Vec<String>>;
+type Names = Mutex<Has>;
 
 binds!(wl_data_device_manager::WlDataDeviceManager, |_, _new| {});
 answers!(
@@ -473,11 +474,18 @@ answers!(
     wl_data_source::WlDataSource,
     Names,
     |state, _, request, names, _| {
-        if let wl_data_source::Request::Offer { mime_type } = request
-            && state.shows
-        {
-            lock(names).push(mime_type);
+        match request {
+            wl_data_source::Request::Offer { mime_type } if state.shows => {
+                lock(names).names.push(mime_type);
+            }
+            wl_data_source::Request::SetActions {
+                dnd_actions: WEnum::Value(actions),
+            } => lock(names).actions = actions,
+            _ => {}
         }
+    },
+    |state, source, _| {
+        state.source_gone(source);
     }
 );
 answers!(
@@ -487,8 +495,9 @@ answers!(
         match request {
             wl_data_device::Request::StartDrag {
                 source: Some(source),
+                icon,
                 ..
-            } => source.cancelled(),
+            } => state.drag(source, icon.as_ref()),
             wl_data_device::Request::SetSelection {
                 source: Some(source),
                 ..
@@ -507,6 +516,16 @@ answers!(
         if let wl_data_offer::Request::Receive { fd, .. } = request {
             give(Arc::clone(text), fd);
         }
+    }
+);
+answers!(
+    wl_data_offer::WlDataOffer,
+    wl_data_source::WlDataSource,
+    |state, offer, request, source, _| {
+        state.offered(offer, source, request);
+    },
+    |state, offer, source| {
+        state.offer_gone(offer, source);
     }
 );
 

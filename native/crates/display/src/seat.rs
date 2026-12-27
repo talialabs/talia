@@ -13,6 +13,7 @@ use wayland_server::protocol::{
     wl_data_device, wl_data_offer, wl_data_source, wl_keyboard, wl_pointer,
 };
 
+use crate::drag::{Drag, Has};
 use crate::keys::{Board, Held, of_name};
 use crate::state::{Role, State};
 use crate::{Button, Heard, Press};
@@ -32,7 +33,7 @@ pub(crate) struct Seat {
     pub(crate) devices: Vec<wl_data_device::WlDataDevice>,
     board: Board,
     /// The window the pointer is over, and its place there.
-    pointer: Option<(u32, f64, f64)>,
+    pub(crate) pointer: Option<(u32, f64, f64)>,
     /// The surface that was told so.
     entered: Option<ObjectId>,
     /// The buttons that are down. The surface they were pressed on has the pointer until none is.
@@ -48,6 +49,15 @@ pub(crate) struct Seat {
     source: Option<wl_data_source::WlDataSource>,
     /// What the person copied in the program, which has more of it than the text.
     copied: Arc<Mutex<Option<String>>>,
+    /// What the person drags, and what they dropped and its place has not taken yet.
+    pub(crate) drag: Option<Drag>,
+    pub(crate) dropped: Option<wl_data_offer::WlDataOffer>,
+}
+
+impl Seat {
+    pub(crate) fn holds(&self) -> bool {
+        !self.pressed.is_empty()
+    }
 }
 
 fn code(button: Button) -> u32 {
@@ -64,7 +74,24 @@ impl State {
     pub(crate) fn pointer(&mut self, window: u32, x: f64, y: f64, held: Held) {
         self.hold(held);
         self.seat.pointer = Some((window, x, y));
+        if self.seat.drag.is_some() {
+            return self.drags();
+        }
         self.point(true);
+    }
+
+    /// No surface has the pointer while something is dragged.
+    pub(crate) fn leave_surface(&mut self) {
+        let serial = self.serial();
+        let Some(left) = self.seat.entered.take() else {
+            return;
+        };
+        if let Some(left) = self.surfaces.get(&left) {
+            for pointer in &self.seat.pointers {
+                pointer.leave(serial, &left.resource);
+                end(pointer);
+            }
+        }
     }
 
     pub(crate) fn pointer_left(&mut self, window: u32) {
@@ -121,6 +148,7 @@ impl State {
     }
 
     pub(crate) fn surface_gone(&mut self, id: &ObjectId) {
+        self.dragged_over_gone(id);
         if self.seat.entered.as_ref() == Some(id) {
             self.seat.entered = None;
             self.seat.pressed.clear();
@@ -142,6 +170,12 @@ impl State {
         } else {
             self.seat.pressed.remove(&button)
         };
+        if self.seat.drag.is_some() {
+            if !self.seat.holds() {
+                self.end_drag(true);
+            }
+            return;
+        }
         if !known || self.seat.entered.is_none() {
             return;
         }
@@ -254,6 +288,12 @@ impl State {
     }
 
     pub(crate) fn key(&mut self, press: &Press, down: bool, held: Held) {
+        if self.seat.drag.is_some() && matches!(press, Press::Name(name) if name == "Escape") {
+            if down {
+                self.end_drag(false);
+            }
+            return;
+        }
         match press {
             Press::Name(name) => {
                 if let Some(key) = of_name(name) {
@@ -352,14 +392,13 @@ impl State {
         {
             before.cancelled();
         }
-        let mimes = source.data::<Mutex<Vec<String>>>();
-        let Some(mimes) = mimes.map(|mimes| mimes.lock().unwrap_or_else(PoisonError::into_inner))
-        else {
+        let has = source.data::<Mutex<Has>>();
+        let Some(has) = has.map(|has| has.lock().unwrap_or_else(PoisonError::into_inner)) else {
             return;
         };
         let Some(name) = TEXTS
             .iter()
-            .find(|name| mimes.iter().any(|one| one == *name))
+            .find(|name| has.names.iter().any(|one| one == *name))
         else {
             return;
         };

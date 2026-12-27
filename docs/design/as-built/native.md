@@ -588,8 +588,10 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
-- Against the server's tab it lacks touch for the sizes of phones. On Linux a person can not drag a thing of the page (`draggable`) to another place in it: the app's display
-  calls such a drag off (`display/src/protocol.rs`, `StartDrag`). It has a find bar, sound and the system's scrolling.
+- Against the server's tab it lacks touch for the sizes of phones. On Linux a person drags a thing of the page (`draggable`, a word, a link)
+  within that page only (`display/src/drag.rs`): nothing goes to another tab or another program, and nothing comes from one. The display
+  sends "entered" and the first motion together: after a drop WebKitGTK takes the next drag for the last one when it hears of the first
+  alone, and asks the page nothing. It has a find bar, sound and the system's scrolling.
 
 **An agent in a tab on this computer.** With the server on this computer the app is to it what
 upstream's desktop app is to its server, and new tabs are the server's own (`runtime: "server"`): the person
