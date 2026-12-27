@@ -8,9 +8,9 @@
 //!   made again beside the window's thread.
 //! - An attachment and a picture of a tool's answer never change. A file of the host can: what is kept
 //!   of it is shown, and the server is asked whether it is that one still (`ask_written`).
-//! - A picture is asked for when its row is on the screen (`media::in_sight`). One in a row near the
-//!   window follows once those are here (`media::near`), and one that nobody comes near never: a
-//!   slow line belongs to what is looked at.
+//! - A picture is asked for when its row is on the screen (`media::in_sight`). The next ones
+//!   above and below follow once those are here (`viewer::ahead`), and one that nobody comes near
+//!   never: a slow line belongs to what is looked at.
 
 use std::collections::HashMap;
 use std::sync::Arc;

@@ -2,11 +2,11 @@
 //! a time over the window, and those an answer names, which are shown in it (`ExpandedImageDialog`,
 //! `ChatMarkdownMedia`): the state, and what changes it.
 
+mod ahead;
 mod closer;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Image, WakeKey};
@@ -149,10 +149,10 @@ impl Open {
     }
 }
 
-/// Has the pictures near the window got, unless some that are seen are still on their way.
-pub(crate) const NEAR_WAKE: WakeKey = WakeKey::new(702);
-/// Gets the pictures of a row.
-pub(crate) type Want = Rc<dyn Fn(&mut Main)>;
+/// Other pictures are on the screen: those ahead of them are got ([`ahead`]).
+pub(crate) const AHEAD_WAKE: WakeKey = WakeKey::new(702);
+/// The same once somebody has scrolled past words only.
+pub(crate) const SCROLLED_WAKE: WakeKey = WakeKey::new(703);
 
 /// A picture an answer names, shown in it.
 pub enum Answer {
@@ -193,8 +193,10 @@ pub struct Seen {
     rooms: HashMap<String, f32>,
     /// What is on the screen of what names or brings pictures (`media::in_sight`).
     sight: HashSet<String>,
-    /// What is near it and waits (`media::near`).
-    near: Vec<(String, Want)>,
+    /// Those that were asked for before they were seen, and were not seen since.
+    ahead: HashSet<String>,
+    /// It is known which rows of this thread are on the screen.
+    placed: bool,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -362,21 +364,21 @@ impl Seen {
 
     pub(crate) fn see(&mut self, name: &str, on: bool) {
         if on {
+            self.placed = true;
             self.sight.insert(name.to_owned());
         } else {
             self.sight.remove(name);
         }
     }
 
-    /// What gets the pictures of the row of this name while it is near the window.
-    pub(crate) fn set_near(&mut self, name: &str, want: Option<Want>) {
-        self.near.retain(|(one, _)| one != name);
-        self.near.extend(want.map(|want| (name.to_owned(), want)));
+    /// The list has said which rows are on the screen.
+    pub(crate) fn place(&mut self) {
+        self.placed = true;
     }
 
-    /// Whether a picture that was asked for is not here yet.
-    pub(super) fn awaits_picture(&self) -> bool {
-        { self.answers.values() }.any(|one| matches!(one, Answer::Loading))
+    /// Somebody looks at this picture: nothing else is asked for before it is here.
+    pub(super) fn look_at(&mut self, name: &str) {
+        self.ahead.remove(name);
     }
 
     /// The pictures that are here, by what they are kept under, with their sizes.
@@ -983,6 +985,7 @@ impl Main {
     }
 
     fn want_picture(&mut self, beside: Option<&str>, key: String, origin: Origin) {
+        self.seen.look_at(&key);
         if self.seen.answers.contains_key(&key) {
             return;
         }
@@ -1338,20 +1341,6 @@ impl Main {
         arrived
     }
 
-    /// Asks for the pictures of the rows near the window, in all panes, while none is on its way: a
-    /// slow line belongs to what is looked at.
-    pub(super) fn get_near_pictures(&mut self) {
-        let mut busy = false;
-        self.every_pane(|main| busy |= main.seen.awaits_picture() || main.awaits_sent_picture());
-        if !busy {
-            self.every_pane(|main| {
-                for (_, want) in std::mem::take(&mut main.seen.near) {
-                    want(main);
-                }
-            });
-        }
-    }
-
     /// Another thread is open in the pane: its pictures are forgotten, they are large.
     pub(super) fn forget_viewed(&mut self) {
         let pane = self.pane();
@@ -1367,7 +1356,8 @@ impl Main {
         self.seen.files.clear();
         self.seen.rooms.clear();
         self.seen.coming.clear();
-        self.seen.near.clear();
+        self.seen.ahead.clear();
+        self.seen.placed = false;
     }
 
     // What is done with the shown one.

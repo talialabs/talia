@@ -686,6 +686,13 @@ fn a_picture_of_an_answer_far_from_the_window_is_not_got() {
     let seen: Vec<usize> = seen.collect();
     assert_eq!(seen.last(), Some(&11), "{seen:?}");
     assert!(!seen.contains(&0) && seen.len() < 5, "{seen:?}");
+    // Those are here, so the next one above is got before somebody scrolls there.
+    let next = format!("far-{}.png", seen[0] - 1);
+    assert_eq!(times(&runtime, &next), 0);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    assert_eq!(times(&runtime, &next), 1);
     for _ in 0..40 {
         runtime.wheel(800.0, 450.0, 200.0);
         settle(&mut runtime);

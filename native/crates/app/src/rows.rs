@@ -919,7 +919,6 @@ pub fn said(
         });
     let names = vec![name];
     let want = move |main: &mut Main| main.want_answer_media_of(shown_beside.as_deref(), &item);
-    let answer = media::near(main, answer, &names, want.clone());
     media::in_sight(main, answer, names, want)
 }
 

@@ -4121,10 +4121,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 `app/src/app/picture_shelf.rs`.
 
 - A picture of a message, an answer or a step is asked for when its row comes onto the screen (`media::in_sight`), as a
-  browser does with `loading="lazy"`; the web app's server makes no smaller copies either. Those within 375 points above
-  and below the window follow while none is on its way (`media::near`): so far the web app's list makes its rows in the
-  direction somebody scrolls, and a picture without a row is not got there either, however far Chromium would look
-  ahead. One that nobody comes near is never got. An answer with several gets them together, where a browser goes by
+  browser does with `loading="lazy"`; the web app's server makes no smaller copies either. The eight
+  nearest above and below follow, two at a time, while none that is seen is on its way (`viewer/ahead.rs`): by the rows
+  of the thread, because the list makes its rows half a window ahead only. The web app's list makes them 250 to 375
+  points ahead, and its pictures with them; that is one picture, and who scrolls at a wheel's speed over a slow line
+  sees empty boxes. One that nobody comes near is never got. An answer with several gets them together, where a browser goes by
   each picture.
 - The files stay in memory for all panes of a server, 96 MB of them; the pixels go with the thread. So a thread that is
   opened again asks for none of its attachments. A file of the host is shown as it was last, and got again only when

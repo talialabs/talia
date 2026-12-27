@@ -448,14 +448,10 @@ impl Main {
         }
     }
 
-    /// Whether one that was asked for is not here yet.
-    pub(super) fn awaits_sent_picture(&self) -> bool {
-        { self.conversation.pictures.values() }.any(|one| matches!(one, Loaded::Loading))
-    }
-
     /// The pictures of a sent message are on screen: those that were not asked for are now.
     pub(crate) fn want_sent_pictures(&mut self, ids: &[String]) {
         for id in ids {
+            self.seen_mut().look_at(&attached_key(id));
             if let Some(Loaded::Waiting) = self.conversation.pictures.get(id) {
                 self.load_picture(id.clone());
             }

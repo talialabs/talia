@@ -11,7 +11,7 @@ use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
 use crate::app::guest_share::MISSING;
-use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
+use crate::app::{App, Entry, Main, PaneId, quotes, reading_place, viewer};
 use crate::broadcast_view;
 use crate::group_box::{self, Lines, Places};
 use crate::guest_share_view;
@@ -27,6 +27,8 @@ use talia_native_client::appearance;
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
+/// Milliseconds after which a scroll is taken to be over.
+const SCROLLED: i64 = 150;
 
 /// `details`: the details card is beside it.
 pub(crate) fn view(
@@ -336,6 +338,8 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             }
             let quote = { app.main_with_mut(pane) }
                 .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
+            // This handler is mostly one after which the app does not look around.
+            tx.wake_at_unix_key(viewer::SCROLLED_WAKE, now + SCROLLED);
             if quote {
                 tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
             }

@@ -439,7 +439,7 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     assert!(!first.contains(&"shot-0".to_owned()), "{first:?}");
     assert!(first.contains(&"shot-11".to_owned()), "{first:?}");
 
-    // When those are here, the next ones above follow, which are near the window, and no others.
+    // When those are here, the next ones above follow, two at a time.
     let served = |runtime: &mut Runtime<App>| {
         runtime.update(|app, tx| {
             serve(app.main_mut().expect("the main screen"));
@@ -454,6 +454,12 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     let top = first.iter().map(place).min().expect("one that is seen");
     assert!(near.contains(&format!("shot-{}", top - 1)), "{near:?}");
     assert!(near.iter().all(|id| place(id) + 2 >= top), "{near:?}");
+    // And no more of them than eight, however long nobody scrolls.
+    for _ in 0..12 {
+        served(&mut runtime);
+    }
+    let near = pictures_asked(&runtime).split_off(before + first.len());
+    assert_eq!(near.len(), 8.min(12 - first.len()), "{near:?}");
 
     // Each once, as somebody scrolls to it.
     let to_the_top = |runtime: &mut Runtime<App>| {
