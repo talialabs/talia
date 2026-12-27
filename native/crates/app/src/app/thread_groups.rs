@@ -362,7 +362,7 @@ impl App {
 
     /// For a scene: these groups are closed, which is not written down.
     pub(crate) fn hold_groups_closed(&mut self, groups: &[&str]) {
-        let groups = groups.iter().map(|&group| group.to_owned()).collect();
+        let groups: Vec<String> = groups.iter().map(|&group| group.to_owned()).collect();
         self.groups.toggled = OnceCell::from(groups);
     }
 

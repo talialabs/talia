@@ -12,7 +12,7 @@ use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ThreadView, Tool, ToolKind};
 use talia_native_client::time::Millis;
 
-use crate::app::{App, Main};
+use crate::app::App;
 use crate::first_run_scenes;
 use crate::scenes::{self, NOW, Scene, answer, item, thread_of, tool, user};
 use crate::shop_list_scenes::{self, Doing, Entry, Place};
