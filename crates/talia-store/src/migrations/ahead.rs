@@ -15,7 +15,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use rusqlite::{Connection, InterruptHandle, OptionalExtension, Transaction, TransactionBehavior};
+use rusqlite::{
+    Connection, InterruptHandle, OptionalExtension, Transaction, TransactionBehavior, params,
+};
 use tokio::sync::oneshot;
 
 use crate::error::{Error, Result};
@@ -43,9 +45,21 @@ struct Index {
     read: &'static str,
 }
 
-/// Of upstream's 18a057ef4 and 46297a77e. Migration 185 also drops
-/// `idx_orch_events_stream_sequence`; a talia of before December 27, 2026 names
-/// it in a query, so it goes in a later version than the one that stopped.
+/// What migration 185 drops. The search within a thread of a talia before
+/// 0.1.0-rehearsal.40 names it and fails without it, so it goes at the first
+/// start that finds all of [`INDEXES`] made: whoever comes from such a version
+/// can go back to it until talia starts once more.
+const DROPPED: &str = "idx_orch_events_stream_sequence";
+
+/// Its next rows after those three values, and the last of them.
+const READ_DROPPED: &str = "SELECT aggregate_kind, stream_id, sequence FROM (
+    SELECT aggregate_kind, stream_id, sequence FROM orchestration_events
+      INDEXED BY idx_orch_events_stream_sequence
+    WHERE (aggregate_kind, stream_id, sequence) > (?1, ?2, ?3)
+    ORDER BY aggregate_kind, stream_id, sequence LIMIT ?4)
+  ORDER BY aggregate_kind DESC, stream_id DESC, sequence DESC LIMIT 1";
+
+/// Of upstream's 18a057ef4 and 46297a77e.
 const INDEXES: [Index; 2] = [
     Index {
         id: 185,
@@ -173,8 +187,18 @@ fn slot(
     building.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn drop_old(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(&format!("DROP INDEX IF EXISTS {DROPPED}"))
+}
+
+fn has_old(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.prepare_cached("SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?1")?
+        .exists([DROPPED])
+}
+
 /// For a database without rows.
 pub(crate) fn make_all(conn: &Connection) -> rusqlite::Result<()> {
+    drop_old(conn)?;
     INDEXES
         .iter()
         .try_for_each(|index| match index.build(conn, || true)? {
@@ -194,8 +218,9 @@ fn missing(conn: &Connection) -> rusqlite::Result<Vec<&'static Index>> {
 }
 
 impl Store {
-    /// Makes the indexes that this version has and the database lacks. Says no,
-    /// and does nothing, while an agent works: ask again later then.
+    /// Makes the indexes that this version has and the database lacks, or, when
+    /// it lacks none, drops the one that they replace. Says no, and does
+    /// nothing, while an agent works: ask again later then.
     ///
     /// SQLite makes an index in one step that other writes wait for. What it
     /// has to read is read before, beside the writer and in short pieces, so
@@ -209,11 +234,14 @@ impl Store {
     }
 
     async fn make_missing_indexes_within(&self, longest: Duration) -> Result<bool> {
-        let (missing, busy) = self
-            .read(|conn| Ok::<_, Error>((missing(conn)?, agents_work(conn)?)))
+        let (missing, has_old, busy) = self
+            .read(|conn| Ok::<_, Error>((missing(conn)?, has_old(conn)?, agents_work(conn)?)))
             .await?;
-        if busy && !missing.is_empty() {
+        if busy && (has_old || !missing.is_empty()) {
             return Ok(false);
+        }
+        if missing.is_empty() && has_old {
+            return self.drop_old_index().await;
         }
         for index in missing {
             let last: i64 = self
@@ -247,6 +275,40 @@ impl Store {
             }
         }
         Ok(true)
+    }
+
+    /// SQLite reads all of an index to drop it, and cannot be interrupted then:
+    /// so it is read before, as above.
+    async fn drop_old_index(&self) -> Result<bool> {
+        let mut last = (String::new(), String::new(), 0_i64);
+        loop {
+            let (kind, stream, sequence) = last;
+            let next = self.read(move |conn| {
+                conn.prepare_cached(READ_DROPPED)?
+                    .query_row(params![kind, stream, sequence, ROWS], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    })
+                    .optional()
+                    .map_err(Error::from)
+            });
+            match next.await? {
+                Some(next) => last = next,
+                None => break,
+            }
+        }
+        let dropped = self
+            .exclusive(|conn| {
+                if agents_work(conn)? {
+                    return Ok(false);
+                }
+                drop_old(conn)?;
+                Ok::<_, Error>(true)
+            })
+            .await?;
+        if dropped {
+            tracing::info!(index = DROPPED, "dropped an index that nothing needs");
+        }
+        Ok(dropped)
     }
 }
 
