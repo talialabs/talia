@@ -23,9 +23,10 @@ use talia_native_client::handoff;
 use talia_native_client::handoff_link::{self, Machine, urls};
 use talia_native_client::link_batch::{self, Blocked, Known, Links, blocked};
 use talia_native_client::linking::DEFAULT_ACCESS;
-use talia_native_client::{Action, Refusal};
+use talia_native_client::{Action, Call, Refusal};
 
 use super::connect::is_of_account;
+use super::link_ask::Wanted;
 use super::link_one::One;
 use super::notices::Notice;
 use super::settings::Page;
@@ -127,6 +128,12 @@ pub(super) enum Step {
     LinkOfOne {
         one: One,
         /// The id of its code.
+        code: String,
+    },
+    /// The same for a card of an agent, see `app/link_ask.rs`.
+    CodeOfAsked(Wanted),
+    AnswerOfAsked {
+        wanted: Wanted,
         code: String,
     },
     List,
@@ -241,11 +248,21 @@ impl Main {
             let why = Blocked::NoAddress.words();
             return self.errand_done(errand, Done::Link(Err(Failure::not_linked(why))));
         };
+        self.errand_answer(errand, call, |refusal| Failure {
+            what: "Could not link",
+            why: link_batch::failure(&refusal),
+        });
+    }
+
+    /// Sends what links with a code of an errand.
+    pub(super) fn errand_answer(
+        &mut self,
+        errand: u64,
+        call: Call,
+        failed: fn(Refusal) -> Failure,
+    ) {
+        self.link_errands.asked.insert(errand);
         self.call(call, move |main, answer| {
-            let failed = |refusal: Refusal| Failure {
-                what: "Could not link",
-                why: link_batch::failure(&refusal),
-            };
             main.errand_done(errand, Done::Link(answer.map(|_| ()).map_err(failed)));
         });
     }
@@ -658,6 +675,10 @@ impl App {
             (Step::LinkOfOne { one, code }, Done::Link(came)) => {
                 self.link_of_one_came(&one, code, came);
             }
+            (Step::CodeOfAsked(wanted), Done::Code(code)) => self.code_of_asked_came(wanted, code),
+            (Step::AnswerOfAsked { wanted, code }, Done::Link(came)) => {
+                self.answer_of_asked_came(&wanted, code, came);
+            }
             (Step::List, Done::List(links)) => {
                 if let Some(dialog) = self.link_several.dialog.as_mut().filter(|_| open) {
                     dialog.lists.insert(errand.server, links);
@@ -740,11 +761,15 @@ impl App {
             if let Some(errand) = self.link_several.under_way.remove(&number) {
                 let came = match errand.step {
                     Step::List => Done::List(Links::Failed("It is no longer there.".to_owned())),
-                    Step::Code { .. } | Step::CodeOfOne(_) => Done::Code(Err(no_code(None))),
-                    Step::Link { .. } | Step::LinkOfOne { .. } => Done::Link(Err(Failure {
-                        what: "Could not link",
-                        why: Some("No answer came. It may have been done.".to_owned()),
-                    })),
+                    Step::Code { .. } | Step::CodeOfOne(_) | Step::CodeOfAsked(_) => {
+                        Done::Code(Err(no_code(None)))
+                    }
+                    Step::Link { .. } | Step::LinkOfOne { .. } | Step::AnswerOfAsked { .. } => {
+                        Done::Link(Err(Failure {
+                            what: "Could not link",
+                            why: Some("No answer came. It may have been done.".to_owned()),
+                        }))
+                    }
                 };
                 self.errand_came(errand, came);
                 changed = true;

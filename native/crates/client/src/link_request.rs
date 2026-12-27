@@ -4,8 +4,10 @@
 //! A pairing code goes into one request, [`link`], and is not kept or printed.
 
 use serde_json::{Value, json};
+use url::Url;
 
 use crate::client::Call;
+use crate::handoff_link::Machine;
 pub use crate::linking::{ACCESS, ACCESS_LIMIT, DEFAULT_ACCESS, destination};
 use crate::wire::TurnItem;
 
@@ -117,6 +119,98 @@ impl Asked {
     }
 }
 
+/// What a card's request links, before the machine is looked at (`LinkRequestTarget`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// Nothing is picked yet.
+    None,
+    /// The machine with this id, which this app need not know.
+    Machine(String),
+    /// Whatever answers at an address.
+    Address,
+}
+
+/// The http or https origin of an address (`originOf`).
+fn origin(address: &str) -> Option<String> {
+    let url = Url::parse(address).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.origin().ascii_serialization())
+}
+
+/// What a request links. `choice`: what stands picked in the list, for a request that names neither
+/// a machine nor an address.
+///
+/// Anything can answer at an address as any machine. So an address the agent gave is a machine only
+/// where this app reaches exactly one machine there, and the code then goes to the app's own
+/// addresses of it.
+#[must_use]
+pub fn target(asked: &Asked, machines: &[Machine], choice: Option<&Target>) -> Target {
+    let Some(url) = &asked.url else {
+        return match (&asked.machine, choice) {
+            (Some(id), _) => Target::Machine(id.clone()),
+            (None, Some(choice)) => choice.clone(),
+            (None, None) => Target::None,
+        };
+    };
+    let Some(wanted) = origin(url) else {
+        return Target::Address;
+    };
+    let mut reached = machines.iter().filter(|one| {
+        let mut origins = one.urls.iter().filter_map(|url| origin(url));
+        origins.any(|one| one == wanted)
+    });
+    match (reached.next(), reached.next()) {
+        (Some(one), None) => Target::Machine(one.environment_id.clone()),
+        _ => Target::Address,
+    }
+}
+
+/// The words of a name with one space around each.
+fn spaced(text: &str) -> String {
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = { lower.split(|one: char| !one.is_alphanumeric()) }
+        .filter(|word| !word.is_empty())
+        .collect();
+    format!(" {} ", words.join(" "))
+}
+
+/// How well a machine's name fits what the agent called it, the best first (`hintRank`): the same,
+/// its beginning, a part of it, or named among other words ("the box on the shelf").
+fn rank(label: &str, hint: &str) -> Option<u8> {
+    let name = label.trim().to_lowercase();
+    let hint = hint.trim().to_lowercase();
+    let mine = ["my", "our", "the"].iter().find_map(|word| {
+        let rest = hint.strip_prefix(word)?;
+        rest.starts_with(char::is_whitespace)
+            .then(|| rest.trim_start())
+    });
+    let wanted = mine.unwrap_or(&hint);
+    if wanted.is_empty() {
+        None
+    } else if name == wanted {
+        Some(0)
+    } else if name.starts_with(wanted) {
+        Some(1)
+    } else if name.contains(wanted) {
+        Some(2)
+    } else {
+        spaced(wanted).contains(&spaced(&name)).then_some(3)
+    }
+}
+
+/// Puts the machines that fit the agent's words best first, and leaves the others in their order
+/// (`rankMachinesByHint`).
+pub fn rank_by_hint<T>(machines: &mut [T], hint: Option<&str>, label: impl Fn(&T) -> &str) {
+    if let Some(hint) = hint {
+        machines.sort_by_key(|one| rank(label(one), hint).unwrap_or(u8::MAX));
+    }
+}
+
+/// Whether the agent's words name this machine, so that the card opens on it.
+#[must_use]
+pub fn fits(label: &str, hint: Option<&str>) -> bool {
+    hint.is_some_and(|hint| rank(label, hint).is_some())
+}
+
 /// Nothing for a status that is newer than this app.
 pub(crate) fn read(item: &TurnItem, local: bool) -> Option<Asked> {
     let state = match item.link_status.as_deref()? {
@@ -181,6 +275,46 @@ pub fn link(
     }
     let payload = json!({ "threadId": thread, "turnItemId": item, "answer": answer });
     Some(Call::change(METHOD, payload).private().within(SLOW))
+}
+
+/// "Link" for a machine this app knows: its own addresses go along, and the server links only the
+/// machine that is named.
+#[must_use]
+pub fn link_machine(
+    thread: &str,
+    item: &str,
+    machine: &Machine,
+    access: &str,
+    code: &str,
+) -> Option<Call> {
+    let code = code.trim();
+    if machine.urls.is_empty() || code.is_empty() {
+        return None;
+    }
+    let payload = json!({
+        "threadId": thread,
+        "turnItemId": item,
+        "answer": {
+            "type": "link",
+            "environmentId": machine.environment_id,
+            "label": machine.label,
+            "urls": machine.urls,
+            "access": access,
+            "pairingCode": code,
+        },
+    });
+    Some(Call::change(METHOD, payload).private().within(SLOW))
+}
+
+/// "Use this link": the machine is linked already, and its link stays as it is.
+#[must_use]
+pub fn use_existing(thread: &str, item: &str, machine: &str) -> Call {
+    let payload = json!({
+        "threadId": thread,
+        "turnItemId": item,
+        "answer": { "type": "use-existing", "environmentId": machine },
+    });
+    Call::change(METHOD, payload).within(SLOW)
 }
 
 #[cfg(test)]

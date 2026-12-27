@@ -7,11 +7,13 @@
 use std::collections::HashMap;
 
 use rune::TextEdit;
-use talia_native_client::link_request::{self as link, Asked};
+use talia_native_client::handoff_link::Machine;
+use talia_native_client::link_request::{self as link, Asked, Target};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, Refusal, commits};
 
-use crate::app::{Main, Pane};
+use crate::app::link_several::Failure;
+use crate::app::{App, Main, Pane};
 
 const UNANSWERED: &str = "Could not answer the request. Try again.";
 
@@ -28,10 +30,18 @@ pub struct Card {
 pub struct Dialog {
     item: String,
     pub asked: Asked,
+    /// What the person picked in the list of machines.
+    pub pick: Option<Target>,
+    /// That list is open.
+    pub listing: bool,
+    /// The machine the person has a code for, though this app is not connected to it.
+    pub by_hand: Option<String>,
+    /// The machine this app could not make a code on.
+    pub no_code: Option<String>,
     /// What is typed, when the agent gave no address.
     typed: TextEdit,
     pub code: TextEdit,
-    /// Where the address led when the code was typed: it goes nowhere else.
+    /// The machine or the address the code was typed for: it goes nowhere else.
     code_for: String,
     pub access: String,
     /// The access list is open.
@@ -55,21 +65,14 @@ impl Dialog {
         &self.typed
     }
 
-    /// Whether "Link" has something to send.
+    /// The code was typed for something else than `key`, see `app/link_ask.rs`.
     #[must_use]
-    pub fn complete(&self) -> bool {
-        let typed = !self.address().trim().is_empty() && !self.code.text.trim().is_empty();
-        !self.busy && typed && !self.stale()
+    pub fn stale(&self, key: &str) -> bool {
+        !self.code.text.is_empty() && self.code_for != key
     }
 
-    /// The address was changed to another place after the code was typed.
-    #[must_use]
-    pub fn stale(&self) -> bool {
-        !self.code.text.is_empty() && self.code_for != link::destination(self.address())
-    }
-
-    fn drop_stale_code(&mut self) {
-        if self.stale() {
+    fn drop_stale_code(&mut self, key: &str) {
+        if self.stale(key) {
             self.code = TextEdit::new("").secure();
         }
     }
@@ -137,7 +140,7 @@ impl Links {
 
 /// Only the app's own sentence for the server's reason, or the server's words about the session:
 /// anything else could repeat what was sent.
-fn told(refusal: Refusal) -> String {
+pub(super) fn told(refusal: Refusal) -> String {
     let said = match refusal.tag.as_str() {
         "PeerLinkRequestError" => link::failure(&refusal.text).map(str::to_owned),
         "EnvironmentAuthorizationError" if !refusal.text.trim().is_empty() => {
@@ -229,6 +232,10 @@ impl Main {
             item: item.to_owned(),
             access: asked.default_access().to_owned(),
             asked,
+            pick: None,
+            listing: false,
+            by_hand: None,
+            no_code: None,
             typed: TextEdit::new(""),
             code: TextEdit::new("").secure(),
             code_for: String::new(),
@@ -236,6 +243,10 @@ impl Main {
             busy: false,
             error: None,
         });
+        // Which machines are linked already.
+        if self.links_offered() {
+            self.ask_links();
+        }
     }
 
     /// Not while the link is being made: it would be made all the same.
@@ -250,17 +261,33 @@ impl Main {
         }
     }
 
-    pub fn link_code_mut(&mut self) -> Option<&mut TextEdit> {
-        let open = self.link_cards.dialog.as_mut()?;
-        open.drop_stale_code();
-        open.code_for = link::destination(open.address());
-        Some(&mut open.code)
+    fn open_link(&mut self) -> Option<&mut Dialog> {
+        { self.link_cards.dialog.as_mut() }.filter(|open| !open.busy)
     }
 
-    pub fn link_address_mut(&mut self) -> Option<&mut TextEdit> {
-        let open = self.link_cards.dialog.as_mut()?;
-        open.drop_stale_code();
-        Some(&mut open.typed)
+    pub fn list_peer_machines(&mut self, listing: bool) {
+        if let Some(open) = self.open_link() {
+            open.listing = listing;
+        }
+    }
+
+    /// Another machine, or an address. A code or an address that was typed was for the one before.
+    pub fn pick_peer_machine(&mut self, pick: Target) {
+        let Some(open) = self.open_link() else { return };
+        open.listing = false;
+        if open.pick.as_ref() != Some(&pick) {
+            open.pick = Some(pick);
+            open.typed = TextEdit::new("");
+            open.code = TextEdit::new("").secure();
+            (open.by_hand, open.no_code, open.error) = (None, None, None);
+        }
+    }
+
+    /// "Use a pairing code instead".
+    pub fn paste_peer_code(&mut self, machine: &str) {
+        if let Some(open) = self.open_link() {
+            open.by_hand = Some(machine.to_owned());
+        }
     }
 
     pub fn toggle_link_access(&mut self) {
@@ -278,43 +305,92 @@ impl Main {
         }
     }
 
-    /// "Link" of the dialog.
-    pub fn link_machine(&mut self) {
-        let allowed = self.link_cards.allowed();
-        let Some(open) = self.link_cards.dialog.as_mut() else {
-            return;
+    /// "Link" with a code that was typed, for a machine this app reaches or else for the address.
+    pub(super) fn send_peer_link(&mut self, machine: Option<&Machine>) {
+        let Some(open) = self.open_link() else { return };
+        let (thread, item) = (&open.asked.thread, &open.item);
+        let (access, code) = (&open.access, &open.code.text);
+        let call = match machine {
+            Some(machine) => link::link_machine(thread, item, machine, access, code),
+            None => {
+                // One whose address is typed is named, and nothing else may answer there.
+                let picked = match &open.pick {
+                    Some(Target::Machine(id)) => Some(id.as_str()),
+                    _ => None,
+                };
+                let named = open.asked.machine.as_deref().or(picked);
+                link::link(thread, item, named, open.address(), access, code)
+            }
         };
-        if open.busy || !allowed {
-            return;
+        if let Some(call) = call {
+            self.answer_peer_link(call);
         }
-        let Some(call) = link::link(
-            &open.asked.thread,
-            &open.item,
-            open.asked.machine.as_deref(),
-            open.address(),
-            &open.access,
-            &open.code.text,
-        ) else {
-            return;
-        };
-        open.busy = true;
+    }
+
+    /// "Use this link".
+    pub(super) fn use_peer_link(&mut self, machine: &str) {
+        let Some(open) = self.open_link() else { return };
+        let call = link::use_existing(&open.asked.thread, &open.item, machine);
+        self.answer_peer_link(call);
+    }
+
+    fn answer_peer_link(&mut self, call: Call) {
+        let Some(open) = self.open_link() else { return };
+        (open.busy, open.listing, open.choosing) = (true, false, false);
         open.error = None;
         let attempt = self.link_cards.attempt;
         self.call(call, move |main, answer| {
-            if main.link_cards.attempt != attempt {
-                return;
-            }
-            match answer {
-                // The card says how it went once the server does.
-                Ok(_) => main.link_cards.close(),
-                Err(refusal) => {
-                    if let Some(open) = main.link_cards.dialog.as_mut() {
-                        open.busy = false;
-                        open.error = Some(told(refusal));
-                    }
+            main.peer_link_answered(attempt, answer.map(|_| ()).map_err(told));
+        });
+    }
+
+    /// What came of the answer to the card.
+    pub(super) fn peer_link_answered(&mut self, dialog: u64, came: Result<(), String>) {
+        if self.link_cards.attempt != dialog {
+            return;
+        }
+        match came {
+            // The card says how it went once the server does.
+            Ok(()) => self.link_cards.close(),
+            Err(why) => {
+                if let Some(open) = self.link_cards.dialog.as_mut() {
+                    open.busy = false;
+                    open.error = Some(why);
                 }
             }
-        });
+        }
+    }
+
+    /// The app makes the code itself: until it is here nothing in the dialog changes. The number of
+    /// the dialog, and the access that was picked.
+    pub(super) fn wait_for_peer_code(&mut self) -> Option<(u64, String)> {
+        let open = self.open_link()?;
+        (open.busy, open.listing, open.choosing) = (true, false, false);
+        open.error = None;
+        let access = open.access.clone();
+        Some((self.link_cards.attempt, access))
+    }
+
+    /// The thread and the card that the dialog answers, while it waits for a code.
+    pub(super) fn waiting_link(&self, dialog: u64) -> Option<(String, String)> {
+        let open = { self.link_cards.dialog.as_ref() }.filter(|open| open.busy)?;
+        let same = self.link_cards.attempt == dialog;
+        same.then(|| (open.asked.thread.clone(), open.item.clone()))
+    }
+
+    /// The machine gave no code: the dialog asks for one.
+    pub(super) fn no_peer_code(&mut self, dialog: u64, machine: &str, why: Failure) {
+        if self.link_cards.attempt != dialog {
+            return;
+        }
+        if let Some(open) = self.link_cards.dialog.as_mut() {
+            open.busy = false;
+            open.no_code = Some(machine.to_owned());
+            open.error = Some(match why.why {
+                Some(more) => format!("{}. {more}.", why.what),
+                None => format!("{}. Paste a code from there instead.", why.what),
+            });
+        }
     }
 
     /// "Decline".
@@ -337,5 +413,28 @@ impl Main {
                 card.error = answer.err().map(told);
             });
         });
+    }
+}
+
+impl App {
+    /// The field for the code. One that was typed for something else is wiped first.
+    pub(crate) fn peer_code_mut(&mut self) -> &mut TextEdit {
+        let key = self.link_asked(self.shown_server()).map(|shown| shown.key);
+        self.field(move |main| {
+            let open = main.link_cards.dialog.as_mut()?;
+            let key = key?;
+            open.drop_stale_code(&key);
+            open.code_for = key;
+            Some(&mut open.code)
+        })
+    }
+
+    pub(crate) fn peer_address_mut(&mut self) -> &mut TextEdit {
+        let key = self.link_asked(self.shown_server()).map(|shown| shown.key);
+        self.field(move |main| {
+            let open = main.link_cards.dialog.as_mut()?;
+            open.drop_stale_code(&key?);
+            Some(&mut open.typed)
+        })
     }
 }

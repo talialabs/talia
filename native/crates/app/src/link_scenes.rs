@@ -50,6 +50,19 @@ pub(crate) fn dialog(app: &mut App, dark: bool) {
     }
 }
 
+/// A thread whose agent asks for a machine in its own words, or for the one at an address.
+pub(crate) fn wanted(app: &mut App, dark: bool, hint: Option<&str>, url: Option<&str>) {
+    let mut card = card(State::Pending, url);
+    if let Kind::Link(asked) = &mut card {
+        asked.hint = hint.map(str::to_owned);
+    }
+    let items = vec![
+        user("ask", "r0", "Run the long build somewhere else."),
+        item("waits", "r0", Status::Running, card),
+    ];
+    show(app, dark, thread_of(items, &[("r0", RunStatus::Running)]));
+}
+
 /// What stands right of another thread: a thread that asks for a link and for a secret, both under
 /// its own id.
 pub(crate) fn beside(app: &mut App, dark: bool) {

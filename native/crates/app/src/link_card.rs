@@ -5,13 +5,19 @@
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::approval_text;
-use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, destination};
+use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, Target, destination};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::Item;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::link::{Card, Dialog};
-use crate::app::{App, Main, Screen};
+use crate::app::link_ask::Shown as Asking;
+use crate::app::link_one::Way;
+use crate::app::linking::Pick;
+use crate::app::{App, Main};
 use crate::icons;
+use crate::link_several_view::addresses;
+use crate::linking_view::{self, ANOTHER, Machines};
 use crate::look::{Look, SMALL, TITLE};
 use crate::rows::Shown;
 use crate::sign_in_view::{alert, button, over_window, strong, words};
@@ -113,9 +119,9 @@ fn pending(
     let error = (card.error.as_deref()).map(|error| row().key("error").child(alert(look, error)));
     let actions = if allowed {
         let (declining, opening) = (item.to_owned(), item.to_owned());
-        let review = match asked.url {
-            Some(_) => "Review link…",
-            None => "Enter address…",
+        let review = match (&asked.url, &asked.machine) {
+            (None, None) => "Choose machine…",
+            _ => "Review link…",
         };
         row()
             .key("actions")
@@ -164,7 +170,8 @@ fn pending(
 
 /// The dialog, over everything else.
 pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some(open) = main.link_cards.dialog() else {
+    let (Some(open), Some(shown)) = (main.link_cards.dialog(), app.link_asked(app.shown_server()))
+    else {
         return;
     };
     let look = app.look(dark);
@@ -173,21 +180,40 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         "Agents here can then launch, message and wait on threads there. Revoke it in that \
          machine's Sharing & access.",
     )];
-    content.extend(unknown(&open.asked, &app.machines.known, look));
-    content.extend(address(open, look));
-    content.extend(warning(open, look));
-    content.push(code(open, look));
-    if open.stale() {
-        let said = "The address changed. Paste the code again.";
-        content.push(row().key("stale-code").child(words(look, said)));
-    }
-    // The access list opens over the dialog, so it goes into the layer after it.
+    // The lists open over the dialog, so they go into the layer after it.
     let mut over = Vec::new();
-    content.push(access(open, look, &mut over));
+    content.extend(unknown(&open.asked, &app.machines.known, look));
+    if shown.picks && !shown.choices.is_empty() {
+        content.push(machines(open, &shown, look, &mut over));
+    }
+    content.extend(address(open, &shown, look));
+    let picked = shown.picked.as_ref().map(|one| &one.machine);
+    if shown.linked() {
+        content.extend(picked.map(|one| linked(&one.label, look)));
+    } else {
+        // Where the code goes is there to be read, whoever makes it.
+        let goes = picked.filter(|_| !shown.to_address);
+        content.extend(goes.map(|one| words(look, addresses(&one.urls)).key("link-goes")));
+        content.extend(warning(open, &shown, look));
+        content.extend(pairing(open, &shown, look));
+        content.push(access(open, look, &mut over));
+    }
     if let Some(error) = &open.error {
         content.push(row().key("error").child(alert(look, error)));
     }
-    let link = if open.busy { "Linking…" } else { "Link" };
+    let link = match (open.busy, shown.linked()) {
+        (true, _) => "Linking…",
+        (false, true) => "Use this link",
+        (false, false) => "Link",
+    };
+    let drawn = picked.cloned();
+    let send = Button::new(link)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .disabled(!shown.ready)
+        .build(look.paint())
+        .on_press(move |app: &mut App| app.answer_link(drawn.as_ref()))
+        .key("answer-link");
     content.push(
         row()
             .key("actions")
@@ -201,18 +227,12 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 open.busy,
                 Main::close_peer_link,
             ))
-            .child(button(
-                look,
-                "link",
-                link,
-                ButtonVariant::Contrast,
-                !open.complete(),
-                Main::link_machine,
-            )),
+            .child(send),
     );
-    let name = match (&open.asked.url, named(&open.asked, &app.machines.known)) {
-        (Some(_), _) => format!("Link {}", open.asked.target()),
-        (None, Some(label)) => format!("Link {label}"),
+    let label = picked.map(|one| one.label.as_str());
+    let name = match (label, &open.asked.url) {
+        (Some(label), _) => format!("Link {label}"),
+        (None, Some(_)) => format!("Link {}", open.asked.target()),
         (None, None) => "Link a machine".to_owned(),
     };
     let body = col()
@@ -223,7 +243,41 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     layer.append(&mut over);
 }
 
-fn address(open: &Dialog, look: &Look) -> Option<El> {
+/// The machines this app knows, the best match for the agent's words first.
+fn machines(open: &Dialog, shown: &Asking, look: &Look, over: &mut Vec<El>) -> El {
+    let all = Machines {
+        choices: &shown.choices,
+        current: match &shown.target {
+            Target::Machine(id) => Some(id.as_str()),
+            Target::Address => Some(ANOTHER),
+            Target::None => None,
+        },
+        open: open.listing,
+        busy: open.busy,
+        list: Main::list_peer_machines,
+        pick: |main, pick| {
+            main.pick_peer_machine(match pick {
+                Pick::Machine { id, .. } => Target::Machine(id),
+                Pick::Address => Target::Address,
+            });
+        },
+    };
+    linking_view::machines(look, &all, over)
+}
+
+/// There is a link already, which is not made anew.
+fn linked(label: &str, look: &Look) -> El {
+    words(
+        look,
+        format!(
+            "This environment is already linked to {label}. The agent can use that link as it is; \
+             change its access in Settings → Linked machines."
+        ),
+    )
+    .key("link-there")
+}
+
+fn address(open: &Dialog, shown: &Asking, look: &Look) -> Option<El> {
     // One the agent gave is already there to read; only one the user must type is asked for.
     if let Some(url) = &open.asked.url {
         return Some(
@@ -233,33 +287,44 @@ fn address(open: &Dialog, look: &Look) -> Option<El> {
                 .color(look.muted),
         );
     }
+    // One that is linked needs none.
+    if !shown.to_address || shown.linked() {
+        return None;
+    }
     let field = TextInput::new(open.typed())
         .label("Address")
         .placeholder("https://machine.tailnet.ts.net")
         .width(None)
         .disabled(open.busy)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.link_address_mut() {
-                Some(field) => field,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(App::peer_address_mut)
         .build(&look.kit)
         .key("address");
+    let lacking = matches!(shown.target, Target::Machine(_)).then(|| {
+        let label = shown.picked.as_ref().map(|one| one.machine.label.as_str());
+        let whom = label.unwrap_or("a machine");
+        words(
+            look,
+            format!(
+                "This app has no address for {whom} that another machine can reach. Enter its \
+                 https or Tailscale address."
+            ),
+        )
+        .key("lacks-address")
+    });
     Some(
         col()
             .key("typed-address")
             .gap(4.0)
             .child(words(look, "Address"))
-            .child(field),
+            .child(field)
+            .children(lacking),
     )
 }
 
 /// Where the code goes. This app cannot tell whose machine answers there.
-fn warning(open: &Dialog, look: &Look) -> Option<El> {
+fn warning(open: &Dialog, shown: &Asking, look: &Look) -> Option<El> {
     let goes = destination(open.address());
-    (!goes.is_empty()).then(|| {
+    (shown.to_address && !goes.is_empty()).then(|| {
         col()
             .key("warning")
             .role("note")
@@ -283,36 +348,50 @@ fn warning(open: &Dialog, look: &Look) -> Option<El> {
     })
 }
 
-fn code(open: &Dialog, look: &Look) -> El {
+/// How the code comes: by itself, or typed.
+fn pairing(open: &Dialog, shown: &Asking, look: &Look) -> Vec<El> {
+    let picked = shown.picked.as_ref().map(|one| &one.machine);
+    let named = |draw: fn(&Look, &str) -> El| picked.map(|one| draw(look, &one.label));
+    let shown_way = match &shown.way {
+        None => None,
+        Some(Way::Made) => named(linking_view::made),
+        Some(Way::Checking) => named(linking_view::checking),
+        Some(Way::Away(away)) => picked.map(|one| {
+            let about = (one.environment_id.as_str(), away);
+            linking_view::waits(look, about, open.busy, Main::paste_peer_code)
+        }),
+        Some(Way::Typed(why)) => Some(code(open, shown, why.as_deref(), look)),
+    };
+    let stale = open.stale(&shown.key).then(|| {
+        let said = "The address changed. Paste the code again.";
+        row().key("stale-code").child(words(look, said))
+    });
+    shown_way.into_iter().chain(stale).collect()
+}
+
+fn code(open: &Dialog, shown: &Asking, why: Option<&str>, look: &Look) -> El {
+    let drawn = shown.picked.as_ref().map(|one| one.machine.clone());
+    let there = match (&drawn, &open.asked.url) {
+        (Some(one), _) => one.label.clone(),
+        (None, Some(_)) => open.asked.target(),
+        (None, None) => "that machine".to_owned(),
+    };
     let field = TextInput::new(&open.code)
         .label("Pairing code")
         .placeholder("Paste the code")
         .secure()
         .width(None)
         .disabled(open.busy)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.link_code_mut() {
-                Some(field) => field,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
-        .on_submit(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.link_machine();
-            }
-        })
+        .on_edit(App::peer_code_mut)
+        .on_submit(move |app: &mut App, _: &mut Tx| app.answer_link(drawn.as_ref()))
         .build(&look.kit)
         .key("code");
-    let there = match open.asked.url {
-        Some(_) => open.asked.target(),
-        None => "that machine".to_owned(),
-    };
     col()
         .key("pairing")
         .gap(4.0)
         .child(words(look, "Pairing code"))
         .child(field)
+        .children(why.map(|why| words(look, why.to_owned())))
         .child(words(
             look,
             format!(

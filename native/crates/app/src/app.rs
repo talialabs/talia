@@ -95,6 +95,7 @@ pub mod layout_page;
 mod limits_clock;
 pub mod limits_panel;
 pub mod link;
+pub(crate) mod link_ask;
 pub mod link_menu;
 pub(crate) mod link_one;
 mod link_seek;
