@@ -1,5 +1,6 @@
 // Makes site/public from site/src. Needs only Node: `node site/build.mjs`.
-// Files that the pages load get a hash of their content in the name, so they can be cached for ever.
+// The font gets a hash of its content in the name, so it can be cached for ever. The style and the script stand in the pages:
+// one answer from the server is enough for the first picture. _headers allows exactly these by their hash.
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { extname, basename, join } from "node:path";
@@ -44,11 +45,20 @@ const add = (file, content = readFileSync(join(src, file))) => {
   writeFileSync(join(out, names[file]), content);
 };
 
-for (const file of ["archivo.woff2", "page.js"]) add(file);
+add("archivo.woff2");
 // Under one name each: the worker puts the newest version's light and dark in their place. The others are close-ups.
 mkdirSync(join(out, "app"), { recursive: true });
 for (const file of readdirSync(join(src, "app"))) copyFileSync(join(src, "app", file), join(out, "app", file));
-add("style.css", fill(read("style.css")));
+// Without the comments and the space at the start of lines
+const inside = (tag, text, attributes = "") => {
+  if (text.includes(`</${tag}`)) throw new Error(`${tag}: ends too early`);
+  return { html: `<${tag}${attributes}>${text}</${tag}>`, hash: `'sha256-${createHash("sha256").update(text).digest("base64")}'` };
+};
+const style = inside("style", fill(read("style.css")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s*/g, "\n").trim());
+const script = inside("script", read("page.js").replace(/^\s*\/\/.*\n/gm, "").replace(/\n\s*/g, "\n").trim());
+// The browser may fetch a page of this site when somebody points at its link, before the click. Not the downloads.
+const ahead = inside("script", JSON.stringify({ prefetch: [{ where: { and: [{ href_matches: "/*" }, { not: { href_matches: "/download/*" } }] }, eagerness: "moderate" }] }), ' type="speculationrules"');
+Object.assign(names, { style: style.html, script: script.html, ahead: ahead.html, styles: style.hash, scripts: `${script.hash} ${ahead.hash}` });
 copyFileSync(join(src, "archivo-LICENSE.txt"), join(out, "a/archivo-LICENSE.txt"));
 
 // The shapes, taken from the drawings of the logo
@@ -93,5 +103,6 @@ writeFileSync(join(out, "sitemap.xml"), fill(read("sitemap.xml")));
 for (const page of ["index.html", "404.html"]) writeFileSync(join(out, page), fill(read(page)));
 copyFileSync(join(logo, "icon-small.svg"), join(out, "favicon.svg"));
 copyFileSync(join(logo, "icon-open-small.svg"), join(out, "favicon-open.svg"));
-for (const file of ["_headers", "robots.txt"]) copyFileSync(join(src, file), join(out, file));
+writeFileSync(join(out, "_headers"), fill(read("_headers")));
+copyFileSync(join(src, "robots.txt"), join(out, "robots.txt"));
 console.log(`site/public: ${names.answered} of ${names.all}`);
