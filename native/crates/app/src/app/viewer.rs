@@ -1004,10 +1004,10 @@ impl Main {
             self.ask_written(key);
             return;
         }
-        let thread = self.thread_id().map(str::to_owned);
+        let of = self.shelf_of();
         self.picture_file(beside, origin, move |main, file| {
-            // Another thread is open now.
-            if main.thread_id().map(str::to_owned) == thread {
+            // Another thread's pictures are kept now.
+            if main.shelf_of() == of {
                 main.keep_answer(key, file);
             }
         });
@@ -1039,9 +1039,10 @@ impl Main {
         };
         let call = pictures::file_address(&written.thread, &written.path, written.relative);
         let of = Key::File(written.thread.clone(), written.path.clone());
-        let thread = self.thread_id().map(str::to_owned);
+        // Not the open thread: that one can be a draft, and this one is opened again after it.
+        let kept = self.shelf_of();
         self.call(call, move |main, answer| {
-            let is_here = main.thread_id().map(str::to_owned) == thread;
+            let is_here = main.shelf_of() == kept;
             let wanted = match answer {
                 _ if !is_here => None,
                 Ok(answer) => main.changed_file(&key, &answer),
@@ -1067,7 +1068,7 @@ impl Main {
                         Ok(_) => main.shelf.forget(&of),
                         Err(_) => {}
                     }
-                    if main.thread_id().map(str::to_owned) == thread {
+                    if main.shelf_of() == kept {
                         main.keep_answer(key, file);
                     }
                 },

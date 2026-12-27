@@ -4115,6 +4115,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
   recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
   `ring-buffer-max-size` brings the first to 0.16 s, but Rune makes the player and has no word for it. Left as it is.
+- The first video after the app started takes 2 s on Linux also with the server on the same machine, each later one
+  0.15 s. GStreamer alone needs 0.1 s, and up to 0.25 s more when it has no list of its plugins yet. Where the rest
+  goes was not found.
 
 ## When a picture is got, and what is kept
 
@@ -4125,8 +4128,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   nearest above and below follow, two at a time, while none that is seen is on its way (`viewer/ahead.rs`): by the rows
   of the thread, because the list makes its rows half a window ahead only. The web app's list makes them 250 to 375
   points ahead, and its pictures with them; that is one picture, and who scrolls at a wheel's speed over a slow line
-  sees empty boxes. One that nobody comes near is never got. An answer with several gets them together, where a browser goes by
-  each picture.
+  sees empty boxes. One that nobody comes near is never got, and side chats look only at what is on the screen. An answer
+  with several gets them together, where a browser goes by each picture.
 - The files stay in memory for all panes of a server, 96 MB of them; the pixels go with the thread. So a thread that is
   opened again asks for none of its attachments. A file of the host is shown as it was last, and got again only when
   `fileRevision` is another one. Nothing of this is on the disk: after a start of the app all are got once.

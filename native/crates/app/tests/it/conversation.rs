@@ -439,6 +439,13 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     assert!(!first.contains(&"shot-0".to_owned()), "{first:?}");
     assert!(first.contains(&"shot-11".to_owned()), "{first:?}");
 
+    // Nor do they follow while somebody still waits for the ones on the screen.
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    let still = pictures_asked(&runtime).split_off(before);
+    assert_eq!(still, first);
+
     // When those are here, the next ones above follow, two at a time.
     let served = |runtime: &mut Runtime<App>| {
         runtime.update(|app, tx| {

@@ -580,10 +580,9 @@ const SIZED: &str = "The quay:\n\n![The quay](charts/quay.png)\n\nAfter it.\n\n\
 | Page |\n|---|\n| ![The wharf](charts/wharf.png) |\n\nAfter the table.\n\n\
 - the lamp ![The lamp](signs/lamp.png) is lit\n\nAt the end.";
 
-#[test]
-fn nothing_moves_when_a_picture_comes_whose_size_the_server_said() {
-    let mut runtime = scene("answer-pictures");
-    main_mut(&mut runtime, |main| {
+/// The last answer names three pictures that nothing has come of yet.
+fn show_sized(runtime: &mut Runtime<App>) {
+    main_mut(runtime, |main| {
         let mut view = main.view.clone();
         let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
         let mut items = thread.items.to_vec();
@@ -605,6 +604,29 @@ fn nothing_moves_when_a_picture_comes_whose_size_the_server_said() {
         view.thread = Some(Arc::new(thread));
         main.show_at_once(view);
     });
+}
+
+#[test]
+fn a_picture_that_comes_while_a_new_thread_is_written_is_there_afterwards() {
+    let mut runtime = scene("answer-pictures");
+    show_sized(&mut runtime);
+    assert_eq!(times(&runtime, "quay.png"), 1);
+    let there = main_of(&runtime).view.clone();
+    let home = there.thread.as_ref().expect("a thread").id.clone();
+    main_mut(&mut runtime, Main::new_thread);
+    assert!(main_of(&runtime).new_draft().is_some());
+    main_mut(&mut runtime, serve);
+    main_mut(&mut runtime, |main| {
+        main.open_thread(&home);
+        main.show_at_once(there);
+    });
+    pictured(&mut runtime, "Preview The quay");
+}
+
+#[test]
+fn nothing_moves_when_a_picture_comes_whose_size_the_server_said() {
+    let mut runtime = scene("answer-pictures");
+    show_sized(&mut runtime);
     let words = ["The quay:", "After it.", "After the table.", "At the end."];
     let before = stand(&runtime, &words);
     assert!(before[1] > 320.0, "{before:?}");
