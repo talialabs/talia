@@ -357,6 +357,7 @@ impl ClaudeEvents {
                 *known = tasks.into();
             }
         }
+        let renewed = self.renew_marks(&native, &mut thread);
         self.remember_thread(thread);
         self.recall_metadata(&native, &turn.input.provider_thread);
         let mut state = Box::new(TurnState::new(
@@ -400,8 +401,9 @@ impl ClaudeEvents {
             self.work(&native).wakes.start_user_turn();
         }
         self.put_back(active);
-        if !prompted {
-            // As after a prompt, though this one weighs nothing.
+        if !prompted || renewed {
+            // As after a prompt, though this one weighs nothing. And the run
+            // wrote its older copy of the thread.
             self.publish_thread(&native);
         }
         Ok(self.take())

@@ -313,6 +313,7 @@ fn message(
         linked_sender: None,
         idle_compaction: None,
         retry_of_run_id: None,
+        done_task_ids: None,
         fresh_context: None,
         output_schema: None,
         command_id: crate::reconcile::command_id(&command_id),

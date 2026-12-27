@@ -6,7 +6,7 @@ use talia_kernel::{DelegateLaunches, Env, ProviderSnapshots, SignInGate};
 use talia_prims::Clock;
 use talia_store::Store;
 
-use crate::limited::limited;
+use crate::limited::limited_at_start;
 use crate::service::{Around, Instances, Launches};
 use crate::usage::Instance;
 
@@ -73,7 +73,10 @@ impl Feature for LaunchSlotsFeature {
             async move {
                 // Before any task can start, of this server or left by the last.
                 let now = env.get().now();
-                let limits = store.get().read(move |conn| limited(conn, now)).await?;
+                let limits = store
+                    .get()
+                    .read(move |conn| limited_at_start(conn, now))
+                    .await?;
                 for (_, limit) in limits {
                     launches.restore(limit).await;
                 }

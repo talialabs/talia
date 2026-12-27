@@ -43,9 +43,10 @@ struct Held {
 #[derive(Default)]
 pub(crate) struct Work {
     roster: IndexMap<String, Task>,
-    /// Tasks the agent waits for, and those only the user can end.
+    /// Tasks the agent waits for, and those only the user can end, with what
+    /// the agent says is to be done.
     awaited: HashSet<String>,
-    user_action: HashSet<String>,
+    user_action: HashMap<String, Option<Value>>,
     /// Tasks whose end wakes Claude (`wakeEligibleBackgroundTasksByNativeThread`).
     eligible: HashSet<String>,
     /// Tasks whose end waits in the wake buffer.
@@ -122,8 +123,11 @@ impl Work {
             let mut task = task.clone();
             if self.awaited.contains(id) {
                 task.insert("awaited".to_owned(), true.into());
-                if self.user_action.contains(id) {
+                if let Some(action) = self.user_action.get(id) {
                     task.insert("needsUserAction".to_owned(), true.into());
+                    if let Some(action) = action {
+                        task.insert("userAction".to_owned(), action.clone());
+                    }
                 }
             }
             task
@@ -162,6 +166,13 @@ pub enum Unmatched {
 pub(crate) fn answered_run(message: &Message) -> Option<Option<&str>> {
     crate::frames::is_task_notification_result(message)
         .then(|| message.raw.get("origin").and_then(|o| str_of(o, "runId")))
+}
+
+/// Nobody has to act any more.
+fn without_action(mut task: Task) -> Task {
+    task.shift_remove("needsUserAction");
+    task.shift_remove("userAction");
+    task
 }
 
 fn id_of(task: &Task) -> &str {
@@ -353,7 +364,7 @@ impl ClaudeEvents {
         }
         let roster = &work.roster;
         work.awaited.retain(|id| roster.contains_key(id));
-        work.user_action.retain(|id| roster.contains_key(id));
+        work.user_action.retain(|id, _| roster.contains_key(id));
         self.background.remember(&tasks);
     }
 
@@ -453,12 +464,10 @@ impl ClaudeEvents {
         };
         let mut owed: IndexMap<String, Task> = IndexMap::new();
         let previous = self.known_thread(native).into_iter().flat_map(tasks_of);
-        for mut task in previous.chain(work.held.values().map(|held| held.task.clone())) {
+        for task in previous.chain(work.held.values().map(|held| held.task.clone())) {
             let id = id_of(&task).to_owned();
             if !work.roster.contains_key(&id) && work.knows(&id) {
-                // Nobody has to act any more.
-                task.shift_remove("needsUserAction");
-                owed.entry(id).or_insert(task);
+                owed.entry(id).or_insert_with(|| without_action(task));
             }
         }
         // The notice of a subagent reaches Claude only through the turn that was
@@ -510,6 +519,29 @@ impl ClaudeEvents {
         thread.updated_at = self.now;
         self.remember_thread(thread.clone());
         self.emit_thread(thread, Some(owes));
+    }
+
+    /// Gives a thread that was read from the store the marks of what waits for
+    /// the user as they are now: the message that takes one off starts the turn
+    /// that read it. Whether that changed any.
+    pub fn renew_marks(&self, native_thread_id: &str, thread: &mut ProviderThread) -> bool {
+        let native = self.native_thread_id(native_thread_id);
+        let mut tasks: Vec<Task> = tasks_of(thread).collect();
+        let mut changed = false;
+        for now in self.work_of(native).into_iter().flat_map(Work::published) {
+            let mut listed = tasks.iter_mut();
+            if let Some(task) = listed.find(|task| id_of(task) == id_of(&now))
+                && ["needsUserAction", "userAction"].map(|key| task.get(key))
+                    != ["needsUserAction", "userAction"].map(|key| now.get(key))
+            {
+                *task = now;
+                changed = true;
+            }
+        }
+        if changed {
+            thread.pending_background_tasks = typed(tasks).into();
+        }
+        changed
     }
 
     /// Writes the running and the owed tasks into a thread. Whether any is owed.
@@ -594,10 +626,7 @@ impl ClaudeEvents {
                 // A wake that was asked for still delivers its buffer.
                 let delivered =
                     |task: &Task| work.wakes.is_requested() && notified.contains(id_of(task));
-                let running = work.published().map(|mut task| {
-                    task.shift_remove("needsUserAction");
-                    task
-                });
+                let running = work.published().map(without_action);
                 lost_tasks = running.chain(self.owed(native)).collect();
                 lost_tasks.retain(|task| !delivered(task));
             }
@@ -713,7 +742,8 @@ impl ClaudeEvents {
         native_thread_id: &str,
         tasks: &[String],
         awaited: bool,
-        needs_user_action: bool,
+        // Whether only a person can end them, and what the agent says to do.
+        person: Option<Option<&Value>>,
         now: Timestamp,
     ) -> (crate::Step, Result<Vec<String>, Option<Unmatched>>) {
         self.now = now;
@@ -735,15 +765,15 @@ impl ClaudeEvents {
             return (self.take(), Err(why));
         }
         for task in &matched {
-            for (marked, set) in [
-                (awaited, &mut work.awaited),
-                (awaited && needs_user_action, &mut work.user_action),
-            ] {
-                if marked {
-                    set.insert(task.clone());
-                } else {
-                    set.remove(task);
-                }
+            if awaited {
+                work.awaited.insert(task.clone());
+            } else {
+                work.awaited.remove(task);
+            }
+            if let Some(action) = person.filter(|_| awaited) {
+                work.user_action.insert(task.clone(), action.cloned());
+            } else {
+                work.user_action.remove(task);
             }
         }
         let turn = self.active.take();

@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer};
 use url::{Host, Url};
 
 use super::account::SignIn;
+use super::guide::Section;
 use super::link::{ELSEWHERE, Failure, Step};
 use super::place::origin;
 use super::saved::over_connect;
@@ -77,6 +78,7 @@ pub enum Reachability {
         protocol: Option<String>,
     },
     Unreachable {
+        cause: Option<String>,
         reason: String,
         hint: Option<String>,
         fix: String,
@@ -201,7 +203,9 @@ impl Reachability {
                 parts.extend(protocol.map(str::to_uppercase));
                 parts.join(" · ")
             }
-            Self::Unreachable { reason, hint, fix } => {
+            Self::Unreachable {
+                reason, hint, fix, ..
+            } => {
                 let hint = hint.as_deref().unwrap_or_default();
                 let fix = format!("Fix: {fix}");
                 let parts = [reason.as_str(), hint, &fix];
@@ -312,6 +316,8 @@ pub struct Row {
     pub bad: bool,
     /// It is put right on the page of the account.
     pub in_account: bool,
+    /// The address of what helps with it.
+    pub more: Option<String>,
     pub control: Control,
     /// Shown for copying, between the words and the line below.
     pub command: Option<Command>,
@@ -392,6 +398,7 @@ impl Row {
             note: None,
             bad: false,
             in_account: false,
+            more: None,
             control,
             command: None,
         }
@@ -524,7 +531,13 @@ impl Row {
             return row.noted(NO_WRITE, false);
         }
         match &state.reachability {
-            Some(looked @ Reachability::Unreachable { .. }) => row.noted(looked.line(), true),
+            Some(looked @ Reachability::Unreachable { cause, .. }) => {
+                let section = cause.as_deref().and_then(Section::of_look);
+                Self {
+                    more: section.map(Section::address),
+                    ..row.noted(looked.line(), true)
+                }
+            }
             _ if matches!(facts.sign_in, SignIn::Out { .. }) => row.noted(SIGNED_OUT, false),
             Some(looked) => row.noted(looked.line(), false),
             None => row,
@@ -716,6 +729,9 @@ pub(super) mod tests {
         assert_eq!(shown.words, NOT_REACHED);
         let note = "Port 7844 is blocked. Fix: Open it.";
         assert_eq!((shown.note.as_deref(), shown.bad), (Some(note), true));
+        assert_eq!(shown.more, None);
+        away["reachability"]["cause"] = json!("edge_unreachable");
+        assert_eq!(row(&away, |_| {}).more, Some(Section::Port.address()));
         // A look of a later kind hides nothing of the rest.
         away["reachability"] = json!({"status": "sleeping"});
         assert_eq!(row(&away, |_| {}).words, UNCHECKED);

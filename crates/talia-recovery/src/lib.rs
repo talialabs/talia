@@ -23,8 +23,8 @@ use std::sync::Arc;
 use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};
 use talia_kernel::{
     CancelEffects, Cause, CommandCommit, DelegationHooks, Dispatcher, EffectRequest, Env,
-    EventSink, ImportedWork, OrchestrationRegistry, Outbox, Reads, RecordFilter, Sessions,
-    SettingsReader, StoredEffect, Write, cause,
+    EventSink, ImportedWork, OrchestrationRegistry, Outbox, ReadError, Reads, RecordFilter,
+    Sessions, SettingsReader, StoredEffect, Write, cause,
 };
 use talia_model::*;
 
@@ -102,6 +102,25 @@ pub struct RecoveryError {
     pub cause: Cause,
 }
 
+impl RecoveryError {
+    /// Whether only a record of the one thread is to blame, and not the database.
+    fn is_unreadable(&self) -> bool {
+        let read = self.cause.downcast_ref::<ReadError>();
+        self.operation == Operation::ReadProjections
+            && self.thread_id.is_some()
+            && read.is_some_and(ReadError::is_unreadable)
+    }
+}
+
+/// A thread whose records cannot be read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unreadable {
+    /// It stays as it is, and the others are ended.
+    Skip,
+    /// The pass ends there and names it.
+    Report,
+}
+
 /// What a pass did, for the log.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
@@ -142,6 +161,12 @@ impl Recovery {
     /// When the server starts, before any worker claims an effect.
     pub async fn recover(&self) -> Result<Summary, RecoveryError> {
         self.reconcile(Trigger::Startup).await
+    }
+
+    /// As [`Self::recover`], for whoever has to know of every thread: it fails at
+    /// the first one that cannot be read, and names it.
+    pub async fn recover_all(&self) -> Result<Summary, RecoveryError> {
+        self.pass(Trigger::Startup, Unreadable::Report).await
     }
 
     /// Before the sessions stop: notes which runs were still going, because
@@ -195,8 +220,17 @@ impl Recovery {
     }
 
     /// Ends what the last process left open, thread by thread, then the effects
-    /// that no thread led to.
+    /// that no thread led to. A thread with a record that cannot be read is logged
+    /// and does not keep the others, or the server, from starting.
     pub async fn reconcile(&self, trigger: Trigger) -> Result<Summary, RecoveryError> {
+        self.pass(trigger, Unreadable::Skip).await
+    }
+
+    async fn pass(
+        &self,
+        trigger: Trigger,
+        unreadable: Unreadable,
+    ) -> Result<Summary, RecoveryError> {
         let settings = self.settings.current();
         let threads = self.reads.threads_to_recover().await;
         let threads = threads.map_err(|error| Operation::ReadProjections.broke(error))?;
@@ -204,13 +238,25 @@ impl Recovery {
         let mut resends = Vec::new();
         let mut stopped = HashMap::new();
         for thread_id in threads {
-            let records = self.load(&thread_id).await?;
-            let continues = continues(&settings, &records.thread.project_id);
-            let live: Vec<ProviderSession> = {
-                let sessions = records.provider_sessions.iter();
-                sessions.filter(|s| items::is_live(s)).cloned().collect()
+            let decided = async {
+                let records = self.load(&thread_id).await?;
+                let continues = continues(&settings, &records.thread.project_id);
+                let live: Vec<ProviderSession> = {
+                    let sessions = records.provider_sessions.iter();
+                    sessions.filter(|s| items::is_live(s)).cloned().collect()
+                };
+                let decision = self.decide(records, trigger, continues, &stopped).await?;
+                Ok::<_, RecoveryError>((live, decision))
             };
-            let decision = self.decide(records, trigger, continues, &stopped).await?;
+            // A thread's events are written after its last read.
+            let (live, decision) = match decided.await {
+                Err(error) if unreadable == Unreadable::Skip && error.is_unreadable() => {
+                    tracing::warn!(%thread_id, error = %error.cause,
+                        "a thread with a record that cannot be read was left as it is");
+                    continue;
+                }
+                decided => decided?,
+            };
             summary.terminalized_runs += decision.terminalized_runs;
             summary.stopped_sessions += decision.stopped_sessions;
             summary.closed_requests += decision.closed_requests;

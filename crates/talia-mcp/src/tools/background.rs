@@ -13,7 +13,7 @@ use talia_prims::{clock, js};
 use talia_provider::AwaitTasks;
 
 use super::access::Services;
-use super::output;
+use super::{output, user_action};
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
 const LONGEST_MARK: Duration = Duration::from_secs(15);
@@ -45,6 +45,13 @@ impl BackgroundWait {
             .collect();
         let flag = |name| call.arguments.get(name).and_then(Value::as_bool);
         let awaited = flag("waiting").unwrap_or(true);
+        let needs_user_action = awaited && flag("needsUserAction") == Some(true);
+        // What takes a mark back says nothing any more.
+        let user_action = match awaited {
+            true => user_action::read(&call.arguments, needs_user_action)
+                .map_err(|why| ToolError::orchestrator("invalid_request", why))?,
+            false => None,
+        };
 
         let (Some(reads), Some(sessions)) = (self.reads.get(), self.sessions.get()) else {
             return Err(refused(NO_SESSION));
@@ -71,7 +78,6 @@ impl BackgroundWait {
         if !features.await_background_tasks {
             return Err(ToolError::orchestrator("invalid_request", UNSUPPORTED));
         }
-        let needs_user_action = awaited && flag("needsUserAction") == Some(true);
         if needs_user_action && features.holds_turn_for_background_wait {
             return Err(ToolError::orchestrator("invalid_request", NO_USER_ACTION));
         }
@@ -81,6 +87,7 @@ impl BackgroundWait {
             task_ids: task_ids.clone(),
             awaited,
             needs_user_action,
+            user_action,
         });
         let env = self.services.env.get();
         let marked = clock::timeout(env.clock.as_ref(), LONGEST_MARK, marking).await;

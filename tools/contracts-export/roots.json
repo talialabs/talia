@@ -61,6 +61,21 @@
       }
     },
     {
+      "key": "doneTaskIds",
+      "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "x-talia-undefined-or": true },
+      "after": { "OrchestrationV2CommandMessageDispatch": "retryOfRunId" }
+    },
+    {
+      "key": "userAction",
+      "schema": { "x-talia-undefined-or": true },
+      "after": {
+        "OrchestrationV2PendingBackgroundTaskSubagent": "needsUserActionAt",
+        "OrchestrationV2PendingBackgroundTaskCommand": "needsUserActionAt",
+        "OrchestrationV2PendingBackgroundTaskMonitor": "needsUserActionAt",
+        "OrchestrationV2PendingBackgroundTaskBackgroundTask": "needsUserActionAt"
+      }
+    },
+    {
       "key": "lastCommitAt",
       "schema": { "$ref": "#/$defs/NonNegativeInt", "x-talia-undefined-or": true },
       "after": { "VcsRef": "isDefault" }

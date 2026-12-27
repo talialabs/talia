@@ -33,8 +33,8 @@ pub fn kept(look: &Look, main: &Main) -> Option<El> {
         let id = file.id.clone();
         let name = file.label().to_owned();
         let (verb, sign) = match removed {
-            true => ("Restore", "↺"),
-            false => ("Remove", "✕"),
+            true => ("Restore", &icons::UNDO),
+            false => ("Remove", &icons::CLOSE),
         };
         let said = match removed {
             true => "Removed when saved".to_owned(),
@@ -49,7 +49,7 @@ pub fn kept(look: &Look, main: &Main) -> Option<El> {
             .radius(6.0)
             .center()
             .hover_fill(look.hover)
-            .child(text(sign).font(BODY).color(look.muted))
+            .child(icon(sign, 14.0).color(look.muted))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_edited_attachment(&id);

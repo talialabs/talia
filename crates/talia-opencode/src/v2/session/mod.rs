@@ -1370,9 +1370,16 @@ impl Shared {
             "status": "idle",
             "updatedAt": self.instance.host.env.now(),
         });
-        let record = patched(self.driver(), &input.provider_thread, patch)
+        let mut record = patched(self.driver(), &input.provider_thread, patch)
             .unwrap_or_else(|| input.provider_thread.clone());
-        let known = self.lock().threads.contains_key(&native);
+        let kept = |it: &Thread| it.record.pending_background_tasks.clone();
+        let listed = self.lock().threads.get(&native).map(kept);
+        let known = listed.is_some();
+        // The copy was read from the store, maybe before the message of this
+        // turn took a mark off.
+        if let Some(listed) = listed {
+            record.pending_background_tasks = listed;
+        }
         let record = self.register(record, info, &directory, &policy)?;
         if !known {
             self.stop_leftovers(&native).await;
@@ -1546,7 +1553,12 @@ impl Shared {
                 &session.missing_tools,
             )
         });
-        let wait = available.then(|| BACKGROUND_WAIT.to_owned());
+        let wait = available.then(|| {
+            format!(
+                "{BACKGROUND_WAIT} {}",
+                talia_provider::USER_ACTION_INSTRUCTIONS
+            )
+        });
         let instructions = [Some(runtime), orchestration, wait]
             .into_iter()
             .flatten()

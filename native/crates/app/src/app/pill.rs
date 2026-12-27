@@ -77,11 +77,7 @@ pub enum About {
 
 impl About {
     fn opens_itself(self) -> bool {
-        self.asks()
-            || matches!(
-                self,
-                Self::ForUser | Self::Notice(Over::Accounts | Over::Switch)
-            )
+        self.asks() || matches!(self, Self::Notice(Over::Accounts | Over::Switch))
     }
 
     /// The turn and what it changed are one thing to look at: open, it stays so when it ends.
@@ -101,6 +97,10 @@ impl About {
 pub struct Face {
     pub about: About,
     pub words: String,
+    /// What the user has to do, after the words.
+    pub detail: Option<String>,
+    /// How much else runs meanwhile.
+    pub beside: usize,
     /// Since when, where it counts.
     pub since: Option<Millis>,
     /// Nothing moves: no sign turns.
@@ -142,7 +142,7 @@ impl Main {
             }
             self.pill.ran = ran;
         }
-        // What the user closed is not what may need them next.
+        // What the user opened is not what may need them next.
         if { self.pill.turned.as_ref() }.is_some_and(|(_, about)| *about == About::ForUser)
             && self.background_lines().0.is_none()
         {
@@ -191,7 +191,11 @@ impl Main {
             return Some(Face {
                 about: About::ForUser,
                 words: line.title.clone(),
-                since: None,
+                detail: line.detail.clone(),
+                beside: own.as_ref().map_or(0, |line| line.tasks.len()),
+                since: { line.needs().into_iter() }
+                    .filter_map(|need| need.since)
+                    .min(),
                 rests: true,
             });
         }
@@ -213,6 +217,8 @@ impl Main {
             return Some(Face {
                 about: About::Work,
                 words,
+                detail: None,
+                beside: 0,
                 since: since.filter(|_| !paused),
                 rests: paused,
             });
@@ -232,6 +238,8 @@ impl Main {
             return Some(Face {
                 about: About::Work,
                 words: "Compacting context".to_owned(),
+                detail: None,
+                beside: 0,
                 since: run.and_then(|run| run.started).or(item.started),
                 rests: false,
             });
@@ -240,6 +248,8 @@ impl Main {
             return Some(Face {
                 about: About::Work,
                 words: waits_words(line),
+                detail: None,
+                beside: 0,
                 since: line.tasks.iter().filter_map(|shown| shown.started).min(),
                 rests: false,
             });
@@ -247,6 +257,8 @@ impl Main {
         self.just_changed(now).map(|words| Face {
             about: About::Changed,
             words,
+            detail: None,
+            beside: 0,
             since: None,
             rests: true,
         })
@@ -399,6 +411,14 @@ impl Main {
         turned != self.pill_opens(about)
     }
 
+    /// The pill stands open with what the user has to do, or has that below a notice.
+    pub(super) fn pill_shows_action(&self) -> bool {
+        let face = self.pill_face(self.time_noted());
+        face.is_some_and(|face| {
+            matches!(face.about, About::ForUser | About::Notice(_)) && self.pill_is_open(face.about)
+        })
+    }
+
     fn pill_opens(&self, about: About) -> bool {
         about.opens_itself() && !(about.asks() && self.pill.held)
     }
@@ -467,6 +487,7 @@ impl Main {
         if about == About::Asked && !self.pill_is_open(about) {
             self.finish_answer_dictation();
         }
+        self.follow_background();
     }
 
     /// When the pill next says something else, but for its time.
@@ -507,6 +528,7 @@ impl Main {
         let closed = self.pill.turned.take_if(by_hand).is_some();
         if closed {
             self.pill.looked = Some(self.time_noted());
+            self.follow_background();
         }
         closed
     }

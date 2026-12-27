@@ -365,7 +365,8 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                 &read::<Vec<String>>(tasks),
                 step.get("awaited").is_none_or(|awaited| awaited == true),
                 step.get("needsUserAction")
-                    .is_some_and(|needs| needs == true),
+                    .is_some_and(|needs| needs == true)
+                    .then_some(None),
                 now,
             );
             side.take(played, now);

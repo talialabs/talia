@@ -720,6 +720,15 @@ says of it; `app/src/background_view.rs` draws the lines in the pill over the me
 with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 
+- What only the user can do is `client/src/background/action.rs` (what is read of the
+  agent's words, and what is left out) and `app/src/action_view.rs`. "Done"
+  (`Main::say_done`) is a message of its own: it takes nothing out of the field and
+  puts nothing back into it. It hides the mark by its task and time (`Done` in
+  `app/src/app/background.rs`), so one set anew shows. A server that does not know
+  `doneTaskIds` leaves the mark to the agent: it is shown again if it is still there
+  when the turn with the message is over. The sidebar shows what the server says.
+  While a turn runs the thread's row has no list of tasks (`background` is None): that
+  neither ends a `Done` nor may be read as "nothing waits".
 - The sidebar's row names the tasks only when no run is live; while one is, they
   are derived from the thread's turn items, as the web app does it.
 - A backgrounded Claude command's item is "completed", so it prints nothing
@@ -3148,6 +3157,10 @@ thread and the width of the list stay.
     closed notice alone (`Said::brief`).
   - What is copied leaves out words that another program wrote (`Failure::foreign`), and goes over the
     rest word by word: it hides rather too much. It has no steps, as they may hold the code.
+  - "More info" leads to a heading of `docs/connect-troubleshooting.md` on GitHub (`connect/guide.rs`),
+    for a way over Talia Connect only. It has three headings for upstream's one about sign-in, account
+    and link. Whoever renames a heading changes its link too: a test compares them, and versions that are
+    out keep the old one.
 - A machine that waits for approval says so in the list of threads and on the map (`Main::link`), where the
   web app says "Reconnecting".
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at

@@ -72,6 +72,16 @@ enum Row {
     },
 }
 
+/// How the agent marked a shell.
+#[derive(Clone, Default)]
+pub(super) struct Mark {
+    /// The agent waits for it, and only a person can end it.
+    pub awaited: bool,
+    pub needs_user: bool,
+    /// What that person has to do, in the agent's words.
+    pub action: Option<Value>,
+}
+
 /// A shell that outlasted its call.
 pub(super) struct Shell {
     /// The session that runs it.
@@ -79,9 +89,7 @@ pub(super) struct Shell {
     pub command: String,
     row: Row,
     pub running: bool,
-    /// The agent waits for it, and only a person can end it.
-    pub awaited: bool,
-    pub needs_user: bool,
+    pub mark: Mark,
     /// Talia is ending it, and says so itself.
     stopping: bool,
     output: String,
@@ -123,8 +131,7 @@ impl Shell {
             command,
             row,
             running: true,
-            awaited: false,
-            needs_user: false,
+            mark: Mark::default(),
             stopping: false,
             output: String::new(),
             cursor: 0,
@@ -240,8 +247,7 @@ impl State {
         };
         let mut shell = Shell::new(session.to_owned(), command, row);
         let replaying = &self.replaying;
-        shell.awaited = replaying.awaited.contains(id);
-        shell.needs_user = replaying.needs_user.contains(id);
+        shell.mark = replaying.marks.get(id).cloned().unwrap_or_default();
         let ended = replaying.ended.get(id).copied();
         let ended = ended.or_else(|| self.known_shells.get(id).copied().flatten());
         shell.running = ended.is_none();
@@ -351,6 +357,11 @@ impl State {
         input: &AwaitTasks,
     ) -> Vec<String> {
         let needs_user = input.awaited && input.needs_user_action;
+        let mark = Mark {
+            awaited: input.awaited,
+            needs_user,
+            action: input.user_action.clone().filter(|_| needs_user),
+        };
         let sessions = self.sessions_of(native);
         let mut matched: Vec<String> = Vec::new();
         for id in &input.task_ids {
@@ -359,14 +370,13 @@ impl State {
             }
             let found = match self.shells.get_mut(id) {
                 Some(shell) if shell.running && sessions.contains(&shell.session) => {
-                    shell.awaited = input.awaited;
-                    shell.needs_user = needs_user;
+                    shell.mark = mark.clone();
                     let session = shell.session.clone();
                     self.sync_roster(out, &session);
                     true
                 }
                 Some(_) => false,
-                None => self.mark_in_wake(native, id, input.awaited, needs_user),
+                None => self.mark_in_wake(native, id, &mark),
             };
             if found {
                 matched.push(id.clone());
@@ -844,7 +854,7 @@ impl State {
             thread.published = None;
         }
         let place = self.place_for(&owner);
-        let (marks, held) = (self.marks_of(native, &id), self.marks_in_wake(native, &id));
+        let (mark, held) = (self.mark_of(native, &id), self.mark_in_wake_of(native, &id));
         let Some(thread) = self.threads.get(&owner) else {
             return;
         };
@@ -868,21 +878,31 @@ impl State {
             }
         };
         let mut shell = Shell::new(owner, command, row);
-        shell.awaited = marks.0 || held.0;
-        shell.needs_user = marks.1 || held.1;
+        shell.mark = Mark {
+            awaited: mark.awaited || held.awaited,
+            needs_user: mark.needs_user || held.needs_user,
+            action: held.action.or(mark.action),
+        };
         self.shells.insert(id, shell);
     }
 
     /// How the thread's record, written before a restart, marks a task.
-    fn marks_of(&self, native: &str, id: &str) -> (bool, bool) {
+    fn mark_of(&self, native: &str, id: &str) -> Mark {
         let Some(thread) = self.threads.get(native) else {
-            return (false, false);
+            return Mark::default();
         };
         let tasks = serde_json::to_value(&thread.record.pending_background_tasks);
         let tasks = tasks.unwrap_or_default();
         let mut tasks = tasks.as_array().into_iter().flatten();
         let task = tasks.find(|it| it["taskId"] == id);
         let marked = |key: &str| task.is_some_and(|it| it[key] == true);
-        (marked("awaited"), marked("needsUserAction"))
+        Mark {
+            awaited: marked("awaited"),
+            needs_user: marked("needsUserAction"),
+            action: task
+                .and_then(|it| it.get("userAction"))
+                .filter(|_| marked("needsUserAction"))
+                .cloned(),
+        }
     }
 }

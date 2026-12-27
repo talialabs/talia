@@ -10,6 +10,7 @@ pub mod preview;
 use std::sync::Arc;
 
 use crate::alerts::{Facts, Status, list_status};
+use crate::background::action::Action;
 use crate::connection;
 use crate::shell::{ThreadRow, ThreadState};
 use crate::time::{Millis, millis, optional};
@@ -141,13 +142,23 @@ impl Glance {
             runs,
             elsewhere: false,
             plan: thread.has_actionable_proposed_plan,
-            step: described(|task| task.needs_user_action),
+            step: { thread.pending_background_tasks.iter() }
+                .filter(|task| task.needs_user_action)
+                .find_map(|task| Action::read(task.user_action.as_ref()?))
+                .map(|action| Arc::from(action.words))
+                .or_else(|| described(|task| task.needs_user_action)),
             awaited: described(|task| task.awaited),
         }
     }
 }
 
 impl Glance {
+    /// What the user has to do outside the thread.
+    #[must_use]
+    pub fn step(&self) -> Option<&str> {
+        self.step.as_deref()
+    }
+
     /// A run of it ended well and the user has not looked since.
     pub(crate) fn is_unseen(&self) -> bool {
         self.unseen
@@ -233,6 +244,15 @@ impl Mark {
             Self::Failed => "Failed",
             Self::Woke => "Woke",
             Self::Done => "Done",
+        }
+    }
+
+    /// What talia says in the row: the web app's words, but for what the user has to do.
+    #[must_use]
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::NeedsYou => "Action required",
+            mark => mark.words(),
         }
     }
 
