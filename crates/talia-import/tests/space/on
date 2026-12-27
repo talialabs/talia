@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# All tests of the import with their homes on this file system, where a copy may share blocks, and then a disk that really fills.
+# For a GitHub runner (space.yml): it makes disks.
+#   on <test program> <ext4|xfs|btrfs|apfs>
+set -euo pipefail
+program=$1 system=$2
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+work=$(mktemp -d)
+. "$here/disks"
+failed=0
+disk all 6000
+TMPDIR=$work/all "$program" || failed=1
+gone all
+disk small 800
+TMPDIR=$work/small "$program" --ignored --nocapture --exact full::a_disk_that_is_really_full || failed=1
+gone small
+rm -rf "$work"
+exit $failed

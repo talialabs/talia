@@ -18,7 +18,7 @@ use crate::files;
 use crate::report::plain;
 use crate::shared::Shared;
 use crate::source::Source;
-use crate::{antigravity, megabytes, settings, space};
+use crate::{antigravity, settings, size, space};
 
 const SCHEDULES: &str = "scheduled_tasks";
 
@@ -375,7 +375,7 @@ impl fmt::Display for Look {
             self.projects.len(),
             self.threads,
             self.messages,
-            megabytes(self.file_bytes),
+            size(self.file_bytes),
         )?;
         if let Some(cut_off) = &self.cut_off {
             writeln!(
@@ -433,6 +433,7 @@ impl fmt::Display for Look {
                 writeln!(f, "  {title}, {folder}: {} threads", project.threads)?;
             }
         }
+        writeln!(f, "{}", self.space)?;
         if let Some(refused) = &self.refused {
             writeln!(f, "It cannot be done now: {refused}")?;
         }

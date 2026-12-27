@@ -8,23 +8,7 @@ shift 4
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d)
 
-disk() { # <name> <megabytes>: a disk of its own at $work/<name>
-  mkdir "$work/$1"
-  if [ "$system" = apfs ]; then
-    hdiutil create -quiet -size "$2m" -fs APFS -type SPARSE -volname "$1-$$" "$work/$1-image"
-    hdiutil attach -quiet -nobrowse -mountpoint "$work/$1" "$work/$1-image.sparseimage"
-  else
-    truncate -s "$2M" "$work/$1-image"
-    "mkfs.$system" $([ "$system" = ext4 ] && echo -F) -q "$work/$1-image"
-    sudo mount -o loop "$work/$1-image" "$work/$1"
-    sudo chown "$(id -u)" "$work/$1"
-  fi
-}
-gone() {
-  if [ "$system" = apfs ]; then hdiutil detach -quiet -force "$work/$1"; rm -rf "$work/$1-image.sparseimage"
-  else sudo umount "$work/$1"; rm "$work/$1-image"; fi
-  rmdir "$work/$1"
-}
+. "$here/disks"
 unpack() { mkdir -p "$2" && zstd -dqc "$here/../versions/homes/$1.tar.zst" | tar -xf - -C "$2"; }
 
 one() { # <release:shape> <name>

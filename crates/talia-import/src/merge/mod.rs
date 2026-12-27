@@ -479,7 +479,10 @@ impl Merger {
             journal::write(self.state(), &open)?;
         }
         // The first error is the one to tell.
-        result
+        result.map_err(|error| match error.or_filled() {
+            Error::Filled(why) => Error::FilledHere(why),
+            other => other,
+        })
     }
 
     async fn bring(

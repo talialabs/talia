@@ -22,8 +22,10 @@ use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
 
 const QUESTION: &str = "import-from-other-app";
 
-const AFTER_LOOK: &str = "Tell the user in a few sentences what would come, what would not, and \
-    that nothing which is here changes. Then call `import`, which asks them for a yes.";
+const AFTER_LOOK: &str = "Tell the user in a few sentences what would come, what would not, that \
+    nothing which is here changes, and how much disk space it needs while it runs and afterwards. \
+    Then call `import`, which asks them for a yes. If there is too little space, say how much to \
+    free and what the report says that they can do, and delete nothing yourself.";
 const AFTER_IMPORT: &str = "Tell the user in a few sentences what came, what did not and why. If \
     not all of it is here, say so first. Then go through what is left to do one at a time: say \
     what it is and where, do with them what you can, and wait for their word before the next. Ask \

@@ -119,6 +119,10 @@ async fn a_folder_of_the_source_itself() {
 #[tokio::test(flavor = "multi_thread")]
 async fn without_room_on_the_disk() {
     let home = Home::at(HEAD).await;
+    if talia_store::can_share_blocks(&home.path("")) {
+        // There an attachment takes no room.
+        return;
+    }
     // Larger than any disk, and holds nothing.
     home.write("from/userdata/attachments/huge", "");
     let huge = home.state().join("attachments/huge");

@@ -17,15 +17,11 @@ env:
   TALIA_HEAVY: "1"
 
 jobs:
-  build:
-    name: Build ${{ matrix.on }}
-    runs-on: ${{ matrix.on }}
+  # Two, so that Linux does not wait for a Mac.
+  build-linux:
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        on: [ubuntu-24.04, macos-15]
-    steps:
+    steps: &build
       - uses: actions/checkout@v4
       - run: rustup show
       - id: warm
@@ -47,16 +43,20 @@ jobs:
           path: out/it
           retention-days: 1
 
-  measure:
-    name: ${{ matrix.system }} ${{ matrix.kind }} ${{ matrix.megabytes }} ${{ matrix.part }}
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.system == 'apfs' && 'macos-15' || 'ubuntu-24.04' }}
+  build-mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps: *build
+
+  linux:
+    name: ${{ matrix.system }} ${{ matrix.part }} ${{ matrix.kind }} ${{ matrix.megabytes }}
+    needs: build-linux
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        system: [ext4, btrfs, xfs, apfs]
+        system: [ext4, btrfs, xfs]
         kind: [new, used]
         megabytes: [400]
         part: [old, released]
@@ -64,8 +64,10 @@ jobs:
           # Does it grow in step with the database?
           - { system: ext4, kind: new, megabytes: 3000, part: large }
           - { system: ext4, kind: used, megabytes: 2000, part: large }
-          - { system: apfs, kind: used, megabytes: 3000, part: large }
-    steps:
+          - { system: ext4, part: tests }
+          - { system: btrfs, part: tests }
+          - { system: xfs, part: tests }
+    steps: &measure
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
@@ -73,8 +75,11 @@ jobs:
           path: out
       - if: runner.os == 'Linux'
         run: sudo apt-get install -qq xfsprogs btrfs-progs zstd >/dev/null; df -h /tmp
-      - run: |
-          chmod +x out/it
+      - run: chmod +x out/it
+      - if: matrix.part == 'tests'
+        run: crates/talia-import/tests/space/on "$PWD/out/it" ${{ matrix.system }}
+      - if: matrix.part != 'tests'
+        run: |
           nightly=0.1.19-nightly.20261226.6833
           case ${{ matrix.part }} in
             old) homes=(0.0.45:{outputs,logged,small,chat,free} 0.1.0:{outputs,small,chat,free}) ;;
@@ -82,9 +87,26 @@ jobs:
             large) homes=(0.1.18:outputs); export AT_ONCE=1 ;;
           esac
           crates/talia-import/tests/space/measure "$PWD/out/it" ${{ matrix.system }} ${{ matrix.kind }} ${{ matrix.megabytes }} "${homes[@]}" | tee told.jsonl
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.part != 'tests' }}
         uses: actions/upload-artifact@v4
         with:
           name: told-${{ matrix.system }}-${{ matrix.kind }}-${{ matrix.megabytes }}-${{ matrix.part }}
           path: told.jsonl
           retention-days: 7
+
+  mac:
+    name: ${{ matrix.system }} ${{ matrix.part }} ${{ matrix.kind }} ${{ matrix.megabytes }}
+    needs: build-mac
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: apfs, kind: new, megabytes: 400, part: old }
+          - { system: apfs, kind: new, megabytes: 400, part: released }
+          - { system: apfs, kind: used, megabytes: 400, part: old }
+          - { system: apfs, kind: used, megabytes: 400, part: released }
+          - { system: apfs, kind: used, megabytes: 3000, part: large }
+          - { system: apfs, part: tests }
+    steps: *measure

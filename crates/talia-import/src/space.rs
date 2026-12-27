@@ -95,6 +95,8 @@ pub(crate) struct Room {
     pub temporary: u64,
     /// Of the target's disk when it is done.
     pub stays: u64,
+    /// The new database shares its other blocks with the source.
+    pub shares: bool,
 }
 
 impl Needs {
@@ -182,6 +184,7 @@ impl Needs {
             target: with_margin(most),
             temporary: part(live, rates.sorts),
             stays,
+            shares: how == How::Shared && self.own.is_none(),
         }
     }
 }
@@ -195,7 +198,63 @@ impl fmt::Display for Room {
              use, the rest is free again afterwards.",
             size(*target),
             size(*stays),
-        )
+        )?;
+        match self.shares {
+            true => write!(f, " {SHARES}"),
+            false => Ok(()),
+        }
+    }
+}
+
+/// A new talia is small at first where files can share their blocks.
+const SHARES: &str =
+    "All else talia shares with T3 Code's files, and takes more as either changes.";
+
+/// Why an import is refused before it begins, and what a person can do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoSpace {
+    pub short: Vec<Shortage>,
+    /// What stays in use of the target's disk.
+    pub stays: u64,
+    /// The size of the source's database.
+    pub database: u64,
+    /// Into a new talia, which can be on any disk.
+    pub is_new: bool,
+}
+
+/// T3 Code deletes old tool calls only where the database is larger.
+const WORTH_CLEANING: u64 = 1 << 30;
+
+impl fmt::Display for NoSpace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "There is not enough free disk space, and nothing was copied."
+        )?;
+        for shortage in &self.short {
+            write!(f, " {shortage}")?;
+        }
+        let of_target = self.short.iter().any(|short| !short.is_temporary);
+        if of_target {
+            let stays = size(self.stays);
+            write!(
+                f,
+                " About {stays} stay in use afterwards, the rest is free again."
+            )?;
+            if self.is_new {
+                write!(f, " Or import to a folder on another disk with --to.")?;
+            }
+            if self.database > WORTH_CLEANING {
+                write!(
+                    f,
+                    " T3 Code's database has {}. If you do not need the output of old tool calls, \
+                     T3 Code 0.1.18 and newer can delete it for good: Settings, Labs, \"Delete old \
+                     tool calls\".",
+                    size(self.database)
+                )?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -218,7 +277,8 @@ impl fmt::Display for Shortage {
         };
         write!(
             f,
-            "The disk of {folder}{} needs about {} free and has {}: free {} more.",
+            "The disk of {folder}{} needs about {} free while the import runs and has {}: free {} \
+             more.",
             self.at.display(),
             size(self.needed),
             size(self.free),
@@ -268,13 +328,19 @@ fn shortages(target: (&Path, Disk), temporary: (&Path, Disk), room: Room) -> Vec
 /// this way.
 pub(crate) fn check(target: &Path, needs: Needs, how: How) -> Result<()> {
     let temporary = talia_store::temporary_directory();
+    let room = needs.room(how);
     let short = shortages(
         (target, disk(target)?),
         (&temporary, disk(&temporary)?),
-        needs.room(how),
+        room,
     );
     match short.is_empty() {
         true => Ok(()),
-        false => Err(Error::NoSpace(short)),
+        false => Err(Error::NoSpace(NoSpace {
+            short,
+            stays: room.stays,
+            database: needs.database,
+            is_new: needs.own.is_none(),
+        })),
     }
 }

@@ -90,7 +90,7 @@ fn sorted(value: Value) -> Value {
 }
 
 /// Every table that an import brings something to, and what the search finds.
-fn all(db: &Connection) -> BTreeMap<String, Vec<String>> {
+pub fn all(db: &Connection) -> BTreeMap<String, Vec<String>> {
     let mut found: BTreeMap<String, Vec<String>> = { OF_THREADS.iter().chain(OTHERS) }
         .map(|table| ((*table).to_owned(), rows(db, table)))
         .collect();
@@ -174,7 +174,7 @@ impl Talia {
         }
     }
 
-    async fn of(home: &Home) -> Self {
+    pub async fn of(home: &Home) -> Self {
         let talia = Self::on(home.to()).await;
         talia.sql(OWN).await;
         talia
@@ -188,11 +188,11 @@ impl Talia {
         done.await.unwrap();
     }
 
-    fn db(&self) -> Connection {
+    pub fn db(&self) -> Connection {
         Connection::open(self.home.join("userdata/statev2.sqlite")).unwrap()
     }
 
-    async fn merge(&self, home: &Home) -> Merged {
+    pub async fn merge(&self, home: &Home) -> Merged {
         self.hearing(home, Box::new(|_| {})).await
     }
 
@@ -206,7 +206,7 @@ impl Talia {
     }
 
     /// Nothing of the work is left beside or in the state folder.
-    fn assert_tidy(&self) {
+    pub fn assert_tidy(&self) {
         let beside = std::fs::read_dir(&self.home).unwrap().flatten();
         let names: Vec<String> = beside
             .map(|entry| entry.file_name().into_string().unwrap())
@@ -218,7 +218,7 @@ impl Talia {
 }
 
 /// `whole` with the rows of `more`, and nothing else.
-fn assert_sum(
+pub fn assert_sum(
     found: &BTreeMap<String, Vec<String>>,
     parts: [&BTreeMap<String, Vec<String>>; 2],
     what: &str,
@@ -232,7 +232,7 @@ fn assert_sum(
 }
 
 /// What an import of `home` into an empty folder makes.
-async fn plain(version: &str, is_old: bool) -> BTreeMap<String, Vec<String>> {
+pub async fn plain(version: &str, is_old: bool) -> BTreeMap<String, Vec<String>> {
     let home = unpacked(version);
     home.import().await.unwrap();
     if is_old {
@@ -1472,8 +1472,8 @@ async fn a_full_disk_stops_it_between_two_threads() {
         tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(full)).unwrap();
     };
     let failed = talia.merger.merge(home.from(), Box::new(progress)).await;
-    let error = failed.unwrap_err().to_string();
-    assert!(error.contains("full"), "{error}");
+    let error = failed.unwrap_err();
+    assert!(matches!(error, Error::FilledHere(_)), "{error}");
     let came =
         "SELECT count(*) FROM orchestration_v2_projection_threads WHERE thread_id <> 'own-thread'";
     // One that is small may still have found room.

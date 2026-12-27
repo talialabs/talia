@@ -47,7 +47,7 @@ pub use place::left_aside;
 pub use report::Report;
 pub use shared::ImportFeature;
 pub use sign_ins::SignIn;
-pub use space::Shortage;
+pub use space::{NoSpace, Shortage};
 pub use steps::Step;
 pub use unreadable::Unreadable;
 
@@ -84,6 +84,7 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
     });
     let mut plan = joined(plan.await)?;
     let making = &plan.making;
+    progress(&making.needs.room(making.how).to_string());
     let made = making.fill(env, now, &progress).await;
     let result = made.and_then(|(mut report, _)| {
         let backup = plan.backup.as_deref();
@@ -98,7 +99,7 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
             let _ = fs::remove_dir_all(&making.staging);
         }
     }
-    result
+    result.map_err(Error::or_filled)
 }
 
 /// Whether an import into `home` is running: the lock it holds on that folder.
@@ -543,7 +544,7 @@ impl Making {
         let state = StateDir::new(&self.staging);
         progress(&format!(
             "Copying the database ({})",
-            megabytes(self.source.database_bytes())
+            size(self.source.database_bytes())
         ));
         let (attachments, (from, how)) = tokio::task::block_in_place(|| {
             let attachments = files::attachments(self.source.state());
