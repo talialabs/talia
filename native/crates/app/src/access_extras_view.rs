@@ -175,6 +175,7 @@ pub(crate) fn connect_row(look: &Look, main: &Main, tunnels: Option<(usize, usiz
         // Where the last press failed for that, the button stands under its words.
         let full = used >= limit && !shown.in_account;
         col()
+            .key("talia-connect-tunnels")
             .py(3.0)
             .gap(6.0)
             .child(meter(look, used, limit))
@@ -213,31 +214,35 @@ pub(crate) fn connect_row(look: &Look, main: &Main, tunnels: Option<(usize, usiz
             .font(TINY)
             .color(color)
             .wrap_anywhere();
-        if let Some(address) = &shown.more {
-            let more = link_button(look, "talia-connect-more", "More info", address.clone());
-            return col().gap(6.0).items_start().child(words).child(more);
-        }
-        if shown.asks {
+        let press = if let Some(address) = &shown.more {
+            let address = address.clone();
+            Some(link_button(
+                look,
+                "talia-connect-more",
+                "More info",
+                address,
+            ))
+        } else if shown.asks {
             let yes = button("talia-connect-unencrypted", "Use it", App::link_unencrypted)
                 .label("Switch Talia Connect on without encryption");
-            return col().gap(6.0).items_start().child(words).child(yes);
-        }
-        if !shown.in_account {
-            return words;
-        }
-        let there = manage("Talia Connect settings");
-        col().gap(6.0).items_start().child(words).child(there)
+            Some(yes)
+        } else {
+            shown.in_account.then(|| manage("Talia Connect settings"))
+        };
+        col()
+            .key("talia-connect-said")
+            .gap(6.0)
+            .items_start()
+            .child(words)
+            .children(press)
     });
-    let command = shown.command.as_ref();
-    let note = match command.map(|one| command_block(look, "talia-connect-command", one)) {
-        Some(command) => Some(col().gap(3.0).child(command).children(note)),
-        None => note,
-    };
-    let note = match tunnels {
-        Some(tunnels) => Some(col().gap(3.0).child(tunnels).children(note)),
-        None => note,
-    };
-    let row = setting_noted(look, "Talia Connect", &shown.words, note, None, control);
+    let command = { shown.command.as_ref() }
+        .map(|one| command_block(look, "talia-connect-command", one).key("talia-connect-run"));
+    // Each has a key, and so has what holds them: none moves another as it comes or goes.
+    let below: Vec<El> = [tunnels, command, note].into_iter().flatten().collect();
+    let below =
+        (!below.is_empty()).then(|| col().key("talia-connect-below").gap(3.0).children(below));
+    let row = setting_noted(look, "Talia Connect", &shown.words, below, None, control);
     Some(row.key("talia-connect-row"))
 }
 

@@ -662,6 +662,12 @@ fn a_public_address_says_what_becomes_of_requests_while_the_machine_is_off() {
         let asks = |runtime: &Runtime<App>| connect_switch_scenes::asked(main_of(runtime)).len();
         let mut state = connect_switch_scenes::linked();
         state["holdWebhooksWhileOffline"] = holds.into();
+        // The machine is asked once it has said that this session may read it.
+        let first = asks(&runtime);
+        let main = runtime.state.main_mut().expect("the main screen");
+        connect_switch_scenes::may_everything(main, "loopback-browser");
+        settle(&mut runtime);
+        assert_eq!(asks(&runtime), first + 1, "{name}");
         let main = runtime.state.main_mut().expect("the main screen");
         connect_switch_scenes::says(main, &state);
         settle(&mut runtime);

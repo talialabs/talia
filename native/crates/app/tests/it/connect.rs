@@ -570,7 +570,8 @@ fn a_refused_deregister_gives_its_trace_id_to_copy() {
     until(&mut runtime, "the page", |runtime| {
         runtime.find(&ask).is_some()
     });
-    let no = serde_json::json!({"_tag": "RelayInternalError", "traceId": "trace-1"});
+    let no = serde_json::json!({"_tag": "RelayInternalError", "code": "internal_error",
+        "reason": "database_unavailable", "traceId": "trace-1"});
     let delete = format!("/v1/client/environment-links/{MACHINE}");
     let mut instead = stage.there.instead.lock().expect("the answers");
     instead.insert(delete, (500, no));
