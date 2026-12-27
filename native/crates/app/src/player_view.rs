@@ -510,7 +510,13 @@ fn bar(of: &Of, face: &Face) -> El {
         .children(sound)
         .children(save)
         .child(full);
-    row().w_full().padding(8.0).justify_center().child(controls)
+    // With a key: it changes places with what takes a press on the video, and keeps the keyboard.
+    row()
+        .key("bar")
+        .w_full()
+        .padding(8.0)
+        .justify_center()
+        .child(controls)
 }
 
 /// The card of a sound, as a file's is.
