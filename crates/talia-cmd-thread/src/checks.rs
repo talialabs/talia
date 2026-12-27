@@ -374,7 +374,11 @@ async fn latest_run_completed_at(
                 RecordField::TurnItems,
                 RecordField::ProviderSessions,
             ],
-            RecordFilter::default(),
+            // What a usage limit and a failed compaction left, not every step.
+            RecordFilter {
+                turn_item_types: Some(vec!["error", "compaction"]),
+                ..RecordFilter::default()
+            },
         )
         .await?;
     // The server's own idle compactions stay out of the list unless they fail.
