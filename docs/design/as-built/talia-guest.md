@@ -81,6 +81,9 @@ Settings > Labs is on.
   checked before the body is read; upstream writes them to temporary files.
 - `<picture>` with a source for each theme is not read, so such an image on this
   machine stays closed to a guest.
+- The name of a guest's file has at most 80 characters: a longer one loses its middle and
+  keeps its ending. Upstream cuts at 255, without the ending. The owner reads the name before
+  they send the message on, in the browser too, where the page is upstream's.
 - No analytics events.
 
 ## Proof
