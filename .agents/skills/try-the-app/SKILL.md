@@ -1,0 +1,103 @@
+---
+name: try-the-app
+description: Try talia's desktop app on this machine without building it, with invented threads and without a screen. Use for a picture of a page or a change (light, dark, narrow), to press through a flow, to try something on a slow or cut line, or when somebody says "show me" about the app.
+---
+
+# Try the app
+
+GitHub builds the app and its server for every pull request that changes the app, and for `main` about every four hours. Take
+that build: one here needs more disk than there is. The scripts lie beside this file. They need `gh`, `node`, `zstd` and a C compiler.
+
+## What must not happen
+
+- **Never the user's own talia or T3 Code:** not `~/.talia`, not `~/.t3`, not `~/.local/share/talia-desktop`, not a server that runs. The
+  app reads what is in `HOME`, so never start it without a temporary one, not even for a picture. `run.mjs` sees to that, and to ports of its own.
+- **Nothing private in a picture:** the repository is public. Scenes and `run.mjs` have invented data only. Do not add real threads, and
+  look at each picture before you put it anywhere.
+- **Stop only what you started, by its id:** `kill $(cat "$T/pid")`. Never `pkill`.
+- Do not run the build of a stranger's pull request or of an `agent/` branch. `get` refuses both.
+
+## 1. Get it
+
+From the top of a checkout, in one shell. When each command is a new shell for you, write the path of `$T` down and set both again.
+
+```sh
+T=$(mktemp -d) S=.agents/skills/try-the-app
+$S/get "$T" main        # or the number of a pull request
+```
+
+It takes about a minute, needs 1.2 GB, and says which commit it is. What `main` got since then: `git fetch && git log --oneline $(cat "$T/commit")..origin/main -- native crates`.
+If that matters, take the pull request that brought it in: its build has the `main` of its time too. Your own change: push it, and wait for the job "Build app and its tests".
+
+## 2. A picture of a scene
+
+A scene is one state of the app with invented data, drawn without a window or a server. There are about 1,500.
+
+```sh
+draw() { env -i HOME="$T/home" PATH=/usr/bin:/bin "$T/talia-native" "$@"; }
+draw --list-scenes | grep settings
+draw --snap "$T/light.png" --scene light --settle --size 1360x860 --scale 1
+draw --snap "$T/dark.png" --scene dark --settle --size 1360x860 --scale 1
+draw --snap "$T/narrow.png" --scene light --settle --size 400x860 --scale 1
+```
+
+- Look at every picture yourself, with the tool that reads files.
+- Run it from the top of the checkout: this build reads the names of the server's calls there.
+- Many scenes have a dark one, `<name>-dark`. Where there is none, use step 3 with `--dark`: `--theme` does not change a scene that has a colour of its own.
+- `settings-home` is the first page of the settings, `settings-<page>` the others. `--scale 2` is as sharp as a Mac, `--at 1` draws a second later, when what fades in is there.
+- Your change needs a scene of its own? One entry in the `*_scenes.rs` of its part (`native/crates/app/src/`, all are listed in `scenes.rs`).
+
+## 3. The app with a real server
+
+`run.mjs` starts the server with three invented projects, eight threads and a scripted Claude, and the app connected to it, without a window.
+It stays until you stop it, so start it in the background:
+
+```sh
+node $S/run.mjs "$T" > "$T/run.log" 2>&1 &
+until grep -E '^(ready|stops)' "$T/run.log"; do sleep 1; done        # about 15 seconds
+ask() { node $S/ask.mjs "$T" "$@"; }
+ask wait '{"text":"All 14 tests","timeout":20}'
+ask buttons                                                  # what can be pressed: key, role, words, place
+ask input '{"type":"tap","key":"open-settings"}'
+ask wait '{"text":"Keybindings","timeout":5}'
+ask snap "{\"path\":\"$T/settings.png\"}"
+kill $(cat "$T/pid")                                         # ends the app and the server, deletes both homes
+```
+
+Options of `run.mjs`: `--dark`, `--size 400x860`, `--thread tides` (which one is open; `run.log` lists them). After 30 minutes it ends by itself.
+
+| To | |
+| --- | --- |
+| press, also by place, or with the right button | `ask input '{"type":"tap","key":"approve"}'`, `'{"type":"tap","x":540,"y":692}'`, `'{"type":"secondary-click","key":"fog"}'` |
+| type into what has the keyboard | `ask input '{"type":"type","text":"Hello"}'` |
+| a key | `ask input '{"type":"key","name":"Enter"}'`, `Escape`, `ArrowDown`; `'{"type":"key","name":"k","cmd":true}'` is ⌘K, or Ctrl+K on Linux |
+| scroll | `ask input '{"type":"wheel","x":700,"y":400,"dy":-600}'` |
+| wait for words, or until nothing moves | `ask wait '{"text":"…","timeout":10}'`, `ask wait '{"idle":true,"timeout":5}'` |
+| change the window | `ask window.resize '{"width":400,"height":860}'`, `ask window.appearance '{"scheme":"dark"}'` |
+
+A key that several things have needs more of its path: `"tides/card"`. After a press that opens something wait for its words, or the picture is of the moment before.
+
+The time stands still in it (ages do not move), and the agent answers only what `native/looks/turns.mjs` has for it.
+
+## 4. A slow line, or none
+
+```sh
+node $S/run.mjs "$T" --slow 400:40 > "$T/run.log" 2>&1 &     # 400 ms there and back, 40 kB a second
+kill -USR1 $(cat "$T/pid")                                   # cuts the line; once more gives it back
+```
+
+The server still is on this machine. What the app does over SSH, over Talia Connect or with an older server is not tried by this: there are tests with
+a stand-in for each (`native/crates/app/tests/it/`: `ssh*`, `connect*`, `updates*`), and scenes. Real numbers come from `bench/apps`, on GitHub.
+
+## 5. Clean up
+
+```sh
+kill $(cat "$T/pid") 2>/dev/null
+until [ ! -e "$T/pid" ]; do sleep 1; done
+rm -r "${T:?}"        # first copy the pictures you want to show out of it
+```
+
+## What this cannot show
+
+A Mac (`gh workflow run native.yml -R talialabs/talia --ref <branch>` makes pictures there, artifact `talia-mac-pictures`), the system's own menus
+and dialogs, a page in a browser tab, how smooth it feels. The web app: `scripts/acceptance`. Say in the pull request what you did not see.
