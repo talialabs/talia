@@ -303,12 +303,13 @@ impl Main {
         if !self.earlier_in_sight(now) {
             return;
         }
+        let revision = self.revision;
         // Else the row would offer to load for a moment between any two pages.
         if let Some(entry) = self.rows.first_mut()
             && let Row::Older(older) = &mut entry.row
         {
             *older = Older::Loading;
-            entry.version = self.revision;
+            entry.version = revision;
         }
     }
 
