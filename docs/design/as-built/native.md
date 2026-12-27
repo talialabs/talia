@@ -106,6 +106,11 @@ What `native/` does with a thread. The layout of the workspace is in
 - The key that pastes a picture reads it with `arboard`, before the field reads
   the clipboard (its text, HTML and picture). On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
+- Rune lets go of all uploaded pictures while a window is covered, minimised or hidden, and its first
+  frame after that has them all again (`tests/it/seen_again.rs`). An image budget (`image_gpu_budget`) would not
+  keep them: it counts only what Rune loaded itself, and talia gives it decoded pixels.
+- A project's icon that is shown goes only when the server says that there is none
+  (`AssetProjectFaviconNotFoundError`); after any other failure it stays, also on disk.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
   makes. `native/vendor/rune-host` is Rune's crate with that condition

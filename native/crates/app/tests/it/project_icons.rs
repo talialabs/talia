@@ -10,7 +10,7 @@ use talia_native::{SIZE, scenes};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::wire::Project;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::{FRAME, scene_with, settle};
 
@@ -50,6 +50,18 @@ fn actions(main: &Main) -> &[Action] {
 const PICTURE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
 <rect width="8" height="8" fill="#c02"/></svg>"##;
 
+/// The number of the call that last asked for the icon of the lighthouse.
+fn asked(main: &Main) -> u64 {
+    let number = actions(main).iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == "assets.createUrl" => {
+            let cwd = call.payload["resource"]["cwd"].as_str()?;
+            cwd.ends_with("/light").then_some(*number)
+        }
+        _ => None,
+    });
+    number.expect("the icon was asked for")
+}
+
 /// The server found this icon for its lighthouse, at `source`, and says when it changed or not.
 fn found(
     runtime: &mut Runtime<App>,
@@ -59,14 +71,7 @@ fn found(
     changed: Option<i64>,
 ) {
     on(runtime, server, |main| {
-        let number = actions(main).iter().rev().find_map(|action| match action {
-            Action::Call { number, call } if call.method == "assets.createUrl" => {
-                let cwd = call.payload["resource"]["cwd"].as_str()?;
-                cwd.ends_with("/light").then_some(*number)
-            }
-            _ => None,
-        });
-        let number = number.expect("the icon was asked for");
+        let number = asked(main);
         let mut answer = json!({
             "relativeUrl": format!("/api/assets/a/v1-{version}.svg"), "sourcePath": source,
         });
@@ -306,4 +311,49 @@ fn the_button_keeps_a_chosen_file_that_no_checkout_has() {
         let sent = given(&mut runtime, server, "faviconPath");
         assert_eq!(sent, [json!("art/mark.svg")], "{server}");
     }
+}
+
+/// Desk's connection comes back, so its icons are asked for again, and it refuses with this.
+fn refused(runtime: &mut Runtime<App>, tag: &str) {
+    let before = on(runtime, DESK, |main| asked(main));
+    for to in [
+        Connection::Connecting { failures: 1 },
+        Connection::Connected { failures: 0 },
+    ] {
+        on(runtime, DESK, |main| main.view.connection = to);
+        tick(runtime);
+    }
+    on(runtime, DESK, |main| {
+        let number = asked(main);
+        assert_ne!(number, before, "asked for again");
+        let refusal = Refusal {
+            tag: tag.to_owned(),
+            text: "MADE-UP".to_owned(),
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+    });
+    tick(runtime);
+}
+
+#[test]
+fn an_icon_stays_until_the_server_says_that_there_is_none() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open(folder.path());
+    found(&mut runtime, DESK, OLD, "favicon.svg", Some(100));
+    for tag in [
+        "AssetProjectFaviconInspectionError",
+        "AssetProjectFaviconResolutionError",
+        NOT_REACHED,
+    ] {
+        refused(&mut runtime, tag);
+        assert_eq!(drawn(&mut runtime), both(OLD), "after {tag}");
+        // Nor is the copy on this device gone.
+        assert_eq!(drawn(&mut open(folder.path())), both(OLD), "after {tag}");
+    }
+    refused(&mut runtime, "AssetProjectFaviconNotFoundError");
+    assert_eq!(drawn(&mut runtime), both("letters"));
+    assert_eq!(drawn(&mut open(folder.path())), both("letters"));
 }

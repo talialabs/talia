@@ -244,6 +244,7 @@ mod rewind;
 mod scheduled;
 mod secrets;
 mod secrets_page;
+mod seen_again;
 mod selected_place;
 mod served;
 mod server;
