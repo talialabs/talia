@@ -13,7 +13,7 @@ talia is a Rust rewrite of the T3 Code server (`pingdotgg/t3code`, MIT). The fir
 
 ## The first attempt
 
-A read-only checkout is at `~/talia-restart/first-attempt`. Its study notes (`docs/upstream/`), answer key and tapes (`verifier/`), design notes and JavaScript/shell tools are material to reuse, but they describe an older upstream commit (`5c94125b`), so check them against the current pin and fix what changed. Its Rust is not copied: write new code. You may read its Rust and its `docs/design/as-built/` notes to learn which upstream details caused trouble.
+A read-only checkout is at `~/talia-restart/first-attempt`. Its study notes (`docs/upstream/`), answer key and tapes (`verifier/`), design notes and JavaScript/shell tools may be reused, but describe an older upstream commit (`5c94125b`): check them against the current pin and fix what changed. Its Rust is not copied: write new code. You may read it and its `docs/design/as-built/` to learn which upstream details caused trouble.
 
 ## One crate per builder
 
@@ -22,6 +22,22 @@ Each task owns one crate (or one directory). Do not edit another crate. If you n
 ## Proof
 
 Compare against upstream, not against your own reading: run upstream's own code under Node on the same inputs and compare the output, or use its recorded answers. Commit the generated expectations (with the script that made them) so that `cargo test` needs no Node; a separate script regenerates them.
+
+A bench that compares the two apps (speed, memory, behaviour) uses T3 Code's released desktop app with its own server, not its web app in a browser (`bench/apps`).
+
+## Everywhere
+
+The most common fault is a change that works where it was tried and is missing elsewhere. Before you call a change done, go through what it touches, and say in the pull request where it works and where on purpose not.
+
+- **Ways in:** button, menu (on a Mac the bar too), right press, command palette, key: all do the same and are greyed for the same reason.
+- **And back:** each has a way out, one sees the state, and a second press gives back what was there, the keyboard too.
+- **Places:** a second pane, a tab, the side panel, a side chat or subagent, a thread of a linked machine, a window 400 points wide.
+- **Machines:** this computer's own server; one paired by address, over SSH, over Talia Connect; one that is offline, on a slow line, not saved, or older. A press works there or says why not.
+- **From before:** what an older version saved, a restart, a second running app.
+- **Looks:** light and dark, Mac and Linux.
+- **Agents:** a decision for every provider, even if it is "not supported".
+- **The web app:** the unmodified one goes on working with the server.
+- **Words:** settings, documents, scenes and `site/` that still say how it was.
 
 ## Rust conventions
 
@@ -37,9 +53,9 @@ Compare against upstream, not against your own reading: run upstream's own code 
 One change, one branch, one pull request. You take it all the way yourself.
 
 1. **Branch** from the newest `origin/main`, in your own worktree.
-2. **Write it.** Here only what is quick: `cargo fmt` and `cargo test -p talia-source-rules --test it`, and a picture of the running app when the change is one that is seen, each through `scripts/heavy`. Clippy, tests and builds that only check run on GitHub: push, and the pull request runs them, a draft too (`gh pr create --draft`, then `gh pr ready`). A command here that takes longer than 15 minutes is stopped by the one who started it, by its process id, and goes to GitHub. Delete your `target/` when you no longer need it.
+2. **Write it.** Here only what is quick: `cargo fmt` and `cargo test -p talia-source-rules --test it`, each through `scripts/heavy`, and a picture of the running app when the change is one that is seen (skill `try-the-app`: it takes the app from GitHub's build; a build for it here goes through `scripts/heavy` too). Clippy, tests and builds that only check run on GitHub: push, and the pull request runs them, a draft too (`gh pr create --draft`, then `gh pr ready`). A command here that takes longer than 15 minutes is stopped by the one who started it, by its process id, and goes to GitHub. Delete your `target/` when you no longer need it.
 3. **Open the pull request** early, as a draft while it does not compile yet: `gh pr create`. End your turn while GitHub works, and repair what it finds in one push, not one push for each find. The title is what a person gets, in plain words, as `fix(native): a sent message shows at once`; it goes into the list of what is new. The body says the problem, the change, and how you know that it works. Add no reviewers.
-4. **CI starts by itself.** Once `Lint` is green, one round of review by an agent that did not write it (the skill `sol-loop`). A second short round only when the first found a real bug and its repair changed behaviour; up to three for sign-in and secrets, deleting data, the updater and signing, and what agents may do. Small remarks never cause a round. Notes alone need no review.
+4. **CI starts by itself.** Once `Lint` is green, one round of review by an agent that did not write it (the skill `sol-loop`), which goes through "Everywhere" too. A second short round only when the first found a real bug and its repair changed behaviour; up to three for sign-in and secrets, deleting data, the updater and signing, and what agents may do. Small remarks never cause a round. Notes alone need no review.
 5. **Wait without waiting:** `watch_pull_request`, then end your turn. No loops, no `sleep`. T3 Code wakes you. If you were started by another agent you cannot watch: say the pull request in your answer, and that agent watches it and wakes you to merge.
 6. **Merge it yourself:** `gh pr merge <number> -R talialabs/talia --squash --delete-branch`, when `Check` is green, the review is fine, and no test in `Tests` is red because of you. A test that is as red on `main` does not hold you up; say so in the pull request. Bring in `main` only when GitHub says there is a conflict.
 

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# The app and its server as GitHub built them, without building anything here (1.2 GB when unpacked):
+#   get <folder> main          the newest build of `main`
+#   get <folder> <number>      the newest build of that pull request, together with the `main` of that moment
+# Leaves talia-native (the app), talia (the server) and `commit` in the folder. GitHub keeps a build for a day.
+set -euo pipefail
+[ $# = 2 ] || { sed -n 2,5p "$0" >&2; exit 2; }
+fail() { echo "get: $*" >&2; exit 1; }
+repo=talialabs/talia branch=main
+mkdir -p "$1"; cd "$1"
+if [ "$2" != main ]; then
+  read -r branch from < <(gh api "repos/$repo/pulls/$2" --jq '"\(.head.ref) \(.head.repo.full_name)"')
+  # What a stranger wrote, or an agent because of a stranger's issue, does not run on this machine.
+  [ "$from" = $repo ] && [[ $branch != agent/* ]] || fail "#$2 is not from a branch of our own: read it first, and do not run it here"
+fi
+# Anybody may name an artifact `native`: only those of this repository's own branches.
+read -r run commit < <(gh api --paginate "repos/$repo/actions/artifacts?name=native&per_page=100" --jq ".artifacts[] | select(.expired == false
+  and .workflow_run.head_branch == \"$branch\" and .workflow_run.head_repository_id == .workflow_run.repository_id) | \"\(.workflow_run.id) \(.workflow_run.head_sha)\"" | sort -rn) ||
+  fail "no build of $branch is left. A pull request that changes nothing of the app has none; a push, or \`gh workflow run ci.yml -R $repo --ref $branch\`, makes one"
+server=$(gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[].name | select(startswith("server-"))' | head -1)
+[ -n "$server" ] || fail "run $run has no server yet: it is still building"
+echo "$branch at ${commit:0:10}, run $run"
+rm -rf got; mkdir got
+gh run download "$run" -R $repo -n native -D got/app & app=$!
+gh run download "$run" -R $repo -n "$server" -D got/server
+wait $app
+# The archives carry a checksum of their own: a damaged one does not unpack.
+tar --zstd -xf got/app/native.tar.zst ./talia-native & app=$!
+tar --zstd -xf got/server/server.tar.zst talia
+wait $app
+rm -rf got
+echo "$commit" > commit

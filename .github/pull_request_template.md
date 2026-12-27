@@ -4,6 +4,10 @@
 
 ## Change
 
+## Where it works, and where on purpose not
+
+<!-- The list "Everywhere" in AGENTS.md. -->
+
 ## How I know that it works
 
 <!-- What you tried, and what is not verified. For something visible: a picture before and after. -->

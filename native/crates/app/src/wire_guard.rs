@@ -6,7 +6,7 @@
 //! `crates/talia-contracts` when a test runs; nothing is copied here.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -31,6 +31,16 @@ fn answer(name: &str, payload: &Value, answer: Result<&Value, &Refusal>) {
     crate::wire_contract::answer(name, answer);
 }
 
+/// The repository: where this was compiled, or, for a program that GitHub built, the checkout it is
+/// started in. Without either no scene can be drawn.
+fn repository() -> PathBuf {
+    let compiled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    if compiled.join("crates/talia-contracts").is_dir() {
+        return compiled;
+    }
+    std::env::current_dir().unwrap_or_default()
+}
+
 fn has(name: &str) -> bool {
     const ADDED: &str = include_str!("../../../../crates/talia-contracts/src/lib.rs");
     if name.starts_with('/') {
@@ -38,16 +48,17 @@ fn has(name: &str) -> bool {
     }
     static METHODS: OnceLock<Vec<String>> = OnceLock::new();
     let methods = METHODS.get_or_init(|| {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../crates/talia-contracts/schema/rpc.json"
-        );
-        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let path = repository().join("crates/talia-contracts/schema/rpc.json");
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
         let schema: Value = serde_json::from_str(&text).unwrap_or_default();
         let mut methods: Vec<String> = (schema["methods"].as_array().into_iter().flatten())
             .filter_map(|one| one["method"].as_str().map(str::to_owned))
             .collect();
-        assert!(!methods.is_empty(), "no methods in {path}");
+        assert!(
+            !methods.is_empty(),
+            "no methods in {}: start a program that GitHub built in a checkout of talia",
+            path.display()
+        );
         // Those that talia has besides (`ADDED_METHODS`).
         let named = ADDED.split("method: \"").skip(1);
         methods.extend(named.filter_map(|rest| rest.split('"').next().map(str::to_owned)));
@@ -64,7 +75,7 @@ fn served(path: &str) -> bool {
     let routes = ROUTES.get_or_init(|| {
         let mut routes = Vec::new();
         // Only of crates that serve: others write the paths of servers they ask.
-        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates");
+        let crates = repository().join("crates");
         for entry in std::fs::read_dir(crates).into_iter().flatten().flatten() {
             let manifest = std::fs::read_to_string(entry.path().join("Cargo.toml"));
             let manifest = manifest.unwrap_or_default();
@@ -78,7 +89,10 @@ fn served(path: &str) -> bool {
                 }
             }
         }
-        assert!(!routes.is_empty(), "no routes in the server's sources");
+        assert!(
+            !routes.is_empty(),
+            "no routes in the server's sources: start a program that GitHub built in a checkout of talia"
+        );
         routes
     });
     let path = path.split('?').next().unwrap_or(path);
