@@ -605,7 +605,7 @@ agent_tab() {
   # All that an agent does, with the tab where the round says.
   works() {
     ( [ "$1" = unseen ] || SHOW=1; export SHOW=${SHOW:-0}
-      within 150 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" "http://127.0.0.1:$port" "$out" ) > "$out/agent-$1.txt" 2>&1 &
+      within 260 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" "http://127.0.0.1:$port" "$out" ) > "$out/agent-$1.txt" 2>&1 &
     written=$!
     sleep 6
     # What a person types meanwhile is theirs, and the agent's keys are not in it.
