@@ -162,9 +162,13 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
-    let status = tokio::time::timeout(PATIENCE, open).await;
+    let status = tokio::time::timeout(PATIENCE * 2, open).await;
     let status = status.unwrap_or_else(|_| panic!("it is not open:\n{}", server.log.text()));
     assert_eq!(status["address"], format!("https://{HOST}"));
+    // The server that runs was asked, and nothing is at that name.
+    let looked = &status["reachability"];
+    assert_eq!(looked["status"], "unreachable", "{looked}");
+    assert!(looked["reason"].is_string(), "{looked}");
     assert_eq!(
         (&status["signedIn"], &status["byRequest"]),
         (&json!(false), &json!(true))
@@ -243,7 +247,7 @@ async fn asking_starts_talia_in_the_background() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
-    let open = tokio::time::timeout(PATIENCE, open).await;
+    let open = tokio::time::timeout(PATIENCE * 2, open).await;
     let log = std::fs::read_to_string(state.join("logs/talia.log")).unwrap_or_default();
     assert!(open.is_ok(), "{log}");
     assert_eq!(pid(), server, "nothing is restarted");

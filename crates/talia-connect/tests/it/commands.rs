@@ -23,10 +23,10 @@ use tempfile::TempDir;
 use tokio::sync::mpsc;
 use url::Url;
 
-use crate::service::{Got, LOOK, Linked, Patient, Service, a_moment, descriptor, soon};
+use crate::service::{Got, LOOK, Linked, OF_COMMAND, Patient, Service, a_moment, descriptor, soon};
 use crate::support::START;
 
-const ID: &str = "7a11a000-0000-4000-8000-000000000001";
+pub const ID: &str = "7a11a000-0000-4000-8000-000000000001";
 
 /// What a person at the terminal sees and does.
 #[derive(Clone, Default)]
@@ -42,6 +42,17 @@ pub struct Person {
     refused: Option<&'static str>,
     /// Why there is no program for the tunnel.
     pub no_program: Option<&'static str>,
+    /// Requests, too, end by the time of the test.
+    hurries: bool,
+}
+
+impl Person {
+    pub fn who_hurries() -> Self {
+        Self {
+            hurries: true,
+            ..Self::default()
+        }
+    }
 }
 
 impl Host for Person {
@@ -95,7 +106,8 @@ pub async fn told(
     mut typed: mpsc::UnboundedReceiver<String>,
 ) -> Result<String, String> {
     let variables = variables(service);
-    let clock = Arc::new(Patient(clock.clone()));
+    let requests = if person.hurries { &[] } else { OF_COMMAND };
+    let clock = Arc::new(Patient(clock.clone(), requests));
     let (say, browse) = (person.clone(), person.clone());
     let mut around = Around {
         host: &person,
@@ -123,6 +135,7 @@ pub async fn told(
             },
             lines: &mut typed,
         },
+        is_watched: true,
     };
     let done = run(command, &mut around).await;
     done.map_err(|error| error.to_string())
@@ -829,7 +842,12 @@ async fn what_a_killed_server_said_counts_no_more() {
         std::fs::write(path, running.to_string()).unwrap();
     };
     running(json!({ "pid": 1 }));
-    assert!(machine.says().await.contains("from anywhere, since then"));
+    assert!(
+        machine
+            .says()
+            .await
+            .contains("its tunnel is open, since then")
+    );
     running(json!({ "pid": 2 }));
     assert!(machine.says().await.contains("talia has not begun"));
 
@@ -932,6 +950,7 @@ async fn another_service_that_is_set_by_half_is_refused() {
             browse: &|_| false,
             lines: &mut nothing_typed(),
         },
+        is_watched: true,
     };
     let refused = run(Command::Link(None), &mut around).await.unwrap_err();
     assert!(
@@ -951,10 +970,10 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
     let mut server = Linked::new(ID, &[3; 32], descriptor(ID)).await;
     let ids = (0..9).map(|id| id.to_string());
     server.script.uuids.lock().unwrap().extend(ids);
-    let _runs = OwnerLock::acquire(&StateDir::new(server.path(""))).unwrap();
     server.connect("before");
     std::fs::remove_file(server.path("connect/wanted.json")).unwrap();
     server.start().await;
+    let _listens = server.listens().await;
 
     let recorded = include_str!("../upstream/expected/link.json");
     let recorded: Value = serde_json::from_str(recorded).unwrap();
@@ -980,7 +999,7 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
         server.tunnel_is(State::Connected).await;
         server.clock.advance(LOOK).await;
         server.says("open").await;
-        // Nothing answers at that name.
+        // Its tunnel has no program that would be connected.
         let mut long = Duration::ZERO;
         while long < Duration::from_secs(70) {
             a_moment().await;
@@ -989,15 +1008,11 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
         }
     };
     let said = tokio::select! {
-        said = link => said.unwrap(),
+        said = link => said.unwrap_err(),
         said = async { time.await; std::future::pending().await } => said,
     };
     assert!(
-        said.contains("The tunnel is open, but https://prod-0123456789"),
-        "{said}"
-    );
-    assert!(
-        said.contains("Open https://page.example on any device"),
+        said.contains("The tunnel client (cloudflared) is not running."),
         "{said}"
     );
 

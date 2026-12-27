@@ -12,7 +12,9 @@ Usage: talia connect [--headless|--browser] [--yes] [--base-dir <dir>]
 
 Lets you reach this machine from anywhere, with your account of Talia Connect.
 It signs you in here, runs talia in the background if it does not run yet, and
-waits until the machine can be reached. A talia that runs is not restarted.
+waits until other devices can reach the machine. A talia that runs is not
+restarted. It fails with the cause when they cannot. A new address that is not
+known everywhere yet is no failure; `talia connect status` looks again.
 
 With --for nobody signs in here: this machine asks to join the account with that
 email address. You compare a code and approve it on a device that is signed in
@@ -28,6 +30,9 @@ Examples:
       The same for a script or an agent.
   talia connect request status
       Whether that was approved.
+  talia connect status
+      Who is signed in, and whether other devices can reach this machine now;
+      if not, why and what helps.
   talia connect unlink
       End the link. `logout` signs out as well.
 

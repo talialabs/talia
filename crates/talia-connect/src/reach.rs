@@ -2,11 +2,12 @@
 //! and what helps. Upstream: `cloud/ConnectReachability.ts`. Looked at when an
 //! app asks, when the tunnel changes, and every few minutes.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use talia_kernel::Env;
 use talia_prims::{DateTimeUtc, timeout};
 use talia_tunnel::{Held, Lent, Program};
@@ -56,7 +57,7 @@ pub trait Outside: Send + Sync {
     async fn has_name(&self, host: &str) -> Option<bool>;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Cause {
     NotLinked,
@@ -82,10 +83,18 @@ impl Cause {
             Self::DnsFailed | Self::Timeout => Section::Address,
         }
     }
+
+    /// Whether a new tunnel can look so at first, until Cloudflare and everybody's DNS know it.
+    pub(crate) fn passes(self) -> bool {
+        matches!(
+            self,
+            Self::ConnectorNotReady | Self::NoConnector | Self::DnsFailed
+        )
+    }
 }
 
-/// `EnvironmentConnectReachability`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// `EnvironmentConnectReachability`. Read by the commands, which ask the server that runs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "status",
     rename_all = "camelCase",
@@ -95,13 +104,13 @@ pub(crate) enum Reached {
     Reachable {
         checked_at: DateTimeUtc,
         ready_connections: u32,
-        protocol: Option<&'static str>,
+        protocol: Option<Cow<'static, str>>,
     },
     Unreachable {
         checked_at: DateTimeUtc,
         cause: Cause,
         reason: String,
-        hint: Option<&'static str>,
+        hint: Option<Cow<'static, str>>,
         fix: String,
     },
 }
@@ -115,7 +124,7 @@ struct Facts {
     edge: Option<bool>,
 }
 
-const RESTART: &str = "Restart talia. If it stays, run `talia connect` again.";
+pub(crate) const RESTART: &str = "Restart talia. If it stays, run `talia connect` again.";
 
 /// `classifyReachability`, with what helps in talia. An app goes by the cause;
 /// the words are for people, who have a `talia` here and not a `t3`.
@@ -230,13 +239,17 @@ fn classified(facts: &Facts, checked_at: DateTimeUtc, name: &dyn Fn(&str) -> Str
             checked_at,
             cause,
             reason,
-            hint,
+            hint: hint.map(Cow::Borrowed),
             fix: name(fix),
         },
         None => Reached::Reachable {
             checked_at,
             ready_connections: facts.program.as_ref().map_or(0, |it| it.connections),
-            protocol: facts.program.as_ref().and_then(|it| it.protocol),
+            protocol: facts
+                .program
+                .as_ref()
+                .and_then(|it| it.protocol)
+                .map(Cow::Borrowed),
         },
     }
 }

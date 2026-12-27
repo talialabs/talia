@@ -324,10 +324,15 @@ await runtime.dispose();
 NodeFS.rmSync(base, { recursive: true, force: true });
 
 const at = "2026-01-02T03:04:05.678Z";
-const found = facts().map((one) => ({
-  facts: one,
-  result: ConnectReachability.classifyReachability(one, at),
-}));
+/** As `t3 connect status` prints it. */
+const words = (result) =>
+  result.status === "reachable"
+    ? `✓ Other devices can reach this machine · ${contracts.formatConnectReachable(result)}`
+    : ConnectReachability.formatReachabilityFailure(result);
+const found = facts().map((one) => {
+  const result = ConnectReachability.classifyReachability(one, at);
+  return { facts: one, result, said: words(result) };
+});
 
 const expected = NodePath.join(here, "expected");
 NodeFS.mkdirSync(expected, { recursive: true });

@@ -129,6 +129,7 @@ async fn with<T>(
             browse: &crate::browse,
             lines: &mut lines,
         },
+        is_watched: std::io::stderr().is_terminal(),
     };
     what(&mut around).await
 }
