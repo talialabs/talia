@@ -471,6 +471,12 @@ fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
     settle(runtime);
 }
 
+/// The list that the dialog asked for: nothing is linked.
+fn none_linked(runtime: &mut Runtime<App>) {
+    let number = newest(runtime, "peerLinks.list");
+    answer(runtime, number, Ok(json!({"links": []})));
+}
+
 fn code_in_the_field(runtime: &Runtime<App>) -> String {
     let main = runtime.state.main().expect("the main screen");
     let form = main.handoff.link.form.as_ref();
@@ -481,6 +487,7 @@ fn code_in_the_field(runtime: &Runtime<App>) -> String {
 fn a_code_is_for_one_address_and_stays_until_the_server_takes_it() {
     let mut runtime = scene("linked-machines");
     press(&mut runtime, "link-add");
+    none_linked(&mut runtime);
     typed(&mut runtime, "link-address", "https://anchor.example.test");
     typed(&mut runtime, "link-code", "FIRST-CODE");
     typed(&mut runtime, "link-address", "x");
@@ -555,6 +562,7 @@ fn a_machine_is_forgotten_only_after_the_question_was_read() {
 fn a_code_does_not_follow_an_address_that_was_shortened_ahead_of_the_caret() {
     let mut runtime = scene("linked-machines");
     press(&mut runtime, "link-add");
+    none_linked(&mut runtime);
     typed(&mut runtime, "link-address", "https://xbox.example.test");
     typed(&mut runtime, "link-code", "XBOX-CODE");
     runtime.click("link-address");
@@ -750,6 +758,9 @@ fn a_server_is_linked_and_forgotten_from_the_settings() {
     });
     press(&mut runtime, "link-add");
     typed(&mut runtime, "link-address", &to.origin);
+    until(&mut runtime, "the list for the dialog", |runtime| {
+        runtime.find("link-code").is_some()
+    });
     typed(&mut runtime, "link-code", code);
     press(&mut runtime, "link-send");
     until(&mut runtime, "the link", |runtime| {

@@ -13,15 +13,14 @@
 
 use talia_native_client::Refusal;
 use talia_native_client::access::Secret;
-use talia_native_client::handoff::Link;
 use talia_native_client::handoff_link::Machine;
 use talia_native_client::link_request::{self as request, Target};
 
+use super::App;
 use super::link::told;
 use super::link_one::{Choice, Drawn, Hand, Held, RELINKED, Way};
 use super::link_several::{CHANGED, Failure, Step};
 use super::pane::PaneId;
-use super::{App, Main};
 
 /// What the dialog shows now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,13 +68,6 @@ pub(super) struct Wanted {
     asked: (String, String),
     to: Machine,
     access: String,
-}
-
-impl Main {
-    /// The links as they were told since the question `asked`.
-    fn links_since(&self, asked: u64) -> Option<&Result<Vec<Link>, String>> {
-        { self.handoff.links.as_ref() }.filter(|_| self.handoff.heard >= asked)
-    }
 }
 
 impl App {
@@ -279,5 +271,72 @@ impl App {
                 main.peer_link_answered(wanted.dialog, came);
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::access::Ask;
+    use talia_native_client::{Action, Store};
+
+    use super::super::Server;
+    use super::*;
+
+    /// How many answers went to the card's server, and the codes that were ended.
+    fn done(app: &mut App) -> (usize, Vec<String>) {
+        let mut actions = |server: &str| {
+            let main = app.server_mut(server).expect("a screen");
+            let Server::Scripted(actions) = &main.server else {
+                unreachable!("a script")
+            };
+            actions.clone()
+        };
+        let answers = actions("env-desk").into_iter().filter(
+            |one| matches!(one, Action::Call { call, .. } if call.method == request::METHOD),
+        );
+        let ended = { actions("env-attic").into_iter() }.filter_map(|one| match one {
+            Action::Access {
+                ask: Ask::RevokeLink { id },
+                ..
+            } => Some(id),
+            _ => None,
+        });
+        (answers.count(), ended.collect())
+    }
+
+    /// The dialog was opened for one card, and the code comes for `thread` and `card`.
+    fn a_code_comes_for(thread: &str, card: &str, later: u64) -> (usize, Vec<String>) {
+        let folder = std::env::temp_dir().join("talia-native-link-ask-no-session");
+        let mut app = App::new(Store::new(folder), || crate::scenes::NOW);
+        let (_, fill) = { crate::machines_map_scenes::ALL.iter() }
+            .find(|(name, _)| *name == "link-asked")
+            .expect("the scene");
+        fill(&mut app);
+        let from = app.shown_server().to_owned();
+        let shown = app.link_asked(&from).expect("a dialog");
+        let main = app.main_mut().expect("the screen");
+        let (dialog, asked, access) = main.wait_for_peer_code().expect("it waits");
+        assert_eq!(asked, ("t1".to_owned(), "waits".to_owned()));
+        let wanted = Wanted {
+            from,
+            pane: main.pane(),
+            dialog: dialog + later,
+            asked: (thread.to_owned(), card.to_owned()),
+            to: shown.picked.expect("Attic").machine,
+            access,
+        };
+        let code = ("the-code".to_owned(), Secret::new("MADE-UP"));
+        app.code_of_asked_came(wanted, Ok(code));
+        done(&mut app)
+    }
+
+    #[test]
+    fn a_code_for_another_thread_or_card_than_the_open_one_is_ended_and_sends_nothing() {
+        assert_eq!(a_code_comes_for("t1", "waits", 0), (1, Vec::new()));
+        let ended = (0, vec!["the-code".to_owned()]);
+        assert_eq!(a_code_comes_for("t2", "waits", 0), ended);
+        assert_eq!(a_code_comes_for("t1", "another", 0), ended);
+        // The same card, whose dialog was closed and opened again.
+        assert_eq!(a_code_comes_for("t1", "waits", 1), ended);
     }
 }

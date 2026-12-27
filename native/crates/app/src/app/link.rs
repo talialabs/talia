@@ -269,8 +269,7 @@ impl Main {
             error: None,
         });
         // Which machines are linked already.
-        self.ask_links();
-        let lists = self.handoff.listed;
+        let lists = self.ask_links_for_dialog();
         if let Some(open) = self.link_cards.dialog.as_mut() {
             open.lists = lists;
         }

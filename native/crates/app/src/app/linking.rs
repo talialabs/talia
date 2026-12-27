@@ -62,6 +62,8 @@ pub struct Form {
     /// The address the code was typed for.
     typed_for: String,
     number: u64,
+    /// The list of links that was asked for with this dialog: one from before says nothing.
+    pub(super) lists: u64,
 }
 
 /// What the dialog is opened with from the map.
@@ -171,6 +173,7 @@ impl Main {
     fn open_link_form(&mut self, from: Option<String>, pick: Option<Pick>, aim: Aim) {
         self.handoff.link.number += 1;
         let address = aim.address.trim().to_owned();
+        let lists = self.ask_links_for_dialog();
         self.handoff.link.form = Some(Form {
             pick,
             choosing: false,
@@ -184,6 +187,7 @@ impl Main {
             from,
             aim: Aim { address, ..aim },
             number: self.handoff.link.number,
+            lists,
         });
     }
 

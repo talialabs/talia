@@ -223,6 +223,9 @@ fn pull(app: &mut App, dark: bool) {
 fn linking(app: &mut App) {
     map(app, false);
     app.link_on_map(&node_id("env-tower"), Some(&node_id("env-shed")));
+    if let Some(main) = app.screen_of_mut("env-tower") {
+        main.same_links();
+    }
 }
 
 /// The question before the link of "Tower" to "Desk" is forgotten.
@@ -267,10 +270,9 @@ fn one_open(app: &mut App, dark: bool) {
     four(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.open_settings(Page::Links);
-    main.ask_links();
+    main.ask_link();
     let tower = linked("env-tower", "Tower", "full-access", "reachable", LATER);
     scenes::answer_call(main, "peerLinks.list", json!({"links": [tower]}));
-    main.ask_link();
 }
 
 /// The list of machines is open.

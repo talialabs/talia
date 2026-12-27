@@ -42,8 +42,8 @@ pub struct State {
     /// Which question or list an answer belongs to.
     asked: u64,
     /// The number of the last list of links that was asked for, and of the last that was answered.
-    pub(super) listed: u64,
-    pub(super) heard: u64,
+    listed: u64,
+    heard: u64,
     /// Moves this app sent that have no answer yet, by thread, with the machine's name.
     pub(super) moving: HashMap<String, String>,
     /// Unanswered moves, by thread.
@@ -514,6 +514,23 @@ impl Main {
                 );
             }
         });
+    }
+
+    /// The same for a dialog that links, which counts only what is told from then on: the number to
+    /// give to [`Main::links_since`].
+    pub(super) fn ask_links_for_dialog(&mut self) -> u64 {
+        self.ask_links();
+        self.handoff.listed
+    }
+
+    /// The links as they were told since the question `asked`.
+    pub(super) fn links_since(&self, asked: u64) -> Option<&Result<Vec<Link>, String>> {
+        { self.handoff.links.as_ref() }.filter(|_| self.handoff.heard >= asked)
+    }
+
+    /// For scenes: the server says the links again as they are.
+    pub(crate) fn same_links(&mut self) {
+        self.handoff.heard = self.handoff.listed;
     }
 }
 
