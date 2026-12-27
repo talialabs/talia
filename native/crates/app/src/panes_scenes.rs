@@ -15,7 +15,7 @@ use talia_native_client::time::Millis;
 use crate::app::App;
 use crate::first_run_scenes;
 use crate::scenes::{self, NOW, Scene, answer, item, thread_of, tool, user};
-use crate::shop_list_scenes::{self, Doing, Entry, Place};
+use crate::shop_list::{self, Doing, Entry, Place};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("four-agents", |app| four(app, false)),
@@ -286,11 +286,11 @@ fn shop(app: &mut App, dark: bool) {
     let open = Entry {
         doing: Doing::Seen(300),
         place: Place::Plain,
-        pulls: (12, true),
+        pulls: (3, true),
         ..entry(0, &first(WORK[1]))
     };
     let also = ["release", "sale", "postgres", "invoices", "gifts", "safari"];
-    shop_list_scenes::list(app, dark, &[open], &also);
+    shop_list::list(app, dark, &[open], &also);
 }
 
 const FASTER: &str = "Search answers in under 50 ms now. The query read all 480,000 products each \
@@ -382,7 +382,7 @@ fn fill(app: &mut App, dark: bool, works: &[Work], also: &[&str]) {
     let open: Vec<Entry> = { works.iter().enumerate() }
         .map(|(at, work)| entry(at, work))
         .collect();
-    shop_list_scenes::list(app, dark, &open, also);
+    shop_list::list(app, dark, &open, also);
 }
 
 /// What the list says of the thread in pane `at`: the open ones are pinned, in their order.

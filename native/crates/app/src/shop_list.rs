@@ -10,6 +10,7 @@ use talia_native_client::wire::ShellItem;
 
 use crate::app::{App, Screen};
 use crate::panes_scenes::{PROJECTS, config};
+use crate::scenes::NOW;
 use crate::spread_scenes;
 
 const BUILD: (&str, &str) = ("env-build", "Build server");
@@ -239,6 +240,8 @@ pub(crate) fn list(app: &mut App, dark: bool, open: &[Entry], also: &[&str]) {
     let mine = std::mem::replace(&mut app.screen, Screen::Pairing(Box::default()));
     let mut studio = spread_scenes::tower(app, dark);
     app.screen = mine;
+    // By the real clock the work would go on since the day of the scenes.
+    app.stop_time(NOW);
     let Some(main) = app.main_mut() else { return };
     for (screen, (id, label), shell, icon) in [
         (main, BUILD, here, "server"),
@@ -298,7 +301,7 @@ fn thread(entry: &Entry, id: &str) -> Value {
         "id": id, "projectId": PROJECTS[entry.project].0, "title": entry.title,
         "modelSelection": {"instanceId": entry.agent, "model": entry.model},
         "runtimeMode": "full-access", "interactionMode": "default",
-        "branch": entry.branch, "worktreePath": format!("/work/{id}"),
+        "branch": entry.branch, "worktreePath": format!("/work/{}", entry.branch.replace('/', "-")),
         "createdAt": ago(NOON - 60), "updatedAt": ago(60), "status": "idle",
         "pullRequests": pulls(entry), "runningSubagentCount": entry.agents,
     });
@@ -318,7 +321,11 @@ fn thread(entry: &Entry, id: &str) -> Value {
                 json!([{"taskId": "t", "kind": "background_task", "awaited": true}]);
             run
         }
-        Doing::Done(for_) => ended(for_),
+        Doing::Done(for_) => {
+            let mut run = ended(for_);
+            run["lastVisitedAt"] = json!(ago(for_ + 240));
+            run
+        }
         Doing::Seen(for_) => {
             let mut run = ended(for_);
             run["lastVisitedAt"] = json!(ago(0));
