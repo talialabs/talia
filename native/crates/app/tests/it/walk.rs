@@ -585,6 +585,11 @@ const EXPECTED_ON: &[(&str, &str, &str)] = &[
         "the same",
     ),
     (
+        "machine-off-instead",
+        "button \"Remove Tower…\"",
+        "the same",
+    ),
+    (
         "import-sessions",
         "button \"Last 30 days\"",
         "those are ticked already when the list opens",

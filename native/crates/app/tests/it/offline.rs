@@ -399,6 +399,52 @@ fn the_banner_says_why_and_when() {
     assert_eq!(refused, Some("Sign-in refused. Pair again."));
 }
 
+/// Every few seconds another attempt begins and fails. The buttons stay where they are, and one that
+/// is pressed right then answers.
+#[test]
+fn an_attempt_that_begins_or_fails_moves_no_button_and_costs_no_press() {
+    let waiting = |failures| Connection::Waiting {
+        failures,
+        reason: "Connection refused (os error 111)".into(),
+    };
+    let place = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| !one.exiting && one.key.as_deref() == Some(key));
+        found.map(|one| one.rect)
+    };
+    let keys = ["disconnect-server", "pair-again", "retry"];
+    for next in [
+        vec![Connection::Connecting { failures: 2 }],
+        vec![Connection::Connecting { failures: 2 }, waiting(3)],
+    ] {
+        let mut runtime = scene("offline-long");
+        crate::stands(&mut runtime);
+        let before = keys.map(|key| place(&runtime, key).expect(key));
+        for connection in next {
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("a server");
+                let mut view = main.view.clone();
+                view.connection = connection;
+                main.show_at_once(view);
+            });
+            for _ in 0..3 {
+                runtime.frame(FRAME);
+            }
+            let after = keys.map(|key| place(&runtime, key).expect(key));
+            assert_eq!(after, before);
+        }
+        runtime.click("disconnect-server");
+        settle(&mut runtime);
+        // Nothing is saved in a scene, which is what the press comes to.
+        let said = crate::window::toasted(&runtime);
+        assert!(
+            said.as_ref()
+                .is_some_and(|(title, _)| title.starts_with("Could not disconnect server")),
+            "{said:?}"
+        );
+    }
+}
+
 fn banner(runtime: &Runtime<App>) -> Banner {
     let main = runtime.state.main().expect("a server");
     main.connection_banner().expect("a banner")

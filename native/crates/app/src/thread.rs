@@ -53,8 +53,8 @@ pub(crate) fn view(
         Some(_) => pill_view::ROOM,
         None => 0.0,
     };
-    let (room, under_lines) = match (&not_synced, &syncing, &asking) {
-        (None, None, None) => (room, 0.0),
+    let (room, under_lines) = match (&not_synced, &asking) {
+        (None, None) => (room, 0.0),
         _ => (0.0, room),
     };
     col()
@@ -78,7 +78,7 @@ pub(crate) fn view(
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark, room))
                 .children(not_synced)
-                .children(syncing)
+                .children(syncing.map(|line| over_the_end(line, room)))
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
                 .children(asking)
@@ -764,17 +764,33 @@ pub(crate) fn not_synced(look: &Look) -> El {
         .child(text(words).font(SMALL).color(look.failed))
 }
 
-/// Above the message field while the messages are still coming (`ThreadSyncStatus`).
+/// How high the line is that says that the messages are still coming.
+const SYNCING: f32 = 22.0;
+
+/// Over the last of the conversation's room, in which the web app has it too (`footerStatus`): it
+/// comes and goes with every thread that is opened, and what is read stays where it is. `room` is
+/// what the pill takes under it.
+fn over_the_end(line: El, room: f32) -> El {
+    let line = row().w_full().h(SYNCING).justify_center().child(line);
+    el().key("sync-place")
+        .w_full()
+        .h(0.0)
+        .min_h(0.0)
+        .child(line.absolute(0.0, -SYNCING - room).inert())
+}
+
+/// At the end of the conversation while the messages are still coming (`ThreadSyncStatus`).
 fn syncing(look: &Look, words: &'static str) -> El {
     row()
         .key("sync-waiting")
         .role("status")
         .label(words)
-        .justify_center()
+        .h(SYNCING)
         .items_center()
         .gap(6.0)
-        .px(COLUMN_PAD)
-        .py(4.0)
+        .px(8.0)
+        .radius(6.0)
+        .fill(look.panel)
         .child(icon(&icons::SYNC, 14.0).color(look.muted))
         .child(text(words).font(SMALL).color(look.muted))
 }

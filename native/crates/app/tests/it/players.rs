@@ -11,14 +11,16 @@ use talia_native::app::App;
 use talia_native::app::players::{Face, Lost};
 use talia_native::app::right::Surface;
 use talia_native::clips::{State, begin};
-use talia_native::player_scenes::{HORN, HORN_ASIDE, Made, QUAY, RUN, set_up, set_up_aside};
+use talia_native::player_scenes::{
+    HORN, HORN_ASIDE, Made, QUAY, RUN, put_up, set_up, set_up_aside,
+};
 use talia_native::viewer_scenes::serve;
 use talia_native::{host_with, scenes};
 use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{beside, scene_folder, settle};
+use crate::{FRAME, beside, scene_folder, settle};
 
 /// All players of the thread are to be seen in it.
 const SIZE: (f32, f32) = (1100.0, 1300.0);
@@ -567,4 +569,131 @@ fn one_of_the_web_or_of_a_side_chat_is_got_from_where_it_is() {
     main.download_played(DOWNLOADS.into(), address, "quay.mp4");
     let (_, from, name) = saves(&mut runtime);
     assert_eq!((from.as_str(), name.as_str()), (address, "quay.mp4"));
+}
+
+/// Where the words around the players are, from the top of the window.
+fn words_stand(runtime: &Runtime<App>) -> Vec<f32> {
+    let elements = runtime.elements();
+    let top = |words: &str| {
+        let is_it = |text: &str| text.contains(words);
+        let found = { elements.iter() }.find(|one| one.text.as_deref().is_some_and(is_it));
+        found.unwrap_or_else(|| panic!("no {words}")).rect[1]
+    };
+    [
+        "The horn, as",
+        "Then the run",
+        "And from the quay",
+        "Both start sooner",
+    ]
+    .map(top)
+    .to_vec()
+}
+
+/// How high the player is that stands `at` this place in the answer.
+fn height(runtime: &Runtime<App>, at: usize) -> f32 {
+    let key = format!("media-{at}");
+    let elements = runtime.elements();
+    let found = (elements.iter()).find(|one| one.key.as_deref() == Some(&*key));
+    found.unwrap_or_else(|| panic!("no {key}")).rect[3]
+}
+
+/// The server answers, then the videos are known: they stand upright.
+fn load(runtime: &mut Runtime<App>, made: &Made, mut looks: impl FnMut(&Runtime<App>, &str)) {
+    serve(runtime.state.main_mut().expect("the main screen"));
+    woken(runtime);
+    looks(runtime, "opened");
+    for (name, size) in [
+        ("horn.mp3", None),
+        ("run.mp4", Some((720, 1280))),
+        ("quay.mp4", Some((720, 1280))),
+    ] {
+        let clip = made.clip(name);
+        clip.size.set(size);
+        clip.length.set(Some(42.0));
+        clip.state.set(State::Ready);
+        woken(runtime);
+        looks(runtime, name);
+    }
+}
+
+fn slow(size: (f32, f32)) -> (Runtime<App>, Rc<Made>) {
+    let host = host_with(Store::new(scene_folder()), || scenes::NOW);
+    let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
+    let made = put_up(&mut runtime.state, false);
+    made.slow.set(true);
+    runtime.update(|_, _| ());
+    runtime.frame(FRAME);
+    (runtime, made)
+}
+
+#[test]
+fn nothing_moves_while_players_load_play_or_are_lost() {
+    // All of it in sight; the end of it, with the first ones above the window; and the middle.
+    for (size, up) in [
+        (SIZE, 0.0),
+        ((1100.0, 700.0), 0.0),
+        ((1100.0, 700.0), 160.0),
+    ] {
+        let (mut runtime, made) = slow(size);
+        assert!((height(&runtime, 1) - 270.0).abs() < 1.0, "from the start");
+        settle(&mut runtime);
+        runtime.wheel(500.0, 300.0, up);
+        for _ in 0..120 {
+            runtime.frame(FRAME);
+        }
+        settle(&mut runtime);
+        let before = words_stand(&runtime);
+        let same = |runtime: &Runtime<App>, when: &str| {
+            let now = words_stand(runtime);
+            let near = before.iter().zip(&now).all(|(a, b)| (a - b).abs() < 1.0);
+            assert!(near, "{size:?}, {up}, {when}: {before:?} became {now:?}");
+        };
+        load(&mut runtime, &made, same);
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.press_player(RUN);
+        woken(&mut runtime);
+        same(&runtime, "plays");
+        for name in ["horn.mp3", "run.mp4", "quay.mp4"] {
+            made.reads.set(false);
+            made.clip(name).state.set(State::Failed);
+            woken(&mut runtime);
+            serve(runtime.state.main_mut().expect("the main screen"));
+            woken(&mut runtime);
+            same(&runtime, "lost");
+        }
+        assert_eq!(face(&runtime, HORN).lost, Some(Lost::Unplayable));
+        assert_eq!(face(&runtime, RUN).lost, Some(Lost::Unplayable));
+    }
+}
+
+#[test]
+fn a_video_that_was_shown_has_its_own_room_when_its_thread_is_opened_again() {
+    let (mut runtime, made) = slow(SIZE);
+    settle(&mut runtime);
+    load(&mut runtime, &made, |runtime, when| {
+        assert!((height(runtime, 1) - 270.0).abs() < 1.0, "{when}");
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    let there = main.view.clone();
+    let mut view = there.clone();
+    let mut other = (**view.thread.as_ref().expect("a thread")).clone();
+    let home = other.id.clone();
+    other.id = "another".into();
+    other.items = Vec::new().into();
+    view.thread = Some(Arc::new(other));
+    main.open_thread("another");
+    main.show_at_once(view);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.seen().player(RUN).is_none());
+    main.open_thread(&home);
+    main.show_at_once(there);
+    runtime.update(|_, _| ());
+    runtime.frame(FRAME);
+    assert!((height(&runtime, 1) - 360.0).abs() < 1.0, "from the start");
+    settle(&mut runtime);
+    let before = words_stand(&runtime);
+    load(&mut runtime, &made, |runtime, when| {
+        assert_eq!(words_stand(runtime), before, "{when}");
+    });
 }

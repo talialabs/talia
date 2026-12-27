@@ -324,6 +324,10 @@ fn machines(app: &mut App, dark: bool, this: &str) {
 /// The same machines in the settings, each with a sign of its own.
 fn in_rows(app: &mut App, dark: bool) {
     machines(app, dark, OLD);
+    // "Install" on the About page has something to install.
+    let ready = release_scenes::ready(NEW);
+    app.updater
+        .show_ready(release_scenes::installed(OLD), ready);
     app.everything.open = false;
     app.machines.map.as_list = true;
     let signs = [

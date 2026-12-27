@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::{Loaded, Opened};
 use talia_native::scenes::NOW;
-use talia_native_client::thread::{Kind, ThreadView};
+use talia_native::viewer_scenes::serve;
+use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
@@ -319,13 +320,8 @@ fn scroll_to_end_names_the_error_that_is_out_of_sight() {
 #[test]
 fn a_sent_picture_opens_over_the_window_and_closes_again() {
     let mut runtime = scene("sent-pictures");
-    // Each picture that is not here is asked for once.
-    let asked = { actions(&runtime).iter() }
-        // A project's own icon is asked for with the same method.
-        .filter(|action| matches!(action, Action::Call { call, .. }
-            if call.method == "assets.createUrl" && call.payload["resource"]["attachmentId"].is_string()))
-        .count();
-    assert_eq!(asked, 4);
+    // Two are asked for, the latest first. The scene has them all before the others' turn comes.
+    assert_eq!(pictures_asked(&runtime), ["quay", "south"]);
 
     // Its close button: a file's card has a part named "preview" too.
     assert!(runtime.find("close-preview").is_none());
@@ -338,7 +334,7 @@ fn a_sent_picture_opens_over_the_window_and_closes_again() {
 #[test]
 fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_not() {
     let mut runtime = scene("sent-pictures");
-    for (id, tag) in [("chart", NOT_REACHED), ("north", "")] {
+    for (id, tag) in [("south", NOT_REACHED), ("quay", "")] {
         let asked = { actions(&runtime).iter() }.find_map(|action| match action {
             Action::Call { number, call } if call.payload["resource"]["attachmentId"] == id => {
                 Some(*number)
@@ -354,8 +350,102 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
         main.heard(Event::Answered { number, answer });
     }
     let pictures = main_of(&runtime).sent_pictures();
-    assert!(!pictures.contains_key("chart"));
-    assert!(matches!(pictures.get("north"), Some(Loaded::Gone)));
+    assert!(!pictures.contains_key("south"));
+    assert!(matches!(pictures.get("quay"), Some(Loaded::Gone)));
+}
+
+/// The attachments that were asked for, in their order. A project's own icon is asked for with the
+/// same method.
+fn pictures_asked(runtime: &Runtime<App>) -> Vec<String> {
+    let asked = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.method == "assets.createUrl" => {
+            let id = call.payload["resource"]["attachmentId"].as_str();
+            id.map(str::to_owned)
+        }
+        _ => None,
+    });
+    asked.collect()
+}
+
+/// Twelve messages like `sent`, each with a picture: `name-0` to `name-11`.
+pub(crate) fn twelve_pictures(sent: &Item, name: &str) -> Vec<Arc<Item>> {
+    let message = |at| {
+        let mut one = sent.clone();
+        one.id = format!("sent-{name}-{at}");
+        one.message = Some(one.id.clone());
+        if let Kind::User {
+            attachments, text, ..
+        } = &mut one.kind
+        {
+            *text = "Look at this.".to_owned();
+            *attachments = vec![json!({"type": "image", "id": format!("{name}-{at}"),
+                "name": "shot.png", "mimeType": "image/png", "sizeBytes": 20_000})];
+        }
+        Arc::new(one)
+    };
+    (0..12).map(message).collect()
+}
+
+/// A message somebody sent in `thread`.
+pub(crate) fn sent_in(thread: &ThreadView) -> Item {
+    let sent = { thread.items.iter() }.find(|item| matches!(item.kind, Kind::User { .. }));
+    (**sent.expect("a message")).clone()
+}
+
+/// Opens a thread of twelve messages with a picture each, or another one without any.
+fn show_pictures(runtime: &mut Runtime<App>, sent: &Item, with: bool) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let id = if with { "t3" } else { "t4" };
+        main.open_thread(id);
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        thread.id = id.to_owned();
+        thread.items = match with {
+            true => twelve_pictures(sent, "shot").into(),
+            false => Vec::new().into(),
+        };
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
+    let mut runtime = scene("sent-pictures");
+    let sent = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
+    let before = pictures_asked(&runtime).len();
+    show_pictures(&mut runtime, &sent, true);
+    // Nothing has come yet: those on screen are on their way, the ones far above are not.
+    let first = pictures_asked(&runtime).split_off(before);
+    assert!(first.len() < 12, "{first:?}");
+    assert!(!first.contains(&"shot-0".to_owned()), "{first:?}");
+    assert!(first.contains(&"shot-11".to_owned()), "{first:?}");
+
+    // The others follow by themselves, each once.
+    runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    let mut all = pictures_asked(&runtime).split_off(before);
+    assert_eq!(all.len(), 12, "{all:?}");
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), 12);
+
+    let asked = pictures_asked(&runtime).len();
+    show_pictures(&mut runtime, &sent, false);
+    assert!(main_of(&runtime).sent_pictures().is_empty());
+    show_pictures(&mut runtime, &sent, true);
+    runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    let here = main_of(&runtime).sent_pictures().values();
+    assert_eq!(
+        { here }
+            .filter(|one| matches!(one, Loaded::Ready(_)))
+            .count(),
+        12
+    );
+    assert_eq!(pictures_asked(&runtime).len(), asked);
 }
 
 #[test]

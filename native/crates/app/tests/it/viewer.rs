@@ -512,6 +512,44 @@ fn a_rewritten_file_is_asked_for_again_and_got_only_if_it_changed() {
     pictured(&mut runtime, "Preview The two curves");
 }
 
+/// Another thread is open for a moment, and then the one from before again.
+fn go_and_come_back(runtime: &mut Runtime<App>) {
+    let there = main_of(runtime).view.clone();
+    let mut view = there.clone();
+    let mut other = (**view.thread.as_ref().expect("a thread")).clone();
+    let home = other.id.clone();
+    let next = if home == "t3" { "t4" } else { "t3" };
+    other.id = next.to_owned();
+    other.items = Vec::new().into();
+    view.thread = Some(Arc::new(other));
+    main_mut(runtime, |main| {
+        main.open_thread(next);
+        main.show_at_once(view);
+    });
+    main_mut(runtime, |main| {
+        main.open_thread(&home);
+        main.show_at_once(there);
+    });
+}
+
+#[test]
+fn a_thread_opened_again_has_its_answers_pictures_and_asks_whether_they_changed() {
+    let mut runtime = scene("answer-pictures");
+    pictured(&mut runtime, "Preview The two curves");
+    let (asked, got) = (times(&runtime, "curves.png"), fetched(&runtime));
+    go_and_come_back(&mut runtime);
+    // Before the server has said anything.
+    pictured(&mut runtime, "Preview The two curves");
+    assert_eq!(times(&runtime, "curves.png"), asked + 1);
+    main_mut(&mut runtime, serve);
+    let of_the_web = fetched(&runtime) - got;
+    go_and_come_back(&mut runtime);
+    main_mut(&mut runtime, |main| serve_at(main, "second"));
+    // Only the changed file is got now, beside what is not kept.
+    assert!(fetched(&runtime) > got + 2 * of_the_web);
+    pictured(&mut runtime, "Preview The two curves");
+}
+
 /// Refuses the address of every file asked for after the first `answered` actions.
 fn refuse(main: &mut Main, answered: usize) {
     let talia_native::app::Server::Scripted(actions) = &main.server else {

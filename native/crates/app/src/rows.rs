@@ -804,7 +804,7 @@ pub fn said(
             let open = events_view::opened;
             links_view::wire_with(look, main, stands, words, written, chips, signs, open)
         };
-        let text = media::inline(look, text, id, words, main.seen(), beside, folder);
+        let text = media::inline(look, text, id, words, main, beside, folder);
         let text = match lined {
             Some(lined) => lined.written(look, text, main.seen(), id, beside, folder),
             None => text,
@@ -1089,7 +1089,7 @@ fn answer_files(item: &Item, asked: &Asked, shown: &Shown) -> Vec<El> {
         shown.pictures,
         &item.id,
         shown.aside.events.files,
-        shown.seen,
+        shown.links,
         |file, total| recording_view::sent(look, shown.links, thread, file, total),
     )
 }

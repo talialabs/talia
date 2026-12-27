@@ -290,11 +290,16 @@ impl Main {
                 // At the start nobody has said yet how it stands.
                 None => offline.changed.is_some() || offline.seen.is_none(),
             };
+        let may_pair = !awaits && !self.over_connect();
         let (blocked, pair, first) = match state {
             Connection::Connected { .. } => return None,
             Connection::Connecting { .. } | Connection::Waiting { .. } if quick => return None,
-            Connection::Connecting { failures } => (false, false, *failures == 0),
-            Connection::Waiting { .. } => (false, !awaits && !self.over_connect(), false),
+            // As while it waits for this attempt: a button that comes and goes with each of them
+            // moves the others, which take no press then (`pill_view::once_still`).
+            Connection::Connecting { failures } => {
+                (false, *failures > 0 && may_pair, *failures == 0)
+            }
+            Connection::Waiting { .. } => (false, may_pair, false),
             Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
@@ -339,8 +344,34 @@ impl Main {
             // There is something to do about a server that was given up.
             first: first && !awaits && offline.trouble.is_none(),
             trouble: offline.trouble.clone(),
-            disconnects: !self.is_server_here() && { offline.away }
+            // Only this computer's own has a trouble, also where nobody knows its folder.
+            disconnects: !self.is_server_here() && offline.trouble.is_none() && { offline.away }
                 .is_some_and(|since| offline.now - since >= AWAY_LONG),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// After an update that was cut off the app starts no server and knows no folder of one, but
+    /// which machine is this computer's. That one has no switch, so a press would do nothing.
+    #[test]
+    fn this_computers_server_that_cannot_start_does_not_offer_to_be_disconnected() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.view.connection = Connection::Blocked {
+            reason: Failure::sign_in(),
+            way_out: WayOut::None,
+        };
+        main.away_since(0);
+        main.offline_tick(AWAY_LONG);
+        let disconnects = |main: &Main| main.connection_banner().expect("a banner").disconnects;
+        assert!(disconnects(&main));
+        main.offline.trouble = Some(Trouble {
+            reason: "An update was cut off.".to_owned(),
+            lines: Vec::new(),
+        });
+        assert!(!disconnects(&main));
     }
 }

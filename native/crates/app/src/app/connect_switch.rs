@@ -782,10 +782,12 @@ impl App {
     /// "Use it" below the switch: the yes to the way that was asked about, for this one link. Where the
     /// client goes over another by now, it asks about that one.
     pub fn link_unencrypted(&mut self) {
-        let account = self.connect_account().cloned();
-        if let (Some(account), Some(main)) = (account, self.main_mut())
-            && main.connect_row().is_some_and(|row| row.asks)
-        {
+        let row = self.main().and_then(Main::connect_row);
+        if !row.is_some_and(|row| row.asks) {
+            return;
+        }
+        let account = self.ask_account("link without encryption").cloned();
+        if let (Some(account), Some(main)) = (account, self.main_mut()) {
             let address = main.connect_switch.unencrypted.clone();
             main.switch_connect(account, true, address);
         }

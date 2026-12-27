@@ -10,18 +10,58 @@ name: T3 Code
 <li><strong>How far it is.</strong> talia is an alpha. T3 Code is older and does more. talia answers {{answered}} of the {{all}} calls that T3 Code’s web app can make, counted on {{counted}}, and an answered call isn’t always a working feature.</li>
 </ul>
 <h2>Which is faster?</h2>
-<p>It depends: talia starts sooner and needs less memory, T3 Code opens long threads sooner.</p>
+<p>talia, in most of what was measured, and it needs far less memory. T3 Code still finds words in a very long thread sooner, and it is better at a few more rows below. We promise: everything in talia will become faster and smoother than in T3 Code.</p>
 <table>
-<caption>As measured on 22 December 2026</caption>
-<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code’s server</th></tr></thead>
+<caption>On a Mac, app and server together</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Start, until the server answers</th><td class="better">0.2–0.5 s</td><td>2.7 s</td></tr>
-<tr><th scope="row">Memory at rest</th><td class="better">326–332 MB</td><td>390–475 MB</td></tr>
-<tr><th scope="row">Processor time, 60 s idle</th><td class="better">0.3 s</td><td>0.7–1.4 s</td></tr>
-<tr><th scope="row">Open a thread of 2,000 turns</th><td>2.1–2.4 s</td><td class="better">0.8–1.1 s</td></tr>
+<tr><th scope="row">Memory while four agents answer</th><td class="better">154 MB</td><td>872 MB</td></tr>
+<tr><th scope="row">Memory after the start</th><td class="better">88 MB</td><td>528 MB</td></tr>
+<tr><th scope="row">Start, until the list and a page show</th><td class="better">1.1 s</td><td>4.6 s</td></tr>
+<tr><th scope="row">Start with an empty disk cache</th><td class="better">2.4 s</td><td>9.2 s</td></tr>
+<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">0.32 s</td><td>0.54 s</td></tr>
+<tr><th scope="row">Command palette opens</th><td class="better">0.22 s</td><td>0.63 s</td></tr>
+<tr><th scope="row">Changes of 60 files show</th><td class="better">0.33 s</td><td>0.51 s</td></tr>
+<tr><th scope="row">Terminal prints 300,000 lines</th><td class="better">0.47 s</td><td>0.77 s</td></tr>
+<tr><th scope="row">Processor, four agents at once</th><td class="better">17 %</td><td>35 %</td></tr>
+<tr><th scope="row">Processor at rest, after the start</th><td class="better">0.5 %</td><td>6.6 %</td></tr>
+<tr><th scope="row">From key to letter</th><td class="better">42 ms</td><td>44 ms</td></tr>
+<tr><th scope="row">Download</th><td class="better">143 MB</td><td>246 MB</td></tr>
+<tr><th scope="row">Message sent, until it stands in the thread</th><td>155 ms</td><td class="better">126 ms</td></tr>
+<tr><th scope="row">Words found in a thread of 30,000 items</th><td>4.7 s</td><td class="better">2.1 s</td></tr>
+<tr><th scope="row">Pauses over 50 ms in 5 s of scrolling it</th><td>16</td><td class="better">8</td></tr>
+<tr><th scope="row">Open a thread of 5,000 items again</th><td>0.17 s</td><td class="better">0.16 s</td></tr>
 </tbody>
 </table>
-<p class="note">Measured with invented data: 3,000 threads, a 925 MB database. Two runs each on a busy machine; T3 Code’s server is its packaged build on Node. talia did less than it that day.</p>
+<table>
+<caption>On Linux, app and server together</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
+<tbody>
+<tr><th scope="row">Memory while four agents answer</th><td class="better">550 MB</td><td>1101 MB</td></tr>
+<tr><th scope="row">Start, until the list and a page show</th><td class="better">0.17 s</td><td>3.45 s</td></tr>
+<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">0.13 s</td><td>0.35 s</td></tr>
+<tr><th scope="row">From key to letter</th><td class="better">9 ms</td><td>17 ms</td></tr>
+<tr><th scope="row">Message sent, until it stands in the thread</th><td class="better">79 ms</td><td>164 ms</td></tr>
+<tr><th scope="row">Processor, four agents at once</th><td class="better">13 %</td><td>41 %</td></tr>
+<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.3 s</td><td class="better">1.5 s</td></tr>
+<tr><th scope="row">Memory of the server alone, at rest after all of it</th><td>337 MB</td><td class="better">318 MB</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Linux app, server on another machine</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
+<tbody>
+<tr><th scope="row">Server memory before anybody connects</th><td class="better">108 MB</td><td>287 MB</td></tr>
+<tr><th scope="row">Server memory while four agents answer</th><td class="better">339 MB</td><td>531 MB</td></tr>
+<tr><th scope="row">Server starts</th><td class="better">0.5 s</td><td>2.0 s</td></tr>
+<tr><th scope="row">Start of the app</th><td class="better">0.16 s</td><td>3.70 s</td></tr>
+<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">0.31 s</td><td>0.41 s</td></tr>
+<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.6 s</td><td class="better">1.8 s</td></tr>
+<tr><th scope="row">Longest pause while scrolling it</th><td>0.29 s</td><td class="better">0.18 s</td></tr>
+<tr><th scope="row">Terminal prints 300,000 lines</th><td>1.3 s</td><td class="better">0.5 s</td></tr>
+</tbody>
+</table>
+<p class="note">A selection, measured on 27 December 2026: the middle of five rounds, less is better: talia 0.1.0-rehearsal.44 and T3 Code 0.1.19-nightly.20261227.6872 as released, with the same invented threads and the same key presses, on virtual machines of GitHub’s. The agents are played by a script, and their own memory is not counted. The Linux ones have no graphics chip, and the “other machine” is simulated: 20 ms there and back, 100 Mbit/s. Memory on Mac and on Linux cannot be compared with each other. On the Mac the rounds of the two apps overlap in five rows: changes of 60 files, 300,000 lines, from key to letter, message sent, and 5,000 items again. <a href="https://github.com/talialabs/talia/tree/main/bench/apps">How it is measured</a>, and <a href="https://github.com/talialabs/talia/actions/runs/52093749297">the run</a></p>
 <h2>Try it with your own threads</h2>
 <p>The import copies. T3 Code can go on running, and nothing of it is changed.</p>
 <ul>

@@ -4071,6 +4071,10 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   file" loads the rest whole.
 - The server's address of a file lasts an hour. One that breaks off after that is asked for again and goes on at
   its second.
+- Nothing moves while one loads. A video has its room from the first picture on, 16:9 as in the web app, and that
+  room stays as long as the thread is open, also when the video turns out to have another shape or is lost. Its own
+  shape, once known, is for the next time (`app/src/app/shapes.rs`, as long as the app runs). The server sends the
+  sizes of pictures but none of videos.
 - A row is drawn again when its player shows something else (`players_version`), a long sound once a second. A
   video whose controls are gone (2.5 s after the pointer rests) draws its pictures alone; one that stands still
   draws nothing.
@@ -4088,6 +4092,17 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   page in its place is refused. The web app has only "Save video" in the menu of a right press. How far a download
   is, is not told, only that it is under way. A playlist (HLS) is no player here, so there is none for it.
 - Not there: picture in picture, volume, captions.
+
+## When a picture is got, and what is kept
+
+`app/src/app/picture_shelf.rs`.
+
+- Pictures of a message or an answer are asked for as their row is laid out, as a browser does with
+  `loading="lazy"`. Those of messages out of sight follow by themselves, the latest first, two at a time and only while
+  nothing more is on its way. Asked for all at once, as before, the ones in sight waited for the line with the rest.
+- The files stay in memory for all panes of a server, 96 MB of them; the pixels go with the thread. So a thread that is
+  opened again asks for none of its attachments. A file of the host is shown as it was last, and got again only when
+  `fileRevision` is another one. Nothing of this is on the disk: after a start of the app all are got once.
 
 ## Pictures that move, and formats
 

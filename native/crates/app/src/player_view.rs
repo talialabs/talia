@@ -17,10 +17,12 @@ use crate::{icons, media, pane_view};
 const VIDEO: (f32, f32) = (480.0, 360.0);
 /// Under this its controls have no room; one that is narrower stands between two dark strips.
 const NARROWEST: f32 = 260.0;
-/// Of a video whose size is not known yet.
+/// Of a video whose size was not known when it was first drawn.
 const SHAPE: f32 = 16.0 / 9.0;
 /// A sound's card in an answer, and in a message, where it is as wide as any file's.
 const SOUND: (f32, f32) = (320.0, 256.0);
+/// How high what stands under a sound's name is.
+const LINE: f32 = 18.0;
 /// As the pictures and the cards of files have it.
 const RADIUS: f32 = 16.0;
 /// Behind what lies on a video.
@@ -101,10 +103,10 @@ fn clock(seconds: f64) -> String {
 
 /// The player, or what is said of one that cannot be.
 pub(crate) fn inline(inks: Inks, of: &Of, shown: &Shown) -> El {
-    let whole = if shown.face.lost.is_some() {
-        lost(inks, of, &shown.face)
-    } else if of.video {
+    let whole = if of.video {
         framed(inks, of, shown)
+    } else if shown.face.lost.is_some() {
+        lost(inks, of, &shown.face)
     } else {
         sound(inks, of, shown)
     };
@@ -303,9 +305,10 @@ fn keyed(of: &Of, whole: El) -> El {
     })
 }
 
-/// A video where the conversation has it.
+/// A video where the conversation has it. Its room is the same from the first picture on, whether it
+/// loads, is there or is lost.
 fn framed(inks: Inks, of: &Of, shown: &Shown) -> El {
-    let (width, height) = shown.face.size.unwrap_or((0, 0));
+    let (width, height) = shown.face.room.unwrap_or((0, 0));
     #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
     let shape = if width > 0 && height > 0 {
         width as f32 / height as f32
@@ -320,8 +323,27 @@ fn framed(inks: Inks, of: &Of, shown: &Shown) -> El {
         .aspect_ratio(across / down)
         .radius(RADIUS)
         .clip_rounded(RADIUS)
-        .border(1.0, inks.line)
-        .fill(Color::BLACK);
+        .border(1.0, inks.line);
+    if shown.face.lost.is_some() {
+        let said = Said::of(of, &shown.face);
+        let words = col()
+            .max_w_full()
+            .min_w(0.0)
+            .items_center()
+            .child(name_of(inks, &said.title))
+            .child(said.why(inks));
+        return place.fill(inks.fill).center().child(
+            col()
+                .max_w_full()
+                .px(12.0)
+                .gap(6.0)
+                .items_center()
+                .child(icon(&icons::WARNING, 16.0).color(inks.muted))
+                .child(words)
+                .child(lost_buttons(inks, of, &shown.face)),
+        );
+    }
+    let place = place.fill(Color::BLACK);
     if shown.face.full {
         return place.center().child(
             text("Playing in the full window")
@@ -550,7 +572,7 @@ fn sound(inks: Inks, of: &Of, shown: &Shown) -> El {
     } else {
         waveform(face, &shown.bars, done, rest)
     };
-    let position = slider(of, face, row().h(18.0).items_center().child(drawn));
+    let position = slider(of, face, row().h(LINE).items_center().child(drawn));
     let speed = face.rate;
     let faster = row()
         .key("speed")
@@ -618,15 +640,34 @@ fn waveform(face: &Face, bars: &[f32], done: Color, rest: Color) -> El {
         .children(bars)
 }
 
-/// It cannot be played here: what it is, why, and what can be done.
-fn lost(inks: Inks, of: &Of, face: &Face) -> El {
-    let gone = face.lost == Some(Lost::Gone);
-    let (title, why) = if gone {
-        (format!("{} unavailable", titled(of)), of.caption.clone())
-    } else {
-        let why = "Can’t be played here";
-        (of.name.clone(), why.to_owned())
-    };
+/// What is said of one that cannot be played here.
+struct Said {
+    title: String,
+    why: String,
+}
+
+impl Said {
+    fn of(of: &Of, face: &Face) -> Self {
+        if face.lost == Some(Lost::Gone) {
+            Self {
+                title: format!("{} unavailable", titled(of)),
+                why: of.caption.clone(),
+            }
+        } else {
+            Self {
+                title: of.name.clone(),
+                why: "Can’t be played here".to_owned(),
+            }
+        }
+    }
+
+    fn why(self, inks: Inks) -> El {
+        text(self.why).font(TINY).color(inks.muted).truncate()
+    }
+}
+
+/// What can be done with one that cannot be played here.
+fn lost_buttons(inks: Inks, of: &Of, face: &Face) -> El {
     let word = |key: &'static str, words: &'static str, label: String| {
         row()
             .key(key)
@@ -642,18 +683,30 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
     };
     let open = of.open.clone();
     // There is nothing to open of a file that is gone.
-    let open = (!gone).then(|| {
+    let open = (face.lost != Some(Lost::Gone)).then(|| {
         word("open", "Open", format!("Open {} {}", of.kind(), of.name))
             .on_press(move |app: &mut App| open(app))
     });
     // What another program can play is there to be saved.
-    let save = if gone {
+    let save = if face.lost == Some(Lost::Gone) {
         None
     } else {
         download(of, inks.hover, inks.muted)
     };
     let again = word("again", "Retry", format!("Retry {} {}", of.kind(), of.name))
         .on_press(act(&of.key, Main::reopen_player));
+    row()
+        .items_center()
+        .child(again)
+        .children(open)
+        .children(save)
+}
+
+/// A sound that cannot be played here: what it is, why, and what can be done. As high as its player.
+fn lost(inks: Inks, of: &Of, face: &Face) -> El {
+    let said = Said::of(of, face);
+    let title = name_of(inks, &said.title);
+    let why = row().h(LINE).min_w(0.0).items_center();
     sound_frame(inks, of)
         .child(
             el().size(36.0, 36.0)
@@ -666,16 +719,10 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(name_of(inks, &title))
-                .child(text(why).font(TINY).color(inks.muted).truncate()),
+                .child(title)
+                .child(why.child(said.why(inks).shrink().min_w(0.0))),
         )
-        .child(
-            row()
-                .items_center()
-                .child(again)
-                .children(open)
-                .children(save),
-        )
+        .child(lost_buttons(inks, of, face))
 }
 
 /// The video that fills the window. Its presses act in the pane it is of.

@@ -10,7 +10,7 @@ const out = join(here, "public");
 const logo = join(here, "../docs/design/logo");
 const read = (file) => readFileSync(join(src, file), "utf8");
 
-rmSync(join(out, "a"), { recursive: true, force: true });
+for (const made of ["a", "app"]) rmSync(join(out, made), { recursive: true, force: true });
 mkdirSync(join(out, "a"), { recursive: true });
 
 const names = {};

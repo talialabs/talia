@@ -1,6 +1,6 @@
 //! What is done with a thread's messages and runs: the state, and what changes it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use rune::image::ImageLimits;
@@ -19,6 +19,7 @@ use talia_native_client::{
 
 use super::Main;
 use super::moving;
+use super::picture_shelf::{Key, UnderWay};
 use super::right::Surface;
 use crate::app::Notice;
 
@@ -32,6 +33,8 @@ const DOUBLE_CLICK: f64 = 0.5;
 /// A picture of a sent message.
 #[derive(Clone)]
 pub enum Loaded {
+    /// Its turn comes, or it is seen before that.
+    Waiting,
     Loading,
     Ready(Picture),
     /// It cannot be got or read.
@@ -138,6 +141,8 @@ pub struct State {
     preparing: HashSet<String>,
     /// By attachment.
     pictures: HashMap<String, Loaded>,
+    /// Those that are [`Loaded::Waiting`], or were: the latest of the thread first.
+    later: VecDeque<String>,
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
     /// The picture of the message field that is ready to be copied.
@@ -405,8 +410,9 @@ impl Main {
         self.conversation.pictures_of.clone()
     }
 
-    /// Gets the pictures of the messages of the open thread, and of its side chats, that are
-    /// not here yet.
+    /// Sees to the pictures of the messages of the open thread, and of its side chats, that are
+    /// not here yet: those on screen are asked for as they are drawn, the others in their turn
+    /// ([`super::picture_shelf`]).
     pub(super) fn load_pictures(&mut self) {
         let Some(thread) = self.own_thread().cloned() else {
             return;
@@ -417,6 +423,7 @@ impl Main {
             self.conversation.pictures_of = Some(thread.id.clone());
             let ours = super::on_its_way::PICTURE;
             (self.conversation.pictures).retain(|id, _| id.starts_with(ours));
+            self.conversation.later.clear();
             self.forget_viewed();
         }
         // Also those of the side chats, which hang on this thread.
@@ -434,8 +441,27 @@ impl Main {
             .filter(|one| one.picture && !self.conversation.pictures.contains_key(&one.id))
             .map(|one| one.id)
             .collect();
-        for id in wanted {
-            self.load_picture(id);
+        for id in wanted.into_iter().rev() {
+            let conversation = &mut self.conversation;
+            (conversation.pictures).insert(id.clone(), Loaded::Waiting);
+            conversation.later.push_back(id);
+        }
+        self.next_pictures();
+    }
+
+    /// Takes a picture that waits its turn: this one, or the first.
+    pub(super) fn take_waiting_picture(&mut self, wanted: Option<&str>) -> Option<String> {
+        let State {
+            pictures, later, ..
+        } = &mut self.conversation;
+        let waits = |id: &String| matches!(pictures.get(id), Some(Loaded::Waiting));
+        later.retain(waits);
+        match wanted {
+            Some(wanted) => {
+                let at = later.iter().position(|id| id == wanted)?;
+                later.remove(at)
+            }
+            None => later.pop_front(),
         }
     }
 
@@ -452,9 +478,12 @@ impl Main {
     /// The server's picture of a message is shown with what this app has of it, so that it is
     /// neither asked for nor blank for a moment.
     pub(super) fn hand_picture_on(&mut self, from: &str, to: String) {
-        let pictures = &mut self.conversation.pictures;
-        if let Some(Loaded::Ready(picture)) = pictures.remove(from) {
-            pictures.insert(to, Loaded::Ready(picture));
+        let ours = self.conversation.pictures.remove(from);
+        if let Some(Loaded::Ready(picture)) = ours {
+            let key = Key::Attachment(to.clone());
+            self.shelf.put(key, &picture.file, None);
+            let ready = Loaded::Ready(picture);
+            self.conversation.pictures.insert(to, ready);
             self.conversation.arrived += 1;
         }
     }
@@ -468,23 +497,45 @@ impl Main {
         self.conversation.pictures.remove(id);
     }
 
-    fn load_picture(&mut self, id: String) {
+    pub(super) fn load_picture(&mut self, id: String) {
         self.conversation
             .pictures
             .insert(id.clone(), Loaded::Loading);
-        self.call(attached::ask(&id), move |main, answer| match answer {
-            Ok(value) => match attached::address(&value) {
-                Some(path) => {
-                    let source = Source::Path(path.to_owned());
-                    main.get_file(source, small, move |main, file| match file {
-                        Ok(file) => main.keep_picture(&id, Some(file)),
-                        Err(refusal) => main.without_picture(&id, &refusal),
+        let under_way = self.shelf.begin();
+        if let Some((file, _)) = self.shelf.get(&Key::Attachment(id.clone())) {
+            self.get_file(Source::File(file), small, move |main, file| {
+                main.picture_answered(&id, file, under_way);
+            });
+            return;
+        }
+        self.call(attached::ask(&id), move |main, answer| {
+            let address = answer.map(|value| attached::address(&value).map(str::to_owned));
+            match address {
+                Ok(Some(path)) => {
+                    main.get_file(Source::Path(path), small, move |main, file| {
+                        if let Ok(file) = &file {
+                            // Also where another thread is open by now.
+                            let key = Key::Attachment(id.clone());
+                            main.shelf.put(key, &file.bytes, None);
+                        }
+                        main.picture_answered(&id, file, under_way);
                     });
                 }
-                None => main.keep_picture(&id, None),
-            },
-            Err(refusal) => main.without_picture(&id, &refusal),
+                Ok(None) => {
+                    main.keep_picture(&id, None);
+                    main.picture_came(under_way);
+                }
+                Err(refusal) => main.picture_answered(&id, Err(refusal), under_way),
+            }
         });
+    }
+
+    fn picture_answered(&mut self, id: &str, file: Result<File, Refusal>, under_way: UnderWay) {
+        match file {
+            Ok(file) => self.keep_picture(id, Some(file)),
+            Err(refusal) => self.without_picture(id, &refusal),
+        }
+        self.picture_came(under_way);
     }
 
     /// Only the server's "no" is for good; after anything else it is asked again.

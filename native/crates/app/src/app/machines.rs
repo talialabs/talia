@@ -1465,6 +1465,8 @@ impl Main {
         // What the chips of those drafts point at.
         self.review = old.review;
         self.browser_mark.take_over(&mut old.browser_mark);
+        self.shelf = old.shelf;
+        self.shapes = old.shapes;
         // With what is still being read or made ready, which goes on.
         self.field = old.field;
         self.field.unanswered();
