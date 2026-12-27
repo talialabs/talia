@@ -1480,7 +1480,7 @@ mod tests {
             Ok(Command::Version) => Err("version".to_owned()),
             Ok(Command::Import(_)) => Err("import".to_owned()),
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
-            Ok(Command::Service(_)) => Err("service".to_owned()),
+            Ok(Command::Service(_) | Command::LookAtTailscale { .. }) => Err("service".to_owned()),
             Ok(Command::Tunnel(..)) => Err("tunnel".to_owned()),
             Ok(Command::Connect(..)) => Err("connect".to_owned()),
             Err(error) => Err(error.to_string()),

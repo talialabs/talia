@@ -23,6 +23,9 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   off without a restart. Every question comes before the sign-in, which reads the terminal by itself. `status
   --json` has upstream's keys, with `connect: null` as in its builds without T3 Connect. While a server
   runs, its own record says who can reach it, not the unit; a server started by hand is named.
+- `talia service tailscale` is for the desktop app's switch alone and not in the help. Without `on` or `off` it says
+  as JSON what stands in the way (`talia_tailscale::look`); with one it installs the same service again with
+  `--tailscale-serve` alone changed. It is a command and no call of the server, so that no paired device can use it.
 - `ensure.rs`: a server in the background for `talia connect`. It installs the service with the usual options
   when there is none (on the next free port when 4773 is taken), and starts one that is down as it is: it never
   writes a unit that is there, whatever version or options that has, so it need not ask. `Failed` and `Stuck`
