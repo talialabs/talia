@@ -15,7 +15,7 @@ use crate::app::{App, Main, PaneId};
 use crate::dialogs;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
-use crate::web_engine::tab::{Mark, Tab as _};
+use crate::web_engine::tab::Mark;
 
 /// A card over the page, which takes the presses that fall on it.
 fn card(look: &Look) -> El {

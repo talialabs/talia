@@ -996,7 +996,8 @@ fn an_agents_pointer_takes_no_press_of_the_persons() {
     let mark = trial.rect("browser-agent-pointer");
     let tip = (mark[0] + 3.0, mark[1] + 3.0);
     assert_eq!(tip, (page[0] + 50.0, page[1] + 40.0));
-    // It is over the page, which has the press all the same.
+    // It is over the page, which has the press all the same. For a native view, which has holes under
+    // what is drawn over it, only the trial on a Mac shows that.
     assert!(!trial.has_keys(PAGE));
     trial.runtime.pointer_down(tip.0 + 4.0, tip.1 + 6.0);
     trial.runtime.pointer_up(tip.0 + 4.0, tip.1 + 6.0);
