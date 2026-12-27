@@ -7,7 +7,7 @@ use talia_native::app::settings::Page;
 use talia_native::web_engine::tab::{Tabs, Unfit};
 use talia_native_client::{Action, Event};
 
-use super::{Lost, Said, Server, Trial, calls, on, place};
+use super::{Lost, Said, Server, Surface, Trial, calls, on, place};
 use crate::{enter, settle};
 
 const AT: &str = "https://a.example/";
@@ -177,6 +177,51 @@ fn a_tab_that_can_not_run_keeps_its_address_over_a_new_connection() {
     trial.runtime.click("browser-check-again");
     trial.is(Tabs::Run);
     assert_eq!(trial.page(0).opened.address, AT);
+}
+
+#[test]
+fn a_tab_keeps_its_address_where_the_engine_does_not_start() {
+    let mut trial = on();
+    trial.opens(Some(AT), "tab_5");
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
+    trial.tick();
+    // Another tab in front, then this one again.
+    trial.opens(None, "tab_6");
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_5".to_owned()));
+    });
+    trial.tick();
+    let before = trial.told().len();
+    trial.comes_back_to(AT);
+    assert!(trial.named("No WebKitGTK."));
+    let told = trial.told().split_off(before);
+    assert!(!told.is_empty());
+    assert!(
+        told.iter().all(|one| one["navStatus"]["url"] == AT),
+        "{told:?}"
+    );
+    // What is typed there is answered too.
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "b.example");
+    settle(&mut trial.runtime);
+    assert!(trial.named("No WebKitGTK."));
+    let main = trial.runtime.state.main().expect("main");
+    assert_eq!(*main.page.address.text, *"https://b.example/");
+}
+
+#[test]
+fn a_tab_keeps_its_address_on_a_computer_without_an_engine() {
+    let mut trial = on();
+    trial.asks_for(AT);
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").set_web_engine(None, None);
+    });
+    trial.names("tab_5");
+    trial.comes_back_to(AT);
+    assert!(trial.named("This computer has no web engine that talia can use."));
+    let told = trial.told();
+    assert!(!told.is_empty() && told.iter().all(|one| one["navStatus"]["url"] == AT));
 }
 
 #[test]
