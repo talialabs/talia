@@ -10,6 +10,7 @@ use std::sync::Arc;
 use rune::Pixels;
 use rune_text_fonts::fonts::default_fonts::native_inter_bytes;
 use serde_json::json;
+use skrifa::{FontRef, MetadataProvider as _};
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::favicons::{self, Version};
@@ -58,23 +59,52 @@ fn key(project: &wire::Project) -> Key {
     (project.workspace_root.clone(), project.favicon_path.clone())
 }
 
-/// Whether an SVG may have words in it: only then the fonts are worth reading. A compressed one
-/// does not say.
+/// Whether an SVG has words that the app's Inter can set. One character that it lacks, such as an
+/// emoji, would be drawn as an empty box, and Rune puts the words of a `foreignObject` in one line at
+/// its corner: such a file is better without its words. So is a compressed one, which does not say.
 fn has_words(file: &[u8]) -> bool {
-    file.starts_with(&[0x1F, 0x8B]) || file.windows(4).any(|four| four == b"text")
+    let Ok(file) = std::str::from_utf8(file) else {
+        return false;
+    };
+    if !file.contains("text") || file.contains("foreignObject") {
+        return false;
+    }
+    // Also those that are written as a number, `&#x1F680;`.
+    let numbers = file.split("&#").skip(1).filter_map(|rest| {
+        let (number, _) = rest.split_once(';')?;
+        let code = match number.strip_prefix('x') {
+            Some(hex) => u32::from_str_radix(hex, 16),
+            None => number.parse(),
+        };
+        char::from_u32(code.ok()?)
+    });
+    let file = file.trim_start_matches('\u{FEFF}');
+    let mut rare = { file.chars().chain(numbers) }
+        .filter(|one| !one.is_ascii())
+        .peekable();
+    if rare.peek().is_none() {
+        return true;
+    }
+    FontRef::new(native_inter_bytes(0)).is_ok_and(|font| {
+        let known = font.charmap();
+        rare.all(|one| known.map(one).is_some())
+    })
 }
 
 /// The size and the pixels of an SVG, drawn by Rune, which fetches nothing the file names and knows
 /// no font but those it is given: without one it leaves the words out. They are set in the app's
 /// own Inter, regular or semibold, whatever font the file names.
 pub(crate) fn svg(file: &[u8], side: u32) -> Option<(u32, u32, Vec<u8>)> {
-    let mut options = rune::SvgRasterOptions::new(side);
+    let plain = rune::SvgRasterOptions::new(side);
     if has_words(file) {
-        for weight in [0, 2] {
-            options = options.font_bytes(Arc::clone(native_inter_bytes(weight)));
+        let fonts = [0, 2].map(|weight| Arc::clone(native_inter_bytes(weight)));
+        let options = { fonts.into_iter() }.fold(plain.clone(), |all, one| all.font_bytes(one));
+        // Words can take a large file over one of Rune's limits: then it is drawn without them.
+        if let Ok(drawn) = rune::svg_rgba_with_options(file, &options) {
+            return Some(drawn);
         }
     }
-    rune::svg_rgba_with_options(file, &options).ok()
+    rune::svg_rgba_with_options(file, &plain).ok()
 }
 
 /// The pixels of a picture or an SVG.
@@ -422,14 +452,19 @@ mod tests {
     const PICTURE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
 <rect width="8" height="8" fill="#c02"/></svg>"##;
 
-    /// An icon as many projects have it: a letter on a tile, in the fonts of whoever looks at it.
-    fn letter(font: &str) -> String {
+    /// A tile with something white on it.
+    fn tile(inside: &str) -> String {
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<rect width="64" height="64" rx="14" fill="#dc2626"/>
-<text x="32" y="32" dy="0.35em" text-anchor="middle" {font} font-size="32" fill="#ffffff">A</text>
-</svg>"##
+<rect width="64" height="64" rx="14" fill="#dc2626"/><g fill="#ffffff">{inside}</g></svg>"##
         )
+    }
+
+    /// An icon as many projects have it: a letter in the fonts of whoever looks at it.
+    fn lettered(letter: &str, font: &str) -> String {
+        tile(&format!(
+            r#"<text x="32" y="32" dy="0.35em" text-anchor="middle" {font} font-size="32">{letter}</text>"#
+        ))
     }
 
     /// Where the white of the letter is, as left, top, right and bottom, and how much of it.
@@ -461,7 +496,7 @@ mod tests {
             r#"font-family="serif""#.to_owned(),
             String::new(),
         ] {
-            let drawn = drawn(letter(&font).as_bytes(), SIDE).expect("a picture");
+            let drawn = drawn(lettered("A", &font).as_bytes(), SIDE).expect("a picture");
             assert_eq!(drawn.size, (SIDE, SIDE));
             let ([left, top, right, bottom], much) = white(&drawn).expect("a letter");
             assert!(much > 60, "{font}: {much}");
@@ -475,10 +510,27 @@ mod tests {
     #[test]
     fn a_bold_letter_is_bolder() {
         let much = |weight: &str| {
-            let file = letter(&format!(r#"font-weight="{weight}""#));
+            let file = lettered("A", &format!(r#"font-weight="{weight}""#));
             white(&drawn(file.as_bytes(), SIDE).expect("a picture")).map(|(_, much)| much)
         };
         assert!(much("600") > much("400"));
+    }
+
+    /// Never an empty box: the tile alone, as before there were fonts.
+    #[test]
+    fn words_that_inter_cannot_set_are_left_out() {
+        let has_white = |file: &str| {
+            let drawn = drawn(file.as_bytes(), SIDE).expect("a picture");
+            white(&drawn).is_some()
+        };
+        for letter in ["É", "Ж", "&#x416;", "&#1046;"] {
+            assert!(has_white(&lettered(letter, "")), "{letter}");
+        }
+        for letter in ["🚀", "&#x1F680;", "&#128640;", "文", "א"] {
+            assert!(!has_white(&lettered(letter, "")), "{letter}");
+        }
+        let page = r#"<foreignObject width="64" height="64"><p>text</p></foreignObject>"#;
+        assert!(!has_white(&tile(page)));
     }
 
     /// A server over SSH is reached through a door on this computer with another port each time.

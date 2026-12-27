@@ -37,6 +37,8 @@ rune.workspace = true
 rune-kit.workspace = true
 rune-notify.workspace = true
 rune-text-fonts.workspace = true
+# Which characters the font above has.
+skrifa.workspace = true
 talia-native-client = { path = "../client" }
 talia-native-page = { path = "../page" }
 talia-native-parts = { path = "../parts" }
