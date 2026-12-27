@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::app::browser_mark::MarkTool;
 use crate::{browser_scenes, scenes};
 
-/// A page with its button selected, a box and a line, and a word about them.
+/// A page with its button selected and a box round it, a line, and a word about the button.
 pub fn marking(app: &mut App, dark: bool) {
     browser_scenes::page(app, dark);
     let Some(main) = app.main_mut() else { return };
@@ -38,11 +38,11 @@ pub fn marking(app: &mut App, dark: bool) {
         })
         .collect();
     drawn(main, MarkTool::Draw, &wave);
-    drawn(main, MarkTool::Region, &[(300.0, 490.0), (570.0, 690.0)]);
+    drawn(main, MarkTool::Region, &[(30.0, 410.0), (220.0, 474.0)]);
     browser_scenes::seen(
         main,
         Seen::Said(json!({"type": "boxed", "found": 0,
-            "rect": {"x": 300, "y": 490, "width": 270, "height": 200}})),
+            "rect": {"x": 30, "y": 410, "width": 190, "height": 64}})),
     );
     if let Some(tab) = main.page.live.as_ref().map(|live| live.tab.clone())
         && let Some(thread) = main.thread_id().map(str::to_owned)
