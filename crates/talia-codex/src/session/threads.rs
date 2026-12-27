@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
+use talia_agent_names as names;
 use talia_model::*;
 use talia_provider::{EnsureThread, McpSession, ResumeThread, StartTurn};
 
@@ -24,6 +25,7 @@ impl Load {
                 .collect(),
             background_compaction: params.get("config").is_some_and(background),
             own: Own::of(params),
+            is_config_unread: config.is_none(),
         }
     }
 }
@@ -66,6 +68,8 @@ pub(super) struct Load {
     background_compaction: bool,
     /// What this server's own MCP servers are called there, if it has them.
     pub own: Option<Own>,
+    /// Codex could not say what is configured, and the person does not know it.
+    pub is_config_unread: bool,
 }
 
 /// The thread the user sees waits for a resume, until this is dropped.
@@ -362,7 +366,10 @@ impl Shared {
             self.lock().archived.remove(native);
         }
         if let Some(id) = answer["thread"]["id"].as_str() {
-            if let (Some(_), Some(path)) = (load.own, answer["thread"]["path"].as_str())
+            // Under the old names of the servers the old calls are right.
+            let has_new_names = load.own.is_some_and(|own| own.has(names::SERVER));
+            if has_new_names
+                && let Some(path) = answer["thread"]["path"].as_str()
                 && called_old_names(path.to_owned()).await
             {
                 self.lock().old_names.insert(id.to_owned());

@@ -20,6 +20,9 @@ const RESTRICTS: [&str; 5] = [
     "tools",
 ];
 
+/// For a person: rules for single tools count only when talia can rename them.
+pub const CONFIG_UNREAD: &str = "Codex could not say what its `config.toml` has. If you switched off single tools of talia there by their old names (`t3_…`, under `mcp_servers.t3-code`), they are not switched off in this conversation. Write their new names there, without `t3_`, and this no longer depends on it.";
+
 /// What a configuration says of talia's servers, by their old names, about what
 /// of them may be used. The tools have their new names in it. What talia sets
 /// itself counts before it, as with Codex's own way to join the two.

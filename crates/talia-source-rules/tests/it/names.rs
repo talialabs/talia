@@ -16,6 +16,10 @@ const RENAMED_LATER: &[(&str, &str)] = &[
         "reads names that an agent made of ours",
     ),
     (
+        "talia-codex/src/old_names.rs",
+        "tells a person what was renamed",
+    ),
+    (
         "talia-claude/src/old_names.rs",
         "tells a person what was renamed",
     ),

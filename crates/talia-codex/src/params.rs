@@ -126,7 +126,7 @@ impl Own {
     /// same name, and refuses the thread when the two do not go together. Next
     /// to a server of the user's that is called as talia's, talia's keep the
     /// names they have on the wire. So they do when Codex could not say what it
-    /// has: then what the user forbade by those names still goes on.
+    /// has: then what the user set for the whole server still goes on.
     fn beside(config: Option<&Config>) -> Self {
         match config.is_none() || is_name_taken(config) {
             true => Self::STORED,

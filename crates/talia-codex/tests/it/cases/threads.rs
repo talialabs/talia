@@ -276,6 +276,37 @@ async fn a_thread_gets_the_servers_of_its_session() {
     assert_eq!(config["skills"], skills);
 }
 
+#[tokio::test]
+async fn a_person_hears_once_that_codex_did_not_read_its_config() {
+    let mut play = Play::with(Path::new("/nowhere"), |host| {
+        host.mcp.set(mcp_session(McpTools::default()));
+    })
+    .await;
+    let started = does(&play, |runtime, _| async move {
+        runtime.ensure_thread(ensure()).await
+    });
+    play.codex
+        .refuses_with("config/read", -32001, "Server overloaded")
+        .await;
+    let asked = {
+        let unread = json!({ "thread": { "id": "unread", "createdAt": 1, "updatedAt": 1 } });
+        play.codex.takes("thread/start", unread).await
+    };
+    play.thread = soon(started).await.unwrap().unwrap();
+    // Codex joins these with what the person has under the same names.
+    let servers = asked["config"].as_object().unwrap();
+    assert!(servers.contains_key("mcp_servers.t3-code"));
+    assert!(!servers.contains_key("mcp_servers.talia"));
+    for turn in ["one", "two"] {
+        play.start(turn, turn).await;
+        play.ends("unread", turn, "completed", Value::Null).await;
+    }
+    let notices = play.latest("system_notice").await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let text = notices[0]["message"].as_str().unwrap();
+    assert!(text.contains("could not say"), "{text}");
+}
+
 // 2453
 #[tokio::test]
 async fn an_older_codex_gets_the_notes_back_that_it_drops_when_it_compacts() {

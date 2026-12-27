@@ -22,6 +22,7 @@ use crate::params::{is_name_taken, turn_params, turn_trigger};
 
 const TITLE_TAKEN: &str = "An MCP server has talia's name";
 const NAME_TAKEN: &str = "Your Codex configuration has an MCP server called `talia` or `talia-direct`, which are the names of talia's own. Yours is switched off in talia's threads. Give it another name in Codex's `config.toml` to use it here.";
+const TITLE_CONFIG_UNREAD: &str = "Codex did not read its configuration";
 const TITLE_OLD_NAMES: &str = "Talia's tools have new names";
 
 impl Shared {
@@ -296,6 +297,15 @@ impl Shared {
                 let told = state
                     .events
                     .warn(id, "mcp-name-taken", TITLE_TAKEN, NAME_TAKEN, now);
+                step.events.extend(told.events);
+                step.actions.extend(told.actions);
+            }
+            let load = state.loads.get_mut(native).filter(|it| it.own.is_some());
+            if load.is_some_and(|it| std::mem::take(&mut it.is_config_unread)) {
+                let (key, title) = ("config-unread", TITLE_CONFIG_UNREAD);
+                let told = state
+                    .events
+                    .warn(id, key, title, old_names::CONFIG_UNREAD, now);
                 step.events.extend(told.events);
                 step.actions.extend(told.actions);
             }
