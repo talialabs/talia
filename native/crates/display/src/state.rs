@@ -42,7 +42,6 @@ pub(crate) struct Buffer {
 impl Buffer {
     /// Whether it lies in its pool, and has pixels that are read here.
     pub(crate) fn is_sound(&self) -> bool {
-        let sides = 1..=LONGEST;
         let formats = [wl_shm::Format::Argb8888, wl_shm::Format::Xrgb8888];
         let end = i64::from(self.offset) + i64::from(self.stride) * i64::from(self.height);
         let size = *self
@@ -50,10 +49,10 @@ impl Buffer {
             .size
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        sides.contains(&self.width)
-            && sides.contains(&self.height)
+        self.width > 0
+            && self.height > 0
             && self.offset >= 0
-            && self.stride >= self.width * 4
+            && i64::from(self.stride) >= i64::from(self.width) * 4
             && end <= i64::from(size)
             && formats.contains(&self.format)
     }
@@ -210,9 +209,18 @@ impl State {
             Tell::Button(button, down, held) => self.button(button, down, held),
             Tell::Wheel(right, down, held) => self.wheel(right, down, held),
             Tell::Key { press, down, held } => self.key(&press, down, held),
+            Tell::DragOff => {
+                if self.dragged_in() == Some(window) {
+                    self.end_drag(false);
+                }
+            }
             Tell::Focus(focused) => self.focus(window, focused),
             Tell::Clipboard(text) => self.clipboard(text),
             Tell::Closed => {
+                if self.dragged_in() == Some(window) {
+                    self.end_drag(false);
+                }
+                self.window_gone(window);
                 let before = self.screen();
                 let gone = self.windows.remove(&window);
                 self.screen_changed(before);
@@ -439,7 +447,10 @@ impl State {
             return;
         };
         match said {
-            Request::Attach { buffer, .. } => pending.buffer = Some(buffer),
+            Request::Attach { buffer, x, y } => {
+                pending.buffer = Some(buffer);
+                self.offset(&surface.id(), [x, y]);
+            }
             Request::Damage {
                 x,
                 y,
@@ -619,6 +630,9 @@ impl State {
         over.filter_map(|id| {
             let surface = self.surfaces.get(id)?;
             surface.picture.as_ref()?;
+            if self.is_dragged(id) {
+                return None;
+            }
             let (of, [left, top]) = self.place(id)?;
             if of != window {
                 return None;
@@ -647,8 +661,13 @@ fn sound(size: Size) -> Size {
     }
 }
 
-/// Brings a surface's picture to what the buffer says, of which only `parts` are new.
+/// Brings a surface's picture to what the buffer says, of which only `parts` are new. One that is too large, as
+/// a long thing of a page that is dragged, is not shown.
 fn show(picture: &mut Option<Picture>, buffer: &Buffer, parts: &[Part]) -> io::Result<()> {
+    if buffer.width.max(buffer.height) > LONGEST {
+        *picture = None;
+        return Ok(());
+    }
     let side = |side: i32| u32::try_from(side).unwrap_or(0);
     let (width, height) = (side(buffer.width), side(buffer.height));
     let is_same = |one: &Picture| one.width == width && one.height == height;

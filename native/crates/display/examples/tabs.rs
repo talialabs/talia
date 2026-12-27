@@ -5,7 +5,7 @@
 //!
 //! `> <word> <n> <field>...` goes to the program (`tabs.c`), with `BASE` for the base. `wait <ms>`,
 //! `until <words>` (come from the program in a line, or 20 seconds),
-//! `size <n> <w> <h> <scale>`, `at <n> <x> <y>`, `press`, `middle`, `right`, `focus <n>`,
+//! `size <n> <w> <h> <scale>`, `at <n> <x> <y>`, `press`, `hold`, `let`, `off`, `middle`, `right`, `focus <n>`,
 //! `type <text>`, `key <name>`, `keep <n> <file>` (a PPM picture), `pictures <n>`, `closed <n>`,
 //! `door [<proxy>]` (the answer to the last wish for one), `save <download>`, `files` (what lies in the downloads), `crash` (ends what runs the pages).
 
@@ -191,6 +191,7 @@ mod linux {
                     let down = does == "hold";
                     screen.tell(over, Tell::Button(Button::Left, down, Held::default()));
                 }
+                "off" => screen.tell(over, Tell::DragOff),
                 "middle" => click(Button::Middle),
                 "right" => click(Button::Right),
                 "type" => {

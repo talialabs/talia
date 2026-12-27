@@ -117,7 +117,49 @@ cask.onmousedown = () => {
 console.log('the desk is open');
 </script>"""
 
+# What a person drags from one place of it to another. The thief wants a file of the computer that the person
+# never gave: by a name that it says it carries, and by a link.
+DRAGS = """<!doctype html><title>drags</title><meta charset=utf-8>
+<style>* { margin: 0; user-select: none } body > * { position: fixed; width: 90px; height: 50px; background: #cde } #words { user-select: text }</style>
+<div id=crate draggable=true style="left:0;top:0">Crate</div> <div id=thief draggable=true style="left:100px;top:0">Thief</div>
+<a id=link href="file:///etc/passwd" style="left:200px;top:0">Link to a file</a>
+<div id=barge style="left:0;top:100px">Barge</div> <div id=sail style="left:200px;top:100px">Sail</div>
+<input id=hull style="left:300px;top:100px"> <div id=words style="left:300px;top:0">green lamp</div> <button id=bell style="left:400px;top:100px">Bell</button>
+<div id=slow draggable=true style="left:500px;top:0">Slow</div> <div id=slower draggable=true style="left:500px;top:200px">Slower</div>
+<script>
+let said = [];
+const say = (words) => { said.push(words); document.title = said.join(', '); };
+crate.ondragstart = (e) => { said = []; e.dataTransfer.setData('text/plain', 'crate'); e.dataTransfer.setData('x/cargo', '7'); e.dataTransfer.effectAllowed = 'move'; say('begins ' + e.isTrusted); };
+crate.ondragend = thief.ondragend = link.ondragend = (e) => say('ends ' + e.dataTransfer.dropEffect);
+crate.onmouseup = () => say('is let go');
+bell.onclick = () => say('bell');
+barge.onmousedown = () => say('pressed');
+slow.ondragstart = slower.ondragstart = (e) => {
+  said = []; const till = Date.now() + (e.target === slow ? 1500 : 3000); while (Date.now() < till);
+  e.dataTransfer.setData('text/plain', 'slow'); e.dataTransfer.effectAllowed = 'move'; say(e.target.id);
+};
+slow.ondragend = slower.ondragend = (e) => say('ends ' + e.dataTransfer.dropEffect);
+hull.oninput = () => say('hull ' + hull.value);
+thief.ondragstart = (e) => {
+  said = []; const name = 'file:///etc/passwd';
+  for (const kind of ['text/uri-list', 'URL', 'text/x-moz-url', '_NETSCAPE_URL', 'x-special/gnome-copied-files', 'application/vnd.portal.files']) e.dataTransfer.setData(kind, name);
+  e.dataTransfer.setData('text/html', '<img src="' + name + '"><a href="' + name + '">x</a>');
+  say('thief');
+};
+link.ondragstart = () => { said = []; say('link'); };
+barge.ondragenter = () => say('reached');
+barge.ondragleave = () => say('left');
+barge.ondragover = (e) => { e.preventDefault(); if (e.dataTransfer.effectAllowed === 'move') e.dataTransfer.dropEffect = 'move'; };
+barge.ondrop = async (e) => {
+  e.preventDefault(); const all = e.dataTransfer;
+  const files = [...all.files, ...[...all.items].map((one) => one.getAsFile?.()).filter(Boolean)];
+  say(['takes', all.getData('text/plain'), all.getData('x/cargo'), [...all.types].join('+'), files.length + ' files'].join(' '));
+  for (const one of files) say('file ' + one.name + ' ' + await one.text().then((text) => text.slice(0, 9), () => 'unread'));
+};
+</script>"""
+
 PAGES = {
+    "/drags": DRAGS,
     "/agent": AGENT,
     "/agent-frame": "<!doctype html><title>Signals</title><button onclick=\"parent.postMessage('signal ' + event.isTrusted, '*')\">Signal</button><b id=hold>Hold</b><script>let seen;hold.ondragover=(e)=>{e.preventDefault();const all=e.dataTransfer;const now='sees '+[...all.types].includes('x/cargo')+' '+(all.getData('x/cargo')||'nothing');if(now!==seen)parent.postMessage(seen=now,'*')};hold.ondrop=(e)=>{e.preventDefault();parent.postMessage('takes '+e.dataTransfer.getData('x/cargo'),'*')}</script>",
     "/": HOME,
