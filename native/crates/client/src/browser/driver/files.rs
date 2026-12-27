@@ -225,14 +225,14 @@ impl Driver {
         let said: Vec<_> = files.iter().map(|file| file.said.clone()).collect();
         let order = json!({ "do": "takes", "object": object, "files": said });
         let upload = self.ask(of, order).await?;
-        let sent = self.sends(&files, of, &upload, &is_last).await;
+        let sent = self.hands_out(&files, of, &upload, &is_last).await;
         let last = if sent.is_ok() { "gives" } else { "drops" };
         let ended = self.ask(of, json!({ "do": last, "upload": upload })).await;
         sent.and(ended).map(|_| json!({}))
     }
 
     /// The bytes of the files, a part at a time.
-    async fn sends(
+    async fn hands_out(
         &self,
         files: &[Given],
         of: &str,
