@@ -233,3 +233,47 @@ wait 700
 at 2 450 130
 press
 wait 500
+# The same, but nothing is held by then.
+at 1 550 30
+hold
+wait 100
+at 1 560 40
+at 1 565 58
+wait 100
+let
+wait 2000
+# Two slow pages, and a third tab: the first takes the pointer from the second, which hears of no button then.
+size 3 640 480 1
+> open 3 BASE/drags
+> seen 3 1
+wait 1500
+at 1 550 30
+hold
+wait 100
+at 1 560 40
+at 1 565 58
+wait 100
+let
+at 2 550 230
+hold
+wait 100
+at 2 560 240
+at 2 565 258
+wait 1900
+let
+at 3 500 300
+hold
+wait 2000
+at 3 60 115
+wait 60
+at 3 58 118
+wait 60
+at 3 55 122
+wait 60
+at 3 50 130
+wait 60
+let
+wait 700
+at 3 450 130
+press
+wait 500

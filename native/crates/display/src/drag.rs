@@ -87,6 +87,10 @@ impl State {
         source: wl_data_source::WlDataSource,
         icon: Option<&wl_surface::WlSurface>,
     ) {
+        // GTK takes the first thing that the page allows for done until it hears otherwise.
+        if source.version() >= 3 {
+            source.action(DndAction::empty());
+        }
         let place = self.seat.pointer;
         let (Some((window, ..)), true) = (place, self.shows && self.seat.holds_first()) else {
             return source.cancelled();
@@ -95,10 +99,6 @@ impl State {
             return source.cancelled();
         }
         self.leave_surface();
-        // GTK takes the first thing that the page allows for done until it hears otherwise.
-        if source.version() >= 3 {
-            source.action(DndAction::empty());
-        }
         // What is a window or a menu stays one.
         let icon = icon.filter(|icon| {
             let surface = self.surfaces.get(&icon.id());

@@ -125,7 +125,7 @@ DRAGS = """<!doctype html><title>drags</title><meta charset=utf-8>
 <a id=link href="file:///etc/passwd" style="left:200px;top:0">Link to a file</a>
 <div id=barge style="left:0;top:100px">Barge</div> <div id=sail style="left:200px;top:100px">Sail</div>
 <input id=hull style="left:300px;top:100px"> <div id=words style="left:300px;top:0">green lamp</div> <button id=bell style="left:400px;top:100px">Bell</button>
-<div id=slow draggable=true style="left:500px;top:0">Slow</div>
+<div id=slow draggable=true style="left:500px;top:0">Slow</div> <div id=slower draggable=true style="left:500px;top:200px">Slower</div>
 <script>
 let said = [];
 const say = (words) => { said.push(words); document.title = said.join(', '); };
@@ -134,8 +134,11 @@ crate.ondragend = thief.ondragend = link.ondragend = (e) => say('ends ' + e.data
 crate.onmouseup = () => say('is let go');
 bell.onclick = () => say('bell');
 barge.onmousedown = () => say('pressed');
-slow.ondragstart = (e) => { said = []; const till = Date.now() + 1500; while (Date.now() < till); e.dataTransfer.setData('text/plain', 'slow'); e.dataTransfer.effectAllowed = 'move'; say('slow'); };
-slow.ondragend = (e) => say('ends ' + e.dataTransfer.dropEffect);
+slow.ondragstart = slower.ondragstart = (e) => {
+  said = []; const till = Date.now() + (e.target === slow ? 1500 : 3000); while (Date.now() < till);
+  e.dataTransfer.setData('text/plain', 'slow'); e.dataTransfer.effectAllowed = 'move'; say(e.target.id);
+};
+slow.ondragend = slower.ondragend = (e) => say('ends ' + e.dataTransfer.dropEffect);
 hull.oninput = () => say('hull ' + hull.value);
 thief.ondragstart = (e) => {
   said = []; const name = 'file:///etc/passwd';

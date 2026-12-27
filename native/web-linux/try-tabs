@@ -145,10 +145,12 @@ never 'BASE/drags\|.*(file |root)'
 # What did not get anywhere is not said to be moved, and what is called off is not dropped.
 heard 'at\|1\|1\|BASE/drags\|begins true, ends none\|.*'
 heard 'at\|1\|1\|BASE/drags\|begins true, reached, (left, ends none|ends none, left), pressed\|.*'
-# Nor does it come into the tab where the person holds something by then.
-heard 'at\|1\|1\|BASE/drags\|slow, ends none\|.*'
+# Nor does it come into a tab where the person holds something by then.
+[ "$(grep -c '^at|1|1|BASE/drags|slow, ends none|' "$work/heard")" -ge 3 ] || fail 'a page that was too slow does not hear so'
+heard 'at\|2\|1\|BASE/drags\|slower, ends none\|.*'
+heard 'at\|3\|1\|BASE/drags\|bell\|.*'
 heard 'at\|2\|1\|BASE/drags\|bell\|.*'
-never '^at\|2\|.*(reached|takes)'
+never '^at\|[23]\|.*(reached|takes)'
 # Whatever a page asks for, and however: an agent has only what Chromium opens as a tab.
 parts=()
 for part in 0 1 2 3; do

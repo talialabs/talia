@@ -101,8 +101,6 @@ typedef struct {
   gint64 *looked;
   /* When somebody pressed here last. */
   gint64 pressed;
-  /* The button that things are dragged with is down since a press here. */
-  gboolean holds;
   /* Where it, or a frame of it, was not let. */
   char *refused;
 } Tab;
@@ -124,6 +122,8 @@ typedef struct {
 } Held;
 
 static GHashTable *all;
+/* The tab where the button that things are dragged with was pressed last, or none once it is let go. */
+static guint holder;
 /* The downloads that run, and the files of those that have ended. */
 static GHashTable *running, *kept;
 static WebKitWebContext *context;
@@ -762,12 +762,12 @@ static gboolean is_pressed(const Tab *tab, gboolean is_gesture) {
 static gboolean pressed(GtkWidget *view, GdkEvent *event, gpointer data) {
   Tab *tab = data;
   tab->pressed = g_get_monotonic_time();
-  if (event->type == GDK_BUTTON_PRESS && event->button.button == GDK_BUTTON_PRIMARY) tab->holds = TRUE;
+  if (event->type == GDK_BUTTON_PRESS && event->button.button == GDK_BUTTON_PRIMARY) holder = tab->number;
   return FALSE;
 }
 
 static gboolean released(GtkWidget *view, GdkEvent *event, gpointer data) {
-  if (event->button.button == GDK_BUTTON_PRIMARY) ((Tab *)data)->holds = FALSE;
+  if (event->button.button == GDK_BUTTON_PRIMARY) holder = 0;
   return FALSE;
 }
 
@@ -781,10 +781,11 @@ static gboolean calls_off(gpointer drag) {
 /* A page may take its time to say what is dragged. When the person has let go meanwhile and holds something in
  * another tab, GTK would drag the thing of this page there. The engine hears of the end only once it has begun. */
 static void drags(GtkWidget *view, GdkDragContext *drag, gpointer data) {
-  Tab *tab = data;
-  if (!tab->holds) g_idle_add_full(G_PRIORITY_HIGH, calls_off, g_object_ref(drag), g_object_unref);
-  /* The view hears nothing of the button while it lasts. */
-  tab->holds = FALSE;
+  if (holder == ((Tab *)data)->number)
+    /* No view hears of the button while it lasts. */
+    holder = 0;
+  else
+    g_idle_add_full(G_PRIORITY_HIGH, calls_off, g_object_ref(drag), g_object_unref);
 }
 
 typedef struct {
