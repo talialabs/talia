@@ -38,7 +38,8 @@ fn entries<'a>(text: &'a str, known: &BTreeSet<&str>) -> Vec<(&'a str, &'a str)>
 
 /// Whether the text names something of this module, and not of one whose name only ends the same.
 fn names_module(text: &str, module: &str) -> bool {
-    { text.match_indices(&format!("{module}::")) }.any(|(at, _)| {
+    let path = format!("{module}::");
+    { text.match_indices(&path) }.any(|(at, _)| {
         !text[..at].ends_with(|before: char| before.is_alphanumeric() || before == '_')
     })
 }
