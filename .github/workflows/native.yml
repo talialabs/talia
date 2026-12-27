@@ -175,7 +175,7 @@ jobs:
     if: ${{ inputs.mac != 'false' && !inputs.named && !inputs.built }}
     runs-on: macos-15
     # The server inside the app alone took 43 minutes here as it is released. All the building took 78 (Dec 26), and
-    # the trials below may take 45.
+    # the trials below may take 55.
     timeout-minutes: 135
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
