@@ -8,8 +8,8 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result, file};
-use crate::size;
 use crate::source::{Before, How, Source};
+use crate::{antigravity, files, size};
 
 // Measured (`tests/space/measure`) for made-up databases of many shapes on ext4,
 // XFS, btrfs and APFS: the worst of each, before the margin. In hundredths of
@@ -23,6 +23,8 @@ const CHANGES: u64 = 3;
 const SEARCH: u64 = 4;
 /// What sorting for them takes in the temporary folder, of the messages.
 const SORT: u64 = 6;
+/// The same for the other indexes, of what the database holds.
+const SORT_OTHERS: u64 = 6;
 /// The records of threads in the old format, of their messages, and the same
 /// while they are made.
 const CONVERTED: u64 = 8;
@@ -50,13 +52,29 @@ pub(crate) struct Needs {
     /// The database as it is, with its log.
     database: u64,
     log: u64,
-    /// Attachments and conversations.
-    pub files: u64,
+    files: Files,
     /// The database of the talia in use that it goes into.
     own: Option<u64>,
     /// Whether a copy on the target's disk can share the blocks of the source,
     /// and of what is on it already.
     shares: Shares,
+}
+
+/// The bytes of what is copied beside the database.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Files {
+    attachments: u64,
+    /// Antigravity's, which are databases too, and written page by page.
+    conversations: u64,
+}
+
+impl Files {
+    pub fn of(source: &Source) -> Result<Self> {
+        Ok(Self {
+            attachments: files::bytes_in(&source.state().join("attachments")),
+            conversations: antigravity::bytes(source.state())?,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -84,7 +102,7 @@ impl Needs {
     pub fn of(
         source: &Source,
         before: Before,
-        files: u64,
+        files: Files,
         own: Option<u64>,
         target: &Path,
     ) -> Self {
@@ -125,7 +143,10 @@ impl Needs {
         let is_first = self.source.migration < SECOND_GENERATION;
         let (grows, sorts) = match is_first || self.source.is_searchable {
             true => (part(live, CHANGES), 0),
-            false => (part(live, UPGRADE) + messages * SEARCH, messages * SORT),
+            false => (
+                part(live, UPGRADE) + messages * SEARCH,
+                part(live, SORT_OTHERS) + messages * SORT,
+            ),
         };
         // By the server that starts on a new talia, or in the copy for one in use.
         let (converted, converting) = match is_first {
@@ -135,21 +156,19 @@ impl Needs {
         // What is changed is in the log and in the file.
         let changed = self.log + 2 * grows;
         let whole = live.saturating_sub(dropped) + grows + converted;
+        let upgraded = self.database + 2 * grows;
         let (while_made, copy) = match how {
             How::Shared => (changed, changed),
             How::Anew => (live + 2 * grows, whole),
-            How::Pages => {
-                let upgraded = self.database + 2 * grows;
-                match self.source.keeps_free_pages && self.own.is_none() {
-                    true => (upgraded + whole, whole),
-                    false => (upgraded, whole),
-                }
-            }
+            How::Pages => match self.source.keeps_free_pages && self.own.is_none() {
+                true => (upgraded + whole, whole),
+                false => (upgraded, whole),
+            },
         };
-        // Files share their blocks too, by themselves.
+        // Attachments share their blocks too, by themselves.
         let files = match self.shares.with_source {
-            true => 0,
-            false => self.files,
+            true => self.files.conversations,
+            false => self.files.conversations + self.files.attachments,
         };
         let (most, stays) = match self.own {
             None => (while_made.max(copy) + files, copy + files),
@@ -168,6 +187,7 @@ impl Needs {
                 // Its event logs are gone before the rows come, if that gives room.
                 let stage = match how {
                     How::Shared => changed + converting,
+                    How::Pages if self.source.keeps_free_pages => upgraded + converting,
                     How::Anew | How::Pages => copy.saturating_sub(logs),
                 };
                 // While the rows come, the largest thread is in the log too.
@@ -244,7 +264,7 @@ impl fmt::Display for NoSpace {
             if self.database > WORTH_CLEANING {
                 write!(
                     f,
-                    " T3 Code's database has {}. If you do not need the output of old tool calls, \
+                    " T3 Code's database has {}. If you do not need old tool calls and reasoning, \
                      T3 Code 0.1.18 and newer can delete it for good: Settings, Labs, \"Delete old \
                      tool calls\".",
                     size(self.database)
@@ -368,7 +388,10 @@ mod tests {
             },
             database: live,
             log: 0,
-            files: GB,
+            files: Files {
+                attachments: GB,
+                conversations: 0,
+            },
             own,
             shares: Shares {
                 with_source: can_share,
@@ -405,6 +428,16 @@ mod tests {
         assert_eq!(full.room(How::Anew), half_free.room(How::Anew));
         let pages = half_free.room(How::Pages).target;
         assert!(pages > full.room(How::Pages).target + 12 * GB);
+    }
+
+    #[test]
+    fn conversations_are_written_where_attachments_are_shared() {
+        let none = needs(12, None, true);
+        let mut some = none;
+        some.files.conversations = 5 * GB;
+        let (none, some) = (none.room(How::Shared), some.room(How::Shared));
+        assert_eq!(some.stays, none.stays + 5 * GB);
+        assert!(some.target >= none.target + 5 * GB);
     }
 
     /// A copy that shares its blocks would never give its free pages back.
@@ -462,8 +495,8 @@ mod tests {
             "There is not enough free disk space, and nothing was copied. The disk of /made/up \
              needs about 10.0 GB free while the import runs and has 4.0 GB: free 6.0 GB more. \
              About 6.0 GB stay in use afterwards, the rest is free again. Or import to a folder on \
-             another disk with --to. T3 Code's database has 12.0 GB. If you do not need the output \
-             of old tool calls, T3 Code 0.1.18 and newer can delete it for good: Settings, Labs, \
+             another disk with --to. T3 Code's database has 12.0 GB. If you do not need old tool \
+             calls and reasoning, T3 Code 0.1.18 and newer can delete it for good: Settings, Labs, \
              \"Delete old tool calls\"."
         );
         assert_eq!(

@@ -83,12 +83,14 @@ More on the import:
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It says first how much free disk space it needs while it runs, and how much of that stays in use afterwards. If there is less,
   it copies nothing, and says on which disk how much more to free. On a Mac, and on Btrfs or XFS, the new talia shares its data with
-  T3 Code's files where both are on one disk: that takes next to nothing at first, and more as either app goes on. Elsewhere it takes about
+  T3 Code's files where both are on one disk: that takes next to nothing at first, and more as either app goes on. Elsewhere, and for a
+  database that T3 Code made before 0.1.10, which is written anew, it takes about
   a third more than what `~/.t3/userdata/statev2.sqlite` holds, and up to five times its messages more for a T3 Code before 0.1.10. What can be done when it does not fit:
   - Import to another disk: `talia import --to /Volumes/other/talia`.
   - Delete old tool calls in T3 Code, 0.1.18 and newer, if you do not need them: Settings, Labs, "Delete old tool calls". They are gone for good.
   - `TMPDIR` names a folder on another disk for what is sorted meanwhile.
-  - Two Btrfs subvolumes of one disk are counted as two disks.
+
+  Two Btrfs subvolumes of one disk are counted as two disks, so leave room there.
 - A database of 5 GB took 15 to 18 seconds here with little else going on, one of
   1 GB up to 70 seconds on a busy disk.
 - A thread that T3 Code was moving to another machine stays here and the move ends. The import names it:

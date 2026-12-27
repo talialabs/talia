@@ -64,17 +64,18 @@ fn check_space(database: u64, free: u64, directory: &Path) -> Result<()> {
 
 /// Room for a copy that nothing is migrated after: itself, and what the server
 /// writes meanwhile.
-fn check_room_beside(database: u64, free: u64, directory: &Path) -> Result<()> {
+fn check_room_beside(database: u64, free: u64, directory: &Path) -> std::io::Result<()> {
     let needed = database + database / 20;
     if free >= needed {
         return Ok(());
     }
-    Err(Error::Backup(format!(
-        "Not enough free space to copy the database: {} are needed at {}, {} are free.",
+    let short = format!(
+        "{} are needed at {}, {} are free",
         megabytes(needed),
         directory.display(),
         megabytes(free),
-    )))
+    );
+    Err(std::io::Error::new(std::io::ErrorKind::StorageFull, short))
 }
 
 /// What a migration may write beside a copy that shares the database's blocks.
@@ -438,8 +439,7 @@ pub(crate) fn before_import(
         remove_partial(directory, &name)?;
         let private = fs::Permissions::from_mode(0o600);
         if by == By::Copying {
-            check_room_beside(bytes_of(database), free_space(directory)?, directory)
-                .map_err(std::io::Error::other)?;
+            check_room_beside(bytes_of(database), free_space(directory)?, directory)?;
         }
         File::create(&partial)?.set_permissions(private.clone())?;
         match by {

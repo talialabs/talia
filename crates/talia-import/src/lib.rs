@@ -482,8 +482,7 @@ impl Plan {
         if is_mount(&state, &target) {
             return Err(Error::Mounted(state));
         }
-        let files = files::bytes_in(&source.state().join("attachments"))
-            + antigravity::bytes(source.state())?;
+        let files = space::Files::of(&source)?;
         let needs = space::Needs::of(&source, before, files, None, &target);
         let how = needs.how();
         space::check(&target, needs, how)?;

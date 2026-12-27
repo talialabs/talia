@@ -14,11 +14,10 @@ use super::journal;
 use super::rows::{self, Holder, folder};
 use crate::access::{self, Access};
 use crate::error::{Error, Result};
-use crate::files;
 use crate::report::plain;
 use crate::shared::Shared;
 use crate::source::Source;
-use crate::{antigravity, settings, size, space};
+use crate::{settings, size, space};
 
 const SCHEDULES: &str = "scheduled_tasks";
 
@@ -236,8 +235,7 @@ async fn here(store: &Store) -> Result<Here, talia_store::Error> {
 /// The room for an import of `source` into the talia with `state`, in `target`.
 pub(super) fn needs(source: &Source, state: &Path, target: &Path) -> Result<space::Needs> {
     let before = source.before()?;
-    let files =
-        files::bytes_in(&source.state().join("attachments")) + antigravity::bytes(source.state())?;
+    let files = space::Files::of(source)?;
     let own = talia_store::database_bytes(&StateDir::new(state));
     Ok(space::Needs::of(source, before, files, Some(own), target))
 }

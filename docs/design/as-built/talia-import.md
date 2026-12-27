@@ -40,7 +40,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
     afterwards. Why the two are one state though T3 Code goes on writing is at `share`; the test writes and empties
     the log without a pause. Not for a new talia from a file with `auto_vacuum` off: such a copy could never shrink.
   - *Anew*: `VACUUM INTO` from the read-only connection. Free pages do not come, and the copy shrinks on its own from then on. What the upgrade
-    drops is given back in one step (`Store::give_back_free_pages`; `incremental_vacuum` looks through all free pages for each).
+    drops is given back in one step (`talia_store::shrink_copy`, without a log; `incremental_vacuum` looks through all free pages for each).
   - *Pages*: SQLite's backup in one step, only for a database that a damaged page keeps from being written anew. Then, with
     `auto_vacuum` off, written anew after the upgrade.
 
