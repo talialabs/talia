@@ -240,7 +240,7 @@ index 9306e1f20f..1b91941339 100644
 +  });
  });
 diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
-index 4839392350..805c66584d 100644
+index 4839392350..cd308e3bcd 100644
 --- a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
 +++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
 @@ -3,10 +3,12 @@ import { isConnectAppAuthorizeUrl, readConnectAuthorizeRequest } from "@t3tools/
@@ -336,7 +336,7 @@ index 4839392350..805c66584d 100644
 +      ) : unreached ? (
 +        <div className="mt-6 space-y-4">
 +          <p role="alert" className="text-sm text-destructive">
-+            <T>Could not reach T3 Connect. Check your network.</T>
++            {gt`Could not reach T3 Connect. Check your network.`}
 +          </p>
 +          <Button type="button" onClick={() => void goOn()}>
 +            <T>Try again</T>
