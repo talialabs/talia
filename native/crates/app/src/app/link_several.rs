@@ -847,8 +847,10 @@ impl App {
                 one.server == *id
                     && match one.step {
                         Step::List => one.dialog == number,
-                        Step::Link { .. } | Step::LinkOfOne { .. } => true,
-                        Step::Code { .. } | Step::CodeOfOne(_) => false,
+                        Step::Link { .. } | Step::LinkOfOne { .. } | Step::AnswerOfAsked { .. } => {
+                            true
+                        }
+                        Step::Code { .. } | Step::CodeOfOne(_) | Step::CodeOfAsked(_) => false,
                     }
             });
             !asked && !dialog.lists.contains_key(id)

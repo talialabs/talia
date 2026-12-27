@@ -261,19 +261,21 @@ impl Main {
         }
     }
 
-    fn open_link(&mut self) -> Option<&mut Dialog> {
+    fn open_peer_dialog(&mut self) -> Option<&mut Dialog> {
         { self.link_cards.dialog.as_mut() }.filter(|open| !open.busy)
     }
 
     pub fn list_peer_machines(&mut self, listing: bool) {
-        if let Some(open) = self.open_link() {
+        if let Some(open) = self.open_peer_dialog() {
             open.listing = listing;
         }
     }
 
     /// Another machine, or an address. A code or an address that was typed was for the one before.
     pub fn pick_peer_machine(&mut self, pick: Target) {
-        let Some(open) = self.open_link() else { return };
+        let Some(open) = self.open_peer_dialog() else {
+            return;
+        };
         open.listing = false;
         if open.pick.as_ref() != Some(&pick) {
             open.pick = Some(pick);
@@ -285,7 +287,7 @@ impl Main {
 
     /// "Use a pairing code instead".
     pub fn paste_peer_code(&mut self, machine: &str) {
-        if let Some(open) = self.open_link() {
+        if let Some(open) = self.open_peer_dialog() {
             open.by_hand = Some(machine.to_owned());
         }
     }
@@ -307,7 +309,9 @@ impl Main {
 
     /// "Link" with a code that was typed, for a machine this app reaches or else for the address.
     pub(super) fn send_peer_link(&mut self, machine: Option<&Machine>) {
-        let Some(open) = self.open_link() else { return };
+        let Some(open) = self.open_peer_dialog() else {
+            return;
+        };
         let (thread, item) = (&open.asked.thread, &open.item);
         let (access, code) = (&open.access, &open.code.text);
         let call = match machine {
@@ -329,13 +333,17 @@ impl Main {
 
     /// "Use this link".
     pub(super) fn use_peer_link(&mut self, machine: &str) {
-        let Some(open) = self.open_link() else { return };
+        let Some(open) = self.open_peer_dialog() else {
+            return;
+        };
         let call = link::use_existing(&open.asked.thread, &open.item, machine);
         self.answer_peer_link(call);
     }
 
     fn answer_peer_link(&mut self, call: Call) {
-        let Some(open) = self.open_link() else { return };
+        let Some(open) = self.open_peer_dialog() else {
+            return;
+        };
         (open.busy, open.listing, open.choosing) = (true, false, false);
         open.error = None;
         let attempt = self.link_cards.attempt;
@@ -364,7 +372,7 @@ impl Main {
     /// The app makes the code itself: until it is here nothing in the dialog changes. The number of
     /// the dialog, and the access that was picked.
     pub(super) fn wait_for_peer_code(&mut self) -> Option<(u64, String)> {
-        let open = self.open_link()?;
+        let open = self.open_peer_dialog()?;
         (open.busy, open.listing, open.choosing) = (true, false, false);
         open.error = None;
         let access = open.access.clone();
