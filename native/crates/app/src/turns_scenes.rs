@@ -149,6 +149,28 @@ pub(crate) fn queue_edit(app: &mut App) {
     }
 }
 
+/// The same with two files, of which one is taken off.
+pub(crate) fn queue_edit_files(app: &mut App) {
+    waiting(app, false, &NEXT[..3]);
+    let file = |id: &str| {
+        json!({"type": "file", "id": id, "name": format!("{id}.txt"),
+            "mimeType": "text/plain", "sizeBytes": 2048})
+    };
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    if let Some(thread) = &mut main.view.thread {
+        let thread = Arc::make_mut(thread);
+        let mut queued = thread.queued.to_vec();
+        for one in queued.iter_mut().filter(|one| one.run == "r3") {
+            one.attachments = vec![file("tides"), file("lamps")];
+        }
+        thread.queued = queued.into();
+    }
+    main.edit_queued("r3");
+    main.toggle_edited_attachment("lamps");
+}
+
 /// A turn that was stopped, with nothing written: the button beside the field resumes. With
 /// `held` the messages of its queue wait for that too.
 pub(crate) fn resumable(app: &mut App, dark: bool, held: bool) {

@@ -390,7 +390,7 @@ pub(crate) async fn stop_all(store: &Store, env: &Env, read_all: bool) -> Result
     let mut aside = Aside::new(store, reads.clone(), env, rollbacks.clone());
     loop {
         let before = store.read(unreadable::running).await?;
-        let error = match recovery.recover().await {
+        let error = match recovery.recover_all().await {
             Ok(summary) => {
                 stopped.runs += summary.terminalized_runs;
                 break;

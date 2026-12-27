@@ -10,12 +10,14 @@
 //!   kept among the saved servers.
 //! - [`requests`] are machines that ask to be let into the account from their own side.
 //! - [`link`] puts a machine into the account and takes it out; [`switch`] is the row that does so.
+//! - [`guide`] is where the guide for trouble helps with what.
 //! - The files are the store's ([`crate::store`]), as every other secret of this app.
 
 mod account;
 mod by_address;
 mod by_key;
 mod device;
+pub(crate) mod guide;
 mod link;
 mod machine;
 mod place;

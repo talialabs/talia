@@ -304,6 +304,9 @@ fn a_notice_over_the_narrowest_field_keeps_its_buttons() {
         "offline-refused",
         "offline-unapproved",
         "offline-expired",
+        // With "Disconnect server" as a third button.
+        "offline-long",
+        "offline-long-refused",
         "banners",
         "limited",
         "limits-panel",
@@ -340,7 +343,7 @@ fn a_notice_over_the_narrowest_field_keeps_its_buttons() {
 fn a_notice_over_the_narrowest_field_keeps_its_words() {
     let size = (talia_native::LEAST_SIZE.0, 700.0);
     for (name, begins) in [
-        ("offline-refused", "talia on Workshop"),
+        ("offline-refused", "Sign-in refused."),
         ("offline-unapproved", "The code is K7QX-29MD."),
     ] {
         let runtime = crate::scene_in(name, size, || scenes::NOW);

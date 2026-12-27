@@ -277,6 +277,7 @@ async fn a_command_that_is_not_waited_for_holds_the_turn_no_longer() {
         task_ids: vec!["task-7".to_owned(), "task-7".to_owned()],
         awaited,
         needs_user_action: false,
+        user_action: None,
     };
     // The calls name no task: any id stands for the commands that run.
     for (awaited, matched) in [(false, 1), (false, 0), (true, 1), (false, 1)] {

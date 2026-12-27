@@ -26,6 +26,11 @@ fn needs_user(task: &Task) -> bool {
     each_task!(task, task => matches!(task.needs_user_action, Some(Some(_))))
 }
 
+/// What the agent says is to be done, talia's own addition.
+fn action(task: &Task) -> Option<&serde_json::Value> {
+    each_task!(task, task => task.user_action.as_ref().and_then(Option::as_ref))
+}
+
 fn marked_at(task: &Task) -> Option<&String> {
     each_task!(task, task => task.needs_user_action_at.as_ref().and_then(Option::as_ref))
 }
@@ -72,7 +77,12 @@ pub(crate) fn attribute_tasks(
             .cloned();
         let marked = needs_user(task).then(|| {
             marked_at(task)
-                .or_else(|| prior.filter(|prior| needs_user(prior)).and_then(marked_at))
+                // Another thing to do is another wait.
+                .or_else(|| {
+                    prior
+                        .filter(|prior| needs_user(prior) && action(prior) == action(task))
+                        .and_then(marked_at)
+                })
                 .cloned()
                 .unwrap_or_else(|| event.occurred_at.to_string())
         });
@@ -123,5 +133,75 @@ pub(crate) fn keep_usage(next: &mut ProviderTurn, previous: Option<&ProviderTurn
     }
     if let Some(Some(usage)) = previous.and_then(|turn| turn.token_usage.as_ref()) {
         next.token_usage = Some(Some(usage.clone()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const AT: [&str; 3] = [
+        "2026-01-01T00:00:01.000Z",
+        "2026-01-01T00:00:02.000Z",
+        "2026-01-01T00:00:03.000Z",
+    ];
+
+    fn thread(more: &Value) -> ProviderThread {
+        let mut task = json!({"taskId": "sign-in", "kind": "command", "awaited": true});
+        let more = more.as_object().unwrap().clone();
+        task.as_object_mut().unwrap().extend(more);
+        serde_json::from_value(json!({
+            "id": "provider-thread:1", "driver": "claudeAgent",
+            "providerInstanceId": "claudeAgent", "providerSessionId": null, "appThreadId": null,
+            "ownerNodeId": null, "nativeThreadRef": null, "nativeConversationHeadRef": null,
+            "status": "idle", "firstRunOrdinal": null, "lastRunOrdinal": null, "handoffIds": [],
+            "forkedFrom": null, "pendingBackgroundTasks": [task],
+            "createdAt": AT[0], "updatedAt": AT[0],
+        }))
+        .unwrap()
+    }
+
+    /// Each roster as the adapter says it, one after the other: when each was marked.
+    fn marked(rosters: &[Value]) -> Vec<Option<String>> {
+        let mut previous: Option<ProviderThread> = None;
+        let each = rosters.iter().zip(AT).map(|(roster, at)| {
+            let mut next = thread(roster);
+            let event = Event {
+                id: serde_json::from_value(json!("event:1")).unwrap(),
+                draft: talia_model::EventDraft::new(
+                    serde_json::from_value(json!("thread:1")).unwrap(),
+                    serde_json::from_value(json!(at)).unwrap(),
+                    talia_model::EventBody::ProviderThreadUpdated(next.clone().into()),
+                ),
+            };
+            attribute_tasks(&mut next, previous.as_ref(), &event);
+            let at = next.pending_background_tasks.iter().find_map(marked_at);
+            let at = at.cloned();
+            previous = Some(next);
+            at
+        });
+        each.collect()
+    }
+
+    /// The time tells one wait for the user from the next: a client that hides one that the user
+    /// has said to be done shows the next, and each is told once.
+    #[test]
+    fn another_thing_to_do_is_another_wait() {
+        let asks = |words: &str| json!({"needsUserAction": true, "userAction": {"action": words}});
+        let at = |times: &[usize]| -> Vec<Option<String>> {
+            times
+                .iter()
+                .map(|time| Some(AT[*time].to_owned()))
+                .collect()
+        };
+        assert_eq!(marked(&[asks("Sign in"), asks("Sign in")]), at(&[0, 0]));
+        assert_eq!(marked(&[asks("Sign in"), asks("Press Allow")]), at(&[0, 1]));
+        let plain = json!({"needsUserAction": true});
+        assert_eq!(marked(&[plain.clone(), plain]), at(&[0, 0]));
+        // Taken down between them.
+        let again = marked(&[asks("Sign in"), json!({}), asks("Sign in")]);
+        assert_eq!(again, [at(&[0]), vec![None], at(&[2])].concat());
     }
 }

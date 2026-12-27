@@ -13,12 +13,13 @@ use talia_prims::timeout;
 use talia_provider::{
     AdapterError, AdapterEvent, AdapterEvents, Disposition, InterruptTurn, TerminalStatus,
 };
+use talia_rules::is_storage_unavailable;
 use tokio_util::sync::CancellationToken;
 
 use crate::finish::Finish;
 use crate::ingest::{While, end_of};
 use crate::items::{Active, End, ItemFields, is_ended_turn};
-use crate::job::{Fault, Job, server_failure};
+use crate::job::{FIRST_RETRY, Fault, Job, LONGEST_RETRY, server_failure};
 use crate::routing::Routing;
 use crate::streaming::{Filtered, Streaming};
 use crate::work::{OpenWork, Tracker, end_children, ended_item};
@@ -109,6 +110,8 @@ pub(crate) struct Turn {
     reserved: HashSet<TurnItemId>,
     /// The end of the run settled its items; held text must not reopen them.
     flush_closed: bool,
+    /// A write was held up, so what comes after it can be out of date.
+    delayed: bool,
 }
 
 /// Rows of tracked work that the store still has as open.
@@ -145,6 +148,7 @@ impl Turn {
             ownership_checked: false,
             reserved: HashSet::new(),
             flush_closed: false,
+            delayed: false,
             job,
         }
     }
@@ -321,11 +325,47 @@ impl Turn {
 
     /// True when something was written.
     async fn store(&mut self, event: &AdapterEvent) -> Result<bool, Cause> {
+        let mut wait = FIRST_RETRY;
+        loop {
+            match self.store_now(event).await {
+                Err(error) if self.finalized => {
+                    if !self.outlive(&error, &mut wait).await {
+                        return Ok(false);
+                    }
+                }
+                stored => return stored,
+            }
+        }
+    }
+
+    /// After a failed write of a run that is over. It cannot be failed any more,
+    /// and if nobody followed the events, the children it still tracks would be at
+    /// work for good (`outliveFailedWrite`, upstream af6c27959). So the events wait
+    /// for a write that can succeed later, in their order, and one that never can
+    /// is passed over. True to try again.
+    async fn outlive(&mut self, error: &Cause, wait: &mut Duration) -> bool {
+        let run = &self.job.origin.run;
+        let retrying = is_storage_unavailable(&**error);
+        // Once for each held write: a line for each try would go to the same full disk.
+        if !retrying || *wait == FIRST_RETRY {
+            tracing::warn!(%run, retrying, source = ?error, "an event after the end of its run was not stored");
+        }
+        if !retrying {
+            return false;
+        }
+        self.delayed = true;
+        let pause = self.job.services.env().clock.sleep(*wait);
+        *wait = (*wait * 2).min(LONGEST_RETRY);
+        self.job.unless_stopping(pause).await.is_some()
+    }
+
+    async fn store_now(&mut self, event: &AdapterEvent) -> Result<bool, Cause> {
         let origin = &self.job.origin;
         let own_thread = matches!(event, AdapterEvent::ThreadUpdated { thread, .. }
             if thread.id == origin.provider_thread);
         let ended = self.terminal.is_some();
         let condition = match (own_thread, ended) {
+            (false, _) if self.delayed => While::NotEndedSince,
             (false, _) => While::Always,
             (true, false) => While::Running,
             (true, true) => While::OwnsThread,
@@ -349,7 +389,8 @@ impl Turn {
         let job = Arc::clone(&self.job);
         let dispatcher = job.services.ingestor.dispatcher.get();
         let lock = dispatcher.lock_thread(&job.origin.thread).await;
-        let stored = self.store(event).await?;
+        // Never waits for the disk: the lock is held.
+        let stored = self.store_now(event).await?;
         let owned = job.controls.should_start_turn().await.unwrap_or(true);
         drop(lock);
         if !owned {
@@ -378,10 +419,21 @@ impl Turn {
         if self.reserved.contains(item.id()) {
             return Ok(());
         }
-        let sink = self.job.services.sink();
-        sink.reserve_turn_item(item.thread_id(), item.id(), item.run_id())
-            .await
-            .map_err(cause)?;
+        let job = Arc::clone(&self.job);
+        let mut wait = FIRST_RETRY;
+        loop {
+            let sink = job.services.sink();
+            let reserved = sink.reserve_turn_item(item.thread_id(), item.id(), item.run_id());
+            match reserved.await.map_err(cause) {
+                Ok(()) => break,
+                Err(error) if self.finalized => {
+                    if !self.outlive(&error, &mut wait).await {
+                        break;
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
         self.reserved.insert(item.id().clone());
         Ok(())
     }

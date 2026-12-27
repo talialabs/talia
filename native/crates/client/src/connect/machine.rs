@@ -322,6 +322,11 @@ impl Machine {
         self.0.at.as_ref().and_then(Found::over)
     }
 
+    /// See [`crate::keys::Route::is_sure`]. The account's own address is always encrypted.
+    pub(crate) fn is_sure(&self) -> bool {
+        self.over_what() != Some(Over::Home)
+    }
+
     /// What is believed of a connection to it.
     pub(crate) fn trust(&self, trust: &Trust) -> Trust {
         match self.over_what() {
@@ -608,6 +613,7 @@ impl Machine {
             link: code.id,
             token: given.token,
             expires_at: given.expires_at,
+            sure: true,
         };
         match self.keeps(&direct, account, unwanted).await {
             Ok(()) => Ok(direct),

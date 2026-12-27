@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{HoverCard, Placement};
-use talia_native_client::glance::Link as Connection;
 use talia_native_client::glance::card::{Group, PREVIEW, pressure_note, preview, stack_words};
+use talia_native_client::glance::{Link as Connection, Mark};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_pulls::{Line, Link};
 
@@ -167,6 +167,21 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
         .font(SMALL_MEDIUM)
         .color(look.title)
         .truncate();
+    // What the user has to do for it, whole.
+    let step = { it.glance.step() }.map(|step| {
+        let mark = Mark::NeedsYou;
+        row()
+            .gap(8.0)
+            .child(glance_view::sign_of(look, mark))
+            .child(
+                text(step)
+                    .font(TINY)
+                    .color(look.title)
+                    .wrap_anywhere()
+                    .min_w(0.0)
+                    .grow(1.0),
+            )
+    });
     let project = (!it.project.is_empty()).then(|| {
         row()
             .gap(8.0)
@@ -254,6 +269,7 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
             it.pending
                 .then(|| words(look, "Waiting to sync with its environment").color(look.title)),
         )
+        .children(step)
         .children(project)
         .children(machine)
         .children(branch)

@@ -12,22 +12,15 @@ use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::sign_in_view::{button as dialog_button, over_window, strong};
 use crate::{broadcast_view, icons, printed};
 
-/// The lines: first the one that needs the user.
-pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
-    let (user, own) = main.background_lines();
-    // One Stop ends all of it, so it stands on one line only.
-    let stop_on_user = own.is_none();
-    let user = user.map(|one| line(look, main, now, &one, stop_on_user));
-    let own = own.map(|one| line(look, main, now, &one, true));
-    user.into_iter().chain(own).collect()
-}
+/// How the work stands that the closed pill does not count among what runs beside it.
+const FOR_USER: &str = "Waiting for you";
 
-fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
-    let for_user = line.for_user;
-    let (key, sign) = match for_user {
-        true => ("user-action-line", &icons::WARNING),
-        false if line.all_commands() => ("background-line", &icons::TERMINAL),
-        false => ("background-line", &icons::RUNNING),
+/// The line of what runs and needs nobody. What needs the user is [`crate::action_view`]'s.
+pub fn line(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
+    let key = "background-line";
+    let sign = match line.all_commands() {
+        true => &icons::TERMINAL,
+        false => &icons::RUNNING,
     };
     let words = row()
         .grow(1.0)
@@ -58,26 +51,9 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
     let details = line.has_details().then(|| {
         button(look, format!("{key}-details"), "Details").on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_background_work(for_user);
+                main.open_background_work();
             }
         })
-    });
-    let stop = stops.then(|| {
-        let stopping = main.background_stopping(now);
-        // While a turn runs, Stop ends the turn first; the round button has that.
-        let off = stopping || main.is_running();
-        let words = if stopping { "Stopping..." } else { "Stop" };
-        let button = button(look, format!("{key}-stop"), words);
-        if off {
-            button.aria_disabled(true).opacity(0.5)
-        } else {
-            button.on_press(crate::keys::meant(|app, _| {
-                let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    main.stop_background(now);
-                }
-            }))
-        }
     });
     row()
         .key(key)
@@ -92,7 +68,25 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
         .child(words)
         .children(time)
         .children(details)
-        .children(stop)
+        .child(stop(look, main, now, key))
+}
+
+/// Ends all that runs beside the thread, also what waits for the user.
+pub(crate) fn stop(look: &Look, main: &Main, now: Millis, key: &str) -> El {
+    let stopping = main.background_stopping(now);
+    // While a turn runs, Stop ends the turn first; the round button has that.
+    let off = stopping || main.is_running();
+    let words = if stopping { "Stopping..." } else { "Stop" };
+    let button = button(look, format!("{key}-stop"), words);
+    if off {
+        return button.aria_disabled(true).opacity(0.5);
+    }
+    button.on_press(crate::keys::meant(|app, _| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.stop_background(now);
+        }
+    }))
 }
 
 fn button(look: &Look, key: String, words: &str) -> El {
@@ -127,7 +121,16 @@ pub fn dialog(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<
     let content = col()
         .gap(12.0)
         .child(strong(look, "Background work"))
-        .child(panel(look, main, app.now, &line).max_h(high))
+        .child(
+            col()
+                .key("background-work")
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .gap(8.0)
+                .children(entries(look, main, app.now, &line))
+                .max_h(high),
+        )
         .child(row().justify_end().child(close.autofocus()));
     Some(over_window(
         look,
@@ -138,7 +141,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<
     ))
 }
 
-fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
+/// Each command, monitor and subagent of a line.
+pub(crate) fn entries(look: &Look, main: &Main, now: Millis, line: &Line) -> Vec<El> {
     let (watches, work): (Vec<&Shown>, Vec<&Shown>) =
         line.tasks.iter().partition(|shown| shown.task.is_watch());
     let (agents, others): (Vec<&Shown>, Vec<&Shown>) = work
@@ -177,6 +181,7 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
             .child(
                 text(match asks {
                     Some(asks) => asks,
+                    None if shown.task.needs_user => FOR_USER,
                     None if shown.waiting => "Waiting",
                     None => "Running",
                 })
@@ -215,14 +220,7 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
     });
     let entries = agents.chain(others).chain(watches);
     let entries = entries.map(|(id, entry)| col().key(format!("entry:{id}")).child(entry));
-    col()
-        .key("background-work")
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .gap(8.0)
-        .children(heading)
-        .children(entries)
+    heading.into_iter().chain(entries).collect()
 }
 
 /// A task's command in the shell's colours. Reading it for them is kept from draw to draw.
@@ -237,13 +235,13 @@ fn code(look: &Look, task: &str, command: &str) -> El {
 /// A command or a monitor: what it is for, the command, and what it has printed.
 fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
     let status = || {
+        let said = match shown.task.needs_user {
+            true => Some(FOR_USER),
+            false => shown.status,
+        };
         row()
             .gap(8.0)
-            .children(
-                shown
-                    .status
-                    .map(|status| text(status).font(TINY).color(look.muted)),
-            )
+            .children(said.map(|status| text(status).font(TINY).color(look.muted)))
             .children(shown.counting.map(|since| {
                 text(elapsed_seconds(now - since))
                     .font(TINY)

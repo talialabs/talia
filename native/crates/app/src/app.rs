@@ -2652,6 +2652,7 @@ impl Main {
                 message,
                 sequence,
             } => {
+                self.done_taken(&message, sequence);
                 if !self.app_message_ended(&thread, &message, Ok(sequence)) {
                     self.sending_ended(&thread, &message);
                     self.sent_answered(&thread, &message.id, Some(sequence));
@@ -2665,7 +2666,9 @@ impl Main {
                 maybe_arrived,
             } => {
                 let failed = Err((reason.as_str(), maybe_arrived));
-                if self.app_message_ended(&thread, &message, failed) {
+                if self.done_not_sent(&thread, &message, &reason, maybe_arrived)
+                    || self.app_message_ended(&thread, &message, failed)
+                {
                     self.sync_full();
                     return;
                 }

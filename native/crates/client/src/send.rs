@@ -88,6 +88,9 @@ pub struct Outgoing {
     pub compact_first: bool,
     /// The agent is not given the earlier messages (`/clear`).
     pub fresh: bool,
+    /// The background work that waited for what the message says is done. A talia server then takes
+    /// it for the agent's again; any other one leaves the field out.
+    pub done: Vec<String>,
 }
 
 /// A message on its way.
@@ -195,6 +198,9 @@ impl Sending {
         if message.fresh {
             payload["freshContext"] = true.into();
         }
+        if !message.done.is_empty() {
+            payload["doneTaskIds"] = message.done.clone().into();
+        }
         (dispatch, payload)
     }
 
@@ -275,6 +281,7 @@ mod tests {
             context: None,
             compact_first: false,
             fresh: true,
+            done: Vec::new(),
         };
         let mut sending = Sending::new("t1".into(), message.clone(), "m1".into(), false);
         assert_eq!(sending.next("c1").1["freshContext"], true);
@@ -301,6 +308,7 @@ mod tests {
             context: Some(json!({"version": 1, "records": []})),
             compact_first: false,
             fresh: false,
+            done: Vec::new(),
         };
         let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
 

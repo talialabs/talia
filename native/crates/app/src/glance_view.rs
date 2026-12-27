@@ -52,7 +52,9 @@ fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
     let tint =
         |light: &str, night: &str| hex(if dark { night } else { light }).unwrap_or(look.working);
     match mark {
-        Mark::Connecting | Mark::Reconnecting | Mark::Offline => (&icons::UNPLUG, look.muted),
+        Mark::Connecting | Mark::Reconnecting | Mark::Unapproved | Mark::Offline => {
+            (&icons::UNPLUG, look.muted)
+        }
         Mark::SettingUp | Mark::Goal | Mark::Working => (&icons::RUNNING, look.working),
         Mark::Waiting => (&icons::WAITING, look.muted),
         Mark::Approval => (&icons::APPROVAL, look.waiting),
@@ -88,7 +90,7 @@ pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
         } else {
             picture
         })
-        .child(text(mark.words()).font(TINY_MEDIUM).color(color))
+        .child(text(mark.said()).font(TINY_MEDIUM).color(color))
         .children(
             shown
                 .since

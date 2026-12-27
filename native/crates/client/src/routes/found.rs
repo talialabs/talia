@@ -42,8 +42,14 @@ impl Found {
         }
     }
 
-    fn is_plain(&self) -> bool {
+    /// Whether nothing encrypts what goes there.
+    pub(crate) fn is_plain(&self) -> bool {
         !self.origin.starts_with("https:")
+    }
+
+    /// Whether it is an encrypted address with a name that is not one of Tailscale's.
+    pub(crate) fn is_encrypted_name(&self) -> bool {
+        !self.is_plain() && self.is_name() && self.lies() != Some(Over::Tailscale)
     }
 
     /// Where it lies as far as the address says. Tailscale has names and numbers of its own; the

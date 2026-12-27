@@ -109,8 +109,8 @@ pub(crate) fn server_failure(error: &(dyn std::error::Error + 'static)) -> Provi
     })
 }
 
-const FIRST_RETRY: Duration = Duration::from_secs(1);
-const LONGEST_RETRY: Duration = Duration::from_secs(30);
+pub(crate) const FIRST_RETRY: Duration = Duration::from_secs(1);
+pub(crate) const LONGEST_RETRY: Duration = Duration::from_secs(30);
 
 pub(crate) struct Job {
     pub services: Arc<Services>,

@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
-use talia_native_client::glance::Link;
 use talia_native_client::shell::inbox::{self, Line};
 use talia_native_client::thread::ThreadFold;
 use talia_native_client::time::Millis;
@@ -39,7 +38,7 @@ impl Main {
 
     /// The threads whose requests its rows tell of, the latest asked first.
     fn asks_in_rows(&self, before: Millis, now: Millis) -> BTreeSet<String> {
-        let link = Link::of(&self.view.connection);
+        let link = self.link();
         let mut asking: Vec<(Millis, String)> = { self.view.shell.threads.iter() }
             .filter(|row| inbox::has_row(row))
             .filter_map(|row| match inbox::line(row, link, before, now) {

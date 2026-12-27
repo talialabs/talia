@@ -1172,5 +1172,6 @@ pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends: actions,
         alert: matches!(notice.sign, Sign::Error),
+        brief: false,
     })
 }

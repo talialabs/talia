@@ -171,6 +171,15 @@ impl Route {
         matches!(&self.way, Way::Connect(machine) if machine.is_direct())
     }
 
+    /// Whether what comes over it is the machine's own word: nobody in between can change it, as it is
+    /// encrypted or goes over Tailscale's own interface alone.
+    pub(crate) fn is_sure(&self) -> bool {
+        match &self.way {
+            Way::Connect(machine) => machine.is_sure(),
+            _ => { self.session() }.is_some_and(|session| session.origin.starts_with("https:")),
+        }
+    }
+
     /// Whether the account opens it, with a session that can bring this device in elsewhere
     /// (`signsInThroughConnect`).
     pub(crate) fn is_opened_by_account(&self) -> bool {

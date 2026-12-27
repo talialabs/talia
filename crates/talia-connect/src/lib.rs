@@ -21,6 +21,7 @@ mod dead;
 mod desk;
 mod feature;
 mod files;
+mod guide;
 mod hooks;
 mod http;
 mod internet;

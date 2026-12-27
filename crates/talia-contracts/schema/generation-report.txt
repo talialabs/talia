@@ -4,7 +4,7 @@ literal types: 489
 decoding defaults: 334
 boxed union members: 239
 
-# Fields typed serde_json::Value because upstream's schema is unknown or free-form JSON (113)
+# Fields typed serde_json::Value because upstream's schema is unknown or free-form JSON (117)
 AcpRegistryOperationError.cause
 AgentFeedbackRequestError.cause
 AgentSessionScanError.cause
@@ -57,6 +57,10 @@ OrchestrationV2ForceStopThreadError.cause
 OrchestrationV2GetNativeChildWorkError.cause
 OrchestrationV2GetShellSnapshotError.cause
 OrchestrationV2GetThreadProjectionError.cause
+OrchestrationV2PendingBackgroundTaskBackgroundTask.userAction
+OrchestrationV2PendingBackgroundTaskCommand.userAction
+OrchestrationV2PendingBackgroundTaskMonitor.userAction
+OrchestrationV2PendingBackgroundTaskSubagent.userAction
 OrchestrationV2RunOutput.value
 OrchestrationV2RunOutputSchema{}
 OrchestrationV2SearchThreadError.cause

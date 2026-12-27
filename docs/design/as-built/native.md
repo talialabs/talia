@@ -720,6 +720,15 @@ says of it; `app/src/background_view.rs` draws the lines in the pill over the me
 with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 
+- What only the user can do is `client/src/background/action.rs` (what is read of the
+  agent's words, and what is left out) and `app/src/action_view.rs`. "Done"
+  (`Main::say_done`) is a message of its own: it takes nothing out of the field and
+  puts nothing back into it. It hides the mark by its task and time (`Done` in
+  `app/src/app/background.rs`), so one set anew shows. A server that does not know
+  `doneTaskIds` leaves the mark to the agent: it is shown again if it is still there
+  when the turn with the message is over. The sidebar shows what the server says.
+  While a turn runs the thread's row has no list of tasks (`background` is None): that
+  neither ends a `Done` nor may be read as "nothing waits".
 - The sidebar's row names the tasks only when no run is live; while one is, they
   are derived from the thread's turn items, as the web app does it.
 - A backgrounded Claude command's item is "completed", so it prints nothing
@@ -3137,7 +3146,23 @@ thread and the width of the list stay.
   - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
     it cannot be reached.
 - The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
-  in no `Debug`, and does not belong into anything that is copied.
+  in no `Debug`, and in nothing that is copied.
+- "Details" (`offline/details.rs`, `connection_details_view.rs`) stands in the notice and in the
+  machine's row, and is open in both or in neither. Other than the web app's:
+  - Where nobody named the part that failed, the likely one says "Probably failed" with a "?". The × is
+    for what was seen to fail. A machine that waits for approval has neither.
+  - Under the headline stands the first of "What to try", not the raw sentence: that is in the details.
+    Only a connection that was given up shows the failure's own words, if they name no part of the way.
+    A step that begins with the headline's sentence goes on after it, and the short reason stands in the
+    closed notice alone (`Said::brief`).
+  - What is copied leaves out words that another program wrote (`Failure::foreign`), and goes over the
+    rest word by word: it hides rather too much. It has no steps, as they may hold the code.
+  - "More info" leads to a heading of `docs/connect-troubleshooting.md` on GitHub (`connect/guide.rs`),
+    for a way over Talia Connect only. It has three headings for upstream's one about sign-in, account
+    and link. Whoever renames a heading changes its link too: a test compares them, and versions that are
+    out keep the old one.
+- A machine that waits for approval says so in the list of threads and on the map (`Main::link`), where the
+  web app says "Reconnecting".
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
   leaving it), and also at the end of a turn and when the app closes, which
   waits half a second for it.
@@ -5412,9 +5437,18 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that
-  is told no longer goes, also over a paired way; over SSH nothing is heard. They are no saved ways: the client alone
+  is told no longer goes, also over a paired HTTPS way; over SSH nothing is heard. They are no saved ways: the client alone
   puts them between those the app tells of, the app only shows them, and they are in no question of who is trusted
   with pull requests (upstream leaves them out there too).
+  - **What a machine tells counts only over a connection that nobody in between can change** (`Route::is_sure`): over the
+    account's own way, HTTPS, and a found plain address of Tailscale's, which is held to its interface. Over any other
+    plain HTTP, a found one at home or one that was paired by hand (also with a number of Tailscale's, as that one is
+    not held to the interface), no address comes and none goes.
+  - The `found.json` of an app from before has no `sure`: the first start forgets the HTTPS ones in
+    it, and the machine tells them again over the account; the plain ones, the order and the yes stay. In `direct.json`
+    each entry has `sure`. One without it that is HTTPS with a name outside of `*.ts.net` is not used any more, and
+    `Store::settle` takes it off the disk: the person pairs it once more. An app from before that writes these files
+    drops the mark, so after going back and forth the same happens again.
   - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
     that machine, then the account is asked for a code, and the code is changed for a session at that address.
     Upstream has one session for all addresses. So a renewal asks the account once more, and "Authorized clients" has
@@ -5703,6 +5737,8 @@ Anybody who knows the address can ask under any name, so what counts is the code
   a pairing field that field: by itself Rune scrolls to a button alone, and to a field not at all.
 - A yes whose answer was lost, or that was perhaps never sent, is not called a failure as upstream does: the notice says that the machine
   may have been added, and the list is asked for anew.
+- A list that comes while a yes or no is on its way is not taken, and asked for again after the answer: the service may already have
+  done it, and a machine that it turned away would pass for one that was let in, which the account's machines are asked for.
 - Asked every 10 seconds while the rows or the question show or a machine that was let in is
   awaited, else every minute, and only while the window is visible.
 

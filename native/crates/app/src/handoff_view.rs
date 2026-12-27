@@ -402,6 +402,7 @@ pub(crate) fn banner(app: &App, look: &Look, main: &Main) -> Option<Said> {
             body: None,
             ends: Vec::new(),
             alert: false,
+            brief: false,
         });
     }
     if let Some(banner) = adopt_banner(look, main) {
@@ -500,6 +501,7 @@ pub(crate) fn banner(app: &App, look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends: buttons,
         alert: failed,
+        brief: false,
     })
 }
 
@@ -531,6 +533,7 @@ fn adopt_banner(look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends: vec![button],
         alert: true,
+        brief: false,
     })
 }
 

@@ -184,7 +184,8 @@ impl Worker {
 
     fn hear_told(&mut self, endpoints: &Value) {
         let active = self.gate.active();
-        if over_ssh(active.saved()) {
+        // What somebody in between can change says nothing of the addresses: none comes, none goes.
+        if over_ssh(active.saved()) || !active.is_sure() {
             return;
         }
         let mut news = self.hear_beside(&active, endpoints);
