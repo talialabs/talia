@@ -45,7 +45,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub use super::drive::{Button, MenuEdit, Point, Press, Scripts, Stroke};
 pub use super::mark::Mark;
-use super::drive::Drive;
+use super::drive::{Drive, Opens};
 use super::far::{Decision, Far};
 pub use super::far::{Lead, Names, Rules};
 
@@ -1480,7 +1480,9 @@ define_class!(
       action: &WKNavigationAction,
       features: &WKWindowFeatures,
     ) -> Option<Retained<WKWebView>> {
-      popup(self.ivars(), self.mtm(), configuration, action, is_window(features))
+      let state = self.ivars();
+      let is_tab = state.drive.get().is_none_or(|drive| is_tabs(drive, action));
+      popup(state, self.mtm(), configuration, action, !is_tab || is_window(features))
     }
 
     #[unsafe(method(webViewDidClose:))]
@@ -1553,7 +1555,18 @@ define_class!(
   }
 );
 
-/// Whether the page asked for more than a tab.
+/// Whether nothing but a tab can be meant: a link or a form asks for no more, and what a script asked for
+/// its own script knows. Whatever is not known to be a tab is a window, which no agent has.
+fn is_tabs(drive: &Drive, action: &WKNavigationAction) -> bool {
+  let said = drive.opens.take();
+  let kind = unsafe { action.navigationType() };
+  let is_plain = kind == WKNavigationType::LinkActivated || kind == WKNavigationType::FormSubmitted;
+  let is_shifted = unsafe { action.modifierFlags() }.contains(NSEventModifierFlags::Shift);
+  !is_shifted && said != Opens::Window && (said == Opens::Tab || is_plain)
+}
+
+/// Whether the page asked for more than a tab, by what WebKit tells. It does not tell of `popup`, nor of
+/// what the page wants to have.
 fn is_window(features: &WKWindowFeatures) -> bool {
   // SAFETY: only read, on the main thread.
   unsafe {

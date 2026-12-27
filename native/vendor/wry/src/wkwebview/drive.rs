@@ -127,6 +127,8 @@ pub(super) struct Drive {
   pub(super) presses: Cell<bool>,
   /// This key is an agent's, and the page has it now.
   pub(super) types: Cell<bool>,
+  /// What the script in the page says that it opens now. It counts once.
+  pub(super) opens: Cell<Opens>,
   /// The app was told of the end that [`Drive::kill`] made.
   is_killed: Cell<bool>,
   strokes: RefCell<Vec<(Retained<NSEvent>, Option<MenuEdit>)>>,
@@ -134,6 +136,26 @@ pub(super) struct Drive {
   lists: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
   room: RefCell<Option<Retained<Room>>>,
   view: RefCell<objc2::rc::Weak<View>>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Opens {
+  #[default]
+  Unsaid,
+  Tab,
+  Window,
+}
+
+/// `{"of":"<name>","opens":"tab"}` of a frame before the page's script opens one, and "none" after that;
+/// "window" where Shift makes one of whatever is opened.
+fn is_opening(words: &str) -> Option<Opens> {
+  let (frame, what) = words.strip_prefix(r#"{"of":""#)?.split_once(r#"","opens":""#)?;
+  let is_name = frame.bytes().all(|sign| sign.is_ascii_alphanumeric());
+  is_name.then_some(match what {
+    r#"tab"}"# => Opens::Tab,
+    r#"window"}"# => Opens::Window,
+    _ => Opens::Unsaid,
+  })
 }
 
 /// Keys of an agent that WebKit may still give back.
@@ -180,6 +202,7 @@ impl Drive {
       status: Cell::new(None),
       presses: Cell::new(false),
       types: Cell::new(false),
+      opens: Cell::default(),
       is_killed: Cell::new(false),
       strokes: RefCell::default(),
       monitor: RefCell::default(),
@@ -616,7 +639,13 @@ define_class!(
       let is_its = of.zip(drive.view()).is_some_and(|(of, view)| std::ptr::addr_eq(&*of, &*view));
       let words = unsafe { message.body() };
       let words = words.downcast_ref::<NSString>().filter(|_| is_its);
-      if let Some(news) = words.and_then(|words| drive.hears(words.to_string(), reply)) {
+      let Some(words) = words.map(ToString::to_string) else {
+        return;
+      };
+      if let Some(what) = is_opening(&words) {
+        drive.opens.set(what);
+        reply.call((Retained::as_ptr(&NSString::new()).cast_mut().cast(), null_mut()));
+      } else if let Some(news) = drive.hears(words, reply) {
         state.say(news);
       }
     }

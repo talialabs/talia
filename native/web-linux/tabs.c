@@ -790,11 +790,12 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
 
 typedef struct {
   guint opener, number;
-  gboolean is_agents;
+  gboolean is_agents, is_tab;
 } New;
 
-/* Whether the page asked for more than a tab. WebKit says what it wants to be without, a size and a
- * place, but not `popup`, nor what it wants to have; and a size or a place of nothing is as none. */
+/* Whether the page asked for more than a tab, by what WebKit tells: a size, a place, and what it wants to
+ * be without. It does not tell of `popup`, of what the page wants to have, nor of a size or a place of
+ * nothing. */
 static gboolean is_window(WebKitWindowProperties *of) {
   GdkRectangle at;
   webkit_window_properties_get_geometry(of, &at);
@@ -812,10 +813,20 @@ static gboolean tells_new(gpointer data) {
   Tab *tab = g_hash_table_lookup(all, GUINT_TO_POINTER(new->number));
   if (!tab) return G_SOURCE_REMOVE;
   char *number = g_strdup_printf("%u", new->number);
-  tell("popup", new->opener, number, yes(is_window(webkit_web_view_get_window_properties(tab->view))),
-       yes(new->is_agents), NULL);
+  gboolean is_tab = new->is_tab && !is_window(webkit_web_view_get_window_properties(tab->view));
+  tell("popup", new->opener, number, yes(!is_tab), yes(new->is_agents), NULL);
   g_free(number);
   return G_SOURCE_REMOVE;
+}
+
+/* Whether nothing but a tab can be meant: a link or a form asks for no more, and what a script asked for
+ * page.js knows. Whatever is not known to be a tab is a window, which no agent has. */
+static gboolean is_tabs(Tab *tab, WebKitNavigationAction *action) {
+  Opens said = drive_opens(tab->drive);
+  WebKitNavigationType type = webkit_navigation_action_get_navigation_type(action);
+  return said != OPENS_WINDOW && !(webkit_navigation_action_get_modifiers(action) & GDK_SHIFT_MASK) &&
+         (said == OPENS_TAB || type == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||
+          type == WEBKIT_NAVIGATION_TYPE_FORM_SUBMITTED);
 }
 
 static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpointer data) {
@@ -827,12 +838,13 @@ static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpoin
   while (g_hash_table_iter_next(&each, NULL, &one)) unknown += ((Tab *)one)->is_new;
   if (!webkit_navigation_action_is_user_gesture(action) || unknown >= MOST_NEW || !may_open(tab))
     return NULL;
+  gboolean is_tab = !tab->drive || is_tabs(tab, action);
   Tab *new = g_new0(Tab, 1);
   new->number = next_new++;
   new->is_new = TRUE;
   WebKitWebView *view = made(new, of, FALSE);
   New *news = g_new(New, 1);
-  *news = (New){tab->number, new->number, drive_is_agents(tab->drive)};
+  *news = (New){tab->number, new->number, drive_is_agents(tab->drive), is_tab};
   /* Before anything that the new page says. */
   g_idle_add_full(G_PRIORITY_HIGH, tells_new, news, g_free);
   return GTK_WIDGET(view);

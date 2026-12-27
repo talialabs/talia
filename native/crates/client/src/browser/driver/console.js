@@ -31,4 +31,26 @@
       },
     }[name];
   }
+
+  // Both scripts run before the page and either may be first: it leaves this for the other, and from
+  // then on it stands in no document, so nothing of the page can speak through it.
+  const MARK = "talia-opens";
+  let line = document.lastChild;
+  if (line?.nodeType === 8 && line.data === MARK) line.remove();
+  else line = document.appendChild(document.createComment(MARK));
+  const [tells, apply] = [Function.prototype.call.bind(EventTarget.prototype.dispatchEvent), Reflect.apply];
+  const told = (detail) => tells(line, new Said(MARK, { detail }));
+  const text = (one) => (one === undefined ? one : `${one}`);
+  window.open = new Proxy(window.open, {
+    apply(own, self, all) {
+      // Made words of once and before it is told: that may run the page's code, which may open more.
+      const given = [text(all[0]), text(all[1]), all[2] === null ? "" : text(all[2])];
+      told(given[2] ?? "");
+      try {
+        return apply(own, self, given);
+      } finally {
+        told(null);
+      }
+    },
+  });
 })();

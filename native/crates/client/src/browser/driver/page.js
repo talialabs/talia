@@ -263,6 +263,50 @@ ${valued(Function, script)}`;
   // Back from where the engine keeps pages that were left.
   addEventListener("pageshow", (event) => event.isTrusted && event.persisted && comes());
 
+  // A window of its own is the person's alone, as in upstream's desktop app, and WebKit does not say
+  // all that a page asked for. So the engine takes what `window.open` opens for one, unless this says
+  // that Chromium would make a tab of it (its `ParseWindowFeatures`; `web-linux/windows.tsv`).
+  const isTab = (features) => {
+    let [isGiven, menu, status, tool, scroll, resizable, popup] = [false, true, true, true, true, true, null];
+    const text = features.replace(/[A-Z]/g, (sign) => sign.toLowerCase());
+    for (const [, key, words = ""] of text.matchAll(
+      /[ \t\n\r\f=,]*([^ \t\n\r\f=,]+)[ \t\n\r\f]*(?:=[ \t\n\r\f=]*([^ \t\n\r\f=,]*))?/g,
+    )) {
+      const number = Number(/^[+-]?\d+/.exec(words)?.[0] ?? 0);
+      const is = /^(yes|true)?$/.test(words) || (number !== 0 && number === (number | 0));
+      if (!isGiven && !["noopener", "noreferrer", "attributionsrc"].includes(key))
+        [isGiven, menu, status, tool, scroll] = [true, false, false, false, false];
+      if (key === "popup") popup = is;
+      else if (key === "menubar") menu = is;
+      else if (key === "status") status = is;
+      else if (key === "toolbar" || key === "location") tool ||= is;
+      else if (key === "scrollbars") scroll = is;
+      else if (key === "resizable") resizable = is;
+    }
+    return resizable && (popup === null ? menu && status && tool && scroll : !popup);
+  };
+  // With Shift a new window is wanted, whatever the page asks: with the real one, and with that of a
+  // click which the page makes itself.
+  let [isHeld, isMade] = [false, false];
+  const opens = (what) => say({ opens: isHeld || isMade ? "window" : what });
+  for (const kind of ["mousedown", "mouseup", "click", "keydown", "keyup"])
+    addEventListener(
+      kind,
+      ({ isTrusted, shiftKey }) => {
+        const before = isHeld || isMade;
+        if (isTrusted) isHeld = shiftKey;
+        isMade = !isTrusted && shiftKey;
+        if (before !== (isHeld || isMade)) opens("none");
+      },
+      true,
+    );
+  // `console.js` has the other end of it.
+  const MARK = "talia-opens";
+  let line = document.lastChild;
+  if (line?.nodeType === 8 && line.data === MARK) line.remove();
+  else line = document.appendChild(document.createComment(MARK));
+  line.addEventListener(MARK, ({ detail }) => opens(detail !== null && isTab(detail) ? "tab" : "none"));
+
   if (window === window.parent)
     addEventListener("resize", (event) => event.isTrusted && say({ sized: true }));
 

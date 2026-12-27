@@ -153,6 +153,12 @@ class Site(http.server.BaseHTTPRequestHandler):
                              b"<iframe sandbox=allow-scripts src=/quay-frame title=Crane></iframe>",
                         Content_Security_Policy="default-src 'none'; frame-src 'self'",
                         Cross_Origin_Embedder_Policy="require-corp", Cross_Origin_Resource_Policy="same-origin")
+        elif self.path == "/windows":
+            self.answer(200, b"<!doctype html><title>Windows</title>"
+                             b"<button id=asks style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='window.open(\"/two\")'>Ask</button>"
+                             b"<a id=link href=/two target=_blank style='position:absolute;left:0;top:80px'>Two</a>"
+                             b"<a id=apart href=/two target=_blank rel=noopener></a><form id=form action=/two target=_blank></form>"
+                             b"<iframe name=inner src=/two></iframe>")
         elif self.path == "/quay-frame":
             self.answer(200, b"<!doctype html><title>Crane</title><p>Crane", Cross_Origin_Resource_Policy="cross-origin",
                         Cross_Origin_Embedder_Policy="require-corp", Content_Security_Policy="default-src 'none'")

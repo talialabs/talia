@@ -53,6 +53,7 @@ struct Drive {
   guint asked;
   /* The last one who pressed or typed was the agent, and that is being done now. */
   gboolean is_agents, acts;
+  Opens opens;
 };
 
 typedef struct {
@@ -79,11 +80,12 @@ static gboolean hears(Drive *drive, const char *text, WebKitScriptMessageReply *
 }
 
 static void answer(WebKitScriptMessageReply *to, const char *text) {
-  JSCContext *context = jsc_context_new();
+  /* One for all: WebKitGTK 2.50 ends the program after a few that come and go. */
+  static JSCContext *context;
+  if (!context) context = jsc_context_new();
   JSCValue *value = jsc_value_new_string(context, text);
   webkit_script_message_reply_return_value(to, value);
   g_object_unref(value);
-  g_object_unref(context);
 }
 
 static void knows(Ways *ways, const char *frame, guint number) {
@@ -100,6 +102,17 @@ static char *frame_of(const char *text) {
   return end && end - text <= LONGEST_NAME ? g_strndup(text, end - text) : NULL;
 }
 
+/* {"of":"<name>","opens":"tab"} before the page's script opens one, and "none" after that; "window" where
+ * Shift makes one of whatever is opened. */
+static gboolean is_opening(const char *text, const char *frame, Opens *what) {
+  char *start = g_strconcat("{\"of\":\"", frame, "\",\"opens\":\"", NULL);
+  gboolean is = g_str_has_prefix(text, start);
+  const char *word = is ? text + strlen(start) : "";
+  *what = !strcmp(word, "tab\"}") ? OPENS_TAB : !strcmp(word, "window\"}") ? OPENS_WINDOW : OPENS_UNSAID;
+  g_free(start);
+  return is;
+}
+
 static gboolean said(WebKitUserContentManager *of, JSCValue *words, WebKitScriptMessageReply *reply,
                      gpointer data) {
   Ways *ways = data;
@@ -114,8 +127,15 @@ static gboolean said(WebKitUserContentManager *of, JSCValue *words, WebKitScript
     if (g_hash_table_iter_next(&each, &number, NULL)) knows(ways, frame, GPOINTER_TO_UINT(number));
   }
   gpointer number;
-  if (frame && g_hash_table_lookup_extended(ways->frames, frame, NULL, &number)) {
-    Drive *drive = g_hash_table_lookup(ways->tabs, number);
+  gboolean is_known = frame && g_hash_table_lookup_extended(ways->frames, frame, NULL, &number);
+  Drive *drive = is_known ? g_hash_table_lookup(ways->tabs, number) : NULL;
+  Opens what;
+  if (frame && is_opening(text, frame, &what)) {
+    /* Of a frame that is not known yet it counts for nothing: then the new page is the person's. */
+    if (drive) drive->opens = what;
+    answer(reply, "[]");
+    is_kept = TRUE;
+  } else if (is_known) {
     is_kept = drive && hears(drive, text, reply);
   } else if (frame && g_str_has_suffix(text, "\"waits\":true}") &&
              !g_hash_table_contains(ways->asked, frame)) {
@@ -159,6 +179,12 @@ static gboolean acted(GtkWidget *view, GdkEvent *event, gpointer data) {
 }
 
 /* A menu that an agent's press opens would lie over the page until the person closes it. */
+Opens drive_opens(Drive *drive) {
+  Opens what = drive->opens;
+  drive->opens = OPENS_UNSAID;
+  return what;
+}
+
 gboolean drive_is_agents(const Drive *drive) { return drive && drive->is_agents; }
 
 /* The list of a <select>, which would stay open as a menu does. An agent chooses without it. */
