@@ -11,7 +11,7 @@ use talia_native::{SIZE, scenes};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::wire::Project;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::{FRAME, scene_with, settle};
 
@@ -56,6 +56,18 @@ fn actions(main: &Main) -> &[Action] {
 const PICTURE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
 <rect width="8" height="8" fill="#c02"/></svg>"##;
 
+/// The number of the call that last asked for the icon of the lighthouse.
+fn asked(main: &Main) -> u64 {
+    let number = actions(main).iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == "assets.createUrl" => {
+            let cwd = call.payload["resource"]["cwd"].as_str()?;
+            cwd.ends_with("/light").then_some(*number)
+        }
+        _ => None,
+    });
+    number.expect("the icon was asked for")
+}
+
 /// The server found this icon for its lighthouse, at `source`, and says when it changed or not.
 fn found(
     runtime: &mut Runtime<App>,
@@ -76,14 +88,7 @@ fn found_as(
     changed: Option<i64>,
 ) {
     on(runtime, server, |main| {
-        let number = actions(main).iter().rev().find_map(|action| match action {
-            Action::Call { number, call } if call.method == "assets.createUrl" => {
-                let cwd = call.payload["resource"]["cwd"].as_str()?;
-                cwd.ends_with("/light").then_some(*number)
-            }
-            _ => None,
-        });
-        let number = number.expect("the icon was asked for");
+        let number = asked(main);
         let mut answer = json!({
             "relativeUrl": format!("/api/assets/a/{revision}.svg"), "sourcePath": source,
         });
@@ -492,4 +497,71 @@ fn a_machine_without_an_icon_has_the_same_one_of_two_chosen_ones_at_every_start(
         found(&mut runtime, DESK, OLD, "favicon.svg", None);
         assert_eq!(three(&mut runtime), [DESK, TOWER, QUAY]);
     }
+}
+
+/// This server's connection comes back, so its icons are asked for again, and it answers with this.
+fn answered(runtime: &mut Runtime<App>, server: &str, answer: Result<Value, &str>) {
+    let before = on(runtime, server, |main| asked(main));
+    for to in [
+        Connection::Connecting { failures: 1 },
+        Connection::Connected { failures: 0 },
+    ] {
+        on(runtime, server, |main| main.view.connection = to);
+        tick(runtime);
+    }
+    on(runtime, server, |main| {
+        let number = asked(main);
+        assert_ne!(number, before, "asked for again");
+        let answer = answer.map_err(|tag| Refusal {
+            tag: tag.to_owned(),
+            text: "MADE-UP".to_owned(),
+        });
+        main.heard(Event::Answered { number, answer });
+    });
+    tick(runtime);
+}
+
+#[test]
+fn an_icon_stays_until_the_server_says_that_there_is_none() {
+    // The address both servers give for a project without an icon file, and the refusal for a file that
+    // was found and cannot be served.
+    let missing = json!({"relativeUrl": "/api/assets/a/project-favicon-missing"});
+    for none in [Ok(missing), Err("AssetProjectFaviconNotFoundError")] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut runtime = open(folder.path());
+        found(&mut runtime, DESK, OLD, "favicon.svg", Some(100));
+        for tag in [
+            "AssetProjectFaviconInspectionError",
+            "AssetProjectFaviconResolutionError",
+            NOT_REACHED,
+        ] {
+            answered(&mut runtime, DESK, Err(tag));
+            assert_eq!(drawn(&mut runtime), both(OLD), "after {tag}");
+            // Nor is the copy on this device gone.
+            let mut next = open(folder.path());
+            assert_eq!(drawn(&mut next), both(OLD), "after {tag}");
+        }
+        answered(&mut runtime, DESK, none.clone());
+        assert_eq!(drawn(&mut runtime), both("letters"), "after {none:?}");
+        let mut next = open(folder.path());
+        assert_eq!(drawn(&mut next), both("letters"), "after {none:?}");
+    }
+}
+
+/// The other machines have a chosen picture for as long as the one it was chosen on.
+#[test]
+fn a_chosen_picture_is_lent_until_its_server_says_that_there_is_none() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open_scene(folder.path(), "icons-three-machines");
+    picks(&mut runtime, TOWER, "/Users/keeper/icons/lamp.svg", LAMP);
+    assert_eq!(three(&mut runtime), [TOWER; 3]);
+    answered(
+        &mut runtime,
+        TOWER,
+        Err("AssetProjectFaviconInspectionError"),
+    );
+    assert_eq!(three(&mut runtime), [TOWER; 3]);
+    let missing = json!({"relativeUrl": "/api/assets/a/project-favicon-missing"});
+    answered(&mut runtime, TOWER, Ok(missing));
+    assert_eq!(three(&mut runtime), ["letters"; 3]);
 }

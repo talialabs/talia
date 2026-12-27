@@ -14,7 +14,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::favicons::{self, Version};
 use talia_native_client::project_setup::icon::Chosen;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED, wire};
+use talia_native_client::{Call, NOT_REACHED, Refusal, wire};
 
 use super::super::{Main, pull_sharing};
 use crate::app::conversation::decode;
@@ -28,6 +28,26 @@ pub(super) enum Picture {
     Asked,
     Shown(Pixels),
     Missing,
+}
+
+/// Why there is no picture after it was asked for.
+enum Without {
+    /// The server says that the project has none.
+    Gone,
+    /// There was no answer.
+    Unreached,
+    /// The server could not look or send it just now.
+    Failed,
+}
+
+impl Without {
+    fn of(refusal: Option<Refusal>) -> Self {
+        match refusal.as_ref().map(|refusal| refusal.tag.as_str()) {
+            Some("AssetProjectFaviconNotFoundError") => Self::Gone,
+            Some(NOT_REACHED) => Self::Unreached,
+            _ => Self::Failed,
+        }
+    }
 }
 
 /// The folder and the chosen file: another choice is another picture.
@@ -203,12 +223,12 @@ impl Main {
         self.call(call, move |main, answer| {
             let address = answer.as_ref().ok().and_then(attached::address);
             let Some(address) = address else {
-                let unreached = answer.is_err_and(|refusal| refusal.tag == NOT_REACHED);
-                main.without_project_picture(key, unreached);
+                main.without_project_picture(key, &Without::of(answer.err()));
                 return;
             };
             let Some(version) = answer.as_ref().ok().and_then(Version::read) else {
-                main.without_project_picture(key, false);
+                // The address that stands for "there is none".
+                main.without_project_picture(key, &Without::Gone);
                 return;
             };
             if main.project_setup.pictures.heard_again(&key, &version) {
@@ -227,8 +247,10 @@ impl Main {
                         pictures.changes.push((key, Keep::File(version, kept)));
                     }
                     None => {
-                        let unreached = file.is_err_and(|refusal| refusal.tag == NOT_REACHED);
-                        main.without_project_picture(key, unreached);
+                        // A file that is no picture is as good as none.
+                        let why = file
+                            .map_or_else(|refusal| Without::of(Some(refusal)), |_| Without::Gone);
+                        main.without_project_picture(key, &why);
                     }
                 }
             });
@@ -268,18 +290,25 @@ impl Main {
         });
     }
 
-    /// Without an answer it is asked again when the list next changes.
-    fn without_project_picture(&mut self, key: Key, unreached: bool) {
+    /// Only "there is none" takes away what is shown. After any other failure it stays, and is asked
+    /// for again as always; one that never came is asked for again when the list next changes if
+    /// the server was not reached, else after half an hour.
+    fn without_project_picture(&mut self, key: Key, why: &Without) {
         let pictures = &mut self.project_setup.pictures;
-        if unreached {
-            if !pictures.shown(&key) {
+        match why {
+            Without::Unreached | Without::Failed if pictures.shown(&key) => {}
+            Without::Unreached => {
                 pictures.of.remove(&key);
             }
-        } else {
-            pictures.of.insert(key.clone(), Picture::Missing);
-            pictures.versions.remove(&key);
-            pictures.changes.push((key, Keep::Nothing));
-            pictures.state = Arc::default();
+            Without::Failed => {
+                pictures.of.insert(key, Picture::Missing);
+            }
+            Without::Gone => {
+                pictures.of.insert(key.clone(), Picture::Missing);
+                pictures.versions.remove(&key);
+                pictures.changes.push((key, Keep::Nothing));
+                pictures.state = Arc::default();
+            }
         }
     }
 
