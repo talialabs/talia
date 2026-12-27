@@ -11,7 +11,7 @@ use rune::{Color, El, TextEdit, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::access::Secret;
 use talia_native_client::first_run::{Left, Stands, Starts};
-use talia_native_client::network::{Endpoint, EndpointKind};
+use talia_native_client::network::{self, Endpoint, EndpointKind};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::switch::Switch;
 
@@ -31,6 +31,15 @@ pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
         let listed = main.network_endpoints();
         if let Some(reachable) = main.reachable() {
             rows.push(reachable_row(look, main, &reachable, listed.len() - 1).key("reachable"));
+        } else if main.withholds_addresses() {
+            let row = setting(
+                look,
+                "Reachable at",
+                network::WITHHELD_SAID,
+                None,
+                Vec::new(),
+            );
+            rows.push(row.key("reachable").role("group").label("Reachable at"));
         }
         let access = setting(look, "Network access", exposure.said(), None, Vec::new())
             .key("network-access")
@@ -61,6 +70,10 @@ pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
             .role("group")
             .label("MCP URL");
         rows.push(around(look, main, "mcp-url", row));
+    } else if main.withholds_connect_address() {
+        let said = network::TUNNEL_WITHHELD_SAID;
+        let row = setting(look, "MCP URL", said, None, Vec::new());
+        rows.push(row.key("mcp-url").role("group").label("MCP URL"));
     }
     (!rows.is_empty()).then(|| card(look, rows))
 }

@@ -329,11 +329,12 @@ pub(crate) async fn state(keys: &Keys) -> Known {
         let failure = not.failure("Could not read environment cloud link state");
         Known::Failed(failure.words)
     };
+    let keys = &keys.pinned();
     match machine(keys, LINK_STATE, None).await {
         // An older server has no such route, or answers with its page.
         Err(Not::Said(StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, _)) => Known::Old,
         Ok(body) => match serde_json::from_slice(&body) {
-            Ok(state) => Known::Read(state),
+            Ok(state) => Known::Read(LinkState::heard(state, !keys.is_plain())),
             Err(_) if body.trim_ascii_start().starts_with(b"<") => Known::Old,
             Err(_) => unreadable(&Not::Heard("The answer cannot be read.".to_owned())),
         },
@@ -358,13 +359,14 @@ async fn hold(keys: &Keys, on: bool) -> Result<LinkState, Failure> {
     };
     let what = "Could not update environment cloud preferences";
     let wanted = preferences_request(publishes, on);
+    let keys = &keys.pinned();
     let answer = machine(keys, "/api/connect/preferences", Some(&wanted)).await;
     let answer = answer.map_err(|not| not.failure(what))?;
     let state: LinkState = serde_json::from_slice(&answer)
         .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(what))?;
     // One that does not know the setting says yes all the same.
     if state.hold_webhooks_while_offline == Some(on) {
-        Ok(state)
+        Ok(state.heard(!keys.is_plain()))
     } else {
         Err(Failure::new(NO_HOLD))
     }

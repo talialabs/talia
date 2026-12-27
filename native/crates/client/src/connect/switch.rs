@@ -56,6 +56,10 @@ pub struct LinkState {
     /// How `talia connect` is called there. Only talia's server says it.
     #[serde(default, deserialize_with = "known")]
     connect_command: Option<String>,
+    /// It came over a way over which the app takes the machine's word for its addresses. The app
+    /// says it, never the machine.
+    #[serde(skip)]
+    is_sure: bool,
 }
 
 /// `ConnectRight` in `crates/talia-auth`.
@@ -106,6 +110,12 @@ pub fn looks_like_a_tunnel(address: &str) -> bool {
 }
 
 impl LinkState {
+    /// With whether it came over a way over which the app takes the machine's word for its addresses.
+    #[must_use]
+    pub fn heard(self, is_sure: bool) -> Self {
+        Self { is_sure, ..self }
+    }
+
     /// `isManagedTunnelActive`, for somebody who has only the machine's word.
     #[must_use]
     pub fn is_on(&self) -> bool {
@@ -113,10 +123,25 @@ impl LinkState {
     }
 
     /// Where the tunnel leads to the machine, without a slash at its end, for a pairing link. None
-    /// unless it is linked and the tunnel is open.
+    /// unless it is linked and the tunnel is open, and the machine's word for it counts or it is
+    /// where the account has the machine (`listed`).
     #[must_use]
-    pub fn address(&self) -> Option<String> {
+    pub fn address(&self, listed: Option<&str>) -> Option<String> {
+        self.open().filter(|one| self.counts(one, listed))
+    }
+
+    /// Whether there is one that [`LinkState::address`] leaves out only because it is not sure of it.
+    #[must_use]
+    pub fn withholds_address(&self, listed: Option<&str>) -> bool {
+        self.open().is_some_and(|one| !self.counts(&one, listed))
+    }
+
+    fn open(&self) -> Option<String> {
         self.tunnel().filter(|_| self.linked && self.is_on())
+    }
+
+    fn counts(&self, address: &str, listed: Option<&str>) -> bool {
+        self.is_sure || listed.map(|one| one.trim_end_matches('/')) == Some(address)
     }
 
     /// The same, however the link stands: only to know the address again.
@@ -185,11 +210,12 @@ impl LinkState {
         self.linkable_here == Some(false) && self.right == Some(Right::Press)
     }
 
-    /// The call as the machine says it. One that is not a line to be read before it is run is none.
+    /// The call as the machine says it. One that is not a line to be read before it is run is none,
+    /// and so is one that somebody in between could have changed.
     fn command(&self) -> Option<&str> {
         let line = self.connect_command.as_deref()?.trim();
         let fits = !line.is_empty() && line.chars().count() <= LONGEST;
-        (fits && !line.chars().any(char::is_control)).then_some(line)
+        (self.is_sure && fits && !line.chars().any(char::is_control)).then_some(line)
     }
 }
 
@@ -620,7 +646,8 @@ pub(super) mod tests {
     }
 
     fn read(state: Value) -> LinkState {
-        serde_json::from_value(state).expect("a state")
+        let state: LinkState = serde_json::from_value(state).expect("a state");
+        state.heard(true)
     }
 
     #[test]
@@ -630,7 +657,7 @@ pub(super) mod tests {
         let address = |key: &str, value: Value| {
             let mut state = open.clone();
             state[key] = value;
-            read(state).address()
+            read(state).address(None)
         };
         let there = "https://prod-0123456789.connect.example";
         assert_eq!(address("linked", json!(true)).as_deref(), Some(there));
@@ -648,6 +675,36 @@ pub(super) mod tests {
         ] {
             assert_eq!(address("tunnelHostname", name.clone()), None, "{name}");
         }
+    }
+
+    #[test]
+    fn over_an_unsure_way_only_the_address_that_the_account_has_counts() {
+        let there = "https://prod-0123456789.connect.example";
+        let open = json!({"linked": true, "managedTunnelActive": true, "linkRevoked": false,
+            "tunnelHostname": "prod-0123456789.connect.example", "connectCommand": "x connect",
+            "isSure": true, "is_sure": true});
+        // The machine cannot say itself that it counts.
+        let told: LinkState = serde_json::from_value(open.clone()).expect("a state");
+        let elsewhere = Some("https://prod-9876543210.connect.example");
+        for (listed, left) in [
+            (None, None),
+            (elsewhere, None),
+            (Some(there), Some(there)),
+            (
+                Some("https://prod-0123456789.connect.example/"),
+                Some(there),
+            ),
+        ] {
+            assert_eq!(told.address(listed).as_deref(), left, "{listed:?}");
+            assert_eq!(told.withholds_address(listed), left.is_none(), "{listed:?}");
+        }
+        assert_eq!(told.command(), None);
+        let sure = read(open);
+        assert_eq!(sure.address(elsewhere).as_deref(), Some(there));
+        assert!(!sure.withholds_address(None));
+        assert_eq!(sure.command(), Some("x connect"));
+        // One whose tunnel is closed has none to leave out.
+        assert!(!LinkState::default().withholds_address(None));
     }
 
     #[test]

@@ -38,8 +38,8 @@ pub(super) async fn paired(pairing: &mut Option<Pairing>) -> Paired {
 }
 
 impl ways::Ways {
-    /// Nobody waits for the one that is under way any more, and nothing of it is kept: it takes back
-    /// itself what it was given ([`crate::connect::Machine::pairs`]). Whether there was one.
+    /// Nobody waits for the one that is under way any more, and nothing of it is kept: it gives
+    /// back itself a code that it did not use ([`crate::connect::Machine::pairs`]). Whether there was one.
     fn give_up_pairing(&mut self) -> bool {
         let pairing = self.pairing.take();
         if let Some(pairing) = &pairing {

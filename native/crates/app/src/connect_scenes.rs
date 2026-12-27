@@ -81,7 +81,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
 
 const SIGN_IN: &str = "a-sign-in";
 
-fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> Listed {
+pub(crate) fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> Listed {
     Listed {
         linked: Linked {
             environment_id: id.to_owned(),

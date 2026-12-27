@@ -1,7 +1,11 @@
 //! The switch "Talia Connect" of a machine: made-up states for its pictures and tests.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
-use talia_native_client::connect::{Ask, Failure, Heard, Known, LinkStep, SignIn, Told};
+use talia_native_client::connect::{
+    Ask, Failure, Heard, Known, LinkState, LinkStep, Reach, SignIn, Told,
+};
 use talia_native_client::ssh::Target;
 use talia_native_client::{Action, Event, Machine};
 
@@ -9,6 +13,7 @@ pub use crate::access_scenes::may_everything;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::connect_devices_scenes::{requires, snapshot};
+use crate::connect_scenes::machine;
 use crate::scenes::Scene;
 use crate::{access_scenes, settings_scenes};
 
@@ -132,13 +137,33 @@ pub fn asked(main: &Main) -> Vec<(u64, Option<bool>)> {
 
 /// The machine says how it stands, when it was asked.
 pub fn says(main: &mut Main, state: &Value) {
-    let Ok(state) = serde_json::from_value(state.clone()) else {
+    says_over(main, state, true);
+}
+
+/// The same over a way over which its word for its addresses counts or does not.
+pub fn says_over(main: &mut Main, state: &Value, is_sure: bool) {
+    let Ok(state) = serde_json::from_value::<LinkState>(state.clone()) else {
         return;
     };
+    let state = state.heard(is_sure);
     let asks = asked(main).into_iter().rev();
     if let Some((number, _)) = asks.into_iter().find(|(_, switch)| switch.is_none()) {
         let heard = Heard::State(Known::Read(state));
         main.heard(Event::Connect { number, heard });
+    }
+}
+
+impl App {
+    /// The account has the shown machine, at this address.
+    pub fn list_shown(&mut self, origin: &str) {
+        let mut one = machine(
+            self.shown_server(),
+            "Machine",
+            "2026-12-20T09:00:00Z",
+            Reach::Online,
+        );
+        origin.clone_into(&mut one.linked.origin);
+        Arc::make_mut(&mut self.connect.roster).machines = vec![one];
     }
 }
 
