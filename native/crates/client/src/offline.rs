@@ -222,13 +222,14 @@ impl Keeper {
     }
 
     /// The person takes the pairing with this address away. Not on the worker's thread: another
-    /// running app may hold the files.
+    /// running app may hold the files. It is in the row of what an app that closes waits for
+    /// ([`Keeper::keep_now`]), so that it is not back at the next start.
     pub(crate) fn forget_direct(
         &self,
         origin: String,
-    ) -> impl FnOnce() -> std::io::Result<()> + Send + 'static + use<> {
-        let place = self.place.clone();
-        move || place.forget_direct(&origin)
+        said: impl FnOnce(std::io::Result<()>) + Send + 'static,
+    ) {
+        self.writer.send(Job::Unpair(origin, Box::new(said)));
     }
 
     /// The machine told these addresses over the account. Not on the worker's thread, as

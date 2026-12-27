@@ -347,6 +347,9 @@ pub(super) enum Job {
     Remove { id: String },
     /// A whole list arrived: only these threads are still there.
     Prune { keep: HashSet<String> },
+    /// The person took the pairing with this address away. It is not of the copy, and goes also where
+    /// there is none. The other end hears how that went.
+    Unpair(String, Box<dyn FnOnce(io::Result<()>) + Send>),
     /// The copy is here from now on.
     GoesBy(Place),
     /// Told once every job before this one is done.
@@ -379,6 +382,11 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
     if let Job::Written(done) = job {
         // Nobody waits any more.
         let _ = done.send(());
+        return Ok(());
+    }
+    if let Job::Unpair(origin, said) = job {
+        // Another running app may hold the files.
+        said(place.forget_direct(&origin));
         return Ok(());
     }
     let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
@@ -447,7 +455,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             Ok(())
         }
         // Answered above, and by the thread.
-        Job::Written(_) | Job::GoesBy(_) => Ok(()),
+        Job::Written(_) | Job::Unpair(..) | Job::GoesBy(_) => Ok(()),
     }
 }
 
