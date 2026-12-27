@@ -100,6 +100,27 @@ impl App {
         true
     }
 
+    /// Drops from the open dialog what no longer counts, see [`App::stale_link_choices`]. True when
+    /// something changed.
+    pub(super) fn tend_asked_choices(&mut self) -> bool {
+        let server = self.shown_server().to_owned();
+        let open = { self.server_screen(&server) }.and_then(|main| main.link_cards.dialog());
+        let Some(open) = open else {
+            return false;
+        };
+        let failed = open.no_code.as_deref();
+        let no_code = failed.is_some_and(|id| self.stale_link_choices(true, id).0);
+        let by_hand = { open.by_hand.as_deref() }
+            .is_some_and(|id| self.stale_link_choices(failed == Some(id), id).1);
+        if !no_code && !by_hand {
+            return false;
+        }
+        if let Some(main) = self.server_mut(&server) {
+            main.drop_peer_choices(no_code, by_hand);
+        }
+        true
+    }
+
     /// The open dialog of `server`'s pane with the keyboard.
     pub(crate) fn link_asked(&self, server: &str) -> Option<Shown> {
         let main = self.server_screen(server)?;
@@ -279,7 +300,7 @@ mod tests {
     use talia_native_client::access::Ask;
     use talia_native_client::{Action, Store};
 
-    use super::super::Server;
+    use super::super::{Main, Server};
     use super::*;
 
     /// How many answers went to the card's server, and the codes that were ended.
@@ -304,14 +325,20 @@ mod tests {
         (answers.count(), ended.collect())
     }
 
-    /// The dialog was opened for one card, and the code comes for `thread` and `card`.
-    fn a_code_comes_for(thread: &str, card: &str, later: u64) -> (usize, Vec<String>) {
+    /// An agent on "Desk" asks for "my attic".
+    fn asked_for_attic() -> App {
         let folder = std::env::temp_dir().join("talia-native-link-ask-no-session");
         let mut app = App::new(Store::new(folder), || crate::scenes::NOW);
         let (_, fill) = { crate::machines_map_scenes::ALL.iter() }
             .find(|(name, _)| *name == "link-asked")
             .expect("the scene");
         fill(&mut app);
+        app
+    }
+
+    /// The dialog was opened for one card, and the code comes for `thread` and `card`.
+    fn a_code_comes_for(thread: &str, card: &str, later: u64) -> (usize, Vec<String>) {
+        let mut app = asked_for_attic();
         let from = app.shown_server().to_owned();
         let shown = app.link_asked(&from).expect("a dialog");
         let main = app.main_mut().expect("the screen");
@@ -338,5 +365,31 @@ mod tests {
         assert_eq!(a_code_comes_for("t1", "another", 0), ended);
         // The same card, whose dialog was closed and opened again.
         assert_eq!(a_code_comes_for("t1", "waits", 1), ended);
+    }
+
+    /// The dialog opens before this app knows a machine, and then they come. What is picked.
+    fn machines_come_after(touch: impl FnOnce(&mut Main)) -> Option<Target> {
+        let mut app = asked_for_attic();
+        let known = app.machines.known.clone();
+        app.machines
+            .known
+            .retain(|one| one.environment_id == "env-desk");
+        app.review_link("waits");
+        let server = app.shown_server().to_owned();
+        let shown = app.link_asked(&server).expect("a dialog");
+        assert_eq!((shown.choices.len(), shown.target), (0, Target::Address));
+        touch(app.main_mut().expect("the screen"));
+        app.machines.known = known;
+        app.settle_link_pick();
+        let main = app.main().expect("the screen");
+        main.link_cards.dialog().expect("a dialog").pick.clone()
+    }
+
+    #[test]
+    fn machines_that_come_later_are_not_picked_under_an_open_list() {
+        let attic = Target::Machine("env-attic".to_owned());
+        assert_eq!(machines_come_after(|_| ()), Some(attic));
+        let listed = machines_come_after(Main::toggle_link_access);
+        assert_eq!(listed, Some(Target::Address));
     }
 }

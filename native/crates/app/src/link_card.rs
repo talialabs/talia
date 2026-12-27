@@ -380,7 +380,9 @@ fn pairing(open: &Dialog, shown: &Asking, look: &Look) -> Vec<El> {
         Some(Way::Unlisted(why)) => Some(linking_view::unlisted(look, why.as_deref())),
         Some(Way::Typed(why)) => Some(code(open, shown, why.as_deref(), look)),
     };
-    let stale = open.stale(&shown.key).then(|| {
+    // Where nothing is pasted it is no question.
+    let typed = matches!(shown.way, Some(Way::Typed(_)));
+    let stale = (typed && open.stale(&shown.key)).then(|| {
         let said = "The address changed. Paste the code again.";
         row().key("stale-code").child(words(look, said))
     });

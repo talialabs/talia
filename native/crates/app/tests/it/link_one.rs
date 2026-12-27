@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::Refusal;
 use talia_native_client::client::InUse;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::handoff::Link;
 
 use crate::link_several::{LINK, access, answer, code, ends, off, refuse_code, wants};
@@ -220,6 +221,40 @@ fn a_machine_that_is_linked_says_what_another_link_replaces() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(!named(&runtime, "link-dialog").is_empty());
+}
+
+/// The connection to a machine goes or comes back.
+pub(crate) fn connected(runtime: &mut Runtime<App>, id: &str, is_there: bool) {
+    runtime.update(|app, _| {
+        let main = app.screen_of_mut(id).expect("a machine");
+        main.view.connection = if is_there {
+            Connection::Connected { failures: 0 }
+        } else {
+            Connection::Waiting {
+                failures: 2,
+                reason: "Connection refused (os error 111)".into(),
+            }
+        };
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_machine_that_was_away_is_asked_for_a_code_again() {
+    let mut runtime = scene("link-one");
+    press(&mut runtime, "link-send");
+    refuse_code(&mut runtime, "env-attic");
+    assert!(!named(&runtime, "link-code").is_empty(), "one is typed");
+    connected(&mut runtime, "env-attic", false);
+    assert!(!named(&runtime, "link-away").is_empty());
+    press(&mut runtime, "link-by-hand");
+    assert!(!named(&runtime, "link-code").is_empty());
+    connected(&mut runtime, "env-attic", true);
+    assert!(says(&runtime, "There is nothing to paste."));
+    assert!(!off(&runtime, "link-send"));
+    // Another outage offers to connect again, and not only the field for a code.
+    connected(&mut runtime, "env-attic", false);
+    assert!(!named(&runtime, "link-away").is_empty());
 }
 
 const LIST: &str = "peerLinks.list";

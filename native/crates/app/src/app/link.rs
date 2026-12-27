@@ -327,8 +327,23 @@ impl Main {
         }
     }
 
+    /// The machine that no code could be made on, and the one a code is typed for: what of them no
+    /// longer counts goes (`App::tend_link_choices`).
+    pub(super) fn drop_peer_choices(&mut self, no_code: bool, by_hand: bool) {
+        if let Some(open) = self.link_cards.dialog.as_mut() {
+            if no_code {
+                (open.no_code, open.error) = (None, None);
+            }
+            if by_hand {
+                open.by_hand = None;
+            }
+        }
+    }
+
     pub fn toggle_link_access(&mut self) {
         if let Some(open) = self.link_cards.dialog.as_mut() {
+            // It says what agents may do there: another machine does not come under it.
+            open.settle(Some(Target::Address));
             open.choosing = !open.choosing;
         }
     }

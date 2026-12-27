@@ -8,6 +8,7 @@ use talia_native_client::Refusal;
 use talia_native_client::handoff::Link;
 use talia_native_client::link_request::METHOD;
 
+use crate::link_one::connected;
 use crate::link_several::{access, answer, code, ends, off, refuse_code, wants};
 use crate::machines_map::{asked, named, press, says, title, typed};
 use crate::mcp_sign_in::press as press_named;
@@ -177,6 +178,24 @@ fn a_machine_that_gives_no_code_takes_one_that_is_typed() {
     };
     answer(&mut runtime, "env-desk", METHOD, Err(refused));
     assert!(says(&runtime, "This link request was already answered."));
+}
+
+#[test]
+fn a_machine_that_was_away_is_asked_for_a_code_again() {
+    let mut runtime = scene("link-asked");
+    press(&mut runtime, "answer-link");
+    refuse_code(&mut runtime, "env-attic");
+    assert!(says(&runtime, "Could not get a pairing code there"));
+    connected(&mut runtime, "env-attic", false);
+    assert!(!named(&runtime, "link-away").is_empty());
+    assert!(!says(&runtime, "Could not get a pairing code there"));
+    press(&mut runtime, "link-by-hand");
+    assert!(named(&runtime, "link-away").is_empty());
+    connected(&mut runtime, "env-attic", true);
+    assert!(says(&runtime, "gets the pairing code from Attic itself"));
+    assert!(!off(&runtime, "answer-link"));
+    connected(&mut runtime, "env-attic", false);
+    assert!(!named(&runtime, "link-away").is_empty());
 }
 
 #[test]
