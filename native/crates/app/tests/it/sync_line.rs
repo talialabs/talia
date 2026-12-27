@@ -41,12 +41,12 @@ fn says(runtime: &Runtime<App>) -> Option<String> {
         .and_then(|element| element.label)
 }
 
-/// Where everything else is, from the top of the window.
-fn rest(runtime: &Runtime<App>) -> Vec<(String, f32)> {
+/// Where everything else is, from the top of the window, and how high.
+fn rest(runtime: &Runtime<App>) -> Vec<(f32, f32)> {
     let elements = runtime.elements().into_iter();
     elements
         .filter(|one| !one.path.contains("sync-"))
-        .map(|one| (one.path, one.rect[1]))
+        .map(|one| (one.rect[1], one.rect[3]))
         .collect()
 }
 
