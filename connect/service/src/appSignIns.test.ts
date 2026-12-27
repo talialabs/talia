@@ -3,10 +3,14 @@
 import { hostKeyThumbprint } from "@t3tools/shared/hostRequest";
 import { describe, expect, it } from "@effect/vitest";
 import { sql } from "drizzle-orm";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
 import { appSignInText } from "../src/accounts/AppSignIns.ts";
+import * as IdentityProvider from "../src/auth/IdentityProvider.ts";
 import { relayAppSignIns } from "../src/persistence/schema.ts";
 import * as RelayRuntime from "../src/runtime.ts";
 import * as Crypto from "../testkit/story/Crypto.ts";
@@ -315,6 +319,105 @@ describe("a machine that asks to join the account", () => {
       yield* asks.run(state);
       expect(yield* approve(all.page)).toMatchObject({ status: 200 });
       expect(yield* linked(machine)).toMatchObject({ last: { status: 200 } });
+    }),
+  );
+});
+
+describe("an approval that is under way when a computer is signed out", () => {
+  const machine = Story.Host.ref("env-asks");
+  /** The approval comes first, `meanwhile` happens while Clerk is asked for the addresses, and then it goes on. */
+  const approveDuring = <E>(
+    all: ReturnType<typeof parties>,
+    state: Runner.StoryState,
+    by: { readonly bearer: string; readonly computer?: ReturnType<typeof all.computer> },
+    meanwhile: Effect.Effect<unknown, E>,
+  ) =>
+    Effect.gen(function* () {
+      yield* Story.Host.requestEnrollment(machine, { address: "user_alice@example.test" }).run(
+        state,
+      );
+      const path = `/v1/client/host-requests/${state.getEnrollment(machine).requestId}/approve`;
+      const dpop = by.computer ? yield* by.computer.proof("POST", path, by.bearer) : undefined;
+      const body = { hostKeyThumbprint: hostKeyThumbprint(state.ensureHost(machine).publicKeyPem) };
+      const clerk = Context.get(state.ctx.runtimeContext, IdentityProvider.IdentityProvider);
+      const { getUserEmails } = clerk;
+      const [asked, answers] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+      Object.assign(clerk, {
+        getUserEmails: (userId: string) =>
+          Deferred.succeed(asked, undefined).pipe(
+            Effect.andThen(Deferred.await(answers)),
+            Effect.andThen(getUserEmails(userId)),
+          ),
+      });
+      const approving = yield* Effect.forkChild(all.ask("POST", path, by.bearer, body, dpop));
+      yield* Deferred.await(asked);
+      Object.assign(clerk, { getUserEmails });
+      yield* meanwhile;
+      yield* Deferred.succeed(answers, undefined);
+      return yield* Fiber.join(approving);
+    });
+  const comesLater = Effect.fnUntraced(function* (state: Runner.StoryState) {
+    yield* TestClock.adjust("6 days");
+    yield* Story.Host.pollEnrollment(machine).run(state);
+    const { challenge } = state.getEnrollment(machine);
+    if (challenge !== null) yield* Story.Host.linkEnrollment(machine).run(state);
+    return challenge !== null && state.lastResponse?.status === 200;
+  });
+
+  plays("is refused to an app that did not have to show a key yet", (all, state) =>
+    Effect.gen(function* () {
+      const lost = all.computer();
+      yield* lost.signIn();
+      const press = Effect.gen(function* () {
+        expect(yield* all.end(lost.key)).toMatchObject({ status: 200, body: { ok: true } });
+      });
+      expect(yield* approveDuring(all, state, { bearer: all.app }, press)).toMatchObject(
+        refusal("unconfirmed"),
+      );
+      expect(yield* comesLater(state)).toBe(false);
+    }),
+  );
+
+  plays("is refused to the one that has shown the key that ends", (all, state) =>
+    Effect.gen(function* () {
+      const [first, lost] = [all.computer(), all.computer()];
+      yield* first.signIn();
+      yield* lost.signIn({ app_code: yield* all.code(lost.key) });
+      yield* all.end(first.key);
+      const by = { bearer: all.app, computer: lost };
+      expect(yield* approveDuring(all, state, by, all.end(lost.key))).toMatchObject(
+        refusal("ended"),
+      );
+      expect(yield* comesLater(state)).toBe(false);
+    }),
+  );
+
+  plays("goes on for the person's other computer, and on the page", (all, state) =>
+    Effect.gen(function* () {
+      const [first, second, third, desk] = [
+        all.computer(),
+        all.computer(),
+        all.computer(),
+        all.computer(),
+      ];
+      for (const one of [first, second, third]) yield* one.signIn();
+      yield* desk.signIn({ app_code: yield* all.code(desk.key) });
+      yield* all.end(first.key);
+      const approved = { status: 200, body: { status: "approved" } };
+      const by = { bearer: all.app, computer: desk };
+      expect(yield* approveDuring(all, state, by, all.end(second.key))).toMatchObject(approved);
+      // The next press takes that one back, as it does not know whose it was. A press that ends nothing does not.
+      const poll = Story.Host.pollEnrollment(machine);
+      yield* all.end(second.key);
+      yield* all.end(all.computer().key);
+      yield* poll.run(state);
+      expect(state.lastResponse).toMatchObject({ body: { status: "approved" } });
+      const page = { bearer: all.page };
+      yield* all.end(third.key);
+      yield* poll.run(state);
+      expect(state.lastResponse).toMatchObject({ body: { status: "rejected" } });
+      expect(yield* approveDuring(all, state, page, all.end(desk.key))).toMatchObject(approved);
+      expect(yield* comesLater(state)).toBe(true);
     }),
   );
 });

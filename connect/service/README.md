@@ -105,6 +105,11 @@ a private copy of it and puts the patches on it, and everything else here works 
    - Machines hear nothing of it from here: what the app has there is ended there.
    - "Sign out" also takes back the account's approvals of machines that have not come yet (`talia connect --for`), as the lost app may have
      given one, and they last for 7 days. A machine of the person's own has to ask again. One that was linked before stays: look at the list.
+   - An approval by the app that is under way at that moment is asked again in the transaction that writes it, and one lock for each account keeps
+     the two apart: either it finds the app signed out, or "Sign out" finds the approval. **A link that the lost app had begun may still be
+     finished some seconds after the press**, as its tunnel is made in between: look at the list once more after a minute. What else can be
+     under way takes something away and gives nothing: an unlink, a tunnel that is released, a "no" to a machine. A way to a machine that
+     was just being opened gives what it gave before: a session there for up to an hour, ended there.
    - A **browser** on the lost computer is a sign-in of its own, which ends in Clerk's list. End it first. Afterwards its page gets no new
      token after about a minute, but a token for machines that it has already is good for up to 30 minutes.
    - An account has room for 50 apps that signed in without a code. So whoever has a copied token can, before anybody presses "Sign out", keep
@@ -531,7 +536,9 @@ A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new one
 **To go back to the version before**: revert its pull request on `main` and run `connect.yml` again; a run takes nothing but
 `main`. **Not past patch 13, once anybody has signed a computer out**: the program from before does not read that table, so every
 computer that was signed out is in again, and nobody is told; `deploy` does this without asking a person. If it has to be, set
-`CLERK_APP_OAUTH_CLIENT_ID` to `none` first, and leave it so until patch 13 is back. The rows stay in the table, and count again then.
+`CLERK_APP_OAUTH_CLIENT_ID` to `none` first, and leave it so until patch 13 is back: as long as it is `none`, **nobody gets in with the
+desktop app**. The rows stay in the table, and count again then. The program from before knows nothing of them when it deletes an account, so
+those of accounts that are deleted meanwhile stay too, and have to be deleted by hand: `delete from relay_app_sign_ins where user_id = …`.
 
 **When a machine was taken over** (or its disk copied): it has the push addresses of the phones that get notices from
 it, and with a signature, which is good for up to 12 hours, it can go on calling them. Any linked machine's signature fits, as all share one key.

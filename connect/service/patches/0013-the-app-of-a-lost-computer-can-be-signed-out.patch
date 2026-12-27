@@ -19,6 +19,9 @@ the service ends the app's key instead, which the app shows at each sign-in here
    keys of its own and no row. The refusals are those of before, with one more field, appSignIn.
  - A "Sign out" also takes back approvals of machines that have not come yet: the lost app may have given
    them, and such a machine needs nothing but its own key afterwards.
+   One that is under way waits for Clerk in between, so the app's right is asked again in the transaction that
+   writes it, and an advisory lock for each account keeps that apart from a "Sign out": whichever comes second sees
+   what the first one did. Both take that lock before any row, so neither waits for the other's rows.
  - When the table does not answer, the app is refused, and opening a machine fails for a page or a phone too.
    Only what a page does with its session goes on: the list, linking, unlinking.
 
@@ -333,10 +336,10 @@ index f3008f08b5..fc86d76240 100644
          ),
 diff --git a/infra/relay/src/accounts/AppSignIns.ts b/infra/relay/src/accounts/AppSignIns.ts
 new file mode 100644
-index 0000000000..ab65ecd2b8
+index 0000000000..396d8ebd41
 --- /dev/null
 +++ b/infra/relay/src/accounts/AppSignIns.ts
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,380 @@
 +import { and, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 +import type { RelayAppSignIn, RelayAppSignInRefusal } from "@t3tools/contracts/relay";
 +import * as Context from "effect/Context";
@@ -414,6 +417,16 @@ index 0000000000..ab65ecd2b8
 +      readonly userId: string;
 +      readonly key: string;
 +    }) => Effect.Effect<RelayAppSignInRefusal | null, AppSignInPersistenceError>;
++    /**
++     * For what such a request writes after it has waited for something else: whether the app is in at that
++     * moment. In the transaction that writes, and first. It waits for a "Sign out" that is under way, and a
++     * later one waits for the end of that transaction and sees what was written. `key` is the one that the
++     * app has shown, none when nobody had asked for it.
++     */
++    readonly refusalAtWrite: (input: {
++      readonly userId: string;
++      readonly key: string | undefined;
++    }) => Effect.Effect<RelayAppSignInRefusal | null, AppSignInPersistenceError>;
 +    readonly list: (input: {
 +      readonly userId: string;
 +    }) => Effect.Effect<ReadonlyArray<RelayAppSignIn>, AppSignInPersistenceError>;
@@ -440,6 +453,10 @@ index 0000000000..ab65ecd2b8
 +  const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 +  const rowOf = (input: { readonly userId: string; readonly key: string }) =>
 +    and(eq(t.userId, input.userId), eq(t.keyThumbprint, input.key));
++
++  /** One at a time for each account, until the transaction ends. Nothing else is locked before it. */
++  const oneAtATime = (userId: string) =>
++    db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`app-sign-ins:${userId}`}, 0))`);
 +
 +  /** What the account knows of this key, and whether it has ended any. */
 +  const standing = (input: { readonly userId: string; readonly key: string }) =>
@@ -608,6 +625,17 @@ index 0000000000..ab65ecd2b8
 +    return key === "confirmed" ? null : ("unconfirmed" as const);
 +  }, failed("check"));
 +
++  const refusalAtWrite = Effect.fn("relay.app_sign_ins.refusal_at_write")(function* (input: {
++    readonly userId: string;
++    readonly key: string | undefined;
++  }) {
++    yield* oneAtATime(input.userId);
++    const { key, strict } = yield* standing({ userId: input.userId, key: input.key ?? "" });
++    if (!strict) return null;
++    if (key === "ended") return "ended" as const;
++    return key === "confirmed" ? null : ("unconfirmed" as const);
++  }, failed("check"));
++
 +  const list = Effect.fn("relay.app_sign_ins.list")(function* (input: { readonly userId: string }) {
 +    const rows = yield* db
 +      .select()
@@ -638,11 +666,14 @@ index 0000000000..ab65ecd2b8
 +    const now = yield* nowIso;
 +    return yield* transactions.withTransaction(
 +      Effect.gen(function* () {
++        yield* oneAtATime(input.userId);
 +        const rows = yield* db
 +          .update(t)
-+          .set({ endedAt: sql`coalesce(${t.endedAt}, ${now})` })
-+          .where(and(rowOf(input), isNotNull(t.firstUsedAt)))
++          .set({ endedAt: now })
++          .where(and(rowOf(input), isNotNull(t.firstUsedAt), isNull(t.endedAt)))
 +          .returning({ key: t.keyThumbprint });
++        // Pressed once more, and all of this is done, or there is no such app.
++        if (rows.length === 0) return (yield* standing(input)).key === "ended";
 +        // Whoever has the lost computer may have asked for one just now.
 +        yield* db
 +          .update(t)
@@ -659,7 +690,7 @@ index 0000000000..ab65ecd2b8
 +              eq(relayHostRequests.status, "approved"),
 +            ),
 +          );
-+        return rows.length > 0;
++        return true;
 +      }),
 +    );
 +  }, failed("end"));
@@ -681,6 +712,7 @@ index 0000000000..ab65ecd2b8
 +    refusalOfKey,
 +    wantsKey,
 +    refusalOfShownKey,
++    refusalAtWrite,
 +    list,
 +    end,
 +    pruneWaiting,
@@ -688,8 +720,80 @@ index 0000000000..ab65ecd2b8
 +});
 +
 +export const layer = Layer.effect(AppSignIns, make);
+diff --git a/infra/relay/src/environments/HostRequests.ts b/infra/relay/src/environments/HostRequests.ts
+index e6f0d94123..2cf8369921 100644
+--- a/infra/relay/src/environments/HostRequests.ts
++++ b/infra/relay/src/environments/HostRequests.ts
+@@ -1,6 +1,7 @@
+ import { hmac } from "@noble/hashes/hmac";
+ import { sha256 } from "@noble/hashes/sha2";
+ import {
++  type RelayAuthInvalidError,
+   type RelayEnvironmentLinkResponse,
+   type RelayHostRequest,
+   RelayHostRequestActionProofPayload,
+@@ -35,6 +36,7 @@ import * as Redacted from "effect/Redacted";
+ import * as Result from "effect/Result";
+ import * as Schema from "effect/Schema";
+ 
++import type { AppSignInPersistenceError } from "../accounts/AppSignIns.ts";
+ import * as IdentityProvider from "../auth/IdentityProvider.ts";
+ import * as DpopProofs from "../auth/DpopProofs.ts";
+ import * as RelayTokens from "../auth/RelayTokens.ts";
+@@ -494,7 +496,17 @@ export class HostRequests extends Context.Service<
+       readonly userId: string;
+       readonly requestId: string;
+       readonly hostKeyThumbprint: string;
+-    }) => Effect.Effect<RelayHostRequest, HostRequestError | HostRequestDirectoryError>;
++      /** Asked in the transaction that approves, after the wait for the caller's addresses. */
++      readonly stillIn?:
++        | Effect.Effect<void, RelayAuthInvalidError | AppSignInPersistenceError>
++        | undefined;
++    }) => Effect.Effect<
++      RelayHostRequest,
++      | HostRequestError
++      | HostRequestDirectoryError
++      | RelayAuthInvalidError
++      | AppSignInPersistenceError
++    >;
+     readonly reject: (input: {
+       readonly userId: string;
+       readonly requestId: string;
+@@ -508,6 +520,7 @@ const decodeLinkPayload = Schema.decodeUnknownEffect(RelayEnvironmentLinkProofPa
+ 
+ const make = Effect.gen(function* () {
+   const store = yield* HostRequestStore;
++  const transactions = yield* RelayDb.RelayTransactions;
+   const addresses = yield* AccountAddresses;
+   const proofReplay = yield* DpopProofs.DpopProofReplay;
+   const relayTokens = yield* RelayTokens.RelayTokens;
+@@ -784,7 +797,7 @@ const make = Effect.gen(function* () {
+       const now = yield* DateTime.now;
+       const nowText = DateTime.formatIso(now);
+       // An approval gets a full lifetime of its own, so a host that is offline for a while still links.
+-      const approved = yield* store.transition({
++      const approval = store.transition({
+         requestId: row.requestId,
+         from: ["pending"],
+         to: "approved",
+@@ -796,6 +809,15 @@ const make = Effect.gen(function* () {
+           expiresAt: DateTime.formatIso(DateTime.add(now, REQUEST_LIFETIME)),
+         },
+       });
++      const approved = yield* input.stillIn === undefined
++        ? approval
++        : transactions
++            .withTransaction(input.stillIn.pipe(Effect.andThen(approval)))
++            .pipe(
++              Effect.catchTag("SqlError", (cause) =>
++                Effect.fail(new HostRequestPersistenceError({ operation: "approve", cause })),
++              ),
++            );
+       if (approved === null) return yield* conflict(row.requestId);
+       return toClientRecord(approved, nowText);
+     },
 diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
-index 8d39d35486..df984ae6f8 100644
+index 8d39d35486..1f19e87379 100644
 --- a/infra/relay/src/http/Api.ts
 +++ b/infra/relay/src/http/Api.ts
 @@ -36,6 +36,7 @@ import {
@@ -708,7 +812,7 @@ index 8d39d35486..df984ae6f8 100644
  import * as IdentityProvider from "../auth/IdentityProvider.ts";
  import * as DpopProofs from "../auth/DpopProofs.ts";
  import * as RelayTokens from "../auth/RelayTokens.ts";
-@@ -323,6 +325,19 @@ export const layerClientAuth = Layer.effect(
+@@ -323,6 +325,20 @@ export const layerClientAuth = Layer.effect(
    Effect.gen(function* () {
      const config = yield* RelayConfiguration.RelayConfiguration;
      const identityProvider = yield* IdentityProvider.IdentityProvider;
@@ -716,7 +820,7 @@ index 8d39d35486..df984ae6f8 100644
 +    const dpopProofs = yield* DpopProofs.DpopProofReplay;
 +    /** The app's sign-in can be copied, and nobody but the app can end it. So its key has to be shown too. */
 +    const refuseEndedApp = Effect.fnUntraced(function* (userId: string, token: string) {
-+      if (!(yield* appSignIns.wantsKey({ userId }))) return;
++      if (!(yield* appSignIns.wantsKey({ userId }))) return undefined;
 +      const { headers } = yield* HttpServerRequest.HttpServerRequest;
 +      if (headers.dpop === undefined) return yield* refuseAppSignIn("unconfirmed");
 +      const key = yield* requireDpopProof({ expectedAccessToken: token }).pipe(
@@ -724,11 +828,12 @@ index 8d39d35486..df984ae6f8 100644
 +      );
 +      const refusal = yield* appSignIns.refusalOfShownKey({ userId, key });
 +      if (refusal !== null) return yield* refuseAppSignIn(refusal);
++      return key;
 +    }, mapRelayCommonApiErrors("invalid_dpop"));
      return {
        clientBearer: Effect.fn("relay.auth.client.bearer")(function* (httpEffect, { credential }) {
          const token = readHttpAuthorizationCredential(credential);
-@@ -345,12 +360,20 @@ export const layerClientAuth = Layer.effect(
+@@ -345,12 +361,22 @@ export const layerClientAuth = Layer.effect(
            "relay.auth.mode": verified.mode,
            "relay.auth.subject": verified.sub,
          });
@@ -738,7 +843,8 @@ index 8d39d35486..df984ae6f8 100644
 +            : config.appOAuthClientId !== undefined && verified.clientId === config.appOAuthClientId
 +              ? "app"
 +              : "command";
-+        if (signedInWith === "app") yield* refuseEndedApp(verified.sub, token);
++        const appKey =
++          signedInWith === "app" ? yield* refuseEndedApp(verified.sub, token) : undefined;
  
          return yield* httpEffect.pipe(
            withSpanAttributes({ "user.id": verified.sub }),
@@ -746,10 +852,11 @@ index 8d39d35486..df984ae6f8 100644
              userId: verified.sub,
              token,
 +            signedInWith,
++            ...(appKey === undefined ? {} : { appKey }),
            }),
          );
        }),
-@@ -395,6 +418,7 @@ export const layerDpopClientAuth = Layer.effect(
+@@ -395,6 +421,7 @@ export const layerDpopClientAuth = Layer.effect(
    RelayDpopClientAuth,
    Effect.gen(function* () {
      const relayTokens = yield* RelayTokens.RelayTokens;
@@ -757,7 +864,7 @@ index 8d39d35486..df984ae6f8 100644
      return {
        relayDpop: Effect.fn("relay.auth.dpop_client")(function* (httpEffect, { credential }) {
          yield* appendRelayDpopChallengeHeader;
-@@ -411,6 +435,11 @@ export const layerDpopClientAuth = Layer.effect(
+@@ -411,6 +438,11 @@ export const layerDpopClientAuth = Layer.effect(
            "relay.auth.mode": "dpop",
            "relay.auth.subject": verified.sub,
          });
@@ -769,7 +876,7 @@ index 8d39d35486..df984ae6f8 100644
          return yield* httpEffect.pipe(
            withSpanAttributes({ "user.id": verified.sub }),
            Effect.provideService(RelayClientPrincipal, {
-@@ -1086,7 +1115,39 @@ export const layerClientApi = HttpApiBuilder.group(
+@@ -1086,7 +1118,39 @@ export const layerClientApi = HttpApiBuilder.group(
      const t3Chat = yield* T3ChatAccounts.T3ChatAccounts;
      const tunnelLimits = yield* ManagedTunnelLimits.ManagedTunnelLimits;
      const hostRequests = yield* HostRequests.HostRequests;
@@ -809,7 +916,31 @@ index 8d39d35486..df984ae6f8 100644
        .handle(
          "listHostRequests",
          Effect.fn("relay.api.client.listHostRequests")(
-@@ -1297,6 +1358,7 @@ export const layerTokenApi = HttpApiBuilder.group(
+@@ -1102,11 +1166,22 @@ export const layerClientApi = HttpApiBuilder.group(
+         "approveHostRequest",
+         Effect.fn("relay.api.client.approveHostRequest")(
+           function* ({ params, payload }) {
+-            const { userId } = yield* RelayClientPrincipal;
++            const { userId, signedInWith, appKey } = yield* RelayClientPrincipal;
+             return yield* hostRequests.approve({
+               userId,
+               requestId: params.requestId,
+               hostKeyThumbprint: payload.hostKeyThumbprint,
++              // Clerk is asked in between, and the person may have signed this app out by its answer.
++              stillIn:
++                signedInWith === "app"
++                  ? appSignIns
++                      .refusalAtWrite({ userId, key: appKey })
++                      .pipe(
++                        Effect.flatMap((refusal) =>
++                          refusal === null ? Effect.void : refuseAppSignIn(refusal),
++                        ),
++                      )
++                  : undefined,
+             });
+           },
+           mapErrorTags(clientHostRequestErrorCases),
+@@ -1297,6 +1372,7 @@ export const layerTokenApi = HttpApiBuilder.group(
      const random = yield* SecureRandom.SecureRandom;
      const dpopProofs = yield* DpopProofs.DpopProofReplay;
      const relayTokens = yield* RelayTokens.RelayTokens;
@@ -817,7 +948,7 @@ index 8d39d35486..df984ae6f8 100644
      return handlers.handle(
        "exchangeDpopAccessToken",
        Effect.fn("relay.api.token.exchangeDpopAccessToken")(function* (args) {
-@@ -1324,6 +1386,13 @@ export const layerTokenApi = HttpApiBuilder.group(
+@@ -1324,6 +1400,13 @@ export const layerTokenApi = HttpApiBuilder.group(
          const proofKeyThumbprint = yield* requireDpopProof().pipe(
            Effect.provideService(DpopProofs.DpopProofReplay, dpopProofs),
          );
@@ -831,7 +962,7 @@ index 8d39d35486..df984ae6f8 100644
          const now = yield* DateTime.now;
          const expiresAt = DateTime.addDuration(now, RelayTokens.RELAY_DPOP_ACCESS_TOKEN_TTL);
          const jti = yield* random.uuidV4();
-@@ -1833,6 +1902,7 @@ const RelayCommonPersistenceError = Schema.Union([
+@@ -1833,6 +1916,7 @@ const RelayCommonPersistenceError = Schema.Union([
    DeliveryAttempts.DeliveryAttemptRecordPersistenceError,
    EnvironmentLinks.EnvironmentLinkEnvironmentLookupPersistenceError,
    HookInbox.HookInboxError,
@@ -839,7 +970,7 @@ index 8d39d35486..df984ae6f8 100644
  ]);
  type RelayCommonPersistenceError = typeof RelayCommonPersistenceError.Type;
  const isRelayCommonPersistenceError = Schema.is(RelayCommonPersistenceError);
-@@ -2155,3 +2225,18 @@ const relayAuthInvalidError = Effect.fnUntraced(function* (reason: RelayAuthInva
+@@ -2155,3 +2239,18 @@ const relayAuthInvalidError = Effect.fnUntraced(function* (reason: RelayAuthInva
    });
    return yield* new RelayAuthInvalidError({ code: "auth_invalid", reason, traceId });
  });
@@ -921,7 +1052,7 @@ index 3c9564d1af..1d756cb171 100644
      Devices.Devices.use((devices) => devices.pruneTokenless),
      EnvironmentLinks.EnvironmentLinks.use((links) => links.pruneRevoked),
 diff --git a/packages/contracts/src/relay.ts b/packages/contracts/src/relay.ts
-index 1b5b4e4f83..26649f8742 100644
+index 1b5b4e4f83..e1f5be43a7 100644
 --- a/packages/contracts/src/relay.ts
 +++ b/packages/contracts/src/relay.ts
 @@ -438,12 +438,20 @@ export const RelayInternalErrorReason = Schema.Literals([
@@ -945,16 +1076,18 @@ index 1b5b4e4f83..26649f8742 100644
      traceId: TrimmedNonEmptyString,
    },
    { httpApiStatus: 401 },
-@@ -742,6 +750,8 @@ export class RelayClientPrincipal extends Context.Service<
+@@ -742,6 +750,10 @@ export class RelayClientPrincipal extends Context.Service<
    {
      readonly userId: string;
      readonly token: string;
 +    /** Whose sign-in it is, at the routes that take one of Clerk's. */
 +    readonly signedInWith?: "page" | "app" | "command";
++    /** The app's key, where it had to show it beside that. */
++    readonly appKey?: string;
      readonly proofKeyThumbprint?: string;
      readonly dpopScopes?: ReadonlyArray<RelayDpopAccessTokenScope>;
    }
-@@ -766,7 +776,7 @@ export class RelayClientAuth extends HttpApiMiddleware.Service<
+@@ -766,7 +778,7 @@ export class RelayClientAuth extends HttpApiMiddleware.Service<
    RelayClientAuth,
    { provides: RelayClientPrincipal }
  >()("RelayClientAuth", {
@@ -963,7 +1096,7 @@ index 1b5b4e4f83..26649f8742 100644
    security: { clientBearer: RelayClientBearerAuthorization },
  }) {}
  
-@@ -796,7 +806,7 @@ export class RelayDpopClientAuth extends HttpApiMiddleware.Service<
+@@ -796,7 +808,7 @@ export class RelayDpopClientAuth extends HttpApiMiddleware.Service<
    RelayDpopClientAuth,
    { provides: RelayClientPrincipal }
  >()("RelayDpopClientAuth", {
@@ -972,7 +1105,7 @@ index 1b5b4e4f83..26649f8742 100644
    security: { relayDpop: RelayDpopAuthorization },
  }) {}
  
-@@ -865,6 +875,15 @@ export const RelayDpopAccessTokenRequest = Schema.Struct({
+@@ -865,6 +877,15 @@ export const RelayDpopAccessTokenRequest = Schema.Struct({
      description: "Space-separated relay scopes requested by the client.",
    }),
    client_id: RelayPublicClientId,
@@ -988,7 +1121,7 @@ index 1b5b4e4f83..26649f8742 100644
  })
    .annotate({ description: "OAuth token exchange request for a DPoP-bound relay access token." })
    .pipe(HttpApiSchema.asFormUrlEncoded());
-@@ -1170,8 +1189,49 @@ const RelayMobileGroup = HttpApiGroup.make("mobile")
+@@ -1170,8 +1191,49 @@ const RelayMobileGroup = HttpApiGroup.make("mobile")
    .annotate(OpenApi.Description, "Mobile push-notification and Live Activity registration.")
    .middleware(RelayDpopClientAuth);
  
