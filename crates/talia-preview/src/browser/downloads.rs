@@ -344,10 +344,10 @@ impl Downloads {
     }
 
     /// The browser is gone, and says nothing more of what it was downloading.
-    pub(crate) fn lose(&self, browser: &Arc<Running>) {
+    pub(crate) fn lose(&self, browser: &Weak<Running>) {
         let mut lost = Vec::new();
         self.begun_map().retain(|guid, begun| {
-            let of_it = begun.browser.as_ptr() == Arc::as_ptr(browser);
+            let of_it = begun.browser.ptr_eq(browser);
             if of_it {
                 lost.push(guid.clone());
             }

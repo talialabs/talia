@@ -1047,3 +1047,53 @@ async fn a_picker_is_the_servers_while_it_wants_it() {
     assert!(stage.driver.orders().contains(&Order::NoFiles));
     assert!(!stage.driver.picks_for_server());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_page_gets_only_the_last_that_it_was_given() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("tide.csv");
+    std::fs::write(&path, "1,2").expect("a file");
+    let mut stage = Stage::on_a_page();
+    let files = json!({"files": [path], "objectId": "top:3"});
+    stage.asks(1, "DOM.setFileInputFiles", files.clone());
+    let (mut is_again, mut gives, mut uploads) = (false, 0, 0);
+    // The page is slow with the first, and the agent does not wait for it.
+    let answers = loop {
+        tokio::task::spawn_blocking(|| {}).await.expect("a turn");
+        Stage::rest().await;
+        stage.hear();
+        let ended = |one: &&Value| one["id"] == 1 || one["id"] == 2;
+        if stage.kept.iter().filter(ended).count() == 2 {
+            break std::mem::take(&mut stage.kept);
+        }
+        for order in stage.driver.orders() {
+            stage.plays(order, &mut |_, order| match text(order, "do") {
+                "takes" => {
+                    uploads += 1;
+                    json!(format!("top:{uploads}"))
+                }
+                "gives" => {
+                    gives += 1;
+                    Value::Null
+                }
+                _ => Value::Null,
+            });
+            if uploads == 1 && !is_again {
+                is_again = true;
+                stage.asks(2, "DOM.setFileInputFiles", files.clone());
+                Stage::rest().await;
+            }
+        }
+    };
+    let of = |id: u64| {
+        answers
+            .iter()
+            .find(|one| one["id"] == id)
+            .expect("an answer")
+    };
+    assert!(
+        text(&of(1)["error"], "message").contains("other files"),
+        "{answers:?}"
+    );
+    assert_eq!((&of(2)["result"], gives), (&json!({}), 1));
+}

@@ -30,6 +30,7 @@ const AGENTS: Duration = Duration::from_secs(5);
 const MOST_ACTS: usize = 200;
 /// A page holds in memory what it is given.
 const MOST_GIVEN: u64 = 512 * 1024 * 1024;
+const OTHERS: &str = "The page was given other files meanwhile";
 const PART: usize = 3 * 1024 * 1024;
 /// So long may a page take to say which of its fields the picker was for.
 const NAMED: Duration = Duration::from_secs(2);
@@ -57,6 +58,8 @@ pub(super) struct Files {
     pub intercepts: bool,
     /// The one that is being looked at.
     picker: Option<Picker>,
+    /// How many times the page was given files.
+    given: u64,
     /// Where downloads go, once the server has said it.
     folder: Option<PathBuf>,
     /// Those being written there, and those of them that are not wanted any more.
@@ -180,6 +183,13 @@ impl Driver {
                 "A page in this tab takes {most} MB at once at most"
             ));
         }
+        // An agent that gave up on a slow one tries again: the page gets only the last.
+        let number = {
+            let files = &mut self.lock().files;
+            files.given += 1;
+            files.given
+        };
+        let is_last = || self.lock().files.given == number;
         let said: Vec<_> = files.iter().map(|file| file.said.clone()).collect();
         let order = json!({ "do": "takes", "object": object, "files": said });
         let upload = self.ask(of, order).await?;
@@ -196,11 +206,17 @@ impl Driver {
                 }
                 // It may have grown since.
                 left = left.checked_sub(read as u64).ok_or("The file grows")?;
+                if !is_last() {
+                    return refused(OTHERS);
+                }
                 let order = json!({
                     "do": "part", "upload": upload, "file": at, "bytes": STANDARD.encode(&part),
                 });
                 self.ask(of, order).await?;
             }
+        }
+        if !is_last() {
+            return refused(OTHERS);
         }
         self.ask(of, json!({ "do": "gives", "upload": upload }))
             .await?;
