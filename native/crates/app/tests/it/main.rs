@@ -57,6 +57,7 @@ mod connect_requests;
 mod connect_setup;
 mod connect_switch;
 mod conversation;
+mod corner_presses;
 mod covered;
 mod day;
 mod details_card;

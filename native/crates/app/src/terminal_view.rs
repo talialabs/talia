@@ -17,7 +17,7 @@ use crate::app::terminal::select::Find;
 use crate::app::{App, Main, PaneId};
 use crate::floats::Floats as _;
 use crate::look::{Look, SMALL};
-use crate::{composer, icons, links_view, pane_view};
+use crate::{composer, icons, links_view, pane_view, surfaces};
 
 /// Between the panel's edge and the letters.
 pub(crate) const PAD_X: f32 = 12.0;
@@ -725,9 +725,7 @@ pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
     let Some(main) = shown else {
         return false;
     };
-    if main.toggle_terminal() {
-        composer::focus(main, tx);
-    }
+    surfaces::toggle_terminal(main, tx);
     true
 }
 

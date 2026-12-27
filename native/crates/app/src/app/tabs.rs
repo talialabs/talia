@@ -73,6 +73,8 @@ pub struct State {
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
     side_fill: Option<SideFill>,
+    /// What the buttons of the corner go back to.
+    pub(super) turned: companions::Turned,
     /// The window was last drawn too narrow for panes beside each other.
     narrow: Cell<bool>,
     /// The window was last drawn so narrow that the web app lays what stands beside the
@@ -225,6 +227,7 @@ impl Main {
         });
         self.tabs.layout = Some(layout);
         self.tabs.companions = companions;
+        self.forget_turned(before.as_ref());
         self.follow_conversation();
         if self.give_row() {
             if let Some(before) = &before {
@@ -233,6 +236,19 @@ impl Main {
             self.keep_tabs();
         }
         self.sync_panes();
+        self.leave_covered_fields();
+    }
+
+    /// A message field behind another tab, or behind a pane that fills the window, does not have
+    /// the caret: Rune gives the keyboard to a field that says so when it is drawn again, whatever
+    /// was asked for.
+    fn leave_covered_fields(&mut self) {
+        let filled = self.is_filled();
+        self.every_pane(|main| {
+            if main.held.is_some() || filled && !main.is_drawn() {
+                main.draft.focused = false;
+            }
+        });
     }
 
     /// The panes on the window that show something of this server, and the one that has the
@@ -379,6 +395,7 @@ impl Main {
             return;
         };
         self.set_fills(key, filled);
+        self.leave_covered_fields();
         self.follow_drawn_pages();
     }
 

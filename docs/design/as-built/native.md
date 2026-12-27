@@ -2685,7 +2685,15 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   was (Settings, Layout, can say diff, files or browser instead); ⌘D and ⌘L do so for the diff and the linked items.
   What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
 - A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind the
-  conversation as tabs, and back below it. Only closing its tab asks, and ends the shell.
+  conversation as tabs, and back below it. One of those tabs in front is put away
+  by it too, and comes back there while nothing else was done (`companions::Front`). Only closing its tab asks, and ends the shell.
+- The two buttons (and ⌘J, ⌥⌘B) keep to one rule, which `tests/it/corner_presses.rs` walks through in every
+  order: a press changes what its button stands for and nothing else, the button is on exactly while that is
+  drawn (not behind the pane that a narrow window shows alone, or that fills the window), and the second press
+  gives back what was there. What is opened gets the keyboard. What goes away gives it back to where it was
+  before (`companions::Turned`, forgotten once the keyboard is moved in another way), and leaves it alone where
+  it was somewhere else. ⌘J never opens its terminal beside one of the side panel: it asks from the conversation.
+  A pane that would fill the window but stood beside others is put away without that (`Main::turning`).
 - What is opened from such a pane (a click in the list, a page's link) goes to the pane with
   a conversation (`other_talk`). Thread commands are those of its thread there (`talk_pane`);
   `terminal.*` and `chat.find` are the pane's own.

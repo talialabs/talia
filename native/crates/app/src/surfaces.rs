@@ -9,7 +9,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::palette_view::keycap;
-use crate::{browser_view, composer, diff_panel, icons, keys, tabs_view, terminal_view};
+use crate::{browser_view, diff_panel, icons, keys, tabs_view, terminal_view};
 
 /// What such a pane draws on, which has the keyboard where nothing in it asks for it.
 pub const PANEL: &str = "panel";
@@ -493,9 +493,7 @@ pub(crate) fn opens_with(main: &Main, event: &KeyEvent) -> bool {
 /// `rightPanel.toggle`: what stands beside the conversation goes away or comes back. Where nothing
 /// ever was, it is what can be opened, or the tab of "Side pane opens on".
 pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
-    if !main.toggle_side_tabs() {
-        main.open_side_pane();
-    }
+    main.turn_side_pane();
     tabs_view::focus(main, tx);
 }
 
@@ -513,7 +511,7 @@ pub(crate) fn toggle_fill(main: &mut Main, tx: &mut Tx) -> bool {
 pub(crate) fn toggle_terminal(main: &mut Main, tx: &mut Tx) {
     let pane = main.panel_pane().unwrap_or_else(|| main.pane());
     if main.in_pane(pane, Main::toggle_terminal) == Some(true) {
-        composer::focus(main, tx);
+        tabs_view::focus(main, tx);
     }
 }
 
