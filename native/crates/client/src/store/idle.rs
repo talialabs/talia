@@ -83,7 +83,7 @@ pub(super) struct Coming(Idle);
 
 impl Coming {
     /// It is open and checked, and waits for the first request. Ends when it has waited for too long.
-    pub(super) async fn is_here(self, one: Checked) {
+    pub(super) async fn arrive(self, one: Checked) {
         let idle = self.0.clone();
         let waits = idle.keep(one).await;
         drop(self);
@@ -315,7 +315,7 @@ mod tests {
 
         // One gets what comes, and the other goes on waiting for what still does.
         let (one, _far) = one(HERE).await;
-        tokio::spawn(coming.remove(0).is_here(one));
+        tokio::spawn(coming.remove(0).arrive(one));
         turns().await;
         assert!(first.is_finished() != second.is_finished());
         // That one could not be opened.
@@ -344,7 +344,7 @@ mod tests {
         turns().await;
         assert!(!asked.is_finished());
         let (one, _far) = one(HERE).await;
-        tokio::spawn(coming.remove(0).is_here(one));
+        tokio::spawn(coming.remove(0).arrive(one));
         assert!(asked.await.expect("no panic"));
     }
 
@@ -361,7 +361,7 @@ mod tests {
         assert!(!asked.await.expect("no panic"));
         assert!(idle.expect(2).is_empty());
         let (one, mut far) = one(HERE).await;
-        coming.remove(0).is_here(one).await;
+        coming.remove(0).arrive(one).await;
         assert_eq!(far.read(&mut [0]).await.expect("the end"), 0);
         assert_eq!(idle.count(), 0);
     }

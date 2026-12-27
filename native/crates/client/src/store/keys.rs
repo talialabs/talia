@@ -1342,7 +1342,7 @@ impl Keys {
                     () = keys.lost_after(up) => return,
                 };
                 if let Ok((sender, _)) = opened {
-                    coming.is_here(Checked::now(&origin, sender)).await;
+                    coming.arrive(Checked::now(&origin, sender)).await;
                 }
             });
         }
