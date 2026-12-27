@@ -30,10 +30,10 @@ the screen again; the native app what was lost, and the open pull request.
 | Diff of the checkout | shown and return (10 s), after changes | when the server says the checkout changed | | small |
 | Settings, source control | return | opened, changed, new connection | 10 s | small |
 | Machine load | 15 s | 15 s | | same |
-| Card over a link to a pull request or an issue, in a message | each time it opens: 60 s, issue 30 s | once in a run of the app (`app/links.rs`) | 60 s, issue 30 s | **stale** |
+| Card over a link to a pull request or an issue, in a message | each time it opens: 60 s, issue 30 s | once in a run of the app (`app/links.rs`) | as above | **stale** |
 | Comment or commit such a link names | with the card, 60 s | once found, never again | 60 s | tiny |
 | Sign-in and installation of an agent | the server's stream | same | | same |
-| Usage limits of the accounts | server: every 5 min by the setting; the usage page when it opens | same, the page at most each 5 min by itself | codex, claude: as the setting says | same |
+| Usage limits of the accounts | server: every 5 min by the setting; the usage page when it opens | same, the page at most each 5 min by itself | | same |
 | Workflow runs, and the run that is open | the server's stream; the run when the list says that it changed | same, and when the page opens | | same |
 | New version of the app | 1 h | 10 min | | wanted (`app/releases.rs`) |
 
