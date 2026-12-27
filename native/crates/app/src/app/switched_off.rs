@@ -126,10 +126,15 @@ impl App {
             move |app, done, tx| {
                 app.machines.going_off.remove(&id);
                 app.read_machines();
-                if let Err(error) = done {
-                    app.say(format!("Could not disconnect server: {error}"));
-                } else if app.is_switched_off(&id) {
-                    app.forget(&id, Goes::Off, tx);
+                match done {
+                    Err(error) => app.say(format!("Could not disconnect server: {error}")),
+                    Ok(_) if app.is_switched_off(&id) => app.forget(&id, Goes::Off, tx),
+                    // Its session could not be kept, or another running app removed it: there is
+                    // nothing that could stay saved while it is off.
+                    Ok(false) => app.say(
+                        "Could not disconnect server: it is not saved on this device.".to_owned(),
+                    ),
+                    Ok(true) => {}
                 }
             },
         );

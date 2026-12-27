@@ -209,6 +209,37 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     tokio.block_on(server.kill());
 }
 
+/// One that was not saved cannot stay saved while it is off. The press says so, and it stays.
+#[test]
+fn a_server_that_was_not_saved_says_why_it_cannot_be_disconnected() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let keychain = Arc::new(Keychain::default());
+    keychain.refuses_set.store(true, Ordering::SeqCst);
+    let store = Store::in_home(&own.path().join("home")).kept_in(keychain.clone());
+
+    let mut runtime = start(&store);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "what is said", |runtime| {
+        said(runtime).is_some_and(|(_, words)| words.starts_with("Denied. "))
+    });
+    let id = runtime.state.machines.known[0].environment_id.clone();
+    crate::machines::environments(&mut runtime);
+    runtime.click(&format!("machine-switch:{id}"));
+    until(&mut runtime, "why it stays", |runtime| {
+        said(runtime).is_some_and(|(title, _)| {
+            title == "Could not disconnect server: it is not saved on this device."
+        })
+    });
+    assert!(!runtime.state.is_switched_off(&id));
+    assert!(runtime.state.main().is_some());
+
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
 /// The newest message over the screen: its title and its words.
 fn said(runtime: &Runtime<App>) -> Option<(String, String)> {
     runtime.state.main()?;

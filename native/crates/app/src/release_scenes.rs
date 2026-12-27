@@ -44,6 +44,14 @@ pub(crate) fn installed(this: &str) -> Installed {
     }
 }
 
+/// What was fetched of this version. It lies nowhere.
+pub(crate) fn ready(version: &str) -> Ready {
+    Ready {
+        version: version.to_owned(),
+        seal: Seal::of_nothing(),
+    }
+}
+
 /// A copy that the app can replace has fetched the newer version: the sign, and the question that
 /// a press of it asks.
 pub(crate) fn fetched(app: &mut App, dark: bool, asks: bool) {
@@ -51,11 +59,7 @@ pub(crate) fn fetched(app: &mut App, dark: bool, asks: bool) {
     found(app);
     let mut update = Update::new("0.1.0", true, true);
     update.download_done("0.2.0");
-    let ready = Ready {
-        version: "0.2.0".to_owned(),
-        seal: Seal::of_nothing(),
-    };
-    app.updater.show_ready(installed("0.1.0"), ready);
+    app.updater.show_ready(installed("0.1.0"), ready("0.2.0"));
     app.updater.show(update, Some(newer()));
     if asks {
         app.updater.ask();
