@@ -106,11 +106,15 @@ impl Drop for Looking {
 
 impl Ways {
     /// Whether this address is from an app before, and the machine's list was not heard over the
-    /// account since.
+    /// account since. Of what it kept only plain ones at home can be: no other was taken over from it.
     pub(super) fn is_in_doubt(&self, origin: &str) -> bool {
         let direct = self.direct.iter().find(|one| one.found.origin == origin);
         direct.map_or_else(
-            || self.told.from_before && self.told.found.iter().any(|one| one.origin == origin),
+            || {
+                let mut told = self.told.found.iter();
+                self.told.from_before
+                    && told.any(|one| one.origin == origin && one.stays_from_before())
+            },
             |one| !one.sure,
         )
     }
