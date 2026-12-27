@@ -83,16 +83,23 @@ for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]
   await page.close();
 }
 
-// The pages to read: no errors, nothing sideways, and every link inside the site leads somewhere
+// The pages to read: no errors, nothing sideways, every picture there, and every link inside the site leads somewhere
 const slugs = [...readFileSync(join(dir, "sitemap.xml"), "utf8").matchAll(/talialabs\.dev\/([\w-]+)</g)].map((m) => m[1]);
-for (const slug of slugs) for (const [width, colorScheme] of [[360, "light"], [1440, "dark"]]) {
+for (const slug of slugs) for (const [width, colorScheme] of [[360, "light"], [390, "dark"], [768, "light"], [1440, "dark"], [1440, "light"]]) {
   if (only && only !== "pages") continue;
-  const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme });
+  const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme, reducedMotion: "reduce" });
   page.on("console", (m) => m.type() === "error" && complain(`${slug} ${width}: ${m.text()}`));
   await page.goto(`${url}/${slug}`);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 0) complain(`${slug} ${width}: scrolls sideways by ${wide}px`);
-  await page.screenshot({ path: join(out, `page-${slug}-${width}.png`), fullPage: true });
+  const missing = await page.evaluate(async () => {
+    const pictures = [...document.images];
+    for (const one of pictures) one.loading = "eager";
+    await Promise.all(pictures.map((one) => one.decode().catch(() => {})));
+    return pictures.filter((one) => !one.naturalWidth).map((one) => one.currentSrc);
+  });
+  if (missing.length) complain(`${slug} ${width}: no picture at ${missing}`);
+  await page.screenshot({ path: join(out, `page-${slug}-${width}-${colorScheme}.png`), fullPage: true });
   await page.close();
 }
 for (const slug of ["index", ...slugs]) for (const [, to] of readFileSync(join(dir, `${slug}.html`), "utf8").matchAll(/<a [^>]*?href="\/([^"#]*)/g)) {
