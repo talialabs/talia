@@ -8,6 +8,7 @@ use talia_native_client::machines_map::{Focus, Place, node_id};
 
 use crate::app::App;
 use crate::app::link_several::{Failure, Outcome};
+use crate::app::linking::Pick;
 use crate::app::settings::Page;
 use crate::app::switched_off::Asked;
 use crate::scenes::{self, Scene};
@@ -29,6 +30,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-map-several", |app| several(app, false)),
     ("machines-map-several-dark", |app| several(app, true)),
     ("machines-map-several-came", came),
+    ("link-one", |app| one(app, false)),
+    ("link-one-dark", |app| one(app, true)),
+    ("link-one-list", |app| one_list(app, false)),
+    ("link-one-list-dark", |app| one_list(app, true)),
+    ("link-one-away", |app| one_away(app, false)),
+    ("link-one-away-dark", |app| one_away(app, true)),
     ("machines-map-forget", |app| {
         chosen(app, "env-tower");
         forget(app);
@@ -236,6 +243,57 @@ fn four(app: &mut App, dark: bool) {
             main.handoff.may_link = Some(true);
         }
     }
+}
+
+/// The page "Linked machines" of "Desk", which is linked to "Tower", with the dialog open.
+fn one_open(app: &mut App, dark: bool) {
+    four(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_settings(Page::Links);
+    main.ask_links();
+    let tower = linked("env-tower", "Tower", "full-access", "reachable", LATER);
+    scenes::answer_call(main, "peerLinks.list", json!({"links": [tower]}));
+    main.ask_link();
+}
+
+/// The list of machines is open.
+fn one_list(app: &mut App, dark: bool) {
+    one_open(app, dark);
+    away(app);
+    if let Some(main) = app.main_mut() {
+        main.list_link_machines(true);
+    }
+}
+
+fn pick(app: &mut App, id: &str, label: &str) {
+    if let Some(main) = app.main_mut() {
+        main.pick_link(Pick::Machine {
+            id: id.to_owned(),
+            label: label.to_owned(),
+        });
+    }
+}
+
+/// "Attic" is picked, whose code the app makes.
+fn one(app: &mut App, dark: bool) {
+    one_open(app, dark);
+    pick(app, "env-attic", "Attic");
+}
+
+fn away(app: &mut App) {
+    if let Some(main) = app.screen_of_mut("env-porch") {
+        main.view.connection = Connection::Waiting {
+            failures: 2,
+            reason: "Connection refused (os error 111)".into(),
+        };
+    }
+}
+
+/// "Porch" is picked, which does not answer.
+fn one_away(app: &mut App, dark: bool) {
+    one_open(app, dark);
+    away(app);
+    pick(app, "env-porch", "Porch");
 }
 
 /// Two machines are picked on the map, and how to use it is open.

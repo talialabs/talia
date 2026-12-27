@@ -265,7 +265,7 @@ pub(crate) fn answer(runtime: &mut Runtime<App>, environment: &str, number: u64,
     settle(runtime);
 }
 
-fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+pub(crate) fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
     runtime.click(key);
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));

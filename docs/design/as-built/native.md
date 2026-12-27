@@ -6656,11 +6656,17 @@ points on, else the list. The choice of the list is not kept over a start.
 - **Links from the map** (`app/map_links.rs`): a plus drawn to a machine, "Link", "Link back…" and
   "Forget" only open the dialog and the question of the page "Linked machines", on the server that
   links (`linking::State::on_map`), which name both machines. The address is in the dialog to be
-  read, the code is typed there, and the request names the machine that must answer
-  (`expectedEnvironmentId`) as long as its address is not replaced by another. The web app makes the
-  code itself where its session on the other machine may, and gets one through a third machine:
-  here the person brings it, as on that page. Of several addresses the first is taken, as only that
-  one is shown.
+  read, and the request names the machine that must answer (`expectedEnvironmentId`) as long as its
+  address is not replaced by another.
+- **One machine, by picking it** (`app/link_one.rs`): the dialog lists the saved machines, those that
+  only the account has, and "Another address…". Where this app is connected to the picked one and
+  may make codes there, it makes the code after "Link", for the machine as it was drawn; a machine
+  with another name or address since gets none. The steps are errands of `app/link_several.rs`, so a
+  code whose link fails, or whose dialog is gone, is ended. Else the dialog says why, and takes a
+  code that is typed. A code that is typed is used, whatever the app could do by then. A machine
+  that is switched off is not switched on from here: that shows the machine, and the dialog would
+  go. Not built: a code through a third machine (`peerLinks.pairLink`), and "Also link back" (a
+  link to several has it).
 - **Several machines at once** (`app/link_several.rs`): here the app makes the codes itself, after one
   dialog that lists every machine, the direction and the access. "Link" takes the plan that was
   drawn with it; each link is held against that plan before its code is asked for and again before

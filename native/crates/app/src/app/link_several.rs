@@ -26,6 +26,7 @@ use talia_native_client::linking::DEFAULT_ACCESS;
 use talia_native_client::{Action, Refusal};
 
 use super::connect::is_of_account;
+use super::link_one::One;
 use super::notices::Notice;
 use super::settings::Page;
 use super::{App, Main};
@@ -33,7 +34,7 @@ use super::{App, Main};
 /// The machines that are linked at the same moment (`LINK_BATCH_CONCURRENCY`).
 const AT_ONCE: usize = 4;
 
-const CHANGED: &str = "Its name or address is another one since you pressed Link, so it was not \
+pub(super) const CHANGED: &str = "Its name or address is another one since you pressed Link, so it was not \
                        linked. Look at it and link it again.";
 
 /// What was read and agreed to.
@@ -60,7 +61,7 @@ pub struct Failure {
 }
 
 impl Failure {
-    fn not_linked(why: impl Into<String>) -> Self {
+    pub(super) fn not_linked(why: impl Into<String>) -> Self {
         Self {
             what: "Not linked",
             why: Some(why.into()),
@@ -120,7 +121,14 @@ pub struct Row {
 }
 
 /// What an errand on another machine is for.
-enum Step {
+pub(super) enum Step {
+    /// The code of a link to one machine, see `app/link_one.rs`. No dialog of this file is its.
+    CodeOfOne(One),
+    LinkOfOne {
+        one: One,
+        /// The id of its code.
+        code: String,
+    },
     List,
     Code {
         row: usize,
@@ -197,7 +205,7 @@ impl Main {
         });
     }
 
-    fn errand_code(&mut self, errand: u64, access: &str) {
+    pub(super) fn errand_code(&mut self, errand: u64, access: &str) {
         let number = self.next_access();
         self.link_errands.asked.insert(errand);
         self.link_errands.codes.insert(number, errand);
@@ -227,7 +235,7 @@ impl Main {
         None
     }
 
-    fn errand_link(&mut self, errand: u64, to: &Machine, code: &Secret, access: &str) {
+    pub(super) fn errand_link(&mut self, errand: u64, to: &Machine, code: &Secret, access: &str) {
         self.link_errands.asked.insert(errand);
         let Some(call) = handoff_link::link(to, code.reveal(), access) else {
             let why = Blocked::NoAddress.words();
@@ -324,7 +332,7 @@ impl App {
         }
     }
 
-    fn known_for_link(&self, server: &str) -> Option<Known> {
+    pub(super) fn known_for_link(&self, server: &str) -> Option<Known> {
         let saved = { self.machines.known.iter() }.find(|one| one.environment_id == server)?;
         let Some(main) = self.screen_of(server) else {
             return Some(Known {
@@ -502,14 +510,14 @@ impl App {
         }
     }
 
-    fn end_code(&mut self, maker: &str, id: String) {
+    pub(super) fn end_code(&mut self, maker: &str, id: String) {
         if let Some(main) = self.server_mut(maker) {
             main.end_peer_code(id);
         }
     }
 
     /// Hands an errand to the server's screen.
-    fn send_errand(
+    pub(super) fn send_errand(
         &mut self,
         server: &str,
         dialog: u64,
@@ -646,6 +654,10 @@ impl App {
         let open = self.link_several.dialog.as_ref();
         let open = open.is_some_and(|one| one.number == errand.dialog);
         match (errand.step, done) {
+            (Step::CodeOfOne(one), Done::Code(code)) => self.code_of_one_came(one, code),
+            (Step::LinkOfOne { one, code }, Done::Link(came)) => {
+                self.link_of_one_came(&one, code, came);
+            }
             (Step::List, Done::List(links)) => {
                 if let Some(dialog) = self.link_several.dialog.as_mut().filter(|_| open) {
                     dialog.lists.insert(errand.server, links);
@@ -728,8 +740,8 @@ impl App {
             if let Some(errand) = self.link_several.under_way.remove(&number) {
                 let came = match errand.step {
                     Step::List => Done::List(Links::Failed("It is no longer there.".to_owned())),
-                    Step::Code { .. } => Done::Code(Err(no_code(None))),
-                    Step::Link { .. } => Done::Link(Err(Failure {
+                    Step::Code { .. } | Step::CodeOfOne(_) => Done::Code(Err(no_code(None))),
+                    Step::Link { .. } | Step::LinkOfOne { .. } => Done::Link(Err(Failure {
                         what: "Could not link",
                         why: Some("No answer came. It may have been done.".to_owned()),
                     })),
@@ -810,8 +822,8 @@ impl App {
                 one.server == *id
                     && match one.step {
                         Step::List => one.dialog == number,
-                        Step::Link { .. } => true,
-                        Step::Code { .. } => false,
+                        Step::Link { .. } | Step::LinkOfOne { .. } => true,
+                        Step::Code { .. } | Step::CodeOfOne(_) => false,
                     }
             });
             !asked && !dialog.lists.contains_key(id)

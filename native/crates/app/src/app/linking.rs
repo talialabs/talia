@@ -6,9 +6,11 @@ use std::collections::HashSet;
 use rune::TextEdit;
 use talia_native_client::NOT_REACHED;
 use talia_native_client::commits::refusal_words;
+use talia_native_client::handoff_link::{self, Machine};
 use talia_native_client::linking;
 
 use super::Main;
+use super::link_several::Failure;
 use super::notices::Notice;
 use super::settings::Page;
 
@@ -33,8 +35,23 @@ pub struct State {
     number: u64,
 }
 
+/// What is linked: a machine of the list, or whatever answers at an address that is typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Machine { id: String, label: String },
+    Address,
+}
+
 /// The dialog "Link another machine". No `Debug`: it holds the code.
 pub struct Form {
+    /// None until the person picks. With no machine to pick it is the address.
+    pub pick: Option<Pick>,
+    /// The list of machines is open.
+    pub choosing: bool,
+    /// The person has a code for a machine this app is not connected to.
+    pub by_hand: bool,
+    /// This app could not make the code there.
+    pub no_code: bool,
     pub address: TextEdit,
     pub code: TextEdit,
     pub access: &'static str,
@@ -62,6 +79,9 @@ impl Form {
     /// address was replaced by another is no longer the one that was named.
     #[must_use]
     pub fn to(&self) -> Option<(&str, &str)> {
+        if let Some(Pick::Machine { id, label }) = &self.pick {
+            return Some((id, label));
+        }
         let kept = self.aim.address.is_empty() || self.address.text.trim() == self.aim.address;
         let (id, label) = self.aim.to.as_ref().filter(|_| kept)?;
         Some((id, label))
@@ -70,7 +90,7 @@ impl Form {
     /// It is linked already.
     #[must_use]
     pub fn renews(&self) -> bool {
-        self.aim.renews && self.to().is_some()
+        self.aim.renews && self.pick == Some(Pick::Address) && self.to().is_some()
     }
 
     #[must_use]
@@ -78,15 +98,20 @@ impl Form {
         !self.aim.address.is_empty()
     }
 
-    /// The machine was named, and this app knows no address of it.
+    /// The machine is named and its address is not known, where the dialog asks for one.
     #[must_use]
     pub fn lacks_address(&self) -> bool {
-        self.aim.to.is_some() && self.aim.address.is_empty()
+        match &self.pick {
+            Some(Pick::Machine { .. }) => true,
+            _ => self.aim.to.is_some() && self.aim.address.is_empty(),
+        }
     }
 
+    /// The code is typed, and the address where one is needed.
     #[must_use]
-    pub fn ready(&self) -> bool {
-        !self.busy && !self.address.text.trim().is_empty() && !self.code.text.trim().is_empty()
+    pub fn typed(&self, address: bool) -> bool {
+        let there = !address || !self.address.text.trim().is_empty();
+        there && !self.code.text.trim().is_empty()
     }
 }
 
@@ -106,6 +131,13 @@ pub struct Question {
     shown: Option<f64>,
 }
 
+fn linked(from: Option<String>, label: &str) -> Notice {
+    Notice::success(match from {
+        Some(from) => format!("Linked {from} to {label}"),
+        None => format!("Linked {label}"),
+    })
+}
+
 fn forget_unanswered(label: &str, alive: &str) -> Notice {
     Notice::warning(format!("No answer about forgetting {label}"))
         .text(format!("It may have been done. {alive}"))
@@ -114,13 +146,13 @@ fn forget_unanswered(label: &str, alive: &str) -> Notice {
 
 impl Main {
     pub fn ask_link(&mut self) {
-        self.open_link_form(None, Aim::default());
+        self.open_link_form(None, None, Aim::default());
     }
 
     /// The same dialog from the map, which says who links and to whom.
-    pub(super) fn ask_link_from(&mut self, from: String, aim: Aim) {
+    pub(super) fn ask_link_from(&mut self, from: String, pick: Option<Pick>, aim: Aim) {
         self.handoff.link.on_map = true;
-        self.open_link_form(Some(from), aim);
+        self.open_link_form(Some(from), pick, aim);
     }
 
     /// Whether the map has a dialog or a question of this server open.
@@ -136,10 +168,14 @@ impl Main {
         }
     }
 
-    fn open_link_form(&mut self, from: Option<String>, aim: Aim) {
+    fn open_link_form(&mut self, from: Option<String>, pick: Option<Pick>, aim: Aim) {
         self.handoff.link.number += 1;
         let address = aim.address.trim().to_owned();
         self.handoff.link.form = Some(Form {
+            pick,
+            choosing: false,
+            by_hand: false,
+            no_code: false,
             address: TextEdit::new(&address),
             code: secret(),
             access: linking::DEFAULT_ACCESS,
@@ -173,7 +209,90 @@ impl Main {
             if !form.code.text.is_empty() {
                 form.code = secret();
             }
+            // Machines that are found while it is typed do not hide it.
+            form.pick.get_or_insert(Pick::Address);
         }
+    }
+
+    pub fn list_link_machines(&mut self, open: bool) {
+        if let Some(form) = { self.handoff.link.form.as_mut() }.filter(|form| !form.busy) {
+            form.choosing = open;
+        }
+    }
+
+    /// Another machine, or an address. A code that was typed was for the one before.
+    pub fn pick_link(&mut self, pick: Pick) {
+        let Some(form) = { self.handoff.link.form.as_mut() }.filter(|form| !form.busy) else {
+            return;
+        };
+        form.choosing = false;
+        if form.pick.as_ref() != Some(&pick) {
+            // An address that was typed for one is not that of another.
+            let own = match pick {
+                Pick::Address => form.aim.address.as_str(),
+                Pick::Machine { .. } => "",
+            };
+            form.address = TextEdit::new(own);
+            own.clone_into(&mut form.typed_for);
+            form.pick = Some(pick);
+            form.code = secret();
+            (form.by_hand, form.no_code) = (false, false);
+        }
+    }
+
+    /// "Use a pairing code instead".
+    pub fn link_by_hand(&mut self) {
+        if let Some(form) = { self.handoff.link.form.as_mut() }.filter(|form| !form.busy) {
+            form.by_hand = true;
+        }
+    }
+
+    /// The app makes the code itself: until it is here nothing in the dialog changes. The number of
+    /// the dialog, and the access that was picked.
+    pub(super) fn wait_for_code(&mut self) -> Option<(u64, &'static str)> {
+        let form = { self.handoff.link.form.as_mut() }.filter(|form| !form.busy)?;
+        form.busy = true;
+        form.choosing = false;
+        Some((form.number, form.access))
+    }
+
+    pub(super) fn waits_for_code(&self, number: u64) -> bool {
+        let form = self.handoff.link.form.as_ref();
+        form.is_some_and(|form| form.busy && form.number == number)
+    }
+
+    /// The machine gave no code: the dialog asks for one.
+    pub(super) fn no_code_came(&mut self, number: u64, why: Failure) {
+        let form = self.handoff.link.form.as_mut();
+        if let Some(form) = form.filter(|form| form.number == number) {
+            (form.busy, form.no_code) = (false, true);
+        }
+        self.notify(Notice::error(why.what).text(why.why.unwrap_or_default()));
+    }
+
+    /// What came of a link whose code this app made.
+    pub(super) fn link_came(&mut self, number: u64, label: &str, came: Result<(), Failure>) {
+        let form = self.handoff.link.form.as_mut();
+        let form = form.filter(|form| form.number == number);
+        match came {
+            Ok(()) => {
+                let from = form.and_then(|form| form.from.clone());
+                if self.waits_for_code(number) {
+                    self.handoff.link.form = None;
+                }
+                self.notify(linked(from, label));
+            }
+            Err(why) => {
+                if let Some(form) = form {
+                    form.busy = false;
+                }
+                self.notify(
+                    Notice::error(format!("Could not link {label}"))
+                        .text(why.why.unwrap_or_default()),
+                );
+            }
+        }
+        self.links_changed();
     }
 
     pub fn pick_link_access(&mut self, access: &'static str) {
@@ -183,10 +302,16 @@ impl Main {
     }
 
     pub fn send_link(&mut self) {
+        self.send_typed(None);
+    }
+
+    /// Links with the code that was typed: the machine where this app knows it, else what answers at
+    /// the address that was typed.
+    pub(super) fn send_typed(&mut self, machine: Option<&Machine>) {
         let Some(form) = &mut self.handoff.link.form else {
             return;
         };
-        if !form.ready() {
+        if form.busy || !form.typed(machine.is_none()) {
             return;
         }
         // However the address got to be another: the code is for the one it was typed for.
@@ -197,10 +322,19 @@ impl Main {
         }
         // The code stays in its field until the server has taken it: a refused one is not pasted
         // a second time.
-        let call = linking::link(&form.address.text, &form.code.text, form.access, form.to());
+        let known = machine.and_then(|machine| {
+            let call = handoff_link::link(machine, form.code.text.trim(), form.access)?;
+            Some((call, machine.label.clone()))
+        });
+        let (call, to) = known.unwrap_or_else(|| {
+            (
+                linking::link(&form.address.text, &form.code.text, form.access, form.to()),
+                linking::destination(&form.address.text),
+            )
+        });
         form.busy = true;
+        form.choosing = false;
         let number = form.number;
-        let to = linking::destination(&form.address.text);
         let from = form.from.clone();
         self.handoff.link.sent.push((number, to.clone()));
         self.call(call, move |main, answer| {
@@ -212,10 +346,7 @@ impl Main {
                         main.handoff.link.form = None;
                     }
                     let label = link["label"].as_str().unwrap_or("the machine");
-                    main.notify(Notice::success(match from {
-                        Some(from) => format!("Linked {from} to {label}"),
-                        None => format!("Linked {label}"),
-                    }));
+                    main.notify(linked(from, label));
                 }
                 Err(refusal) => {
                     if let Some(form) = open {

@@ -28,6 +28,17 @@ fn title(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
 }
 
+/// Where a machine is tried, the first with how many come after it.
+pub(crate) fn addresses(urls: &[String]) -> String {
+    let mut to = urls.first().cloned().unwrap_or_default();
+    match urls.len() {
+        0 | 1 => {}
+        2 => to.push_str(" and 1 more address"),
+        some => to.push_str(&format!(" and {} more addresses", some - 1)),
+    }
+    to
+}
+
 fn machines(number: usize) -> String {
     match number {
         1 => "1 machine".to_owned(),
@@ -211,13 +222,7 @@ fn line(look: &Look, open: &Dialog, from: &str, one: &Row) -> El {
         .find(|(value, ..)| *value == open.access)
         .map_or("", |one| one.1);
     let goes = one.picked.then(|| {
-        let mut to = one.machine.urls.first().cloned().unwrap_or_default();
-        // They are tried after it.
-        match one.machine.urls.len() {
-            0 | 1 => {}
-            2 => to.push_str(" and 1 more address"),
-            some => to.push_str(&format!(" and {} more addresses", some - 1)),
-        }
+        let to = addresses(&one.machine.urls);
         let both = one.back && open.back;
         let direction = if both {
             format!("{from} to {label}, and {label} to {from}")
