@@ -72,4 +72,5 @@ As upstream: the button under an answer, the bar over the field, the `response` 
 link in front of the words, the card of the sent reply. It is kept with the thread's draft and
 goes with a stashed prompt. Differs: a queued or rewound message that replied brings the link back
 as a chip among the words, not into the bar; the subagents named are those of the notices and
-messages before the answer, without a message's own `delegatedCompletion`.
+messages before the answer, without a message's own `delegatedCompletion`. Answers in the side
+chat panel have no reply button.

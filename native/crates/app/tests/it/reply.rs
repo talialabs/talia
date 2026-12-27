@@ -1,10 +1,12 @@
 //! "Reply to this response": the button under an answer, the bar over the field and what is sent.
 
 use rune::Runtime;
+use serde_json::Value;
 use talia_native::app::App;
 use talia_native_client::Action;
 use talia_native_client::send::Outgoing;
 
+use crate::ways;
 use crate::window::{actions, main_of};
 use crate::{enter, scene, settle};
 
@@ -93,4 +95,44 @@ fn a_reply_waits_with_its_thread_and_goes_with_a_stashed_prompt() {
     });
     settle(&mut runtime);
     assert!(main_of(&runtime).pending_reply().is_some());
+}
+
+#[test]
+fn a_reply_that_waits_for_its_file_goes_with_it_after_the_thread_is_left() {
+    let mut runtime = scene("tools");
+    reply(&mut runtime);
+    let upload = ways::attaching(&mut runtime);
+    enter(&mut runtime, "See this.");
+    settle(&mut runtime);
+    assert!(sent(&runtime).is_empty(), "it waits for its file");
+    ways::open(&mut runtime, "t2");
+    ways::reply(&mut runtime, upload, Ok(Value::Null));
+
+    let message = sent(&runtime).pop().expect("sent");
+    assert_eq!(
+        message.context.expect("a context")["records"][0]["kind"],
+        "response"
+    );
+    assert!(
+        message.text.contains("](t3-context://v1/response/"),
+        "{}",
+        message.text
+    );
+    ways::open(&mut runtime, "t1");
+    assert!(main_of(&runtime).pending_reply().is_none());
+}
+
+#[test]
+fn a_stashed_reply_does_not_follow_its_words_into_another_thread() {
+    let mut runtime = scene("tools");
+    reply(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().expect("a screen").stash_key();
+    });
+    ways::open(&mut runtime, "t2");
+    runtime.update(|app, _| {
+        app.main_mut().expect("a screen").stash_key();
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).pending_reply().is_none());
 }

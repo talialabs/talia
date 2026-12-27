@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use talia_native_client::turns::resume;
 
 use rune::Tx;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native_client::client::{Action, Follow, News};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::Upload;
@@ -305,6 +305,8 @@ impl Main {
         let (model, access) = self.take_changes_left(&row, held.model);
         let text = writing::as_sent(&text).trim().to_owned();
         let typed = text.clone();
+        // It was pending when Send was pressed: it goes with this message, not the next one.
+        let text = self.take_reply(thread, text);
         let message = Outgoing {
             id: self.new_id("command"),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
@@ -654,9 +656,15 @@ impl Main {
         self.restore_line_comments(&thread, entry.comments);
         self.mark_line_comments();
         self.keep_records(entry.records);
-        // The one of the prompt that comes back, as with its words.
-        if let Some(reply) = entry.reply {
-            self.field.replies.insert(thread.clone(), reply);
+        // Only in the thread of the answer it replies to, and a pending one stays
+        // (`useComposerStash`): no other thread has that answer.
+        let here = |reply: &Value| {
+            let of = &reply["citation"];
+            of["threadId"] == thread.as_str()
+                && of["environmentId"] == self.quotes.environment.as_str()
+        };
+        if let Some(reply) = entry.reply.filter(here) {
+            self.field.replies.entry(thread.clone()).or_insert(reply);
         }
         for picture in &pictures {
             self.make_thumbnail(picture);
