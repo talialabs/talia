@@ -6,17 +6,22 @@
 //! names it. It is ended whatever the answer is: the server also says yes to a link that failed, and
 //! one that was used is not there any more. The steps go through the errands of
 //! `app/link_several.rs`.
+//!
+//! Nothing is linked before the list of links that was asked for with the dialog is there: a machine
+//! in it is used as it is linked, and an address in it is replaced, which the dialog says. The first
+//! pick is made once (`App::settle_link_pick`).
 
 use talia_native_client::Refusal;
 use talia_native_client::access::Secret;
+use talia_native_client::handoff::Link;
 use talia_native_client::handoff_link::Machine;
 use talia_native_client::link_request::{self as request, Target};
 
-use super::App;
 use super::link::told;
-use super::link_one::{Choice, Hand, Way};
+use super::link_one::{Choice, Drawn, Hand, Held, RELINKED, Way};
 use super::link_several::{CHANGED, Failure, Step};
 use super::pane::PaneId;
+use super::{App, Main};
 
 /// What the dialog shows now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +33,8 @@ pub(crate) struct Shown {
     pub target: Target,
     /// The machine it is, where this app knows it.
     pub picked: Option<Choice>,
+    /// The link that is there: of the machine, or of what answers at the address.
+    pub held: Option<Held>,
     /// None until something is picked, and for one that is linked.
     pub way: Option<Way>,
     /// The code goes to an address and not to a machine this app reaches.
@@ -38,9 +45,16 @@ pub(crate) struct Shown {
 }
 
 impl Shown {
-    /// The link that is there can be used.
+    /// The link that is there can be used. One of an address may be of any machine: it is replaced.
     pub(crate) fn linked(&self) -> bool {
-        self.picked.as_ref().is_some_and(|one| one.linked)
+        matches!(self.target, Target::Machine(_)) && self.held.is_some()
+    }
+
+    pub(crate) fn drawn(&self) -> Drawn {
+        Drawn {
+            machine: self.picked.as_ref().map(|one| one.machine.clone()),
+            held: self.held.clone(),
+        }
     }
 }
 
@@ -51,11 +65,49 @@ pub(super) struct Wanted {
     from: String,
     pane: PaneId,
     dialog: u64,
+    /// The thread and the card that asked.
+    asked: (String, String),
     to: Machine,
     access: String,
 }
 
+impl Main {
+    /// The links as they were told since the question `asked`.
+    fn links_since(&self, asked: u64) -> Option<&Result<Vec<Link>, String>> {
+        { self.handoff.links.as_ref() }.filter(|_| self.handoff.heard >= asked)
+    }
+}
+
 impl App {
+    /// "Review link…" of a card.
+    pub(crate) fn review_link(&mut self, item: &str) {
+        if let Some(main) = self.main_mut() {
+            main.open_peer_link(item);
+        }
+        self.settle_link_pick();
+    }
+
+    /// Picks the machine that the agent's words name, once: when the dialog opens, or when the
+    /// first machines are there and nothing was touched before. True when it did.
+    pub(crate) fn settle_link_pick(&mut self) -> bool {
+        let server = self.shown_server().to_owned();
+        let open = { self.server_screen(&server) }.and_then(|main| main.link_cards.dialog());
+        let Some(open) = open.filter(|open| open.awaits_pick()) else {
+            return false;
+        };
+        let hint = open.asked.hint.clone();
+        let choices = self.link_choices(&server);
+        if choices.is_empty() {
+            return false;
+        }
+        let best = request::best(&choices, hint.as_deref(), |one| &one.machine.label);
+        let pick = best.map(|one| Target::Machine(one.machine.environment_id.clone()));
+        if let Some(main) = self.server_mut(&server) {
+            main.settle_peer_pick(pick);
+        }
+        true
+    }
+
     /// The open dialog of `server`'s pane with the keyboard.
     pub(crate) fn link_asked(&self, server: &str) -> Option<Shown> {
         let main = self.server_screen(server)?;
@@ -63,14 +115,9 @@ impl App {
         let mut choices = self.link_choices(server);
         let hint = open.asked.hint.as_deref();
         request::rank_by_hint(&mut choices, hint, |one| &one.machine.label);
-        let picks = open.asked.url.is_none() && open.asked.machine.is_none();
         // With no machine to pick it is an address.
-        let first = || match choices.first() {
-            None => Some(Target::Address),
-            Some(one) => request::fits(&one.machine.label, hint)
-                .then(|| Target::Machine(one.machine.environment_id.clone())),
-        };
-        let choice = open.pick.clone().or_else(first);
+        let none = || choices.is_empty().then_some(Target::Address);
+        let choice = open.pick.clone().or_else(none);
         let machines: Vec<Machine> = choices.iter().map(|one| one.machine.clone()).collect();
         let target = request::target(&open.asked, &machines, choice.as_ref());
         let picked = match &target {
@@ -86,9 +133,20 @@ impl App {
             (Target::Machine(id), true) => format!("{id} {}", request::destination(open.address())),
             _ => request::destination(open.address()),
         };
-        let linked = picked.as_ref().is_some_and(|one| one.linked);
+        let links = main.links_since(open.lists);
+        let held = match (&target, links) {
+            (Target::Machine(id), Some(Ok(_))) => main.link_held(Some(id), ""),
+            (Target::Address, Some(Ok(_))) => main.link_held(None, open.address()),
+            _ => None,
+        };
+        let linked = matches!(target, Target::Machine(_)) && held.is_some();
         let some = target != Target::None && !linked;
         let way = some.then(|| {
+            match links {
+                None => return Way::Unlisted(None),
+                Some(Err(why)) => return Way::Unlisted(Some(why.clone())),
+                Some(Ok(_)) => {}
+            }
             let id = picked.as_ref().map(|one| &one.machine.environment_id);
             let hand = Hand {
                 no_code: id.is_some() && open.no_code.as_ref() == id,
@@ -105,13 +163,14 @@ impl App {
                 None => linked,
                 Some(Way::Made) => true,
                 Some(Way::Typed(_)) => addressed && typed,
-                Some(Way::Checking | Way::Away(_)) => false,
+                Some(Way::Checking | Way::Away(_) | Way::Unlisted(_)) => false,
             };
         Some(Shown {
             choices,
-            picks,
+            picks: open.picks(),
             target,
             picked,
+            held,
             way,
             to_address,
             key,
@@ -119,25 +178,25 @@ impl App {
         })
     }
 
-    /// "Link" or "Use this link". `drawn`: the machine that stood there when it was pressed. One
-    /// that is called or reached otherwise by now has to be looked at first.
-    pub(crate) fn answer_link(&mut self, drawn: Option<&Machine>) {
+    /// "Link" or "Use this link". `drawn`: what stood there when it was pressed. A machine that is
+    /// called, reached or linked otherwise by now has to be looked at first.
+    pub(crate) fn answer_link(&mut self, drawn: &Drawn) {
         let server = self.shown_server().to_owned();
-        let Some(shown) = self.link_asked(&server).filter(|shown| shown.ready) else {
+        let shown = self.link_asked(&server);
+        let Some(shown) = shown.filter(|shown| shown.ready && shown.drawn() == *drawn) else {
             return;
         };
-        let linked = shown.linked();
+        let used = shown.held.clone().filter(|_| shown.linked());
         let machine = shown.picked.map(|one| one.machine);
-        if machine.as_ref() != drawn {
-            return;
-        }
         let Some(main) = self.server_mut(&server) else {
             return;
         };
+        if let Some(held) = used {
+            return main.use_peer_link(&held.id);
+        }
         match machine {
-            Some(to) if linked => main.use_peer_link(&to.environment_id),
             Some(to) if shown.way == Some(Way::Made) => {
-                let Some((dialog, access)) = main.wait_for_peer_code() else {
+                let Some((dialog, asked, access)) = main.wait_for_peer_code() else {
                     return;
                 };
                 let (pane, maker) = (main.pane(), to.environment_id.clone());
@@ -145,6 +204,7 @@ impl App {
                     from: server,
                     pane,
                     dialog,
+                    asked,
                     to,
                     access: access.clone(),
                 };
@@ -166,7 +226,9 @@ impl App {
         let maker = wanted.to.environment_id.clone();
         let same = { self.known_for_link(&maker) }.is_some_and(|known| known.machine == wanted.to);
         let from = self.server_screen(&wanted.from);
-        let call = from.and_then(|main| {
+        // No link came to it since the press.
+        let linked = from.is_some_and(|main| !main.still_held(&maker, None));
+        let waits = from.and_then(|main| {
             main.with_pane(wanted.pane, |main| main.waiting_link(wanted.dialog))
                 .flatten()
         });
@@ -181,12 +243,14 @@ impl App {
                 return;
             }
         };
-        let call = { call.filter(|_| same) }.and_then(|(thread, item)| {
+        let waits = waits.filter(|asked| same && !linked && *asked == wanted.asked);
+        let call = waits.and_then(|(thread, item)| {
             request::link_machine(&thread, &item, &wanted.to, &wanted.access, secret.reveal())
         });
         let Some(call) = call else {
             self.end_code(&maker, id);
-            return self.asked_came(&wanted, Err(CHANGED.to_owned()));
+            let why = if same { RELINKED } else { CHANGED };
+            return self.asked_came(&wanted, Err(why.to_owned()));
         };
         let from = wanted.from.clone();
         let step = Step::AnswerOfAsked { wanted, code: id };

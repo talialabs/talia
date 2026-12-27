@@ -866,7 +866,7 @@ pub(crate) fn over_window(
     close: fn(&mut Main),
     content: El,
 ) -> El {
-    dialog_over_window(look, name, width, close, content, true)
+    dialog_over_window(look, (name, name), width, close, content, true)
 }
 
 /// The same for a form in which more is written than one would want to write again: a press beside
@@ -878,19 +878,31 @@ pub(crate) fn form_over_window(
     close: fn(&mut Main),
     content: El,
 ) -> El {
-    dialog_over_window(look, name, width, close, content, false)
+    dialog_over_window(look, (name, name), width, close, content, false)
+}
+
+/// As [`over_window`], for a name that changes while it is open: with a key of its own the dialog
+/// stays the same, and with it what has the keyboard.
+pub(crate) fn renamed_over_window(
+    look: &Look,
+    key_and_name: (&str, &str),
+    width: f32,
+    close: fn(&mut Main),
+    content: El,
+) -> El {
+    dialog_over_window(look, key_and_name, width, close, content, true)
 }
 
 fn dialog_over_window(
     look: &Look,
-    name: &str,
+    (key, name): (&str, &str),
     width: f32,
     close: fn(&mut Main),
     content: El,
     press_beside_closes: bool,
 ) -> El {
     let card = col()
-        .key(name.to_owned())
+        .key(key.to_owned())
         .role("dialog")
         .label(name.to_owned())
         .w(width)
@@ -910,7 +922,7 @@ fn dialog_over_window(
     col()
         // By key: a dialog or a list that appears before it would else make it anew, and a press
         // made at that moment would be lost.
-        .key(format!("{name}-backdrop"))
+        .key(format!("{key}-backdrop"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

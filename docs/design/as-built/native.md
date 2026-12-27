@@ -1943,12 +1943,16 @@ it, goes on "Cancel", on a link made, when its card goes and when another thread
 A session without `access:write` gets a line.
 
 Machines this app knows (`app/link_ask.rs`, `Shown`): where the agent named neither a machine nor an
-address, the dialog lists them, the best match for its words first and picked. An address the agent
+address, the dialog lists them, the best match for its words first. That one is picked once, when the dialog opens
+or the first machines are there (`App::settle_link_pick`), and not where two fit equally well. The
+list of links is asked for with every dialog, and before it is there nothing is linked (`lists`). An address the agent
 gave is a machine only where the app reaches exactly one there; the code then goes to the app's own
 addresses of it. For a machine the app is connected to it makes the code after "Link", as the dialog
 "Link a machine" does (`app/link_one.rs`), and ends it whatever the answer is: the server also says
-yes to a link that failed. One that is linked is answered with "Use this link". The web app asks
-machine and access in two steps, here both are in one dialog.
+yes to a link that failed. One that is linked is answered with "Use this link", which says its access;
+where an address is linked already the dialog says what it replaces. The web app asks machine and
+access in two steps, here both are in one dialog. So more access than Supervised is not picked because
+the agent asked for it: that stands beside the list. Another machine begins with the first access again.
 
 ## The row of tabs
 
@@ -6671,7 +6675,9 @@ points on, else the list. The choice of the list is not kept over a start.
   code whose link fails, or whose dialog is gone, is ended. Else the dialog says why, and takes a
   code that is typed. A code that is typed is used, whatever the app could do by then. A machine
   that is switched off is not switched on from here: that shows the machine, and the dialog would
-  go. Not built: a code through a third machine (`peerLinks.pairLink`), and "Also link back" (a
+  go. A link that is there is replaced by another one, so nothing is made before the list of links
+  is known, the dialog says which link and access it replaces, and one that came or changed since the
+  press is left alone (`Held`). Not built: a code through a third machine (`peerLinks.pairLink`), and "Also link back" (a
   link to several has it).
 - **Several machines at once** (`app/link_several.rs`): here the app makes the codes itself, after one
   dialog that lists every machine, the direction and the access. "Link" takes the plan that was

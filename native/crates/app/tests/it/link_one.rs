@@ -4,6 +4,7 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::Refusal;
+use talia_native_client::handoff::Link;
 
 use crate::link_several::{LINK, access, answer, code, ends, off, refuse_code, wants};
 use crate::machines_map::{asked, named, press, says, title, typed};
@@ -205,14 +206,118 @@ fn a_code_goes_with_the_machine_it_was_typed_for() {
 }
 
 #[test]
-fn a_machine_that_is_linked_says_that_another_link_renews_it() {
+fn a_machine_that_is_linked_says_what_another_link_replaces() {
     let mut runtime = scene("link-one");
     assert!(named(&runtime, "link-renews").is_empty());
     pick(&mut runtime, "env-tower");
-    assert!(says(&runtime, "Already linked. Linking again renews it"));
+    assert!(says(
+        &runtime,
+        "Tower is linked already, with: Full access. Linking again replaces that"
+    ));
     // The list closes with Escape and leaves the dialog.
     press(&mut runtime, "link-machine-trigger");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(!named(&runtime, "link-dialog").is_empty());
+}
+
+const LIST: &str = "peerLinks.list";
+
+/// The links of "Desk" as the page has them.
+fn links(runtime: &mut Runtime<App>, links: Option<Result<Vec<Link>, String>>) {
+    runtime.update(|app, _| app.main_mut().expect("the screen").handoff.links = links);
+    settle(runtime);
+}
+
+fn read_only(id: &str, label: &str, url: &str) -> Link {
+    Link {
+        environment_id: id.to_owned(),
+        label: label.to_owned(),
+        urls: vec![url.to_owned()],
+        access: "read-only".to_owned(),
+        status: "reachable".to_owned(),
+        ..Link::default()
+    }
+}
+
+#[test]
+fn nothing_is_linked_before_it_is_known_what_is_linked() {
+    let mut runtime = scene("link-one");
+    links(&mut runtime, None);
+    assert!(says(&runtime, "Looking at what is linked already…"));
+    assert!(off(&runtime, "link-send"));
+    links(&mut runtime, Some(Err("Desk is busy.".to_owned())));
+    assert!(says(&runtime, "Could not see what is linked already."));
+    assert!(says(&runtime, "Desk is busy."));
+    assert!(off(&runtime, "link-send"));
+    let before = asked(&mut runtime, "env-desk", LIST).len();
+    press(&mut runtime, "link-lists-again");
+    assert_eq!(asked(&mut runtime, "env-desk", LIST).len(), before + 1);
+    assert!(says(&runtime, "Looking at what is linked already…"));
+    let none = Ok(json!({"links": []}));
+    answer(&mut runtime, "env-desk", LIST, none);
+    assert!(!off(&runtime, "link-send"));
+    assert_eq!(access(&mut runtime, "env-attic"), []);
+}
+
+#[test]
+fn a_link_that_came_since_the_press_is_not_replaced() {
+    let mut runtime = scene("link-one");
+    press(&mut runtime, "link-send");
+    let url = "https://env-attic.example.ts.net";
+    let attic = read_only("env-attic", "Attic", url);
+    links(&mut runtime, Some(Ok(vec![attic])));
+    code(&mut runtime, "env-attic", "ATTIC-CODE");
+    nothing_sent(&mut runtime);
+    let ended = access(&mut runtime, "env-attic");
+    assert_eq!(ended.last().expect("an end").1, ends("id-of-ATTIC-CODE"));
+    assert!(says(&runtime, "Attic is linked already, with: Read only."));
+    assert!(
+        !off(&runtime, "link-send"),
+        "it can be looked at and pressed"
+    );
+}
+
+#[test]
+fn an_address_that_is_linked_already_says_so_too() {
+    let mut runtime = scene("link-one");
+    let shed = read_only("env-shed", "Shed", "https://shed.example.test/");
+    links(&mut runtime, Some(Ok(vec![shed])));
+    pick(&mut runtime, "another-address");
+    typed(&mut runtime, "link-address", "https://shed.example.tes");
+    assert!(named(&runtime, "link-renews").is_empty());
+    typed(&mut runtime, "link-address", "t");
+    assert!(says(&runtime, "Shed is linked already, with: Read only."));
+}
+
+#[test]
+fn two_machines_of_one_name_are_told_apart_and_every_address_is_listed() {
+    let mut runtime = scene("link-one-list");
+    runtime.update(|app, _| {
+        let porch = app.screen_of_mut("env-porch").expect("Porch");
+        porch.environment = "Attic".to_owned();
+        let attic = app.screen_of_mut("env-attic").expect("Attic");
+        let mut config = attic.server_config().value().clone();
+        config["directEndpoints"] = json!([
+            {"httpBaseUrl": "https://attic-one.example.test"},
+            {"httpBaseUrl": "https://attic-two.example.test"},
+        ]);
+        attic.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Attic · https://attic-one.example.test"));
+    assert!(says(
+        &runtime,
+        "Attic · https://env-porch.example.ts.net · Not connected"
+    ));
+    press(&mut runtime, "link-machine-option-env-attic");
+    for address in [
+        "https://attic-one.example.test",
+        "https://attic-two.example.test",
+        "https://env-attic.example.ts.net",
+    ] {
+        let all = runtime.elements();
+        let whole = |one: &rune::ElementInfo| one.text.as_deref() == Some(address);
+        assert!(all.iter().any(whole), "{address}");
+    }
 }

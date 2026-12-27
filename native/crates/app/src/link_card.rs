@@ -12,15 +12,14 @@ use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::link::{Card, Dialog};
 use crate::app::link_ask::Shown as Asking;
-use crate::app::link_one::Way;
+use crate::app::link_one::{Held, Way};
 use crate::app::linking::Pick;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::link_several_view::addresses;
 use crate::linking_view::{self, ANOTHER, Machines};
 use crate::look::{Look, SMALL, TITLE};
 use crate::rows::Shown;
-use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::sign_in_view::{alert, button, renamed_over_window, strong, words};
 
 pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
     match shown.link_cards.card(&item.id) {
@@ -135,14 +134,15 @@ fn pending(
                 card.busy,
                 move |main| main.decline_link(&declining),
             ))
-            .child(button(
-                look,
-                "review",
-                review,
-                ButtonVariant::Contrast,
-                card.busy,
-                move |main| main.open_peer_link(&opening),
-            ))
+            .child(
+                Button::new(review)
+                    .variant(Variant::Default)
+                    .size(Size::Xs)
+                    .disabled(card.busy)
+                    .build(look.paint())
+                    .on_press(move |app: &mut App| app.review_link(&opening))
+                    .key("review"),
+            )
     } else {
         row().key("not-allowed").child(words(
             look,
@@ -175,11 +175,22 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         return;
     };
     let look = app.look(dark);
-    let mut content = vec![words(
-        look,
-        "Agents here can then launch, message and wait on threads there. Revoke it in that \
-         machine's Sharing & access.",
-    )];
+    let here = match main.environment.trim() {
+        "" => "this environment",
+        name => name,
+    };
+    let known = named(&open.asked, &app.machines.known);
+    let wish = approval_text::named(&open.asked.wish(known));
+    let mut content = vec![
+        words(look, format!("The agent asked for: {wish}")).key("asked-for"),
+        words(
+            look,
+            format!(
+                "Agents on {here} can then launch, message and wait on threads there. Revoke it in \
+                 that machine's Sharing & access."
+            ),
+        ),
+    ];
     // The lists open over the dialog, so they go into the layer after it.
     let mut over = Vec::new();
     content.extend(unknown(&open.asked, &app.machines.known, look));
@@ -189,12 +200,13 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     content.extend(address(open, &shown, look));
     let picked = shown.picked.as_ref().map(|one| &one.machine);
     if shown.linked() {
-        content.extend(picked.map(|one| linked(&one.label, look)));
+        content.extend({ shown.held.as_ref() }.map(|held| linked(here, held, look)));
     } else {
         // Where the code goes is there to be read, whoever makes it.
         let goes = picked.filter(|_| !shown.to_address);
-        content.extend(goes.map(|one| words(look, addresses(&one.urls)).key("link-goes")));
+        content.extend(goes.map(|one| linking_view::goes(look, &one.urls)));
         content.extend(warning(open, &shown, look));
+        content.extend({ shown.held.as_ref() }.map(|held| linking_view::replaces(look, held)));
         content.extend(pairing(open, &shown, look));
         content.push(access(open, look, &mut over));
     }
@@ -206,13 +218,13 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         (false, true) => "Use this link",
         (false, false) => "Link",
     };
-    let drawn = picked.cloned();
+    let drawn = shown.drawn();
     let send = Button::new(link)
         .variant(Variant::Default)
         .size(Size::Xs)
         .disabled(!shown.ready)
         .build(look.paint())
-        .on_press(move |app: &mut App| app.answer_link(drawn.as_ref()))
+        .on_press(move |app: &mut App| app.answer_link(&drawn))
         .key("answer-link");
     content.push(
         row()
@@ -229,18 +241,21 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             ))
             .child(send),
     );
-    // The dialog's key is its name, which stays while machines are picked.
-    let label = { picked.filter(|_| !shown.picks) }.map(|one| one.label.as_str());
-    let name = match (label, &open.asked.url) {
-        (Some(label), _) => format!("Link {label}"),
-        (None, Some(_)) => format!("Link {}", open.asked.target()),
-        (None, None) => "Link a machine".to_owned(),
+    let held = shown.held.as_ref().filter(|_| shown.linked());
+    let to = match (picked, held, &open.asked.url) {
+        (Some(one), ..) => one.label.clone(),
+        (None, Some(held), _) => held.label.clone(),
+        (None, None, Some(_)) => open.asked.target(),
+        (None, None, None) => "another machine".to_owned(),
     };
+    let name = format!("Link {here} to {to}");
     let body = col()
         .gap(12.0)
         .child(strong(look, name.clone()))
         .children(content);
-    layer.push(over_window(look, &name, 440.0, Main::close_peer_link, body));
+    let named = ("link-asked", name.as_str());
+    let close = Main::close_peer_link;
+    layer.push(renamed_over_window(look, named, 440.0, close, body));
     layer.append(&mut over);
 }
 
@@ -267,12 +282,13 @@ fn machines(open: &Dialog, shown: &Asking, look: &Look, over: &mut Vec<El>) -> E
 }
 
 /// There is a link already, which is not made anew.
-fn linked(label: &str, look: &Look) -> El {
+fn linked(here: &str, held: &Held, look: &Look) -> El {
+    let (label, access) = (&held.label, linking_view::access_of(held));
     words(
         look,
         format!(
-            "This environment is already linked to {label}. The agent can use that link as it is; \
-             change its access in Settings → Linked machines."
+            "{here} is already linked to {label}, with: {access}. The agent can use that link as it \
+             is; change its access in Settings → Linked machines."
         ),
     )
     .key("link-there")
@@ -361,6 +377,7 @@ fn pairing(open: &Dialog, shown: &Asking, look: &Look) -> Vec<El> {
             let about = (one.environment_id.as_str(), away);
             linking_view::waits(look, about, open.busy, Main::paste_peer_code)
         }),
+        Some(Way::Unlisted(why)) => Some(linking_view::unlisted(look, why.as_deref())),
         Some(Way::Typed(why)) => Some(code(open, shown, why.as_deref(), look)),
     };
     let stale = open.stale(&shown.key).then(|| {
@@ -371,8 +388,8 @@ fn pairing(open: &Dialog, shown: &Asking, look: &Look) -> Vec<El> {
 }
 
 fn code(open: &Dialog, shown: &Asking, why: Option<&str>, look: &Look) -> El {
-    let drawn = shown.picked.as_ref().map(|one| one.machine.clone());
-    let there = match (&drawn, &open.asked.url) {
+    let drawn = shown.drawn();
+    let there = match (&drawn.machine, &open.asked.url) {
         (Some(one), _) => one.label.clone(),
         (None, Some(_)) => open.asked.target(),
         (None, None) => "that machine".to_owned(),
@@ -384,7 +401,7 @@ fn code(open: &Dialog, shown: &Asking, why: Option<&str>, look: &Look) -> El {
         .width(None)
         .disabled(open.busy)
         .on_edit(App::peer_code_mut)
-        .on_submit(move |app: &mut App, _: &mut Tx| app.answer_link(drawn.as_ref()))
+        .on_submit(move |app: &mut App, _: &mut Tx| app.answer_link(&drawn))
         .build(&look.kit)
         .key("code");
     col()
@@ -431,10 +448,20 @@ fn access(open: &Dialog, look: &Look, layer: &mut Vec<El>) -> El {
             }
         })
         .build(&look.kit, layer);
+    // More than a link gets by itself is not picked because an agent wants it.
+    let wished = open.asked.wished_access().map(|wish| {
+        let wish = approval_text::named(&wish);
+        words(
+            look,
+            format!("The agent asked for: {wish}. Pick it here only if you want that."),
+        )
+        .key("wished-access")
+    });
     col()
         .key("access")
         .gap(4.0)
         .child(words(look, "What agents here may do there"))
         .child(row().child(list))
+        .children(wished)
         .child(words(look, format!("{about} {ACCESS_LIMIT}")))
 }

@@ -323,7 +323,8 @@ fn wanted_there(app: &mut App, dark: bool, hint: Option<&str>, url: Option<&str>
     let Some(main) = app.main_mut() else { return };
     main.environment = "Desk".into();
     main.quotes.environment = "env-desk".into();
-    main.open_peer_link("waits");
+    app.review_link("waits");
+    let Some(main) = app.main_mut() else { return };
     scenes::answer_call(main, "peerLinks.list", json!({"links": [tower]}));
 }
 

@@ -41,8 +41,9 @@ pub struct State {
     pub links: Option<Result<Vec<Link>, String>>,
     /// Which question or list an answer belongs to.
     asked: u64,
-    /// The list of links under way.
-    listed: u64,
+    /// The number of the last list of links that was asked for, and of the last that was answered.
+    pub(super) listed: u64,
+    pub(super) heard: u64,
     /// Moves this app sent that have no answer yet, by thread, with the machine's name.
     pub(super) moving: HashMap<String, String>,
     /// Unanswered moves, by thread.
@@ -505,6 +506,7 @@ impl Main {
         let number = self.handoff.listed;
         self.call(handoff::list(), move |main, answer| {
             if main.handoff.listed == number {
+                main.handoff.heard = number;
                 main.handoff.links = Some(
                     answer
                         .map_err(|refusal| refusal_words(&refusal))

@@ -30,8 +30,13 @@ pub struct Card {
 pub struct Dialog {
     item: String,
     pub asked: Asked,
-    /// What the person picked in the list of machines.
+    /// What is picked in the list of machines.
     pub pick: Option<Target>,
+    /// The first pick was made, or something was touched before it could be: from then on only the
+    /// person picks.
+    settled: bool,
+    /// The list of links that was asked for with this dialog: one from before says nothing.
+    pub(super) lists: u64,
     /// That list is open.
     pub listing: bool,
     /// The machine the person has a code for, though this app is not connected to it.
@@ -63,6 +68,24 @@ impl Dialog {
     #[must_use]
     pub fn typed(&self) -> &TextEdit {
         &self.typed
+    }
+
+    /// The agent named neither a machine nor an address.
+    #[must_use]
+    pub fn picks(&self) -> bool {
+        self.asked.url.is_none() && self.asked.machine.is_none()
+    }
+
+    /// The first pick still waits for machines to pick from.
+    pub(super) fn awaits_pick(&self) -> bool {
+        self.picks() && !self.settled
+    }
+
+    fn settle(&mut self, pick: Option<Target>) {
+        if self.awaits_pick() {
+            self.pick = pick;
+        }
+        self.settled = true;
     }
 
     /// The code was typed for something else than `key`, see `app/link_ask.rs`.
@@ -233,6 +256,8 @@ impl Main {
             access: asked.default_access().to_owned(),
             asked,
             pick: None,
+            settled: false,
+            lists: 0,
             listing: false,
             by_hand: None,
             no_code: None,
@@ -244,8 +269,17 @@ impl Main {
             error: None,
         });
         // Which machines are linked already.
-        if self.links_offered() {
-            self.ask_links();
+        self.ask_links();
+        let lists = self.handoff.listed;
+        if let Some(open) = self.link_cards.dialog.as_mut() {
+            open.lists = lists;
+        }
+    }
+
+    /// The first pick, or that there is none.
+    pub(super) fn settle_peer_pick(&mut self, pick: Option<Target>) {
+        if let Some(open) = self.link_cards.dialog.as_mut() {
+            open.settle(pick);
         }
     }
 
@@ -271,14 +305,16 @@ impl Main {
         }
     }
 
-    /// Another machine, or an address. A code or an address that was typed was for the one before.
+    /// Another machine, or an address. What was typed and the access were for the one before.
     pub fn pick_peer_machine(&mut self, pick: Target) {
         let Some(open) = self.open_peer_dialog() else {
             return;
         };
         open.listing = false;
         if open.pick.as_ref() != Some(&pick) {
+            open.settled = true;
             open.pick = Some(pick);
+            open.access = open.asked.default_access().to_owned();
             open.typed = TextEdit::new("");
             open.code = TextEdit::new("").secure();
             (open.by_hand, open.no_code, open.error) = (None, None, None);
@@ -302,6 +338,7 @@ impl Main {
         if let Some(open) = self.link_cards.dialog.as_mut() {
             open.choosing = false;
             if let Some(access) = access {
+                open.settle(Some(Target::Address));
                 access.clone_into(&mut open.access);
             }
         }
@@ -370,13 +407,14 @@ impl Main {
     }
 
     /// The app makes the code itself: until it is here nothing in the dialog changes. The number of
-    /// the dialog, and the access that was picked.
-    pub(super) fn wait_for_peer_code(&mut self) -> Option<(u64, String)> {
+    /// the dialog, the thread and the card it answers, and the access that was picked.
+    pub(super) fn wait_for_peer_code(&mut self) -> Option<(u64, (String, String), String)> {
         let open = self.open_peer_dialog()?;
         (open.busy, open.listing, open.choosing) = (true, false, false);
         open.error = None;
+        let asked = (open.asked.thread.clone(), open.item.clone());
         let access = open.access.clone();
-        Some((self.link_cards.attempt, access))
+        Some((self.link_cards.attempt, asked, access))
     }
 
     /// The thread and the card that the dialog answers, while it waits for a code.
@@ -431,6 +469,7 @@ impl App {
         self.field(move |main| {
             let open = main.link_cards.dialog.as_mut()?;
             let key = key?;
+            open.settle(Some(Target::Address));
             open.drop_stale_code(&key);
             open.code_for = key;
             Some(&mut open.code)
@@ -441,6 +480,7 @@ impl App {
         let key = self.link_asked(self.shown_server()).map(|shown| shown.key);
         self.field(move |main| {
             let open = main.link_cards.dialog.as_mut()?;
+            open.settle(Some(Target::Address));
             open.drop_stale_code(&key?);
             Some(&mut open.typed)
         })

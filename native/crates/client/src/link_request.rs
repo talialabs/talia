@@ -21,6 +21,11 @@ fn access_label(access: &str) -> String {
     named.map_or_else(|| access.to_owned(), |(_, label, _)| (*label).to_owned())
 }
 
+/// How much an access lets agents do, the least first.
+fn step(access: &str) -> Option<usize> {
+    ACCESS.iter().position(|(id, _, _)| *id == access)
+}
+
 /// Whether the session, as `/api/auth/session` tells it, manages access and so may answer.
 #[must_use]
 pub fn may_answer(session: &Value) -> bool {
@@ -112,10 +117,34 @@ impl Asked {
         }
     }
 
-    /// The access the dialog opens with.
+    /// The access the dialog opens with: what the agent asks for, where that is no more than a
+    /// link gets by itself. More than that the person picks.
     #[must_use]
     pub fn default_access(&self) -> &str {
-        self.access.as_deref().unwrap_or(DEFAULT_ACCESS)
+        let access = self.access.as_deref();
+        { access.filter(|one| step(one).is_some() && step(one) <= step(DEFAULT_ACCESS)) }
+            .unwrap_or(DEFAULT_ACCESS)
+    }
+
+    /// The access the agent asks for, in words, where the dialog does not open with it.
+    #[must_use]
+    pub fn wished_access(&self) -> Option<String> {
+        let access = self.access.as_deref()?;
+        (access != self.default_access()).then(|| access_label(access))
+    }
+
+    /// What the agent asked for, in one line. `known`: what this app calls the machine it named.
+    #[must_use]
+    pub fn wish(&self, known: Option<&str>) -> String {
+        let hint = { self.hint.as_deref() }.filter(|hint| !hint.trim().is_empty());
+        let what = match (&self.url, known.or(hint)) {
+            (None, Some(name)) => name.to_owned(),
+            _ => self.target(),
+        };
+        match &self.access {
+            Some(access) => format!("{what}, {}", access_label(access).to_lowercase()),
+            None => what,
+        }
     }
 }
 
@@ -205,10 +234,23 @@ pub fn rank_by_hint<T>(machines: &mut [T], hint: Option<&str>, label: impl Fn(&T
     }
 }
 
-/// Whether the agent's words name this machine, so that the card opens on it.
+/// The one machine that the agent's words name, so that the card opens on it. None where two fit
+/// equally well.
 #[must_use]
-pub fn fits(label: &str, hint: Option<&str>) -> bool {
-    hint.is_some_and(|hint| rank(label, hint).is_some())
+pub fn best<'a, T>(
+    machines: &'a [T],
+    hint: Option<&str>,
+    label: impl Fn(&T) -> &str,
+) -> Option<&'a T> {
+    let hint = hint?;
+    let fits = { machines.iter() }.filter_map(|one| Some((rank(label(one), hint)?, one)));
+    let mut fits: Vec<(u8, &T)> = fits.collect();
+    fits.sort_by_key(|(rank, _)| *rank);
+    match fits.as_slice() {
+        [(first, _), (second, _), ..] if first == second => None,
+        [(_, one), ..] => Some(*one),
+        [] => None,
+    }
 }
 
 /// Nothing for a status that is newer than this app.
