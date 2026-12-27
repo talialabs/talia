@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::process::Output;
 use std::time::{Duration, Instant};
 
 use crate::kept_folder;
@@ -736,14 +737,21 @@ impl Day {
 
 /// What git prints in `folder`, run as the person who keeps the project.
 fn git(home: &Home, folder: &Path, args: &[&str]) -> String {
+    asked_git(home, folder, args).unwrap_or_else(|done| panic!("git {args:?}: {done:?}"))
+}
+
+/// The same, when git may have no answer for a moment.
+fn asked_git(home: &Home, folder: &Path, args: &[&str]) -> Result<String, Output> {
     let done = std::process::Command::new("git")
         .args(args)
         .current_dir(folder)
         .env("HOME", home.path().join("home"))
         .output()
         .expect("git runs");
-    assert!(done.status.success(), "git {args:?}: {done:?}");
-    String::from_utf8_lossy(&done.stdout).trim().to_owned()
+    if !done.status.success() {
+        return Err(done);
+    }
+    Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
 }
 
 /// Makes the project's folder a checkout with one commit, pushed to a remote of its own, and gives
@@ -880,13 +888,13 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     day.sees("You said: Count the lamps");
     day.rests();
     let folder = day.home.path().join("project");
+    // While a worktree is being removed, git may find only a part of what it reads, and fails.
     let trees = |day: &Day| {
-        git(&day.home, &folder, &["worktree", "list", "--porcelain"])
-            .lines()
-            .filter(|line| line.starts_with("worktree "))
-            .count()
+        let list = asked_git(&day.home, &folder, &["worktree", "list", "--porcelain"]).ok()?;
+        let trees = list.lines().filter(|line| line.starts_with("worktree "));
+        Some(trees.count())
     };
-    assert_eq!(trees(&day), 2, "a worktree was made");
+    assert_eq!(trees(&day), Some(2), "a worktree was made");
 
     // A right click on its row opens its menu. The row is back among the others once the thread
     // has rested for a moment.
@@ -906,7 +914,7 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     day.sees("Delete the worktree too?");
     wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Delete worktree");
-    day.until("the worktree gone", |day| trees(day) == 1);
+    day.until("the worktree gone", |day| trees(day) == Some(1));
     day.until("the row gone", |day| {
         day.count("button", "Delete thread") == 0
     });
