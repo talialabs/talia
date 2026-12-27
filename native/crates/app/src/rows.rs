@@ -61,8 +61,6 @@ pub struct Shown<'a> {
     pub pill: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
-    /// What answers name and show.
-    pub seen: &'a viewer::Seen,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
     /// The pictures of shown pages, and whether the window is dark.
@@ -108,7 +106,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
     let look = shown.look;
     match row {
         Row::Older(older) => earlier(look, *older),
-        Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
+        Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.links, shown.beside),
         // Wrapped as a group's member is, so that a step keeps its place when its group goes.
         Row::Item(item) if is_step(item) => {
             let row = match &item.kind {
@@ -768,7 +766,7 @@ pub fn said(
         // Those that stand in a line of the words, as in a table's cell.
         let lined = {
             let room = main.seen().room(beside, id);
-            media::lined::lined(look, words, main.seen(), beside, folder, room)
+            media::lined::lined(look, words, main, id, beside, folder, room)
         };
         let marked = lined.as_ref().map_or(words, |lined| &lined.words);
         let labelled = part.table.is_some();
@@ -1243,7 +1241,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown, alone: bool) -> El {
                     look,
                     &item.id,
                     entries,
-                    shown.seen,
+                    shown.links,
                     shown.beside,
                 ))
             })

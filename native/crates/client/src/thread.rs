@@ -50,6 +50,9 @@ use crate::{handoff_request, link_request};
 /// What is said in place of a thread that the server no longer has.
 pub const GONE: &str = "This thread is no longer available.";
 
+/// How large the pictures are that an answer names, by [`pictures::size_key`].
+pub type Sizes = Arc<HashMap<String, (u32, u32)>>;
+
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
 pub struct ThreadView {
@@ -94,6 +97,8 @@ pub struct ThreadView {
     pub resume: resume::Facts,
     /// When each item was made and ended, for how long its turn took.
     pub stamps: Arc<crate::timeline::Stamps>,
+    /// How large the pictures are that an answer names, by the answer.
+    pub sizes: Arc<HashMap<String, Sizes>>,
     /// Of a subagent that its provider's program runs, which has no turns: how it does.
     pub alone: Option<agent::Alone>,
     /// The guest's link, from when it is made until somebody ends it.
@@ -419,6 +424,13 @@ pub enum ToolKind {
 pub const LONGEST_OUTPUT: usize = 20_000;
 
 impl ThreadView {
+    /// How large the picture is that the answer `item` names by `source`, where the server says it.
+    #[must_use]
+    pub fn picture_size(&self, item: &str, source: &str) -> Option<(u32, u32)> {
+        let told = self.sizes.get(item)?;
+        told.get(&pictures::size_key(source)).copied()
+    }
+
     /// The server has no such thread: there is nothing to read here and nobody to write to.
     #[must_use]
     pub fn is_gone(&self) -> bool {
@@ -905,6 +917,8 @@ struct Wire {
     files: Vec<File>,
     /// Of a request to stop: when it was asked, and whether it went unanswered.
     asked: Option<Millis>,
+    /// Of an answer, where the server says any.
+    sizes: Option<Sizes>,
     /// Only the beginning of the text is here.
     text_omitted: bool,
     unresponsive: bool,
@@ -977,6 +991,21 @@ fn shown_app(item: &TurnItem) -> Option<crate::mcp_frame::Shown> {
     })
 }
 
+/// `mediaSizes` of an answer.
+fn sizes(told: &Value) -> Option<Sizes> {
+    let side = |size: &Value, name: &str| {
+        let side = size[name]
+            .as_u64()
+            .and_then(|side| u32::try_from(side).ok());
+        side.filter(|side| *side > 0)
+    };
+    let one = |(key, size): (&String, &Value)| {
+        Some((key.clone(), (side(size, "width")?, side(size, "height")?)))
+    };
+    let told = told.as_object()?;
+    Some(Arc::new(told.iter().filter_map(one).collect()))
+}
+
 impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
@@ -1004,6 +1033,7 @@ impl Entry {
             asked: asked
                 .filter(|_| interrupt)
                 .and_then(|at| crate::time::millis(at)),
+            sizes: sizes(&item.media_sizes),
             text_omitted: item.text_omitted == Some(true),
             unresponsive: interrupt && item.unresponsive_at.is_some(),
             id: item.id.clone(),
@@ -2009,6 +2039,7 @@ impl ThreadFold {
             task_line: self.task_line(),
             resume: self.resume(),
             stamps: Arc::new(self.stamps()),
+            sizes: Arc::new(self.sizes()),
             alone: agent::Alone::of(self.nodes.values()),
             shared: Share::read(&self.record.guest_share),
         }
@@ -2215,6 +2246,11 @@ impl ThreadFold {
 
     /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
     /// provider's turn it came in.
+    fn sizes(&self) -> HashMap<String, Sizes> {
+        let told = |entry: &Entry| Some((entry.wire.id.clone(), entry.wire.sizes.clone()?));
+        self.entries.iter().filter_map(told).collect()
+    }
+
     fn stamps(&self) -> crate::timeline::Stamps {
         let superseded: Vec<_> = (self.attempts.iter())
             .filter(|attempt| attempt.status == "superseded")

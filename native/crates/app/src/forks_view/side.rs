@@ -517,7 +517,6 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         tight,
         pill: false,
         pictures: main.sent_pictures(),
-        seen: main.seen(),
         code: &main.code_blocks,
         html: &main.html,
         apps: &main.mcp_frame,

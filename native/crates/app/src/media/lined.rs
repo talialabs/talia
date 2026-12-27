@@ -1,7 +1,8 @@
 //! Pictures in a line of an answer: in a table's cell, a heading, a link, bold words, and small
 //! ones between words. The toolkit draws the alternative words of those; once such a picture is
 //! here it stands in the place of its words, which stay what is copied and searched. One that is
-//! not here yet shows its words in a cell, a heading or a link, and else takes no room; one that cannot be had is a small box that says so.
+//! not here yet has its room where its size is known; else it shows its words in a cell, a heading or
+//! a link, and takes no room elsewhere. One that cannot be had is a small box that says so.
 
 use std::hash::Hash;
 
@@ -36,11 +37,13 @@ type Drawn = (String, Option<String>, [u8; 32], (u32, u32));
 pub(crate) fn lined(
     look: &Look,
     words: &str,
-    seen: &viewer::Seen,
+    main: &Main,
+    item: &str,
     beside: Option<&str>,
     cwd: Option<&str>,
     room: f32,
 ) -> Option<Lined> {
+    let seen = main.seen();
     of(words, |one| {
         if one.place == Place::Alone || played_as(&one.source).is_some() {
             return None;
@@ -53,15 +56,20 @@ pub(crate) fn lined(
             return Some((stand(), told(&one.alt, most)));
         }
         let image = seen.picture(&viewer::kept(beside, &one.source));
-        let Some(image) = image.filter(|image| image.is_ready()) else {
-            // Where the toolkit would lift it out it takes no room before its size is known.
-            let coming = one.place != Place::Line && viewer::pictured(&one.source, cwd);
-            return coming.then(|| (stand(), (0.0, 0.0)));
+        let here = image.filter(|image| image.is_ready());
+        let (image, (width, height)) = if let Some(image) = here {
+            let [width, height] = image.size()?;
+            (image.clone(), sides((width, height)))
+        } else {
+            if !viewer::pictured(&one.source, cwd) {
+                return None;
+            }
+            let Some(shape) = main.picture_shape(beside, item, &one.source) else {
+                // Where the toolkit would lift it out it takes no room before its size is known.
+                return (one.place != Place::Line).then(|| (stand(), (0.0, 0.0)));
+            };
+            (stand(), sides(shape))
         };
-        let image = image.clone();
-        let [width, height] = image.size()?;
-        #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-        let (width, height) = (width.max(1) as f32, height.max(1) as f32);
         if one.place == Place::Beside && (width > SIGN.0 || height > SIGN.1) {
             return None;
         }
@@ -119,15 +127,32 @@ impl Lined {
             .filter(|source| gone(source, seen, beside, cwd))
             .cloned()
             .collect();
+        let coming: Vec<String> = { self.shown.iter() }
+            .map(|(one, ..)| &one.source)
+            .filter(|source| {
+                let here = seen.picture(&viewer::kept(beside, source));
+                !here.is_some_and(Image::is_ready)
+            })
+            .cloned()
+            .collect();
         let bare = Bare::of(look);
         let (item, beside) = (item.to_owned(), beside.map(str::to_owned));
         let inks = (!lost.is_empty()).then(|| format!("{:?}", (bare.ink, bare.fill, bare.line)));
-        let of = (item.clone(), beside.clone(), lost.clone(), inks);
+        let of = (
+            item.clone(),
+            beside.clone(),
+            lost.clone(),
+            coming.clone(),
+            inks,
+        );
         self.drawn(markdown, of, move |one, image, size| {
             if size.0 <= 0.0 {
                 return el().role("status").label("Loading image");
             }
             if !lost.contains(&one.source) {
+                if coming.contains(&one.source) {
+                    return bare.waits(el().size(size.0, size.1).radius(4.0));
+                }
                 return picture(one, image, size, &item, beside.as_deref());
             }
             let room = row()

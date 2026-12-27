@@ -155,6 +155,7 @@ mod tests {
             task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
+            sizes: Default::default(),
             alone: None,
             shared: None,
             items: vec![Arc::new(message)].into(),
