@@ -806,6 +806,7 @@ impl ServerBrowser {
                 .find(|target| target["type"] == "page")
                 .and_then(|target| target["targetId"].as_str())
                 .ok_or_else(|| failed("The desktop tab has no page."))?;
+            self.accept_downloads(&browser, None).await;
             let place = Place {
                 browser: Arc::clone(&browser),
                 context: None,

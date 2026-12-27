@@ -526,10 +526,14 @@ impl Tab {
             .await?;
         let pdfs = self.pdf_pattern().await?;
         self.hear_sign_in(pdfs).await?;
-        // Its own picker would be on the server's screen.
-        let intercept = json!({ "enabled": true });
-        self.call("Page.setInterceptFileChooserDialog", intercept)
-            .await?;
+        if self.drawn().is_some() {
+            self.intercept_when_asked();
+        } else {
+            // Its own picker would be on the server's screen.
+            let intercept = json!({ "enabled": true });
+            self.call("Page.setInterceptFileChooserDialog", intercept)
+                .await?;
+        }
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let mut nodes = vec![&tree["frameTree"]];
         while let Some(node) = nodes.pop() {
@@ -1843,6 +1847,7 @@ impl Tab {
     }
 
     pub(crate) fn broadcast_control(&self) {
+        self.intercept_when_asked();
         for viewer in self.viewers() {
             viewer.push(Output::Message(self.control_message(&viewer)));
         }

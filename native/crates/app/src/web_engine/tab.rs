@@ -11,6 +11,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use rune::{Color, Waker};
 use talia_native_client::browser::driver::{self, Order};
@@ -215,6 +216,7 @@ impl From<Order> for Does {
             Order::Reload { is_hard: false } => Self::Reload,
             Order::Reload { is_hard: true } => Self::HardReload,
             Order::Answer(accepts, words) => Self::Answer(accepts, words),
+            Order::NoFiles => Self::Give(Vec::new()),
             order => Self::Driven(order),
         }
     }
@@ -290,6 +292,16 @@ impl fmt::Debug for Downloaded {
     }
 }
 
+/// What a page began to download.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fetched {
+    /// As the page or its server calls it.
+    pub name: String,
+    pub url: String,
+    /// From its beginning to its end.
+    pub took: Duration,
+}
+
 /// What a tab says.
 #[derive(Clone, Debug)]
 pub enum News {
@@ -326,13 +338,12 @@ pub enum News {
     Files(bool, String),
     Filed,
     Downloaded {
-        /// As the page or its server calls it.
-        name: String,
+        what: Fetched,
         size: u64,
         file: Rc<Downloaded>,
     },
-    /// A download of this name did not end.
-    Broken(String),
+    /// A download did not end.
+    Broken(Fetched),
     /// Where the words were found.
     Found(Found),
     /// A tab goes to `localhost` of the server's computer and waits for [`Does::Door`]. A later

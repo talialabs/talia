@@ -2,6 +2,7 @@
 //! does to it and what its page asks. The engine is a scripted one.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
@@ -9,7 +10,7 @@ use talia_native::app::browser::PAGE;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Server, poll};
 use talia_native::web_engine::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, News, Place, Profile, Question, Way,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, News, Place, Profile, Question, Way,
 };
 use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
 use talia_native_client::browser::Seen;
@@ -334,9 +335,13 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
 
     let held = Rc::new(());
     let file = Downloaded::new(trial.folder.path().join("7"), Rc::clone(&held));
-    let name = "../lamp.csv".to_owned();
+    let what = Fetched {
+        name: "../lamp.csv".to_owned(),
+        url: "https://a.example/lamp.csv".to_owned(),
+        took: Duration::ZERO,
+    };
     let size = 12;
-    trial.says(0, vec![News::Downloaded { name, size, file }]);
+    trial.says(0, vec![News::Downloaded { what, size, file }]);
     assert!(trial.named("lamp.csv"));
     assert_eq!(Rc::strong_count(&held), 2);
     trial.runtime.update(|app, _| {

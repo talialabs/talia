@@ -21,8 +21,8 @@ use wry::tab::{
 
 use super::system::has_corners;
 use super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Found, Mark, News, Opened, Place, Profile, Question,
-    Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Mark, News, Opened, Place, Profile,
+    Question, Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::{Lost, Web};
 use crate::app::App;
@@ -37,6 +37,11 @@ pub(super) struct Browsers {
     stores: RefCell<HashMap<Profile, Named>>,
     /// Counts the folders for downloads: every profile has its own.
     count: Cell<u32>,
+}
+
+fn fetched(what: wry::tab::Fetched) -> Fetched {
+    let wry::tab::Fetched { name, url, took } = what;
+    Fetched { name, url, took }
 }
 
 type Has = (Rc<Store>, Rc<Downloads>);
@@ -429,7 +434,8 @@ impl Page {
             | Order::Forward
             | Order::Stop
             | Order::Reload { .. }
-            | Order::Answer(..) => {}
+            | Order::Answer(..)
+            | Order::NoFiles => {}
         }
     }
 
@@ -509,12 +515,12 @@ impl Page {
             // WebKit does not say which kinds.
             Said::Files(several) => News::Files(several, String::new()),
             Said::Filed => News::Filed,
-            Said::Downloaded { name, size, file } => News::Downloaded {
-                name,
+            Said::Downloaded { what, size, file } => News::Downloaded {
+                what: fetched(what),
                 size,
                 file: Downloaded::new(file.path().to_owned(), file),
             },
-            Said::Broken(name) => News::Broken(name),
+            Said::Broken(what) => News::Broken(fetched(what)),
             Said::Found(true) => News::Found(Found::Somewhere),
             Said::Found(false) => News::Found(Found::Nowhere),
             Said::Local { wish, is_guarded } => News::Local {

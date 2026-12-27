@@ -292,6 +292,15 @@ impl Drop for File {
   }
 }
 
+/// What a page began to download.
+#[derive(Clone, Default)]
+pub struct Fetched {
+  pub name: String,
+  pub url: String,
+  /// From its beginning to its end.
+  pub took: Duration,
+}
+
 /// What a tab says.
 pub enum Said {
   At {
@@ -336,11 +345,11 @@ pub enum Said {
   Files(bool),
   Filed,
   Downloaded {
-    name: String,
+    what: Fetched,
     size: u64,
     file: File,
   },
-  Broken(String),
+  Broken(Fetched),
   /// Whether the words are in the page.
   Found(bool),
   /// It goes to `localhost` of the other computer and waits for [`Store::door`]. Without rules that
@@ -729,13 +738,18 @@ impl State {
     let from = address(url.clone());
     let last = url.and_then(|url| url.lastPathComponent());
     let name = text(last, LONGEST_TITLE);
+    let what = Fetched {
+      name,
+      url: self.shown(&from),
+      ..Fetched::default()
+    };
     let file = if self.ended.get() { None } else { self.downloads.file() };
     let Some(file) = file else {
       unsafe { download.cancel(None) };
-      self.say(Said::Broken(name));
+      self.say(Said::Broken(what));
       return;
     };
-    let delegate = Load::new(mtm, self, file, name);
+    let delegate = Load::new(mtm, self, file, what);
     unsafe { download.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
     self.running.borrow_mut().push(Running {
       download: download.clone(),
@@ -809,7 +823,8 @@ fn answer(question: Question, accepts: bool, words: &str) {
 struct LoadIvars {
   state: Rc<State>,
   file: RefCell<Option<File>>,
-  name: RefCell<String>,
+  what: RefCell<Fetched>,
+  began: Instant,
   measures: OnceCell<Retained<NSTimer>>,
 }
 
@@ -828,11 +843,18 @@ define_class!(
     fn decides(
       &self,
       _download: &WKDownload,
-      _response: &NSURLResponse,
+      response: &NSURLResponse,
       name: &NSString,
       done: &DynBlock<dyn Fn(*mut NSURL)>,
     ) {
-      *self.ivars().name.borrow_mut() = cut(&name.to_string(), LONGEST_TITLE);
+      {
+        let mut what = self.ivars().what.borrow_mut();
+        what.name = cut(&name.to_string(), LONGEST_TITLE);
+        let url = address(response.URL());
+        if !url.is_empty() {
+          what.url = self.ivars().state.shown(&url);
+        }
+      }
       // Under a number of ours: the page's name is only words until the person saves it.
       let path = self.ivars().file.borrow().as_ref().map(|file| file.path.clone());
       match path {
@@ -876,11 +898,12 @@ define_class!(
 );
 
 impl Load {
-  fn new(mtm: MainThreadMarker, state: &Rc<State>, file: File, name: String) -> Retained<Self> {
+  fn new(mtm: MainThreadMarker, state: &Rc<State>, file: File, what: Fetched) -> Retained<Self> {
     let this = mtm.alloc::<Self>().set_ivars(LoadIvars {
       state: Rc::clone(state),
       file: RefCell::new(Some(file)),
-      name: RefCell::new(name),
+      what: RefCell::new(what),
+      began: Instant::now(),
       measures: OnceCell::new(),
     });
     let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -908,16 +931,19 @@ impl Load {
     let Some(file) = ivars.file.take() else {
       return;
     };
-    let name = ivars.name.borrow().clone();
+    let what = Fetched {
+      took: ivars.began.elapsed(),
+      ..ivars.what.borrow().clone()
+    };
     let size = file.size();
     if is_whole && size <= LARGEST_DOWNLOAD {
-      ivars.state.say(Said::Downloaded { name, size, file });
+      ivars.state.say(Said::Downloaded { what, size, file });
     } else {
       if let Some(running) = &running {
         unsafe { running.download.cancel(None) };
       }
       drop(file);
-      ivars.state.say(Said::Broken(name));
+      ivars.state.say(Said::Broken(what));
     }
     drop(running);
   }

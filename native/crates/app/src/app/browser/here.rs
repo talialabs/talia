@@ -1067,7 +1067,16 @@ impl Main {
             for news in web.news() {
                 changed = true;
                 match news {
-                    News::Broken(name) => broken = Some(name),
+                    News::Broken(what) => {
+                        let driver = self.browser.here.pages.get(&key);
+                        let driver = driver.and_then(|page| page.driver.clone());
+                        let news = News::Broken(what.clone());
+                        let is_agents =
+                            driver.is_some_and(|driver| self.tells_driver(&key, &driver, &news));
+                        if !is_agents {
+                            broken = Some(what.name);
+                        }
+                    }
                     news => self.hears_here(&key, news),
                 }
             }
@@ -1102,7 +1111,9 @@ impl Main {
         if let Some(driver) =
             { self.browser.here.pages.get(key) }.and_then(|page| page.driver.clone())
         {
-            self.tells_driver(key, &driver, &news);
+            if self.tells_driver(key, &driver, &news) {
+                return;
+            }
         }
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;
@@ -1240,7 +1251,7 @@ impl Main {
                     self.says_here(key, gone);
                 }
             }
-            News::Downloaded { name, size, file } => {
+            News::Downloaded { what, size, file } => {
                 let id = self.counted();
                 let kept = Kept {
                     of: key.clone(),
@@ -1252,7 +1263,7 @@ impl Main {
                     tab: key.1.clone(),
                     download: Download {
                         id,
-                        name: safe_name(&name),
+                        name: safe_name(&what.name),
                         size,
                     },
                     state: Saving::Offered,
