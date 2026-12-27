@@ -6,6 +6,8 @@
   const setCalm = () => root.classList.toggle("moves", !calm.matches);
   setCalm();
   if (!calm.matches) root.classList.add("closed", "opening");
+  // On a first visit only what is near is laid out (style.css).
+  if (performance.getEntriesByType("navigation")[0]?.type === "navigate" && !location.hash) root.classList.add("fresh");
 
   document.addEventListener("DOMContentLoaded", () => {
     const cut = document.getElementById("cut");
