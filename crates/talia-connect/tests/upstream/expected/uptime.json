@@ -1,0 +1,2988 @@
+{
+ "courses": [
+  {
+   "name": "the first check",
+   "parts": [
+    {
+     "on": 1,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 1,
+      "first": 5891076,
+      "last": 5891076,
+      "sum": 5891076
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "never off",
+   "parts": [
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 288,
+      "first": 5891076,
+      "last": 5891363,
+      "sum": 1696671216
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 576,
+      "first": 5891076,
+      "last": 5891651,
+      "sum": 3393425376
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 864,
+      "first": 5891076,
+      "last": 5891939,
+      "sum": 5090262480
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 865,
+      "first": 5891363,
+      "last": 5892227,
+      "sum": 5096402675
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 865,
+      "first": 5891651,
+      "last": 5892515,
+      "sum": 5096651795
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "from the first moment of a slot",
+   "from": 0,
+   "parts": [
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 0,
+      "count": 288,
+      "first": 0,
+      "last": 287,
+      "sum": 41328
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 0,
+      "count": 576,
+      "first": 0,
+      "last": 575,
+      "sum": 165600
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 0,
+      "count": 864,
+      "first": 0,
+      "last": 863,
+      "sum": 372816
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 0,
+      "count": 865,
+      "first": 287,
+      "last": 1151,
+      "sum": 621935
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "before 1970",
+   "from": -172800001,
+   "parts": [
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": -577,
+      "count": 288,
+      "first": -577,
+      "last": -290,
+      "sum": -124848
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": -577,
+      "count": 576,
+      "first": -577,
+      "last": -2,
+      "sum": -166752
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": -577,
+      "count": 864,
+      "first": -577,
+      "last": 286,
+      "sum": -125712
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": -577,
+      "count": 865,
+      "first": -290,
+      "last": 574,
+      "sum": 122830
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "22 hours a day",
+   "parts": [
+    {
+     "on": 264,
+     "every": 300000,
+     "then": 7200000,
+     "kept": {
+      "since": 5891076,
+      "count": 264,
+      "first": 5891076,
+      "last": 5891339,
+      "sum": 1555278780
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 264,
+     "every": 300000,
+     "then": 7200000,
+     "kept": {
+      "since": 5891076,
+      "count": 528,
+      "first": 5891076,
+      "last": 5891627,
+      "sum": 3110633592
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 264,
+     "every": 300000,
+     "then": 7200000,
+     "kept": {
+      "since": 5891076,
+      "count": 792,
+      "first": 5891076,
+      "last": 5891915,
+      "sum": 4666064436
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 264,
+     "every": 300000,
+     "then": 7200000,
+     "kept": {
+      "since": 5891076,
+      "count": 793,
+      "first": 5891339,
+      "last": 5892203,
+      "sum": 4672183871
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "a check less than 22 hours",
+   "parts": [
+    {
+     "on": 263,
+     "every": 300000,
+     "then": 7500000,
+     "kept": {
+      "since": 5891076,
+      "count": 263,
+      "first": 5891076,
+      "last": 5891338,
+      "sum": 1549387441
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 263,
+     "every": 300000,
+     "then": 7500000,
+     "kept": {
+      "since": 5891076,
+      "count": 526,
+      "first": 5891076,
+      "last": 5891626,
+      "sum": 3098850626
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 263,
+     "every": 300000,
+     "then": 7500000,
+     "kept": {
+      "since": 5891076,
+      "count": 789,
+      "first": 5891076,
+      "last": 5891914,
+      "sum": 4648389555
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 263,
+     "every": 300000,
+     "then": 7500000,
+     "kept": {
+      "since": 5891076,
+      "count": 790,
+      "first": 5891338,
+      "last": 5892202,
+      "sum": 4654508125
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "a laptop in the day",
+   "parts": [
+    {
+     "on": 120,
+     "every": 300000,
+     "then": 50400000,
+     "kept": {
+      "since": 5891076,
+      "count": 120,
+      "first": 5891076,
+      "last": 5891195,
+      "sum": 706936260
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 120,
+     "every": 300000,
+     "then": 50400000,
+     "kept": {
+      "since": 5891076,
+      "count": 240,
+      "first": 5891076,
+      "last": 5891483,
+      "sum": 1413907080
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 120,
+     "every": 300000,
+     "then": 50400000,
+     "kept": {
+      "since": 5891076,
+      "count": 360,
+      "first": 5891076,
+      "last": 5891771,
+      "sum": 2120912460
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 120,
+     "every": 300000,
+     "then": 50400000,
+     "kept": {
+      "since": 5891076,
+      "count": 361,
+      "first": 5891195,
+      "last": 5892059,
+      "sum": 2126907335
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 120,
+     "every": 300000,
+     "then": 50400000,
+     "kept": {
+      "since": 5891076,
+      "count": 361,
+      "first": 5891483,
+      "last": 5892347,
+      "sum": 2127011303
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "a day of work on it",
+   "parts": [
+    {
+     "on": 1152,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 865,
+      "first": 5891363,
+      "last": 5892227,
+      "sum": 5096402675
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 1,
+     "every": 300000,
+     "then": 86400000,
+     "kept": {
+      "since": 5891076,
+      "count": 865,
+      "first": 5891364,
+      "last": 5892228,
+      "sum": 5096403540
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 864,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 864,
+      "first": 5892517,
+      "last": 5893380,
+      "sum": 5091507504
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "off for a week",
+   "parts": [
+    {
+     "on": 864,
+     "every": 300000,
+     "then": 604800000,
+     "kept": {
+      "since": 5891076,
+      "count": 864,
+      "first": 5891076,
+      "last": 5891939,
+      "sum": 5090262480
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 288,
+      "first": 5893956,
+      "last": 5894243,
+      "sum": 1697500656
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 576,
+      "first": 5893956,
+      "last": 5894531,
+      "sum": 3395084256
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 864,
+      "first": 5893956,
+      "last": 5894819,
+      "sum": 5092750800
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "checks that come late",
+   "parts": [
+    {
+     "on": 280,
+     "every": 309000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 280,
+      "first": 5891076,
+      "last": 5891364,
+      "sum": 1649541600
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 280,
+     "every": 309000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 560,
+      "first": 5891076,
+      "last": 5891652,
+      "sum": 3299163953
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 280,
+     "every": 309000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 840,
+      "first": 5891076,
+      "last": 5891940,
+      "sum": 4948867053
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 280,
+     "every": 309000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 840,
+      "first": 5891365,
+      "last": 5892229,
+      "sum": 4949109313
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "several checks in a slot",
+   "parts": [
+    {
+     "on": 1235,
+     "every": 70000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 289,
+      "first": 5891076,
+      "last": 5891364,
+      "sum": 1702562580
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 1235,
+     "every": 70000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 577,
+      "first": 5891076,
+      "last": 5891652,
+      "sum": 3399317028
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 1235,
+     "every": 70000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 865,
+      "first": 5891077,
+      "last": 5891941,
+      "sum": 5096155285
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "a clock that was put back an hour",
+   "parts": [
+    {
+     "on": 576,
+     "every": 300000,
+     "then": -3600000,
+     "kept": {
+      "since": 5891076,
+      "count": 576,
+      "first": 5891076,
+      "last": 5891651,
+      "sum": 3393425376
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 6,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 570,
+      "first": 5891076,
+      "last": 5891645,
+      "sum": 3358075485
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 858,
+      "first": 5891076,
+      "last": 5891933,
+      "sum": 5054910861
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "a clock that was put back to 1970",
+   "parts": [
+    {
+     "on": 576,
+     "every": 300000,
+     "then": -1767323045678,
+     "kept": {
+      "since": 5891076,
+      "count": 576,
+      "first": 5891076,
+      "last": 5891651,
+      "sum": 3393425376
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": null
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": null
+      }
+     ]
+    },
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 576,
+      "count": 288,
+      "first": 576,
+      "last": 863,
+      "sum": 207216
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 576,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 576,
+      "count": 864,
+      "first": 576,
+      "last": 1439,
+      "sum": 870480
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  },
+  {
+   "name": "a clock that was a year ahead",
+   "parts": [
+    {
+     "on": 288,
+     "every": 300000,
+     "then": 31536000000,
+     "kept": {
+      "since": 5891076,
+      "count": 288,
+      "first": 5891076,
+      "last": 5891363,
+      "sum": 1696671216
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": false
+      },
+      {
+       "after": -1,
+       "alwaysOn": false
+      },
+      {
+       "after": 0,
+       "alwaysOn": false
+      },
+      {
+       "after": 300000,
+       "alwaysOn": false
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": false
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": false
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 12,
+     "every": 300000,
+     "then": -31622400000,
+     "kept": {
+      "since": 5891076,
+      "count": 12,
+      "first": 5996484,
+      "last": 5996495,
+      "sum": 71957874
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": null
+      },
+      {
+       "after": -1,
+       "alwaysOn": null
+      },
+      {
+       "after": 0,
+       "alwaysOn": null
+      },
+      {
+       "after": 300000,
+       "alwaysOn": null
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": null
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": null
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    },
+    {
+     "on": 576,
+     "every": 300000,
+     "then": 0,
+     "kept": {
+      "since": 5891076,
+      "count": 576,
+      "first": 5891088,
+      "last": 5891663,
+      "sum": 3393432288
+     },
+     "asked": [
+      {
+       "after": -300000,
+       "alwaysOn": true
+      },
+      {
+       "after": -1,
+       "alwaysOn": true
+      },
+      {
+       "after": 0,
+       "alwaysOn": true
+      },
+      {
+       "after": 300000,
+       "alwaysOn": true
+      },
+      {
+       "after": 3600000,
+       "alwaysOn": true
+      },
+      {
+       "after": 7200000,
+       "alwaysOn": true
+      },
+      {
+       "after": 43200000,
+       "alwaysOn": null
+      },
+      {
+       "after": 86400000,
+       "alwaysOn": true
+      },
+      {
+       "after": 172800000,
+       "alwaysOn": false
+      },
+      {
+       "after": 259200000,
+       "alwaysOn": false
+      },
+      {
+       "after": 777600000,
+       "alwaysOn": false
+      }
+     ]
+    }
+   ],
+   "from": 1767323045678
+  }
+ ]
+}

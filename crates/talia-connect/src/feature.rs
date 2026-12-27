@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions, Want};
+use talia_app::{AlwaysOn, Environment, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_auth::{ConnectCodes, ConnectRights, SessionCheck};
 use talia_kernel::{Env, RelayHooks, SettingsReader};
 use talia_prims::{Random, SystemRandom};
@@ -108,6 +108,12 @@ impl Shared {
     }
 }
 
+impl AlwaysOn for Shared {
+    fn always_on(&self) -> Option<bool> {
+        self.if_clients()?.reach.uptime.always_on()
+    }
+}
+
 fn clients(
     asked: &Arc<Asked>,
     (auth, rights): (Need<dyn SessionCheck>, Want<dyn ConnectRights>),
@@ -180,6 +186,7 @@ impl Feature for ConnectFeature {
         http::register(app, &shared);
         client::register(app, &shared);
         app.provides::<dyn RelayHooks>(Arc::new(Hooks(shared.clone())));
+        app.provides::<dyn AlwaysOn>(Arc::new(shared.clone()));
         app.provides::<dyn PushSignatures>(Arc::new(Signatures(shared.clone())));
         let made = shared.clone();
         let (started, to_lend) = (options.clone(), lent.clone());
@@ -218,10 +225,11 @@ impl Feature for ConnectFeature {
                 let clients = clients.inspect_err(|error| {
                     tracing::error!(%error, "Talia Connect does not work");
                 });
-                let _ = shared.0.set(Parts {
-                    asked,
-                    clients: clients.ok(),
-                });
+                let clients = clients.ok();
+                if let Some(clients) = &clients {
+                    clients.reach.uptime.load().await;
+                }
+                let _ = shared.0.set(Parts { asked, clients });
                 Ok(())
             }
         });

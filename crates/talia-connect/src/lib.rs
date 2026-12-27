@@ -34,6 +34,7 @@ mod request;
 mod service;
 mod sign_in;
 mod signatures;
+mod uptime;
 mod waker;
 mod web;
 
