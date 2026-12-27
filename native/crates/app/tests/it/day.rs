@@ -488,7 +488,14 @@ fn a_turn_is_answered_and_added_to() {
 
     // Queued: it waits, can be taken away, and runs after the turn.
     day.say("stream The first| answer.");
-    day.sees("The first");
+    // The answer, and not the message that asks for it: before the turn runs, the key that queues
+    // sends and goes on to the next thread.
+    day.until("the first words of the answer", |day| {
+        { day.runtime.elements().into_iter() }
+            .filter_map(|element| element.text)
+            .any(|text| text.trim_start().starts_with("The first"))
+    });
+    day.until("a running turn", |day| day.shows("button", "Stop"));
     day.queue("never mind");
     day.sees("never mind");
     day.press("button", "Remove queued message");
