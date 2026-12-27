@@ -124,6 +124,7 @@ pub(crate) fn linking(app: &mut App, dark: bool) {
     linked(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.ask_link();
+    main.same_links();
     if let Some(form) = &mut main.handoff.link.form {
         form.address.replace_text("https://anchor.example.test");
     }

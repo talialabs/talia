@@ -6665,8 +6665,8 @@ points on, else the list. The choice of the list is not kept over a start.
   code whose link fails, or whose dialog is gone, is ended. Else the dialog says why, and takes a
   code that is typed. A code that is typed is used, whatever the app could do by then. A machine
   that is switched off is not switched on from here: that shows the machine, and the dialog would
-  go. A link that is there is replaced by another one, so nothing is made before the list of links
-  is known, the dialog says which link and access it replaces, and one that came or changed since the
+  go. A link that is there is replaced by another one, so every dialog asks for the list of links
+  and makes nothing before it is there (`Main::links_since`), the dialog says which link and access it replaces, and one that came or changed since the
   press is left alone (`Held`). Not built: a code through a third machine (`peerLinks.pairLink`), and "Also link back" (a
   link to several has it).
 - **Several machines at once** (`app/link_several.rs`): here the app makes the codes itself, after one

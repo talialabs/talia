@@ -5,8 +5,8 @@
 //! The code is made for the machine that was picked, goes into one `peerLinks.link` that names it,
 //! and is kept nowhere. What is kept is its id. A code that was not sent yet when the dialog goes is
 //! ended; one that was sent is ended only if the link fails. A link that is there already is
-//! replaced, so nothing is made before the list of links is known, and the dialog says which one it
-//! is. The steps go through the errands of `app/link_several.rs`.
+//! replaced, so nothing is made before the list of links that was asked for with the dialog is there,
+//! and the dialog says which one it is. The steps go through the errands of `app/link_several.rs`.
 
 use talia_native_client::connection::State as Connection;
 use talia_native_client::handoff::Link;
@@ -197,7 +197,8 @@ impl App {
         let some = form.pick.is_some() || choices.is_empty();
         let address =
             some && { picked.as_ref() }.is_none_or(|one: &Choice| one.machine.urls.is_empty());
-        let way = some.then(|| match &main.handoff.links {
+        let links = main.links_since(form.lists);
+        let way = some.then(|| match links {
             None => Way::Unlisted(None),
             Some(Err(why)) => Way::Unlisted(Some(why.clone())),
             Some(Ok(_)) => self.link_way(form, picked.as_ref()),
@@ -207,7 +208,8 @@ impl App {
         } else {
             ""
         };
-        let held = main.link_held(form.to().map(|(id, _)| id), typed);
+        let held = { links.and_then(|links| links.as_ref().ok()) }
+            .and_then(|_| main.link_held(form.to().map(|(id, _)| id), typed));
         let ready = !form.busy
             && main.may_link()
             && match &way {

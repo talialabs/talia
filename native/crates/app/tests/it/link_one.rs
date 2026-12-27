@@ -4,6 +4,7 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::Refusal;
+use talia_native_client::client::InUse;
 use talia_native_client::handoff::Link;
 
 use crate::link_several::{LINK, access, answer, code, ends, off, refuse_code, wants};
@@ -261,6 +262,26 @@ fn nothing_is_linked_before_it_is_known_what_is_linked() {
 }
 
 #[test]
+fn a_list_from_before_the_dialog_does_not_say_what_is_linked() {
+    let mut runtime = scene("link-one");
+    let before = asked(&mut runtime, "env-desk", LIST).len();
+    press(&mut runtime, "link-cancel");
+    press(&mut runtime, "link-add");
+    assert_eq!(asked(&mut runtime, "env-desk", LIST).len(), before + 1);
+    pick(&mut runtime, "env-attic");
+    // The page has a list, in which Attic is not.
+    assert!(says(&runtime, "Looking at what is linked already…"));
+    assert!(off(&runtime, "link-send"));
+    let attic = json!({"environmentId": "env-attic", "label": "Attic", "access": "read-only",
+        "status": "reachable", "urls": ["https://env-attic.example.ts.net"]});
+    let links = Ok(json!({"links": [attic]}));
+    answer(&mut runtime, "env-desk", LIST, links);
+    assert!(says(&runtime, "Attic is linked already, with: Read only."));
+    assert!(!off(&runtime, "link-send"));
+    assert_eq!(access(&mut runtime, "env-attic"), []);
+}
+
+#[test]
 fn a_link_that_came_since_the_press_is_not_replaced() {
     let mut runtime = scene("link-one");
     press(&mut runtime, "link-send");
@@ -320,4 +341,40 @@ fn two_machines_of_one_name_are_told_apart_and_every_address_is_listed() {
         let whole = |one: &rune::ElementInfo| one.text.as_deref() == Some(address);
         assert!(all.iter().any(whole), "{address}");
     }
+}
+
+/// What the machine tells of its addresses over plain HTTP at home can be from somebody in between.
+/// The client takes that out and says so (`client/found.rs`), so the configuration is here as the
+/// app gets it. The machine that links keeps only the address where the code was made.
+#[test]
+fn over_plain_http_at_home_only_the_address_in_use_goes_along() {
+    const HOME: &str = "http://192.168.1.21:3773";
+    let mut runtime = scene("link-one-list");
+    runtime.update(|app, _| {
+        let known = app.machines.known.iter_mut();
+        let saved = { known }.find(|one| one.environment_id == "env-attic");
+        saved.expect("Attic").origin = HOME.to_owned();
+        let attic = app.screen_of_mut("env-attic").expect("Attic");
+        attic.origin = HOME.to_owned();
+        attic.view.way = Some(InUse {
+            saved: HOME.to_owned(),
+            origin: HOME.to_owned(),
+            refused: Vec::new(),
+            pairs: false,
+        });
+        let mut config = attic.server_config().value().clone();
+        let all = config.as_object_mut().expect("an object");
+        all.remove("directEndpoints");
+        all.insert("directEndpointsWithheld".to_owned(), true.into());
+        attic.set_config(&config);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "link-machine-option-env-attic");
+    assert!(says(&runtime, HOME));
+    press(&mut runtime, "link-send");
+    code(&mut runtime, "env-attic", "ATTIC-CODE");
+    let sent = asked(&mut runtime, "env-desk", LINK);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1["url"], HOME);
+    assert!(sent[0].1.get("alternateUrls").is_none(), "{}", sent[0].1);
 }
