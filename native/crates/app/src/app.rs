@@ -86,6 +86,7 @@ pub mod handoff;
 pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
+pub mod in_use;
 pub mod issue_links;
 mod issue_watch;
 pub mod issues;
@@ -400,6 +401,8 @@ pub struct App {
     pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
     /// A capture is under way.
     pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Whether the clocks that read from outside may run.
+    pub in_use: in_use::InUse,
     /// The About page's own state.
     pub about: about::State,
     /// The switch that publishes this computer's server on the tailnet.
@@ -1025,6 +1028,7 @@ impl App {
             updater: updater::State::default(),
             presence: presence::Presence::default(),
             everything: everything::State::default(),
+            in_use: in_use::InUse::default(),
             about: about::State::default(),
             tailnet: tailnet::State::default(),
             local_env: local_env::State::default(),

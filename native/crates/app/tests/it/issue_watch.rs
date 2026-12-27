@@ -47,7 +47,17 @@ fn change(runtime: &mut Runtime<App>, what: impl FnOnce(&mut Main)) {
     settle(runtime);
 }
 
+/// Time goes by with somebody at the app.
 fn pass(runtime: &mut Runtime<App>, wait: i64) {
+    runtime
+        .state
+        .in_use
+        .touch(scenes::NOW + PASSED.get() + wait);
+    pass_unused(runtime, wait);
+}
+
+/// The same without a key or the pointer.
+fn pass_unused(runtime: &mut Runtime<App>, wait: i64) {
     PASSED.set(PASSED.get() + wait);
     runtime.update(|app, tx| {
         poll(app, 0.0, tx);
@@ -228,6 +238,30 @@ fn what_is_younger_than_half_a_minute_is_not_read_again_on_coming_back() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.issue_watch_tick(now + 10 * MINUTE, true);
     assert_eq!(count(&runtime, TOGETHER), 2);
+}
+
+#[test]
+fn after_six_minutes_without_a_key_nothing_is_asked_until_the_next_one() {
+    let mut runtime = rows(&["gitHubIssueSummaries"]);
+    let open = || Ok(said(&[(7, true, 1), (8, true, 1), (9, true, 1)]));
+    answer(&mut runtime, TOGETHER, open());
+    pass(&mut runtime, 0);
+    for minute in 1..6 {
+        pass_unused(&mut runtime, MINUTE);
+        assert_eq!(count(&runtime, TOGETHER), 1 + minute);
+        answer(&mut runtime, TOGETHER, open());
+    }
+    for _ in 0..30 {
+        pass_unused(&mut runtime, MINUTE);
+    }
+    assert_eq!(count(&runtime, TOGETHER), 6);
+    assert_eq!(category(&runtime, 7).as_deref(), Some("open"));
+    // Somebody is back: at once, and then each minute again.
+    pass(&mut runtime, 0);
+    assert_eq!(count(&runtime, TOGETHER), 7);
+    answer(&mut runtime, TOGETHER, open());
+    pass(&mut runtime, MINUTE);
+    assert_eq!(count(&runtime, TOGETHER), 8);
 }
 
 #[test]

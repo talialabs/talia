@@ -20,19 +20,6 @@ use talia_native::app::row_layout::Edit;
 use talia_native::scenes;
 use talia_native_client::row_layout::{Form, Layout, Line};
 
-fn asked(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
-    let main = runtime.state.main().expect("the main screen");
-    let Server::Scripted(actions) = &main.server else {
-        panic!("a scripted server");
-    };
-    { actions.iter() }
-        .filter_map(|action| match action {
-            Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 fn surface(runtime: &Runtime<App>) -> Option<Surface> {
     runtime
         .state

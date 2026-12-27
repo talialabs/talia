@@ -4,7 +4,8 @@
 //!
 //! The web app reads an issue that comes on the screen and is older than half a minute
 //! (`staleTimeMs`, `revalidateOnMount`), and has no clock. Here is one too where the server reads
-//! many issues in one request: what stays in sight is looked at each minute.
+//! many issues in one request: what stays in sight is looked at each minute, with the web
+//! app's brakes for its clocks ([`super::in_use`]).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -184,13 +185,14 @@ impl Main {
         }
     }
 
-    /// Reads what is on the screen and is due. Returns when to look again.
-    pub fn issue_watch_tick(&mut self, now: Millis, visible: bool) -> Option<Millis> {
+    /// Reads what is on the screen and is due, while somebody is there to see it
+    /// ([`super::in_use`]). Returns when to look again.
+    pub fn issue_watch_tick(&mut self, now: Millis, looked_at: bool) -> Option<Millis> {
         self.issue_watch.now = now;
         self.issue_watch.woken.set(false);
         let there = self.view.shell.loaded && Connected::of(&self.view.connection).is_none();
-        if !visible || !there {
-            // All of it comes on the screen when it is back.
+        if !looked_at || !there {
+            // All of it comes on the screen when somebody is back.
             self.issue_watch.shown.clear();
             return None;
         }

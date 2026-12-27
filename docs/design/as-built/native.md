@@ -1049,7 +1049,9 @@ task).
   `gitHubIssueSummaries`). When one is due the others of its project in sight go
   along, so a repository costs at most 60 requests an hour, however many issues.
   Without that capability each is read whole and there is no clock. Rows beyond
-  the list's edge, a hidden window and a lost connection ask nothing.
+  the list's edge, a hidden window, a lost connection and an app without a key or
+  the pointer for six minutes (`app/src/app/in_use.rs`, the web app's
+  `useLiveRefresh.ts`) ask nothing; the next key counts as coming back.
   Until the server's configuration is heard, issues of GitLab and GitHub wait. A
   tracker that refused for too many requests is left alone until the time it
   named; after another failure the wait is 1, 2, 4 ... 10 minutes. One without an
