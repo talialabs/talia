@@ -634,6 +634,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         move |app: &App| state(app, pane, &read),
         move |app: &mut App| state_mut(app, pane, &change),
     )
+    .handlers_version((pane, &thread))
     // The arrows move over the lines, and ⌘C copies the selected ones.
     .focusable(true)
     .header_height(ROW)

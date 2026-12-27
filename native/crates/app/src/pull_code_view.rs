@@ -820,6 +820,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         move |app: &mut App| state_mut(app, pane, &key),
     )
     .key("pull-diff")
+    .handlers_version((pane, &hidden))
     .focusable(true)
     .header_height(ROW)
     .syntax_theme(look.syntax_theme())

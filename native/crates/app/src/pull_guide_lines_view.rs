@@ -187,6 +187,7 @@ fn diffs(
         move |app: &mut App| state_mut(app, pane, &get_mut),
     )
     .key(key.clone())
+    .handlers_version((pane, of))
     .whole(true)
     .text_highlights(move |app: &App, file, at| {
         broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))

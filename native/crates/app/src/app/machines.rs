@@ -18,7 +18,7 @@ use talia_native_client::pull_talk::Draft;
 use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
-use talia_native_client::{Locked, Machine, Session, Store};
+use talia_native_client::{Locked, Machine, Opened, Session, Store};
 
 use super::server_ways::Ways;
 use super::{App, Main, Pairing, Phase, Screen, Server};
@@ -424,24 +424,59 @@ impl App {
                 if let Some(Err(unopened)) = &opened {
                     refused = refused.or_else(|| unopened.why.refusal());
                 }
-                let session = match opened {
-                    Some(Ok(session)) => Some(session),
-                    Some(Err(unopened)) if app.has_other_way(&unopened) => {
-                        Some(app.without_token(unopened))
-                    }
-                    _ => None,
-                };
-                // Shown, removed or paired again meanwhile: that has its screen, or none.
-                if let Some(session) = session
-                    && !app.has_screen(&id)
-                    && app.machines.times_paired(&id) == made
-                    && let Ok(mut main) = app.connected(session, true)
-                {
-                    main.aside = true;
-                    app.machines.parked.push((id, main));
-                    app.settle_tabs();
-                }
+                app.put_beside(&id, made, opened);
                 app.connect_next(rest, refused);
+            },
+        );
+    }
+
+    /// Connects one that was read from the store when it had been paired `made` times. Says why
+    /// where that cannot be.
+    fn put_beside(&mut self, id: &str, made: u64, opened: Option<Opened>) -> Option<String> {
+        let session = match opened {
+            Some(Ok(session)) => session,
+            Some(Err(unopened)) if self.has_other_way(&unopened) => self.without_token(unopened),
+            Some(Err(unopened)) => return Some(unopened.why.to_string()),
+            None => {
+                return Some("It is not saved on this device, or cannot be read there.".to_owned());
+            }
+        };
+        // Shown, removed or paired again meanwhile: that has its screen, or none.
+        if self.has_screen(id) || self.machines.times_paired(id) != made {
+            return None;
+        }
+        match self.connected(session, true) {
+            Ok(mut main) => {
+                main.aside = true;
+                self.machines.parked.push((id.to_owned(), main));
+                self.settle_tabs();
+                None
+            }
+            Err(error) => Some(error.to_string()),
+        }
+    }
+
+    /// Asks once more for the token of a server that could not be opened, whose tab stays beside
+    /// the others. A person waits for this one, so what is in its way is said.
+    pub(crate) fn open_beside_again(&mut self, server: &str) {
+        if self.is_switched_off(server) {
+            self.say_it_is_off(server);
+            return;
+        }
+        let id = server.to_owned();
+        let made = self.machines.times_paired(&id);
+        let asked = id.clone();
+        self.keep(
+            None,
+            move |store| store.open(&asked),
+            move |app, opened, _| {
+                let why = app.put_beside(&id, made, opened);
+                // Not of one that was removed or paired again while the Keychain was asking.
+                let waits = !app.has_screen(&id) && app.machines.times_paired(&id) == made;
+                if let Some(why) = why.filter(|_| waits) {
+                    let name = { app.name_of(&id) }.unwrap_or_else(|| "This server".to_owned());
+                    app.say(format!("Could not open “{name}”. {why}"));
+                }
             },
         );
     }

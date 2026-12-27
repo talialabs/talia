@@ -9,12 +9,13 @@ use std::sync::Mutex;
 
 use std::time::Instant;
 
-use rune::{ElementInfo, Env, Runtime};
+use rune::{ElementInfo, Env, Pick, Runtime};
+use talia_native::app::pill::About;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 
-use crate::settle;
+use crate::{FRAME, settle};
 
 const CONTROLS: [&str; 8] = [
     "button",
@@ -254,6 +255,36 @@ fn shown_in_the_tree(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     up && open
 }
 
+/// Whether it goes back to the list of the subagents and that stands beside it already, as it does once
+/// the subagent was moved to a tab.
+fn list_is_beside(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let goes_back = matches!(element.key.as_deref(), Some("linked-back" | "agent-back"));
+    goes_back && { runtime.elements().into_iter() }
+        .any(|one| !one.exiting && name(&one) == "tab \"Subagents\"" && chosen(runtime, &one))
+}
+
+/// Whether it scrolls to an approval that is in sight already and stands open in the pill.
+fn approval_is_in_sight(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let scrolls = { element.accessible_name.as_deref() }
+        .is_some_and(|name| name.ends_with(". Scroll to approval"));
+    let Some(main) = runtime.state.main().filter(|_| scrolls) else {
+        return false;
+    };
+    main.panes().into_iter().any(|pane| {
+        let there = main.with_pane(pane, |main| {
+            let Some((shown, item)) = main.pill_approval() else {
+                return false;
+            };
+            let at = main.rows.iter().position(|row| row.row.key() == item.id);
+            element.path.contains(&format!("/{}/", main.pane_key()))
+                && shown.count == 1
+                && main.pill_is_open(About::Approval)
+                && at.is_some_and(|at| main.navigate.seen.contains(&at))
+        });
+        there == Some(true)
+    })
+}
+
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
 /// one too: which of the screens presses it, and after what, differs from run to run.
 fn is_expected(screen: &str, control: &str) -> bool {
@@ -276,10 +307,25 @@ fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &El
         && runtime.elements().iter().any(|one| one.role == "alert")
 }
 
-/// Whether a notice or the open report box lies over the place where a pointer would press it.
+/// Where a press of it lands: in the middle of what is seen of it, as `try_click` has it.
+fn spot(runtime: &Runtime<App>, element: &ElementInfo) -> (f32, f32) {
+    let [x, y, width, height] = element.visible;
+    let (right, bottom) = runtime.viewport();
+    let middle = |from: f32, size: f32, end: f32| (from.max(0.0) + (from + size).min(end)) / 2.0;
+    (middle(x, width, right), middle(y, height, bottom))
+}
+
+/// Whether a notice, the open report box or the pill over the message field lies over the place where
+/// a pointer would press it.
 fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
-    let [x, y, width, height] = element.rect;
-    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    let (x, y) = spot(runtime, element);
+    // What takes the press is asked. The pill measures itself in a box far wider than it is, and
+    // over the whole chat lies an empty layer that lets every press through.
+    let pill = "/pill-place/";
+    let takes = runtime.element_at_with(x, y, Pick::new().interactive(true));
+    if !element.path.contains(pill) && takes.is_some_and(|top| top.path().contains(pill)) {
+        return true;
+    }
     let all = runtime.elements();
     // The second: those of a server that is not in front.
     let over = ["#0/notices/", "#0/notices:", "/report-box"];
@@ -293,6 +339,16 @@ fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
                     && (top..top + height).contains(&y)
             })
     })
+}
+
+/// Whether all of it lies outside the window, as most rows of a long list do: no pointer reaches it.
+/// The page of the licences has hundreds of these, and to open the page anew for each only to
+/// find that out took longer than any other screen.
+fn off_the_window(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let [x, y, width, height] = element.rect;
+    // Not `SIZE`: a small interface font has more room in the same window.
+    let (right, bottom) = runtime.viewport();
+    x >= right || y >= bottom || x + width <= 0.0 || y + height <= 0.0
 }
 
 /// Presses it and says whether anything came of it; none when a pointer cannot reach it, as with a
@@ -349,6 +405,9 @@ impl Screens {
         let folder = crate::scene_folder();
         let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
         let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+        // What counts is where the screen comes to rest. The frames until then were most of the
+        // walk's time, and a sign that never rests looked like the doing of every press.
+        runtime.set_system_reduced_motion(true);
         let (_, fill) = { scenes::ALL.iter() }
             .find(|(scene, _)| *scene == self.screen)
             .expect("a scene");
@@ -395,6 +454,27 @@ fn one_too_many(counted: &mut BTreeMap<&'static str, usize>, control: &ElementIn
     })
 }
 
+/// Fails where something changes without a press: every press of that screen would seem to do
+/// something. The sign of a thread that works did so in the sidebar, and hid dead controls.
+fn moves_by_itself(runtime: &mut Runtime<App>, screen: &str) {
+    let mut changed = None;
+    // Twice: what another process answers, as the one that reads a PDF, may come once.
+    for _ in 0..2 {
+        let before = seen(runtime);
+        for _ in 0..30 {
+            runtime.frame(FRAME);
+        }
+        let after = seen(runtime);
+        if before == after {
+            return;
+        }
+        changed = { before.lines().zip(after.lines()) }
+            .find(|(before, after)| before != after)
+            .map(|(before, after)| (before.to_owned(), after.to_owned()));
+    }
+    panic!("{screen} changes by itself: {changed:?}");
+}
+
 /// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
 fn walk(
     screen: &'static str,
@@ -403,9 +483,10 @@ fn walk(
     off: &mut BTreeSet<String>,
 ) -> usize {
     let screens = Screens { screen };
-    let shown = screens.open();
+    let mut shown = screens.open();
     let first = controls(&shown);
     let known: BTreeSet<_> = first.iter().map(place).collect();
+    moves_by_itself(&mut shown, screen);
     let mut pressed = 0;
     let mut one = |parent: Option<&ElementInfo>, control: &ElementInfo| {
         let start = Instant::now();
@@ -415,6 +496,8 @@ fn walk(
             || only_drags(&here)
             || shown_in_the_tree(&runtime, &here)
             || pins_a_card(&runtime, &here)
+            || list_is_beside(&runtime, &here)
+            || approval_is_in_sight(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
         pressed += 1;
@@ -440,7 +523,10 @@ fn walk(
             continue;
         }
         // What is covered here is left to a screen where it is not.
-        if is_covered(&shown, control) || !first_to_press(taken, control) {
+        if off_the_window(&shown, control) || is_covered(&shown, control) {
+            continue;
+        }
+        if !first_to_press(taken, control) {
             continue;
         }
         let Some((true, opened)) = one(None, control) else {
@@ -453,7 +539,10 @@ fn walk(
             if known.contains(&place(&next)) || one_too_many(&mut crowds, &next) {
                 continue;
             }
-            if is_covered(&opened, &next) || !first_to_press(taken, &next) {
+            if off_the_window(&opened, &next) || is_covered(&opened, &next) {
+                continue;
+            }
+            if !first_to_press(taken, &next) {
                 continue;
             }
             if next.disabled {
@@ -623,6 +712,30 @@ fn the_machine_of_a_new_thread_is_chosen_when_the_message_over_it_is_closed() {
     let here = here.expect("it is still there");
     assert!(!is_covered(&runtime, &here));
     assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
+/// Only what the open pill lies over is left out, not what stands beside it at its height.
+#[test]
+fn what_stands_beside_the_open_pill_is_pressed() {
+    let mut runtime = Screens {
+        screen: "fold-approval",
+    }
+    .open();
+    let find = |wanted: &str| {
+        let found = { controls(&runtime).into_iter() }.find(|one| name(one).contains(wanted));
+        found.unwrap_or_else(|| panic!("{wanted} is not there"))
+    };
+    let under = find("Waits for your approval: git push");
+    let beside = find("button \"Working, 2\"");
+    let pill = { runtime.elements().into_iter() }
+        .find(|one| one.path.contains("/pill-place/") && one.label.as_deref() == Some("Activity"))
+        .expect("the pill");
+    let [_, top, _, height] = pill.rect;
+    let middle = beside.rect[1] + beside.rect[3] / 2.0;
+    assert!((top..top + height).contains(&middle), "{pill:?} {beside:?}");
+    assert!(is_covered(&runtime, &under));
+    assert!(!is_covered(&runtime, &beside));
+    assert_eq!(press(&mut runtime, &beside), Some(true));
 }
 
 /// The tools of a device lie over its button for a screenshot, which works once they are closed.
@@ -841,8 +954,8 @@ fn a_file_added_to_a_covered_message_joins_what_is_written_there() {
 /// without optimisations: "Connect" on the pairing screen needed between 2.25 and 2.5 MB.
 pub(crate) const STACK: usize = 8 << 20;
 
-// In parts, for the length: as one test it took half an hour at GitHub, where every fourth test in the
-// order of the names runs on a machine of its own. With names side by side each part gets one.
+// In parts, for the length: together they take 40 minutes at GitHub, where each part gets a machine of
+// its own (`scripts/ci-slow-tests`).
 #[test]
 fn every_control_does_something_or_says_that_it_cannot_part_1() {
     every_control_of(0);
@@ -863,8 +976,18 @@ fn every_control_does_something_or_says_that_it_cannot_part_4() {
     every_control_of(3);
 }
 
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_5() {
+    every_control_of(4);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_6() {
+    every_control_of(5);
+}
+
 /// Parts of [`every_control_of`]. Every screen is in one, whatever their number.
-const PARTS: usize = 4;
+const PARTS: usize = 6;
 
 fn every_control_of(part: usize) {
     let (pressed, dead) = press_all(screens().skip(part).step_by(PARTS));
@@ -884,30 +1007,46 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static str> {
 pub(crate) fn press_all(
     screens: impl Iterator<Item = &'static str>,
 ) -> (usize, BTreeMap<String, Vec<&'static str>>) {
-    // One thread for each screen: a build without optimisations draws slowly.
     let taken = &Mutex::new(BTreeSet::new());
+    let left = &Mutex::new(screens.collect::<Vec<_>>().into_iter());
+    let next = || {
+        left.lock()
+            .expect("nothing fails while it holds this")
+            .next()
+    };
+    let one = |screen: &'static str| {
+        let start = Instant::now();
+        let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
+        let pressed = walk(screen, taken, &mut dead, &mut off);
+        println!(
+            "{screen}: {pressed} presses in {}ms, dead: {dead:?}",
+            start.elapsed().as_millis()
+        );
+        (screen, pressed, dead, off)
+    };
+    // As many screens at once as there are cores. All of a part at once kept 5 GB of windows.
+    let cores = std::thread::available_parallelism().map_or(4, usize::from);
     let walked: Vec<_> = std::thread::scope(|scope| {
-        let threads: Vec<_> = screens
-            .map(|screen| {
-                // Named after its screen: an overflow says nothing but the name of the thread.
-                let thread = std::thread::Builder::new()
-                    .name(screen.to_owned())
-                    .stack_size(STACK);
-                let walked = thread.spawn_scoped(scope, move || {
-                    let start = Instant::now();
-                    let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
-                    let pressed = walk(screen, taken, &mut dead, &mut off);
-                    println!(
-                        "{screen}: {pressed} presses in {}s, dead: {dead:?}",
-                        start.elapsed().as_secs()
-                    );
-                    (screen, pressed, dead, off)
-                });
-                walked.expect("a thread")
+        let workers: Vec<_> = { 0..cores }
+            .map(|_| {
+                scope.spawn(|| {
+                    let walk_next = |screen: &'static str| {
+                        // Named after its screen: an overflow says nothing but the name of the thread.
+                        let thread = std::thread::Builder::new()
+                            .name(screen.to_owned())
+                            .stack_size(STACK);
+                        std::thread::scope(|scope| {
+                            let walked = thread.spawn_scoped(scope, || one(screen));
+                            let walked = walked.expect("a thread");
+                            walked.join().expect("the walk of a screen")
+                        })
+                    };
+                    std::iter::from_fn(next).map(walk_next).collect::<Vec<_>>()
+                })
             })
             .collect();
-        { threads.into_iter() }
-            .map(|thread| thread.join().expect("the walk of a screen"))
+        { workers.into_iter() }
+            .flat_map(|worker| worker.join().expect("the walks of a core"))
             .collect()
     });
     let mut dead: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();

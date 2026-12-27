@@ -1390,6 +1390,44 @@ fn a_press_takes_the_keyboard_from_the_tab_of_a_server_that_is_not_there() {
     assert_eq!(focused(&runtime), (own, tabs + 1));
 }
 
+/// The server stays away, so nothing on its pane changes: the press has to say why.
+#[test]
+fn try_again_says_why_a_server_beside_the_others_cannot_be_opened() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = crate::scene_with(
+        folder.clone(),
+        "two-servers-away",
+        talia_native::SIZE,
+        || talia_native::scenes::NOW,
+    );
+    let mut said = || {
+        runtime.click("try-again");
+        settle(&mut runtime);
+        let main = runtime.state.main().expect("a server");
+        let (_, title, _) = main.notices_said().into_iter().next().expect("a notice");
+        title
+    };
+    assert_eq!(
+        said(),
+        "Could not open “Cellar”. It is not saved on this device, or cannot be read there."
+    );
+    // Another build of the app has put its token where this one cannot look.
+    let keychain = Arc::new(crate::keychain::Keychain::default());
+    let session = Session {
+        origin: "https://env-cellar.example.test".to_owned(),
+        environment_id: "env-cellar".to_owned(),
+        label: "Cellar".to_owned(),
+        token: "made-up".into(),
+    };
+    let store = Store::new(folder).kept_in(keychain);
+    store.save(&session).expect("saved");
+    assert_eq!(
+        said(),
+        "Could not open “Cellar”. Its token is in the Keychain of the signed talia."
+    );
+}
+
 /// An answer that comes late opens something on a server that is out of sight: beside the thread
 /// a person is typing in, not in its place.
 #[test]
