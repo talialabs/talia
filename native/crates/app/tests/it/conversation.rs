@@ -8,7 +8,7 @@ use talia_native::app::App;
 use talia_native::app::conversation::{Loaded, Opened};
 use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::serve;
-use talia_native_client::thread::{Kind, ThreadView};
+use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
@@ -367,35 +367,44 @@ fn pictures_asked(runtime: &Runtime<App>) -> Vec<String> {
     asked.collect()
 }
 
-/// Shows a thread of twelve messages with a picture each, or another one without any.
-fn show_pictures(runtime: &mut Runtime<App>, with: bool) {
-    runtime.update(move |app, _| {
+/// Twelve messages like `sent`, each with a picture: `name-0` to `name-11`.
+pub(crate) fn twelve_pictures(sent: &Item, name: &str) -> Vec<Arc<Item>> {
+    let message = |at| {
+        let mut one = sent.clone();
+        one.id = format!("sent-{name}-{at}");
+        one.message = Some(one.id.clone());
+        if let Kind::User {
+            attachments, text, ..
+        } = &mut one.kind
+        {
+            *text = "Look at this.".to_owned();
+            *attachments = vec![json!({"type": "image", "id": format!("{name}-{at}"),
+                "name": "shot.png", "mimeType": "image/png", "sizeBytes": 20_000})];
+        }
+        Arc::new(one)
+    };
+    (0..12).map(message).collect()
+}
+
+/// A message somebody sent in `thread`.
+pub(crate) fn sent_in(thread: &ThreadView) -> Item {
+    let sent = { thread.items.iter() }.find(|item| matches!(item.kind, Kind::User { .. }));
+    (**sent.expect("a message")).clone()
+}
+
+/// Opens a thread of twelve messages with a picture each, or another one without any.
+fn show_pictures(runtime: &mut Runtime<App>, sent: &Item, with: bool) {
+    runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
+        let id = if with { "t3" } else { "t4" };
+        main.open_thread(id);
         let mut view = main.view.clone();
         let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
-        let mut sent = { thread.items.iter() }
-            .find(|item| matches!(item.kind, Kind::User { .. }))
-            .map(|item| (**item).clone())
-            .expect("a message");
-        let items = (0..12).map(|at| {
-            sent.id = format!("sent-{at}");
-            if let Kind::User {
-                attachments, text, ..
-            } = &mut sent.kind
-            {
-                *text = "Look at this.".to_owned();
-                *attachments = if with {
-                    let id = format!("shot-{at}");
-                    vec![json!({"type": "image", "id": id, "name": "shot.png",
-                        "mimeType": "image/png", "sizeBytes": 20_000})]
-                } else {
-                    Vec::new()
-                };
-            }
-            Arc::new(sent.clone())
-        });
-        thread.items = items.collect::<Vec<_>>().into();
-        thread.id = if with { "shots" } else { "words" }.to_owned();
+        thread.id = id.to_owned();
+        thread.items = match with {
+            true => twelve_pictures(sent, "shot").into(),
+            false => Vec::new().into(),
+        };
         view.thread = Some(Arc::new(thread));
         main.show_at_once(view);
     });
@@ -405,8 +414,9 @@ fn show_pictures(runtime: &mut Runtime<App>, with: bool) {
 #[test]
 fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
     let mut runtime = scene("sent-pictures");
+    let sent = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
     let before = pictures_asked(&runtime).len();
-    show_pictures(&mut runtime, true);
+    show_pictures(&mut runtime, &sent, true);
     // Nothing has come yet: those on screen are on their way, the ones far above are not.
     let first = pictures_asked(&runtime).split_off(before);
     assert!(first.len() < 12, "{first:?}");
@@ -423,9 +433,9 @@ fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
     assert_eq!(all.len(), 12);
 
     let asked = pictures_asked(&runtime).len();
-    show_pictures(&mut runtime, false);
+    show_pictures(&mut runtime, &sent, false);
     assert!(main_of(&runtime).sent_pictures().is_empty());
-    show_pictures(&mut runtime, true);
+    show_pictures(&mut runtime, &sent, true);
     runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
     settle(&mut runtime);
     let here = main_of(&runtime).sent_pictures().values();

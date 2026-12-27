@@ -2604,7 +2604,7 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
-            main.reask_written();
+            main.reask_written(!was);
             main.tend_own_pages();
             if !was {
                 main.own_pages_reconnected();

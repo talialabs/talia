@@ -993,6 +993,9 @@ impl Main {
                 _ if !is_here => None,
                 Ok(answer) => main.changed_file(&key, &answer),
                 Err(refusal) => {
+                    if refusal.tag != NOT_REACHED {
+                        main.shelf.forget(&of);
+                    }
                     main.keep_answer(key.clone(), Err(refusal));
                     None
                 }
@@ -1068,8 +1071,9 @@ impl Main {
         self.seen.version += 1;
     }
 
-    /// The agent may have written files: their pictures are asked for again.
-    pub(crate) fn reask_written(&mut self) {
+    /// The agent may have written files: their pictures are asked for again. And so are, once the
+    /// server is there `again`, those it could not be asked about.
+    pub(crate) fn reask_written(&mut self, again: bool) {
         if self.seen.files.is_empty() {
             return;
         }
@@ -1086,7 +1090,7 @@ impl Main {
             let Some(mark) = marks.get(&written.beside) else {
                 continue;
             };
-            if *mark != written.mark {
+            if *mark != written.mark || (again && written.revision.is_none()) {
                 written.mark.clone_from(mark);
                 stale.push(key.clone());
             }

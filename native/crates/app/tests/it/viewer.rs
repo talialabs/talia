@@ -517,11 +517,19 @@ fn go_and_come_back(runtime: &mut Runtime<App>) {
     let there = main_of(runtime).view.clone();
     let mut view = there.clone();
     let mut other = (**view.thread.as_ref().expect("a thread")).clone();
-    other.id = "another".to_owned();
+    let home = other.id.clone();
+    let next = if home == "t3" { "t4" } else { "t3" };
+    other.id = next.to_owned();
     other.items = Vec::new().into();
     view.thread = Some(Arc::new(other));
-    main_mut(runtime, |main| main.show_at_once(view));
-    main_mut(runtime, |main| main.show_at_once(there));
+    main_mut(runtime, |main| {
+        main.open_thread(next);
+        main.show_at_once(view);
+    });
+    main_mut(runtime, |main| {
+        main.open_thread(&home);
+        main.show_at_once(there);
+    });
 }
 
 #[test]

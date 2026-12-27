@@ -5,8 +5,10 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::browser::Area;
+use talia_native::app::conversation::Loaded;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, PaneId, Server};
+use talia_native::viewer_scenes::serve;
 use talia_native::{SIZE, host_with, rewind_scenes};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser_files::Job;
@@ -16,6 +18,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 use talia_native_testing::{Home, Server as Talia};
 
+use crate::conversation::{sent_in, twelve_pictures};
 use crate::server::{now, until};
 use crate::tabs::answer_last;
 use crate::window::{actions, main_of, stops_of, toasted};
@@ -112,6 +115,34 @@ fn an_answer_for_a_closed_pane_changes_no_other() {
     let title = "May I delete the old tide tables?".to_owned();
     let said = Some(("It is refused.".to_owned(), title));
     assert_eq!(toasted(&runtime), said);
+}
+
+/// The pictures of both wait their turn together, so one that comes for a pane that is gone lets the
+/// next of the other go: that one is the other's.
+#[test]
+fn a_picture_that_comes_for_a_closed_pane_leaves_the_others_to_theirs() {
+    let mut runtime = scene("beside-streaming");
+    let (_, right) = both(&runtime);
+    let main = main_mut(&mut runtime);
+    let sent = sent_in(main.view.thread.as_ref().expect("t1"));
+    let mut view = main.view.clone();
+    let beside = Arc::make_mut(&mut view.beside);
+    let thread = &mut beside.get_mut("t3").expect("t3").thread;
+    Arc::make_mut(thread).items = twelve_pictures(&sent, "right").into();
+    // Those are on their way before the other pane has any.
+    main.show_at_once(view.clone());
+    let thread = view.thread.as_mut().expect("t1");
+    Arc::make_mut(thread).items = twelve_pictures(&sent, "left").into();
+    main.show_at_once(view);
+    main.in_pane(right, |main| {
+        main.close_shown_tab();
+    });
+    settle(&mut runtime);
+    serve(main_mut(&mut runtime));
+    settle(&mut runtime);
+    let left = main_of(&runtime).sent_pictures().iter();
+    let here = left.filter(|(id, one)| id.starts_with("left-") && matches!(one, Loaded::Ready(_)));
+    assert_eq!(here.count(), 12);
 }
 
 /// An archived thread is in no list, so the server is asked first; the answer belongs to the pane

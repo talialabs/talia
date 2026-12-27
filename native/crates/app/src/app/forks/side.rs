@@ -850,7 +850,7 @@ impl Main {
             }
         }
         self.refold_side();
-        self.reask_written();
+        self.reask_written(false);
         self.load_pictures();
         // What waits in the side chat ends a full screen.
         self.sync_full();

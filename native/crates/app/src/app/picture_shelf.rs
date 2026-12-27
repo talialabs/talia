@@ -129,7 +129,7 @@ impl Main {
     /// Something that was on its way is here, or will not come: whoever waits in any pane goes on.
     pub(super) fn picture_came(&mut self, under_way: UnderWay) {
         drop(under_way);
-        self.each_pane(Self::next_pictures);
+        self.every_pane_for_itself(Self::next_pictures);
     }
 }
 
