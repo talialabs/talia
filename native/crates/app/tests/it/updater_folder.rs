@@ -1148,7 +1148,8 @@ fn a_name_half_written_and_left_is_waited_for() {
 /// The window can be used while "Restarting…" stands at its foot.
 #[test]
 fn what_is_begun_after_the_countdown_is_waited_for() {
-    let begin: [(fn(&mut App), fn(&Stands) -> bool); 2] = [
+    type Begun = (fn(&mut App), fn(&Stands) -> bool);
+    let begin: [Begun; 2] = [
         (
             |app| {
                 let main = app.main_mut().expect("main");
