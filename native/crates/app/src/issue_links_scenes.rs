@@ -60,3 +60,24 @@ pub(crate) fn hover(app: &mut App, dark: bool) {
         main.issue_card_tick(due);
     }
 }
+
+/// Three linked issues, two of them closed since they were linked: each has a tab beside the
+/// thread, and the list of what is linked is in front.
+pub(crate) fn tabs(app: &mut App, dark: bool) {
+    cards(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    for link in main.linked_issues().to_vec() {
+        main.open_linked_issue(&link);
+        let mut detail = issues_scenes::detail();
+        detail["key"] = json!(link.key);
+        detail["displayKey"] = json!(link.display_key);
+        detail["title"] = json!(link.title);
+        if link.key != "41" {
+            detail["state"] =
+                json!({"category": "closed", "name": "Completed", "closeReason": "completed"});
+        }
+        issues_scenes::answer(main, "issues.detail", Ok(detail));
+        issues_scenes::answer(main, "issues.linkedThreads", Ok(json!({"threads": []})));
+    }
+    main.open_pulls();
+}
