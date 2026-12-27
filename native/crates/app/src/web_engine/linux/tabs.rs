@@ -23,7 +23,7 @@ use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
     Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, News, Opened, Place,
-    Profile, Question, Tab, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Profile, Question, Tab, Tabs, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -58,13 +58,18 @@ impl Runs_ {
 }
 
 impl Browsers {
-    pub(super) fn open(&self, opened: Opened) -> Result<Rc<dyn Tab>, Lost> {
+    pub(super) fn open(
+        &self,
+        opened: Opened,
+        boxed: &Arc<Mutex<Tabs>>,
+    ) -> Result<Rc<dyn Tab>, Lost> {
         let mut all = self.0.borrow_mut();
         let there = all.get(&opened.profile).and_then(Runs_::browser);
         let browser = if let Some(there) = there {
             there
         } else {
-            let started = Browser::start(&opened).map_err(|error| Lost::Engine(error.to_string()));
+            let started = Browser::start(&opened, Arc::clone(boxed));
+            let started = started.map_err(|error| Lost::Engine(error.to_string()));
             let new = Rc::new(started?);
             let runs = match opened.profile {
                 Profile::Kept(..) => Runs_::On(Rc::clone(&new)),
@@ -243,6 +248,7 @@ struct Browser {
     next: Cell<u32>,
     waker: Option<Waker>,
     told: Arc<Mutex<Told>>,
+    boxed: Arc<Mutex<Tabs>>,
     /// It has the scripts for the tabs that agents work in.
     drives: Cell<bool>,
     /// Its folder, when the server of the profile was removed.
@@ -277,7 +283,7 @@ fn private(folder: &Path) -> io::Result<()> {
 }
 
 impl Browser {
-    fn start(opened: &Opened) -> io::Result<Self> {
+    fn start(opened: &Opened, boxed: Arc<Mutex<Tabs>>) -> io::Result<Self> {
         private(&opened.downloads)?;
         // Its numbers begin anew with every program.
         static PROGRAMS: AtomicU32 = AtomicU32::new(0);
@@ -318,6 +324,7 @@ impl Browser {
             next: Cell::new(1),
             waker: opened.waker.clone(),
             told,
+            boxed,
             drives: Cell::new(false),
             forgotten: RefCell::default(),
         })
@@ -869,7 +876,7 @@ impl Web for Page {
         match (told.is_gone, told.was_seen) {
             (false, _) => Ok(true),
             (true, true) => Err(Lost::Page("The browser ended unexpectedly.".to_owned())),
-            (true, false) => Err(not_started()),
+            (true, false) => Err(not_started(&self.0.browser.boxed)),
         }
     }
 

@@ -50,7 +50,7 @@ fn custom_dark(app: &mut App) {
 
 /// The computer's web engine has no sandbox for websites, as on a new Ubuntu.
 pub(crate) fn without_sandbox() -> Rc<Scripted> {
-    let why = "This system does not let it start.";
+    let why = "This system does not let the sandbox start.";
     let engine = Scripted::default();
     engine.5.borrow_mut().0 = Some(Tabs::Not(Unfit {
         why: why.to_owned(),

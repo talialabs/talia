@@ -49,5 +49,8 @@ gboolean drive_told(Drive *drive, const char *what, guint count, char **with);
 int tabs(int count, char **words);
 /* box.c */
 int box(void);
+/* Goes on with `then` once the engine keeps this view, which has shown nothing yet, in a sandbox. Else the program ends:
+ * the app's trial can be long ago, and in some containers the engine leaves the sandbox out and says nothing. */
+void needs_box(WebKitWebView *view, void (*then)(void));
 
 #endif

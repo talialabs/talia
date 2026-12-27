@@ -281,6 +281,7 @@ impl Main {
             _ => format!("file-{number}"),
         };
         preview.at = At::Page(name.clone());
+        preview.web = None;
         let text = String::from_utf8_lossy(bytes).into_owned();
         self.show_page_of_file(&name, text, address);
     }
@@ -426,8 +427,11 @@ impl Main {
 
     /// Reads the page anew and draws it.
     pub fn draw_file_page_again(&mut self) {
+        let is_known = self.engine_runs_files().is_some();
+        // What is drawn stays meanwhile. Else it waits until it is known where the page is drawn.
+        let goes_on = |at: &At| is_known || matches!(at, At::Page(_) | At::Web);
         match &self.page.preview {
-            Some(preview) if self.connected() => {
+            Some(preview) if self.connected() && goes_on(&preview.at) => {
                 let (thread, path) = (preview.thread.clone(), preview.path.clone());
                 let seen = preview.seen.clone();
                 self.open_file_page(thread, path, seen);
@@ -731,6 +735,66 @@ mod tests {
         run(main, "http://127.0.0.1:1/a/index.html", None);
         assert_eq!(main.file_page("site/index.html"), Some(&At::Web));
         assert_eq!(engine.0.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_page_that_is_drawn_goes_into_the_engine_and_back_when_its_sandbox_fails() {
+        const PATH: &str = "site/index.html";
+        let there = "http://127.0.0.1:1/a/index.html";
+        let mut app = drawn();
+        let main = app.main_mut().expect("the main screen");
+        let engine = Scripted::default();
+        let is = |tabs: Tabs| engine.5.borrow_mut().0 = Some(tabs);
+        let cannot = || {
+            Tabs::Not(Unfit {
+                why: "The sandbox needs bubblewrap.".into(),
+                command: None,
+                is_boxless: true,
+            })
+        };
+        let draws = |main: &mut Main| {
+            assert!(matches!(got_from(main), Some(Source::Path(_))));
+            let number = main.page.preview.as_ref().expect("a page").number;
+            main.draw_file_page(number, b"<p>One", "/api/assets/made-up/index.html".into());
+        };
+        is(cannot());
+        main.close_file_page();
+        main.set_web_engine(Some(Rc::new(engine.clone())), None);
+        main.sync_file_page();
+        draws(main);
+        let Some(At::Page(name)) = main.file_page(PATH).cloned() else {
+            panic!("the app draws it")
+        };
+        let version = main.html.version;
+        // What is drawn stays until the engine has the page, and then goes.
+        is(Tabs::Run);
+        main.sync_file_page();
+        assert_eq!(main.file_page(PATH), Some(&At::Page(name.clone())));
+        run(main, there, None);
+        assert_eq!(main.file_page(PATH), Some(&At::Web));
+        assert!(main.html.version > version, "what was drawn is dropped");
+        // Its sandbox is gone. Tried again, it waits until that is found out.
+        let page = engine.0.borrow()[0].clone();
+        *page.ends.borrow_mut() = Some(Lost::Page("The sandbox for it did not start.".into()));
+        assert_eq!(main.tick_file_web(0), (true, None));
+        is(Tabs::Untried);
+        let before = asked(main, "assets.createUrl").len();
+        main.draw_file_page_again();
+        assert_eq!(asked(main, "assets.createUrl").len(), before);
+        is(cannot());
+        main.sync_file_page();
+        draws(main);
+        assert!(main.file_web().is_none());
+        // Another pane had it: nothing of it runs on behind what the app draws.
+        is(Tabs::Run);
+        main.sync_file_page();
+        run(main, there, None);
+        assert!(main.file_web().is_some());
+        is(cannot());
+        main.sync_file_page();
+        draws(main);
+        assert!(main.file_web().is_none());
+        assert_eq!(Rc::strong_count(&engine.0.borrow()[1]), 1);
     }
 
     #[test]

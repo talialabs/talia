@@ -16,12 +16,16 @@ const ROOM: f32 = 400.0;
 
 pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
     match main.file_page(path) {
-        Some(At::Page(name)) if main.html.own.failed(name).is_some() => said(
-            look,
-            "This file could not be drawn.",
-            None,
-            Some("Try again"),
-        ),
+        Some(At::Page(name)) if main.html.own.failed(name).is_some() => {
+            let words = "This file could not be drawn.";
+            col()
+                .key("file-page")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(said(look, words, None, Some("Try again")))
+                .children(boxless(look, main))
+        }
         Some(At::Page(name)) => {
             let spot = Spot {
                 pane: main.pane(),

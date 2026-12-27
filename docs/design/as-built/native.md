@@ -598,7 +598,10 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     itself (`engine_runs_files`), and a line under it says so, with why and what to do behind a button. When one works the page moves to the engine by itself.
   - An MCP app has no other place to run, so it runs without one (`bare` in `main.c`), and a line under it says so, in full screen
     a word in its title. It waits for the trial. Once a sandbox works, "Start it again" puts it in one; not by itself, as
-    that would lose what the app holds. A program for an app that was to have one ends rather than run without.
+    that would lose what the app holds. Its title line says it too, since the app says itself how tall it is.
+  - The trial can be long ago, and in some containers (`/run/.containerenv`) WebKit leaves the sandbox out in one program and not
+    in another. So each program looks for itself before its first page (`needs_box`) and ends where there is none. The app then
+    says that the sandbox did not start, and has it tried anew with the next press (`not_started` in `web_engine/linux.rs`).
   - A trial in a container needs `docker run --privileged` and a `bwrap` that is setuid or run as root. In the images of
     before without `xdg-dbus-proxy` tabs ran with no sandbox.
 - Light or dark counts for all tabs of a profile on Linux: GTK has one setting for the process.

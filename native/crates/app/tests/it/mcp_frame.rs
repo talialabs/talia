@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use talia_native::app::html::{Place, Size, Spot};
 use talia_native::app::{App, Server};
 use talia_native::scenes;
+use talia_native::web_engine::Lost;
 use talia_native::web_engine::mcp::Said;
 use talia_native::web_engine::scripted::{Page, Scripted};
 use talia_native::web_engine::tab::{Tabs, Unfit};
@@ -876,6 +877,7 @@ fn without_a_sandbox_an_app_runs_and_says_so_until_it_is_started_in_one() {
     assert_eq!(engine.0.borrow().len(), 1);
     assert!(!engine.0.borrow()[0].is_boxed);
     assert!(says(&runtime, TOLD));
+    assert!(says(&runtime, "harbour · tides · Runs without a sandbox"));
     // What runs goes on while that is looked at again, and after.
     let main = runtime.state.main_mut().expect("the main screen");
     main.tries_tabs_again();
@@ -897,6 +899,37 @@ fn without_a_sandbox_an_app_runs_and_says_so_until_it_is_started_in_one() {
     assert!(is_closed(&engine.0.borrow()[0].clone()));
     let elements = runtime.elements().into_iter();
     assert!(!{ elements }.any(|one| one.key.as_deref() == Some("app-again")));
+}
+
+#[test]
+fn an_app_that_is_closed_while_it_waits_does_not_run_and_a_failed_sandbox_is_tried_again() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    settle(&mut runtime);
+    let engine = Scripted::default();
+    engine.5.borrow_mut().0 = Some(Tabs::Untried);
+    located(&mut runtime, &mut asked, "scene-0f8fad5b", &engine);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let waits = main.html.live.all().first().expect("it waits");
+    let (spot, attachment) = (waits.spot, waits.page.attachment.clone());
+    main.app_gone(spot, &attachment);
+    engine.5.borrow_mut().0 = Some(Tabs::Run);
+    main.tick_live(clock());
+    assert!(engine.0.borrow().is_empty());
+
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    settle(&mut runtime);
+    located(&mut runtime, &mut asked, "scene-0f8fad5b", &engine);
+    let page = engine.0.borrow()[0].clone();
+    *page.ends.borrow_mut() = Some(Lost::Page("The sandbox for it did not start.".into()));
+    turns(&mut runtime, &engine, Tabs::Untried);
+    assert!(says(&runtime, "The sandbox for it did not start."));
+    press(&mut runtime, "show-app");
+    located(&mut runtime, &mut asked, "scene-0f8fad5b", &engine);
+    assert_eq!((engine.0.borrow().len(), engine.5.borrow().1), (1, 2));
+    turns(&mut runtime, &engine, Tabs::Run);
+    assert!(engine.0.borrow()[1].is_boxed);
 }
 
 #[test]

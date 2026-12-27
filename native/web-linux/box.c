@@ -69,6 +69,23 @@ static void loaded(WebKitWebView *of, WebKitLoadEvent event, gpointer data) {
 
 static void ended(WebKitWebView *of, WebKitWebProcessTerminationReason why, gpointer data) { _exit(3); }
 
+static void checked(WebKitWebView *of, WebKitLoadEvent event, gpointer then) {
+  if (event != WEBKIT_LOAD_FINISHED) return;
+  if (!is_boxed()) {
+    g_printerr("talia: the engine left the sandbox out\n");
+    _exit(4);
+  }
+  g_signal_handlers_disconnect_by_func(of, G_CALLBACK(checked), then);
+  g_signal_handlers_disconnect_by_func(of, G_CALLBACK(ended), NULL);
+  ((void (*)(void))then)();
+}
+
+void needs_box(WebKitWebView *view, void (*then)(void)) {
+  g_signal_connect(view, "load-changed", G_CALLBACK(checked), then);
+  g_signal_connect(view, "web-process-terminated", G_CALLBACK(ended), NULL);
+  webkit_web_view_load_html(view, "<!doctype html>", NULL);
+}
+
 int box(void) {
   /* Where the box fails the engine ends by a signal: nobody wants to be told of a crash. */
   setrlimit(RLIMIT_CORE, &(struct rlimit){0, 0});

@@ -53,6 +53,7 @@ impl Engine for System {
             runs: RefCell::new(None),
             picture: Pixels::new(),
             told: Arc::default(),
+            boxed: Arc::clone(&self.boxed),
             app: None,
             waker,
         })))
@@ -65,6 +66,7 @@ impl Engine for System {
             runs: RefCell::new(None),
             picture: Pixels::new(),
             told: Arc::default(),
+            boxed: Arc::clone(&self.boxed),
             app: Some(McpApp {
                 copies: app.copies,
                 is_boxed: app.is_boxed,
@@ -104,7 +106,7 @@ impl Engine for System {
 
     fn browse(&self, opened: OpenedTab) -> Result<Rc<dyn Tab>, Lost> {
         match self.tabs() {
-            Tabs::Run => self.browsers.open(opened),
+            Tabs::Run => self.browsers.open(opened, &self.boxed),
             Tabs::Not(unfit) => Err(Lost::Page(unfit.of_websites())),
             // Nobody opens one before that is known.
             Tabs::Untried | Tabs::Trying => Err(Lost::Page("It is not ready yet.".to_owned())),
@@ -185,6 +187,7 @@ struct Inner {
     runs: RefCell<Option<Runs>>,
     picture: Pixels,
     told: Arc<Mutex<Told>>,
+    boxed: Arc<Mutex<Tabs>>,
     app: Option<McpApp>,
     waker: Option<Waker>,
 }
@@ -203,10 +206,22 @@ impl fmt::Debug for Page {
 const NOT_STARTED: &str =
     "WebKitGTK does not start; the package libwebkit2gtk-4.1 (webkit2gtk4.1) may be missing";
 
-/// The program ended before anything was seen of it.
-fn not_started() -> Lost {
-    Lost::Engine(NOT_STARTED.to_owned())
+/// The program ended before anything was seen of it. Where the trial had found a sandbox there is none any more: it is
+/// tried anew when something wants to run next.
+fn not_started(boxed: &Mutex<Tabs>) -> Lost {
+    let mut boxed = lock(boxed);
+    match &*boxed {
+        Tabs::Not(unfit) if !unfit.is_boxless => Lost::Engine(NOT_STARTED.to_owned()),
+        Tabs::Not(_) => Lost::Page("The page ended unexpectedly.".to_owned()),
+        Tabs::Run => {
+            *boxed = Tabs::Untried;
+            Lost::Page(NO_BOX.to_owned())
+        }
+        Tabs::Untried | Tabs::Trying => Lost::Page(NO_BOX.to_owned()),
+    }
 }
+
+const NO_BOX: &str = "The sandbox for it did not start.";
 
 /// Ubuntu has this profile and does not use it by itself.
 const LETS_BWRAP: &str = "sudo apt install apparmor-profiles && sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo systemctl reload apparmor";
@@ -220,21 +235,21 @@ fn unfit(why: &Boxless) -> Unfit {
             let them = if packages.len() == 1 { "it" } else { "them" };
             let packages = packages.join(" and ");
             (
-                format!("It needs {packages}. Install {them}, then check again."),
+                format!("The sandbox needs {packages}. Install {them}, then check again."),
                 None,
             )
         }
         Boxless::AppArmor => (
-            "This system does not let it start.".to_owned(),
+            "This system does not let the sandbox start.".to_owned(),
             Some(LETS_BWRAP.to_owned()),
         ),
         Boxless::Refused => (
-            "This system does not let it start: programs may not use user namespaces here."
+            "This system does not let the sandbox start: programs may not use user namespaces here."
                 .to_owned(),
             None,
         ),
         Boxless::Unknown => (
-            "It did not start, and talia could not find out why. Check again.".to_owned(),
+            "The sandbox did not start, and talia could not find out why. Check again.".to_owned(),
             None,
         ),
     };
@@ -407,7 +422,7 @@ impl Web for Page {
         match (told.is_gone, told.is_seen) {
             (false, _) => Ok(true),
             (true, true) => Err(Lost::Page("The page ended unexpectedly.".to_owned())),
-            (true, false) => Err(not_started()),
+            (true, false) => Err(not_started(&self.0.boxed)),
         }
     }
 

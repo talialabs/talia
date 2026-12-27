@@ -132,7 +132,6 @@ enum Drawn {
     Source,
 }
 
-/// The tab of an HTML file.
 /// The page on a computer whose web engine has no sandbox for it.
 fn boxless(app: &mut App, dark: bool) {
     page(app, dark, Drawn::Page);
@@ -144,6 +143,7 @@ fn boxless(app: &mut App, dark: bool) {
     }
 }
 
+/// The tab of an HTML file.
 fn page(app: &mut App, dark: bool, drawn: Drawn) {
     tools(app, dark);
     let draws = app.draws_pages();

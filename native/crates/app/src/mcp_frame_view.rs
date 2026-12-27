@@ -137,6 +137,8 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
     )
 }
 
+const BARE: &str = " · Runs without a sandbox";
+
 /// Under an app that was started without a sandbox: that it was, why, and what the person can do.
 fn bare(look: &Look, tabs: &Tabs, spot: Spot, shown: &Shown) -> El {
     let words = |unfit: &Unfit| {
@@ -173,13 +175,17 @@ pub fn row_of(
     let attachment = shown.app.attachment.clone();
     let view = state.view(spot, &attachment);
     let name = shown.app.server.clone();
+    let running = live.get(spot, &attachment);
+    // The note is under the app, which says itself how tall it is.
+    let is_bare = running.is_some_and(|running| running.bare.is_some());
+    let bare_too = if is_bare { BARE } else { "" };
     let mut card = col()
         .key(format!("mcp-app-{attachment}"))
         .w_full()
         .gap(4.0)
         .py(6.0)
         .child(
-            text(format!("{name} · {}", shown.app.tool))
+            text(format!("{name} · {}{bare_too}", shown.app.tool))
                 .font(SMALL)
                 .color(look.muted),
         );
@@ -242,7 +248,6 @@ pub fn row_of(
     if shown.app.border == Some(true) {
         frame = frame.border(1.0, look.line).radius(8.0);
     }
-    let running = live.get(spot, &attachment);
     #[expect(clippy::cast_precision_loss, reason = "a height up to 2000")]
     let room = height as f32;
     match running {
@@ -326,7 +331,7 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
     let back = button("leave-full", "Exit full screen", look).on_press(leave);
     let mut server = shown.app.server.clone();
     if live.bare.is_some() {
-        server.push_str(" · Runs without a sandbox");
+        server.push_str(BARE);
     }
     let server = text(server).font(SMALL).color(look.text);
     let head = row()
