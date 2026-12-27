@@ -179,7 +179,7 @@ fn later(runtime: &mut Runtime<App>, millis: i64) {
 }
 
 #[test]
-fn a_card_asks_the_server_once_and_only_for_the_link_under_the_pointer() {
+fn a_card_asks_the_server_only_for_the_link_under_the_pointer_and_not_again_at_once() {
     let mut runtime = scene_timed("links", || CLOCK.with(Cell::get));
     assert!(asked(&runtime, "pullRequests.preview").is_empty());
     rest_on(&mut runtime, PULL);
@@ -214,6 +214,80 @@ fn a_card_asks_the_server_once_and_only_for_the_link_under_the_pointer() {
     later(&mut runtime, 400);
     assert!(says(&runtime, "Juno Berg (@juno)"));
     assert_eq!(asked(&runtime, "pullRequests.preview").len(), 1);
+}
+
+/// The pointer goes from the link and comes back to it after `wait`.
+fn away_and_back(runtime: &mut Runtime<App>, url: &str, wait: i64) {
+    runtime.pointer_move(2.0, 2.0);
+    runtime.frame(FRAME);
+    later(runtime, wait);
+    rest_on(runtime, url);
+    later(runtime, 400);
+}
+
+fn refuse(runtime: &mut Runtime<App>, number: u64) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: "PullRequestOperationError".to_owned(),
+                text: "Not now.".to_owned(),
+            }),
+        });
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_card_that_opens_a_minute_later_is_read_again_and_shows_what_it_had_meanwhile() {
+    let preview = |state: &str| {
+        json!({"projectId": "p1", "repository": "harbour/lighthouse", "number": 44,
+               "title": "Keep the lamp's state on disk", "url": PULL,
+               "author": {"login": "juno", "name": "Juno Berg"}, "state": state,
+               "isDraft": false, "createdAt": "2026-12-21T09:00:00.000Z"})
+    };
+    let mut runtime = scene_timed("links", || CLOCK.with(Cell::get));
+    let previews = |runtime: &Runtime<App>| asked(runtime, "pullRequests.preview");
+    rest_on(&mut runtime, PULL);
+    later(&mut runtime, 400);
+    let number = previews(&runtime)[0].0;
+    answer(&mut runtime, number, preview("open"));
+    assert!(says(&runtime, "Open"));
+
+    away_and_back(&mut runtime, PULL, 50_000);
+    assert_eq!(previews(&runtime).len(), 1);
+    away_and_back(&mut runtime, PULL, 10_000);
+    assert_eq!(previews(&runtime).len(), 2);
+    assert!(says(&runtime, "Juno Berg (@juno)"), "what it had stays");
+    // One question at a time.
+    away_and_back(&mut runtime, PULL, 70_000);
+    assert_eq!(previews(&runtime).len(), 2);
+
+    // It fails: what it had stays, and the next card asks again.
+    let number = previews(&runtime)[1].0;
+    refuse(&mut runtime, number);
+    assert!(says(&runtime, "Juno Berg (@juno)"));
+    away_and_back(&mut runtime, PULL, 1_000);
+    let number = previews(&runtime)[2].0;
+    answer(&mut runtime, number, preview("merged"));
+    assert!(says(&runtime, "Merged"));
+    away_and_back(&mut runtime, PULL, 1_000);
+    assert_eq!(previews(&runtime).len(), 3);
+}
+
+#[test]
+fn an_issues_card_is_read_again_after_half_a_minute() {
+    let mut runtime = scene_timed("links", || CLOCK.with(Cell::get));
+    rest_on(&mut runtime, ISSUE);
+    later(&mut runtime, 400);
+    let details = |runtime: &Runtime<App>| asked(runtime, "issues.detail");
+    let number = details(&runtime)[0].0;
+    answer(&mut runtime, number, issues_scenes::detail());
+    away_and_back(&mut runtime, ISSUE, 25_000);
+    assert_eq!(details(&runtime).len(), 1);
+    away_and_back(&mut runtime, ISSUE, 5_000);
+    assert_eq!(details(&runtime).len(), 2);
 }
 
 /// The one call these links make that the app did not make before, against the server: an

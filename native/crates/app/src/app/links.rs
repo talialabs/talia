@@ -31,6 +31,10 @@ pub const WAKE: WakeKey = WakeKey::new(85);
 /// The web app's `delay` and `closeDelay`, in milliseconds.
 const OPEN_AFTER: Millis = 350;
 const CLOSE_AFTER: Millis = 120;
+/// How long what a card shows is good for: a card that opens later has it read again
+/// (`staleTimeMs` of `previewCard` and `activity`, and of an issue's `detail`).
+const PULL_FRESH: Millis = 60_000;
+const ISSUE_FRESH: Millis = 30_000;
 
 /// What was asked of the server for a card, or for a thread the list does not hold.
 #[derive(Clone, Debug)]
@@ -38,6 +42,65 @@ pub enum Read<T> {
     Asking,
     Ready(T),
     Failed,
+}
+
+/// What the server said for a card. It stays on the card while it is read again, and when that
+/// fails.
+#[derive(Debug)]
+struct Held<T> {
+    read: Read<T>,
+    /// When what is there was asked for.
+    at: Millis,
+    /// A question is on its way.
+    waiting: bool,
+}
+
+/// What was said for the cards, by what they are of.
+#[derive(Debug)]
+struct Cards<T>(HashMap<String, Held<T>>);
+
+impl<T> Default for Cards<T> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<T> Cards<T> {
+    fn get(&self, key: &str) -> Option<&Read<T>> {
+        self.0.get(key).map(|held| &held.read)
+    }
+
+    /// Whether the card that opens has to ask, which it then does.
+    fn asks(&mut self, key: &str, now: Millis, fresh: Millis) -> bool {
+        let held = self.0.entry(key.to_owned()).or_insert(Held {
+            read: Read::Asking,
+            at: now,
+            waiting: false,
+        });
+        let known = matches!(held.read, Read::Ready(_));
+        if held.waiting || known && now - held.at < fresh {
+            return false;
+        }
+        held.waiting = true;
+        if !known {
+            held.read = Read::Asking;
+        }
+        true
+    }
+
+    /// The answer to what was asked at `at`. `None` when there is none to show.
+    fn hear(&mut self, key: &str, at: Millis, answer: Option<T>) {
+        let Some(held) = self.0.get_mut(key) else {
+            return;
+        };
+        held.waiting = false;
+        if let Some(answer) = answer {
+            held.read = Read::Ready(answer);
+            held.at = at;
+        } else if !matches!(held.read, Read::Ready(_)) {
+            held.read = Read::Failed;
+        }
+    }
 }
 
 /// What a link names, as far as its card goes.
@@ -82,14 +145,14 @@ pub struct State {
     pub(super) seeks: u64,
     pub(super) sought: u64,
     pointed: Option<Pointed>,
-    pulls: HashMap<String, Read<Preview>>,
+    pulls: Cards<Preview>,
     /// The comment or commit of each link that names one.
-    subjects: HashMap<String, Read<Option<Subject>>>,
+    subjects: Cards<Option<Subject>>,
     /// Whether an answer has held a link only the server's trackers can read.
     wants_trackers: bool,
     /// `issueTrackers.list`, asked only for such a link: its read tries each account.
     trackers: Option<Read<serde_json::Value>>,
-    issues: HashMap<String, Read<Detail>>,
+    issues: Cards<Detail>,
     /// Threads the list does not hold, by id.
     threads: HashMap<String, Read<Metadata>>,
     /// The thread links of each row, by key, as of its version.
@@ -615,7 +678,7 @@ impl Main {
                 pointed.open = true;
                 pointed.due = None;
                 let url = pointed.url.clone();
-                self.read_link_card(&url);
+                self.read_link_card(&url, now);
                 (true, None)
             }
             None => (false, None),
@@ -653,16 +716,10 @@ impl Main {
     }
 
     /// Reads the pull request's talk for a link to a comment or a commit of it.
-    fn read_link_subject(&mut self, url: &str, pull: &Pull) {
-        if link_subject::names(url).is_none()
-            || matches!(
-                self.links.subjects.get(url),
-                Some(Read::Asking | Read::Ready(Some(_)))
-            )
-        {
+    fn read_link_subject(&mut self, url: &str, pull: &Pull, now: Millis) {
+        if link_subject::names(url).is_none() || !self.links.subjects.asks(url, now, PULL_FRESH) {
             return;
         }
-        self.links.subjects.insert(url.to_owned(), Read::Asking);
         let call = Call::read(
             "pullRequests.activity",
             serde_json::json!({
@@ -672,26 +729,20 @@ impl Main {
         );
         let url = url.to_owned();
         self.call(call, move |main, answer| {
-            let read = answer.map_or(Read::Failed, |value| {
-                Read::Ready(link_subject::subject(&url, &value))
-            });
-            main.links.subjects.insert(url, read);
+            let subject = answer.ok().map(|value| link_subject::subject(&url, &value));
+            main.links.subjects.hear(&url, now, subject);
         });
     }
 
-    /// Asks the server what the card shows, unless it is here or on its way.
-    fn read_link_card(&mut self, url: &str) {
+    /// Asks the server what the card shows, unless it was just read or is on its way.
+    fn read_link_card(&mut self, url: &str, now: Millis) {
         match self.link_names(url) {
             Some(Named::Pull(pull)) => {
-                self.read_link_subject(url, &pull);
+                self.read_link_subject(url, &pull, now);
                 let key = pull_key(&pull);
-                if matches!(
-                    self.links.pulls.get(&key),
-                    Some(Read::Asking | Read::Ready(_))
-                ) {
+                if !self.links.pulls.asks(&key, now, PULL_FRESH) {
                     return;
                 }
-                self.links.pulls.insert(key.clone(), Read::Asking);
                 let call = Call::read(
                     "pullRequests.preview",
                     serde_json::json!({
@@ -700,28 +751,19 @@ impl Main {
                     }),
                 );
                 self.call(call, move |main, answer| {
-                    let read = answer
-                        .ok()
-                        .and_then(|value| serde_json::from_value(value).ok())
-                        .map_or(Read::Failed, Read::Ready);
-                    main.links.pulls.insert(key, read);
+                    let preview =
+                        { answer.ok() }.and_then(|value| serde_json::from_value(value).ok());
+                    main.links.pulls.hear(&key, now, preview);
                 });
             }
             Some(Named::Issue(reference)) => {
                 let key = format!("{reference:?}");
-                if matches!(
-                    self.links.issues.get(&key),
-                    Some(Read::Asking | Read::Ready(_))
-                ) {
+                if !self.links.issues.asks(&key, now, ISSUE_FRESH) {
                     return;
                 }
-                self.links.issues.insert(key.clone(), Read::Asking);
                 self.call(issues::detail(&reference, false), move |main, answer| {
-                    let read = answer
-                        .ok()
-                        .and_then(|value| Detail::read(value).ok())
-                        .map_or(Read::Failed, Read::Ready);
-                    main.links.issues.insert(key, read);
+                    let detail = answer.ok().and_then(|value| Detail::read(value).ok());
+                    main.links.issues.hear(&key, now, detail);
                 });
             }
             _ => {}
