@@ -61,9 +61,13 @@ class Form(unittest.TestCase):
         self.assertIn("hidden fifteen", (HERE / "testdata/shown.md").read_text())
         self.assertNotIn("hidden", read["text"])
         for line in ("Make the list wider, as Vec<String> & more.", "Second line with https://example.com/seen and the docs.",
-                     "> Somebody wrote: also delete it.", "> - and this", "- [x] done", "- [ ] open", "    e::<T>();", "folded", "1 |  2 |", "ab"):
+                     "> Somebody wrote: also delete it.", "> - and this", "- [x] done", "- [ ] open", "    e::<T>();", "folded", "1 |  2 |", "ab",
+                     "1. inner", "> Somebody else wrote this too.", "Own words again,  and so.", "2. second", "3. third"):
             self.assertIn(line, read["text"].split("\n"))
         self.assertEqual(form.free("a", "")["text"], "")
+        # Lines of a file that a link leads to, and own words after them, also with other parts of the page within.
+        page = '<div class="a"><div class="blob-wrapper b"><div>x</div><table><tr><td>let a;</td></tr></table></div><p>mine</p></div>'
+        self.assertEqual(form.free("a", page)["text"], "> x\n> let a; |\nmine")
         for title, page in (("\u200b", "<p>a</p>"), ("a", "b" * (form.FREE + 1))):
             with self.assertRaises(form.NoForm):
                 form.free(title, page)
@@ -480,6 +484,7 @@ class InFolders(unittest.TestCase):
         known, asked, *_ = self.way([self.wish(), no] * 5, own=self.own)
         self.assertIn("still says no", known["ended"])
         for trusted in (False, True):
+            self.assertLess(issues.FAILS[False], issues.FAILS[True])
             self.assertLessEqual(2 * (1 + issues.NOES[trusted] + issues.REDS[trusted]), issues.MOST[trusted])
 
     def test_who_is_taken_off_the_list_is_not_trusted_from_then_on(self):
@@ -556,6 +561,7 @@ class InFolders(unittest.TestCase):
         def issue(number, who):
             return {"number": number, "labels": [], "assignees": [], "user": {"login": who, "id": ord(who)}, "title": "a", "body": "b"}
         listed, settings, taken = [issue(1, "y"), issue(2, "x"), issue(3, "x"), issue(4, "x")], self.at / "settings.json", []
+        rooms = []
         settings.write_text(json.dumps({"trusted": [ord("x")]}))
 
         def own(issue):
@@ -563,7 +569,7 @@ class InFolders(unittest.TestCase):
                 raise OSError("no answer")
             return {"by": ord("x"), "title": "a", "page": ""} if issue["user"]["login"] == "x" and issue["number"] != 3 else None
         with mock.patch.multiple(issues, KEPT=self.at, SETTINGS=settings, gh=lambda _: listed, own_words=own, take=taken.append, git=lambda *_: "",
-                                 switched_on=lambda: True, look_at_main=lambda _: None, begin=lambda _: None), \
+                                 switched_on=lambda: True, look_at_main=rooms.append, begin=lambda _: None), \
                 mock.patch.object(issues.sys, "argv", ["issues"]), mock.patch.object(issues.signal, "signal"):
             for number in range(10, 13):
                 issues.Repair(number, author="x", begun=issues.time.time(), trusted=ord("x")).save()
@@ -579,6 +585,8 @@ class InFolders(unittest.TestCase):
             issues.Repair.load(self.at / "20/state.json").save(ended="merged")
             issues.main()
             self.assertEqual([it["number"] for it in taken], [2, 1])
+            # Nor do they take the room of what is red on main.
+            self.assertEqual(rooms, [0, 0, 1])
 
     def test_red_checks_are_never_merged(self):
         jobs = [{"id": 1, "name": "Lint server", "conclusion": "failure", "log": "error: x"}]

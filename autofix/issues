@@ -356,7 +356,7 @@ class Repair:
             return self.wait()
         ci, policy = needed
         if policy["conclusion"] != "success":
-            raise NeedsPerson("the policy check on GitHub says no", "protected files")
+            raise NeedsPerson("the policy check on GitHub says no")
         wrong, whole = self.wrong(ci), False
         if not wrong and self.known.get("main"):
             # A pull request runs neither the slow tests nor all of the others: what was red may not have run at all.
@@ -579,7 +579,7 @@ def take(issue):
     words = {"trusted": own["by"], "title": own["title"], "body": own["page"]} if own else {"body": issue["body"]}
     repair = Repair(issue["number"], author=issue["user"]["login"], begun=time.time(), **words)
     # One that the fixer made itself, and then it was stopped or a person wants another try.
-    if not own and issue.get("author_association") in ("OWNER", "MEMBER"):
+    if issue.get("author_association") in ("OWNER", "MEMBER"):
         group = main_known()["made"].get(issue.get("title"))
         if group:
             repair.known["main"] = group

@@ -40,3 +40,11 @@ folded
 | 1 | 2 |
 
 <div title="hidden fourteen" data-x="hidden fifteen">end</div><kbd>K</kbd>
+
+> [!NOTE]
+> Somebody else wrote this too.
+
+Own words again, ~~hidden sixteen~~ and <ruby>so<rp>hidden seventeen</rp></ruby>.
+
+2. second
+3. third

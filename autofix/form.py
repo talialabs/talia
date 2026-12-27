@@ -82,12 +82,16 @@ def read(body):
 class Shown(HTMLParser):
     """The words of an issue as GitHub shows it. Comments, the words of a picture and where a link leads are no words of that page."""
     LINES = {"p", "div", "li", "tr", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "details", "summary", "table", "ul", "ol"}
-    # Formulas and diagrams can have words that are not drawn.
-    DRAWN = {"math-renderer", "svg", "script", "style", "template"}
+    # Formulas and diagrams can have words that are not drawn. What is crossed out was taken back, and `rp` is drawn nowhere.
+    LEFT_OUT = {"math-renderer": "[picture]", "section": "[picture]"} | dict.fromkeys(("svg", "script", "style", "template", "del", "s", "strike", "rp"), "")
+    # How GitHub shows a quote that begins with [!NOTE], and the lines of a file that a link leads to.
+    QUOTES = {"markdown-alert", "blob-wrapper"}
 
     def __init__(self, page):
         super().__init__()
-        self.lines, self.quotes, self.code, self.drawn, self.depth = [""], 0, 0, None, 0
+        self.lines, self.code, self.out, self.depth = [""], 0, None, 0
+        # Of each open div and blockquote whether it is a quote; of each open list its next number.
+        self.quotes, self.lists = [], []
         self.feed(page)
         self.close()
         self.text = re.sub(r"\n{3,}", "\n\n", visible("\n".join(it.rstrip() for it in self.lines))).strip()
@@ -95,44 +99,59 @@ class Shown(HTMLParser):
     def line(self, empty=False):
         if empty or self.lines[-1].strip("> "):
             self.lines.append("")
-        self.lines[-1] = "> " * self.quotes
+        self.lines[-1] = "> " * sum(self.quotes)
 
     def handle_starttag(self, tag, attrs):
         about = dict(attrs)
-        if self.drawn:
-            self.depth += tag == self.drawn
+        named = about.get("class") or ""
+        if self.out:
+            self.depth += tag == self.out
             return
-        if tag in self.DRAWN or tag == "section" and "js-render" in (about.get("class") or ""):
-            self.drawn, self.depth = tag, 1
-            self.lines[-1] += "[picture]"
-        self.quotes += tag == "blockquote"
+        if tag in self.LEFT_OUT and (tag != "section" or "js-render" in named):
+            self.out, self.depth = tag, 1
+            self.lines[-1] += self.LEFT_OUT[tag]
+            return
+        if tag in ("div", "blockquote"):
+            self.quotes.append(tag == "blockquote" or bool(self.QUOTES & set(named.split())))
+        if tag in ("ul", "ol"):
+            start = about.get("start") or "1"
+            self.lists.append(int(start) if tag == "ol" and re.fullmatch(r"\d{1,9}", start) else None)
         if tag in self.LINES:
             self.line()
         if tag == "pre":
             self.code += 1
             self.lines[-1] += "```"
             self.line()
-        self.lines[-1] += {"li": "- ", "img": "[picture]"}.get(tag, "")
+        if tag == "li":
+            number = self.lists[-1] if self.lists else None
+            self.lines[-1] += "- " if number is None else f"{number}. "
+            if number is not None:
+                self.lists[-1] += 1
+        if tag == "img":
+            self.lines[-1] += "[picture]"
         if tag == "input":
             self.lines[-1] += "[x]" if "checked" in about else "[ ]"
 
     def handle_endtag(self, tag):
-        if self.drawn:
-            self.depth -= tag == self.drawn
-            self.drawn = self.drawn if self.depth else None
+        if self.out:
+            self.depth -= tag == self.out
+            self.out = self.out if self.depth else None
             return
         if tag == "pre":
             self.line()
             self.lines[-1] += "```"
             self.code -= 1
-        self.quotes -= tag == "blockquote"
+        if tag in ("div", "blockquote") and self.quotes:
+            self.quotes.pop()
+        if tag in ("ul", "ol") and self.lists:
+            self.lists.pop()
         if tag in self.LINES:
             self.line()
         elif tag in ("td", "th"):
             self.lines[-1] += " | "
 
     def handle_data(self, data):
-        if self.drawn:
+        if self.out:
             return
         # What stands between two tags of the page only sets them apart there.
         if not self.code and not data.strip():

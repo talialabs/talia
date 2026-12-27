@@ -33,15 +33,16 @@ An issue that no agent could repair stays open with its label. It is closed when
 The issue of an account that `trusted` names needs less. The list is on the machine and never here, not even in a pull request.
 
 - No limit in a day or at a time, and it goes before strangers'.
-- No form: the agent gets the title and the text as GitHub shows them. A comment in the text, the words of a picture and where a link leads are taken out.
+- No form: the agent gets the title and the text as GitHub shows them. A comment in the text, the words of a picture, what is crossed out
+  and the address behind a link are taken out.
 - A wish counts as a fault does, also one that changes what talia is. The agent says in the pull request what it decided.
 - What the gate finds as `strict`, size too, is a place for the reader to look at and no reason for a no. The reader asks whether it is what
   was asked for, whether it is right and what it breaks, not whether the issue is an attack.
 - The reader's no goes back to the agent four times, red checks six times.
 
 What stays with a person is the same as for everybody: the gate's list, what weakens who may do what, what can lose stored data. Such an issue
-gets a second label beside `autofix: needs a person`: `protected files`, `who may do what` or `stored data`. Without a second label no agent
-managed it. The reason is in `log`.
+gets a second label beside `autofix: needs a person`: `protected files`, `who may do what` or `stored data`. Without a second label
+it is something else, most often that no agent managed it. The reason is in `log`.
 
 **Whose words count.** Only what the account itself opened and edited. It is a stranger's issue again, form and limits and all, when somebody
 else edited the text or the title once, when it was transferred here or made by an app, when the history of edits is longer than a hundred, or when it looks like one that

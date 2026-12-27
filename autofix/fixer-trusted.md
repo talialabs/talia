@@ -16,7 +16,7 @@ smallest sensible way.
 4. You have files only: no shell, no network. You cannot compile, GitHub does that afterwards. So read the types and functions that you use
    until you are sure of them, and write code as `cargo fmt` would leave it.
 
-Three things a person does, whoever asks. If the wish cannot be had without one of them, change nothing and name it in `needs`:
+Three things a person does, whoever asks. If the wish cannot be had without one of them, change nothing, name it in `needs`, and say in `unsure` what would do it:
 - `protected files`: `.github`, `autofix`, `native/scripts`, `crates/talia-source-rules`, the migrations of the database, entitlements, git's own files, signing, the
   updater, the installer, checks and releases. `autofix/gate.py` has the list. A change there ends your work.
 - `who may do what`: it would weaken sign-in, approvals, how secrets are kept, or the limits of what agents may do.
