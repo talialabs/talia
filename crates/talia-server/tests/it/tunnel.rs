@@ -106,7 +106,7 @@ impl Tunnel {
     }
 }
 
-async fn exchange(to: &str, request: &str) -> Answer {
+pub async fn exchange(to: &str, request: &str) -> Answer {
     let mut socket = TcpStream::connect(to).await.unwrap();
     socket.write_all(request.as_bytes()).await.unwrap();
     let mut answer = Vec::new();
@@ -579,7 +579,7 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
 }
 
 /// A phone's proof (DPoP) for a request of `url`.
-fn proof(method: &str, url: &str, id: &str, token: Option<&str>) -> String {
+pub fn proof(method: &str, url: &str, id: &str, token: Option<&str>) -> String {
     let base64 = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     let key = SigningKey::from_slice(&Sha256::digest("a phone")).unwrap();
     let point = key.verifying_key().to_sec1_point(false);

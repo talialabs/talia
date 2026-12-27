@@ -18,7 +18,7 @@ use crate::server::{PATIENCE, mode};
 use crate::tunnel::{Bench, HOST, token};
 
 const PERSON: &str = "theo@example.com";
-const KEY: &str = "-----BEGIN PUBLIC KEY-----\n\
+pub const KEY: &str = "-----BEGIN PUBLIC KEY-----\n\
     MCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n";
 
 /// The account service, as far as a request goes.
@@ -79,6 +79,7 @@ impl Service {
             }
             // After a restart talia has another port, and the tunnel follows.
             "tunnel" => return tunnel,
+            "live-activity-preference" => return json!({ "ok": true }),
             "cancel" => *status = "cancelled",
             "host-requests" => *status = "pending",
             "poll" => {}

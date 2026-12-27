@@ -89,15 +89,25 @@ pub(crate) fn secure(text: &str, here: bool) -> Option<String> {
     origin(url.as_str()).filter(|_| is_secure && !given)
 }
 
+fn leads_here(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Domain(name)) => name == "localhost",
+        Some(Host::Ipv4(address)) => address.is_loopback(),
+        Some(Host::Ipv6(address)) => address.is_loopback(),
+        None => false,
+    }
+}
+
+/// Whether an address is one of this machine.
+pub(crate) fn is_here(address: &str) -> bool {
+    Url::parse(address).is_ok_and(|url| leads_here(&url))
+}
+
 /// `text` as an origin. Plain HTTP only goes to this machine, for tests.
 pub(crate) fn origin(text: &str) -> Option<String> {
     let url = Url::parse(text).ok()?;
-    let is_here = match url.host()? {
-        Host::Domain(name) => name == "localhost",
-        Host::Ipv4(address) => address.is_loopback(),
-        Host::Ipv6(address) => address.is_loopback(),
-    };
-    let is_secure = url.scheme() == "https" || (url.scheme() == "http" && is_here);
+    url.host()?;
+    let is_secure = url.scheme() == "https" || (url.scheme() == "http" && leads_here(&url));
     let is_bare = url.path() == "/"
         && url.query().is_none()
         && url.fragment().is_none()

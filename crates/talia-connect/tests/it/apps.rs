@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
-use talia_connect::Endpoint;
+use talia_connect::{Endpoint, NoPlace, Place};
 use talia_tunnel::{Failure, Program, State};
 
 use crate::linking::{given, paths, text};
@@ -239,6 +239,96 @@ async fn what_the_app_linked_stays_open_for_its_own_account_only() {
         .await;
         soon("it is lent", || server.loan().is_some()).await;
         assert_eq!(server.user().as_deref(), Some(user));
+        server.stop().await;
+    }
+}
+
+/// What an app asks for first, for a link with this account service.
+fn proof(service: &str) -> Value {
+    json!({
+        "challenge": "challenge", "relayIssuer": service,
+        "endpoint": {
+            "httpBaseUrl": "http://127.0.0.1:9", "wsBaseUrl": "ws://127.0.0.1:9",
+            "providerKind": "manual",
+        },
+        "origin": { "localHttpHost": "elsewhere.example", "localHttpPort": 9 },
+    })
+}
+
+const OWN: &str = "https://relay.talialabs.dev";
+const ANOTHERS: &str = "https://relay.example.org";
+
+#[tokio::test]
+async fn an_app_links_with_talias_own_service_and_no_other() {
+    let mut server = server().await;
+    let takes = async |server: &Linked, service: &str| {
+        let answer = server.asks("link-proof", &proof(service)).await;
+        if answer.status != 200 {
+            assert_eq!(answer.status, 400, "{answer:?}");
+            assert!(answer.body.contains("only with the account service"));
+        }
+        answer.status == 200
+    };
+    assert!(takes(&server, OWN).await);
+    assert!(takes(&server, " https://relay.talialabs.dev/ ").await);
+    for other in [
+        ANOTHERS,
+        "https://relay.talialabs.dev.example.org",
+        "https://relay.talialabs.dev:444",
+    ] {
+        assert!(!takes(&server, other).await, "{other}");
+    }
+
+    // Nor does the last step alone make a link, or end the one there is.
+    let mut config = server.config("user_1");
+    config["relayUrl"] = ANOTHERS.into();
+    let refused = server.asks("relay-config", &config).await;
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains(OWN), "{refused:?}");
+    assert_eq!(server.state().await["linked"], false);
+    server.app_links().await;
+    assert_eq!(server.asks("relay-config", &config).await.status, 400);
+    // The issuer says who may come in over the link: it is not another one's at our address.
+    for (service, issuer) in [(OWN, ANOTHERS), (&*server.service.address, OWN)] {
+        config["relayUrl"] = service.into();
+        config["relayIssuer"] = issuer.into();
+        let refused = server.asks("relay-config", &config).await;
+        assert_eq!(refused.status, 400, "{service}: {refused:?}");
+        assert!(refused.body.contains(OWN), "{refused:?}");
+    }
+    let mut link = server.files.link().unwrap().unwrap();
+    assert_eq!(link.service, server.service.address);
+    assert_eq!(server.service.count(), 0);
+
+    // A machine that is linked with another one since before may renew that link.
+    link.service = ANOTHERS.to_owned();
+    link.issuer = ANOTHERS.to_owned();
+    server.files.set_link(&link).unwrap();
+    assert!(takes(&server, ANOTHERS).await);
+    assert!(!takes(&server, "https://third.example.org").await);
+    config["relayUrl"] = ANOTHERS.into();
+    config["relayIssuer"] = OWN.into();
+    assert_eq!(server.asks("relay-config", &config).await.status, 400);
+    assert_eq!(server.files.link().unwrap().unwrap().issuer, ANOTHERS);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn the_environment_of_the_server_names_another_service() {
+    let own = Place {
+        service: ANOTHERS.to_owned(),
+        ..Place::read(|_| None).unwrap()
+    };
+    let half = NoPlace::Missing("TALIA_CONNECT_PAGE_URL");
+    for (place, another, talias) in [(Ok(own), 200, 400), (Err(half), 400, 400)] {
+        let mut server = Linked::new(ID, &[3; 32], descriptor(ID)).await;
+        server.has_ids();
+        server.place = Some(place);
+        server.start().await;
+        for (service, expected) in [(ANOTHERS, another), (OWN, talias)] {
+            let answer = server.asks("link-proof", &proof(service)).await;
+            assert_eq!(answer.status, expected, "{service}: {answer:?}");
+        }
         server.stop().await;
     }
 }
