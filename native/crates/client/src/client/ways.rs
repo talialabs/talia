@@ -93,6 +93,8 @@ pub(super) struct Ways {
     /// doubt ([`Ways::doubts`]).
     pub(super) checked: bool,
     pub(super) pairing: Option<direct::Pairing>,
+    /// Of the pairing that was taken away last.
+    pub(super) removed: Option<direct::Removed>,
     /// The machine that is connected can pair its addresses directly.
     pub(super) pairs: bool,
     /// The addresses that a machine told which was paired by its address.

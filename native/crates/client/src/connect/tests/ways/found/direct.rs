@@ -290,6 +290,9 @@ async fn a_session_that_comes_after_it_was_taken_away_is_not_kept() {
     both.client.act(Action::Unpair(near.clone()));
     let gone = |view: &View| view.pairing.is_none() && !view.found.is_paired(&near);
     both.until("the end of it", gone).await;
+    // The one from before.
+    both.on_disk().await;
+    assert_eq!(both.kept(), []);
     there.lets_go(REDEEMED);
     let comes = async {
         while there.direct_devices() == 0 {
@@ -305,6 +308,52 @@ async fn a_session_that_comes_after_it_was_taken_away_is_not_kept() {
     both.pairs(&near);
     both.directly(&near).await;
     assert_eq!(there.count(TAKEN_BACK), 0);
+    assert_eq!(both.kept().len(), 1);
+}
+
+/// Another running app holds the files while the person takes the address away and closes the app.
+#[tokio::test]
+async fn one_that_is_taken_away_right_before_the_app_closes_is_not_back_at_the_next_start() {
+    let (mut both, near) = at_home().await;
+    both.pairs(&near);
+    both.directly(&near).await;
+    let other = both.stage.store().try_hold().expect("nobody else has it");
+    both.client.act(Action::Unpair(near.clone()));
+    let lets_go = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        drop(other);
+    };
+    let closes = async {
+        both.on_disk().await;
+        both.kept()
+    };
+    let (kept, ()) = tokio::join!(closes, lets_go);
+    assert_eq!(kept, []);
+}
+
+/// It is paired once more before the one from before is gone from the disk.
+#[tokio::test]
+async fn a_removal_that_comes_late_does_not_take_the_next_pairing_along() {
+    let (mut both, near) = at_home().await;
+    both.pairs(&near);
+    both.directly(&near).await;
+    let other = both.stage.store().try_hold().expect("nobody else has it");
+    let asked = both.stage.times(CODE);
+    both.client.act(Action::Unpair(near.clone()));
+    both.until("it is found alone", |view| {
+        let way = view.way.as_ref();
+        !view.found.is_paired(&near) && way.is_some_and(|way| way.saved == near && way.pairs)
+    })
+    .await;
+    both.pairs(&near);
+    let pairing = |view: &View| view.pairing.as_deref() == Some(&*near);
+    both.until("it is being paired", pairing).await;
+    // One that did not wait would have asked for its code by now.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(both.stage.times(CODE), asked);
+    drop(other);
+    both.directly(&near).await;
+    both.on_disk().await;
     assert_eq!(both.kept().len(), 1);
 }
 

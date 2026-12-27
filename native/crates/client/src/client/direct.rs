@@ -2,6 +2,9 @@
 //! connection that is up ([`crate::connect::Machine::pairs`]). From then on it is reached there
 //! without the account service.
 
+use futures_util::FutureExt as _;
+use futures_util::future::Shared;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use super::*;
@@ -21,6 +24,9 @@ pub(super) struct Pairing {
     task: JoinHandle<Result<Direct, String>>,
     unwanted: Unwanted,
 }
+
+/// Over once the pairing that was taken away last is not on the disk any more, or cannot be removed.
+pub(super) type Removed = Shared<oneshot::Receiver<()>>;
 
 /// What came of one, and over which saved way.
 pub(super) type Paired = (String, Result<Direct, String>);
@@ -81,7 +87,12 @@ impl Worker {
         let sure = !self.ways.is_in_doubt(origin);
         let (over, unwanted) = (account.clone(), Unwanted::default());
         let end = unwanted.clone();
+        let removed = self.ways.removed.clone();
         let task = async move {
+            // What was taken away goes from the disk by its address, and would take this one along.
+            if let Some(removed) = removed {
+                let _ = removed.await;
+            }
             let paired = machine.pairs(&keys, (&found, sure), &yes, &over, &end);
             let paired = paired.await;
             paired.map_err(|refusal| refusal.to_string())
@@ -130,10 +141,10 @@ impl Worker {
         }
         self.ways.direct.retain(|one| one.found.origin != origin);
         if let Some(kept) = &self.kept {
-            let forget = kept.forget_direct(origin.to_owned());
             let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
-            tokio::task::spawn_blocking(move || {
-                if let Err(error) = forget() {
+            let (gone, removed) = oneshot::channel();
+            kept.forget_direct(origin.to_owned(), move |done| {
+                if let Err(error) = done {
                     let reason = format!(
                         "Could not remove the route. It is back at the next start: {error}"
                     );
@@ -141,7 +152,9 @@ impl Worker {
                     let _ = events.send(Event::Failed { reason });
                     wake();
                 }
+                let _ = gone.send(());
             });
+            self.ways.removed = Some(removed.shared());
         }
         self.change_direct()
     }
