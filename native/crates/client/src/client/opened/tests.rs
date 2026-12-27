@@ -273,15 +273,15 @@ async fn opened_again(
     worker.kept = Some(keeper);
     let (mut link, mut server) = link().await;
     let (_pages, mut incoming) = mpsc::unbounded_channel();
-    let view = worker.publisher.subscribe();
+    let mut view = worker.publisher.subscribe();
     actions.send(Action::Open(Some("t".to_owned()))).unwrap();
     let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
         let (request, payload) = asked(&mut server, THREAD).await;
         // The copy is there before the server says anything, and is said to be behind.
-        let there = { view.clone().wait_for(|view| shown(view) == (2, None)) }
+        let behind = |view: &View| view.thread.as_ref().is_some_and(|thread| thread.behind);
+        view.wait_for(|view| shown(view) == (2, None) && behind(view))
             .await
-            .is_ok_and(|view| view.thread.as_ref().is_some_and(|thread| thread.behind));
-        assert!(there);
+            .unwrap();
         then(&mut server, request, payload, view).await;
         actions.send(Action::Close).unwrap();
     });
