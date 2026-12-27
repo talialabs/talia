@@ -41,8 +41,8 @@ impl Worker {
             .filter(|one| !one.asked && one.fold.is_untouched())
         {
             if let Some(thread) = kept.read_thread(one.fold.id()).await {
-                read.push(thread.fold.id().to_owned());
                 one.keep(thread, kept);
+                read.push(one.fold.id().to_owned());
             }
         }
         for thread in read {
