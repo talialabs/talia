@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use rusqlite::{Connection, OpenFlags};
 use tokio::sync::oneshot;
 
-use crate::backup;
+use crate::backup::{self, By};
 use crate::checkpoint::{CheckpointPolicy, Checkpointer, Clock};
 use crate::connection;
 use crate::error::{Error, Result};
@@ -565,16 +565,27 @@ impl Store {
 
     /// Copies the database as it is now to `<database>.before-import-<stamp>`
     /// beside it, while the server goes on writing. `state` is the folder this
-    /// was opened on. The two newest of these copies stay, and `keep`.
+    /// was opened on. The two newest of these copies stay, and `keep`. Where the
+    /// file system can, the copy shares the blocks of the database.
     pub async fn copy_before_import(
         &self,
         state: &StateDir,
         stamp: &str,
         keep: Vec<PathBuf>,
     ) -> Result<PathBuf> {
-        let (state, stamp) = (state.clone(), stamp.to_owned());
-        self.read(move |conn| backup::before_import(conn, &state, &stamp, &keep))
-            .await
+        // A reader that is behind keeps the log from being emptied for a moment.
+        const TRIES: usize = 3;
+        let job = |by: By| {
+            let (state, stamp, keep) = (state.clone(), stamp.to_owned(), keep.clone());
+            move |conn: &Connection| backup::before_import(conn, &state, &stamp, &keep, by)
+        };
+        for _ in 0..TRIES {
+            if let Some(made) = self.exclusive(job(By::Sharing)).await? {
+                return Ok(made);
+            }
+        }
+        let made = self.read(job(By::Copying)).await?;
+        made.ok_or_else(|| Error::Backup("The database could not be copied.".to_owned()))
     }
 
     /// Returns free pages to the file system on a database with incremental

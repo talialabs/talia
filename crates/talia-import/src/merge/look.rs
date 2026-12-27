@@ -60,6 +60,8 @@ pub struct Look {
     pub api_keys: Vec<String>,
     /// When an import from there began that was cut off. This one goes on.
     pub cut_off: Option<String>,
+    /// How much of the disk it takes meanwhile and afterwards, in a sentence.
+    pub space: String,
     /// Why it cannot be done now.
     pub refused: Option<String>,
 }
@@ -231,25 +233,13 @@ async fn here(store: &Store) -> Result<Here, talia_store::Error> {
         .await
 }
 
-/// What the import needs on the disk, besides the copy of the other database.
-pub(super) fn beside(own: u64, live: u64) -> u64 {
-    // The rows are written with their indexes, through the log.
-    own.saturating_add(live.saturating_mul(2))
-}
-
-/// Room for what [`Written`](space::Written) says about `source`.
-pub(super) fn written(source: &Source, own: u64) -> Result<space::Written> {
+/// The room for an import of `source` into the talia with `state`, in `target`.
+pub(super) fn needs(source: &Source, state: &Path, target: &Path) -> Result<space::Needs> {
     let before = source.before()?;
     let files =
         files::bytes_in(&source.state().join("attachments")) + antigravity::bytes(source.state())?;
-    Ok(space::Written {
-        database: source.database_bytes(),
-        live: before.live_bytes,
-        is_upgraded: before.migration != HEAD,
-        is_written_anew: false,
-        files,
-        beside: beside(own, before.live_bytes),
-    })
+    let own = talia_store::database_bytes(&StateDir::new(state));
+    Ok(space::Needs::of(source, before, files, Some(own), target))
 }
 
 /// Looks at `source` for the talia with `store` and `state`, which imported
@@ -343,8 +333,8 @@ pub(super) async fn look(
                 && !earlier.came.has(SCHEDULES, &task.id)
                 && !all_came.is_some_and(|at| *task.created_at <= *at)
         };
-        let written = written(source, talia_store::database_bytes(&StateDir::new(state)))?;
-        let refused = match space::check(target, written) {
+        let needs = needs(source, state, target)?;
+        let refused = match space::check(target, needs, needs.how()) {
             Ok(()) => None,
             Err(error @ Error::NoSpace(_)) => Some(error.to_string()),
             Err(error) => return Err(error),
@@ -361,7 +351,8 @@ pub(super) async fn look(
             schedules: { there.schedules.iter().filter(is_to_come) }
                 .map(|task| task.title.clone())
                 .collect(),
-            file_bytes: written.files,
+            file_bytes: needs.files,
+            space: needs.room(needs.how()).to_string(),
             access,
             accounts,
             keys,

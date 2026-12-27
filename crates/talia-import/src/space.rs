@@ -7,49 +7,195 @@ use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::error::{Error, Result, file};
-use crate::megabytes;
+use talia_store::HEAD;
 
-/// What the import writes.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Written {
-    /// The database as it is, with its log.
-    pub database: u64,
-    /// What its pages hold.
-    pub live: u64,
-    pub is_upgraded: bool,
-    pub is_written_anew: bool,
-    /// Attachments and conversations.
-    pub files: u64,
-    /// What a talia in use needs besides: a copy of its own database from
-    /// before, and room for the rows that come.
-    pub beside: u64,
+use crate::error::{Error, Result, file};
+use crate::size;
+use crate::source::{Before, How, Source};
+
+/// What an import takes, in hundredths of what the source's database holds:
+/// measured (`tests/space/measure`) for made-up databases of many shapes, the
+/// worst of each kind and [`MARGIN`] on top.
+#[derive(Clone, Copy)]
+struct Rates {
+    /// What the copy grows by at most while it is upgraded, with its log.
+    grows: u64,
+    /// The pages that are changed in a copy which shares the others, with its
+    /// log.
+    changes: u64,
+    /// In the temporary folder, where an upgrade sorts for its new indexes.
+    sorts: u64,
+    /// The copy in the end.
+    stays: u64,
 }
 
-impl Written {
-    /// On the disk of the target, at the worst moment; `sorting` is what the
-    /// temporary folder takes of the same disk. The steps follow each other:
-    ///
-    /// 1. Upgrading and stopping work rewrite part of the copy and keep the old
-    ///    pages in its log: half as much again, and the upgrade's sort files.
-    /// 2. Written anew, the copy (its log emptied into it) and the new file
-    ///    are there together. The sort files are gone.
-    /// 3. Then one of them goes, and the files are copied.
-    fn target(self, sorting: u64) -> u64 {
-        let upgraded = self.database + self.database / 2 + sorting;
-        let twice = match self.is_written_anew {
-            true => self.database + self.live + self.live / 10,
-            false => 0,
-        };
-        upgraded.max(twice) + self.files + self.beside
+/// What a database of the first generation takes, before T3 Code 0.1.0.
+const FIRST: Rates = Rates {
+    grows: 100,
+    changes: 100,
+    sorts: 25,
+    stays: 125,
+};
+/// One of an older migration than talia's.
+const OLDER: Rates = Rates {
+    grows: 60,
+    changes: 60,
+    sorts: 25,
+    stays: 140,
+};
+/// One of talia's, or a newer one.
+const NEW: Rates = Rates {
+    grows: 25,
+    changes: 25,
+    sorts: 10,
+    stays: 110,
+};
+/// The first migration of the second generation.
+const SECOND_GENERATION: u32 = 55;
+
+/// In hundredths, and at least [`LEAST`].
+const MARGIN: u64 = 15;
+/// For what does not depend on the size, and for what other programs write
+/// meanwhile.
+const LEAST: u64 = 256 * 1024 * 1024;
+
+fn part(of: u64, hundredths: u64) -> u64 {
+    // In this order, as a small database would lose its part otherwise.
+    of.saturating_mul(hundredths) / 100
+}
+
+/// What the room for an import depends on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Needs {
+    source: Before,
+    /// The database as it is, with its log.
+    database: u64,
+    log: u64,
+    /// Attachments and conversations.
+    pub files: u64,
+    /// The database of the talia in use that it goes into.
+    own: Option<u64>,
+    /// Whether a copy on the target's disk can share the blocks of the source,
+    /// and of what is on it already.
+    shares: Shares,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Shares {
+    with_source: bool,
+    with_own: bool,
+}
+
+/// What an import takes of the disks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Room {
+    /// Of the target's disk, at the worst moment.
+    pub target: u64,
+    /// Of the temporary folder's.
+    pub temporary: u64,
+    /// Of the target's disk when it is done.
+    pub stays: u64,
+}
+
+impl Needs {
+    /// `own`: the size of the database of the talia in use, of which `target` is
+    /// the home.
+    pub fn of(
+        source: &Source,
+        before: Before,
+        files: u64,
+        own: Option<u64>,
+        target: &Path,
+    ) -> Self {
+        let with_own = talia_store::can_share_blocks(target);
+        let device = |path: &Path| fs::metadata(path).map(|found| found.dev()).ok();
+        let is_same = device(target).is_some() && device(target) == device(source.database());
+        Self {
+            source: before,
+            database: source.database_bytes(),
+            log: source.log_bytes(),
+            files,
+            own,
+            shares: Shares {
+                with_source: with_own && is_same,
+                with_own,
+            },
+        }
     }
 
-    /// In the temporary folder, where an upgrade sorts for its new indexes.
-    fn temporary(self) -> u64 {
-        match self.is_upgraded {
-            true => self.database / 2,
-            false => 0,
+    /// The way to copy the database that needs the least room and leaves the
+    /// copy as it should be: one that never gives free pages back is written
+    /// anew, unless it is thrown away.
+    pub fn how(&self) -> How {
+        match self.shares.with_source && (self.own.is_some() || !self.source.keeps_free_pages) {
+            true => How::Shared,
+            false => How::Anew,
         }
+    }
+
+    fn rates(&self) -> Rates {
+        match self.source.migration {
+            ..SECOND_GENERATION => FIRST,
+            SECOND_GENERATION..HEAD => OLDER,
+            HEAD.. => NEW,
+        }
+    }
+
+    pub fn room(&self, how: How) -> Room {
+        let (live, rates) = (self.source.live_bytes, self.rates());
+        // Of a copy that shares its blocks the log is written into the file.
+        let (copy, while_made) = match how {
+            How::Shared => {
+                let changed = part(live, rates.changes) + self.log;
+                (changed, changed)
+            }
+            How::Anew => (part(live, rates.stays), live + part(live, rates.grows)),
+            How::Pages => {
+                let upgraded = self.database + part(live, rates.grows);
+                let twice = match self.source.keeps_free_pages && self.own.is_none() {
+                    true => upgraded + part(live, rates.stays),
+                    false => upgraded,
+                };
+                (part(live, rates.stays), twice)
+            }
+        };
+        // Files share their blocks too, by themselves.
+        let files = match self.shares.with_source {
+            true => 0,
+            false => self.files,
+        };
+        let (most, stays) = match self.own {
+            None => (while_made.max(copy) + files, copy + files),
+            Some(own) => {
+                let own = match self.shares.with_own {
+                    true => 0,
+                    false => own,
+                };
+                let rows = part(live, rates.stays);
+                // While the rows come, the largest thread is in the log too.
+                let coming = copy + rows + self.source.largest_thread;
+                (own + while_made.max(coming) + files, own + rows + files)
+            }
+        };
+        let with_margin = |bytes: u64| bytes + part(bytes, MARGIN).max(LEAST);
+        Room {
+            target: with_margin(most),
+            temporary: part(live, rates.sorts),
+            stays,
+        }
+    }
+}
+
+impl fmt::Display for Room {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { target, stays, .. } = self;
+        write!(
+            f,
+            "The import needs about {} of free disk space while it runs. About {} of that stay in \
+             use, the rest is free again afterwards.",
+            size(*target),
+            size(*stays),
+        )
     }
 }
 
@@ -74,9 +220,9 @@ impl fmt::Display for Shortage {
             f,
             "The disk of {folder}{} needs about {} free and has {}: free {} more.",
             self.at.display(),
-            megabytes(self.needed),
-            megabytes(self.free),
-            megabytes(self.needed.saturating_sub(self.free)),
+            size(self.needed),
+            size(self.free),
+            size(self.needed.saturating_sub(self.free)),
         )?;
         if self.is_temporary {
             write!(f, " Or set TMPDIR to a folder on a disk with more room.")?;
@@ -101,13 +247,11 @@ fn disk(folder: &Path) -> Result<Disk> {
     })
 }
 
-fn shortages(target: (&Path, Disk), temporary: (&Path, Disk), written: Written) -> Vec<Shortage> {
-    let apart = target.1.device != temporary.1.device;
-    let (sorting, of_temporary) = match apart {
-        true => (0, written.temporary()),
-        false => (written.temporary(), 0),
+fn shortages(target: (&Path, Disk), temporary: (&Path, Disk), room: Room) -> Vec<Shortage> {
+    let (of_target, of_temporary) = match target.1.device == temporary.1.device {
+        true => (room.target + room.temporary, 0),
+        false => (room.target, room.temporary),
     };
-    let of_target = written.target(sorting);
     let needs = [(target, of_target, false), (temporary, of_temporary, true)];
     { needs.into_iter() }
         .filter(|((_, disk), needed, _)| disk.free < *needed)
@@ -120,79 +264,17 @@ fn shortages(target: (&Path, Disk), temporary: (&Path, Disk), written: Written) 
         .collect()
 }
 
-pub(crate) fn check(target: &Path, written: Written) -> Result<()> {
+/// Refuses when a disk lacks the room for an import that copies the database in
+/// this way.
+pub(crate) fn check(target: &Path, needs: Needs, how: How) -> Result<()> {
     let temporary = talia_store::temporary_directory();
     let short = shortages(
         (target, disk(target)?),
         (&temporary, disk(&temporary)?),
-        written,
+        needs.room(how),
     );
     match short.is_empty() {
         true => Ok(()),
         false => Err(Error::NoSpace(short)),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const MB: u64 = 1024 * 1024;
-
-    fn told(written: Written, target: (u64, u64), temporary: (u64, u64)) -> Vec<String> {
-        let disk = |(device, free): (u64, u64)| Disk {
-            device,
-            free: free * MB,
-        };
-        let short = shortages(
-            (Path::new("/to"), disk(target)),
-            (Path::new("/tmp"), disk(temporary)),
-            written,
-        );
-        short.iter().map(ToString::to_string).collect()
-    }
-
-    fn written(is_upgraded: bool, is_written_anew: bool) -> Written {
-        Written {
-            database: 100 * MB,
-            live: 60 * MB,
-            is_upgraded,
-            is_written_anew,
-            files: 10 * MB,
-            beside: 0,
-        }
-    }
-
-    #[test]
-    fn what_is_written_anew_is_there_twice_for_a_while() {
-        assert!(told(written(false, false), (1, 160), (1, 160)).is_empty());
-        assert_eq!(
-            told(written(false, true), (1, 160), (1, 160)),
-            ["The disk of /to needs about 176 MB free and has 160 MB: free 16 MB more."]
-        );
-        assert!(told(written(false, true), (1, 176), (1, 176)).is_empty());
-    }
-
-    /// The upgrade's sort files are gone before the copy is written anew.
-    #[test]
-    fn steps_that_follow_each_other_do_not_add_up() {
-        assert_eq!(
-            told(written(true, true), (1, 209), (1, 209)),
-            ["The disk of /to needs about 210 MB free and has 209 MB: free 1 MB more."]
-        );
-        assert!(told(written(true, true), (1, 210), (1, 210)).is_empty());
-    }
-
-    #[test]
-    fn each_disk_says_what_it_lacks() {
-        assert!(told(written(true, true), (1, 176), (2, 50)).is_empty());
-        assert_eq!(
-            told(written(true, true), (1, 175), (2, 20)),
-            [
-                "The disk of /to needs about 176 MB free and has 175 MB: free 1 MB more.",
-                "The disk of the temporary folder /tmp needs about 50 MB free and has 20 MB: \
-                 free 30 MB more. Or set TMPDIR to a folder on a disk with more room.",
-            ]
-        );
     }
 }

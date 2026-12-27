@@ -44,7 +44,7 @@ use crate::error::{Error, Result, file, merge as failed};
 use crate::not_here::{ACCOUNTS, UNKNOWN_SETTING, in_words};
 use crate::park::MovedThread;
 use crate::shared::{Came, Imported, Known, Shared};
-use crate::source::Source;
+use crate::source::{How, Source};
 use crate::steps::{self, Brought};
 use crate::{LegacyImporter, Making, Progress, Report, joined, resolved, space, stamp};
 use files::Noted;
@@ -446,12 +446,12 @@ impl Merger {
         };
         let earlier = self.earlier()?;
         let now = self.parts.env.get().now().to_string();
-        let source = tokio::task::block_in_place(|| {
+        let (source, needs) = tokio::task::block_in_place(|| {
             self.remove_stages()?;
             let source = self.source(from)?;
-            let own = talia_store::database_bytes(&StateDir::new(self.state()));
-            space::check(self.beside(), look::written(&source, own)?)?;
-            Ok::<_, Error>(source)
+            let needs = look::needs(&source, self.state(), self.beside())?;
+            space::check(self.beside(), needs, needs.how())?;
+            Ok::<_, Error>((source, needs))
         })?;
         let making = Making {
             staging: self.beside().join(self.stage_name() + &stamp(&now)),
@@ -460,6 +460,8 @@ impl Merger {
             named: self.parts.options.get().base_dir.clone(),
             state: self.state().to_owned(),
             is_stage: true,
+            needs,
+            how: needs.how(),
         };
         let folder = making.staging.clone();
         let home = making.source.home().to_owned();
@@ -670,7 +672,7 @@ impl Merger {
     /// Makes the copy ready: as talia knows it, with nothing at work in it.
     async fn stage(&self, making: &Making, now: String, progress: &Progress) -> Result<Stage> {
         let env = self.parts.env.get();
-        let report = making.fill(env, now, progress).await?;
+        let (report, how) = making.fill(env, now, progress).await?;
         let folder = making.staging.clone();
         let store = Store::open(talia_store::Options::new(StateDir::new(&folder))).await?;
         let log: Arc<dyn EventSink> = Arc::new(Log::new(store.clone(), (**env).clone()));
@@ -683,8 +685,17 @@ impl Merger {
         if converted.is_ok() {
             legacy.pending_transcripts().await;
         }
+        // The rows that come need the room. In a shared copy these take none.
+        let emptied = match (&converted, how) {
+            (Err(_), _) | (_, How::Shared) => Ok(()),
+            (Ok(_), _) => match { store.write(|tx| rows::empty_logs(tx)) }.await {
+                Ok(()) => store.give_back_free_pages().await,
+                failed => failed,
+            },
+        };
         store.close().await;
         converted?;
+        emptied?;
         let shared = match Known::load(&folder) {
             Known::These(shared) => *shared,
             Known::Nothing | Known::Everything => return Err(Error::NoDatabase(folder)),

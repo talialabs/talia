@@ -54,7 +54,7 @@ pub use unreadable::Unreadable;
 use error::file;
 use park::Parked;
 use shared::Shared;
-use source::Source;
+use source::{How, Source};
 
 /// What to copy where. Both are homes: folders with a `userdata` in them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,7 +85,7 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
     let mut plan = joined(plan.await)?;
     let making = &plan.making;
     let made = making.fill(env, now, &progress).await;
-    let result = made.and_then(|mut report| {
+    let result = made.and_then(|(mut report, _)| {
         let backup = plan.backup.as_deref();
         // Also what came into the folder while the import ran.
         report.backup = place::put(&making.staging, &making.state, backup, &plan.spare)?;
@@ -306,6 +306,9 @@ struct Making {
     /// Its threads go into a talia in use ([`merge`]) and it is removed: each
     /// is read first, and its file may be larger than it has to be.
     is_stage: bool,
+    needs: space::Needs,
+    /// The way to copy the database that `needs` has room for.
+    how: How,
 }
 
 /// The path with the links of the part that exists resolved.
@@ -368,10 +371,22 @@ fn megabytes(bytes: u64) -> String {
     format!("{} MB", bytes.div_ceil(1024 * 1024))
 }
 
-/// A database that gets no free space back by itself (that of a first
-/// generation, or an old one) keeps what the upgrade dropped, old pairing codes
-/// among it, in its file. So the copy is written anew, as upstream writes it,
-/// into `into`; says whether it was.
+/// `850 MB`, `12.3 GB`
+fn size(bytes: u64) -> String {
+    const MB: u64 = 1024 * 1024;
+    match bytes.div_ceil(MB) {
+        megabytes @ ..1024 => format!("{megabytes} MB"),
+        megabytes => {
+            let tenths = (megabytes * 10).div_ceil(1024);
+            format!("{}.{} GB", tenths / 10, tenths % 10)
+        }
+    }
+}
+
+/// A copy of the pages of a database that gets no free space back by itself (that
+/// of a first generation, or an old one) keeps what the upgrade dropped, old
+/// pairing codes among it, in its file. So the copy is written anew, as upstream
+/// writes it, into `into`; says whether it was.
 async fn write_anew(store: &Store, into: &Path, progress: &Progress) -> Result<bool> {
     if !store.size().await?.needs_rewrite() {
         return Ok(false);
@@ -468,15 +483,9 @@ impl Plan {
         }
         let files = files::bytes_in(&source.state().join("attachments"))
             + antigravity::bytes(source.state())?;
-        let written = space::Written {
-            database: source.database_bytes(),
-            live: before.live_bytes,
-            is_upgraded: before.migration != HEAD,
-            is_written_anew: before.keeps_free_pages,
-            files,
-            beside: 0,
-        };
-        space::check(&target, written)?;
+        let needs = space::Needs::of(&source, before, files, None, &target);
+        let how = needs.how();
+        space::check(&target, needs, how)?;
         let stamp = stamp(now);
         if state.is_dir() || state.symlink_metadata().is_err() {
             claim.own(&state, &target)?;
@@ -497,6 +506,8 @@ impl Plan {
             named,
             state,
             is_stage: false,
+            needs,
+            how,
         };
         Ok(Self {
             claim,
@@ -508,7 +519,24 @@ impl Plan {
 }
 
 impl Making {
-    async fn fill(&self, env: &Env, now: String, progress: &Progress) -> Result<Report> {
+    /// Copies the database in the way there is room for, or in another one if this
+    /// database cannot be copied so. That one may need more room, which is looked
+    /// at again.
+    fn copy(&self, database: &Path, progress: &Progress) -> Result<(u32, How)> {
+        let mut how = self.how;
+        loop {
+            if let Some(found) = self.source.copy(how, database, progress)? {
+                return Ok((found, how));
+            }
+            how = how
+                .next()
+                .ok_or_else(|| Error::NoDatabase(self.staging.clone()))?;
+            space::check(&self.target, self.needs, how)?;
+        }
+    }
+
+    /// Also answers how the database was copied.
+    async fn fill(&self, env: &Env, now: String, progress: &Progress) -> Result<(Report, How)> {
         fs::create_dir(&self.staging).map_err(file("create", &self.staging))?;
         fs::set_permissions(&self.staging, fs::Permissions::from_mode(0o700))
             .map_err(file("prepare", &self.staging))?;
@@ -517,10 +545,10 @@ impl Making {
             "Copying the database ({})",
             megabytes(self.source.database_bytes())
         ));
-        let (attachments, from) = tokio::task::block_in_place(|| {
+        let (attachments, (from, how)) = tokio::task::block_in_place(|| {
             let attachments = files::attachments(self.source.state());
-            let from = self.source.copy(&state.database(), progress);
-            from.map(|from| (attachments, from))
+            let copied = self.copy(&state.database(), progress);
+            copied.map(|copied| (attachments, copied))
         })?;
 
         let newer = if from > HEAD {
@@ -552,9 +580,14 @@ impl Making {
         let older = self.only_older(&store).await;
         let by_account = store.read(not_here::threads).await;
         let anew = self.staging.join("rewritten.sqlite");
-        let rewritten = match parked {
-            Ok(_) if !self.is_stage => write_anew(&store, &anew, progress).await,
-            _ => Ok(false),
+        let rewritten = match (&parked, how) {
+            (Err(_), _) => Ok(false),
+            _ if self.is_stage => Ok(false),
+            // What the upgrade dropped. What is free in a shared one takes no room.
+            (_, How::Anew) => { store.give_back_free_pages().await }
+                .map_err(Error::from)
+                .map(|()| false),
+            _ => write_anew(&store, &anew, progress).await,
         };
         store.close().await;
         let (mut shared, parked, (threads, old)) = parked?;
@@ -594,7 +627,7 @@ impl Making {
             .filter(|project| pull.is_on(&project.id, project.pulls))
             .map(|project| project.title.clone())
             .collect();
-        Ok(Report {
+        let report = Report {
             source: self.source.home().to_owned(),
             target: self.target.clone(),
             backup: None,
@@ -624,7 +657,8 @@ impl Making {
             accounts: copied.accounts,
             unreadable_settings: copied.unreadable_settings,
             left_out: copied.left_out,
-        })
+        };
+        Ok((report, how))
     }
 
     /// Also counts the threads: those a server shows, and those in the old format

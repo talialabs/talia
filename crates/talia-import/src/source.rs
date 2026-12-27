@@ -1,5 +1,6 @@
 //! The databases that are copied. Their app may be running and writing, so they
-//! are only ever read, by SQLite, and in a way that leaves no file beside them.
+//! are only ever read, in a way that leaves no file beside them: by SQLite, or by
+//! the file system while SQLite holds a lock.
 
 use std::ffi::OsString;
 use std::fs;
@@ -32,13 +33,58 @@ pub(crate) struct Source {
     first_generation: bool,
 }
 
+/// How a copy of the database is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum How {
+    /// It shares the blocks of the database, and takes only what is changed in
+    /// it.
+    Shared,
+    /// Written anew: what the database holds, without its free pages.
+    Anew,
+    /// Page by page, as it is.
+    Pages,
+}
+
+impl How {
+    /// Another way, for a database with which this one does not work.
+    pub fn next(self) -> Option<Self> {
+        match self {
+            Self::Shared => Some(Self::Anew),
+            Self::Anew => Some(Self::Pages),
+            Self::Pages => None,
+        }
+    }
+}
+
 /// What the space an import needs depends on.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Before {
     pub migration: u32,
     /// The bytes of the pages that hold something.
     pub live_bytes: u64,
     /// Only writing it anew gives its free pages back.
     pub keeps_free_pages: bool,
+    /// The most that the tool calls and messages of one thread hold.
+    pub largest_thread: u64,
+}
+
+/// Reads the lengths, not what is that long. Threads of the first generation come
+/// without their tool calls, and are small.
+fn largest_thread(conn: &Connection) -> Result<u64, Sqlite> {
+    const TABLE: &str = "orchestration_v2_projection_turn_items";
+    let has = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)";
+    if !conn.query_row(has, [TABLE], |row| row.get(0))? {
+        return Ok(0);
+    }
+    let bytes: i64 = conn.query_row(
+        &format!(
+            "SELECT coalesce(max(bytes), 0) FROM (
+               SELECT sum(octet_length(payload_json)) AS bytes FROM {TABLE} GROUP BY thread_id)"
+        ),
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(u64::try_from(bytes).unwrap_or_default())
 }
 
 /// How the file looked, to see whether somebody wrote it meanwhile.
@@ -122,6 +168,10 @@ impl Source {
         })
     }
 
+    pub fn database(&self) -> &Path {
+        &self.database
+    }
+
     /// Links resolved.
     pub fn home(&self) -> &Path {
         &self.home
@@ -182,26 +232,107 @@ impl Source {
                     source,
                 })
         };
+        let largest = largest_thread(&conn).map_err(|source| Error::Copy {
+            path: database.clone(),
+            source,
+        })?;
         let pages = pragma("page_count")?.saturating_sub(pragma("freelist_count")?);
         Ok(Before {
             migration,
             live_bytes: pages.saturating_mul(pragma("page_size")?),
             keeps_free_pages: pragma("auto_vacuum")? == 0,
+            largest_thread: largest,
         })
     }
 
-    /// Copies one state of the database to `target` and returns its migration.
-    pub fn copy(&self, target: &Path, progress: &Progress) -> Result<u32> {
-        copy_database(
-            &self.database,
-            target,
-            |conn| self.check(conn),
-            |conn| {
-                let total = self.database_bytes();
-                telling(target, total, TELL, progress, || back_up(conn, target))
-            },
-        )
+    /// The size of the write-ahead log.
+    pub fn log_bytes(&self) -> u64 {
+        fs::metadata(beside(&self.database, "-wal")).map_or(0, |found| found.len())
     }
+
+    /// Copies one state of the database to `target`, a file that is not there,
+    /// and returns its migration. None: it cannot be done this way, and nothing
+    /// is left of the try.
+    pub fn copy(&self, how: How, target: &Path, progress: &Progress) -> Result<Option<u32>> {
+        let check = |conn: &Connection| self.check(conn);
+        let made = match how {
+            How::Shared => {
+                let work = |conn: &Connection| share(conn, &self.database, target);
+                copy_database(&self.database, target, check, work)
+            }
+            How::Anew => {
+                let total = self.before()?.live_bytes;
+                let work = |conn: &Connection| {
+                    let write = || talia_store::write_into(conn, target);
+                    telling(target, total, TELL, progress, write)
+                };
+                copy_database(&self.database, target, check, work)
+            }
+            How::Pages => {
+                let total = self.database_bytes();
+                let work = |conn: &Connection| {
+                    telling(target, total, TELL, progress, || back_up(conn, target))
+                };
+                copy_database(&self.database, target, check, work).map(|((), found)| (true, found))
+            }
+        };
+        match made {
+            // What was copied can be newer than what was looked at. This also
+            // brings the log that was copied beside it into the file.
+            Ok((true, found)) => match how {
+                How::Pages => return Ok(Some(found)),
+                How::Shared | How::Anew => {
+                    let conn = Connection::open(target).map_err(|source| Error::Copy {
+                        path: target.to_owned(),
+                        source,
+                    })?;
+                    let found = self.check(&conn)?;
+                    drop(conn);
+                    let written = fs::File::open(target).and_then(|file| file.sync_all());
+                    written.map_err(file("write", target))?;
+                    return Ok(Some(found));
+                }
+            },
+            Ok((false, _)) => {}
+            Err(Error::Copy { source, .. }) if how == How::Anew && is_of_the_database(&source) => {
+                tracing::warn!(%source, "the database cannot be written anew");
+            }
+            Err(error) => return Err(error),
+        }
+        remove(target)?;
+        Ok(None)
+    }
+}
+
+/// Whether what is in the database is why it could not be read whole, not a
+/// disk or a lock: its pages can be copied all the same.
+fn is_of_the_database(error: &Sqlite) -> bool {
+    let code = error.sqlite_error_code();
+    let of_others = [
+        ErrorCode::DiskFull,
+        ErrorCode::SystemIoFailure,
+        ErrorCode::DatabaseBusy,
+        ErrorCode::DatabaseLocked,
+        ErrorCode::CannotOpen,
+        ErrorCode::PermissionDenied,
+        ErrorCode::OutOfMemory,
+        ErrorCode::OperationInterrupted,
+    ];
+    !code.is_some_and(|code| of_others.contains(&code))
+}
+
+/// Removes a copy with its log.
+fn remove(target: &Path) -> Result<()> {
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let path = beside(target, suffix);
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                return Err(file("remove", &path)(error));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn look(database: &Path) -> Result<Look> {
@@ -255,14 +386,14 @@ fn open(database: &Path, in_use: bool) -> Result<Connection> {
     })
 }
 
-/// Copies one state of `database` to `target` with `work`, and returns what
-/// `check` finds in it.
-fn copy_database<T>(
+/// Copies one state of `database` to `target` with `work`, and returns its answer
+/// and what `check` finds in it.
+fn copy_database<T, W>(
     database: &Path,
     target: &Path,
     check: impl Fn(&Connection) -> Result<T>,
-    work: impl Fn(&Connection) -> Result<(), Sqlite>,
-) -> Result<T> {
+    work: impl Fn(&Connection) -> Result<W, Sqlite>,
+) -> Result<(W, T)> {
     const TRIES: usize = 3;
     for _ in 0..TRIES {
         let in_use = is_in_use(database);
@@ -274,28 +405,22 @@ fn copy_database<T>(
             source,
         });
         if in_use {
-            copied?;
-            return Ok(checked);
+            return Ok((copied?, checked));
         }
         // `immutable` promises SQLite that nobody writes. Had the app been
         // started meanwhile, the copy could mix two states.
         if !is_in_use(database) && look(database)? == before {
-            copied?;
-            return Ok(checked);
+            return Ok((copied?, checked));
         }
-        match fs::remove_file(target) {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
-                return Err(file("remove", target)(error));
-            }
-            _ => {}
-        }
+        remove(target)?;
     }
     Err(Error::Changed(database.to_owned()))
 }
 
 /// Copies one state of a database that belongs to an agent.
 pub(crate) fn copy_agent_database(database: &Path, target: &Path) -> Result<()> {
-    copy_database(database, target, |_| Ok(()), |conn| back_up(conn, target))
+    let copied = copy_database(database, target, |_| Ok(()), |conn| back_up(conn, target));
+    copied.map(|_| ())
 }
 
 /// Does `work`, which fills `target`, and says every so often how full it is.
@@ -342,6 +467,31 @@ fn back_up(from: &Connection, target: &Path) -> Result<(), Sqlite> {
             Some("it stayed locked by another program".to_owned()),
         )),
     }
+}
+
+/// Copies the database by sharing its blocks, and its log after it. Answers
+/// whether the file system could. `conn` holds a read lock meanwhile, and with
+/// that the two are one state, though the app goes on writing:
+///
+/// - The app appends to its log, and never begins it anew while somebody reads
+///   from it. So the log of the second moment has every page that a checkpoint
+///   may have moved into the file before the first, also one that was half
+///   written then: SQLite takes the pages of the log first.
+/// - Where all of the log is in the file already, a reader reads the file alone.
+///   Then no checkpoint writes to the file while the lock is held, and a log that
+///   begins anew goes on from just this file.
+/// - A log that is copied while it grows ends at its last whole transaction, by
+///   its checksums.
+/// - Without a log, a reader's lock keeps every writer out of the file.
+fn share(conn: &Connection, database: &Path, target: &Path) -> Result<bool, Sqlite> {
+    conn.execute_batch("BEGIN")?;
+    // The lock is taken by the first read.
+    conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |_| Ok(()))?;
+    let (log, copy) = (beside(database, "-wal"), beside(target, "-wal"));
+    let shared = talia_store::share_blocks(database, target)
+        && (!log.exists() || talia_store::share_blocks(&log, &copy));
+    conn.execute_batch("ROLLBACK")?;
+    Ok(shared)
 }
 
 /// A path in an SQLite URI.
