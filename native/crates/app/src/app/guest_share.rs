@@ -16,7 +16,7 @@ use talia_native_client::time::Millis;
 use super::notices::Notice;
 use super::{App, Main};
 
-pub(super) const WAKE: WakeKey = WakeKey::new(295);
+pub(super) const WAKE: WakeKey = WakeKey::new(296);
 
 /// How long the button says "Copied".
 const COPIED_FOR: Millis = 2_000;
