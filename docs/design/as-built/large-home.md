@@ -112,3 +112,35 @@ numbers are from before commands were left out of a history page (below).
   most it stayed at 177 to 186. `measure.mjs` now reports processor time.
 - Deferred work is not built (`talia-thread-stream.md`), so a page of long
   turns is heavier than upstream's.
+
+## Reading the whole history (27 December)
+
+After our pin upstream made about 40 commits "… no longer reads the whole history". Whether talia needs them was
+measured, not read: release 0.1.0-rehearsal.39 and upstream's pin on the home above with 900 threads and one of 2,000
+turns (7,200 steps, 14 MB). Medians of 3 to 9, one run each, load 3 to 9. In ms:
+
+| In the long thread | talia | talia, a short thread | upstream's pin | What upstream did later |
+| --- | ---: | ---: | ---: | --- |
+| Snooze | 18 | 3 | 49 | #63373 |
+| Settle | 21 | 4 | 53 | #63669 |
+| Fork | 50 | 5 | 138 | #63958 |
+| Stop, until the turn has ended | 25 | 14 | 88 | #64231, #64353 |
+| A turn, sent until ended | 191 | 111 | 608 | #62802, #65915 |
+| The same with 30 changes of the provider (10 MB of handoffs) | 252 | 105 | | #65290, #65504 |
+| Find in the thread, first letter / next | 204 / 8 | 5 / 3 | 472 / 22 | #63096 |
+| Archive | 108 | | 128 | |
+| Delete | 225 | | 162 | #62966 |
+| Mark as unread | 144 | 5 | 12 | |
+
+So none of upstream's commits is worth taking for speed: nearly all of talia's reads name the rows they want, and to
+read all runs of 2,000 turns takes about 15 ms. The same reads are behind a delegated task's question, its end, its
+follow-up and its stop (#63372, #64306, #64412, #64990, #64019) and a schedule that steers (#65008); those were read,
+not measured. #65692 (a scan at the start) is not in talia.
+
+Two reads of talia's own were too wide and are repaired: "Mark as unread" read every step for a usage limit or a failed
+compaction, and an agent that settles its own thread had the whole thread read every second until its turn ended.
+
+In the browser on the same home, talia and upstream: open the long thread 447 and 646, scroll 40 turns back 634 and
+679, jump to the start 228 and 181, back to the end 161 and 390, a message until its answer 562 and 471; memory at rest
+150 and 591 MB. Search over all threads, asked without the browser: 7 and 14. The lag of the first table in scrolling
+and searching is gone.
