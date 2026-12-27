@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use crate::parse::Target;
+use crate::parse::{Status, Target};
 use crate::{Diagnostic, Error, RootHolder, Tailscale, left};
 
 /// `TAILSCALE_SERVE_REPAIR_INTERVAL`.
@@ -63,6 +63,18 @@ enum Closed {
     Left,
 }
 
+/// Why a route was not set.
+enum Unset {
+    Failed(Error),
+    /// The note names one in another network, or it is not known which network
+    /// this is.
+    Held,
+}
+
+const ON_FUNNEL: &str = "Tailscale Funnel is on for its port, which opens talia to the internet";
+const FUNNEL_UNREAD: &str = "whether Tailscale Funnel is on for its port, which would open talia to the internet, cannot \
+     be read";
+
 impl Route<'_> {
     async fn holder(&mut self) -> Result<RootHolder, Closed> {
         if !self.cleared {
@@ -98,20 +110,48 @@ impl Route<'_> {
         }
     }
 
-    async fn ensure(&self) -> Result<(), Error> {
-        let publication = &self.publication;
-        // Before the route is there: a crash in between leaves no route that
-        // nobody knows for talia's.
-        if let Err(error) = left::write(publication) {
+    /// Notes the route before it is there: a crash in between leaves no route
+    /// that nobody knows for talia's. `false` when it may not be set.
+    fn note(&self, status: Option<&Status>) -> bool {
+        let tailnet = status.and_then(left::tailnet_of);
+        left::write(&self.publication, tailnet.as_deref()).unwrap_or_else(|error| {
             tracing::warn!(%error, "could not note the Tailscale Serve route");
+            true
+        })
+    }
+
+    async fn ensure(&self) -> Result<(), Unset> {
+        let publication = &self.publication;
+        let status = self.tailscale.status().await.ok();
+        if !self.note(status.as_ref()) {
+            return Err(Unset::Held);
         }
         self.tailscale
-            .ensure_serve(
+            .serve(
+                status.as_ref(),
                 &publication.url_host,
                 publication.local_port,
                 publication.serve_port,
             )
             .await
+            .map_err(Unset::Failed)
+    }
+
+    /// Takes a route of ours down that may be open to the internet, because of
+    /// `why`.
+    async fn give_up(&mut self, why: &str) {
+        let serve_port = self.publication.serve_port;
+        self.may_own = !self.release().await;
+        if self.may_own {
+            tracing::error!(
+                serve_port,
+                "talia may still be open to the internet: {why}, and its Tailscale Serve route \
+                 could not be taken down. It is tried again; `tailscale serve \
+                 --https={serve_port} --set-path=/ off` does it by hand"
+            );
+        } else {
+            tracing::warn!(serve_port, "Tailscale Serve is taken down: {why}");
+        }
     }
 
     /// Whether the route is up; None for an install that fails the same way
@@ -139,27 +179,37 @@ impl Route<'_> {
             }
             Err(closed) => {
                 let why = match closed {
-                    Closed::Funnel => {
-                        "Tailscale Funnel is on for its port, which would open talia to the internet"
-                    }
+                    Closed::Funnel => ON_FUNNEL,
                     Closed::Left => {
                         "the route that an earlier run left at another port is not down yet"
                     }
-                    _ => "whether Tailscale Funnel is on for its port could not be read",
+                    _ => FUNNEL_UNREAD,
                 };
                 tracing::warn!(local_port, serve_port, "Tailscale Serve left off; {why}");
                 // One that a crash left is on Funnel with the port.
                 if self.may_own && !matches!(closed, Closed::Left) {
-                    self.may_own = !self.release().await;
+                    self.give_up(why).await;
                 }
                 return Some(false);
             }
             Ok(holder) => holder,
         };
-        let Err(error) = self.ensure().await else {
-            tracing::info!(local_port, serve_port, "Tailscale Serve configured");
-            replaced(serve_port, &holder);
-            return Some(true);
+        let error = match self.ensure().await {
+            Ok(()) => {
+                tracing::info!(local_port, serve_port, "Tailscale Serve configured");
+                replaced(serve_port, &holder);
+                return Some(true);
+            }
+            Err(Unset::Held) => {
+                tracing::warn!(
+                    local_port,
+                    serve_port,
+                    "Tailscale Serve left off; the route of an earlier run may be in another \
+                     network than the one Tailscale is on"
+                );
+                return Some(holder == RootHolder::Ours);
+            }
+            Err(Unset::Failed(error)) => error,
         };
         // A route an earlier run left already reaches this server. Setting it
         // again can fail, as without a Tailscale operator, while it serves.
@@ -194,28 +244,18 @@ impl Route<'_> {
     async fn repair(&mut self) {
         let holder = match self.holder().await {
             Ok(holder) => holder,
-            Err(Closed::Funnel) if self.may_own => {
-                tracing::warn!(
-                    serve_port = self.publication.serve_port,
-                    "Tailscale Serve is taken down; Tailscale Funnel was switched on for its port, \
-                     which opens talia to the internet"
-                );
-                self.may_own = !self.release().await;
-                return;
-            }
+            Err(Closed::Funnel) if self.may_own => return self.give_up(ON_FUNNEL).await,
             Err(Closed::Unread(_) | Closed::FunnelUnread)
                 if self.may_own && self.unread >= UNREAD =>
             {
-                tracing::warn!(
-                    serve_port = self.publication.serve_port,
-                    "Tailscale Serve is taken down; whether Tailscale Funnel is on for its port \
-                     cannot be read any more"
-                );
-                self.may_own = !self.release().await;
-                return;
+                return self.give_up(FUNNEL_UNREAD).await;
             }
             Err(_) => return,
         };
+        if holder == RootHolder::Ours && !left::is_settled(&self.publication) {
+            // It was set before the network was known, or is back with it.
+            self.note(self.tailscale.status().await.ok().as_ref());
+        }
         if matches!(holder, RootHolder::Nobody | RootHolder::Dead(_)) && self.ensure().await.is_ok()
         {
             replaced(self.publication.serve_port, &holder);
@@ -232,7 +272,9 @@ impl Route<'_> {
     /// `false` when it may still be there.
     async fn release(&self) -> bool {
         let serve_port = self.publication.serve_port;
-        let ours = left::is_ours(self.tailscale, serve_port, &self.target).await;
+        let left::Found { ours, tailnet } =
+            left::find(self.tailscale, serve_port, &self.target).await;
+        let tailnet = tailnet.as_deref();
         if ours != Some(true) {
             tracing::info!(
                 serve_port,
@@ -240,13 +282,13 @@ impl Route<'_> {
             );
             // Unread, the next start looks once more.
             if ours == Some(false) {
-                left::forget_own(&self.publication);
+                left::forget_own(&self.publication, tailnet);
             }
             return ours.is_some();
         }
         match self.tailscale.disable_serve(serve_port).await {
             Ok(()) => {
-                left::forget_own(&self.publication);
+                left::forget_own(&self.publication, tailnet);
                 tracing::info!(serve_port, "Tailscale Serve disabled");
                 true
             }

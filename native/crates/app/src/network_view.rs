@@ -10,13 +10,13 @@
 use rune::{Color, El, TextEdit, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::access::Secret;
-use talia_native_client::first_run::Starts;
+use talia_native_client::first_run::{Left, Stands, Starts};
 use talia_native_client::network::{Endpoint, EndpointKind};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::switch::Switch;
 
 use crate::access_view::copy;
-use crate::app::tailnet::{Question, Shown};
+use crate::app::tailnet::{OwnLines, Question, Shown};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view::around;
@@ -277,19 +277,43 @@ fn switched_row(
         .collect();
     let below =
         |key: &'static str, why: &str| el().key(key).px(16.0).pb(14.0).child(alert(look, why));
-    let left = shown.left.filter(|_| !state.working()).map(|port| {
-        let said = format!(
-            "The Tailscale route on port {port} could not be taken down yet, so everyone on your \
-             tailnet may still reach this server. It is tried again every half minute. To take it \
-             down yourself: tailscale serve --https={port} --set-path=/ off"
-        );
-        below("tailscale-left", &said)
-    });
+    let left = shown.left.filter(|_| !state.working());
+    let left = left.map(|left| below("tailscale-left", &stands(left, shown.on)));
     let problem = { state.problem() }.map(|why| below("tailscale-problem", why));
     col()
         .child(setting(look, TAILSCALE, said, None, controls))
         .children(left)
         .children(problem)
+}
+
+/// What a row says of a route from before that is not down yet.
+fn stands(left: Left, on: Option<u16>) -> String {
+    let port = left.serve_port;
+    let by_hand = format!("tailscale serve --https={port} --set-path=/ off");
+    let said = match left.stands {
+        Some(Stands::OtherNetwork) => format!(
+            "Tailscale is on another network now. The route on port {port} is still set in the one \
+             before, and talia takes it down only while Tailscale is there."
+        ),
+        Some(Stands::OtherProgram) => format!(
+            "The Tailscale route on port {port} leads to another program now. Look before you \
+             remove it: {by_hand}"
+        ),
+        Some(Stands::Otherwise) | None => format!(
+            "The Tailscale route on port {port} could not be taken down yet, so everyone on your \
+             tailnet may still reach this server. It is tried again every half minute. To take it \
+             down yourself: {by_hand}"
+        ),
+    };
+    match (left.stands, on) {
+        (_, None) => said,
+        (Some(Stands::OtherNetwork), Some(at)) if at == port => format!(
+            "Tailscale is on another network now. This server is published on port {port} in the \
+             one before, and not in this one. To have it here, switch this off while Tailscale is \
+             there."
+        ),
+        (_, Some(at)) => format!("{said} Until it is gone nothing is published on port {at}."),
+    }
 }
 
 fn button(
@@ -314,9 +338,17 @@ fn button(
 pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
     let shown = app.tailnet_of(app.shown_server())?;
     let question = app.tailnet.question()?;
-    let rewrites = { question.look() }.and_then(|answer| answer.rewrites.as_ref());
-    let rewrites = rewrites.or(shown.rewrites.as_ref());
-    let rewrites = rewrites.map(|said| words(look, said.clone()).key("tailscale-rewrites"));
+    let reads = app.tailnet_reads_the_file();
+    let rewrites = match (question.look(), &shown.own_lines) {
+        (Some(answer), _) => answer.rewrites.as_deref(),
+        (None, OwnLines::Go(said)) => Some(said.as_str()),
+        (None, OwnLines::Unknown) if shown.starts == Starts::Service => Some(
+            "The service's file is written anew. Whether lines of your own in it go could not be \
+             read.",
+        ),
+        (None, _) => None,
+    };
+    let rewrites = rewrites.map(|said| words(look, said).key("tailscale-rewrites"));
     let (running, continues) = app.interrupted_here();
     let restarts = words(look, restarts(running, continues)).key("tailscale-restarts");
     let (title, body, yes, variant) = match question {
@@ -326,7 +358,11 @@ pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El>
                 look,
                 "Devices that use this address cannot reach the server any more.",
             )],
-            "Restart and disable",
+            if reads {
+                "Checking\u{2026}"
+            } else {
+                "Restart and disable"
+            },
             Variant::Destructive,
         ),
         Question::On { port, .. } => {
@@ -381,7 +417,7 @@ pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El>
                     "tailscale-yes",
                     yes,
                     variant,
-                    question.checking(),
+                    question.checking() || reads,
                     App::answer_tailnet_question,
                 )),
         );

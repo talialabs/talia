@@ -722,13 +722,20 @@ async fn tailscale_https_is_switched_and_the_rest_stays() {
     // One that the app did not bring, from before there was a watch on Funnel.
     let base = options(&machine).base_dir;
     let before = async |publishes| before_tailscale(&base, publishes, &machine.around).await;
-    for old in ["echo 'talia service'", "echo 'unknown command' >&2; exit 2"] {
+    for old in ["echo 'talia service'", "echo 'unknown command' >&2; exit 1"] {
         program(&machine, old);
         let refused = machine.run(publish(Some(8443))).await.unwrap_err();
         let first = "Update the server first. The service runs talia 1111111, ";
         assert!(refused.to_string().starts_with(first), "{refused}");
         assert_eq!(before(true).await, Err(refused));
         assert_eq!(before(false).await, Ok(None));
+    }
+    // One that crashes says nothing about its version.
+    for broken in ["exit 101", "kill -9 $$"] {
+        program(&machine, broken);
+        let refused = before(true).await.unwrap_err().to_string();
+        assert!(refused.contains("did not answer"), "{refused}");
+        assert!(!refused.contains("Update the server"), "{refused}");
     }
     assert_eq!(machine.unit().unwrap(), unit);
     // Off is always possible.

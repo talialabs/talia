@@ -8,7 +8,7 @@
 use std::sync::mpsc;
 
 use rune::{TextEdit, WakeKey};
-use talia_native_client::first_run::{self, Local, Look, Marker, Starts, Status, record};
+use talia_native_client::first_run::{self, Left, Local, Look, Marker, Starts, Status, record};
 use talia_native_client::network::{self, EndpointKind};
 use talia_native_client::updates::continues;
 
@@ -18,10 +18,21 @@ use super::{App, Main};
 
 /// The port that nobody has to name in the address, as upstream's.
 const USUAL_PORT: &str = "443";
-/// Between two looks whether a route is still there that could not be taken down, in milliseconds.
+/// Between two looks at the server's note of its route, in milliseconds.
 const LOOK: i64 = 2_000;
 pub(super) const WAKE: WakeKey = WakeKey::new(295);
 const WRONG_PORT: &str = "Enter a port from 1 to 65535.";
+
+/// What is known of lines of somebody's own in the service's file, which a change drops.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OwnLines {
+    /// It is being looked at.
+    Asked,
+    Unknown,
+    None,
+    /// What becomes of them.
+    Go(String),
+}
 
 /// What is known of the server on this computer while the page is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,10 +42,9 @@ pub struct Shown {
     pub on: Option<u16>,
     /// The administrator does not let it be, with the reason.
     pub managed: Option<String>,
-    /// What a change does to lines of somebody's own in the service's file.
-    pub rewrites: Option<String>,
-    /// It is off, and the route at this port could not be taken down yet.
-    pub left: Option<u16>,
+    pub own_lines: OwnLines,
+    /// A route from before that is not down yet.
+    pub left: Option<Left>,
 }
 
 impl Shown {
@@ -45,7 +55,7 @@ impl Shown {
             starts,
             on,
             managed: None,
-            rewrites: None,
+            own_lines: OwnLines::Asked,
             left: None,
         }
     }
@@ -64,7 +74,8 @@ pub enum Question {
 }
 
 enum Said {
-    First(Look),
+    /// The first look at a server that is started so.
+    First(Starts, Result<Look, String>),
     Port(u16, Look),
     /// Why a server that is to be published is not.
     Why(Look),
@@ -221,27 +232,33 @@ impl App {
         } else {
             Starts::ByHand
         };
-        let runs_with = record(&local.base_dir).and_then(|record| record.tailscale_serve_port);
+        let record = record(&local.base_dir);
+        let local_port = record.as_ref().map(|record| record.port);
+        let runs_with = record.and_then(|record| record.tailscale_serve_port);
         let on = match starts {
             // Also where the administrator has the server leave it off.
             Starts::App => Marker::read(&self.store).serve_port,
             Starts::Service | Starts::ByHand => runs_with,
         };
-        let left = local.left_on_tailnet().filter(|_| on.is_none());
-        self.tailnet.due = left.map(|_| now + LOOK);
+        let left = local.left_on_tailnet().filter(|left| {
+            on != Some(left.serve_port)
+                || left.stands.is_some()
+                || local_port.is_some_and(|port| port != left.local_port)
+        });
+        self.tailnet.due = (on.is_some() || left.is_some()).then(|| now + LOOK);
         let before = self.tailnet.shown.take();
-        let is_first = before.is_none();
+        let known = before.clone().filter(|before| before.starts == starts);
+        let is_first = known.is_none();
         self.tailnet.shown = local.program.is_some().then(|| Shown {
-            starts,
             on,
             left,
-            ..before.unwrap_or_else(|| Shown::new(starts, on))
+            ..known.unwrap_or_else(|| Shown::new(starts, on))
         });
         if is_first && self.tailnet.shown.is_some() {
             // Without an answer the question before the switch asks again.
-            self.ask_tailnet(|local| Said::First(local.look_at_tailnet(None).unwrap_or_default()));
+            self.ask_tailnet(move |local| Said::First(starts, local.look_at_tailnet(None)));
         }
-        true
+        changed || before != self.tailnet.shown
     }
 
     /// When [`Self::tailnet_tick`] looks again by itself.
@@ -255,9 +272,16 @@ impl App {
         let state = &mut self.tailnet;
         for said in said {
             match said {
-                Said::First(look) => {
-                    if let Some(shown) = &mut state.shown {
-                        (shown.managed, shown.rewrites) = (look.managed, look.rewrites);
+                Said::First(of, look) => {
+                    if let Some(shown) = state.shown.as_mut().filter(|shown| shown.starts == of) {
+                        shown.own_lines = match &look {
+                            Err(_) => OwnLines::Unknown,
+                            Ok(look) => {
+                                let said = look.rewrites.clone();
+                                said.map_or(OwnLines::None, OwnLines::Go)
+                            }
+                        };
+                        shown.managed = look.unwrap_or_default().managed;
                     }
                 }
                 Said::Port(of, look) => {
@@ -274,16 +298,19 @@ impl App {
                     state.asking_why = false;
                     // Nothing stands in its way: it takes a moment after a start.
                     let why = look.managed.or(look.refused);
-                    state.problem = Some(why.unwrap_or_else(|| {
-                        "Nothing stands in its way. It is tried again every half minute.".to_owned()
-                    }));
+                    let left = state.shown.as_ref().and_then(|shown| shown.left);
+                    let nothing = match left {
+                        Some(_) => "It waits until the route from before is down.",
+                        None => "Nothing stands in its way. It is tried again every half minute.",
+                    };
+                    state.problem = Some(why.unwrap_or_else(|| nothing.to_owned()));
                 }
                 Said::Done(done) => {
                     state.working = false;
                     state.seen = None;
                     // The file is written anew now.
                     if let Some(shown) = state.shown.as_mut().filter(|_| done.is_ok()) {
-                        shown.rewrites = None;
+                        shown.own_lines = OwnLines::None;
                     }
                     state.problem = done.err();
                 }
@@ -315,7 +342,19 @@ impl App {
             let state = &mut self.tailnet;
             (state.question, state.working, state.asking_why) = (None, false, false);
             state.problem = Some(error.to_string());
+            if let Some(shown) = &mut state.shown {
+                shown.own_lines = OwnLines::Unknown;
+            }
         }
+    }
+
+    /// Whether the question before "off" waits for what is in the service's file.
+    #[must_use]
+    pub fn tailnet_reads_the_file(&self) -> bool {
+        matches!(self.tailnet.question, Some(Question::Off)) && { self.tailnet.shown.as_ref() }
+            .is_some_and(|shown| {
+                shown.starts == Starts::Service && shown.own_lines == OwnLines::Asked
+            })
     }
 
     /// The screen of this computer's server, shown or not.
@@ -393,6 +432,9 @@ impl App {
         };
         if !question.is_ready() {
             self.check_tailnet_port();
+            return;
+        }
+        if self.tailnet_reads_the_file() {
             return;
         }
         let port = match question {

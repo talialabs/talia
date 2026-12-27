@@ -39,7 +39,13 @@ server's.
   next start of the same folder without the option removes it, when the port has
   no other root and nothing listens where it leads; else it stays, with a warning.
   There is one note, so a server that is to publish at another port waits until
-  the old route is down.
+  the old route is down, also where it leads to another program by now.
+- **Networks.** Tailscale keeps its routes for each login profile, so after
+  `tailscale switch` a route is not listed and is still set. The note has the
+  tailnet (the machine's name without its first part): in another one nothing is
+  forgotten, taken down or published. `stands` in the note says why, for the app's
+  row. Two profiles of the same tailnet are not told apart, and a tailnet that got
+  a new name counts as another one: then the note has to be deleted by hand.
 - **The managed policy** (`policy.rs`): only what upstream asks before it serves
   (`limits.clients` includes `remote`), from the same places and as strict about
   what it does not know (`tests/upstream/policy.mjs`). Upstream's server does not

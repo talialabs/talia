@@ -190,7 +190,7 @@ async fn a_route_that_is_not_surely_ours_stays() {
         let note = machine.publication(&ports).note;
         fs::write(&note, noted(port).to_string()).expect("written");
         let over = clear(&tailscale(&machine), &note, ports.ours, None).await;
-        assert_eq!(over, what != "unread", "{what}");
+        assert_eq!(over, !["unread", "taken"].contains(&what), "{what}");
         let went = machine.calls(&ports).iter().any(|call| call == OFF);
         assert_eq!(went, goes, "{what}");
         assert_eq!(note.exists(), note_stays, "{what}");

@@ -221,9 +221,15 @@ fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
     until(&mut runtime, "the word of the route", |runtime| {
         says(runtime, left)
     });
+    // The server says why.
+    let text = r#"{"host":"127.0.0.1","localPort":1,"servePort":443,"tailnet":"a","stands":"otherNetwork"}"#;
+    std::fs::write(&note, text).expect("the note");
+    until(&mut runtime, "the other network", |runtime| {
+        !says(runtime, left) && says(runtime, "Tailscale is on another network now.")
+    });
     std::fs::remove_file(&note).expect("it is gone");
     until(&mut runtime, "the end of the route", |runtime| {
-        !says(runtime, left)
+        !says(runtime, "Tailscale is on another network now.")
     });
 }
 

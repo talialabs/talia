@@ -80,11 +80,22 @@ impl Tailscale {
         local_port: u16,
         serve_port: u16,
     ) -> Result<(), Error> {
+        let status = self.status().await.ok();
+        self.serve(status.as_ref(), url_host, local_port, serve_port)
+            .await
+    }
+
+    /// [`Self::ensure_serve`] for one that has asked for the status already.
+    async fn serve(
+        &self,
+        status: Option<&parse::Status>,
+        url_host: &str,
+        local_port: u16,
+        serve_port: u16,
+    ) -> Result<(), Error> {
         // Without the capability `tailscale serve` prints a notice and exits
         // 0, or blocks on it, having configured nothing either way.
-        if let Ok(status) = self.status().await
-            && status.https_serve_enabled == Some(false)
-        {
+        if status.is_some_and(|status| status.https_serve_enabled == Some(false)) {
             return Err(Error::HttpsDisabled);
         }
         let arguments = [

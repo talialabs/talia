@@ -20,7 +20,7 @@ use std::time::Duration;
 
 pub use keep::{Made, Marker, Record, record, wanted};
 pub use supervisor::{Local, Status, Supervisor};
-pub use tailnet::{Look, Starts};
+pub use tailnet::{Left, Look, Stands, Starts};
 
 /// As upstream: the first retry, doubled each time, up to the second.
 pub const FIRST_DELAY: Duration = Duration::from_millis(500);

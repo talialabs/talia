@@ -621,15 +621,27 @@ impl Service<'_> {
     /// opens it to the internet. The installed program may be older than this one,
     /// which is the app's: it is asked for the words that came with that watch.
     async fn check_watches_funnel(&self) -> Result<(), Refused> {
-        let said = self.around.ask_program(&self.program(), &TAILSCALE).await;
-        if said.is_some_and(|said| said.trim_start().starts_with('{')) {
-            return Ok(());
-        }
+        let program = self.program();
+        let asked = program.to_string_lossy();
+        let ran = manager::run(self.around, &asked, &TAILSCALE, update::PRINTING).await;
         let version = self.installed_version();
+        let version = version.as_deref().unwrap_or("another version of talia");
+        let ended = match ran {
+            Ok(Some(ran)) if ran.ok && ran.said.trim_start().starts_with('{') => return Ok(()),
+            // As every version ends that does not know the words.
+            Ok(Some(ran)) if ran.ok || ran.status.code() == Some(1) => {
+                return Err(Refused(format!(
+                    "Update the server first. The service runs {version}, which does not see when \
+                     Tailscale Funnel opens it to the whole internet."
+                )));
+            }
+            Ok(Some(ran)) => format!("It ended with {}.", ran.status),
+            Ok(None) => format!("There is no {}.", program.display()),
+            Err(why) => why.to_string(),
+        };
         Err(Refused(format!(
-            "Update the server first. The service runs {}, which does not see when Tailscale \
-             Funnel opens it to the whole internet.",
-            version.as_deref().unwrap_or("another version of talia")
+            "Nothing was changed: the program of the service, {version}, did not answer whether it \
+             sees when Tailscale Funnel opens it to the whole internet. {ended} Try again."
         )))
     }
 

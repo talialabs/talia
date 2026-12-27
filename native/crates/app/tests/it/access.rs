@@ -717,6 +717,11 @@ fn the_tailscale_switch_asks_first_and_is_locked_by_a_policy() {
     let left = "The Tailscale route on port 443 could not be taken down yet";
     assert!(said(&runtime).contains(left));
     assert!(said(&runtime).contains("tailscale serve --https=443 --set-path=/ off"));
+    let runtime = scene("access-tailscale-network");
+    assert!(said(&runtime).contains("Tailscale is on another network now."));
+    let runtime = scene("access-tailscale-program");
+    assert!(said(&runtime).contains("on port 443 leads to another program now. Look before"));
+    assert!(said(&runtime).contains("nothing is published on port 8443"));
     // What becomes of somebody's own lines is said before.
     let runtime = scene("access-tailscale-own-lines");
     assert!(said(&runtime).contains("Lines that go: Nice=5."));

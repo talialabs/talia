@@ -5,12 +5,12 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::access::{Ask, NewLink, Reply, SCOPES, Secret};
 use talia_native_client::connect::SignIn;
-use talia_native_client::first_run::{Look as TailnetLook, Starts};
+use talia_native_client::first_run::{Left, Look as TailnetLook, Stands, Starts};
 use talia_native_client::{Action, Event};
 
 use crate::app::access::Choice;
 use crate::app::settings::Page;
-use crate::app::tailnet::{Question, Shown};
+use crate::app::tailnet::{OwnLines, Question, Shown};
 use crate::app::{App, Main, Server};
 use crate::scenes::Scene;
 use crate::{connect_switch_scenes, settings_scenes};
@@ -64,7 +64,13 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         tailscale(app, true, Some(443), Some(Question::Off));
     }),
     ("access-tailscale-managed", managed),
-    ("access-tailscale-left", left),
+    ("access-tailscale-left", |app| left(app, None, None)),
+    ("access-tailscale-network", |app| {
+        left(app, Some(443), Some(Stands::OtherNetwork));
+    }),
+    ("access-tailscale-program", |app| {
+        left(app, Some(8443), Some(Stands::OtherProgram));
+    }),
     ("access-tailscale-own-lines", own_lines),
     ("access-mcp", |app| {
         agent(app, false, "https://talia.example.com", 0)
@@ -319,11 +325,16 @@ fn managed(app: &mut App) {
 }
 
 /// Off, with a route that Tailscale did not take down yet.
-fn left(app: &mut App) {
+fn left(app: &mut App, on: Option<u16>, stands: Option<Stands>) {
     tailscale(app, false, None, None);
+    let left = Left {
+        serve_port: 443,
+        local_port: 4773,
+        stands,
+    };
     let shown = Shown {
-        left: Some(443),
-        ..Shown::new(Starts::App, None)
+        left: Some(left),
+        ..Shown::new(Starts::App, on)
     };
     app.show_tailnet(shown, None);
 }
@@ -332,7 +343,7 @@ fn left(app: &mut App) {
 fn own_lines(app: &mut App) {
     tailscale(app, false, Some(443), None);
     let shown = Shown {
-        rewrites: Some(
+        own_lines: OwnLines::Go(
             "Note: the unit file is written anew. Lines that go: Nice=5. Lines of your own belong \
              into `systemctl --user edit talia.service`: those are kept."
                 .to_owned(),

@@ -217,3 +217,122 @@ async fn a_route_goes_when_funnel_cannot_be_read_for_three_looks() {
     assert_eq!(server.was_told("--bg"), 2);
     server.ends().await;
 }
+
+/// The status of the machine on another network, or under another name.
+fn named(name: &str) -> String {
+    RUNNING.replace("desktop.tail.ts.net", name)
+}
+
+/// Tailscale keeps its routes for each network it signs in to.
+#[tokio::test]
+async fn a_route_in_another_network_is_not_forgotten() {
+    let ports = ports();
+    let scenario = json!({ "serve": "{}", "after": route_to("{PORT}") });
+    let machine = Machine::new(&scenario, &ports);
+    let note = machine.publication(&ports).note;
+    let told_of = |words: &str| fs::read_to_string(&note).is_ok_and(|it| it.contains(words));
+    let route = route_to(&ports.ours.to_string());
+    let mut server = Server::start(&machine, &ports).await;
+    assert!(server.is_up && told_of("tail.ts.net"));
+
+    // The other one: nothing is published there, and the server ends there.
+    answers(&machine, "status.json", &named("desktop.other.ts.net"));
+    answers(&machine, "serve.json", "{}");
+    server.looks_again().await;
+    server.looks_again().await;
+    assert_eq!(server.was_told("--bg"), 1);
+    assert!(told_of("otherNetwork"));
+    server.ends().await;
+    assert!(told_of("tail.ts.net") && told(&machine, &ports, OFF) == 0);
+
+    // Off, and then on: neither forgets it nor publishes here.
+    let clock = Arc::new(ManualClock::default());
+    let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+    assert!(!clear(&tailscale, &note, ports.ours, None).await);
+    let server = Server::start(&machine, &ports).await;
+    assert!(!server.is_up);
+    server.ends().await;
+    assert_eq!(told(&machine, &ports, "--bg"), 1);
+    assert!(told_of("otherNetwork"));
+
+    // Back again, off.
+    answers(&machine, "status.json", RUNNING);
+    answers(&machine, "serve.json", &route);
+    assert!(clear(&tailscale, &note, ports.ours, None).await);
+    assert_eq!(told(&machine, &ports, OFF), 1);
+    assert!(!note.exists());
+}
+
+#[tokio::test]
+async fn a_server_that_is_back_in_its_network_goes_on_with_its_route() {
+    let ports = ports();
+    let scenario = json!({ "serve": "{}", "after": route_to("{PORT}") });
+    let machine = Machine::new(&scenario, &ports);
+    let note = machine.publication(&ports).note;
+    let mut server = Server::start(&machine, &ports).await;
+    answers(&machine, "status.json", &named("desktop.other.ts.net"));
+    answers(&machine, "serve.json", "{}");
+    server.looks_again().await;
+    answers(&machine, "status.json", RUNNING);
+    answers(&machine, "serve.json", &route_to(&ports.ours.to_string()));
+    server.looks_again().await;
+    let text = fs::read_to_string(&note).expect("the note");
+    assert!(!text.contains("otherNetwork"), "{text}");
+    assert_eq!((server.was_told("--bg"), server.was_told(OFF)), (1, 0));
+    server.ends().await;
+    assert_eq!(told(&machine, &ports, OFF), 1);
+    assert!(!note.exists());
+}
+
+/// Its route goes under the new name with the next start; the network is the same.
+#[tokio::test]
+async fn a_renamed_machine_is_in_the_same_network() {
+    let ports = ports();
+    let scenario = json!({ "serve": "{}", "after": route_to("{PORT}") });
+    let machine = Machine::new(&scenario, &ports);
+    let mut server = Server::start(&machine, &ports).await;
+    answers(&machine, "status.json", &named("laptop.tail.ts.net"));
+    answers(&machine, "serve.json", "{}");
+    server.looks_again().await;
+    assert_eq!(server.was_told("--bg"), 2);
+    server.ends().await;
+}
+
+/// A note from before it had the network is of the one Tailscale is on.
+#[tokio::test]
+async fn a_note_without_a_network_gets_it() {
+    let ports = ports();
+    let scenario = json!({ "serve": route_to("{PORT}"), "status": EARLY[0] });
+    let machine = Machine::new(&scenario, &ports);
+    let note = machine.publication(&ports).note;
+    let mut server = Server::start(&machine, &ports).await;
+    let has_network = || fs::read_to_string(&note).is_ok_and(|it| it.contains("tail.ts.net"));
+    assert!(note.exists() && !has_network());
+    answers(&machine, "status.json", RUNNING);
+    answers(&machine, "serve.json", &route_to(&ports.ours.to_string()));
+    server.looks_again().await;
+    assert!(has_network());
+    server.ends().await;
+    assert!(!note.exists());
+}
+
+/// It is not overwritten either: then nobody would know of the route.
+#[tokio::test]
+async fn a_route_that_leads_to_another_program_by_now_stays_noted() {
+    let ports = ports();
+    let old = route_to("{LIVE}").replace(":8443", ":443");
+    let machine = Machine::new(&json!({ "serve": old }), &ports);
+    let note = machine.publication(&ports).note;
+    let left = json!({"host": "127.0.0.1", "localPort": ports.live, "servePort": 443});
+    fs::write(&note, left.to_string()).expect("written");
+    let mut server = Server::start(&machine, &ports).await;
+    assert!(!server.is_up);
+    let text = fs::read_to_string(&note).expect("the note");
+    assert!(text.contains(r#""servePort":443"#) && text.contains("otherProgram"));
+    assert_eq!((server.was_told("--bg"), server.was_told(" off")), (0, 0));
+    // The person has taken it down.
+    answers(&machine, "serve.json", "{}");
+    server.looks_again().await;
+    assert_eq!(server.was_told("serve --bg --https=8443"), 1);
+    server.ends().await;
+}

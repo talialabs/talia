@@ -38,20 +38,36 @@ pub struct Look {
     pub rewrites: Option<String>,
 }
 
-/// The server's note of what it published, until that was taken down.
-#[derive(Deserialize)]
+/// Why a route cannot be taken down now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Note {
-    serve_port: u16,
+pub enum Stands {
+    /// It is in another network than the one Tailscale is on.
+    OtherNetwork,
+    /// Another program has the port that it leads to.
+    OtherProgram,
+    /// What a newer server says.
+    #[serde(other)]
+    Otherwise,
+}
+
+/// The server's note of the route it published, until that was taken down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Left {
+    /// The https port.
+    pub serve_port: u16,
+    /// The one on this computer that it leads to.
+    pub local_port: u16,
+    pub stands: Option<Stands>,
 }
 
 impl Local {
-    /// The https port of a route that a server of this data folder set and did not take down yet.
+    /// The route that a server of this data folder set and did not take down yet.
     #[must_use]
-    pub fn left_on_tailnet(&self) -> Option<u16> {
+    pub fn left_on_tailnet(&self) -> Option<Left> {
         let note = self.base_dir.join("userdata/tailscale-serve.json");
-        let note: Note = serde_json::from_str(&std::fs::read_to_string(note).ok()?).ok()?;
-        Some(note.serve_port)
+        serde_json::from_str(&std::fs::read_to_string(note).ok()?).ok()
     }
 
     /// Whether the server may be published at this https port, and where; without a port only
