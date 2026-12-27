@@ -126,8 +126,7 @@ and a half times its size has to be free), and no way back to an older talia wit
   it, also for somebody who comes from a version long before.
 - Going back by hand afterwards: 0.1.0-rehearsal.40 and later need nothing. In an older one everything opens and nothing
   is lost, but the search within a thread fails ("no such index"), and a reconnect looks for a thread's events among
-  all. `CREATE INDEX idx_orch_events_stream_sequence ON orchestration_events(aggregate_kind, stream_id, sequence)`, with
-  talia stopped, repairs that; a newer talia drops it again.
+  all. The last command of "How to go back" in `docs/running.md` makes the index again; a newer talia drops it again.
 
 Pages written for one made-up tool call (its node and item begin, print and end; 300 of them after 60,000 others,
 345 MB, node's SQLite of the same version, the same rows after each):

@@ -328,6 +328,10 @@ these is the one from before it. What was
 done since that update is not in the copy; it stays in the `newer-` folder. Sessions you revoked since are good again
 in the copy: revoke them again.
 
+After going back to a version before 0.1.0-rehearsal.40 the search within a thread fails, until you run this once with talia stopped:
+
+    cd ~/.talia/userdata && python3 -c 'import sqlite3; sqlite3.connect("file:statev2.sqlite?mode=rw", uri=True).execute("CREATE INDEX IF NOT EXISTS idx_orch_events_stream_sequence ON orchestration_events(aggregate_kind, stream_id, sequence)")'
+
 ## When something goes wrong
 
 What talia logs is also in `~/.talia/userdata/logs/talia.log`, with older parts in
