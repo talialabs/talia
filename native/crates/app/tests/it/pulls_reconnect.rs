@@ -3,8 +3,8 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::Value;
-use talia_native::app::App;
 use talia_native::app::pages::Page;
+use talia_native::app::{App, poll};
 use talia_native::{issues_scenes, pull_code_scenes, pulls_scenes, scenes};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::pull_code::DIFF;
@@ -45,13 +45,25 @@ fn count(runtime: &Runtime<App>, method: &str) -> usize {
     asked(runtime, method).len()
 }
 
-/// The connection goes and comes, with nothing left to read of the pull request.
-fn asks_nothing_again(runtime: &mut Runtime<App>) {
+/// The app looks at what is due.
+fn looked(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// The connection goes and comes, with nothing lost of the pull request: what the server says of it
+/// now is read once, and nothing is made to be forgotten for it.
+fn asks_only_what_is_new(runtime: &mut Runtime<App>) {
     let pull = [INVALIDATE, DIFF, "pullRequests.detail"];
-    let before = pull.map(|one| count(runtime, one));
-    connected(runtime, false);
-    connected(runtime, true);
-    assert_eq!(before, pull.map(|one| count(runtime, one)));
+    let [invalidated, diffs, details] = pull.map(|one| count(runtime, one));
+    for there in [false, true] {
+        connected(runtime, there);
+        looked(runtime);
+    }
+    let now = pull.map(|one| count(runtime, one));
+    assert_eq!(now, [invalidated, diffs, details + 1]);
 }
 
 fn answer_page(runtime: &mut Runtime<App>) {
@@ -115,7 +127,7 @@ fn a_page_lost_with_the_connection_is_read_again_once_it_is_back() {
     assert!(!says(&runtime, NOT_CONNECTED));
     let main = runtime.state.main_mut().expect("main");
     assert!(main.pull_page().is_some_and(|page| page.fresh));
-    asks_nothing_again(&mut runtime);
+    asks_only_what_is_new(&mut runtime);
 
     // And where it is in front, at once.
     let main = runtime.state.main_mut().expect("main");
@@ -127,6 +139,44 @@ fn a_page_lost_with_the_connection_is_read_again_once_it_is_back() {
     let before = count(&runtime, INVALIDATE);
     connected(&mut runtime, true);
     assert_eq!(count(&runtime, INVALIDATE), before + 1);
+}
+
+#[test]
+fn a_connection_that_came_back_between_two_looks_is_a_new_one_too() {
+    let mut runtime = scene("pulls-chosen");
+    let main = runtime.state.main_mut().expect("main");
+    main.open_page(Page::Pulls);
+    answer_page(&mut runtime);
+    looked(&mut runtime);
+    let before = count(&runtime, "pullRequests.detail");
+    looked(&mut runtime);
+    assert_eq!(count(&runtime, "pullRequests.detail"), before);
+    connected(&mut runtime, false);
+    connected(&mut runtime, true);
+    looked(&mut runtime);
+    assert_eq!(count(&runtime, "pullRequests.detail"), before + 1);
+}
+
+#[test]
+fn a_page_that_is_on_its_way_when_the_connection_goes_is_not_read_twice() {
+    let mut runtime = scene("pulls-chosen");
+    let main = runtime.state.main_mut().expect("main");
+    main.open_page(Page::Pulls);
+    answer_page(&mut runtime);
+    looked(&mut runtime);
+    let main = runtime.state.main_mut().expect("main");
+    main.refresh_pull();
+    heard(&mut runtime, INVALIDATE, Value::Null);
+    looked(&mut runtime);
+    let read = ["pullRequests.detail", "pullRequests.activity"];
+    let before = read.map(|one| count(&runtime, one));
+    // The client asks the same again on the new connection.
+    connected(&mut runtime, false);
+    connected(&mut runtime, true);
+    looked(&mut runtime);
+    answer_page(&mut runtime);
+    looked(&mut runtime);
+    assert_eq!(read.map(|one| count(&runtime, one)), before);
 }
 
 #[test]
@@ -151,7 +201,9 @@ fn the_code_tab_lost_with_the_connection_is_read_again_once_it_is_back() {
         main.pull_code()
             .is_some_and(|code| !code.files().is_empty())
     );
-    asks_nothing_again(&mut runtime);
+    // The page was read anew as well.
+    answer_page(&mut runtime);
+    asks_only_what_is_new(&mut runtime);
 }
 
 #[test]
@@ -187,5 +239,5 @@ fn a_failure_that_the_host_said_is_not_asked_again() {
     settle(&mut runtime);
     let main = runtime.state.main_mut().expect("main");
     assert!(main.pull_page().is_some_and(|page| page.error.is_some()));
-    asks_nothing_again(&mut runtime);
+    asks_only_what_is_new(&mut runtime);
 }

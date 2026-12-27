@@ -217,6 +217,7 @@ mod pull_stack;
 mod pull_standing;
 mod pull_talk_list;
 mod pull_timeline;
+mod pull_watch;
 mod pulls;
 mod pulls_empty;
 mod pulls_reconnect;

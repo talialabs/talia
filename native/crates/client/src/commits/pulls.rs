@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::lenient;
-use crate::time::millis;
+use crate::time::{Millis, millis};
 
 pub const DETAIL: &str = "pullRequests.detail";
 pub const ACTIVITY: &str = "pullRequests.activity";
@@ -344,6 +344,8 @@ pub struct Detail {
     pub base_comparison: Option<String>,
     pub behind_by: Option<u64>,
     pub workflow_approvals_required: Option<u64>,
+    /// When the server saw it so.
+    pub observed_at: Option<Millis>,
     /// Who is signed in on the host.
     pub viewer: Option<String>,
     /// `private`, where the host has private requests and names it.
