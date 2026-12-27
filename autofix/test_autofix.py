@@ -65,6 +65,7 @@ class Form(unittest.TestCase):
                      "1. inner", "> Somebody else wrote this too.", "Own words again,  and so.", "2. second", "3. third"):
             self.assertIn(line, read["text"].split("\n"))
         self.assertEqual(form.free("a", "")["text"], "")
+        self.assertEqual(form.free("a", "<p>not\u00a0able, 10\u202f000</p>")["text"], "not able, 10 000")
         # Lines of a file that a link leads to, and own words after them, also with other parts of the page within.
         page = '<div class="a"><div class="blob-wrapper b"><div>x</div><table><tr><td>let a;</td></tr></table></div><p>mine</p></div>'
         self.assertEqual(form.free("a", page)["text"], "> x\n> let a; |\nmine")

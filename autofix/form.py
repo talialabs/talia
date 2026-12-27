@@ -94,7 +94,9 @@ class Shown(HTMLParser):
         self.quotes, self.lists = [], []
         self.feed(page)
         self.close()
-        self.text = re.sub(r"\n{3,}", "\n\n", visible("\n".join(it.rstrip() for it in self.lines))).strip()
+        # A space of another kind is still one: without it "not able" would be "notable".
+        text = re.sub(r"[^\S\n\t]", " ", "\n".join(it.rstrip() for it in self.lines))
+        self.text = re.sub(r"\n{3,}", "\n\n", visible(text)).strip()
 
     def line(self, empty=False):
         if empty or self.lines[-1].strip("> "):
