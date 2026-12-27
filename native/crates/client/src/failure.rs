@@ -58,6 +58,16 @@ pub enum Cause {
 }
 
 impl Cause {
+    /// Which end is to be updated, where a machine speaks version `theirs` of the protocol and this
+    /// app `ours`.
+    pub(crate) fn between(theirs: i64, ours: i64) -> Self {
+        if theirs < ours {
+            Self::Outdated
+        } else {
+            Self::Newer
+        }
+    }
+
     /// `RelayEnvironmentEndpointFailure`. None for "unknown", and for a word from after this app.
     pub(crate) fn of_endpoint(word: &str) -> Option<Self> {
         Some(match word {

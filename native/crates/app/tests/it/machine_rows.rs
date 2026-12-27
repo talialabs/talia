@@ -3,13 +3,14 @@
 
 use std::cell::Cell;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Runtime, clipboard};
 use serde_json::{Value, json};
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
 use talia_native::updates_scenes::{NEW, OLD, may, talia, updates_to_newest};
 use talia_native_client::Action;
-use talia_native_client::updates::{APP_VERSION, UPDATE_SERVER_PROGRESS};
+use talia_native_client::updates::{APP_VERSION, UPDATE_COMMAND, UPDATE_SERVER_PROGRESS};
 
 use crate::updates::{label, press, says};
 use crate::{scene, scene_in, scene_timed, settle};
@@ -87,6 +88,28 @@ fn no_button_of_a_row_is_cut_off_in_a_narrow_window() {
         let [x, _, w, _] = one.rect;
         assert!(x + w <= 384.0, "{key} ends at {}", x + w);
     }
+    for (name, ids) in [
+        (
+            "machines-apart",
+            [
+                "machine-update:harbour",
+                "machine-update:attic",
+                "machine-update:workshop",
+            ]
+            .as_slice(),
+        ),
+        (
+            "connect-apart",
+            ["connect-update:attic", "connect-update:barn"].as_slice(),
+        ),
+    ] {
+        let runtime = scene_in(name, (400.0, 860.0), || scenes::NOW);
+        for key in ids {
+            let one = element(&runtime, key).expect("a button");
+            let [x, _, w, _] = one.rect;
+            assert!(x >= 0.0 && x + w <= 384.0, "{key} ends at {}", x + w);
+        }
+    }
 }
 
 #[test]
@@ -122,6 +145,81 @@ fn the_press_updates_the_machine_of_its_row_alone() {
         Some("Downloading…")
     );
     assert!(runtime.find("machine-update:attic").is_some());
+}
+
+/// Three machines that this app cannot talk to, each with what helps there.
+#[test]
+fn a_machine_of_another_version_says_which_end_is_to_be_updated() {
+    let mut runtime = scene("machines-apart");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let words = |runtime: &Runtime<App>, id: &str| {
+        let key = format!("machine-update:{id}");
+        label(runtime, &key).unwrap_or_default()
+    };
+    assert_eq!(words(&runtime, "harbour"), "Update: Harbour");
+    assert_eq!(words(&runtime, "attic"), "Copy update command for Attic");
+    assert_eq!(
+        words(&runtime, "workshop"),
+        "Update this app to connect to Workshop"
+    );
+    let why = |runtime: &Runtime<App>, words: &str| {
+        let mut all = runtime.elements().into_iter().filter_map(|one| one.text);
+        all.any(|text| text == words)
+    };
+    assert!(why(&runtime, "Attic runs an older talia"));
+    assert!(why(&runtime, "Workshop runs a newer talia"));
+
+    press(&mut runtime, "machine-update:attic");
+    let copied = board.text().map(|text| text.to_string());
+    assert_eq!(copied.as_deref(), Some(UPDATE_COMMAND));
+    let said = format!("Run `{UPDATE_COMMAND}` on Attic. Then press Reconnect.");
+    assert!(says(&runtime, &said));
+
+    // Its machine is told, and not the server, which would not understand it.
+    press(&mut runtime, "machine-update:harbour");
+    assert_eq!(asked(&runtime, "harbour"), 0);
+    assert!(runtime.find("machine-update:harbour").is_none());
+    assert_eq!(
+        label(&runtime, "machine-harbour-update-stage").as_deref(),
+        Some("Downloading…")
+    );
+
+    press(&mut runtime, "machine-update:workshop");
+    let main = runtime.state.main().expect("the shown machine");
+    assert_eq!(main.settings_page(), Some(Page::About));
+}
+
+/// The same in the list of the account, for machines that are not saved here.
+#[test]
+fn a_machine_of_the_account_says_which_end_is_to_be_updated() {
+    let mut runtime = scene("connect-apart");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    assert!(runtime.find("connect-add:attic").is_none());
+    assert_eq!(
+        label(&runtime, "connect-update:attic").as_deref(),
+        Some("Copy update command for Attic")
+    );
+    assert_eq!(
+        label(&runtime, "connect-update:barn").as_deref(),
+        Some("Update this app to connect to Barn")
+    );
+    let texts: Vec<String> = { runtime.elements().into_iter() }
+        .filter_map(|one| one.text)
+        .collect();
+    for words in [
+        "Talia Connect · Not added · Runs an older talia",
+        "Talia Connect · Not added · Runs a newer talia",
+    ] {
+        assert!(texts.iter().any(|text| text == words), "{words}");
+    }
+    press(&mut runtime, "connect-update:attic");
+    let copied = board.text().map(|text| text.to_string());
+    assert_eq!(copied.as_deref(), Some(UPDATE_COMMAND));
+    press(&mut runtime, "connect-update:barn");
+    let main = runtime.state.main().expect("the shown machine");
+    assert_eq!(main.settings_page(), Some(Page::About));
 }
 
 #[test]

@@ -12,6 +12,7 @@ use std::time::Duration;
 use rune::{Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::failure::Cause;
 use talia_native_client::limits::driver_name;
 use talia_native_client::time::Millis;
 use talia_native_client::updates::{
@@ -88,6 +89,13 @@ pub(super) enum OverSsh {
     Goes(String),
     /// It says that it is done.
     Done,
+}
+
+/// A server and this app that speak different versions of the protocol: which one is the older.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Apart {
+    Server(Way),
+    App,
 }
 
 impl Run {
@@ -202,6 +210,34 @@ impl Main {
         let State { goal, ours, .. } = &self.updates;
         let config = self.server_config().value();
         update::offer_to(config, update::APP_VERSION, goal.as_deref(), *ours)
+    }
+
+    /// Which end is to be updated, and how, where the server and this app speak different versions
+    /// of the protocol.
+    pub(crate) fn apart(&self) -> Option<Apart> {
+        match self.why_unconnected()?.stop.cause? {
+            Cause::Newer => Some(Apart::App),
+            Cause::Outdated => {
+                let State { goal, ours, .. } = &self.updates;
+                let environment = &self.server_config().value()["environment"];
+                let way = update::unasked(environment, update::APP_VERSION, goal.as_deref(), *ours);
+                Some(Apart::Server(way))
+            }
+            _ => None,
+        }
+    }
+
+    /// "Update" of a server that is too old to be asked. Its machine is told, over the SSH
+    /// connection by which this app has started it ([`App::replace_servers`]).
+    pub(crate) fn update_unasked(&mut self) {
+        let runs = |way: &Way| matches!(way, Way::Run { .. });
+        let is_told = matches!(self.apart(), Some(Apart::Server(way)) if runs(&way));
+        if let Some(goal) = self.updates.goal.clone()
+            && is_told
+            && !self.server_updating()
+        {
+            self.begin_run(goal, true, Method::Ssh, false);
+        }
     }
 
     /// Its server is away because an update restarts it: nothing has failed.
@@ -1020,7 +1056,14 @@ impl Main {
             Connection::Waiting { .. } | Connection::Blocked { .. }
         );
         // Trying again would fail again: another protocol version, not a session that ran out.
+        // Over SSH its machine is told, and until that is done the server is the old one.
+        let by_ssh = { self.updates.run.as_ref() }.is_some_and(|run| run.method == Method::Ssh);
         let hopeless = match &self.view.connection {
+            Connection::Blocked { reason, .. }
+                if by_ssh && reason.stop.cause == Some(Cause::Outdated) =>
+            {
+                None
+            }
             Connection::Blocked { reason, way_out } if *way_out != WayOut::Pair => {
                 Some(reason.to_string())
             }
@@ -1121,6 +1164,13 @@ impl App {
     pub(crate) fn server_offer_of(&self, id: &str) -> Option<Offer> {
         let screen = self.screen_of(id)?;
         { screen.server_offer() }.filter(|_| !self.here.ends_with_the_app(id))
+    }
+
+    /// The same of one that this app cannot talk to.
+    pub(crate) fn apart_of(&self, id: &str) -> Option<Apart> {
+        let apart = self.screen_of(id)?.apart()?;
+        let is_own = self.here.ends_with_the_app(id);
+        (!is_own || apart == Apart::App).then_some(apart)
     }
 }
 

@@ -264,6 +264,42 @@ fn by_hand(target: &str, installation: &Value) -> Way {
     }
 }
 
+/// `talia update` by its whole path: a server that came with an app or before the command `talia`
+/// was made has none that a shell finds.
+pub const UPDATE_COMMAND: &str = "~/.local/share/talia-app/talia update";
+
+/// How a server is updated that speaks an older version of the protocol than this app, and so
+/// cannot be asked (`OutdatedServerUpdateAction`, which asks it all the same in the old one).
+/// `environment`: what it said of itself when it was last heard, or nothing. The rest is as in
+/// [`offer_to`].
+#[must_use]
+pub fn unasked(environment: &Value, app: &str, goal: Option<&str>, ours: bool) -> Way {
+    let installation = &environment["capabilities"]["serverInstallation"];
+    let version = environment["serverVersion"].as_str().unwrap_or_default();
+    if !version.is_empty() && installation["kind"] != "talia" && waits(version).is_none() {
+        return by_hand(app, installation);
+    }
+    let release = installation["release"].as_str();
+    // Its own channel may have nothing that speaks this app's version yet.
+    let other = goal
+        .map(channel)
+        .filter(|to| release.is_some_and(|release| channel(release) != *to));
+    match other {
+        None if ours && goal.is_some() => Way::Run {
+            method: Method::Ssh,
+            progress: false,
+        },
+        None => Way::Copy {
+            command: UPDATE_COMMAND.to_owned(),
+            install: true,
+        },
+        Some(other) => Way::Copy {
+            command: format!("{UPDATE_COMMAND} --channel {other}"),
+            install: true,
+        },
+    }
+}
+
 /// The newer version of talia that waits, by what the server says in place of its version
 /// meanwhile: `talia 0.4.0 (0.5.0 is ready)`.
 fn waits(said: &str) -> Option<&str> {
@@ -1699,6 +1735,46 @@ mod tests {
         }
         json!({"environment": {"serverVersion": version,
             "capabilities": {"serverInstallation": all}}})
+    }
+
+    #[test]
+    fn a_server_that_cannot_be_asked_is_updated_by_its_machine_or_by_a_person() {
+        let way = |said: &Value, goal: Option<&str>, ours: bool| {
+            unasked(&said["environment"], APP_VERSION, goal, ours)
+        };
+        let copy = |command: &str| Way::Copy {
+            command: command.to_owned(),
+            install: true,
+        };
+        let ssh = Way::Run {
+            method: Method::Ssh,
+            progress: false,
+        };
+        let (goal, nightly) = (Some("0.5.0"), Some("0.5.0-nightly.20261227.1"));
+        let known = talia(APP_VERSION, &json!({"release": "0.4.0"}));
+        // Nothing was heard of it yet: it is one of talia.
+        for said in [&Value::Null, &known] {
+            assert_eq!(way(said, goal, true), ssh);
+            assert_eq!(way(said, goal, false), copy(UPDATE_COMMAND));
+            // An app from source knows no release to go to.
+            assert_eq!(way(said, None, true), copy(UPDATE_COMMAND));
+        }
+        // Its own channel may not have what this app needs, and over SSH it would stay on that.
+        for ours in [true, false] {
+            let other = copy("~/.local/share/talia-app/talia update --channel nightly");
+            assert_eq!(way(&known, nightly, ours), other);
+        }
+        // Upstream's server has its own command, and one that is known in no other way none.
+        let theirs = |kind: &str| {
+            json!({"environment": {"serverVersion": "0.0.9",
+                "capabilities": {"serverInstallation": {"kind": kind}}}})
+        };
+        let npx = Way::Copy {
+            command: format!("npx t3@{APP_VERSION}"),
+            install: false,
+        };
+        assert_eq!(way(&theirs("npx"), goal, false), npx);
+        assert!(matches!(way(&theirs("desktop"), goal, false), Way::Note(_)));
     }
 
     #[test]

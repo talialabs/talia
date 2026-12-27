@@ -1212,7 +1212,7 @@ async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
     };
     assert_eq!(
         (one.label(), &one.reach, one.other_version),
-        ("Renamed", &Reach::Online, false)
+        ("Renamed", &Reach::Online, None)
     );
     assert_eq!(roster.tunnels, Some(5));
 
@@ -1248,7 +1248,11 @@ async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
     account.look_again();
     let roster = asked(&account).await;
     assert!(matches!(roster.machines[0].reach, Reach::Offline { .. }));
-    assert!(roster.machines[0].other_version, "one from before versions");
+    let older = Some(crate::failure::Cause::Outdated);
+    assert_eq!(
+        roster.machines[0].other_version, older,
+        "one from before versions"
+    );
 
     // A list that is not given leaves the one there is.
     { stage.there.instead.lock().expect("instead") }.insert(list.to_owned(), (503, json!({})));
