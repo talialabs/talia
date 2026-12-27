@@ -24,18 +24,29 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
 
 ## Works
 
-- **Source**: only read. SQLite's backup, in one step, from a read-only connection: `readonly_shm` while there is a
+- **Source**: only read, from a read-only connection: `readonly_shm` while there is a
   write-ahead log, `immutable` when there is none (then the file must not have changed meanwhile, or it tries
   again). Opening a database the usual way would leave `-wal` and `-shm` beside it. A database of any migration up
   to head is accepted and upgraded in the copy. A home that only has the first
   generation's `state.sqlite` is copied to `statev2.sqlite` and upgraded there, as upstream does at its first
-  start; its threads are converted by the server (below). Such a copy (any with `auto_vacuum` off) is then
-  written anew beside itself and swapped in (`Store::rewrite_into`, `VACUUM INTO` as upstream): one more copy
-  on the target's disk and none in the temporary folder. Without it the space of what the
-  upgrade drops stays, and so do old pairing codes: of 20 000 in a home at migration 25, most could still be
-  read in the file. While it copies it says every five seconds how far it is, from the
-  size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
-  running app would start it over.
+  start; its threads are converted by the server (below).
+- **Why there is a copy at all**, though the source is only read: its rows are brought to talia's migration, and the work in
+  them is ended, which writes to them. Reading them out of the source thread by thread was looked at and not done: all of the
+  upgrade would have to be written a second time for single rows, and one read transaction from start to end keeps the log
+  of a T3 Code that is at work from being emptied, so that log grows on the same disk.
+- **Three ways of copying the database** (`source.rs`, `How`), the first that this disk and database can:
+  - *Shared*: the file system shares its blocks (APFS, btrfs, XFS; source and target on one disk): `cp -c` or
+    `cp --reflink=always` of the file, then of its log, while a read transaction is open. It takes no room but for what is changed in it
+    afterwards. Why the two are one state though T3 Code goes on writing is at `share`; the test writes and empties
+    the log without a pause. Not for a new talia from a file with `auto_vacuum` off: such a copy could never shrink.
+  - *Anew*: `VACUUM INTO` from the read-only connection. Free pages do not come, and the copy shrinks on its own from then on. What the upgrade
+    drops is given back in one step (`Store::give_back_free_pages`; `incremental_vacuum` looks through all free pages for each).
+  - *Pages*: SQLite's backup in one step, only for a database that a damaged page keeps from being written anew. Then, with
+    `auto_vacuum` off, written anew after the upgrade.
+
+  Old pairing codes are in the free pages of a file that is copied as it is with `auto_vacuum` off: of 20 000 in a home at migration 25, most
+  could still be read. Written anew they are gone. While a copy is made it says every five seconds how far it is, from the size the new
+  file has: SQLite tells nothing meanwhile.
 - **A newer T3 Code** (`newer.rs`): the pin is a nightly, and the stable versions go past it. Migrations after
   talia's head mostly add an index, a column or a table. So the copy is compared with an empty database at head
   (`talia_store::empty_at_head`) and brought back to it: tables, columns, indexes and triggers that talia does not know go,
@@ -44,12 +55,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   refuses the import and is named; nothing is guessed. The threads of such a copy are all read once, also those at rest, because a
   record may say something talia cannot read. It is the shape that decides, not a list of versions, so a new T3 Code
   needs no new talia as long as it only adds.
-- **Space** (`space.rs`): the peak per disk, counted before anything is copied: attachments and conversations,
-  plus the larger of what follows one another: the database one and a half times with the upgrade's sort files
-  (upgrade and log), or, where it is written anew, the database and its live pages with a tenth more. The sort
-  files (half the database, only for an upgrade) count for the temporary folder's disk where that is another.
-  The error says for each disk that lacks room what it needs, has and lacks. The factors are margins, not
-  measured on a large upgrade. Disks are told apart by device number, which Btrfs subvolumes do not share.
+- **Space** (`space.rs`): the numbers follow with the measurement.
 - **One import at a time** on a target: a `flock` on the folder itself, from before leftovers are removed until
   the new state is in place; it leaves no file and goes with the process. A server asks for it
   (`talia_import::is_running`) before it writes into `userdata`, and while it is held does not start: one

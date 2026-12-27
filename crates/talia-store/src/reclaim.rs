@@ -454,4 +454,34 @@ mod tests {
         assert_eq!(format_bytes(1_073_741_823), "1.00 GiB");
         assert_eq!(format_bytes(3_221_225_472), "3.00 GiB");
     }
+
+    #[test]
+    fn messages_that_both_have_are_compared_by_their_numbers() {
+        let of = |rows: &str| {
+            let conn = Connection::open_in_memory().unwrap();
+            let made =
+                "CREATE TABLE orchestration_v2_projection_messages (message_id TEXT PRIMARY KEY)";
+            conn.execute_batch(made).unwrap();
+            let insert = format!(
+                "INSERT INTO orchestration_v2_projection_messages (rowid, message_id) VALUES {rows}"
+            );
+            conn.execute_batch(&insert).unwrap();
+            conn
+        };
+        let written = of("(1, 'a'), (5, 'c'), (7, 'd')");
+        for (rows, kept) in [
+            ("(1, 'a'), (5, 'c'), (7, 'd')", true),
+            // Some came and went while it was written.
+            ("(1, 'a'), (3, 'b'), (7, 'd'), (9, 'e')", true),
+            ("(9, 'e')", true),
+            ("(1, 'a'), (3, 'c'), (7, 'd')", false),
+            ("(3, 'b'), (8, 'd')", false),
+        ] {
+            assert_eq!(
+                keep_their_rows(&of(rows), &written).unwrap(),
+                kept,
+                "{rows}"
+            );
+        }
+    }
 }

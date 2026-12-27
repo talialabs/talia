@@ -51,14 +51,16 @@ and a half times the database's size, as `talia import` does, and fails the star
 if that is not there. `talia import` does not set it: its copy is the app's own
 database. Upstream's server makes no such copy; its service does, for an update.
 
-Where the file system can share blocks (btrfs, XFS, APFS), the copy is a clone by
+Where the file system can share blocks (btrfs, XFS, APFS; asked by cloning a small file, on a Mac with `fclonefileat`, as `cp -c`
+there copies in full without a word), the copy is a clone by
 `cp`, made after the log is emptied and while a transaction keeps writers out; then
 a tenth of the size free is enough, and at least 1 GiB. Not looked at: btrfs can
 run out of room for metadata first (upstream reads that from sysfs); then the full
 copy is tried.
 
-`Store::copy_before_import` makes the same copy of a running talia's database before an import writes into it,
-`statev2.sqlite.before-import-<time>`. It never writes over one that is there, and keeps the two newest and those that imports that were cut off name.
+`Store::copy_before_import` copies a running talia's database before an import writes into it, to
+`statev2.sqlite.before-import-<time>`: as a clone on the writer's connection, a moment in which nobody writes, where blocks can
+be shared (three tries, as a reader can keep the log from being emptied), else in full from a reader while the server goes on. It never writes over one that is there, and keeps the two newest and those that imports that were cut off name.
 
 Two copies are kept, from before the last two updates. A version that fails after one
 of several migrations is started again by systemd and copies again, so nothing is
