@@ -8,6 +8,7 @@ use crate::connect::Yes;
 use crate::offline::Keeper;
 use crate::routes::Found;
 use crate::store::{Direct, Store};
+use crate::transport::Trust;
 
 const OWN: &str = "http://192.168.1.10:3773";
 const FARTHER: &str = "https://desk.example.com";
@@ -360,6 +361,7 @@ async fn a_machine_that_tells_no_list_is_waited_for_a_minute_and_no_longer() {
     tokio::time::pause();
     let mut worker = with_one_from_before();
     let account = Route::over_connect(ACCOUNT, machine);
+    worker.gate = Gate::by(account.clone(), Vec::new(), Trust::default());
     worker.change_ways(vec![account.clone()]);
     assert_eq!(saved(&worker), [ACCOUNT, OWN]);
     worker.gate.open(account);
@@ -402,6 +404,7 @@ async fn what_was_paired_over_another_account_does_not_come_back_with_the_list()
         sure: false,
     }];
     let account = Route::over_connect(ACCOUNT, machine);
+    worker.gate = Gate::by(account.clone(), Vec::new(), Trust::default());
     worker.change_ways(vec![account.clone()]);
     worker.gate.open(account);
     let told = json!([{"httpBaseUrl": OWN, "kind": "lan"}]);
