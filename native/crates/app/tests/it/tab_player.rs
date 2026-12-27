@@ -107,16 +107,18 @@ fn a_video_of_the_project_plays_in_its_tab_and_only_when_it_is_told_to() {
     assert!(path.starts_with('/') && path.ends_with(CLIP), "{path}");
     let all = format!("{:?}", actions(&runtime));
     assert!(!all.contains("projects.readFile"), "it is no text: {all}");
-    let whole = |action: &Action| {
-        matches!(
-            action,
+    // The projects' icons are got whole too: only the video must not be.
+    let whole: Vec<String> = (actions(&runtime).iter())
+        .filter_map(|action| match action {
             Action::Fetch {
-                source: Source::Path(_),
+                source: Source::Path(path),
                 ..
-            }
-        )
-    };
-    assert!(!actions(&runtime).iter().any(whole), "it is not got whole");
+            } => Some(path.clone()),
+            _ => None,
+        })
+        .filter(|path| path.ends_with(".mp4"))
+        .collect();
+    assert!(whole.is_empty(), "it is not got whole: {whole:?}");
     let clip = made.clip("night run.mp4");
     assert_eq!(clip.state.get(), State::Ready);
     // As large as the tab lets it be, in its own shape and in the middle.
