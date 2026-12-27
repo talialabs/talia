@@ -5617,16 +5617,25 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
       because of an answer: over plain HTTP whoever is in between can give it.
     - The connection goes over to the new session as to a better way, without a break (`Route::takes_over`). Another
       running copy of the app hears of a pairing at its next start.
-  - **Paired by its address** (`ByKey::learns`, `client/learned.rs`, `store/learned.rs`): such a machine's other
-    addresses become ways without the account. For each the machine gives a session of its own, as with "Pair directly"
-    but by itself: who is there says that it is the machine; the machine gives a one-time code over the connection
-    of the pairing that is up; the code, good for this device's key alone, goes to that address, on the connection on
-    which the machine has just said who it is. A code that comes to nothing is taken back.
+  - **Paired by its address** (`ByKey::asks_there`, `Teaching::learns`, `client/learned.rs`, `store/learned.rs`): such a
+    machine's other addresses become ways without the account. For each the machine gives a session of its own, as with
+    "Pair directly" but by itself: who is there says that it is the machine; the machine gives a one-time code over the
+    connection of the pairing that is up; the code, good for this device's key alone, goes to that address, on the
+    connection on which the machine has just said who it is. A code that comes to nothing is taken back.
     - Only over a pairing whose session is bound to this device's key, and only after the machine renewed it in this
       run (`ByKey::teaches`). A plain one, that of a start code, one from before, SSH and this computer's own server learn
       nothing. Neither does a session that may let nobody in (`access:write`).
     - The code asks for the rights that the session of the pairing has, but for `relay:configure`, which a press may
-      have given to that one alone. The machine checks it (`may_give`), and needed nothing for any of this.
+      have given to that one alone. The machine checks it (`may_give`), and needed nothing for any of this. A press on
+      the switch of Talia Connect while a learned address is in use gives `relay:configure` to the session of that
+      address, as at a paired one: it is the person's own press. At an address at home the person is asked for that link
+      anew, as at a paired one; the yes to the address is none to a link (`Keys::protected`).
+    - **What the machine tells counts as much as the connection it comes over.** Over HTTPS all of it is taken. Over a paired
+      address that nothing encrypts these are taken (`read_in_doubt`): what is at home, after the yes, and what is
+      Tailscale's, numbers and `*.ts.net`, over Tailscale's own interface alone, HTTPS as well (`Found::held`, kept with
+      the entry). No other HTTPS address; a person can add one by hand. A held one counts as plain for what the app offers
+      to others (`Way::is_plain`).
+    - The list counts for the connection it came over. A new one begins with none.
     - The rules for addresses that nothing encrypts are the same: before the yes such an address is asked who it is and
       nothing else. The id is public and no proof, here as there: over HTTPS and Tailscale the address itself is sure, over
       plain HTTP somebody in between can pass the code on, and has nothing of it without the key.
@@ -5635,18 +5644,27 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
     - The session of an address that is not in use is renewed once a day, that of the pairing too, or it would end after
       30 days while the machine is used at the other one. As in upstream, whose one session is in use at every address.
     - They are in `learned.json`, as `direct.json` (0600, also on a Mac; nothing without the key), with the paired
-      address and the digest of the pairing. They go with that address, with the machine, and when it is paired anew.
-      `sessions.json` is not touched, and an app from before does not see any of it.
+      address and the digest of the pairing. They go with that address, with the machine, and when it is paired anew, also
+      while no client runs; what an app from before paired anew is noticed at the next start. Before a session is asked
+      for and before it is written down, the store compares the pairing with the one that is saved now, so a second running
+      app that still has the old one changes nothing. `sessions.json` is not touched, and an app from before does not see
+      any of it.
     - With an account that has the machine too, nothing is learned this way, as the account opens the addresses. What there is
       stays in use, and goes before the account's. Signing out takes none of it away.
-    - One that is told no longer is used on, as Tailscale may be off for a moment. After half an hour, or when there are 16,
-      the machine is told to end it. One that the machine refuses is not used again in this run, never ends the tries of the
-      paired address (`Class::Ended`), and stays on the disk until there is another one.
+    - **No session is ended from here.** For that the machine's name for it is needed, and nothing says for sure which one it
+      is: the list of devices names no key, and another device may be paired in the same moment. A session that is of no use any more (paired anew, refused, made
+      room, the answer lost) ends 30 days after its last use, by the machine's own rule, or when its owner removes the
+      device. That they do not pile up: one that is told no longer is kept and used on, not forgotten and asked for anew
+      when it is back; and at most 32 are asked for of one machine in 30 days, counted in `learned.json` before each
+      (`Store::may_learn`). A code that is known to be unused does not count.
+    - At most 16. When there are as many and another could be had, one goes: the longest unused of those that were not
+      renewed for 30 days, or that the machine tells no longer. The second counts only over a paired address that is
+      encrypted.
+    - One that the machine refuses is not used again in this run, never ends the tries of the paired address
+      (`Class::Ended`), and stays on the disk until there is another one.
     - "Authorized clients" on the machine has a row for each address. Whoever removes one there ends all of this device's.
       There is no button for a single one in the app: it would be learned again, as in upstream.
-    - A machine that is switched off has no client, so nobody calls its addresses; what was under way is given up. Then,
-      and when the paired address is taken away in that moment, a session may stay in the machine's list whose token is
-      kept nowhere.
+    - A machine that is switched off has no client, so nobody calls its addresses; what was under way is given up.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
