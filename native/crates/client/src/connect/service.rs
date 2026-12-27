@@ -604,7 +604,7 @@ mod tests {
         let ended =
             [&*own, &*spaced[0], &*spaced[1], &*short, "", "ö", &*other].map(|key| (key, true));
         let apps = read_apps(list(&ended), &own);
-        assert_eq!(apps.ended, [other.clone()]);
+        assert_eq!(apps.ended, std::slice::from_ref(&other));
         assert!(!apps.confirmed, "it was ended");
 
         let apps = read_apps(list(&[(&*own, false), (&*other, false)]), &own);
