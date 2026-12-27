@@ -354,6 +354,6 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
             false,
         ),
     ] {
-        assert_eq!(way.tells_addresses(), are_offered, "{what}");
+        assert_eq!(!way.is_plain(), are_offered, "{what}");
     }
 }

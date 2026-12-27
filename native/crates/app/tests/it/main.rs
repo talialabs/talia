@@ -169,6 +169,7 @@ mod parts_only;
 mod pasted;
 mod pasted_files;
 mod pdf;
+mod phone;
 mod places;
 mod players;
 mod preferences;

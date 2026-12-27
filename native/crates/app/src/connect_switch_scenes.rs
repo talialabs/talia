@@ -7,9 +7,10 @@ use talia_native_client::connect::{
     Ask, Failure, Heard, Known, LinkState, LinkStep, Reach, SignIn, Told,
 };
 use talia_native_client::ssh::Target;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Machine};
 
 pub use crate::access_scenes::may_everything;
+use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::connect_devices_scenes::{requires, snapshot};
 use crate::connect_scenes::machine;
@@ -43,6 +44,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-switch-older", |app| older(app, false)),
     ("connect-switch-older-dark", |app| older(app, true)),
+    ("connect-switch-unencrypted", |app| unencrypted(app, false)),
+    ("connect-switch-unencrypted-dark", |app| {
+        unencrypted(app, true);
+    }),
     ("connect-switch-ssh", |app| over_ssh(app, false)),
     ("connect-switch-ssh-dark", |app| over_ssh(app, true)),
 ];
@@ -202,6 +207,32 @@ pub fn no_place() -> Failure {
     }
 }
 
+/// The page about phones, of a machine that stands so. None: it has not answered.
+pub(crate) fn phone(app: &mut App, dark: bool, sign_in: SignIn, state: Option<&Value>) {
+    access_scenes::open(app, dark, "https://box.example.ts.net");
+    app.connect.shows(sign_in);
+    // The shown server is the one on this computer.
+    let id = app.shown_server().to_owned();
+    app.machines.known.retain(|one| one.environment_id != id);
+    app.machines.known.push(Machine {
+        environment_id: id,
+        label: "Box".to_owned(),
+        origin: "http://127.0.0.1:4773".to_owned(),
+        current: true,
+    });
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.set_config(&settings_scenes::config(46));
+        requires(main, false);
+        main.open_settings(Page::Phone);
+        main.want_connect_state(true, now);
+        main.ask_connect_state(now);
+        if let Some(state) = state {
+            says(main, state);
+        }
+    }
+}
+
 fn page(app: &mut App, dark: bool, sign_in: SignIn, state: &Value) {
     access_scenes::open(app, dark, "https://box.example.ts.net");
     app.connect.shows(sign_in);
@@ -246,6 +277,14 @@ fn works(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &unlinked());
     if let Some(main) = app.main_mut() {
         main.show_connect_step(LinkStep::Opening);
+    }
+}
+
+/// A press found only a way that nothing encrypts.
+fn unencrypted(app: &mut App, dark: bool) {
+    page(app, dark, signed_in(), &unlinked());
+    if let Some(main) = app.main_mut() {
+        main.show_connect_question();
     }
 }
 

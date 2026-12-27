@@ -6,6 +6,9 @@
 //! the machine takes that. The app carries it, with the account's token on one side and its session
 //! at this one machine ([`Keys`]) on the other.
 //!
+//! All that goes to the machine for a new link goes over one way, which nobody in between can read. If
+//! there is none, nothing is sent before the person has said yes ([`Told::Unencrypted`]).
+//!
 //! It runs on the account's own thread: the settings may be closed, the connection to the machine
 //! may go away, and an app that quits waits for it as long as it can ([`Account::finish`]). What the service has given
 //! is handed to the machine or taken back. That holds also when the person signs out in between:
@@ -36,6 +39,9 @@ const PATIENCE: Duration = Duration::from_mins(1);
 /// What a machine says for itself is one sentence or two.
 const LONGEST: usize = 600;
 const TUNNEL: &str = "cloudflare_tunnel";
+/// How long a protected way to the machine is looked for, all of them together, before the person is
+/// asked or told: somebody waits for it.
+const LOOKS: Duration = Duration::from_secs(8);
 /// How often taking a link back is tried.
 const TAKES: u32 = 2;
 /// How long a connection to the machine that was lost on the way is waited for.
@@ -195,6 +201,9 @@ pub enum Told {
     Step(Step),
     /// With what a person should know although it went well.
     Done(Result<Option<String>, Failure>),
+    /// The end as well: nothing encrypts the way to the machine, so nothing was sent. The person is
+    /// asked, and their yes is another press ([`Ask::Switch`]).
+    Unencrypted,
 }
 
 const SIGN_IN_FIRST: &str = "Sign in to Talia Connect before enabling this.";
@@ -207,6 +216,8 @@ pub(super) const ELSEWHERE: &str = "This machine is linked with another service,
 const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
     was linked.";
 const NOT_GIVEN: &str = "Could not switch Talia Connect on";
+const NOT_OVER_TAILSCALE: &str = "The machine did not answer over Tailscale, so it was not linked. \
+    Check that Tailscale is on here and on the machine, then turn this on again.";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
@@ -320,7 +331,7 @@ pub(crate) async fn state(keys: &Keys) -> Known {
         // An older server has no such route, or answers with its page.
         Err(Not::Said(StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, _)) => Known::Old,
         Ok(body) => match serde_json::from_slice(&body) {
-            Ok(state) => Known::Read(LinkState::heard(state, keys.tells_addresses())),
+            Ok(state) => Known::Read(LinkState::heard(state, !keys.is_plain())),
             Err(_) if body.trim_ascii_start().starts_with(b"<") => Known::Old,
             Err(_) => unreadable(&Not::Heard("The answer cannot be read.".to_owned())),
         },
@@ -352,7 +363,7 @@ async fn hold(keys: &Keys, on: bool) -> Result<LinkState, Failure> {
         .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(what))?;
     // One that does not know the setting says yes all the same.
     if state.hold_webhooks_while_offline == Some(on) {
-        Ok(state.heard(keys.tells_addresses()))
+        Ok(state.heard(!keys.is_plain()))
     } else {
         Err(Failure::new(NO_HOLD))
     }
@@ -520,8 +531,13 @@ pub enum Ask {
     State,
     /// The same, after the machine has looked anew whether it is reached from outside.
     Look,
-    /// To link it, or to end the link.
-    Switch { account: Account, on: bool },
+    /// To link it, or to end the link. `unencrypted`: the person has said yes to a new link over a way
+    /// that nothing encrypts, should there be no other.
+    Switch {
+        account: Account,
+        on: bool,
+        unencrypted: bool,
+    },
     /// Whether the service keeps webhook requests while the machine is away.
     Hold { on: bool },
 }
@@ -531,6 +547,9 @@ impl std::fmt::Debug for Ask {
         match self {
             Self::State => out.write_str("State"),
             Self::Look => out.write_str("Look"),
+            Self::Switch {
+                unencrypted: true, ..
+            } => out.write_str("Switch(true, unencrypted)"),
             Self::Switch { on, .. } => write!(out, "Switch({on})"),
             Self::Hold { on } => write!(out, "Hold({on})"),
         }
@@ -548,7 +567,7 @@ pub enum Heard {
 
 /// Asks, and gives `hear` all that comes of it. For a thread of the client's.
 pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + 'static) {
-    let (account, on) = match ask {
+    let (account, on, unencrypted) = match ask {
         Ask::State => {
             tokio::spawn(async move { hear(Heard::State(state(&keys).await)) });
             return;
@@ -565,11 +584,15 @@ pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + '
             tokio::spawn(async move { hear(Heard::Held(hold(&keys, on).await)) });
             return;
         }
-        Ask::Switch { account, on } => (account, on),
+        Ask::Switch {
+            account,
+            on,
+            unencrypted,
+        } => (account, on, unencrypted),
     };
     let hear = Arc::new(hear);
     let tell = Arc::clone(&hear);
-    if !account.switch(keys, on, move |told| tell(Heard::Told(told))) {
+    if !account.switch(keys, on, unencrypted, move |told| tell(Heard::Told(told))) {
         let busy = Failure::new("This machine is being linked or unlinked already.");
         hear(Heard::Told(Told::Done(Err(busy))));
     }
@@ -607,12 +630,13 @@ impl Account {
     }
 
     /// Links the machine that `keys` are of to this account, or ends its link. `tell` hears each
-    /// step and then the end, whatever becomes of whoever pressed. Does nothing, and says false,
-    /// while that machine is being switched already.
+    /// step and then the end, whatever becomes of whoever pressed. `unencrypted` as in
+    /// [`Ask::Switch`]. Does nothing, and says false, while that machine is being switched already.
     pub(crate) fn switch(
         &self,
         keys: Keys,
         on: bool,
+        unencrypted: bool,
         tell: impl Fn(Told) + Send + Sync + 'static,
     ) -> bool {
         let Some(place) = Turn::take(self.inner(), &keys.environment_id()) else {
@@ -626,28 +650,78 @@ impl Account {
         };
         self.aside(move |inner| async move {
             let tell: Box<Tell> = Box::new(tell);
-            let done = if on {
-                let linked = inner.link(turn, user.as_deref(), &keys, &tell).await;
-                linked.map(|()| None)
+            let told = if on {
+                let linked = inner.link(turn, user.as_deref(), &keys, unencrypted, &tell);
+                match linked.await {
+                    Ok(true) => Told::Done(Ok(None)),
+                    Ok(false) => Told::Unencrypted,
+                    Err(failure) => Told::Done(Err(failure)),
+                }
             } else {
-                inner.unlink(turn, user.as_deref(), &keys, &tell).await
+                Told::Done(inner.unlink(turn, user.as_deref(), &keys, &tell).await)
             };
             // Whoever hears the end may press again.
             drop(place);
-            tell(Told::Done(done));
+            tell(told);
         });
         true
     }
 }
 
+/// The way that all of a new link goes over, with what the machine says there: the first of the
+/// protected ones where the sign-in may link the machine, and else the one in use, for what is to be said
+/// then. Without what it says: nothing encrypts that one, and the person is asked first. A number of
+/// Tailscale's is never such a one: it is held to Tailscale, or not used.
+async fn way_to_link(keys: &Keys) -> Result<(Keys, Option<Known>), Failure> {
+    let until = Instant::now() + LOOKS;
+    let now = keys.pinned();
+    // Who answers is asked everywhere at once. The order counts among those that do.
+    let ways: Vec<_> = { keys.protected().into_iter() }
+        .map(|way| {
+            let asked = way.clone();
+            (way, tokio::spawn(async move { asked.is_answered().await }))
+        })
+        .collect();
+    let mut in_use = None;
+    for (way, answers) in ways {
+        if !answers.await.unwrap_or(false) {
+            continue;
+        }
+        let Ok(known) = tokio::time::timeout_at(until, state(&way)).await else {
+            break;
+        };
+        if matches!(&known, Known::Read(state) if state.goes_on_here()) {
+            return Ok((way, Some(known)));
+        }
+        if in_use.is_none() && way.origin() == now.origin() {
+            in_use = Some((way, known));
+        }
+    }
+    if let Some((way, known)) = in_use {
+        return Ok((way, Some(known)));
+    }
+    if !now.is_plain() {
+        let known = state(&now).await;
+        return Ok((now, Some(known)));
+    }
+    let is_at_tailscale = tokio::time::timeout_at(until, now.is_at_tailscale()).await;
+    if is_at_tailscale.unwrap_or(false) {
+        return Err(Failure::new(NOT_OVER_TAILSCALE));
+    }
+    Ok((now.beside_tailscale(), None))
+}
+
 impl Inner {
+    /// False when nothing was sent, as nothing encrypts the way to the machine and the person has not
+    /// said yes to that.
     async fn link(
         self: &Arc<Self>,
         turn: Option<u64>,
         user: Option<&str>,
         keys: &Keys,
+        unencrypted: bool,
         tell: &Tell,
-    ) -> Result<(), Failure> {
+    ) -> Result<bool, Failure> {
         let turn = turn.ok_or_else(|| Failure::new(SIGN_IN_FIRST))?;
         let id = &*keys.environment_id();
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
@@ -656,14 +730,19 @@ impl Inner {
         // Asked now, and not what was heard when the page was drawn. What it says of a sign-in is of
         // the one that asks, and another way may go by another: so all that needs the right goes by
         // this one, to the end.
-        let first = keys.pinned();
-        match state(&first).await {
+        let (first, known) = way_to_link(keys).await?;
+        let known = match known {
+            Some(known) => known,
+            None if !unencrypted => return Ok(false),
+            None => state(&first).await,
+        };
+        match known {
             Known::Read(state) if state.is_elsewhere(service) => {
                 return Err(Failure::new(ELSEWHERE));
             }
             Known::Read(state) if state.is_anothers(user) => return Err(Failure::new(ANOTHERS)),
             // Somebody else was faster.
-            Known::Read(state) if !state.needs_link() => return Ok(()),
+            Known::Read(state) if !state.needs_link() => return Ok(true),
             Known::Read(state) if state.is_given_right() => {
                 tell(Told::Step(Step::Allowing));
                 let given = machine(&first, "/api/talia/connect-right", None).await;
@@ -715,7 +794,7 @@ impl Inner {
                 let _ = tokio::time::timeout(RETURNS, keys.connected()).await;
                 let failure = match link.is_of(id).and_then(|()| still()) {
                     Ok(()) => match self.hand_over(&link, &first, keys, tell).await {
-                        Ok(()) => return Ok(()),
+                        Ok(()) => return Ok(true),
                         // It has the link and says what is not well with it.
                         Err((failure, true)) => return Err(failure),
                         Err((failure, false)) => failure,

@@ -177,7 +177,7 @@ impl Worker {
         for told in events.iter().filter_map(endpoints) {
             self.hear_told(told);
         }
-        if !self.gate.active().tells_addresses() {
+        if self.gate.active().is_plain() {
             events.iter_mut().for_each(withhold);
         }
     }

@@ -163,6 +163,9 @@ pub enum Background {
     Stuck(String),
 }
 
+/// An address as a QR code for a terminal. None for one that is too long.
+pub type Draws = fn(&str) -> Option<String>;
+
 pub struct Around<'a> {
     pub host: &'a dyn Host,
     pub state_dir: PathBuf,
@@ -177,6 +180,8 @@ pub struct Around<'a> {
     pub host_name: String,
     pub version: &'a str,
     pub screen: Screen<'a>,
+    /// Draws an address so that a phone's camera takes it in. None where nobody would see it.
+    pub draws: Option<Draws>,
     /// Whether somebody watches: a look that `status` waits for is announced then.
     pub is_watched: bool,
 }
@@ -494,6 +499,14 @@ const ENDED_MEANWHILE: &str = "The link of this machine was ended meanwhile.";
 const TEST_SESSION: &str = "The talia that runs has a test session instead of a sign-in, so it is \
     not linked. One without it is.";
 const NOT_BEGUN: &str = "talia has not begun; it may be a version without Talia Connect";
+
+/// For a phone: the page's address and nothing else. Whoever sees it has to sign in all the same.
+fn scan(page: &str, draws: Option<Draws>) -> String {
+    let drawn = draws.and_then(|draw| draw(page));
+    drawn.map_or_else(String::new, |drawn| {
+        format!("Or scan this with your phone. It opens that page, where you sign in:\n\n{drawn}\n")
+    })
+}
 
 impl Word {
     fn words(self) -> &'static str {
@@ -851,4 +864,22 @@ async fn take_out(around: &Around<'_>, place: &Place) -> Result<Option<bool>, St
     }
     let taken = service.unlink(&signed_in.access_token, &id).await;
     taken.map(Some).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_phone_is_led_to_the_page_only_where_somebody_sees_it() {
+        let page = "https://page.example";
+        assert_eq!(scan(page, None), "");
+        assert_eq!(scan(page, Some(|_| None)), "");
+        let said = scan(page, Some(|address| Some(format!("<{address}>"))));
+        assert_eq!(
+            said,
+            "Or scan this with your phone. It opens that page, where you sign in:\n\n\
+             <https://page.example>\n"
+        );
+    }
 }
