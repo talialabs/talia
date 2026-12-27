@@ -606,7 +606,7 @@ impl Main {
     }
 
     /// Has the rest of one that was started got ahead, as long as it is there.
-    fn play_on(&self, key: &str) {
+    fn play_on(&mut self, key: &str) {
         let held = self.seen.players.held.get(key);
         if let Some(held) = held.filter(|held| held.wanted)
             && let Some(address) = held.address.clone()

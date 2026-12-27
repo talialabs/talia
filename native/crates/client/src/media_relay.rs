@@ -433,7 +433,7 @@ fn wanted(headers: &HeaderMap, size: u64) -> Option<Result<(u64, u64), StatusCod
         .split_once('-')?;
     let number = |text: &str| (!text.is_empty()).then(|| text.parse::<u64>().ok());
     let (first, last) = match (number(first), number(last)) {
-        (Some(first), last) => (first?, last.map_or(Some(size - 1), |last| last)?),
+        (Some(first), last) => (first?, last.unwrap_or(Some(size - 1))?),
         (None, Some(end)) => (size.saturating_sub(end?), size - 1),
         (None, None) => return None,
     };
