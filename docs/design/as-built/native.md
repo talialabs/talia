@@ -6334,7 +6334,10 @@ page only while it is marked, in a world that the page's scripts do not reach.
 - WebKit takes a script of the app's for a press of the person's, in each world, for the whole process, and for what the page then does by a
   timer. How long that lasts is the page's to choose. So once one ran the engines refuse what a page may do only after a press (opening tabs, asking for
   files, going to this computer's addresses) until the tab is really pressed again. That holds for all tabs that opened one another, since they share a
-  process. What they cannot refuse: the page can write to the clipboard then. What an agent's press opens in such a tab can be refused with it, and
+  process. What they do not refuse: the page can write to the
+  clipboard then, at once or by a timer it sets within about a second (tried in both engines). In T3 Code's own tab a page may do so whenever it has
+  the focus (read, not tried). On a Mac `_evaluateJavaScript:…withUserGesture:completionHandler:` would close it (tried), but it does not wait for an
+  asynchronous script. What an agent's press opens in such a tab can be refused with it, and
   a press by VoiceOver may be until a key or a button is pressed (not tried).
 - One script for the pointer and one for the wheel are under way at a time; what comes meanwhile is taken together.
 - However it ends, the page has the keyboard again (`keys_back`).
