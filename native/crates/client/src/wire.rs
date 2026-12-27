@@ -46,7 +46,20 @@ pub struct Environment {
     #[serde(default)]
     pub orchestration_protocol_version: Option<i64>,
     #[serde(default)]
+    pub server_version: Option<String>,
+    #[serde(default)]
     pub capabilities: Capabilities,
+}
+
+impl Environment {
+    /// Another one with each release of the server. `serverVersion` alone is the same through many of
+    /// talia. None where it does not say.
+    pub(crate) fn release(&self) -> Option<String> {
+        let installation = self.capabilities.server_installation.as_ref();
+        let release = installation.and_then(|it| it["release"].as_str());
+        let version = self.server_version.as_ref()?;
+        Some(format!("{version} {}", release.unwrap_or_default()))
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

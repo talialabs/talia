@@ -15,15 +15,15 @@ use crate::{ONE_AT_A_TIME, THREAD, answered, send, until};
 const OFFER: &str = "sec-websocket-extensions: ";
 
 #[derive(Default)]
-struct Passed {
+pub(crate) struct Passed {
     /// What the app asked the server.
     asked: Mutex<String>,
     /// How many bytes came from the server.
-    came: AtomicUsize,
+    pub(crate) came: AtomicUsize,
 }
 
 /// Passes everything on to `port`. As before an older server, `without` the app's offer to unpack.
-async fn relay(port: u16, without: bool) -> (u16, Arc<Passed>) {
+pub(crate) async fn relay(port: u16, without: bool) -> (u16, Arc<Passed>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let own = listener.local_addr().expect("an address").port();
     let passed = Arc::<Passed>::default();

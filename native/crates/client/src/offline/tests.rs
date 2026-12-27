@@ -209,14 +209,201 @@ fn the_kept_thread_reads_as_the_live_one_and_asks_for_all_of_it() {
     let place = Place::new(store, &session);
     for upto in 1..=stream().len() {
         let (live, _) = keep_thread(&place, "t", &stream()[..upto]);
-        let kept = record::read(&place, "t").unwrap();
+        let kept = record::read(&place, "t").unwrap().fold;
         assert_eq!(shown(&kept.view()), shown(&live.view()), "after {upto}");
         assert_eq!(kept.sequence(), None);
         assert!(kept.view().loaded);
     }
-    let kept = record::read(&place, "t").unwrap();
+    let kept = record::read(&place, "t").unwrap().fold;
     assert_eq!(shown(&kept.view())[1], ("answer".into(), "Done 👋".into()));
     assert!(record::read(&place, "another").is_none());
+}
+
+/// Turns with everything that the shorter copy leaves out, or puts in another order.
+fn long_stream() -> Vec<Value> {
+    let row = |id: &str, ordinal: i64, text: &str, streaming: bool| {
+        let mut row = answer(text, streaming);
+        row["id"] = id.into();
+        row["ordinal"] = ordinal.into();
+        row
+    };
+    let delta = |sequence: i64, id: &str, offset: usize, chunk: &str| {
+        json!({"kind": "text-delta", "sequence": sequence, "target": "turn-item",
+            "id": id, "offset": offset, "chunk": chunk})
+    };
+    let mut all = stream();
+    all.extend([
+        event(
+            18,
+            "thread.metadata-updated",
+            json!({"id": "t", "title": "Renamed",
+            "activeProviderThreadId": "agent"}),
+        ),
+        event(
+            19,
+            "run.created",
+            json!({"id": "second", "status": "running", "ordinal": 2}),
+        ),
+        event(20, "turn-item.updated", row("a", 5, "", true)),
+        event(21, "turn-item.updated", row("b", 5, "", true)),
+        delta(22, "a", 0, "Light"),
+        delta(23, "b", 0, "Buoy"),
+        event(24, "turn-item.updated", row("a", 5, "Light", true)),
+        delta(25, "a", 5, "house"),
+        event(26, "turn-item.updated", row("a", 5, "Lighthouse", true)),
+        // It moves behind the other one.
+        event(27, "turn-item.updated", row("a", 7, "Lighthouse", true)),
+        delta(28, "a", 10, "s"),
+        delta(29, "b", 4, "s"),
+        event(
+            30,
+            "plan.updated",
+            json!({"id": "plan", "runId": "second", "kind": "todo_list", "status": "active",
+            "steps": [{"id": "one", "text": "Paint it", "status": "running"}]}),
+        ),
+        event(
+            31,
+            "subagent.updated",
+            json!({"id": "helper", "status": "running",
+            "title": "Look at the lamp"}),
+        ),
+        event(
+            32,
+            "thread.model-selection-updated",
+            json!({"id": "t", "title": "Renamed twice"}),
+        ),
+        event(33, "turn-item.updated", row("b", 5, "Buoys", false)),
+        event(
+            34,
+            "run.updated",
+            json!({"id": "second", "status": "rolled_back", "ordinal": 2}),
+        ),
+        event(35, "thread.archived", json!({"id": "t"})),
+    ]);
+    all
+}
+
+/// Everything that is shown of it, and its name.
+fn all_of(fold: &ThreadFold) -> String {
+    let view = fold.view();
+    let shown = (&view.items, &view.runs, &view.queued, &view.workflows);
+    let rest = (&view.subagents, &view.turns, &view.work, &view.tasks);
+    let last = (
+        &view.put_away,
+        &view.older,
+        &view.continuation,
+        &view.task_line,
+    );
+    format!("{} {shown:?} {rest:?} {last:?}", fold.title())
+}
+
+fn apply(fold: &mut ThreadFold, item: &Value) -> bool {
+    let item: ThreadItem = serde_json::from_value(item.clone()).unwrap();
+    fold.apply(item).unwrap()
+}
+
+/// As the client writes it that is connected to `server`.
+fn keep_of(place: &Place, server: Option<&str>, items: &[Value]) -> ThreadFold {
+    let mut fold = ThreadFold::new("t");
+    let mut record = Record::new("t");
+    record.reached(server.map(Arc::from));
+    for item in items {
+        if apply(&mut fold, item) {
+            record.hear(&raw(item.clone()));
+        }
+    }
+    record.changed(true, Instant::now());
+    place.prepare();
+    perform(place, record.take().unwrap()).unwrap();
+    fold
+}
+
+#[test]
+fn a_kept_thread_is_the_live_one_and_goes_on_as_that_does() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    let all = long_stream();
+    for upto in 1..=all.len() {
+        let mut live = keep_of(&place, Some("one"), &all[..upto]);
+        let kept = record::read(&place, "t").unwrap();
+        assert_eq!(kept.by.as_deref(), Some("one"), "after {upto}");
+        let (mut fold, mut record) = (kept.fold, kept.record);
+        assert_eq!(all_of(&fold), all_of(&live), "after {upto}");
+        // What changed nothing is not in the copy, and comes once more.
+        let from = fold.sequence().unwrap();
+        assert!(Some(from) <= live.sequence(), "after {upto}");
+        for item in &all[upto..] {
+            apply(&mut live, item);
+        }
+        for item in &all[1..] {
+            if item["sequence"].as_i64().unwrap() > from && apply(&mut fold, item) {
+                record.hear(&raw(item.clone()));
+            }
+        }
+        assert_eq!(all_of(&fold), all_of(&live), "from {upto} on");
+        // And the copy that is written after that.
+        record.changed(true, Instant::now());
+        perform(&place, record.take().unwrap()).unwrap();
+        let kept = record::read(&place, "t").unwrap();
+        assert_eq!(all_of(&kept.fold), all_of(&live), "again, from {upto} on");
+        assert_eq!(kept.fold.sequence(), Some(35));
+    }
+}
+
+#[test]
+fn a_copy_in_doubt_is_shown_and_not_gone_on_from() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    let only_shown = |why: &str| {
+        let kept = record::read(&place, "t").unwrap();
+        assert!(kept.fold.view().loaded, "{why}");
+        assert_eq!(kept.fold.sequence(), None, "{why}");
+        assert!(kept.by.is_none() && kept.record.is_empty(), "{why}");
+    };
+    keep_of(&place, None, &stream());
+    only_shown("the server did not say which it is, or an older version of the app wrote it");
+
+    // A question waits whose row is not there.
+    let request = json!({"id": "asked", "kind": "user_input", "status": "pending"});
+    let mut items = stream();
+    items.push(event(18, "runtime-request.updated", request));
+    keep_of(&place, Some("one"), &items);
+    only_shown("it lacks a question");
+
+    // One of its items came before the others.
+    keep_of(&place, Some("one"), &stream());
+    let file = place.thread("t").unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let odd = text.replace("\"sequence\":17", "\"sequence\":3");
+    assert_ne!(odd, text);
+    std::fs::write(&file, odd).unwrap();
+    only_shown("an item changes nothing");
+
+    // More came than is kept of what came.
+    let mut items = stream();
+    let long = "x".repeat(record::LIMIT / 3);
+    items.extend(
+        (18..22).map(|sequence| event(sequence, "something.of-the-thread", json!({"text": long}))),
+    );
+    let mut record = Record::new("t");
+    record.reached(Some("one".into()));
+    for item in items {
+        assert!(!record.hear(&raw(item)));
+    }
+    record.changed(true, Instant::now());
+    perform(&place, record.take().unwrap()).unwrap();
+    only_shown("it was too long");
+}
+
+#[test]
+fn another_release_of_the_server_does_not_go_on_from_a_copy() {
+    let (_folder, store, session) = saved();
+    let mut keeper = Keeper::new(store, &session);
+    assert!(!keeper.is_by_this(None) && !keeper.is_by_this(Some("one")));
+    keeper.reached(Some("one".into()));
+    assert!(!keeper.is_by_this(None) && keeper.is_by_this(Some("one")));
+    keeper.reached(Some("two".into()));
+    assert!(!keeper.is_by_this(Some("one")));
 }
 
 #[test]
@@ -243,7 +430,7 @@ fn how_a_message_ended_is_read_again_at_the_next_start() {
         "runs": [{"id": "run", "status": "interrupted"}],
         "turnItems": turns, "visibleTurnItems": rows}});
     let (live, _) = keep_thread(&place, "t", &[snapshot]);
-    let kept = record::read(&place, "t").unwrap();
+    let kept = record::read(&place, "t").unwrap().fold;
     for view in [live.view(), kept.view()] {
         let said: Vec<_> = (view.items.iter())
             .map(|item| item.ending.map(Ending::label))
@@ -519,6 +706,7 @@ fn a_file_that_is_too_large_is_not_read() {
     let job = Job::Thread {
         id: "t".into(),
         of: Vec::new(),
+        whole_by: None,
         items,
     };
     perform(&place, job).unwrap();
@@ -530,6 +718,7 @@ fn a_file_that_is_too_large_is_not_read() {
     let job = Job::Thread {
         id: "t".into(),
         of: Vec::new(),
+        whole_by: None,
         items: vec![raw(snapshot).into()],
     };
     perform(&place, job).unwrap();

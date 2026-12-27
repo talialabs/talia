@@ -18,7 +18,7 @@ mod found;
 mod list;
 mod record;
 
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -36,6 +36,7 @@ use crate::time::Millis;
 use config::ConfigCopy;
 use disk::{Job, Place, Writer};
 use list::ListCopy;
+pub(crate) use record::Kept;
 use record::Record;
 
 /// Changes that come together are written once.
@@ -93,6 +94,8 @@ pub(crate) struct Keeper {
     list_pace: Pace,
     /// The threads that are followed.
     threads: Vec<Record>,
+    /// See [`Keeper::reached`].
+    server: Option<Arc<str>>,
 }
 
 /// What was kept of the addresses that the machine told itself.
@@ -117,6 +120,7 @@ impl Keeper {
             list: ListCopy::default(),
             list_pace: Pace::new(LIST_EVERY),
             threads: Vec::new(),
+            server: None,
         }
     }
 
@@ -253,8 +257,34 @@ impl Keeper {
         }
     }
 
+    /// The client is connected to this release of the server, and asks it for threads in this way.
+    /// Another one may tell more in a snapshot than was kept, so a copy of its is only shown.
+    pub(crate) fn reached(&mut self, server: Option<String>) {
+        self.server = server.map(Arc::from);
+        for one in &mut self.threads {
+            one.reached(self.server.clone());
+        }
+    }
+
+    /// Whether the server in use can go on from a thread that was kept of `by`.
+    pub(crate) fn is_by_this(&self, by: Option<&str>) -> bool {
+        by.is_some() && by == self.server.as_deref()
+    }
+
+    /// The followed thread is as it was kept, and what comes now is written after it. Gives the thread
+    /// and the server that sent it.
+    pub(crate) fn go_on(&mut self, kept: Kept) -> (ThreadFold, Option<Arc<str>>) {
+        let Kept { fold, by, record } = kept;
+        let server = self.server.clone();
+        if let Some(one) = { self.record(record.id()) }.filter(|one| one.is_empty()) {
+            *one = record;
+            one.reached(server);
+        }
+        (fold, by)
+    }
+
     /// A thread as it was kept.
-    pub(crate) async fn read_thread(&self, id: &str) -> Option<ThreadFold> {
+    pub(crate) async fn read_thread(&self, id: &str) -> Option<Kept> {
         let (place, id) = (self.place.clone(), id.to_owned());
         tokio::task::spawn_blocking(move || record::read(&place, &id))
             .await
@@ -266,8 +296,10 @@ impl Keeper {
     pub(crate) fn list_item(&mut self, item: &RawValue) -> Option<String> {
         let heard = self.list.hear(item);
         if let Some(id) = heard.removed {
+            let server = self.server.clone();
             if let Some(thread) = self.record(&id) {
                 *thread = Record::new(&id);
+                thread.reached(server);
                 thread.gone = true;
             }
             self.writer.send(Job::Remove { id });
@@ -306,7 +338,9 @@ impl Keeper {
         }
         for id in ids {
             if self.record(id).is_none() {
-                self.threads.push(Record::new(id));
+                let mut one = Record::new(id);
+                one.reached(self.server.clone());
+                self.threads.push(one);
             }
         }
     }

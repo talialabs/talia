@@ -20,6 +20,7 @@ mod group_icon;
 mod groups;
 mod inbox;
 mod keys;
+mod kept_thread;
 mod mcp_frame;
 mod merged;
 mod order;

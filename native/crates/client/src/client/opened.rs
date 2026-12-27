@@ -10,6 +10,8 @@ use super::*;
 /// A thread that is followed.
 pub(super) struct Opened {
     pub(super) fold: ThreadFold,
+    /// The server that sent the copy it began with.
+    by: Option<Arc<str>>,
     /// Of its rows that are open.
     pub(super) details: Details,
     pub(super) request: Option<RequestId>,
@@ -30,6 +32,7 @@ impl Opened {
         Self {
             shown: Arc::new(fold.view()),
             fold,
+            by: None,
             details: Details::default(),
             request: None,
             asked: false,
@@ -38,6 +41,21 @@ impl Opened {
             printed: Published::default(),
         }
     }
+
+    /// It begins with what this computer kept of it.
+    pub(super) fn keep(&mut self, thread: Kept, keeper: &mut Keeper) {
+        (self.fold, self.by) = keeper.go_on(thread);
+    }
+}
+
+/// How a thread is asked for. What the server answers depends on it.
+pub(super) fn subscription(thread: &str) -> Value {
+    json!({
+        "threadId": thread, "requestCompletionMarker": true,
+        // The last ten turns; the ones before come page by page.
+        "acceptBoundedSnapshot": true,
+        "acceptTextDeltas": true,
+    })
 }
 
 /// How long after its stream failed for the `failed`th time in a row it is asked for again.
@@ -233,12 +251,13 @@ impl Worker {
             if let Some(old) = one.request.take() {
                 link.interrupt(old).await?;
             }
-            let mut payload = json!({
-                "threadId": one.fold.id(), "requestCompletionMarker": true,
-                // The last ten turns; the ones before come page by page.
-                "acceptBoundedSnapshot": true,
-                "acceptTextDeltas": true,
-            });
+            // A copy of another release of the server may lack what this one tells.
+            let kept = self.kept.as_ref();
+            if one.fold.is_copied() && !kept.is_some_and(|kept| kept.is_by_this(one.by.as_deref()))
+            {
+                one.fold.forget_place();
+            }
+            let mut payload = subscription(one.fold.id());
             if let Some(sequence) = one.fold.sequence() {
                 payload["afterSequence"] = sequence.into();
             }
