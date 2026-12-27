@@ -7,20 +7,22 @@ use rune::{
     col, el, icon, row, text,
 };
 use rune_kit::{ScrollBar, ScrollBarStyle};
-use talia_native_client::catalog::{MODES, Trait, chosen};
-use talia_native_client::effort_button::{self, Typed};
+use talia_native_client::catalog::MODES;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
 use talia_native_parts::popover;
 
 use crate::agent_sign::Account;
+use crate::app::model_picker::Whose;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::model_picker_view::may_close;
 use crate::{
-    agent_sign, branch_menu_view, composer, icons, model_picker_view, pane_view, starts_view,
+    agent_sign, branch_menu_view, composer, icons, model_options_view, model_picker_view,
+    pane_view, starts_view,
 };
 
 /// The words of an access mode.
@@ -152,15 +154,8 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
         Menu::Model => pane_view::focus(main, tx, model_picker_view::SEARCH),
         Menu::Options => {
             let key = main.menu_selection().and_then(|selection| {
-                let model = main.catalog().shown(&selection).model?;
-                let typed = effort_button::typed(model, &main.words_in(main.menu_of()));
-                let ruled = |one: &Trait| typed.filter(|(ruled, _)| *ruled == one);
-                // None of the choices of a list that is locked can have the keyboard.
-                let one = { model.traits.iter() }
-                    .find(|one| !matches!(ruled(one), Some((_, Typed::Body))))?;
-                let set = chosen(&selection, one).filter(|_| ruled(one).is_none());
-                let set = set.or_else(|| one.offered().next())?;
-                Some(format!("option:{}:{}", one.id, set.label))
+                let words = main.words_in(main.menu_of());
+                model_options_view::first_line(main.catalog(), &selection, &words)
             });
             if let Some(key) = key {
                 pane_view::focus_now(main, tx, &key, ring);
@@ -188,7 +183,7 @@ const TAB: f32 = 16.0;
 const UNAVAILABLE: f32 = 78.0;
 
 /// A small word in a frame (`Badge`, outlined).
-fn tag(look: &Look, words: &str) -> El {
+pub(crate) fn tag(look: &Look, words: &str) -> El {
     row()
         .h(16.0)
         .px(4.0)
@@ -261,17 +256,8 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some(names) => many::label(&names.iter().map(String::as_str).collect::<Vec<_>>()),
         None => shown.words.into_owned(),
     };
-    // The effort with the speed and Ultracode; of a model that is unavailable, what was chosen.
-    let option = match shown.model {
-        Some(model) => {
-            let as_bars = preferences::effort_bars(main.device());
-            effort_button::said(model, &selection, &main.words_in(of), as_bars)
-        }
-        None => {
-            let saved = main.catalog().saved(&selection);
-            saved.map(|saved| effort_button::said_of_saved(&saved, &selection))
-        }
-    };
+    let as_bars = preferences::effort_bars(main.device());
+    let option = model_options_view::said(main.catalog(), &selection, &main.words_in(of), as_bars);
     let agent = |instance: &str| {
         let driver = agent_sign::driver(main, instance);
         agent_sign::of_agent(look, main, Some(instance), driver, 13.0)
@@ -373,39 +359,6 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         ))
 }
 
-/// One choice of a list. `usual`: the one that counts while none is chosen, which says so.
-fn item(
-    look: &Look,
-    main: &Main,
-    key: String,
-    (words, usual): (&str, bool),
-    on: bool,
-    choose: impl Fn(&mut Main) + 'static,
-) -> El {
-    let line = row()
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .child(
-            text(words.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .min_w(0.0)
-                .truncate(),
-        )
-        .children(usual.then(|| tag(look, "Default")))
-        .child(el().grow(1.0))
-        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)));
-    let line = takes(look, main, line, key, words, on, choose);
-    if usual {
-        line.description("Default")
-    } else {
-        line
-    }
-}
-
 /// One access mode of the strip: its sign alone, in the web app's order.
 fn segment(look: &Look, main: &Main, mode: &'static str, words: &str, on: bool) -> El {
     let ink = if on { look.text } else { look.muted };
@@ -418,26 +371,32 @@ fn segment(look: &Look, main: &Main, mode: &'static str, words: &str, on: bool) 
     let sign = if on { sign.fill(look.hover) } else { sign };
     // The mark of the pointer and the arrows is the outer one, so that it shows on the chosen too.
     let line = row().grow(1.0).radius(6.0).child(sign);
-    let line = takes(look, main, line, format!("access:{mode}"), words, on, {
-        move |main| main.choose_access(mode)
-    });
+    let line = takes(
+        look,
+        main,
+        Whose::Message,
+        line,
+        (format!("access:{mode}"), words),
+        on,
+        move |main| main.choose_access(mode),
+    );
     line.description(access_says(mode))
 }
 
 /// `line` as what a list chooses from, by the pointer and the keys.
-fn takes(
+pub(crate) fn takes(
     look: &Look,
     main: &Main,
+    whose: Whose,
     line: El,
-    key: String,
-    words: &str,
+    (key, words): (String, &str),
     on: bool,
     choose: impl Fn(&mut Main) + 'static,
 ) -> El {
     // By which line has the keyboard, not by its ring: a list a press opened shows none.
     let marked = main.line_focused() == Some(key.as_str());
     let line = line.key(key.clone());
-    let line = keyboard_follows(line, key.clone())
+    let line = keyboard_follows(line, whose, key.clone())
         .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.line_focus(&key, on);
@@ -449,11 +408,11 @@ fn takes(
         .checked(on)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                let own = main.menu_of().is_none();
-                choose(main);
-                // The list is gone; the keyboard goes back to the message field.
-                if own && main.menu().is_none() {
-                    composer::focus(main, tx);
+                if whose == Whose::Message && main.menu_of().is_some() {
+                    choose(main);
+                } else {
+                    // The list is gone; the keyboard goes back to where it was opened from.
+                    may_close(main, whose, tx, &choose);
                 }
             }
         });
@@ -462,10 +421,13 @@ fn takes(
 
 /// A line of one of the lists, which takes the keyboard from a pointer that moves over it, as the
 /// web app's menu: the line marked is the one Return takes. A pointer that only rests does nothing.
-pub(crate) fn keyboard_follows(line: El, key: String) -> El {
+fn keyboard_follows(line: El, whose: Whose, key: String) -> El {
     line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            give_keyboard(main, tx, &key);
+        let Some(main) = app.main_mut() else { return };
+        match whose {
+            Whose::Message => give_keyboard(main, tx, &key),
+            Whose::Place if tx.text_focused() => {}
+            Whose::Place => model_picker_view::focus(main, whose, tx, &key, false),
         }
     })
 }
@@ -495,41 +457,7 @@ fn says(look: &Look, mode: &str, chosen: bool) -> [El; 2] {
     ]
 }
 
-/// One choice of a list that cannot be taken now.
-fn off(look: &Look, key: String, words: &str) -> El {
-    row()
-        .key(key)
-        .role("menuitemradio")
-        .label(words.to_owned())
-        .checked(false)
-        .disabled(true)
-        .h(28.0)
-        .px(8.0)
-        .items_center()
-        .opacity(0.5)
-        .child(
-            text(words.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .grow(1.0),
-        )
-}
-
-const ULTRATHINK_IN_TEXT: &str =
-    "Your prompt contains \"ultrathink\" in the text. Remove it to change this option.";
-
-/// Why the choices under a heading cannot be taken.
-fn note(look: &Look, words: &str) -> El {
-    col().px(8.0).pb(6.0).child(
-        text(words.to_owned())
-            .font(TINY)
-            .color(look.muted)
-            .wrap()
-            .min_w(0.0),
-    )
-}
-
-fn heading(look: &Look, words: &str) -> El {
+pub(crate) fn heading(look: &Look, words: &str) -> El {
     row()
         .h(24.0)
         .px(8.0)
@@ -548,6 +476,31 @@ pub(crate) fn card_branches(look: &Look, main: &Main, now: Millis) -> El {
         .child(branch_menu_view::view(look, main, now))
 }
 
+/// The rows of a list, which scroll where the window has no room for them all
+/// (`max-h-(--available-height)`).
+pub(crate) fn scrolled(look: &Look, rows: Vec<El>) -> El {
+    col()
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        // What is hidden under an edge is seen to go on there, also where a line ends at it.
+        .scroll_edge_fade(FADE)
+        .scroll_margin(FADE)
+        .px(8.0)
+        .py(6.0)
+        .children(rows)
+        // Last: it gives back a box around the one that scrolls.
+        .scroll_bar_styled(
+            ScrollBarStyle::native(look.muted, look.text)
+                .inside()
+                .always_visible(),
+        )
+        .shrink()
+        .min_h(0.0)
+}
+
 /// The open list of the message field, if there is one, and what closes it on a press beside it.
 /// It floats over the button that opened it. A press on what is drawn after these two, such as the
 /// buttons of the line, is that thing's own; `before` is the key of something drawn before them.
@@ -564,50 +517,20 @@ pub fn menu(
     let provider = main.catalog().provider(&selection.instance_id);
     let mut rows = Vec::new();
     let (name, body) = match menu {
-        Menu::Model => ("Model", Some(model_picker_view::view(look, main))),
+        Menu::Model => (
+            "Model",
+            Some(model_picker_view::view(look, main, Whose::Message)),
+        ),
         Menu::Options => {
-            let shown = main.catalog().shown(&selection);
-            let traits = shown.model.map_or(&[][..], |model| &model.traits);
             let words = main.words_in(main.menu_of());
-            let typed = { shown.model }.and_then(|model| effort_button::typed(model, &words));
-            // What was chosen for a model that is unavailable is only told.
-            let saved = main.catalog().saved(&selection);
-            for one in saved.iter().flat_map(|model| &model.traits) {
-                rows.push(heading(look, &one.label));
-                let choice = chosen(&selection, one);
-                rows.extend(choice.map(|choice| {
-                    note(look, &choice.label)
-                        .key(format!("saved:{}", one.id))
-                        .role("menuitemradio")
-                        .label(choice.label.clone())
-                        .checked(true)
-                        .disabled(true)
-                }));
-            }
-            for one in traits {
-                rows.push(heading(look, &one.label));
-                let typed = typed.filter(|(ruled, _)| *ruled == one);
-                let locked = typed.is_some_and(|(_, place)| place == Typed::Body);
-                if locked {
-                    rows.push(note(look, ULTRATHINK_IN_TEXT));
-                }
-                let set = chosen(&selection, one).filter(|_| typed.is_none());
-                for choice in one.offered() {
-                    let (id, value) = (one.id.clone(), choice.value.clone());
-                    let on = set.is_some_and(|set| set.value == choice.value);
-                    let key = format!("option:{id}:{}", choice.label);
-                    if locked {
-                        rows.push(off(look, key, &choice.label));
-                        continue;
-                    }
-                    // A switch has no usual side (`TraitsMenuContent`).
-                    let usual = one.select && choice.is_default;
-                    let words = (choice.label.as_str(), usual);
-                    rows.push(item(look, main, key, words, on, move |main| {
-                        main.choose_option(&id, value.clone());
-                    }));
-                }
-            }
+            rows.extend(model_options_view::rows(
+                look,
+                main,
+                Whose::Message,
+                main.catalog(),
+                &selection,
+                &words,
+            ));
             ("Effort", None)
         }
         Menu::Access => {
@@ -652,29 +575,7 @@ pub fn menu(
         Menu::Options => EFFORT,
         Menu::Access => ACCESS,
     };
-    let body = body.unwrap_or_else(|| {
-        // As long as the window has room for (`max-h-(--available-height)`).
-        col()
-            .shrink()
-            .min_h(0.0)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            // What is hidden under an edge is seen to go on there, also where a line ends at it.
-            .scroll_edge_fade(FADE)
-            .scroll_margin(FADE)
-            .px(8.0)
-            .py(6.0)
-            .children(rows)
-            // Last: it gives back a box around the one that scrolls.
-            .scroll_bar_styled(
-                ScrollBarStyle::native(look.muted, look.text)
-                    .inside()
-                    .always_visible(),
-            )
-            .shrink()
-            .min_h(0.0)
-    });
+    let body = body.unwrap_or_else(|| scrolled(look, rows));
     // As the web app places them: above the button, at its left edge. The branches stand at the
     // composer's left edge (`BranchToolbarBranchSelector.tsx:1150`).
     let anchor = match menu {
@@ -725,8 +626,8 @@ pub fn menu(
 /// How wide the lists with a search stand (`w-90`, `BranchToolbarBranchSelector.tsx:1162` and
 /// `ModelPickerContent.tsx:979`), the options (`w-60`, `ComposerModelEffort.tsx`) and the access
 /// modes (`w-72` and the popup's own edge, `ComposerFooterControls.tsx`).
-const WIDE: f32 = 360.0;
-const EFFORT: f32 = 240.0;
+pub(crate) const WIDE: f32 = 360.0;
+pub(crate) const EFFORT: f32 = 240.0;
 const ACCESS: f32 = 296.0;
 /// How far a list fades at an edge that hides more of it.
 const FADE: f32 = 24.0;

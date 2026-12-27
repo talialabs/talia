@@ -216,7 +216,7 @@ fn the_cleanup_model_and_the_shared_words_are_kept_by_a_real_server() {
         .expect("another model");
     press(&mut first, "cleanup-model-trigger");
     // Not scrolled to: the list of a picker stands by its trigger.
-    let option = format!("cleanup-model-option-claudeAgent\n{other}");
+    let option = format!("model:{other}");
     until(&mut first, "the list", |runtime| {
         runtime.find(&option).is_some()
     });

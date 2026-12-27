@@ -9,12 +9,13 @@ use talia_native_client::preferences::{self, INSTRUCTIONS};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::ModelSelection;
 
-use crate::app::settings::Choice;
+use crate::app::model_picker::{Offer, Place};
 use crate::app::{App, Main};
 use crate::look::Look;
+use crate::model_place_view::{controls as place_controls, saves};
 use crate::preferences_view::{control, entry, switch_of, way_back};
 use crate::settings_page::{card, heading};
-use crate::threads_page::{Picks, model_picks, row_of};
+use crate::threads_page::row_of;
 use crate::tools_view::managed;
 
 const WRITER: &str = "sourceControlWriterModelSelection";
@@ -78,11 +79,19 @@ pub(crate) fn able(config: &Config, investigates: bool) -> Catalog {
         })
         .filter_map(|one| one["instanceId"].as_str())
         .collect();
-    let mut catalog = config.catalog();
-    catalog
-        .providers
-        .retain(|one| !cannot.contains(&one.instance.as_str()));
-    catalog
+    config
+        .catalog()
+        .only(|instance| !cannot.contains(&instance))
+}
+
+impl Offer {
+    /// The models that can do a job, and the one that the setting `key` holds.
+    pub(crate) fn of(config: &Config, key: &str, investigates: bool) -> Self {
+        Self {
+            catalog: able(config, investigates),
+            chosen: settings::selection(&config.settings()[key]),
+        }
+    }
 }
 
 /// What switching a model of its own on starts with: the first of `wanted` that can do the job,
@@ -118,10 +127,21 @@ pub(crate) struct Own {
     pub(crate) about: &'static str,
     pub(crate) reset: &'static str,
     pub(crate) label: &'static str,
-    pub(crate) model: (Choice, &'static str, &'static str),
-    pub(crate) effort: (Choice, &'static str),
+    pub(crate) place: Place,
     /// Why nothing of it can be changed from here.
     pub(crate) locked: Option<String>,
+}
+
+/// What writes commit messages and pull requests.
+pub(crate) fn writer_model() -> Place {
+    Place {
+        model: "writer-model",
+        options: "writer-effort",
+        name: "Source control writer model",
+        sets_up: true,
+        read: Box::new(|main| Offer::of(&main.scoped_config(), WRITER, false)),
+        take: saves(WRITER),
+    }
 }
 
 fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
@@ -136,12 +156,7 @@ fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) ->
                 off, the text generation model of the Threads page writes them.",
         reset: "Reset source control writer model to default",
         label: "Use a separate source control writer model",
-        model: (
-            Choice::WriterModel,
-            "writer-model",
-            "Source control writer model",
-        ),
-        effort: (Choice::WriterEffort, "writer-effort"),
+        place: writer_model(),
         locked: None,
     };
     model_row(look, main, layer, config, &catalog, start, own)
@@ -162,8 +177,14 @@ fn guide_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> 
                 writer model, or another coding agent if that model cannot.",
         reset: "Reset review guide model to default",
         label: "Use a separate review guide model",
-        model: (Choice::GuideModel, "guide-model", "Review guide model"),
-        effort: (Choice::GuideEffort, "guide-effort"),
+        place: Place {
+            model: "guide-model",
+            options: "guide-effort",
+            name: "Review guide model",
+            sets_up: false,
+            read: Box::new(|main| Offer::of(&main.scoped_config(), GUIDE, true)),
+            take: saves(GUIDE),
+        },
         locked: None,
     };
     model_row(look, main, layer, config, &catalog, start, own)
@@ -188,25 +209,7 @@ pub(crate) fn model_row(
     });
     let mut controls = Vec::new();
     if on {
-        // A model whose provider is not there is still said by its name.
-        let words = current.as_ref().map(|one| {
-            catalog
-                .model(one)
-                .map_or_else(|| one.model.clone(), |model| model.short.clone())
-        });
-        controls = model_picks(
-            look,
-            main,
-            layer,
-            catalog,
-            Picks {
-                model: own.model,
-                effort: own.effort,
-                key,
-                current: current.as_ref(),
-                words,
-            },
-        );
+        controls = place_controls(look, main, layer, own.place, catalog, current.as_ref());
     }
     let (toggle, on) = switch_of(look, main, key, on);
     let toggle = toggle.key(format!("own-{}", own.id)).label(own.label);

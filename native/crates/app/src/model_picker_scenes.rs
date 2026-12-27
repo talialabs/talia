@@ -3,6 +3,7 @@
 use rune::TextEdit;
 use serde_json::{Value, json};
 
+use crate::app::model_picker::Whose;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::scenes::{Scene, tools};
@@ -157,9 +158,9 @@ fn favourites(app: &mut App, dark: bool) {
 
 fn provider(app: &mut App, dark: bool, instance: &str) {
     if let Some(main) = open(app, dark) {
-        main.show_model_tab(Some(instance.to_owned()));
+        main.show_model_tab(Whose::Message, Some(instance.to_owned()));
         if instance == "opencode" {
-            main.toggle_model_group("backend:opencode:OpenRouter");
+            main.toggle_model_group(Whose::Message, "backend:opencode:OpenRouter");
         }
     }
 }
@@ -170,7 +171,7 @@ fn set_up(app: &mut App, dark: bool) {
     config["providers"][2]["setup"] = json!({"canAuthenticate": true});
     if let Some(main) = open(app, dark) {
         main.set_config(&config);
-        main.show_model_tab(Some("cursor".to_owned()));
+        main.show_model_tab(Whose::Message, Some("cursor".to_owned()));
     }
 }
 
@@ -184,13 +185,13 @@ fn long_reason(app: &mut App, dark: bool) {
     config["providers"][3]["subProviders"][1]["unavailableReason"] = why.into();
     if let Some(main) = open(app, dark) {
         main.set_config(&config);
-        main.show_model_tab(Some("cursor".to_owned()));
+        main.show_model_tab(Whose::Message, Some("cursor".to_owned()));
     }
 }
 
 fn search(app: &mut App, dark: bool) {
     if let Some(main) = open(app, dark) {
         main.models.search = TextEdit::new("son");
-        main.models_searched();
+        main.models_searched(Whose::Message);
     }
 }

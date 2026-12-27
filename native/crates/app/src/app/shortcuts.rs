@@ -28,6 +28,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE, VIEW};
 use crate::app::comment_help::Field;
+use crate::app::model_picker::{Part, Whose};
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
@@ -645,7 +646,7 @@ fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
 fn step_models(main: &mut Main, next: bool) -> bool {
     let open = main.menu() == Some(Menu::Model);
     if open {
-        main.step_model_tab(next);
+        main.step_model_tab(Whose::Message, next);
     }
     open
 }
@@ -1010,11 +1011,35 @@ impl Main {
             composer_empty: self.is_message_empty(),
             turn_running: self.is_running(),
             draft_thread_route: self.new_draft().is_some(),
-            model_picker_open: self.menu() == Some(Menu::Model),
+            model_picker_open: self.menu() == Some(Menu::Model) || self.picks_model(),
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: self.is_in_browser(tx),
             assistant_selection: self.citable().is_some(),
         }
+    }
+
+    /// A setting has its list of models open.
+    fn picks_model(&self) -> bool {
+        self.picking().is_some_and(|one| one.part == Part::Model)
+    }
+
+    /// The keys of the list of models that a setting has open, which stands in no thread: the
+    /// message field's has them from [`DONE`]. True when one of them was pressed.
+    pub(crate) fn model_place_key(&mut self, event: &KeyEvent, tx: &Tx) -> bool {
+        let Some(command) = self.shortcut(event, tx).filter(|_| self.picks_model()) else {
+            return false;
+        };
+        match numbered(&command) {
+            // A held key takes one model, and closes the list it opened from.
+            _ if !command.starts_with("modelPicker.") => return false,
+            _ if tx.key_repeat() => {}
+            ("modelPicker.jump", Some(number)) => self.jump_model(Whose::Place, number),
+            ("modelPicker.nextProvider", _) => self.step_model_tab(Whose::Place, true),
+            ("modelPicker.previousProvider", _) => self.step_model_tab(Whose::Place, false),
+            ("modelPicker.toggle", _) => self.close_choice(),
+            _ => return false,
+        }
+        true
     }
 
     /// The keyboard is somewhere in the browser's tab, as `isPreviewFocused`: also in what the page
@@ -1159,7 +1184,7 @@ impl Main {
             Some(number) if name == "modelPicker.jump" => {
                 let open = self.menu() == Some(Menu::Model);
                 if open {
-                    self.jump_model(number);
+                    self.jump_model(Whose::Message, number);
                     composer::focus(self, tx);
                 }
                 open

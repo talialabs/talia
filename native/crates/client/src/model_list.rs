@@ -293,6 +293,10 @@ impl ModelList {
         }
     }
 
+    pub(crate) fn keep(&mut self, keep: impl Fn(&str) -> bool) {
+        self.providers.retain(|one| keep(&one.instance));
+    }
+
     /// The providers of the rail: those that are on.
     pub fn providers(&self) -> impl Iterator<Item = &Entry> {
         self.providers.iter().filter(|one| one.enabled)

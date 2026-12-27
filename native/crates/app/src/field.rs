@@ -15,6 +15,7 @@ use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, Refusal, account, commands, commits, many, spread};
 
+use crate::app::model_picker::Whose;
 use crate::app::notices::Notice;
 use crate::app::{Main, attached_words};
 
@@ -338,7 +339,7 @@ impl Main {
         self.menu_of = side.map(str::to_owned);
         self.line_focused = None;
         if self.menu == Some(Menu::Model) {
-            self.start_model_list();
+            self.start_model_list(Whose::Message);
         }
         if self.menu == Some(Menu::Branch)
             && let Some(row) = self.menu_row()

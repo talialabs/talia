@@ -252,6 +252,7 @@ mod selected_place;
 mod served;
 mod server;
 mod server_themes;
+mod setting_models;
 mod settings;
 mod settings_chat;
 mod shelves;

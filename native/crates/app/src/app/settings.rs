@@ -14,6 +14,7 @@ use talia_native_client::thread_groups;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
 
+use super::model_picker::Picking;
 use super::settings_scope::has_picker;
 use super::{App, Main};
 
@@ -152,22 +153,9 @@ pub enum Choice {
     /// The grouping rule of one of a project's checkouts, by its place in the page's list.
     Checkout(usize),
     Notifications,
-    Model,
-    Effort,
-    Fallback,
-    FallbackEffort,
     Access,
     Workspace,
-    TextModel,
-    TextModelEffort,
     MachineIcon,
-    /// The model for commit and pull request text, and the one for review guides.
-    WriterModel,
-    WriterEffort,
-    GuideModel,
-    GuideEffort,
-    CleanupModel,
-    CleanupEffort,
     /// What writes a report about talia.
     ReportWriter,
     /// For which project the page is.
@@ -209,6 +197,8 @@ pub struct State {
     /// server, with the page about this one, goes there.
     pub(super) to_thread: bool,
     choosing: Option<Choice>,
+    /// The list of models, or of a model's options, that is open: never beside `choosing`.
+    pub(super) picking: Option<Picking>,
     /// The provider that is open in place of the list of them, a step of its own.
     provider: Option<String>,
     /// The way back from it leads the keyboard to its row in the list.
@@ -372,6 +362,7 @@ impl Main {
     pub(super) fn settings_touched(&self) -> bool {
         self.writing_in_settings()
             || self.settings.choosing.is_some()
+            || self.settings.picking.is_some()
             || self.asking_cleanup()
             || self.binding_edit().is_some()
             || self.has_typed_voice()
@@ -407,7 +398,7 @@ impl Main {
         if page != Page::Layout {
             self.layout_editor = super::layout_page::Editor::default();
         }
-        self.settings.choosing = None;
+        self.close_choice();
         self.settings.overriders = None;
         self.settings.problem = None;
         self.settings.snapshot_refusal = None;
@@ -459,7 +450,7 @@ impl Main {
         self.settings.about_written = false;
         self.settings.snapshot_refusal = None;
         self.layout_editor = super::layout_page::Editor::default();
-        self.settings.choosing = None;
+        self.close_choice();
         self.links_left();
         self.close_sign_in();
         self.sync_scheduled();
@@ -482,10 +473,12 @@ impl Main {
 
     pub fn toggle_choice(&mut self, choice: Choice) {
         self.settings.choosing = (self.settings.choosing != Some(choice)).then_some(choice);
+        self.settings.picking = None;
     }
 
     pub fn close_choice(&mut self) {
         self.settings.choosing = None;
+        self.settings.picking = None;
     }
 
     /// Whether the projects that have their own value of a setting are listed under it.
