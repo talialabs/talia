@@ -384,13 +384,34 @@ impl Server {
 
     /// [`Server::start`] with variables of the test's own.
     pub async fn start_with(home: &Home, port: u16, variables: &[(&str, &str)]) -> Self {
+        Self::start_program(&program("talia"), home, port, variables).await
+    }
+
+    /// [`Server::start`] as the release of that name. One that was only built names none.
+    pub async fn start_release(home: &Home, port: u16, release: &str) -> Self {
+        let folder = home.path().join("package");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        std::fs::write(folder.join("VERSION"), format!("release {release}\n")).expect("a version");
+        let (built, server) = (program("talia"), folder.join("talia"));
+        if std::fs::hard_link(&built, &server).is_err() {
+            std::fs::copy(&built, &server).expect("the server");
+        }
+        Self::start_program(&server, home, port, &[]).await
+    }
+
+    async fn start_program(
+        program: &Path,
+        home: &Home,
+        port: u16,
+        variables: &[(&str, &str)],
+    ) -> Self {
         let errors = home.path().join("server.log");
         let log = std::fs::File::options()
             .create(true)
             .append(true)
             .open(&errors)
             .expect("a log");
-        let mut child = Command::new(program("talia"))
+        let mut child = Command::new(program)
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
             .envs(server_environment(home))

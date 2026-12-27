@@ -390,7 +390,7 @@ impl Main {
         self.workflows.files.naming = ask.then(|| TextEdit::new(""));
     }
 
-    pub(crate) fn naming_mut(&mut self) -> &mut TextEdit {
+    pub fn naming_mut(&mut self) -> &mut TextEdit {
         self.workflows
             .files
             .naming

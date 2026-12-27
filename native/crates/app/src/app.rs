@@ -642,6 +642,8 @@ pub struct Main {
     pub(crate) shows_routes: Option<String>,
     /// And "Later" of the one that this app restarts by itself.
     pub restart_later: bool,
+    /// "Restart now" of the same message.
+    pub restart_now: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -1619,7 +1621,7 @@ impl App {
         match self.parting.take() {
             // The definitions are given up; the files of the panel have a question of their own.
             Some(Parting::Quit) if yes => {
-                if self.quit_asked(tx) == QuitResponse::Quit {
+                if self.quit_asked(tx) == QuitResponse::Quit && !self.stays_for_agents(tx) {
                     tx.quit();
                 }
             }
@@ -1703,11 +1705,12 @@ impl App {
             Screen::Main(main) => Some(&mut **main),
             Screen::Pairing(_) => None,
         };
-        let (mut save, mut update, mut later) = (false, false, false);
+        let (mut save, mut update, mut later, mut now) = (false, false, false, false);
         for main in shown.into_iter().chain(self.machines.every_parked()) {
             save |= std::mem::take(&mut main.save_again);
             update |= std::mem::take(&mut main.update_asked);
             later |= std::mem::take(&mut main.restart_later);
+            now |= std::mem::take(&mut main.restart_now);
         }
         if save {
             self.save_again();
@@ -1717,8 +1720,10 @@ impl App {
         }
         if later {
             self.restart_later();
+        } else if now {
+            self.restart_now();
         }
-        save | update | later
+        save | update | later | now
     }
 }
 
@@ -1756,18 +1761,21 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After what a restart waits for was heard.
     let (due, told) = app.versions_tick(app.time());
     changed |= told;
-    if let Some(due) = due {
-        tx.wake_at_unix_key(updater::versions::WAKE, due);
-    }
+    let versions = due;
     let (due, told) = app.everything_tick(app.time());
     changed |= told;
     if let Some(due) = due {
         tx.wake_at_unix_key(everything::WAKE, due);
     }
+    // A run that is through with the others has just come to this app.
+    let due = versions.into_iter().chain(app.updater.versions.again());
+    if let Some(due) = due.min() {
+        tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
     if app.updater.versions.takes_a_look() {
-        tx.read_elements(|app: &mut App, shown, _| {
-            if !crate::keys::in_use(shown) {
-                app.restart_that_waited();
+        tx.read_elements(|app: &mut App, shown, tx| {
+            if !app.window_looked(crate::keys::in_use(shown)) {
+                tx.live_only();
             }
         });
     }
@@ -2159,6 +2167,7 @@ impl Main {
             update_asked: false,
             shows_routes: None,
             restart_later: false,
+            restart_now: false,
             environment: String::new(),
             details_put: HashMap::new(),
             card_floating: None,

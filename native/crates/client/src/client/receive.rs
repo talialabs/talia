@@ -117,6 +117,7 @@ impl Worker {
                 for value in values {
                     // The word that the copy is complete is nothing to keep.
                     let mut complete = false;
+                    let before = thread.sequence();
                     let applied = serde_json::from_str::<ThreadItem>(value.get())
                         .map_err(|error| Gap(error.to_string()))
                         .and_then(|item| {
@@ -126,8 +127,10 @@ impl Worker {
                     match applied {
                         Ok(change) => {
                             changed |= change;
-                            if change
-                                && !complete
+                            // Also what this version passes over: a later one may read it, and the
+                            // server does not send it again.
+                            let is_new = thread.sequence() != before;
+                            if (is_new || change && !complete)
                                 && let Some(kept) = &mut self.kept
                             {
                                 kept.thread_item(thread.id(), &value);

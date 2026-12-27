@@ -60,7 +60,7 @@ use crate::dictation;
 use crate::failure::Failure;
 use crate::http::{self, HttpError};
 use crate::keys::{Gate, Keys, Landed, Route, Socket, Unopened};
-use crate::offline::Keeper;
+use crate::offline::{Keeper, Kept};
 use crate::output::Detail;
 use crate::read_aloud;
 use crate::requests::Decision;
@@ -1172,7 +1172,11 @@ impl Worker {
             route,
             socket,
             capabilities,
+            release,
         } = landed;
+        if let Some(kept) = &mut self.kept {
+            kept.reached(release.map(|release| format!("{release} {}", opened::subscription(""))));
+        }
         let paired_anew = self.gate.open(route);
         self.ways.pairs = capabilities.pairs_directly();
         self.went_over(tried.as_ref(), tried.is_none());

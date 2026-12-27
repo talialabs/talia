@@ -340,6 +340,8 @@ pub(super) enum Job {
         id: String,
         /// The listed threads that it belongs to, when it is not listed itself.
         of: Vec<String>,
+        /// The server that sent it, if nothing is left out of what came after the snapshot.
+        whole_by: Option<Arc<str>>,
         /// The snapshot and the events after it, as the stream brought them.
         items: Vec<Arc<RawValue>>,
     },
@@ -372,9 +374,12 @@ struct ListBody<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ThreadFile<'a> {
     version: u32,
     thread: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    whole_by: Option<&'a str>,
     items: Vec<&'a RawValue>,
 }
 
@@ -422,7 +427,12 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             _ => Ok(()),
         },
         Job::Found(file) => replace(&place.found(), &serde_json::to_vec(&file)?),
-        Job::Thread { id, of, items } => {
+        Job::Thread {
+            id,
+            of,
+            whole_by,
+            items,
+        } => {
             let file = place.new_thread(&id, &of);
             // Under its other name, if the thread had one.
             if let Some(old) = place.thread(&id).filter(|old| *old != file) {
@@ -431,6 +441,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             let text = ThreadFile {
                 version: VERSION,
                 thread: &id,
+                whole_by: whole_by.as_deref(),
                 items: items.iter().map(|it| &**it).collect(),
             };
             replace(&file, &serde_json::to_vec(&text)?)?;

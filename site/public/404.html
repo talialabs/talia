@@ -278,8 +278,14 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 .lost .lo { transform: translate(calc(-4 * var(--u)), calc(2 * var(--u))); }
 @media (prefers-reduced-motion: no-preference) {
 .opening :is(.paper, .half, .tell) { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
-.lid { transition: --open .75s cubic-bezier(.2, 1.3, .4, 1), --lid .13s ease-in-out; }
-}</style>
+.lid { transition: transform .13s ease-in-out; }
+.opening .lid:not(.blink *) { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
+}
+.fresh :is(.agents, .show, .fast, .get, footer) { content-visibility: auto; contain-intrinsic-size: auto var(--tall); }
+.agents, .other, footer { --tall: 50vw; }
+.wide, .fast { --tall: 86vw; }
+.get { --tall: 34vw; }
+@media (max-width: 899px) { .agents, .get, footer { --tall: 70vw; } .wide, .other { --tall: 155vw; } .fast { --tall: 170vw; } }</style>
 </head>
 <body class="lost">
 <svg class="shapes" aria-hidden="true"><defs>

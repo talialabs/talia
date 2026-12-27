@@ -168,7 +168,9 @@ impl App {
         if self.unsaved_files().is_empty() && self.unkept_secrets().is_empty() {
             let parting = quit.parting;
             self.quitting = None;
-            part(parting, tx);
+            if parting == Parting::Close || !self.stays_for_agents(tx) {
+                part(parting, tx);
+            }
             return true;
         }
         if quit.asks {
@@ -218,7 +220,9 @@ impl App {
 
     /// The question of a quit is answered: what is unsaved is given up.
     pub fn quit_anyway(&mut self, tx: &mut Tx) {
-        if let Some(quit) = self.quitting.take() {
+        if let Some(quit) = self.quitting.take()
+            && (quit.parting == Parting::Close || !self.stays_for_agents(tx))
+        {
             part(quit.parting, tx);
         }
     }

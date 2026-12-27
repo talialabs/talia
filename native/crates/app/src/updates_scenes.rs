@@ -1,11 +1,14 @@
 //! Updating a server and the agents' programs: made-up data for its pictures.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use talia_native_client::access::{Ask, Reply};
 use talia_native_client::attached::File;
 use talia_native_client::command_link;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::failure::{Cause, Failure, Hop, Stop};
+use talia_native_client::shell::ThreadState;
 use talia_native_client::updater::states::Update;
 use talia_native_client::updates::{self as update, install};
 use talia_native_client::{Action, Event, News, Refusal};
@@ -13,8 +16,10 @@ use talia_native_client::{Action, Event, News, Refusal};
 use crate::app::about::Computer;
 use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
+use crate::app::updater::versions::Stands;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
+use crate::dictation_scenes;
 use crate::palette_scenes;
 use crate::release_scenes;
 use crate::scenes::{self, Scene};
@@ -82,6 +87,59 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("updates-machines-later-window", |app| {
         all_back(app);
         app.everything.open = true;
+    }),
+    ("updates-restart", |app| restarts(app, false, true)),
+    ("updates-restart-dark", |app| restarts(app, true, true)),
+    ("updates-restart-message", |app| {
+        restarts(app, false, false);
+    }),
+    ("updates-restart-agents", |app| {
+        restarts(app, false, true);
+        two_work(app);
+    }),
+    ("updates-restart-agents-message", |app| {
+        restarts(app, false, false);
+        two_work(app);
+    }),
+    ("updates-restart-written", |app| {
+        restarts(app, false, true);
+        if let Some(main) = app.main_mut() {
+            main.open_settings(Page::Scheduled);
+            main.new_task();
+        }
+    }),
+    ("updates-restart-dictating", |app| {
+        restarts(app, false, false);
+        if let Some(main) = app.main_mut() {
+            dictation_scenes::able(main, dictation_scenes::microphone());
+            main.press_dictation();
+            main.hear_microphone();
+        }
+    }),
+    ("updates-restart-field", |app| {
+        restarts(app, false, false);
+        if let Some(main) = app.main_mut()
+            && let Some(thread) = main.thread_id().map(str::to_owned)
+        {
+            main.start_title_rename(&thread);
+        }
+        // A scene has no keyboard: this is what a look at the window finds with it in that field.
+        app.window_looked(Some(Stands::Field));
+        app.updater.versions.takes_a_look();
+    }),
+    ("updates-restart-open", |app| {
+        restarts(app, false, false);
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.open_palette(now);
+        }
+        // The clock of a scene stands, so the window is looked at once, before the palette is drawn.
+        app.window_looked(Some(Stands::Open));
+        app.updater.versions.takes_a_look();
+    }),
+    ("updates-restart-away", |app| {
+        restarts(app, false, true);
+        app.presence.idle = || Some(std::time::Duration::from_secs(60));
     }),
     ("updates-machines-app-failed", |app| {
         machines_run(app, OLD);
@@ -536,6 +594,38 @@ fn all_back(app: &mut App) {
         back(app, id);
     }
     app.everything_tick(app.time());
+}
+
+/// Only this app was behind, and it is about to restart. `open`: in the window, else in the message.
+fn restarts(app: &mut App, dark: bool, open: bool) {
+    offered_talia(app, dark, (OLD, NEW), &[]);
+    app.show_as_own();
+    work(app, 0);
+    app.updater
+        .show_ready(release_scenes::installed(OLD), release_scenes::ready(NEW));
+    app.everything.open = open;
+    app.update_everything();
+}
+
+/// Two agents began since.
+fn two_work(app: &mut App) {
+    work(app, 2);
+}
+
+/// So many of the threads work.
+fn work(app: &mut App, many: usize) {
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    for (at, thread) in { Arc::make_mut(&mut view.shell).threads.iter_mut() }.enumerate() {
+        let thread = Arc::make_mut(thread);
+        thread.turn_over = at >= many;
+        thread.state = if at < many {
+            ThreadState::Working
+        } else {
+            ThreadState::Idle
+        };
+    }
+    main.show_at_once(view);
 }
 
 /// One is done, one is not, and one still restarts: the person says when this app does.

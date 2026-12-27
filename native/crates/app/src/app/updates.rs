@@ -282,9 +282,14 @@ impl Main {
     /// How many threads have a run that a restart would stop.
     #[must_use]
     pub fn running_threads(&self) -> usize {
+        self.runs_now().count()
+    }
+
+    /// Each such thread, and when its run was asked for.
+    pub(super) fn runs_now(&self) -> impl Iterator<Item = (String, Option<Millis>)> {
         { self.view.shell.threads.iter() }
             .filter(|row| row.is_running())
-            .count()
+            .map(|row| (row.id.clone(), row.run.requested))
     }
 
     /// How many threads run on this provider.

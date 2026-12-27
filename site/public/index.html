@@ -298,14 +298,22 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 .lost .lo { transform: translate(calc(-4 * var(--u)), calc(2 * var(--u))); }
 @media (prefers-reduced-motion: no-preference) {
 .opening :is(.paper, .half, .tell) { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
-.lid { transition: --open .75s cubic-bezier(.2, 1.3, .4, 1), --lid .13s ease-in-out; }
-}</style>
+.lid { transition: transform .13s ease-in-out; }
+.opening .lid:not(.blink *) { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
+}
+.fresh :is(.agents, .show, .fast, .get, footer) { content-visibility: auto; contain-intrinsic-size: auto var(--tall); }
+.agents, .other, footer { --tall: 50vw; }
+.wide, .fast { --tall: 86vw; }
+.get { --tall: 34vw; }
+@media (max-width: 899px) { .agents, .get, footer { --tall: 70vw; } .wide, .other { --tall: 155vw; } .fast { --tall: 170vw; } }</style>
 <script>(() => {
 const root = document.documentElement;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const setCalm = () => root.classList.toggle("moves", !calm.matches);
 setCalm();
 if (!calm.matches) root.classList.add("closed", "opening");
+const came = performance.getEntriesByType("navigation")[0];
+if (came?.type === "navigate" && !location.hash && !came.name.includes("#")) root.classList.add("fresh");
 document.addEventListener("DOMContentLoaded", () => {
 const cut = document.getElementById("cut");
 const stage = cut.querySelector(".stage");
@@ -326,7 +334,8 @@ let big;
 let at = null; // where the pointer is, in the window
 const place = () => {
 const bolted = bolt.getBoundingClientRect();
-big = { x: bolted.left + bolted.width * .65, y: bolted.top + bolted.height * .45, size: bolted.width };
+const [right, down = 0] = (getComputedStyle(bolt).translate ?? "").split(" ").map((n) => parseFloat(n) || 0); // by the scroll, as is the top of the stage
+big = { x: bolted.left - right + bolted.width * .65, y: bolted.top - down - stage.getBoundingClientRect().top + bolted.height * .45, size: bolted.width };
 };
 const cos = .8944, sin = -.4472;
 const toward = (eye, x, y, reach) => {
@@ -376,6 +385,11 @@ ask();
 const all = () => { measure(); if (!calm.matches) part(); place(); see(); };
 new ResizeObserver(all).observe(document.body);
 calm.addEventListener("change", () => { setCalm(); root.classList.remove("closed"); all(); });
+const later = root.classList.contains("fresh") ? [...document.querySelectorAll(".agents, .show, .fast, .get, footer")] : [];
+const idle = window.requestIdleCallback ?? setTimeout;
+const one = () => { if (later.length) { later.shift().style.contentVisibility = "visible"; idle(one); } };
+for (const sign of ["pointermove", "touchstart", "scroll"]) addEventListener(sign, () => idle(one), { once: true, passive: true });
+for (const sign of ["keydown", "click"]) addEventListener(sign, () => { while (later.length) later.shift().style.contentVisibility = "visible"; }, { once: true, capture: true });
 const icon = document.getElementById("favicon");
 const tab = () => { icon.href = document.hidden ? "/favicon.svg" : "/favicon-open.svg"; };
 document.addEventListener("visibilitychange", tab);

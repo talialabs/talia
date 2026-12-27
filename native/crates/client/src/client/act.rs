@@ -46,25 +46,25 @@ impl Worker {
                 for request in self.open(thread) {
                     link.interrupt(request).await?;
                 }
-                // Asked for first: reading the copy must not hold the answer back.
-                self.subscribe_threads(link).await?;
+                // First the copy: the server is asked for what is new since.
                 self.show_kept_threads().await;
+                self.subscribe_threads(link).await?;
                 self.subscribe_vcs(link).await
             }
             Action::OnScreen(threads) => {
                 for request in self.watch(threads) {
                     link.interrupt(request).await?;
                 }
-                self.subscribe_threads(link).await?;
                 self.show_kept_threads().await;
+                self.subscribe_threads(link).await?;
                 self.subscribe_vcs(link).await
             }
             Action::Ahead(threads) => {
                 for request in self.load_ahead(threads) {
                     link.interrupt(request).await?;
                 }
-                self.subscribe_threads(link).await?;
                 self.show_kept_threads().await;
+                self.subscribe_threads(link).await?;
                 Ok(())
             }
             Action::Send { thread, message } => {

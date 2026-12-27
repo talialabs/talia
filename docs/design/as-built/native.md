@@ -3055,7 +3055,7 @@ app does not update itself).
   aloud, players and recordings of the browser end; the diagnostics and the load of the machine are not
   asked for; an HTML page's worker goes after two minutes. The menu's View entries do nothing, ⌘Q quits
   without the hold, as upstream. An update that waits for the agents goes on waiting until the window is
-  back (`restart_that_waited`): the restart would open a window that the person has closed.
+  back (`Stands::Away`): the restart would open a window that the person has closed.
   In full screen the window leaves that first, because macOS keeps the empty black screen otherwise.
   `scripts/mac-close` tries it on GitHub's Mac. On Linux the app ends with its window as before.
 
@@ -3265,8 +3265,20 @@ thread and the width of the list stay.
   them, 0600 in 0700 folders, at most 200 threads of 4 MiB each. It goes with
   the server's removal; a copy of a revoked sign-in stays until then, as in the
   web app.
-- It is only shown: no stream goes on from it, and if the server's list or a
+- The list is only shown: no stream goes on from it. If the server's list or a
   thread cannot be read, what came from the copy is emptied.
+- An opened thread goes on from its copy: that is read first, and the server is asked for what came after its last number
+  (`afterSequence`), as the web app does. The server sends all of it by itself where it cannot go on from there or too
+  much is new (128 events, 1 MiB). The file has the snapshot and every later item, in its order, also those this
+  version passes over (a later one may read them, and the server does not send them again);
+  only that is left out which a later update of the same row replaces, as the server does.
+- In doubt the copy is only shown, and all of the thread is asked for: the server is another release than the one that
+  sent the snapshot or does not say which it is (a talia that somebody built), the app asks for threads in another way than then (`opened::subscription`),
+  the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
+  a subagent is at work (it can end without an event that would be sent again), or
+  more than 4 MiB came. `Record` then keeps the newest about each thing.
+- Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
+  app does not notice it either, and neither does a connection that comes back.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
   cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
   (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:
@@ -4149,9 +4161,7 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   takes the offer out, is talked to as before. Pictures, videos and what this app sends are not packed.
 - What is unpacked counts against the limits that were there, 64 MiB a message and an answer.
 - On this computer nothing is asked for, but for the small answers got with keys that are fixed to a way: packing 5 MB takes the server 45 ms, unpacking the app 10 ms.
-- The text of a thread that is opened again still comes whole. The app has it, on the disk (`Worker::show_kept_threads`),
-  but asks the server before it has read it, so without a sequence. The web app keeps the last state in memory and asks for
-  what came after it (`resumeCache` in upstream's `environmentThreads.ts`).
+- The text of a thread that is opened again does not come again: see "Without a server".
 
 ## When a picture is got, and what is kept
 
@@ -4337,11 +4347,24 @@ Missing or not tried:
   compared whole by the versions before). Another protocol than a connected server's, or a server in the app whose
   `service last-migration` differs from the one that runs, is refused aloud (`Needs::refusal`). A server that is not connected
   at that moment is not known, so nothing is said of it.
-- One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
-  no agent has worked for five seconds.
-- A restart that waited (`presence.rs`, `App::restart_that_waited`) begins only when somebody is there: the screen is not locked,
-  the computer was touched within 50 seconds (`rune::system_idle_time`; displays sleep after a minute at the earliest) but not
-  within the last five, no menu, list or dialog is open, no field but a message's has the keyboard, and nothing is dictated.
+- One press restarts at once when no agent stops by it; else the question is asked, with "When they are done".
+- **A restart that begins by itself** (`App::restart_when_free`, `Stands`) counts down five seconds, as upstream, with "Restart now" and
+  "Later" in the window of the arrow, or in a message while that is closed. The mouse and the keyboard do not stop it. Whatever does is
+  said there, on the arrow and on the About page: agents (how many), nobody there, dictation, something on the screen that is kept nowhere
+  (`Main::only_on_screen`, which names it, also behind the window), an open dialog, a field other than a message's, a page
+  without the window (adding a server, the welcome). Menus, searches and the window of the updates hold nothing.
+  When the wait begins, the messages that the version is there ("is ready", "Update downloaded") go: one about an update is enough.
+  Anything that comes between begins the countdown anew, which is also the pause that an agent between two turns needs.
+- It waited for a pause of 5 to 50 seconds before, and said nothing: whoever watched it and moved the mouse kept it waiting for ever.
+- A message's words need no wait: every quit writes the drafts down first.
+- "Nobody there" (`presence.rs`) stays: the screen is locked, or the computer was not touched for 50 seconds (`rune::system_idle_time`; displays
+  sleep after a minute at the earliest). Behind such a screen a good version would count as one that does not start, see below.
+- **What the person agreed to** is the runs of agents that worked at the press (`Works`: server, thread, when the run was asked for). It lasts
+  as long as the restart does, also when they leave. It used to end when they left, because it was for every agent, also those that
+  began since; now one that begins later, or the same thread's next run, is waited for in any case.
+  A quit that first asked about files or words looks at the agents once more before it goes (`App::stays_for_agents`).
+- Not seen: what is typed into a page of the in-app browser, and a comment on such a page once its marking ended (it is kept in memory
+  only). Every quit loses both.
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
@@ -4377,8 +4400,8 @@ Missing or not tried:
 - The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
   and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
   last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
-  This app's own restart then waits for a free moment, as above. Agents are interrupted only when the window said so of
-  that machine and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents that began since.
+  This app's own restart then counts down, as above. Agents are interrupted only when the window said so of
+  that machine and the person pressed "Update".
   Everywhere else a restart waits ("Waits for its agents…"): after "When they are done", after "Retry", and for a machine where
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
 - **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim_servers`, each
@@ -4400,7 +4423,7 @@ Missing or not tried:
   answers that it is at an update already is followed to that one's end (`Accepted::joined`): no id is known, so its release ends it, or a `ready` with a new `at`. A server of talia that
   does not say its `release` ends it only so: its `0.1.17` compares as newer than every release.
 - **This app is a line of the run** (`OwnStep`), and why it failed stays there. It waits for each server to take its update on, not for the end
-  of it, as upstream. Then it restarts when the person pauses, with "Later" in a message and in the window. After a failure it does not restart by
+  of it, as upstream. Then it counts down and restarts, as above. After a failure it does not restart by
   itself (`Own::Asks`), also when the failure comes while it is about to: the window has "Restart to update". During a run the machines have no messages of their own (upstream's `quiet`);
   when nothing of it goes on any more and the window is closed, one message says how all of it went. "Later" and "Dismiss" leave the version ready, and the arrow offers it.
 - **What is left of a run is in `update-run.json`** (`updates/kept.rs`: names, reasons, ids; no token), written whenever it
@@ -4414,8 +4437,8 @@ Missing or not tried:
   have for a moment while files are added to a release, this app asks again for some seconds (`updater/fetch.rs`).
 - The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
   and a server update begun on the About page stay.
-- Not as in the web app: servers in the app are replaced with it and have no row of their own; this app restarts when the person
-  pauses, not after a countdown of five seconds, and not by itself after a failure; the message after the restart stands beside the run in the arrow; a server is
+- Not as in the web app: servers in the app are replaced with it and have no row of their own; this app does not
+  restart by itself after a failure; the message after the restart stands beside the run in the arrow; a server is
   fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's
   update, the sidebar does.
 - **A server that this app started over SSH** (`Method::Ssh`, `app/ssh/replace.rs`) and that is too old to be asked: its machine is told over
