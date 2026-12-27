@@ -147,7 +147,7 @@ debug = false
 # Without lto: it took 18 of 52 minutes on GitHub's Mac, and it forbids going on from the build before (CARGO_INCREMENTAL, as the
 # versions have it). A large home was as fast without it, a page drew 4 % slower (docs/design/as-built/versions.md).
 # Nor lines for a backtrace: what is given out never had them. Set CARGO_PROFILE_RELEASE_DEBUG=line-tables-only to look for something.
-# "s" for our own crates: the compiler writes the reading and writing of JSON for each type once and not once in every crate that
+# "s" for our own crates: the compiler writes generic code, such as the JSON of a type, once and not once in every crate that
 # uses it (it shares generics below opt-level 2 and with "s"). After a change that nearly every crate sees the server is built in less
 # than half the time, and nothing that a person waits for became slower (the same notes). What others wrote stays at 3.
 [profile.release]

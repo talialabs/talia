@@ -53,8 +53,8 @@ the highest there was, given out or built. (`plan-test`.)
   90 crates, 35 to 41 minutes on GitHub's Mac, no less than from nothing. It is neither the name under which it keeps its notes (one
   more library in a low crate changes that; with a name that stays the time was the same) nor the codegen-units (16 and 256: the same,
   and a larger program). So the work itself had to become less.
-- **Our own crates are built with `opt-level = "s"`, those of others with 3** (December 27). Below 2 and with `"s"` the compiler shares generics:
-  the reading and writing of JSON for a type is written once, with 3 again in every crate that uses the type. GitHub's arm64 Linux, slower
+- **Our own crates are built with `opt-level = "s"`, those of others with 3** (December 27). Below 2 and with `"s"` the compiler shares generic code,
+  such as the reading and writing of JSON for a type: written once, with 3 again in every crate that uses it. (Sharing alone, at 3, brought most of it: 492.) GitHub's arm64 Linux, slower
   sort of machine, seconds; "wide" are two real steps of `main` in one:
 
   | ours at | nothing | wide | program, MB | memory at rest, MB | four agents write at once: processor time, s |
@@ -62,7 +62,7 @@ the highest there was, given out or built. (`plan-test`.)
   | 3 (until then) | 1352 | 1044 | 279 | 147 | 1.65 |
   | 1 | 760 | 440 | 248 | 140 | 1.72 |
   | **"s"** | 775 | 432 | 243 | 131 | 1.74 |
-  | "s", nine crates of the database and the threads at 3 | 872 | 538 | 277 | 134 | 1.71 |
+  | "s", nine crates of the database and the threads at 3 | 872 | 538 | 277 | 134 | 1.70 |
 
   What a person waits for (`tests/web/large`, ten rounds each: start, thread list, long thread, scrolling, sending, search) is the same within
   the noise, a page is drawn in 186 ms with each of them, and an import takes the same time.
