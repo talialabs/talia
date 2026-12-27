@@ -20,7 +20,8 @@
 //! such a machine directly, its token is the machine's own and is bound to the key as well.
 //!
 //! So is that of a server that was paired by its address, where the server can renew such a session
-//! ([`ByKey`]). Over it the server gives a session of its own for each address that it tells itself. One that was paired before, over SSH or as this computer's own has a plain token.
+//! ([`ByKey`]). Over it the server gives a session of its own for each address that it tells itself.
+//! One that was paired before, over SSH or as this computer's own has a plain token.
 //!
 //! A server can be reached in several ways ([`Route`]). Each is opened with what it was given and
 //! nothing else: one request or socket takes its address, its token and what is had after a refusal

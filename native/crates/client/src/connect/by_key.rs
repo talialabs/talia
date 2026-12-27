@@ -81,7 +81,8 @@ pub(crate) enum Unlearned {
     Later,
     /// The same, and the server may have made a session that nobody has.
     Lost,
-    /// The server gives this device nothing for another address, whichever it is.
+    /// The server itself, over the pairing, gives this device nothing for another address, whichever it
+    /// is.
     NotLet,
 }
 
@@ -298,7 +299,8 @@ impl ByKey {
         let who = there.who_is_there().await;
         let who = who.map_err(|_| Unlearned::Later)?;
         if !who.capabilities.pairs_directly() {
-            return Err(Unlearned::NotLet);
+            // That is said of this address alone.
+            return Err(Unlearned::Later);
         }
         Ok(Teaching {
             own: self.clone(),

@@ -413,6 +413,26 @@ async fn one_that_is_silent_is_learned_later_and_not_called_all_the_time() {
     learns.over(&other).await;
 }
 
+/// Whoever answers at the first of two addresses says that it cannot pair directly.
+#[tokio::test]
+async fn one_where_nothing_can_be_had_holds_up_no_other() {
+    let stage = Stage::new().await;
+    let older = StandIn::start().await;
+    older.is_older.store(true, Ordering::SeqCst);
+    let first = Door::to(&older.machine, true).await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    let mut learns = Learns::telling(stage, door, near.clone()).await;
+    tells(&learns.stage.there, &[&told_as(&first.origin), &near]);
+    learns.says(true);
+    learns.hears(1).await;
+    learns.over(&near).await;
+    let heard = older.heard.lock().expect("heard").clone();
+    assert!(!heard.is_empty() && heard.iter().all(|one| one == DESCRIPTION));
+    let learned = learns.learned();
+    assert!(learned.len() == 1 && learned[0].found.origin == near);
+}
+
 /// What cannot give a session for another address learns nothing, and nobody is called.
 #[tokio::test]
 async fn a_plain_pairing_and_one_that_lets_nobody_in_learn_nothing() {

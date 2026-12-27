@@ -368,7 +368,7 @@ mod tests {
         store.save(&session("a", OWN)).expect("saved");
         assert_eq!(store.learned_ways("a").len(), 2, "it is the same pairing");
         store.save_for(&anew("DPoP second"), None).expect("saved");
-        assert_eq!(store.learned_ways("a"), [beside.clone()]);
+        assert_eq!(store.learned_ways("a"), std::slice::from_ref(&beside));
 
         let new = over("DPoP second", "made-up 3");
         assert!(store.keep_learned("a", &new).expect("written"));
@@ -380,7 +380,7 @@ mod tests {
         assert!(store.may_learn("a", OWN, &new.pairing, 7).expect("written"));
 
         assert!(store.renew(&anew("DPoP third")).expect("saved"));
-        assert_eq!(store.learned_ways("a"), [beside.clone()]);
+        assert_eq!(store.learned_ways("a"), std::slice::from_ref(&beside));
         let new = over("DPoP third", "made-up 4");
         assert!(store.keep_learned("a", &new).expect("written"));
 
@@ -426,7 +426,7 @@ mod tests {
         assert_eq!(store.learned_ways("a"), [], "it is not there");
         assert!(store.keep_learned("a", &one).expect("written"));
         store.note_learned("a", &later).expect("written");
-        assert_eq!(store.learned_ways("a"), [later.clone()]);
+        assert_eq!(store.learned_ways("a"), std::slice::from_ref(&later));
         (later.last, later.token) = (11, "made-up 2".into());
         store.note_learned("a", &later).expect("read");
         assert_eq!(store.learned_ways("a")[0].last, 9);
