@@ -1766,6 +1766,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.pass_mark_on(tx);
     changed |= app.relay_handoff_links();
     changed |= app.tend_link_several();
+    changed |= app.tend_link_choices();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
     changed |= app.relay_sought(tx);

@@ -258,6 +258,47 @@ impl App {
         }
     }
 
+    /// What no longer counts of the person's and the app's choices about a machine's code, as that
+    /// comes and goes (`staleLinkChoices`). First that no code could be made there: not once it is
+    /// away, so that it is tried again when it is back. Then that a code is typed instead: not once
+    /// the app can make one, so that a later outage says "Reconnect".
+    pub(super) fn stale_link_choices(&self, no_code: bool, id: &str) -> (bool, bool) {
+        let Some(known) = self.known_for_link(id) else {
+            return (false, false);
+        };
+        let why = blocked(&Links::Loaded(Vec::new()), &known);
+        let away = why == Some(Blocked::NotConnected);
+        (away, why.is_none() && !no_code)
+    }
+
+    /// Drops them from the open dialogs. True when something changed.
+    pub(crate) fn tend_link_choices(&mut self) -> bool {
+        let stale = |server: String| {
+            let form = { self.server_screen(&server) }?
+                .handoff
+                .link
+                .form
+                .as_ref()?;
+            let Some(Pick::Machine { id, .. }) = &form.pick else {
+                return None;
+            };
+            let (no_code, by_hand) = self.stale_link_choices(form.no_code, id);
+            let stale = (no_code && form.no_code, by_hand && form.by_hand);
+            (stale.0 || stale.1).then_some((server, stale))
+        };
+        let all: Vec<_> = { self.all_servers().into_iter() }
+            .filter_map(stale)
+            .collect();
+        for (server, (no_code, by_hand)) in &all {
+            let main = self.server_mut(server);
+            if let Some(form) = main.and_then(|main| main.handoff.link.form.as_mut()) {
+                form.no_code &= !no_code;
+                form.by_hand &= !by_hand;
+            }
+        }
+        !all.is_empty()
+    }
+
     /// Why this app is not connected to a machine, as its row in "Environments" says it.
     fn link_away(&self, known: &Known) -> Away {
         let (id, label) = (&known.machine.environment_id, &known.machine.label);
