@@ -212,13 +212,17 @@ pub(crate) struct TreeDrag {
 }
 
 impl Main {
-    /// A row of a tree was let go over the message field: the file is mentioned there, as by "Add
-    /// to chat". In a thread of another folder its whole path is written.
-    pub(crate) fn drop_path(&mut self, dragged: &TreeDrag) {
-        if self.project_folder().as_ref() == Some(&dragged.cwd) {
-            self.add_to_message(&dragged.path);
-        } else {
-            self.add_to_message(&file_tools::absolute(&dragged.cwd, &dragged.path));
+    /// A row of a tree was let go on a message field: the thread's, or that of the side chat
+    /// `side`. A tree of another folder writes the path in full.
+    pub(crate) fn drop_path(&mut self, dragged: &TreeDrag, side: Option<&str>) {
+        let here = self.project_folder().as_ref() == Some(&dragged.cwd);
+        let path = match here {
+            true => dragged.path.clone(),
+            false => file_tools::absolute(&dragged.cwd, &dragged.path),
+        };
+        match side {
+            Some(thread) => self.add_to_side_message(thread, &path),
+            None => self.add_to_message(&path),
         }
     }
 }

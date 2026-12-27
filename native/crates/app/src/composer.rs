@@ -41,6 +41,15 @@ pub const FIELD: &str = "message";
 /// Escape in the field comes after every menu, card and dialog.
 pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
 
+/// The border of a message field while a row of a file tree is on the pointer.
+pub(crate) fn takes_path(look: &Look, corners: [f32; 4]) -> El {
+    el().key("takes-path")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .corners(corners)
+        .border(2.0, look.link)
+        .inert()
+}
+
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
@@ -277,7 +286,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             crate::pane_view::act_in(app, pane, |app| {
                 app.dragging.path = false;
                 if let Some(main) = app.main_mut() {
-                    main.drop_path(dragged);
+                    main.drop_path(dragged, None);
                 }
             });
         })
@@ -296,13 +305,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             mentions::view(look, main, &shown, over, room)
         }))
         // Lit while a file of a tree is on the pointer.
-        .children(app.dragging.path.then(|| {
-            el().key("takes-path")
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .corners(corners)
-                .border(2.0, look.link)
-                .inert()
-        }))
+        .children(app.dragging.path.then(|| takes_path(look, corners)))
         .on_key(choose::key);
     let card = if main.draft.focused {
         card.on_escape(escape).escape_band(LAST)
