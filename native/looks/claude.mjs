@@ -2,7 +2,8 @@
 // prompt. It speaks the stream-JSON protocol as parity/fake-claude does. `{ wait: seconds }` moves
 // the server's clock forward, so that a turn takes as long as it says.
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readFileSync, readSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -63,6 +64,14 @@ const BOARD_SERVER = {
   ],
 };
 let board = false;
+
+/** How the agent of this thread reaches the server's tools, for agent.mjs. */
+let thread;
+let mcpServers;
+function tellTools() {
+  if (process.env.LOOKS_AGENT && thread && mcpServers)
+    writeFileSync(join(process.env.LOOKS_AGENT, `${thread}.json`), JSON.stringify({ mcpServers }), { mode: 0o600 });
+}
 
 /** Moves the server's clock (clock.c reads the same file). */
 function advance(seconds) {
@@ -125,6 +134,8 @@ function finish(result, error) {
 
 async function turn(prompt) {
   const script = [BOARD, MEDIA, ...THREADS].find((thread) => thread.prompt === prompt);
+  thread = script?.id;
+  tellTools();
   board ||= script === BOARD;
   await beat();
   system("session_state_changed", { state: "running" });
@@ -182,6 +193,8 @@ function control(frame) {
   } else if (subtype === "set_model") {
     model = frame.request.model ?? model;
   } else if (subtype === "mcp_set_servers") {
+    mcpServers = frame.request.servers;
+    tellTools();
     response = { added: Object.keys(frame.request.servers ?? {}), removed: [], errors: {} };
   } else if (subtype === "mcp_status") {
     response = { mcpServers: board ? [BOARD_SERVER] : [] };

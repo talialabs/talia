@@ -743,6 +743,23 @@ fn secret(text: &str) -> Result<HeaderValue, String> {
     Ok(value)
 }
 
+/// The opening of a socket to the server of `origin` where a file leads there. A session that is bound
+/// to a key proves the address that it is for, so the server has to see that one: also that it is
+/// `https`, which a proxy says on the usual way.
+#[cfg(unix)]
+fn asked_through_a_file(
+    origin: &str,
+    path: &str,
+) -> Result<Request<()>, tokio_tungstenite::tungstenite::Error> {
+    let (scheme, host) = origin.split_once("://").unwrap_or(("http", origin));
+    let mut request = format!("ws://{host}{path}").into_client_request()?;
+    if scheme == "https" {
+        let https = HeaderValue::from_static("https");
+        request.headers_mut().insert("x-forwarded-proto", https);
+    }
+    Ok(request)
+}
+
 /// The session as it is good for one request.
 enum Opens {
     Paired(Arc<Session>),
@@ -1243,6 +1260,55 @@ impl Keys {
         Ok(socket)
     }
 
+    /// A socket through a file of this computer, which the caller knows to be this server's. Only what
+    /// it gave this app itself goes there, not what the account gives for it.
+    #[cfg(unix)]
+    pub(crate) async fn socket_in(
+        &self,
+        file: &std::path::Path,
+        path: &str,
+    ) -> Result<Socket, Unopened> {
+        let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string().into());
+        self.up().map_err(|why| Unopened::Failed(why.into()))?;
+        let keys = self.pinned();
+        if matches!(keys.way(), Way::Connect(_)) {
+            return Err(Unopened::SignIn(Failure::sign_in()));
+        }
+        let opens = keys.pass().await?;
+        let opening = async {
+            let stream = tokio::net::UnixStream::connect(file)
+                .await
+                .map_err(|error| failed(&error))?;
+            let own = rustix::process::getuid().as_raw();
+            if stream.peer_cred().map_err(|error| failed(&error))?.uid() != own {
+                return Err(Unopened::OtherServer);
+            }
+            let mut request =
+                asked_through_a_file(opens.origin(), path).map_err(|error| failed(&error))?;
+            opens
+                .sign(request.headers_mut(), &Method::GET, path)
+                .map_err(|why| Unopened::Failed(why.into()))?;
+            let stream: Box<dyn transport::Stream> = Box::new(stream);
+            match tokio_tungstenite::client_async(request, stream).await {
+                Ok((socket, _)) => Ok(socket),
+                // The server's own words say more than the number.
+                Err(tokio_tungstenite::tungstenite::Error::Http(refused)) => {
+                    let words = refused.body().as_deref().map(String::from_utf8_lossy);
+                    let words = words.unwrap_or_default();
+                    // JSON is not for people, and has another number in it each time.
+                    let words = if words.starts_with('{') { "" } else { &*words };
+                    let words: String = words.chars().take(300).collect();
+                    let why = format!("{} {words}", refused.status());
+                    Err(Unopened::Failed(why.trim_end().into()))
+                }
+                Err(error) => Err(failed(&error)),
+            }
+        };
+        tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
+            .await
+            .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::Silent.into())))
+    }
+
     async fn upgrade(
         &self,
         address: &str,
@@ -1367,6 +1433,11 @@ impl Keys {
             .map_err(|_| Gone)
     }
 
+    /// Whether there is no client any more. [`Keys::connected`] still gives its last connection then.
+    pub(crate) fn client_is_gone(&self) -> bool {
+        self.up.has_changed().is_err()
+    }
+
     /// Waits until the connection there is now is not any more, or there is no client. That one
     /// over another way took its place at once counts too.
     pub(crate) async fn lost(&self) {
@@ -1429,10 +1500,33 @@ mod tests {
         "updater/fetch.rs",
     ];
 
+    /// As the server's proof of a key reads it (`url_of` in `talia-auth`).
+    #[cfg(unix)]
+    #[test]
+    fn the_server_behind_a_file_sees_the_address_that_the_session_is_for() {
+        for (origin, host, says) in [
+            ("http://127.0.0.1:3773", "127.0.0.1:3773", None),
+            ("http://[::1]:3773", "[::1]:3773", None),
+            ("https://desk.example", "desk.example", Some("https")),
+            (
+                "https://desk.example:8443",
+                "desk.example:8443",
+                Some("https"),
+            ),
+        ] {
+            let request = super::asked_through_a_file(origin, "/api/preview/app").unwrap();
+            let sent = |name| { request.headers().get(name) }.map(|value| value.to_str().unwrap());
+            assert_eq!(sent("host"), Some(host));
+            assert_eq!(sent("x-forwarded-proto"), says);
+            assert_eq!(request.uri().path(), "/api/preview/app");
+        }
+    }
+
     /// Who may name the header that opens something. `connect/web.rs` asks the account service with
-    /// the account's own token, and opens no connection itself. The stand-in is a server of the
-    /// tests, which reads it.
-    const NAMES_IT: [&str; 3] = [
+    /// the account's own token, and opens no connection itself. The stand-in and the
+    /// host's tests are servers, which read it.
+    const NAMES_IT: [&str; 4] = [
+        "browser/host/tests.rs",
         "connect/tests/stand_in.rs",
         "connect/web.rs",
         "store/keys.rs",

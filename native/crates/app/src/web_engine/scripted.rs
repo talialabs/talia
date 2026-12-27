@@ -53,6 +53,9 @@ pub struct Browsed {
     pub says: RefCell<Vec<News>>,
     pub ends: RefCell<Option<Lost>>,
     pub picture: Pixels,
+    /// Whether it draws an agent's pointer itself, and the one it has.
+    pub draws_mark: Cell<bool>,
+    pub mark: Cell<Option<tab::Mark>>,
 }
 
 impl Browsed {
@@ -64,6 +67,8 @@ impl Browsed {
             says: RefCell::default(),
             ends: RefCell::default(),
             picture: Pixels::new(),
+            draws_mark: Cell::default(),
+            mark: Cell::default(),
         })
     }
 }
@@ -129,6 +134,11 @@ impl Tab for Rc<Browsed> {
 
     fn news(&self) -> Vec<News> {
         self.says.take()
+    }
+
+    fn marks(&self, mark: Option<tab::Mark>) -> bool {
+        self.mark.set(mark);
+        self.draws_mark.get()
     }
 }
 

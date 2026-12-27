@@ -81,6 +81,18 @@ run "" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had none\|0\|0\|0'
 
 # The way to localhost of a server on another computer.
+# What the server does in a tab for an agent. The page has no way to the app, and a tab that is not driven has none either.
+run "" "$here/drive-steps"
+for one in '1\|top' '2\|frame'; do heard "said\|1\|$one"; done
+never '^said\|2\|'
+heard 'ran\|1\|7\|1\|undefined 1 well said visible'
+heard 'ran\|1\|8\|0\|.*broken.*'
+never '^ran\|2\|'
+heard 'ran\|1\|12\|1\|ship z true,Log it true'
+heard 'pictured\|1\|13\|iVBOR.*'
+heard 'crashed\|1\|1'
+heard 'ran\|1\|15\|1\|Harbour desk'
+
 other=$(python3 -c 'import socket; s = socket.socket(type=socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
 python3 "$here/tabs-door.py" "$other" >"$work/asked" 2>&1 & doors=$!
 trap 'kill $server $doors 2>/dev/null; rm -rf "$work"' EXIT

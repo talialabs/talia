@@ -61,6 +61,9 @@ const FRAME_ELEMENT: &str = "function(ref) {
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_TEXT: usize = 20_000;
+/// A white picture, for a page that is not there.
+const BLANK: &str = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAKUlEQVR42u3MQREAAAwCIPuX1hD77SAA6VEEAoFAIBAIBAKBQCAQfA8Gpwvw4qrwDDIAAAAASUVORK5CYII=";
+const BLANK_SIDE: u32 = 64;
 /// The widest picture an agent gets.
 const MAX_WIDTH: f64 = 1280.0;
 
@@ -404,8 +407,9 @@ impl Tab {
         full: bool,
         pixels: bool,
     ) -> Result<(Value, Option<Value>), Failed> {
+        let fits = |width: f64| (MAX_WIDTH / width).min(1.0);
         let (width, _) = self.layout_size();
-        let scale = (MAX_WIDTH / (f64::from(width) * self.device_scale())).min(1.0);
+        let mut scale = fits(f64::from(width) * self.device_scale());
         if !pixels {
             let (width, height) = self.layout_size();
             let device = scale * self.device_scale();
@@ -418,6 +422,10 @@ impl Tab {
         };
         let data = data?;
         let size = png_size(&data).unwrap_or_default();
+        if self.drawn().is_some() {
+            // The app's screen has the scale it has.
+            scale = fits(f64::from(size.0).max(1.0));
+        }
         let picture = |data: &str, (width, height): (u32, u32)| json!({ "mimeType": "image/png", "data": data, "width": width, "height": height });
         if scale >= 1.0 {
             return Ok((picture(&data, size), None));
@@ -547,6 +555,40 @@ impl Tab {
         Ok(answer.into())
     }
 
+    /// What there is of a page in the app that did not load: why, and no page.
+    fn without_page(&self, pixels: bool) -> Value {
+        self.refs().end();
+        let (mut at, mut why) = (json!({ "url": self.url() }), String::new());
+        if let Some(NavStatus::LoadFailed {
+            url,
+            code,
+            description,
+            ..
+        }) = self.load_error()
+        {
+            let url = text::without_data_payload(&url);
+            why = format!("This page did not load: {description}");
+            at = json!({ "url": url, "code": code, "description": description });
+        }
+        let mut answer = json!({
+            "url": at["url"],
+            "title": "",
+            "loading": self.is_loading(),
+            "loadError": at,
+            "visibleText": why,
+            "accessibilityTree": "",
+            "consoleEntries": self.logged(),
+            "networkEntries": self.requested(),
+            "actionTimeline": self.timeline(),
+            "screenshot": { "width": BLANK_SIDE, "height": BLANK_SIDE },
+        });
+        if pixels {
+            answer["screenshot"]["mimeType"] = "image/png".into();
+            answer["screenshot"]["data"] = BLANK.into();
+        }
+        answer
+    }
+
     fn logged(&self) -> Value {
         self.console_entries()
             .into_iter()
@@ -579,6 +621,9 @@ impl Tab {
     /// and without `pixels` there is only its size.
     pub(crate) async fn snapshot(&self, full: bool, pixels: bool) -> Result<Value, HostError> {
         let _turn = self.capture.lock().await;
+        if self.has_failed() {
+            return Ok(self.without_page(pixels));
+        }
         let stage = Stage(Mutex::new("frames"));
         let captured = async {
             match self.capture(full, pixels, &stage).await {
