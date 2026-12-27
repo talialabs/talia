@@ -367,9 +367,24 @@ fn leaves(runtime: &mut Runtime<App>, server: &str) {
     tick(runtime);
 }
 
-fn shows(runtime: &Runtime<App>, words: &str) -> bool {
-    let mut all = runtime.elements().into_iter().filter_map(|one| one.text);
-    all.any(|text| text.contains(words))
+/// Everything that is written on the screen.
+fn written(runtime: &Runtime<App>) -> String {
+    let all = runtime.elements().into_iter().filter_map(|one| one.text);
+    all.collect::<Vec<_>>().join("\n")
+}
+
+/// The project's page on Desk; all three servers can keep a picture.
+fn open_page(runtime: &mut Runtime<App>) {
+    for (server, name) in [(DESK, "Desk"), (TOWER, "Tower"), (QUAY, "Quay")] {
+        on(runtime, server, |main| {
+            let mut config = main.server_config().value().clone();
+            config["environment"]["capabilities"]["projectIconUploads"] = json!(true);
+            config["environment"]["label"] = json!(name);
+            main.set_config(&config);
+        });
+    }
+    on(runtime, DESK, |main| main.set_up_project("desk-light"));
+    tick(runtime);
 }
 
 /// One picture that lies elsewhere on each disk is one choice, and the third machine has it too.
@@ -411,16 +426,18 @@ fn the_settings_know_the_same_picture_at_two_paths() {
     let mut runtime = open_scene(folder.path(), "icons-three-machines");
     picks(&mut runtime, TOWER, "/Users/keeper/icons/lamp.svg", LAMP);
     picks(&mut runtime, QUAY, "/home/keeper/icons/lamp.svg", LAMP);
-    on(&mut runtime, DESK, |main| main.set_up_project("desk-light"));
-    tick(&mut runtime);
-    assert!(shows(&runtime, "icons/lamp.svg."));
-    assert!(!shows(&runtime, "Another icon on"));
-    assert!(shows(&runtime, "Chosen on Quay and Tower only."));
+    open_page(&mut runtime);
+    let page = written(&runtime);
+    assert!(page.contains("icons/lamp.svg."), "{page}");
+    assert!(!page.contains("Another icon on"), "{page}");
+    assert!(page.contains("Chosen on Quay and Tower only."), "{page}");
     // A machine with a different one is named.
     picks(&mut runtime, DESK, "/work/icons/buoy.svg", BUOY);
-    assert!(shows(&runtime, "Another icon on Quay and Tower."));
+    let page = written(&runtime);
+    assert!(page.contains("Another icon on Quay and Tower."), "{page}");
     picks(&mut runtime, DESK, "/work/icons/lamp.svg", LAMP);
-    assert!(!shows(&runtime, "Another icon on"));
+    let page = written(&runtime);
+    assert!(!page.contains("Another icon on"), "{page}");
     assert!(runtime.find("icon-everywhere").is_none());
 }
 
@@ -453,10 +470,8 @@ fn a_machine_without_an_icon_has_the_same_one_of_two_chosen_ones_at_every_start(
         }
         assert_eq!(three(&mut runtime), shown);
         // The button gives the one that is shown and not the other at the same path.
-        on(&mut runtime, DESK, |main| {
-            main.set_up_project("desk-light");
-            main.use_icon_everywhere();
-        });
+        open_page(&mut runtime);
+        on(&mut runtime, DESK, Main::use_icon_everywhere);
         let asked = |runtime: &mut Runtime<App>, server: &str| {
             on(runtime, server, |main| {
                 let all = actions(main).iter();

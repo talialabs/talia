@@ -335,7 +335,7 @@ impl Main {
     }
 
     /// Which picture was chosen for the project on this `server`; none where an icon stands for it.
-    pub(crate) fn picked(&self, server: &str, project: &wire::Project) -> Option<Picked> {
+    pub(crate) fn picked_picture(&self, server: &str, project: &wire::Project) -> Option<Picked> {
         let path = project.favicon_path.as_deref()?;
         let icon = project.project_icon.as_ref().and_then(Chosen::read);
         let found = self.found_picture(project);

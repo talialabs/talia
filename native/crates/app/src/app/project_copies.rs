@@ -249,7 +249,7 @@ impl App {
             pinned: project.pinned,
             archived: project.archived,
             picture: project.favicon_path.clone(),
-            picked: screen.picked(server, project),
+            picked: screen.picked_picture(server, project),
             icon: project.project_icon.clone(),
             away: self.is_away(server),
         }
@@ -260,7 +260,7 @@ impl App {
         let copies: Vec<Copied> = { members.iter() }
             .filter_map(|(server, project)| {
                 let screen = self.server_screen(server)?;
-                Some(self.copied(server, screen, screen.project(project)?))
+                Some(self.copied(server, screen, &screen.project(project)?))
             })
             .collect();
         self.change_copies(&copies, &Change::Pinned(pinned), are_several(&copies));
