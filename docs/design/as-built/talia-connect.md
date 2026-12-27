@@ -197,7 +197,8 @@ each with the headings).
 session of two minutes. `connect` asks for a minute and then fails, as upstream's does. Upstream also fails for
 an address that is only not known yet; here that is no failure (exit code 0, as before) while the address is new:
 the causes `dns_failed`, `no_connector` and `connector_not_ready`, unless this machine had the same address for ten
-minutes before the command. `status` always ends with 0, as upstream's.
+minutes before the command. `status` always ends with 0, as upstream's. It waits up to
+40 seconds for the look, as upstream's, and says so on a terminal.
 
 **What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
 `/api/t3-connect/mint-credential` for a code for one device's key. Both take

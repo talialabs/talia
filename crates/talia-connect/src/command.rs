@@ -177,6 +177,8 @@ pub struct Around<'a> {
     pub host_name: String,
     pub version: &'a str,
     pub screen: Screen<'a>,
+    /// Whether somebody watches: a look that `status` waits for is announced then.
+    pub is_watched: bool,
 }
 
 /// What a server says of itself in `server-runtime.json`, once it is ready.
@@ -547,7 +549,12 @@ async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         .as_ref()
         .filter(|running| is_asked && !running.test_session)
     {
-        Some(running) => looks::look(around, running).await,
+        Some(running) => {
+            if around.is_watched && !json {
+                (around.screen.say)("Checking whether other devices can reach this machine ...");
+            }
+            looks::look(around, running).await
+        }
         None => None,
     };
     let host = link.as_ref().and_then(|link| link.host.as_deref());

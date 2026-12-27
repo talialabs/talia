@@ -89,13 +89,18 @@ async fn a_machine_that_others_reach_says_so_and_how() {
         )
     );
 
-    let status = async |json| run(&server, Person::default(), Command::Status { json }).await;
+    let person = Person::default();
+    let status = async |json| run(&server, person.clone(), Command::Status { json }).await;
     let said = status(false).await.unwrap();
+    // Beside the answer, for who waits.
+    let waits = "Checking whether other devices can reach this machine ...\n";
+    assert_eq!(person.said(), waits);
     assert!(said.contains("This machine: its tunnel is open, since "));
     let found = "\n\n✓ Other devices can reach this machine · Tunnel connected · 4 connections · \
         QUIC\n";
     assert!(said.ends_with(found), "{said}");
     let said: Value = serde_json::from_str(&status(true).await.unwrap()).unwrap();
+    assert_eq!(person.said(), waits, "nothing for scripts");
     assert_eq!(said["state"], "open");
     let looked = &said["reachability"];
     assert!(looked["checkedAt"].is_string());
