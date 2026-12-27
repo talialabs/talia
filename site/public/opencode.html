@@ -257,10 +257,10 @@ th, td { padding: 2px 0; }
 footer { padding: clamp(96px, 12vw, 210px) var(--side) max(28px, 3vw); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px; }
 footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 28px; font-weight: 600; }
 .big { flex: 0 0 100%; width: 100%; margin-top: clamp(28px, 4vw, 70px); fill: var(--ink); overflow: visible; }
-.bar { padding: 22px var(--side) 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 32px; }
-.bar nav { display: flex; flex-wrap: wrap; gap: 2px 22px; font-weight: 600; }
+.bar { padding: 22px var(--side) 0; display: flex; align-items: center; justify-content: space-between; gap: 10px 32px; }
+.bar nav { display: flex; gap: 22px; font-weight: 600; }
 .bar nav a { padding: 6px 0; text-decoration: none; }
-.bar nav a:hover, .bar nav [aria-current] { text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: .16em; }
+.bar nav a:hover, .bar nav [aria-current], footer [aria-current] { text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: .16em; }
 .hero { padding: clamp(56px, 8vw, 150px) var(--side) clamp(30px, 4vw, 70px); display: grid; gap: clamp(26px, 3.4vw, 60px); }
 .hero h1 { font-size: clamp(42px, 9.2vw, 184px); max-width: 8.6em; line-height: .98; letter-spacing: -.035em; }
 .hero div { display: grid; gap: 22px; }
@@ -315,7 +315,7 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 <a class="skip" href="#text">Skip to the text</a>
 <header class="bar">
   <a href="/" aria-label="talia, home"><svg class="name" viewBox="-17.5 -6 153 53" aria-hidden="true"><use href="#name"/></svg></a>
-  <nav aria-label="Pages"><a href="/docs">Docs</a><a href="/claude-code">Claude Code</a><a href="/codex">Codex</a><a href="/antigravity">Antigravity</a><a href="/opencode" aria-current="page">OpenCode</a><a href="/kiro">Kiro</a><a href="/t3-code">T3 Code</a><a href="/open-source">Open source</a><a href="/about">About</a></nav>
+  <nav aria-label="Pages"><a href="/docs">Docs</a><a href="https://github.com/talialabs/talia">GitHub</a></nav>
 </header>
 <main id="text">
 <section class="hero">
@@ -370,6 +370,15 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 <footer>
   <ul>
     <li><a href="/">Front page</a></li>
+    <li><a href="/docs">Docs</a></li>
+    <li><a href="/claude-code">Claude Code</a></li>
+    <li><a href="/codex">Codex</a></li>
+    <li><a href="/antigravity">Antigravity</a></li>
+    <li><a href="/opencode" aria-current="page">OpenCode</a></li>
+    <li><a href="/kiro">Kiro</a></li>
+    <li><a href="/t3-code">T3 Code</a></li>
+    <li><a href="/open-source">Open source</a></li>
+    <li><a href="/about">About</a></li>
     <li><a href="https://github.com/talialabs/talia">talia on GitHub</a></li>
     <li><a href="https://github.com/talialabs/talia/blob/main/LICENSE">MIT license</a></li>
   </ul>
