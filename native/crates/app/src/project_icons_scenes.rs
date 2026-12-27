@@ -23,6 +23,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("icons-two-machines-older-dark", |app| {
         drawn(app, true, false)
     }),
+    ("icons-letters", |app| letters(app, false)),
+    ("icons-letters-dark", |app| letters(app, true)),
     ("icons-three-machines", |app| three(app, false)),
     // Two have the same picture, each on its own disk, and the third has none.
     ("icons-three-machines-drawn-dark", three_drawn),
@@ -189,6 +191,32 @@ fn drawn(app: &mut App, dark: bool, timed: bool) {
             ("tide", logo("#059669", gauge), 9),
         ];
         find(main, &icons, timed);
+    }
+    app.share_project_icons();
+}
+
+/// The files are a letter on a tile, which names fonts that are not there.
+fn letters(app: &mut App, dark: bool) {
+    two(app, dark);
+    let now = app.time();
+    app.icons_tick(now);
+    let letter = |ground: &str, letter: &str| {
+        let file = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\
+             <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{ground}\"/>\
+             <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" \
+             font-family=\"ui-sans-serif, system-ui, sans-serif\" font-size=\"32\" \
+             font-weight=\"600\" fill=\"#ffffff\">{letter}</text></svg>"
+        );
+        file.into_bytes()
+    };
+    if let Some(main) = app.main_mut() {
+        let icons = [
+            ("light", letter("#dc2626", "L"), 1),
+            ("harbour", letter("#0284c7", "H"), 1),
+            ("tide", letter("#059669", "T"), 1),
+        ];
+        find(main, &icons, true);
     }
     app.share_project_icons();
 }

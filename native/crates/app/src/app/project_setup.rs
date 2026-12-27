@@ -6,7 +6,7 @@ pub mod files;
 pub mod folders;
 pub mod picker;
 mod pictures;
-pub(crate) use pictures::{Found, drawn};
+pub(crate) use pictures::{Found, drawn, svg};
 
 use rune::{Pixels, TextEdit};
 use serde_json::Value;

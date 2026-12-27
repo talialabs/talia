@@ -4978,7 +4978,12 @@ not taken into account.
 - Other sites (links in the conversation, the browser's tabs): the public service the web app asks
   (`faviconUrlForOrigin`), only for hosts `isPublicFaviconHost` lets out, and only in the app a
   person runs (a scene or a test names its own address or asks nothing). Source-control hosts keep
-  their marks. SVG is drawn by Rune, which fetches nothing a file names.
+  their marks. SVG is drawn by Rune, which fetches nothing a file names and leaves words out
+  unless it is given a font: icons and the file viewer give it the app's Inter
+  (`project_setup::svg`), which stands for every family a file names. Not for a file with a
+  character that Inter lacks (an emoji, Chinese), which would be an empty box, nor with a
+  `foreignObject` or a `textPath`, whose words Rune puts in a straight line at its corner: those
+  stay without words.
 - `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
   comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
 

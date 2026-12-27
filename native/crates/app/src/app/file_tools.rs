@@ -174,8 +174,7 @@ fn pictures(waker: Waker) -> ImageCache {
 
 fn drawing(file: &[u8]) -> Option<Decoded> {
     // Drawn at twice its size, so that it stays sharp when it is enlarged.
-    let options = rune::SvgRasterOptions::new(0);
-    let (width, height, rgba) = rune::svg_rgba_with_options(file, &options).ok()?;
+    let (width, height, rgba) = super::project_setup::svg(file, 0)?;
     Some(Decoded {
         natural: (width.div_ceil(2), height.div_ceil(2)),
         size: (width, height),
