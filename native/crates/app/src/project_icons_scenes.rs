@@ -62,7 +62,7 @@ fn three(app: &mut App, dark: bool) {
         ("t2", "harbour", "Count the berths", 42),
         ("t3", "tide", "Move the datum mark", 34),
     ];
-    beside(app, QUAY, "Quay", "/home/keeper", threads);
+    beside(app, QUAY, "Quay", "/home/keeper/work", threads);
 }
 
 /// The id, the project, the title and the minute of each thread.
