@@ -123,6 +123,13 @@ pub struct Caller {
 }
 
 impl Caller {
+    /// Whether it reads talia's names: the agent of a thread here. Linked
+    /// environments and command lines may be upstream's or older, and know the
+    /// tools by upstream's names, as does whoever set up a client outside.
+    pub(crate) fn reads_talias_names(&self) -> bool {
+        matches!(self.who, Who::Agent(_))
+    }
+
     /// The thread's agent, for a tool that acts as its thread
     /// (`requireThreadScope`).
     pub fn agent(&self) -> Result<&Arc<Grant>, ToolError> {

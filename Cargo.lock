@@ -5993,6 +5993,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-agent-names",
  "talia-app",
  "talia-auth",
  "talia-claude",

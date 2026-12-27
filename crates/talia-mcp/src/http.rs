@@ -154,7 +154,7 @@ fn unauthorized(headers: &HeaderMap, token: &str) -> Response {
     let challenge = format!("Bearer {}", challenge.join(", "));
     let body = json!({
         "error": "invalid_mcp_credential",
-        "message": "A valid T3 Code MCP credential is required.",
+        "message": "A valid talia MCP credential is required.",
     });
     let mut response = rpc::json(StatusCode::UNAUTHORIZED, talia_json::stringify(&body));
     let headers = response.headers_mut();
@@ -647,7 +647,7 @@ impl Endpoint {
                     "initialize must not include an MCP-Session-Id header",
                 ),
             )),
-            None if initializes => Ok(self.initialize(&message)),
+            None if initializes => Ok(self.initialize(&message, &caller)),
             None => Err(bad_request(
                 id,
                 &RpcFailure::invalid_request(
@@ -658,8 +658,8 @@ impl Endpoint {
         }
     }
 
-    fn initialize(&self, message: &Message) -> Response {
-        let result = methods::initialize(&message.params, self.server_version);
+    fn initialize(&self, message: &Message, caller: &Caller) -> Response {
+        let result = methods::initialize(&message.params, self.server_version, caller);
         let response = match (&message.id, &result) {
             (None, _) => rpc::json(StatusCode::ACCEPTED, String::new()),
             (Some(id), Ok(result)) => rpc::json(StatusCode::OK, rpc::success(id, result)),
@@ -847,7 +847,7 @@ impl Endpoint {
             clock: Arc::clone(&self.env.get().clock),
             stop: self.stop.clone(),
             revoked,
-            server_info: methods::server_info(self.server_version),
+            server_info: methods::server_info(self.server_version, caller),
             keepalive: KEEPALIVE,
         };
         let mut response = events::stream(self.hub.get(), caller, id, params, around);

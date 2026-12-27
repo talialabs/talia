@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::catalogue::Definition;
+use crate::catalogue::{Definition, View};
 
 pub const TOOL_SEARCH: &str = "tool_search";
 pub const TOOL_CALL: &str = "tool_call";
@@ -78,7 +78,7 @@ pub struct Found {
 #[derive(Default)]
 pub struct Loaded(Mutex<IndexMap<String, HashSet<String>>>);
 
-fn score(tool: &Definition, terms: &[&str]) -> usize {
+fn score(tool: &View, terms: &[&str]) -> usize {
     let name = tool.name.to_lowercase();
     let description = tool.description.to_lowercase();
     let score = |term: &&str| match *term {
@@ -96,7 +96,7 @@ fn fits(found: &[Found]) -> bool {
 }
 
 /// The results with their schemas, as far as they fit into one answer.
-fn with_schemas<'a>(tools: impl Iterator<Item = &'a Definition>) -> Vec<Found> {
+fn with_schemas<'a>(tools: impl Iterator<Item = &'a View>) -> Vec<Found> {
     let mut found = Vec::new();
     for tool in tools {
         for input_schema in [Some(tool.input_schema.clone()), None] {
@@ -147,12 +147,14 @@ impl Loaded {
     }
 
     /// Finds tools by name or purpose. Unless the agent uses `tool_call`, they
-    /// are listed to it from now on.
+    /// are listed to it from now on. `talias`: the agent knows them by talia's
+    /// names; one it has from before the renaming is found too.
     pub fn search<'a>(
         &self,
         credential_id: &str,
         mode: Option<Mode>,
         query: &str,
+        talias: bool,
         tools: impl Iterator<Item = &'a Definition>,
     ) -> Vec<Found> {
         let query = query.to_lowercase();
@@ -163,17 +165,24 @@ impl Loaded {
         if proxy && terms.iter().any(about_reminders) {
             terms.push("schedule_task");
         }
+        if talias {
+            terms
+                .iter_mut()
+                .for_each(|term| *term = talia_agent_names::shown(term));
+        }
         let mut matches: Vec<(usize, &Definition)> = tools
             .filter(|tool| tool.name != TOOL_SEARCH && tool.name != TOOL_CALL)
-            .map(|tool| (score(tool, &terms), tool))
+            .map(|tool| (score(tool.view(talias), &terms), tool))
             .filter(|(score, _)| *score > 0)
             .collect();
         matches.sort_by_key(|(score, _)| Reverse(*score));
         let matches = matches.into_iter().take(MAX_RESULTS).map(|(_, tool)| tool);
         if proxy {
-            return with_schemas(matches);
+            return with_schemas(matches.map(|tool| tool.view(talias)));
         }
-        let found: Vec<Found> = matches
+        let matches: Vec<&Definition> = matches.collect();
+        let views = matches.iter().map(|tool| tool.view(talias));
+        let found: Vec<Found> = views
             .map(|tool| Found {
                 name: tool.name.clone(),
                 description: tool.description.clone(),
@@ -183,7 +192,7 @@ impl Loaded {
         if !found.is_empty() {
             let mut sessions = self.sessions();
             let mut loaded = sessions.shift_remove(credential_id).unwrap_or_default();
-            loaded.extend(found.iter().map(|tool| tool.name.clone()));
+            loaded.extend(matches.iter().map(|tool| tool.name.clone()));
             sessions.insert(credential_id.to_owned(), loaded);
             while sessions.len() > MAX_SESSIONS {
                 sessions.shift_remove_index(0);

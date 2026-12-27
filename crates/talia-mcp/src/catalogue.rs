@@ -24,8 +24,44 @@ pub enum ListedTo {
     HiddenWithoutForge,
 }
 
+/// What a caller is shown of a tool.
+pub(crate) struct View {
+    pub name: String,
+    pub description: String,
+    pub input_schema: Value,
+    /// The MCP `Tool` as 2026-07-28 lists it.
+    pub json: String,
+    /// The same without an output schema that is not an object, which
+    /// 2025-06-18 does not allow.
+    pub json_2025: String,
+}
+
+impl View {
+    fn new(tool: Map<String, Value>) -> Self {
+        let text = |key: &str| {
+            let value = tool.get(key).and_then(Value::as_str);
+            value.unwrap_or_default().to_owned()
+        };
+        let mut older = tool.clone();
+        if older
+            .get("outputSchema")
+            .is_some_and(|schema| schema["type"] != "object")
+        {
+            older.shift_remove("outputSchema");
+        }
+        Self {
+            name: text("name"),
+            description: text("description"),
+            input_schema: tool.get("inputSchema").cloned().unwrap_or_default(),
+            json_2025: talia_json::stringify(&Value::Object(older)),
+            json: talia_json::stringify(&Value::Object(tool)),
+        }
+    }
+}
+
 /// One tool's definition.
 pub struct Definition {
+    /// Upstream's name, which the server knows the tool by.
     pub name: String,
     pub description: String,
     pub input_schema: Value,
@@ -38,11 +74,20 @@ pub struct Definition {
     pub(crate) not_null: Vec<String>,
     /// The arguments that are talia's own: upstream's schema does not know them.
     pub(crate) added: Vec<String>,
-    /// The MCP `Tool` as 2026-07-28 lists it.
-    pub(crate) json: String,
-    /// The same without an output schema that is not an object, which
-    /// 2025-06-18 does not allow.
-    pub(crate) json_2025: String,
+    /// As linked environments, command lines and clients from outside a thread
+    /// know it: in upstream's words.
+    pub(crate) upstreams: View,
+    /// As the agent of a thread here is shown it.
+    pub(crate) talias: View,
+}
+
+impl Definition {
+    pub(crate) fn view(&self, talias: bool) -> &View {
+        match talias {
+            true => &self.talias,
+            false => &self.upstreams,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -68,28 +113,25 @@ impl From<Entry> for Definition {
             tool,
             added,
         } = entry;
-        let text = |key: &str| {
-            let value = tool.get(key).and_then(Value::as_str);
-            value.unwrap_or_default().to_owned()
+        let mut shown = Value::Object(tool.clone());
+        talia_agent_names::texts(&mut shown);
+        let shown = match shown {
+            Value::Object(shown) => shown,
+            _ => Map::new(),
         };
-        let mut older = tool.clone();
-        if older
-            .get("outputSchema")
-            .is_some_and(|schema| schema["type"] != "object")
-        {
-            older.shift_remove("outputSchema");
-        }
+        let output_schema = tool.get("outputSchema").cloned();
+        let upstreams = View::new(tool);
         Self {
-            name: text("name"),
-            description: text("description"),
-            input_schema: tool.get("inputSchema").cloned().unwrap_or_default(),
-            output_schema: tool.get("outputSchema").cloned(),
+            name: upstreams.name.clone(),
+            description: upstreams.description.clone(),
+            input_schema: upstreams.input_schema.clone(),
+            output_schema,
             listed_to,
             non_blank,
             not_null,
             added,
-            json_2025: talia_json::stringify(&Value::Object(older)),
-            json: talia_json::stringify(&Value::Object(tool)),
+            upstreams,
+            talias: View::new(shown),
         }
     }
 }

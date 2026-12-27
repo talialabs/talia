@@ -17,6 +17,7 @@ use crate::exposure::{Loaded, Mode, TOOL_CALL, TOOL_SEARCH};
 use crate::kept;
 use crate::rpc::{INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, RpcFailure};
 use crate::tool::{ToolCall, ToolError, ToolOutput, Tools};
+use crate::words;
 
 /// The order upstream names them in.
 pub const VERSIONS: [&str; 2] = [Protocol::Sessions.version(), Protocol::Stateless.version()];
@@ -38,6 +39,7 @@ impl Protocol {
     }
 }
 
+/// What agents of threads here are told apart from the others (`words.rs`).
 const SERVER_NAME: &str = "T3 Code";
 
 /// The tools upstream registers apart because they answer with images, and what
@@ -93,8 +95,12 @@ pub fn is_stateless_method(method: &str) -> bool {
     STATELESS_METHODS.contains(&method)
 }
 
-pub(crate) fn server_info(version: &str) -> Value {
-    json!({ "name": SERVER_NAME, "version": version })
+pub(crate) fn server_info(version: &str, caller: &Caller) -> Value {
+    let name = match caller.reads_talias_names() {
+        true => talia_agent_names::SERVER,
+        false => SERVER_NAME,
+    };
+    json!({ "name": name, "version": version })
 }
 
 /// Answers the methods for one server.
@@ -113,7 +119,7 @@ pub struct Methods<'a> {
 }
 
 /// Why a call of a tool has no result.
-enum Refused {
+pub(crate) enum Refused {
     /// No such tool, or none this caller is shown.
     Unknown(String),
     InvalidArguments(String),
@@ -123,7 +129,7 @@ enum Refused {
 type Answer = Result<String, RpcFailure>;
 
 /// The answer to `initialize`.
-pub fn initialize(params: &Value, server_version: &str) -> Answer {
+pub fn initialize(params: &Value, server_version: &str, caller: &Caller) -> Answer {
     let client = &params["clientInfo"];
     if !params["protocolVersion"].is_string()
         || !params["capabilities"].is_object()
@@ -135,7 +141,7 @@ pub fn initialize(params: &Value, server_version: &str) -> Answer {
     Ok(talia_json::stringify(&json!({
         "protocolVersion": Protocol::Sessions.version(),
         "capabilities": { "logging": {}, "tools": { "listChanged": true }, "completions": {} },
-        "serverInfo": server_info(server_version),
+        "serverInfo": server_info(server_version, caller),
     })))
 }
 
@@ -154,16 +160,16 @@ fn no_cursor(params: &Value) -> Result<(), RpcFailure> {
 }
 
 #[derive(Serialize)]
-struct CallResult {
+pub(crate) struct CallResult {
     #[serde(rename = "_meta", skip_serializing_if = "Option::is_none")]
     meta: Option<Map<String, Value>>,
     #[serde(rename = "resultType", skip_serializing_if = "Option::is_none")]
     result_type: Option<&'static str>,
-    content: Vec<Value>,
+    pub(crate) content: Vec<Value>,
     #[serde(rename = "structuredContent", skip_serializing_if = "Option::is_none")]
-    structured: Option<Value>,
+    pub(crate) structured: Option<Value>,
     #[serde(rename = "isError")]
-    is_error: bool,
+    pub(crate) is_error: bool,
 }
 
 impl CallResult {
@@ -230,10 +236,11 @@ impl Methods<'_> {
             "server/discover" if self.protocol == Protocol::Stateless => Ok(self.discover()),
             "tools/list" => {
                 no_cursor(params)?;
+                let talias = self.caller.reads_talias_names();
                 let listed = self.callable().filter(|tool| self.is_listed(&tool.name));
                 let tools = listed.map(|definition| match self.protocol {
-                    Protocol::Sessions => definition.json_2025.as_str(),
-                    Protocol::Stateless => definition.json.as_str(),
+                    Protocol::Sessions => definition.view(talias).json_2025.as_str(),
+                    Protocol::Stateless => definition.view(talias).json.as_str(),
                 });
                 let tools: Vec<&str> = tools.collect();
                 Ok(self.list("tools", &tools.join(",")))
@@ -312,7 +319,7 @@ impl Methods<'_> {
 
     /// The members every 2026-07-28 result starts with.
     pub(crate) fn complete(&self) -> String {
-        let info = talia_json::stringify(&server_info(self.server_version));
+        let info = talia_json::stringify(&server_info(self.server_version, self.caller));
         format!(
             r#""_meta":{{"io.modelcontextprotocol/serverInfo":{info}}},"resultType":"complete""#
         )
@@ -354,7 +361,19 @@ impl Methods<'_> {
             Value::Object(arguments) => arguments.clone(),
             _ => return Err(RpcFailure::invalid_params()),
         };
-        let mut result = match self.run(name, arguments).await {
+        // The agents of threads here have talia's names for the tools, and those
+        // from before the renaming upstream's; from here on it is upstream's.
+        let talias = self.caller.reads_talias_names();
+        let name = match talias {
+            true => talia_agent_names::stored(name),
+            false => name,
+        };
+        let answered = self.run(name, arguments).await;
+        let answered = match talias {
+            true => words::for_agent(name, answered),
+            false => answered,
+        };
+        let mut result = match answered {
             Ok(result) => result,
             Err(Refused::Unknown(message)) => {
                 return Err(RpcFailure::new(INVALID_PARAMS, message));
@@ -376,7 +395,7 @@ impl Methods<'_> {
         if let Some((requests, state)) = asked {
             let rest = json!({ "inputRequests": requests, "requestState": state });
             let rest = talia_json::stringify(&rest);
-            let info = talia_json::stringify(&server_info(self.server_version));
+            let info = talia_json::stringify(&server_info(self.server_version, self.caller));
             return Ok(format!(
                 r#"{{"_meta":{{"io.modelcontextprotocol/serverInfo":{info}}},"resultType":"input_required",{}"#,
                 &rest[1..]
@@ -386,7 +405,7 @@ impl Methods<'_> {
             let mut meta = Map::new();
             meta.insert(
                 "io.modelcontextprotocol/serverInfo".to_owned(),
-                server_info(self.server_version),
+                server_info(self.server_version, self.caller),
             );
             meta.extend(result.meta.take().unwrap_or_default());
             result.meta = Some(meta);
@@ -464,6 +483,7 @@ impl Methods<'_> {
             self.caller.namespace(),
             mode,
             query.unwrap_or_default(),
+            self.caller.reads_talias_names(),
             self.callable(),
         );
         if !found.is_empty() && mode != Some(Mode::Proxy) {
@@ -477,7 +497,13 @@ impl Methods<'_> {
     async fn call_by_name(&self, mut arguments: Map<String, Value>) -> Result<CallResult, Refused> {
         let invalid = |message: &str| Err(Refused::InvalidArguments(message.to_owned()));
         let name = arguments.get("name").and_then(Value::as_str);
-        let name = talia_prims::js::trim(name.unwrap_or_default()).to_owned();
+        let name = talia_prims::js::trim(name.unwrap_or_default());
+        let talias = self.caller.reads_talias_names();
+        let name = match talias {
+            true => talia_agent_names::stored(name),
+            false => name,
+        };
+        let name = name.to_owned();
         if name.is_empty() {
             return invalid("name is required.");
         }
@@ -490,7 +516,7 @@ impl Methods<'_> {
             Some(_) => return invalid("arguments must be a JSON object."),
         };
         let definition = self.callable().find(|definition| definition.name == name);
-        let schema = definition.map(|definition| &definition.input_schema);
+        let schema = definition.map(|definition| &definition.view(talias).input_schema);
         // Antigravity wants one on every call, and models copy it in here.
         let summary = "toolSummary";
         if schema.is_none_or(|schema| schema["properties"].get(summary).is_none()) {
