@@ -899,7 +899,9 @@ pub fn said(
             }
         });
     }
-    answer
+    let name = viewer::kept(beside, &format!("answer:{id}"));
+    let (laid, laid_beside, laid_name) = (item.clone(), of.clone(), name.clone());
+    let answer = answer
         .on_mount(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.retry_answer_media(of.as_deref(), &again);
@@ -908,10 +910,16 @@ pub fn said(
         .on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
             if let Some(main) = app.main_mut() {
                 let seen = main.seen_mut();
-                seen.set_room(shown_beside.as_deref(), &item, wide);
-                main.want_answer_media_of(shown_beside.as_deref(), &item);
+                seen.set_room(laid_beside.as_deref(), &laid, wide);
+                // It may name others than it did when it came onto the screen.
+                if seen.sees(&laid_name) {
+                    main.want_answer_media_of(laid_beside.as_deref(), &laid);
+                }
             }
-        })
+        });
+    let names = vec![name];
+    let want = move |main: &mut Main| main.want_answer_media_of(shown_beside.as_deref(), &item);
+    media::in_sight(main, answer, names, want)
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the

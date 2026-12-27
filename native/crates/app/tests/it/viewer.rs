@@ -13,7 +13,7 @@ use talia_native::viewer_scenes::{serve, serve_at};
 use talia_native_client::report_box::WRITING;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
-use talia_native_client::{Action, Event, Refusal, shortcuts};
+use talia_native_client::{Action, Beside, Event, Refusal, shortcuts};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -580,10 +580,9 @@ const SIZED: &str = "The quay:\n\n![The quay](charts/quay.png)\n\nAfter it.\n\n\
 | Page |\n|---|\n| ![The wharf](charts/wharf.png) |\n\nAfter the table.\n\n\
 - the lamp ![The lamp](signs/lamp.png) is lit\n\nAt the end.";
 
-#[test]
-fn nothing_moves_when_a_picture_comes_whose_size_the_server_said() {
-    let mut runtime = scene("answer-pictures");
-    main_mut(&mut runtime, |main| {
+/// The last answer names three pictures that nothing has come of yet.
+fn show_sized(runtime: &mut Runtime<App>) {
+    main_mut(runtime, |main| {
         let mut view = main.view.clone();
         let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
         let mut items = thread.items.to_vec();
@@ -605,6 +604,61 @@ fn nothing_moves_when_a_picture_comes_whose_size_the_server_said() {
         view.thread = Some(Arc::new(thread));
         main.show_at_once(view);
     });
+}
+
+#[test]
+fn a_picture_that_comes_while_a_new_thread_is_written_is_there_afterwards() {
+    let mut runtime = scene("answer-pictures");
+    show_sized(&mut runtime);
+    assert_eq!(times(&runtime, "quay.png"), 1);
+    let there = main_of(&runtime).view.clone();
+    let home = there.thread.as_ref().expect("a thread").id.clone();
+    main_mut(&mut runtime, Main::new_thread);
+    assert!(main_of(&runtime).new_draft().is_some());
+    main_mut(&mut runtime, serve);
+    main_mut(&mut runtime, |main| {
+        main.open_thread(&home);
+        main.show_at_once(there);
+    });
+    pictured(&mut runtime, "Preview The quay");
+}
+
+#[test]
+fn a_picture_asked_for_in_a_thread_that_was_loaded_ahead_is_shown() {
+    let mut runtime = scene("answer-pictures");
+    let there = main_of(&runtime).view.clone();
+    let mut next = (**there.thread.as_ref().expect("a thread")).clone();
+    let id = if next.id == "t3" { "t4" } else { "t3" };
+    next.id = id.to_owned();
+    let next = Arc::new(next);
+    let one = Beside {
+        thread: next.clone(),
+        changes: None,
+        no_repository: false,
+        details: Arc::default(),
+    };
+    main_mut(&mut runtime, |main| {
+        let mut view = there.clone();
+        view.beside = Arc::new([(id.to_owned(), one)].into());
+        main.show_at_once(view);
+    });
+    let before = fetched(&runtime);
+    main_mut(&mut runtime, |main| main.open_thread(id));
+    // It is on the screen, and its picture on the web on its way, before the server's next word.
+    assert!(fetched(&runtime) > before);
+    main_mut(&mut runtime, |main| {
+        let mut view = there;
+        view.thread = Some(next);
+        main.show_at_once(view);
+    });
+    main_mut(&mut runtime, serve);
+    pictured(&mut runtime, "Preview The harbour");
+}
+
+#[test]
+fn nothing_moves_when_a_picture_comes_whose_size_the_server_said() {
+    let mut runtime = scene("answer-pictures");
+    show_sized(&mut runtime);
     let words = ["The quay:", "After it.", "After the table.", "At the end."];
     let before = stand(&runtime, &words);
     assert!(before[1] > 320.0, "{before:?}");
@@ -647,6 +701,61 @@ fn a_thread_opened_again_has_its_answers_pictures_and_asks_whether_they_changed(
     // Only the changed file is got now, beside what is not kept.
     assert!(fetched(&runtime) > got + 2 * of_the_web);
     pictured(&mut runtime, "Preview The two curves");
+}
+
+#[test]
+fn a_picture_of_an_answer_far_from_the_window_is_not_got() {
+    let mut runtime = scene("answer-pictures");
+    main_mut(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let first = |is: fn(&Kind) -> bool| {
+            let found = thread.items.iter().find(|item| is(&item.kind));
+            (**found.expect("one of the kind")).clone()
+        };
+        let asks = first(|kind| matches!(kind, Kind::User { .. }));
+        let says = first(|kind| matches!(kind, Kind::Assistant { .. }));
+        let turn = |at: usize| {
+            let of = |item: &Item, name: &str| {
+                let mut item = item.clone();
+                item.id = format!("{name}-{at}");
+                item.message = Some(item.id.clone());
+                item.run = Some(format!("run-{at}"));
+                item
+            };
+            let mut says = of(&says, "says");
+            says.kind = Kind::Assistant {
+                text: format!("Here:\n\n![Picture {at}](charts/far-{at}.png)"),
+                streaming: false,
+            };
+            [Arc::new(of(&asks, "asks")), Arc::new(says)]
+        };
+        let items: Vec<_> = (0..12).flat_map(turn).collect();
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    let asked = |runtime: &Runtime<App>| -> Vec<usize> {
+        let asked = (0..12).filter(|at| times(runtime, &format!("far-{at}.png")) > 0);
+        asked.collect()
+    };
+    let seen = asked(&runtime);
+    assert_eq!(seen.last(), Some(&11), "{seen:?}");
+    assert!(!seen.contains(&0) && seen.len() < 5, "{seen:?}");
+    // Once those are here, the next two above are got before somebody scrolls there.
+    main_mut(&mut runtime, serve);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    let with_next: Vec<usize> = (seen[0] - 2..12).collect();
+    assert_eq!(asked(&runtime), with_next, "{seen:?}");
+    for _ in 0..40 {
+        runtime.wheel(800.0, 450.0, 200.0);
+        settle(&mut runtime);
+    }
+    for at in 0..12 {
+        assert_eq!(times(&runtime, &format!("far-{at}.png")), 1, "{at}");
+    }
 }
 
 /// Refuses the address of every file asked for after the first `answered` actions.

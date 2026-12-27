@@ -2040,6 +2040,7 @@ impl Main {
         });
         // A file's page and a pull request's have pictures too.
         self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        self.get_pictures_ahead();
         if !tx.window_visible() {
             self.pause_players(true);
         }

@@ -21,7 +21,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::conversation::Loaded;
 use crate::app::links::Said;
 use crate::app::notices::Notice;
-use crate::app::viewer::Origin;
+use crate::app::viewer::{self, Origin};
 use crate::app::{App, Main, PaneId};
 use crate::failed;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
@@ -738,20 +738,28 @@ fn written(
     // What it names is got when it is on screen, as an answer's pictures are.
     let (again, of) = (item.id.clone(), beside.map(str::to_owned));
     let (id, shown_beside) = (item.id.clone(), of.clone());
-    part.on_mount(move |app: &mut App, _| {
-        let now = app.now;
-        if let Some(main) = app.main_mut() {
-            main.retry_answer_media(of.as_deref(), &again);
-            if names {
-                main.want_skills(of.as_deref(), now);
+    let name = viewer::kept(beside, &format!("sent:{id}:{index}"));
+    let (laid, laid_beside, laid_name) = (id.clone(), of.clone(), name.clone());
+    let part = part
+        .on_mount(move |app: &mut App, _| {
+            let now = app.now;
+            if let Some(main) = app.main_mut() {
+                main.retry_answer_media(of.as_deref(), &again);
+                if names {
+                    main.want_skills(of.as_deref(), now);
+                }
             }
-        }
-    })
-    .on_layout(move |app: &mut App, _| {
-        if let Some(main) = app.main_mut() {
-            main.want_answer_media_of(shown_beside.as_deref(), &id);
-        }
-    })
+        })
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut()
+                && main.seen().sees(&laid_name)
+            {
+                main.want_answer_media_of(laid_beside.as_deref(), &laid);
+            }
+        });
+    let names = vec![name];
+    let want = move |main: &mut Main| main.want_answer_media_of(shown_beside.as_deref(), &id);
+    media::in_sight(main, part, names, want)
 }
 
 /// What a chip opens, as [`opened`] reads it; none when a press would do nothing.
@@ -885,7 +893,7 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                 _ => None,
             };
             let open = shown.aside.events.told;
-            return col()
+            let drawn = col()
                 .key(format!("held:{index}"))
                 .role("article")
                 .label(card.title.clone())
@@ -897,6 +905,8 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                 .radius(10.0)
                 .border(1.0, look.line)
                 .children(annotation_card::parts(look, card, picture, open, &told));
+            let ids = attachment.into_iter().cloned().collect();
+            return media::sent_in_sight(shown.links, drawn, ids);
         }
         let mut instructions = None;
         if let Some(name) = &held.skill {

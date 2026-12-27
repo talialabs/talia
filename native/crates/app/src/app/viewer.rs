@@ -2,9 +2,11 @@
 //! a time over the window, and those an answer names, which are shown in it (`ExpandedImageDialog`,
 //! `ChatMarkdownMedia`): the state, and what changes it.
 
+mod ahead;
 mod closer;
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -188,6 +190,15 @@ pub struct Seen {
     opening: Option<String>,
     /// How wide the row of a message with pictures is, by [`kept`] and the message's id.
     rooms: HashMap<String, f32>,
+    /// What is on the screen of what names or brings pictures (`media::in_sight`).
+    sight: HashSet<String>,
+    /// Those that were asked for before they were seen, and were not seen since.
+    ahead: HashSet<String>,
+    /// The first row on the screen, by its key: the list tells of others a moment after there are
+    /// others.
+    first: Option<String>,
+    /// The rows on the screen when it was last looked for what is ahead.
+    looked: Range<usize>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -349,6 +360,24 @@ impl Seen {
             self.rooms.insert(kept(beside, item), wide);
             self.version += 1;
         }
+    }
+
+    /// Whether this is on the screen, by the name it was given there.
+    pub(crate) fn sees(&self, name: &str) -> bool {
+        self.sight.contains(name)
+    }
+
+    pub(crate) fn see(&mut self, name: &str, on: bool) {
+        if on {
+            self.sight.insert(name.to_owned());
+        } else {
+            self.sight.remove(name);
+        }
+    }
+
+    /// Somebody looks at this picture: nothing else is asked for before it is here.
+    pub(super) fn look_at(&mut self, name: &str) {
+        self.ahead.remove(name);
     }
 
     /// The pictures that are here, by what they are kept under, with their sizes.
@@ -968,6 +997,7 @@ impl Main {
     }
 
     fn want_picture(&mut self, beside: Option<&str>, key: String, origin: Origin) {
+        self.seen.look_at(&key);
         if self.seen.answers.contains_key(&key) {
             return;
         }
@@ -993,14 +1023,12 @@ impl Main {
             self.ask_written(key);
             return;
         }
-        let thread = self.thread_id().map(str::to_owned);
-        let under_way = self.shelf.begin();
+        let of = self.shelf_of();
         self.picture_file(beside, origin, move |main, file| {
-            // Another thread is open now.
-            if main.thread_id().map(str::to_owned) == thread {
+            // Another thread's pictures are kept now.
+            if main.shelf_of() == of {
                 main.keep_answer(key, file);
             }
-            main.picture_came(under_way);
         });
     }
 
@@ -1030,10 +1058,10 @@ impl Main {
         };
         let call = pictures::file_address(&written.thread, &written.path, written.relative);
         let of = Key::File(written.thread.clone(), written.path.clone());
-        let thread = self.thread_id().map(str::to_owned);
-        let under_way = self.shelf.begin();
+        // Not the open thread: that one can be a draft, and this one is opened again after it.
+        let kept = self.shelf_of();
         self.call(call, move |main, answer| {
-            let is_here = main.thread_id().map(str::to_owned) == thread;
+            let is_here = main.shelf_of() == kept;
             let wanted = match answer {
                 _ if !is_here => None,
                 Ok(answer) => main.changed_file(&key, &answer),
@@ -1046,7 +1074,6 @@ impl Main {
                 }
             };
             let Some((address, revision)) = wanted else {
-                main.picture_came(under_way);
                 return;
             };
             main.get_file(
@@ -1060,10 +1087,9 @@ impl Main {
                         Ok(_) => main.shelf.forget(&of),
                         Err(_) => {}
                     }
-                    if main.thread_id().map(str::to_owned) == thread {
+                    if main.shelf_of() == kept {
                         main.keep_answer(key, file);
                     }
-                    main.picture_came(under_way);
                 },
             );
         });
@@ -1346,6 +1372,8 @@ impl Main {
         self.seen.files.clear();
         self.seen.rooms.clear();
         self.seen.coming.clear();
+        self.seen.ahead.clear();
+        self.seen.first = None;
     }
 
     // What is done with the shown one.

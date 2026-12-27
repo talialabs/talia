@@ -113,6 +113,7 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
     in_pane(app, pane, |main| {
         let changed = main.navigate.seen != rows.overlapping;
         main.navigate.seen = rows.overlapping;
+        main.rows_are_placed();
         changed
     })
 }

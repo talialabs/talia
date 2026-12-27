@@ -320,8 +320,8 @@ fn scroll_to_end_names_the_error_that_is_out_of_sight() {
 #[test]
 fn a_sent_picture_opens_over_the_window_and_closes_again() {
     let mut runtime = scene("sent-pictures");
-    // Two are asked for, the latest first. The scene has them all before the others' turn comes.
-    assert_eq!(pictures_asked(&runtime), ["quay", "south"]);
+    // The scene has them all before one is seen.
+    assert!(pictures_asked(&runtime).is_empty());
 
     // Its close button: a file's card has a part named "preview" too.
     assert!(runtime.find("close-preview").is_none());
@@ -334,7 +334,15 @@ fn a_sent_picture_opens_over_the_window_and_closes_again() {
 #[test]
 fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_not() {
     let mut runtime = scene("sent-pictures");
-    for (id, tag) in [("south", NOT_REACHED), ("quay", "")] {
+    let sent = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
+    show_pictures(&mut runtime, &sent, true);
+    let times = |runtime: &Runtime<App>, id: &str| {
+        let asked = pictures_asked(runtime);
+        asked.iter().filter(|one| *one == id).count()
+    };
+    let (lost, refused) = ("shot-11", "shot-10");
+    assert_eq!((times(&runtime, lost), times(&runtime, refused)), (1, 1));
+    for (id, tag) in [(lost, NOT_REACHED), (refused, "")] {
         let asked = { actions(&runtime).iter() }.find_map(|action| match action {
             Action::Call { number, call } if call.payload["resource"]["attachmentId"] == id => {
                 Some(*number)
@@ -350,8 +358,16 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
         main.heard(Event::Answered { number, answer });
     }
     let pictures = main_of(&runtime).sent_pictures();
-    assert!(!pictures.contains_key("south"));
-    assert!(matches!(pictures.get("quay"), Some(Loaded::Gone)));
+    assert!(!pictures.contains_key(lost));
+    assert!(matches!(pictures.get(refused), Some(Loaded::Gone)));
+    // The server is there again. The row has not moved, and nobody scrolled.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let view = main.view.clone();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!((times(&runtime, lost), times(&runtime, refused)), (2, 1));
 }
 
 /// The attachments that were asked for, in their order. A project's own icon is asked for with the
@@ -412,7 +428,7 @@ fn show_pictures(runtime: &mut Runtime<App>, sent: &Item, with: bool) {
 }
 
 #[test]
-fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
+fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     let mut runtime = scene("sent-pictures");
     let sent = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
     let before = pictures_asked(&runtime).len();
@@ -423,9 +439,44 @@ fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
     assert!(!first.contains(&"shot-0".to_owned()), "{first:?}");
     assert!(first.contains(&"shot-11".to_owned()), "{first:?}");
 
-    // The others follow by themselves, each once.
-    runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
-    settle(&mut runtime);
+    // Nor do they follow while somebody still waits for the ones on the screen.
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    let still = pictures_asked(&runtime).split_off(before);
+    assert_eq!(still, first);
+
+    // When those are here, the next ones above follow, two at a time.
+    let served = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            serve(app.main_mut().expect("the main screen"));
+            // What came wakes the app.
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    };
+    served(&mut runtime);
+    let near = pictures_asked(&runtime).split_off(before + first.len());
+    let place = |id: &String| id["shot-".len()..].parse::<usize>().expect("its place");
+    let top = first.iter().map(place).min().expect("one that is seen");
+    assert!(near.contains(&format!("shot-{}", top - 1)), "{near:?}");
+    assert!(near.iter().all(|id| place(id) + 2 >= top), "{near:?}");
+    // And no more of them than eight, however long nobody scrolls.
+    for _ in 0..12 {
+        served(&mut runtime);
+    }
+    let near = pictures_asked(&runtime).split_off(before + first.len());
+    assert_eq!(near.len(), 8.min(12 - first.len()), "{near:?}");
+
+    // Each once, as somebody scrolls to it.
+    let scroll = |runtime: &mut Runtime<App>, by: f32| {
+        for _ in 0..20 {
+            runtime.wheel(800.0, 450.0, by);
+            settle(runtime);
+            served(runtime);
+        }
+    };
+    scroll(&mut runtime, 200.0);
     let mut all = pictures_asked(&runtime).split_off(before);
     assert_eq!(all.len(), 12, "{all:?}");
     all.sort_unstable();
@@ -436,15 +487,22 @@ fn pictures_on_screen_are_got_first_and_a_thread_opened_again_asks_for_none() {
     show_pictures(&mut runtime, &sent, false);
     assert!(main_of(&runtime).sent_pictures().is_empty());
     show_pictures(&mut runtime, &sent, true);
-    runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
-    settle(&mut runtime);
-    let here = main_of(&runtime).sent_pictures().values();
-    assert_eq!(
-        { here }
-            .filter(|one| matches!(one, Loaded::Ready(_)))
-            .count(),
-        12
-    );
+    // It opens where it was left, at its start: what is there is here, and the eight below.
+    for _ in 0..12 {
+        served(&mut runtime);
+    }
+    let here = |runtime: &Runtime<App>| {
+        let all = main_of(runtime).sent_pictures().iter();
+        let ready = all.filter(|(_, one)| matches!(one, Loaded::Ready(_)));
+        let mut here: Vec<usize> = ready.map(|(id, _)| place(id)).collect();
+        here.sort_unstable();
+        here
+    };
+    let near = here(&runtime);
+    assert_eq!(near, (0..near.len()).collect::<Vec<_>>());
+    assert!((9..12).contains(&near.len()), "{near:?}");
+    scroll(&mut runtime, -200.0);
+    assert_eq!(here(&runtime), (0..12).collect::<Vec<_>>());
     assert_eq!(pictures_asked(&runtime).len(), asked);
 }
 

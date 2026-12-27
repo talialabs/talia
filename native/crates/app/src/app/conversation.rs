@@ -1,6 +1,6 @@
 //! What is done with a thread's messages and runs: the state, and what changes it.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::image::ImageLimits;
@@ -19,7 +19,7 @@ use talia_native_client::{
 
 use super::Main;
 use super::moving;
-use super::picture_shelf::{Key, UnderWay};
+use super::picture_shelf::Key;
 use super::right::Surface;
 use super::viewer::attached_key;
 use crate::app::Notice;
@@ -144,8 +144,6 @@ pub struct State {
     preparing: HashSet<String>,
     /// By attachment.
     pictures: HashMap<String, Loaded>,
-    /// Those that are [`Loaded::Waiting`], or were: the latest of the thread first.
-    later: VecDeque<String>,
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
     /// The picture of the message field that is ready to be copied.
@@ -414,8 +412,7 @@ impl Main {
     }
 
     /// Sees to the pictures of the messages of the open thread, and of its side chats, that are
-    /// not here yet: those on screen are asked for as they are drawn, the others in their turn
-    /// ([`super::picture_shelf`]).
+    /// not here yet: each is asked for once it is on the screen.
     pub(super) fn load_pictures(&mut self) {
         let Some(thread) = self.own_thread().cloned() else {
             return;
@@ -426,7 +423,6 @@ impl Main {
             self.conversation.pictures_of = Some(thread.id.clone());
             let ours = super::on_its_way::PICTURE;
             (self.conversation.pictures).retain(|id, _| id.starts_with(ours));
-            self.conversation.later.clear();
             self.forget_viewed();
         }
         // Also those of the side chats, which hang on this thread.
@@ -445,26 +441,22 @@ impl Main {
             .map(|one| one.id)
             .collect();
         for id in wanted.into_iter().rev() {
-            let conversation = &mut self.conversation;
-            (conversation.pictures).insert(id.clone(), Loaded::Waiting);
-            conversation.later.push_back(id);
+            // One that could not be reached is on the screen already.
+            let is_seen = self.seen().sees(&attached_key(&id));
+            (self.conversation.pictures).insert(id.clone(), Loaded::Waiting);
+            if is_seen {
+                self.load_picture(id);
+            }
         }
-        self.next_pictures();
     }
 
-    /// Takes a picture that waits its turn: this one, or the first.
-    pub(super) fn take_waiting_picture(&mut self, wanted: Option<&str>) -> Option<String> {
-        let State {
-            pictures, later, ..
-        } = &mut self.conversation;
-        let waits = |id: &String| matches!(pictures.get(id), Some(Loaded::Waiting));
-        later.retain(waits);
-        match wanted {
-            Some(wanted) => {
-                let at = later.iter().position(|id| id == wanted)?;
-                later.remove(at)
+    /// The pictures of a sent message are on screen: those that were not asked for are now.
+    pub(crate) fn want_sent_pictures(&mut self, ids: &[String]) {
+        for id in ids {
+            self.seen_mut().look_at(&attached_key(id));
+            if let Some(Loaded::Waiting) = self.conversation.pictures.get(id) {
+                self.load_picture(id.clone());
             }
-            None => later.pop_front(),
         }
     }
 
@@ -507,10 +499,9 @@ impl Main {
         self.conversation
             .pictures
             .insert(id.clone(), Loaded::Loading);
-        let under_way = self.shelf.begin();
         if let Some((file, _)) = self.shelf.get(&Key::Attachment(id.clone())) {
             self.get_file(Source::File(file), small, move |main, file| {
-                main.picture_answered(&id, file, under_way);
+                main.picture_answered(&id, file);
             });
             return;
         }
@@ -524,24 +515,20 @@ impl Main {
                             let key = Key::Attachment(id.clone());
                             main.shelf.put(key, &file.bytes, None);
                         }
-                        main.picture_answered(&id, file, under_way);
+                        main.picture_answered(&id, file);
                     });
                 }
-                Ok(None) => {
-                    main.keep_picture(&id, None);
-                    main.picture_came(under_way);
-                }
-                Err(refusal) => main.picture_answered(&id, Err(refusal), under_way),
+                Ok(None) => main.keep_picture(&id, None),
+                Err(refusal) => main.picture_answered(&id, Err(refusal)),
             }
         });
     }
 
-    fn picture_answered(&mut self, id: &str, file: Result<File, Refusal>, under_way: UnderWay) {
+    fn picture_answered(&mut self, id: &str, file: Result<File, Refusal>) {
         match file {
             Ok(file) => self.keep_picture(id, Some(file)),
             Err(refusal) => self.without_picture(id, &refusal),
         }
-        self.picture_came(under_way);
     }
 
     /// Only the server's "no" is for good; after anything else it is asked again.

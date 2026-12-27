@@ -117,8 +117,8 @@ fn an_answer_for_a_closed_pane_changes_no_other() {
     assert_eq!(toasted(&runtime), said);
 }
 
-/// The pictures of both wait their turn together, so one that comes for a pane that is gone lets the
-/// next of the other go: that one is the other's.
+/// Both panes ask for the pictures on their screen, whichever has the keyboard, and what comes for
+/// one that is gone leaves the other's alone.
 #[test]
 fn a_picture_that_comes_for_a_closed_pane_leaves_the_others_to_theirs() {
     let mut runtime = scene("beside-streaming");
@@ -129,21 +129,40 @@ fn a_picture_that_comes_for_a_closed_pane_leaves_the_others_to_theirs() {
     let beside = Arc::make_mut(&mut view.beside);
     let thread = &mut beside.get_mut("t3").expect("t3").thread;
     Arc::make_mut(thread).items = twelve_pictures(&sent, "right").into();
-    // Those are on their way before the other pane has any.
-    main.show_at_once(view.clone());
     let thread = view.thread.as_mut().expect("t1");
     Arc::make_mut(thread).items = twelve_pictures(&sent, "left").into();
     main.show_at_once(view);
+    settle(&mut runtime);
+    let asked = |runtime: &Runtime<App>, pane| {
+        let asked = main_of(runtime).with_pane(pane, |main| {
+            let all = main.sent_pictures().iter();
+            let mut asked: Vec<String> = { all }
+                .filter(|(_, one)| matches!(one, Loaded::Loading))
+                .map(|(id, _)| id.clone())
+                .collect();
+            asked.sort_unstable();
+            asked
+        });
+        asked.expect("the pane")
+    };
+    let of_left = asked(&runtime, left);
+    assert!(of_left.contains(&"left-11".to_owned()), "{of_left:?}");
+    assert!(!of_left.contains(&"left-0".to_owned()), "{of_left:?}");
+    let of_right = asked(&runtime, right);
+    assert!(of_right.contains(&"right-11".to_owned()), "{of_right:?}");
+
+    let main = main_mut(&mut runtime);
     main.in_pane(right, |main| {
         main.close_shown_tab();
     });
-    // Before anything is drawn: the other pane has asked for none of its own yet.
     assert_eq!(main.panes(), [left]);
     serve(main);
     settle(&mut runtime);
-    let left = main_of(&runtime).sent_pictures().iter();
-    let here = left.filter(|(id, one)| id.starts_with("left-") && matches!(one, Loaded::Ready(_)));
-    assert_eq!(here.count(), 12);
+    let all = main_of(&runtime).sent_pictures();
+    assert!(all.keys().all(|id| id.starts_with("left-")));
+    for id in of_left {
+        assert!(matches!(all.get(&id), Some(Loaded::Ready(_))), "{id}");
+    }
 }
 
 /// An archived thread is in no list, so the server is asked first; the answer belongs to the pane

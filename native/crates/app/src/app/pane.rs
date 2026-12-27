@@ -592,14 +592,6 @@ impl Main {
         }
     }
 
-    /// The same for what is not of the answer that is heard now: what a pane asks for here is its own,
-    /// also when that answer came late, for a pane that shows something else or is closed.
-    pub(super) fn every_pane_for_itself(&mut self, run: impl FnMut(&mut Self)) {
-        let late = self.panes.late.take();
-        self.every_pane(run);
-        self.panes.late = late;
-    }
-
     /// What every pane with a conversation says to a question.
     pub(super) fn of_panes<T>(&self, mut look: impl FnMut(&Self) -> T) -> Vec<T> {
         let look = |main: &Self| main.held.is_none().then(|| look(main));

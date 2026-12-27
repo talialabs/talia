@@ -7,7 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{
-    Color, El, Image, ImageCache, ImageMenu, PointerPress, SurfaceFit, Tx, col, el, icon, row, text,
+    Color, El, Image, ImageCache, ImageMenu, IntersectionEntry, IntersectionSpec, PointerPress,
+    SurfaceFit, Tx, col, el, icon, row, text,
 };
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
@@ -22,6 +23,7 @@ use crate::app::viewer::{self, Origin};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
+use crate::pane_view;
 use crate::player_view::{self, Inks};
 
 pub(crate) mod lined;
@@ -38,6 +40,47 @@ const FOLD_AT: usize = 4;
 /// What opens the rest of a message's files.
 pub(crate) fn files_key(item: &str) -> String {
     format!("files:{item}")
+}
+
+/// Has `want` run when `shown` comes onto the screen, as a page gets a picture that is
+/// `loading="lazy"`: rows are laid out half a window above and below it too. While it is there
+/// [`viewer::Seen::sees`] says so of each of `names`.
+pub(crate) fn in_sight(
+    main: &Main,
+    shown: El,
+    names: Vec<String>,
+    want: impl Fn(&mut Main) + 'static,
+) -> El {
+    // What comes into sight is said to no pane, and the keyboard may be in another one.
+    let pane = main.pane();
+    shown.on_intersection(
+        IntersectionSpec::new(),
+        move |app: &mut App, entry: IntersectionEntry, tx: &mut Tx| {
+            // What is ahead of it is got next ([`viewer::ahead`]).
+            tx.request_poll();
+            pane_view::act_in(app, pane, |app| {
+                let Some(main) = app.main_mut() else {
+                    return;
+                };
+                for name in &names {
+                    main.seen_mut().see(name, entry.is_intersecting);
+                }
+                if entry.is_intersecting {
+                    main.rows_are_placed();
+                    want(main);
+                }
+            });
+        },
+    )
+}
+
+/// The pictures of a sent message, or one that is shown apart from it: got once `shown` is
+/// seen.
+pub(crate) fn sent_in_sight(main: &Main, shown: El, ids: Vec<String>) -> El {
+    let names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
+    in_sight(main, shown, names, move |main| {
+        main.want_sent_pictures(&ids);
+    })
 }
 
 /// The pictures, the players of the voice messages, then the cards of the other files. `all`:
@@ -65,23 +108,13 @@ pub fn above(
     let shown = match pictures.as_slice() {
         [] => None,
         [one] => Some(lone(look, one, loaded.get(&one.id), main)),
-        many => Some(shared(look, many, loaded)),
-    };
-    let waiting: Vec<String> = { pictures.iter() }
-        .filter(|one| matches!(loaded.get(&one.id), Some(Loaded::Waiting)))
-        .map(|one| one.id.clone())
-        .collect();
-    // Those on screen are got before the others of the thread.
-    let shown = shown.map(|shown| {
-        if waiting.is_empty() {
-            return shown;
+        // By its first, as a lone one is by itself: with another name a picture is seen anew.
+        many @ [first, ..] => {
+            Some(shared(look, many, loaded).key(format!("pictures:{}", first.id)))
         }
-        shown.on_layout(move |app: &mut App, _: [f32; 4]| {
-            if let Some(main) = app.main_mut() {
-                main.want_sent_pictures(&waiting);
-            }
-        })
-    });
+    };
+    let ids: Vec<String> = pictures.iter().map(|one| one.id.clone()).collect();
+    let shown = shown.map(|shown| sent_in_sight(main, shown, ids));
     let folds = files.len() > FOLD_AT;
     let first = if folds && !all {
         FOLD_AT - 1
@@ -135,7 +168,7 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
             .radius(RADIUS)
     };
     let Some(Loaded::Ready(picture)) = loaded else {
-        let waiting = waiting(look, one, loaded);
+        let waiting = waiting(look, one, loaded).key(format!("picture-room:{}", one.id));
         return match main.shape_of(&viewer::attached_key(&one.id)) {
             Some(shape) => room(waiting.px(0.0), sides(shape)),
             None => waiting.size(WIDTH, LONE_HEIGHT).radius(RADIUS),
@@ -503,8 +536,10 @@ pub fn of_tool(
             })
     });
     let (again, of) = (item.clone(), beside.map(str::to_owned));
+    let (seen, seen_beside) = (item.clone(), of.clone());
+    let name = viewer::kept(beside, &format!("tool:{item}"));
     let beside = beside.map(str::to_owned);
-    row()
+    let shown = row()
         .key("tool-pictures")
         .flex_wrap()
         .gap(8.0)
@@ -518,11 +553,20 @@ pub fn of_tool(
                 main.retry_tool_media(of.as_deref(), &again);
             }
         })
-        .on_layout(move |app: &mut App, _| {
-            if let Some(main) = app.main_mut() {
-                main.want_tool_media_of(beside.as_deref(), &item);
+        // And one that came to a step that is on the screen.
+        .on_layout({
+            let name = name.clone();
+            move |app: &mut App, _| {
+                if let Some(main) = app.main_mut()
+                    && main.seen().sees(&name)
+                {
+                    main.want_tool_media_of(beside.as_deref(), &item);
+                }
             }
-        })
+        });
+    let names = vec![name];
+    let want = move |main: &mut Main| main.want_tool_media_of(seen_beside.as_deref(), &seen);
+    in_sight(main, shown, names, want)
 }
 
 /// The pictures a run of steps looked at, under its line, opened or not
@@ -581,12 +625,12 @@ pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>
             if let Some(main) = app.main_mut() {
                 main.retry_pictures(of.as_deref(), &again);
             }
-        })
-        .on_layout(move |app: &mut App, _| {
-            if let Some(main) = app.main_mut() {
-                main.want_pictures(beside.as_deref(), &entries);
-            }
         });
+    let name = entries.first().map(|entry| viewer::tool_key(&entry.origin));
+    let name = name.map(|name| viewer::kept(beside.as_deref(), &format!("strip:{name}")));
+    let names: Vec<String> = name.into_iter().collect();
+    let want = move |main: &mut Main| main.want_pictures(beside.as_deref(), &entries);
+    let pictures = in_sight(main, pictures, names, want);
     col().pb(8.0).child(pictures)
 }
 
@@ -760,10 +804,18 @@ fn sent(look: &Look, file: &Attached, main: &Main) -> El {
             None => card,
         }
     };
-    shown.on_layout(move |app: &mut App, _| {
-        if let Some(main) = app.main_mut() {
-            main.want_attached_media(&laid, media);
+    let name = viewer::attached_key(&laid);
+    let (again, seen) = (laid.clone(), name.clone());
+    // Its player may be lost with the connection while it is on the screen.
+    let shown = shown.on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut()
+            && main.seen().sees(&seen)
+        {
+            main.want_attached_media(&again, media);
         }
+    });
+    in_sight(main, shown, vec![name], move |main| {
+        main.want_attached_media(&laid, media);
     })
 }
 
