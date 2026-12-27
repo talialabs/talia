@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The tests of the native app's own, from programs that another machine built (ci.yml):
-#   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n | rest> [words...]
+#   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n | rest | screens> [words...]
 # Part i of the tests of `it` whose names contain one of the words (`all`: every test; `quick`: all but the slow ones), the slow ones (scripts/ci-slow-tests)
-# dealt out by their time. `rest`: all the other tests and a trial of the program itself.
+# dealt out by their time. `rest`: all the other tests and a trial of the program itself. `screens`: a press on every control of the
+# screens of the files in TALIA_WALK_SCENES.
 set -uo pipefail
 programs=$(cd "$1" && pwd); part=$2; shift 2
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -25,6 +26,12 @@ if [ "$part" = rest ]; then
   done
   # `all` and `quick` have these in their parts.
   [[ ${1:-} = all || ${1:-} = quick ]] || app "$programs/it" real_rows:: server:: || failed=1
+  exit $failed
+fi
+if [ "$part" = screens ]; then
+  # Asked for by its name: that a test of another name is not run would be no failure.
+  app "$programs/it" --exact walk_changed::every_control_of_the_changed_screens_does_something --ignored --nocapture | tee "$programs/said"
+  grep -q "test result: ok. 1 passed" "$programs/said" || failed=1
   exit $failed
 fi
 i=${part%/*} n=${part#*/}

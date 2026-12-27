@@ -42,6 +42,7 @@ jobs:
       native: ${{ steps.plan.outputs.native }}
       native_parts: ${{ steps.plan.outputs.native_parts }}
       native_tests: ${{ steps.plan.outputs.native_tests }}
+      scenes: ${{ steps.plan.outputs.scenes }}
       server: ${{ steps.plan.outputs.server }}
     steps:
       - uses: actions/checkout@v4
@@ -444,6 +445,7 @@ jobs:
           scripts/ci-native-tests programs ${{ matrix.part }} "${words[@]}"
         env:
           WORDS: ${{ needs.plan.outputs.native_tests }}
+          TALIA_WALK_SCENES: ${{ needs.plan.outputs.scenes }}
 
   check:
     name: Check

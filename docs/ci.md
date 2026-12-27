@@ -13,7 +13,12 @@ first. When two changes that are each good break `main` together, that is repair
 Why `Tests` is not required by GitHub: a test that is red on `main` would then stop every pull request, also the one that has nothing to do with it.
 
 `scripts/ci-plan` decides what a pull request needs: the crates it changes and those that depend on them; for the app all tests but the slow
-ones (`scripts/ci-slow-tests`), and of those the ones named after a changed file. It runs everything when the checks themselves change. All of it by hand, on any branch:
+ones (`scripts/ci-slow-tests`), and of those the ones named after a changed file.
+When it changes a file with pictures (`*_scenes.rs`, not the common `scenes.rs`), every control of that file's screens is pressed on one more
+machine (`App tests screens`), for at most 60 screens: what is above that is named there and left to the complete run,
+as are the screens of other files that borrow from the changed one. A control that many screens share is pressed on one of them only, here maybe
+on another one than in the complete run: is it right to do nothing there, its reason goes into `EXPECTED_ON` (`tests/it/walk.rs`).
+It runs everything when the checks themselves change. All of it by hand, on any branch:
 `gh workflow run ci.yml --ref <branch>`. Some slow tests of the app: `gh workflow run native.yml --ref <branch> -f mac=false -f named="keys:: threads::"`.
 
 The rules of `main` at GitHub: only by pull request, squashed, `Check` and `Agent policy` green, no reviewer needed; no deleting, no rewriting.
