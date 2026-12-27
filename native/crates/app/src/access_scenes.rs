@@ -303,7 +303,7 @@ fn setup(funnel: bool) -> Question {
         }
     };
     Question::On {
-        port: TextEdit::new("443"),
+        port: Box::new(TextEdit::new("443")),
         checked: Some((443, look)),
         checking: None,
     }

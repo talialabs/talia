@@ -33,7 +33,7 @@ pub struct Shown {
 /// The question before the server restarts.
 pub enum Question {
     On {
-        port: TextEdit,
+        port: Box<TextEdit>,
         /// What `tailscale` said of a port.
         checked: Option<(u16, Look)>,
         /// The port that it is being asked about.
@@ -312,7 +312,7 @@ impl App {
             return;
         }
         self.tailnet.question = Some(Question::On {
-            port: TextEdit::new(USUAL_PORT),
+            port: Box::new(TextEdit::new(USUAL_PORT)),
             checked: None,
             checking: None,
         });
@@ -439,7 +439,7 @@ mod tests {
 
     fn on(port: &str, checked: Option<(u16, Look)>) -> Question {
         Question::On {
-            port: TextEdit::new(port),
+            port: Box::new(TextEdit::new(port)),
             checked,
             checking: None,
         }
