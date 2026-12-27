@@ -509,7 +509,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     waiting.delete(id);
   } else if (method === "session/prompt") {
     // What the instructions say depends on the tools a server has.
-    const known = /<(t3_code_\w+)>[^]*<\/\1>/g;
+    const known = /<((?:t3_code|talia)_\w+)>[^]*<\/\1>/g;
     const blocks = params.prompt.map((block) => (block.text ? { ...block, text: block.text.replace(known, "<$1>") } : block));
     log({ prompt: blocks.map((block) => block.text ?? "").join("\n"), blocks });
   } else if (method === "initialize") {

@@ -203,6 +203,9 @@ const signedInTo = () => (existsSync(signedInFile) ? readFileSync(signedInFile, 
 let userServers = [];
 /** And what they are given as. */
 let userConfigs = {};
+// The server's own tools: `t3-code` from upstream, `talia` from talia.
+let ownName = "t3-code";
+const isOwn = (name) => name === "t3-code" || name === "talia";
 let asked = 0;
 const mcpServers = () => {
   if (userServers.length === 0) return [];
@@ -212,7 +215,7 @@ const mcpServers = () => {
     return name.startsWith("needs-auth-") && !signedInTo().includes(name) ? "needs-auth" : "connected";
   };
   const own = [["failed-own", "user"], ["claude.ai failed-connector", "claudeai"]];
-  const all = [...userServers.map((name) => [name, "dynamic"]), ...own, ["t3-code", "dynamic"]];
+  const all = [...userServers.map((name) => [name, "dynamic"]), ...own, [ownName, "dynamic"]];
   return all.map(([name, scope]) => ({ name, status: status(name), scope, ...(isApp(name) ? { tools: APP_TOOLS } : {}) }));
 };
 
@@ -467,7 +470,7 @@ async function toolsAt({ url, headers }) {
 /** Calls a tool of the server as the real CLI does: the use, then its result. */
 async function callServer(name, input) {
   const id = nextId("toolu");
-  const use = { type: "tool_use", id, name: `mcp__t3-code__${name}`, input };
+  const use = { type: "tool_use", id, name: `mcp__${ownName}__${name}`, input };
   await say(use, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
   const { session: tools } = await mcp(null, { jsonrpc: "2.0", id: 0, method: "initialize", params: HELLO });
   await mcp(tools, { jsonrpc: "2.0", method: "notifications/initialized" });
@@ -1003,8 +1006,9 @@ async function control(frame) {
   } else if (subtype === "set_model") {
     model = frame.request.model ?? model;
   } else if (subtype === "mcp_set_servers") {
-    ownTools = frame.request.servers?.["t3-code"] ?? ownTools;
-    userServers = Object.keys(frame.request.servers ?? {}).filter((name) => name !== "t3-code");
+    ownName = Object.keys(frame.request.servers ?? {}).find(isOwn) ?? ownName;
+    ownTools = frame.request.servers?.[ownName] ?? ownTools;
+    userServers = Object.keys(frame.request.servers ?? {}).filter((name) => !isOwn(name));
     response = { added: Object.keys(frame.request.servers ?? {}), removed: [], errors: {} };
   } else if (subtype === "mcp_status") {
     asked += 1;
@@ -1034,7 +1038,7 @@ async function control(frame) {
   // What the user's servers are given to it as; the server's own entry has a
   // port and a token of its own on each side.
   const given = subtype === "mcp_set_servers" ? frame.request.servers : undefined;
-  const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
+  const users = Object.entries(given ?? {}).filter(([name]) => !isOwn(name));
   if (given) userConfigs = Object.fromEntries(users);
   // The redesign asks what fills the window before a result; the pin does not.
   if (subtype !== "get_context_usage") log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });

@@ -8,6 +8,8 @@
 // numbers that count events are left out for the whole scenario.
 const LEFT_OUT = "<racing>";
 
+import { readFileSync } from "node:fs";
+
 // What is written for one run says nothing about when another's is, nor does a
 // tool call's about the run itself.
 const writer = ({ runId = "", kind = "" } = {}) => `${runId} ${kind}`;
@@ -149,6 +151,38 @@ const unsaid = (value) => {
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, unsaid(item)]));
 };
+
+// What an agent is told: talia calls itself and its tools by its own names there (talia-agent-names), and says in one
+// sentence whose they are. Both sides are read in talia's names. Everything else, the wire and what is stored, has
+// upstream's names on both sides and is compared as it is.
+const TOLD = /^(?:claude|codex|agy) conversations$|^claude one-shot calls$|^(?:what|how) .* (?:asked|told|sent|given|read|wrote)\b|^the servers opencode was told of$/;
+const TOOLS = new Map(
+  readFileSync(new URL("../../../crates/talia-agent-names/data/tools.txt", import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => line.includes(" "))
+    .map((line) => line.split(" ")),
+);
+const WHOSE = "The tools of the MCP server `talia` are talia's own,[^\n]*";
+const WHOSE_TOOLS = new RegExp(`\n\n${WHOSE}|\n${WHOSE}\n|${WHOSE}\n\n`, "g");
+const inTalias = (text) =>
+  text
+    .replace(WHOSE_TOOLS, "")
+    .replace(/\bt3_[a-z_]+/g, (name) => TOOLS.get(name) ?? (name.endsWith("_") ? name.slice(3) : name))
+    .replace(/\bt3_code_(?=\w+)/g, "talia_")
+    .replace(/(?<![\w./-])t3-code(?=-direct|-[0-9a-f]{16}|(?![\w-]))/g, "talia")
+    .replace(/(?<![\w.])T3(?: Code)?(?![\w-])(?! for GitHub)/g, "talia");
+const renamed = (value) => {
+  if (typeof value === "string") return inTalias(value);
+  if (Array.isArray(value)) return value.map(renamed);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [inTalias(key), renamed(item)]));
+};
+
+/** A side with what its agents were told in talia's names. */
+export const inTaliasNames = (side) => ({
+  ...side,
+  records: side.records.map((record) => (TOLD.test(record.label) ? { ...record, value: renamed(record.value) } : record)),
+});
 
 /** A side without what talia leaves out of the agents' instructions. */
 export const withoutFeedback = (side) => ({

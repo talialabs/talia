@@ -261,7 +261,9 @@ async function tools() {
   await post({ method: "notifications/initialized", params: {} });
   const listed = await post({ id: 2, method: "tools/list", params: {} });
   const names = listed.result.tools.map((tool) => tool.name);
-  const known = ["delegate_task", "preview_status", "t3_thread_read"].filter((name) => names.includes(name));
+  const known = ["delegate_task", "preview_status", "t3_thread_read"].filter(
+    (name) => names.includes(name) || names.includes(name.replace(/^t3_/, "")),
+  );
   return `${seen}, tools ${known.join(" ")}`;
 }
 
