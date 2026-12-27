@@ -253,6 +253,23 @@ pub(crate) fn is_attached(key: &str) -> bool {
     key.starts_with("\0attachment:")
 }
 
+/// What [`attached_key`] and [`kept`] made the key of a player from.
+pub(super) fn played_origin(key: &str) -> (Option<&str>, Origin) {
+    if let Some(id) = key.strip_prefix("\0attachment:") {
+        return (None, Origin::Attachment(id.to_owned()));
+    }
+    let aside = key.strip_prefix("\0beside:");
+    let (beside, source) = match aside.and_then(|rest| rest.split_once('\0')) {
+        Some((thread, source)) => (Some(thread), source),
+        None => (None, key),
+    };
+    let origin = Origin::Named {
+        item: String::new(),
+        source: source.to_owned(),
+    };
+    (beside, origin)
+}
+
 /// The name a source is known by: of a file, its last part.
 pub(crate) fn name_of(source: &str, alt: &str) -> String {
     if !alt.is_empty() {
@@ -1323,7 +1340,7 @@ fn attached_pictures(stored: &[Value]) -> impl Iterator<Item = Entry> {
     })
 }
 
-fn no_file() -> Refusal {
+pub(super) fn no_file() -> Refusal {
     Refusal {
         tag: String::new(),
         text: "The file is unavailable.".to_owned(),

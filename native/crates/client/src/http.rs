@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full, Limited};
-use hyper::body::Bytes;
+use hyper::body::{Bytes, Incoming};
 use hyper::{Method, Request, Response, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
@@ -284,64 +284,89 @@ async fn from_web(
     kind: bool,
 ) -> Result<Vec<u8>, HttpError> {
     let asked = async {
-        let mut url = Url::parse(address)
-            .map_err(|error| HttpError::Unreachable(address.to_owned(), error.to_string()))?;
-        for _ in 0..=hops {
-            let origin = url.origin().ascii_serialization();
-            let failed = |error: &dyn std::fmt::Display| {
-                HttpError::Unreachable(origin.clone(), error.to_string())
-            };
-            let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
-            let mut request = Request::builder()
-                .uri(path)
-                .header(header::HOST, url.authority())
-                .header(header::USER_AGENT, crate::rpc::AGENT)
-                .header(header::ACCEPT, "image/*,*/*;q=0.8");
-            if kind {
-                request = request.header(header::RANGE, "bytes=0-0");
-            }
-            let request = request
-                .body(Full::new(Bytes::new()))
-                .map_err(|error| failed(&error))?;
-            // A name and password in the address are not sent.
-            let socket = transport::open(&url, trust)
-                .await
-                .map_err(|error| failed(&error))?;
-            let (mut sender, connection) =
-                hyper::client::conn::http1::handshake(TokioIo::new(socket))
-                    .await
-                    .map_err(|error| failed(&error))?;
-            tokio::spawn(connection);
-            let answer = sender
-                .send_request(request)
-                .await
-                .map_err(|error| failed(&error))?;
-            let status = answer.status();
-            if status.is_redirection() {
-                let to = answer.headers().get(header::LOCATION);
-                let to = to.and_then(|to| to.to_str().ok());
-                url = to
-                    .and_then(|to| url.join(to).ok())
-                    .ok_or(HttpError::Status(status))?;
-                continue;
-            }
-            if !status.is_success() {
-                return Err(HttpError::Status(status));
-            }
-            if kind {
-                return Ok(content_type(answer.headers()));
-            }
-            let body = Limited::new(answer.into_body(), largest)
-                .collect()
-                .await
-                .map_err(|error| HttpError::Unreadable(error.to_string()))?;
-            return Ok(body.to_bytes().to_vec());
+        let accept = "image/*,*/*;q=0.8";
+        let answer = web_answer(address, trust, accept, hops, kind).await?;
+        if kind {
+            return Ok(content_type(answer.headers()));
         }
-        Err(HttpError::Unreadable("Too many redirects.".to_owned()))
+        let body = Limited::new(answer.into_body(), largest)
+            .collect()
+            .await
+            .map_err(|error| HttpError::Unreadable(error.to_string()))?;
+        Ok(body.to_bytes().to_vec())
     };
     tokio::time::timeout(FOREIGN_PATIENCE, asked)
         .await
         .map_err(|_| HttpError::Silent)?
+}
+
+/// A video or a sound on the web that an answer names, to be read as it comes: asked for and
+/// followed as [`foreign`] does, and as large as it is.
+pub(crate) async fn foreign_file(
+    address: &str,
+    trust: &Trust,
+) -> Result<Response<Incoming>, HttpError> {
+    let asked = web_answer(address, trust, "*/*", MOST_HOPS, false);
+    tokio::time::timeout(FOREIGN_PATIENCE, asked)
+        .await
+        .map_err(|_| HttpError::Silent)?
+}
+
+/// The head of an answer of the web that says yes, after at most so many `hops`; its body is still
+/// to come.
+async fn web_answer(
+    address: &str,
+    trust: &Trust,
+    accept: &str,
+    hops: usize,
+    kind: bool,
+) -> Result<Response<Incoming>, HttpError> {
+    let mut url = Url::parse(address)
+        .map_err(|error| HttpError::Unreachable(address.to_owned(), error.to_string()))?;
+    for _ in 0..=hops {
+        let origin = url.origin().ascii_serialization();
+        let failed = |error: &dyn std::fmt::Display| {
+            HttpError::Unreachable(origin.clone(), error.to_string())
+        };
+        let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
+        let mut request = Request::builder()
+            .uri(path)
+            .header(header::HOST, url.authority())
+            .header(header::USER_AGENT, crate::rpc::AGENT)
+            .header(header::ACCEPT, accept);
+        if kind {
+            request = request.header(header::RANGE, "bytes=0-0");
+        }
+        let request = request
+            .body(Full::new(Bytes::new()))
+            .map_err(|error| failed(&error))?;
+        // A name and password in the address are not sent.
+        let socket = transport::open(&url, trust)
+            .await
+            .map_err(|error| failed(&error))?;
+        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
+            .await
+            .map_err(|error| failed(&error))?;
+        tokio::spawn(connection);
+        let answer = sender
+            .send_request(request)
+            .await
+            .map_err(|error| failed(&error))?;
+        let status = answer.status();
+        if status.is_redirection() {
+            let to = answer.headers().get(header::LOCATION);
+            let to = to.and_then(|to| to.to_str().ok());
+            url = to
+                .and_then(|to| url.join(to).ok())
+                .ok_or(HttpError::Status(status))?;
+            continue;
+        }
+        if !status.is_success() {
+            return Err(HttpError::Status(status));
+        }
+        return Ok(answer);
+    }
+    Err(HttpError::Unreadable("Too many redirects.".to_owned()))
 }
 
 /// A file of the server's by the path it gave for it, which says who may have it: no token.

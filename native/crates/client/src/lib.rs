@@ -114,6 +114,7 @@ pub mod many;
 pub mod mcp_apps;
 pub mod mcp_frame;
 pub mod mcp_sign_in;
+mod media_files;
 pub mod media_reference;
 pub mod media_relay;
 pub mod middle;

@@ -1,6 +1,6 @@
 //! The chip of a voice message: a pill with a play button, the waveform and the time left (the
 //! web app's `AudioPreview` with `voice`). In a message being written it ends in "Discard
-//! recording"; in a sent one its time opens the file.
+//! recording"; in a sent one its time opens the file and a button saves it.
 
 use rune::{
     Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Tx, col, el, icon, row, text,
@@ -10,8 +10,8 @@ use talia_native_client::places::files::{File, Upload};
 
 use crate::app::dictation::Voice;
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, TINY};
+use crate::{icons, media};
 
 /// `w-60`.
 const WIDTH: f32 = 240.0;
@@ -185,12 +185,27 @@ pub(crate) fn sent(look: &Look, main: &Main, thread: &str, file: &Attached, tota
                 main.open_attachment(&id, &name);
             }
         });
+    // Nothing of a message on its way is got from the server yet.
+    let save = (!file.sending).then(|| {
+        round(
+            look,
+            "download".to_owned(),
+            format!("Download {}", file.label()),
+            &icons::DOWNLOAD,
+            look.link,
+        )
+        .on_press(media::saves(file))
+    });
     let wanted = file.id.clone();
     let shown = col()
         .key(format!("file-{}", file.id))
         .role("listitem")
         .label(file.name.as_str())
-        .child(pill(look, main, thread, &of, total, &peaks).child(time));
+        .child(
+            pill(look, main, thread, &of, total, &peaks)
+                .child(time)
+                .children(save),
+        );
     if total > FETCHED {
         return shown;
     }

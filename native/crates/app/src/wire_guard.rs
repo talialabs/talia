@@ -176,7 +176,8 @@ impl Asked {
                 ..
             }
             | Action::BrowserFile {
-                job: Job::Download { path, .. } | Job::Upload { path, .. },
+                job:
+                    Job::Download { path, .. } | Job::Served { path, .. } | Job::Upload { path, .. },
                 ..
             } => return request(path, &Value::Null),
             _ => return,

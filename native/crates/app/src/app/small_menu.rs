@@ -434,11 +434,13 @@ impl Main {
         name: String,
         video: bool,
     ) {
-        let said = if video {
-            "Could not save video"
-        } else {
-            "Could not save image"
-        };
+        if video {
+            let plain = |c| if "/\\:".contains(c) { '-' } else { c };
+            let name: String = name.chars().map(plain).collect();
+            let failed = "Could not save video".to_owned();
+            return self.download_media(folder, beside, &origin, &name, failed);
+        }
+        let said = "Could not save image";
         self.picture_file(beside, origin, move |main, file| {
             let bytes = match file {
                 Ok(bytes) => bytes,
@@ -447,12 +449,7 @@ impl Main {
                     return;
                 }
             };
-            let name = if video {
-                let plain = |c| if "/\\:".contains(c) { '-' } else { c };
-                name.chars().map(plain).collect()
-            } else {
-                viewer::attached_name(&name, &bytes)
-            };
+            let name = viewer::attached_name(&name, &bytes);
             main.save_file(folder, name, bytes, move |main, saved| {
                 let notice = match saved {
                     Ok(path) => {

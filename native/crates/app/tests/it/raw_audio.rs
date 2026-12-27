@@ -1066,6 +1066,11 @@ fn a_recording_in_a_sent_message_is_a_player() {
     assert!(element(&runtime, "open-recording").is_some());
     assert_eq!(addresses(&runtime, "att-short").len(), 1);
     assert!(deleted(&runtime).is_empty());
+    // It is saved as any other sound is.
+    runtime.state.downloads = Some("/home/keeper/Downloads".into());
+    runtime.click_by_role("button", "Download recording-1700000000000.wav");
+    settle(&mut runtime);
+    assert_eq!(addresses(&runtime, "att-short").len(), 2);
 }
 
 #[test]

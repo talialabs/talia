@@ -259,6 +259,14 @@ fn everything(client: &Client, file: &std::path::Path, from: u64) {
             name: "got".to_owned(),
         },
     });
+    client.act(Action::BrowserFile {
+        number: from + 17,
+        job: Job::Served {
+            path: "/api/assets/s/run.mp4".to_owned(),
+            folder: file.parent().expect("a folder").to_owned(),
+            name: "run.mp4".to_owned(),
+        },
+    });
     client.act(Action::Voice(Voice::Offer {
         number: from + 11,
         capabilities: Capabilities {
@@ -359,7 +367,7 @@ async fn another_server_answers(noticed: bool) {
             _ => false,
         })
     };
-    for number in (204..=210).chain([215]) {
+    for number in (204..=210).chain([215, 217]) {
         assert!(refused(number), "{number}: {events:?}");
     }
     let kept = Heard::Failed(Failure {
@@ -614,4 +622,56 @@ async fn the_web_engine_gets_an_app_as_no_one_and_nothing_beside_it() {
         let (head, _) = play(at, &format!("/{folder}/{asked}"), "0-").await;
         assert!(head.starts_with("http/1.1 404 "), "{asked}: {head}");
     }
+}
+
+#[tokio::test]
+async fn a_file_of_a_message_is_saved_as_the_server_has_it_without_the_token() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let origin = format!("http://{}", listener.local_addr().expect("a port"));
+    let address = Arc::new(Address::default());
+    let _serving = tokio::spawn(Arc::clone(&address).serve(listener));
+    let mut client = Client::start(
+        Session {
+            origin,
+            environment_id: "mine".to_owned(),
+            label: "A box".to_owned(),
+            token: TOKEN.into(),
+        },
+        || {},
+    )
+    .expect("a thread");
+    let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
+    connected.await.expect("connected");
+    let folder = tempfile::tempdir().expect("a folder");
+    let old = folder.path().join("the run.mp4");
+    std::fs::write(&old, "of the person").expect("a file");
+    let path = "/api/assets/page/run.mp4";
+    client.act(Action::BrowserFile {
+        number: 1,
+        job: Job::Served {
+            path: path.to_owned(),
+            folder: folder.path().to_owned(),
+            name: "the run.mp4".to_owned(),
+        },
+    });
+    let mut saved = None;
+    for _ in 0..200 {
+        if let Some(Event::Answered { answer, .. }) = client.event() {
+            saved = Some(answer.expect("a file")["path"].clone());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let new = folder.path().join("the run (1).mp4");
+    assert_eq!(saved, Some(new.to_string_lossy().into()));
+    // The stand-in sends the path it was asked for.
+    assert_eq!(std::fs::read_to_string(new).expect("a file"), path);
+    assert_eq!(
+        std::fs::read_to_string(old).expect("a file"),
+        "of the person"
+    );
+    let heard = address.heard.lock().expect("heard");
+    let asked = { heard.iter() }.find(|(_, asked)| asked.contains(path));
+    let (_, asked) = asked.expect("it was asked");
+    assert!(!asked.contains(TOKEN), "{asked}");
 }

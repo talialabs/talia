@@ -11,7 +11,7 @@ use rune::{
 use crate::app::players::{Face, Lost, Shown};
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, TINY};
-use crate::{icons, pane_view};
+use crate::{icons, media, pane_view};
 
 /// The most a video takes, across and down.
 const VIDEO: (f32, f32) = (480.0, 360.0);
@@ -68,9 +68,11 @@ pub(crate) struct Of {
     /// What is said of it where it is missing: the words written for it, else its name.
     pub caption: String,
     pub video: bool,
+    /// It is of a message that was sent, where it is as wide as any file's card.
+    pub sent: bool,
     /// Opens it in the system's program.
     pub open: Act,
-    /// Saves a file that was sent.
+    /// Puts its file into the folder for downloads.
     pub save: Option<Act>,
     pub menu: Option<Menu>,
 }
@@ -155,6 +157,15 @@ fn button(key: &'static str, label: String, side: f32, hover: Color) -> El {
 
 fn signed(one: El, sign: &'static Icon, size: f32, color: Color) -> El {
     one.child(icon(sign, size).color(color))
+}
+
+/// Puts the file itself into the folder for downloads.
+fn download(of: &Of, hover: Color, ink: Color) -> Option<El> {
+    let save = of.save.clone()?;
+    let label = format!("Download {}", of.name);
+    let one = button("download", label, 26.0, hover);
+    let one = signed(one, &icons::DOWNLOAD, 14.0, ink);
+    Some(one.on_press(move |app: &mut App| save(app)))
 }
 
 fn play_label(of: &Of, face: &Face) -> String {
@@ -453,16 +464,7 @@ fn bar(of: &Of, face: &Face) -> El {
         )
         .on_press(act(&of.key, Main::mute_player))
     });
-    let save = of.save.clone().map(|save| {
-        let label = format!("Download {}", of.name);
-        signed(
-            button("download", label, 26.0, hover),
-            &icons::DOWNLOAD,
-            14.0,
-            OVER,
-        )
-        .on_press(move |app: &mut App| save(app))
-    });
+    let save = download(of, hover, OVER);
     let (label, sign) = if face.full {
         ("Leave full window", &icons::MINIMIZE)
     } else {
@@ -506,7 +508,7 @@ fn sound_frame(inks: Inks, of: &Of) -> El {
     let (wide, tight) = SOUND;
     row()
         .key(format!("player-{}", of.name))
-        .w(if of.save.is_some() { tight } else { wide })
+        .w(if of.sent { tight } else { wide })
         .max_w_full()
         .padding(8.0)
         .gap(10.0)
@@ -553,18 +555,9 @@ fn sound(inks: Inks, of: &Of, shown: &Shown) -> El {
                 .nowrap(),
         )
         .on_press(act(&of.key, Main::change_player_speed));
-    let save = of.save.clone().map(|save| {
-        let label = format!("Download {}", of.name);
-        signed(
-            button("download", label, 26.0, inks.hover),
-            &icons::DOWNLOAD,
-            14.0,
-            inks.muted,
-        )
-        .on_press(move |app: &mut App| save(app))
-    });
+    let save = download(of, inks.hover, inks.muted);
     // In a message the name needs the whole line: the time stands beside the bar there.
-    let tight = of.save.is_some();
+    let tight = of.sent;
     let clock = if face.loading {
         text("Loading…").font(TINY).color(inks.muted).nowrap()
     } else {
@@ -637,6 +630,12 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
         word("open", "Open", format!("Open {} {}", of.kind(), of.name))
             .on_press(move |app: &mut App| open(app))
     });
+    // What another program can play is there to be saved.
+    let save = if gone {
+        None
+    } else {
+        download(of, inks.hover, inks.muted)
+    };
     let again = word("again", "Retry", format!("Retry {} {}", of.kind(), of.name))
         .on_press(act(&of.key, Main::reopen_player));
     sound_frame(inks, of)
@@ -654,7 +653,13 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
                 .child(name_of(inks, &title))
                 .child(text(why).font(TINY).color(inks.muted).truncate()),
         )
-        .child(row().items_center().child(again).children(open))
+        .child(
+            row()
+                .items_center()
+                .child(again)
+                .children(open)
+                .children(save),
+        )
 }
 
 /// The video that fills the window. Its presses act in the pane it is of.
@@ -666,8 +671,9 @@ pub fn full(main: &Main) -> Option<El> {
         name: name.to_owned(),
         caption: name.to_owned(),
         video: true,
+        sent: false,
         open: Rc::new(|_| {}),
-        save: None,
+        save: Some(media::saves_played(key, name)),
         menu: None,
     };
     let whole = el()

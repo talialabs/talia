@@ -1,10 +1,12 @@
 //! Videos and sounds in a conversation. What plays them is made up and stands where it is put.
 
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
 use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::players::{Face, Lost};
 use talia_native::app::right::Surface;
@@ -12,9 +14,10 @@ use talia_native::clips::{State, begin};
 use talia_native::player_scenes::{HORN, HORN_ASIDE, Made, QUAY, RUN, set_up, set_up_aside};
 use talia_native::viewer_scenes::serve;
 use talia_native::{host_with, scenes};
+use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, Refusal, Store};
 
-use crate::window::{actions, main_of, toasted};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{beside, scene_folder, settle};
 
 /// All players of the thread are to be seen in it.
@@ -371,4 +374,149 @@ fn a_late_answer_is_not_for_the_thread_that_is_open_now() {
     });
     settle(&mut runtime);
     assert!(main_of(&runtime).seen().player(RUN).is_none());
+}
+
+/// What the client was last told to save: the server's path or the web's address, and the name.
+fn saves(runtime: &mut Runtime<App>) -> (u64, String, String) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    serve(main);
+    settle(runtime);
+    let job = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::BrowserFile { number, job } => Some((*number, job.clone())),
+            _ => None,
+        });
+    match job.expect("a download") {
+        (number, Job::Served { path, folder, name }) => {
+            assert_eq!(folder, Path::new(DOWNLOADS));
+            (number, path, name)
+        }
+        (number, Job::Web { address, name, .. }) => (number, address, name),
+        (_, job) => panic!("{job:?}"),
+    }
+}
+
+const DOWNLOADS: &str = "/home/keeper/Downloads";
+
+#[test]
+fn every_video_and_sound_has_a_button_that_saves_its_file() {
+    let (mut runtime, _made) = ready(|| scenes::NOW);
+    runtime.state.downloads = Some(DOWNLOADS.into());
+    for (at, name) in [(0, "horn.mp3"), (1, "run.mp4"), (2, "quay.mp4")] {
+        let label = format!("Download {name}");
+        let elements = runtime.elements();
+        let button = { elements.iter() }.find(|one| one.label.as_deref() == Some(&label));
+        assert!(button.is_some_and(|one| one.focusable), "{name}");
+        press(&mut runtime, at, "download");
+        let (_, path, saved) = saves(&mut runtime);
+        assert_eq!(
+            (path, saved.as_str()),
+            (format!("/api/assets/t/{name}"), name)
+        );
+    }
+    // One that was sent with a message is asked for by its number.
+    runtime.click_by_role("button", "Download Lamp hum.m4a");
+    settle(&mut runtime);
+    let asked = format!("{:?}", actions(&runtime).last());
+    assert!(asked.contains("hum"), "{asked}");
+    assert_eq!(toasted(&runtime), toast("Downloading Lamp hum.m4a…", ""));
+    let (number, _, name) = saves(&mut runtime);
+    assert_eq!(name, "Lamp hum.m4a");
+    // Its notice says where it is.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let path = "/home/keeper/Downloads/Lamp hum (1).m4a";
+    main.heard(Event::Answered {
+        number,
+        answer: Ok(json!({ "path": path })),
+    });
+    settle(&mut runtime);
+    assert_eq!(toasted(&runtime), toast("File downloaded", path));
+}
+
+#[test]
+fn a_download_that_fails_says_why() {
+    let (mut runtime, _made) = ready(|| scenes::NOW);
+    press(&mut runtime, 0, "download");
+    let nowhere = "There is no folder for downloads.";
+    assert_eq!(
+        toasted(&runtime),
+        toast("Could not download horn.mp3", nowhere)
+    );
+    runtime.state.downloads = Some(DOWNLOADS.into());
+    let refused = |text: &str| {
+        Err(Refusal {
+            tag: String::new(),
+            text: text.to_owned(),
+        })
+    };
+    // The server gives no path for it, and the file does not come.
+    press(&mut runtime, 1, "download");
+    let (_, number) = asked(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: refused("No such file."),
+    });
+    assert_eq!(
+        toasted(&runtime),
+        toast("Could not download run.mp4", "No such file.")
+    );
+    press(&mut runtime, 1, "download");
+    let (number, ..) = saves(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: refused("The download broke off."),
+    });
+    let broke = toast("Could not download run.mp4", "The download broke off.");
+    assert_eq!(toasted(&runtime), broke);
+}
+
+#[test]
+fn one_that_fills_the_window_or_cannot_be_played_is_saved_too() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    runtime.state.downloads = Some(DOWNLOADS.into());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.fill_with_player(RUN, "run.mp4");
+    settle(&mut runtime);
+    runtime.click_by_role("button", "Download run.mp4");
+    settle(&mut runtime);
+    assert_eq!(saves(&mut runtime).1, "/api/assets/t/run.mp4");
+    key(&mut runtime, Key::Escape);
+
+    made.clip("quay.mp4").state.set(State::Failed);
+    woken(&mut runtime);
+    assert_eq!(face(&runtime, QUAY).lost, Some(Lost::Unplayable));
+    press(&mut runtime, 2, "download");
+    assert_eq!(saves(&mut runtime).1, "/api/assets/t/quay.mp4");
+    // Of a file that is gone there is nothing to save.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.lose_player(QUAY, Lost::Gone);
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let label = Some("Download quay.mp4");
+    assert!(!elements.iter().any(|one| one.label.as_deref() == label));
+}
+
+#[test]
+fn one_of_the_web_or_of_a_side_chat_is_got_from_where_it_is() {
+    let host = host_with(Store::new(scene_folder()), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let _made = set_up_aside(&mut runtime.state, false);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.download_played(DOWNLOADS.into(), HORN_ASIDE, "horn.mp3");
+    let asked = format!("{:?}", actions(&runtime).last());
+    assert!(
+        asked.contains("aside") && asked.contains("media/horn.mp3"),
+        "{asked}"
+    );
+    assert_eq!(saves(&mut runtime).2, "horn.mp3");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let address = "https://films.invalid/quay.mp4?of=today";
+    main.download_played(DOWNLOADS.into(), address, "quay.mp4");
+    let (_, from, name) = saves(&mut runtime);
+    assert_eq!((from.as_str(), name.as_str()), (address, "quay.mp4"));
 }

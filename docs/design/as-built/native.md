@@ -4080,6 +4080,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   while the window is not seen.
 - The Mac app allows plain http on this machine for this (`NSAllowsLocalNetworking`, `scripts/mac-app`). A
   video with an `http://` address of the web is not played there: it has the card.
+- Every player has "Download": of a sent file, of an answer, in the full window, a voice message, and one that
+  cannot be played here (`app/media_download.rs`; "Save video" of the right press is the same). The file is asked for
+  anew, for an address lasts an hour, and `client/src/media_files.rs` writes it as it comes: `<name>.part` until all
+  of it is there, never over a file. One of the web is got as an answer's pictures are, without the session; a web
+  page in its place is refused. The web app has only "Save video" in the menu of a right press. How far a download
+  is, is not told, only that it is under way. A playlist (HLS) is no player here, so there is none for it.
 - Not there: picture in picture, volume, captions.
 
 ## Pictures that move, and formats

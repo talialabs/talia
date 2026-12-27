@@ -2,6 +2,7 @@
 //! app (`TimelineUserMessageRow`), and what an answer names, shown in it (`ChatMarkdownMedia`).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -333,13 +334,15 @@ pub fn inline(
                 });
                 let index = format!("media-{index}");
                 if let Some(shown) = player_shown {
+                    let save = saves_played(key, &name);
                     let of = player_view::Of {
                         key: key.clone(),
                         name,
                         caption: viewer::name_of(frame.src, frame.alt),
                         video: *said == "video",
+                        sent: false,
                         open: Rc::new(open),
-                        save: None,
+                        save: Some(save),
                         menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
                     };
                     return player_view::inline(inks, &of, shown).key(index);
@@ -693,6 +696,7 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
             name: file.name.clone(),
             caption: file.name.clone(),
             video: media == Media::Video,
+            sent: true,
             open: Rc::new(open),
             save: Some(Rc::new(saves(file))),
             menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
@@ -715,14 +719,30 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
 }
 
 /// Puts a sent file into the folder for downloads.
-fn saves(file: &Attached) -> impl Fn(&mut App) + 'static {
+pub(crate) fn saves(file: &Attached) -> impl Fn(&mut App) + 'static {
     let (id, name) = (file.id.clone(), file.name.clone());
-    let shown = file.label().to_owned();
+    into_downloads(file.label().to_owned(), move |main, folder| {
+        main.download_attachment(folder, &id, &name);
+    })
+}
+
+/// The same for the video or the sound whose player is kept under `key`.
+pub(crate) fn saves_played(key: &str, name: &str) -> player_view::Act {
+    let (key, name) = (key.to_owned(), name.to_owned());
+    Rc::new(into_downloads(name.clone(), move |main, folder| {
+        main.download_played(folder, &key, &name);
+    }))
+}
+
+fn into_downloads(
+    shown: String,
+    save: impl Fn(&mut Main, PathBuf) + 'static,
+) -> impl Fn(&mut App) + 'static {
     move |app: &mut App| {
         let folder = app.downloads.clone();
         let Some(main) = app.main_mut() else { return };
         if let Some(folder) = folder {
-            main.download_attachment(folder, &id, &name);
+            save(main, folder);
         } else {
             let why = Notice::error(format!("Could not download {shown}"));
             main.notify(why.text("There is no folder for downloads."));
