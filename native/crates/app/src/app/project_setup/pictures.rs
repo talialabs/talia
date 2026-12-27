@@ -227,7 +227,8 @@ impl Main {
                 return;
             };
             let Some(version) = answer.as_ref().ok().and_then(Version::read) else {
-                main.without_project_picture(key, &Without::Failed);
+                // The address that stands for "there is none".
+                main.without_project_picture(key, &Without::Gone);
                 return;
             };
             if main.project_setup.pictures.heard_again(&key, &version) {

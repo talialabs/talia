@@ -313,8 +313,8 @@ fn the_button_keeps_a_chosen_file_that_no_checkout_has() {
     }
 }
 
-/// Desk's connection comes back, so its icons are asked for again, and it refuses with this.
-fn refused(runtime: &mut Runtime<App>, tag: &str) {
+/// Desk's connection comes back, so its icons are asked for again, and it answers with this.
+fn answered(runtime: &mut Runtime<App>, answer: Result<Value, &str>) {
     let before = on(runtime, DESK, |main| asked(main));
     for to in [
         Connection::Connecting { failures: 1 },
@@ -326,34 +326,38 @@ fn refused(runtime: &mut Runtime<App>, tag: &str) {
     on(runtime, DESK, |main| {
         let number = asked(main);
         assert_ne!(number, before, "asked for again");
-        let refusal = Refusal {
+        let answer = answer.map_err(|tag| Refusal {
             tag: tag.to_owned(),
             text: "MADE-UP".to_owned(),
-        };
-        main.heard(Event::Answered {
-            number,
-            answer: Err(refusal),
         });
+        main.heard(Event::Answered { number, answer });
     });
     tick(runtime);
 }
 
 #[test]
 fn an_icon_stays_until_the_server_says_that_there_is_none() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let mut runtime = open(folder.path());
-    found(&mut runtime, DESK, OLD, "favicon.svg", Some(100));
-    for tag in [
-        "AssetProjectFaviconInspectionError",
-        "AssetProjectFaviconResolutionError",
-        NOT_REACHED,
-    ] {
-        refused(&mut runtime, tag);
-        assert_eq!(drawn(&mut runtime), both(OLD), "after {tag}");
-        // Nor is the copy on this device gone.
-        assert_eq!(drawn(&mut open(folder.path())), both(OLD), "after {tag}");
+    // The address both servers give for a project without an icon file, and the refusal for a file that
+    // was found and cannot be served.
+    let missing = json!({"relativeUrl": "/api/assets/a/project-favicon-missing"});
+    for none in [Ok(missing), Err("AssetProjectFaviconNotFoundError")] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut runtime = open(folder.path());
+        found(&mut runtime, DESK, OLD, "favicon.svg", Some(100));
+        for tag in [
+            "AssetProjectFaviconInspectionError",
+            "AssetProjectFaviconResolutionError",
+            NOT_REACHED,
+        ] {
+            answered(&mut runtime, Err(tag));
+            assert_eq!(drawn(&mut runtime), both(OLD), "after {tag}");
+            // Nor is the copy on this device gone.
+            let mut next = open(folder.path());
+            assert_eq!(drawn(&mut next), both(OLD), "after {tag}");
+        }
+        answered(&mut runtime, none.clone());
+        assert_eq!(drawn(&mut runtime), both("letters"), "after {none:?}");
+        let mut next = open(folder.path());
+        assert_eq!(drawn(&mut next), both("letters"), "after {none:?}");
     }
-    refused(&mut runtime, "AssetProjectFaviconNotFoundError");
-    assert_eq!(drawn(&mut runtime), both("letters"));
-    assert_eq!(drawn(&mut open(folder.path())), both("letters"));
 }
