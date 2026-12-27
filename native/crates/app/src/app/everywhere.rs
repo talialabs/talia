@@ -47,12 +47,14 @@ const NO_MODEL: &str = "This model is unavailable there. Select that environment
 const NO_RULES: &str = "The project has no cleanup rules of its own there. Choose Custom first.";
 const NOT_KNOWN: &str = "This environment does not support this setting. Update it.";
 
-/// The models of another server that gets what is changed on the page.
+/// What another server that gets what is changed on the page can take.
 pub(crate) struct Elsewhere {
     pub(crate) name: String,
     catalog: Arc<Catalog>,
     /// The ids of its text generators, and whether each is on.
     generators: Vec<(String, bool)>,
+    /// It can clone a folder, as only a Mac can.
+    clones: bool,
 }
 
 impl Elsewhere {
@@ -64,6 +66,7 @@ impl Elsewhere {
             generators: generators
                 .map(|one| (one.id.clone(), one.enabled()))
                 .collect(),
+            clones: main.clones_folders(),
         }
     }
 
@@ -321,6 +324,19 @@ impl App {
 }
 
 impl Main {
+    fn clones_folders(&self) -> bool {
+        self.server_config().value()["environment"]["capabilities"]["fastWorktreeCheckout"] == true
+    }
+
+    /// Whether "Fast worktree checkout" is offered: every server that the switch is for can
+    /// clone a folder (`FastWorktreeCheckoutRow`).
+    pub(crate) fn offers_fast_checkout(&self) -> bool {
+        // The others are those of the page that was last compared, none for a page of one server.
+        let others =
+            !self.shares_settings() || self.everywhere.elsewhere.iter().all(|one| one.clones);
+        self.clones_folders() && others
+    }
+
     /// Whether what is changed on the open page is for every server. Of the page of providers
     /// these are the settings under "Advanced", which are of no account.
     pub(super) fn shares_settings(&self) -> bool {

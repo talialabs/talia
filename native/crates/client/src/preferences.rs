@@ -175,6 +175,7 @@ pub const BUILT: &[&str] = &[
     "workflow-skipped-runs",
     "background-compaction-beta",
     "mcp-gateway-beta",
+    "worktree-fast-checkout",
     "guest-links",
     "turn-work-fold",
     // Pages others built, found by their name: the page opens, no row is marked.
@@ -634,6 +635,9 @@ pub const HIDE_WINDOW_CONTROLS: &str = "hideWindowControlsWhenSidebarCollapsed";
 
 /// Whether a thread's details card is there until the person puts it away.
 pub const DETAILS_OPEN: &str = "threadDetailsStartOpen";
+
+/// "Fast worktree checkout", which only a server that can clone a folder has: a Mac's.
+pub const FAST_CHECKOUT: &str = "worktree-fast-checkout";
 
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
@@ -1345,6 +1349,19 @@ pub const TABLE: &[Setting] = &[
         about: "Agents reach HTTP MCP servers through talia, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
         label: "MCP gateway",
         reset: "Reset MCP gateway to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: FAST_CHECKOUT,
+        page: "labs",
+        section: "Beta",
+        key: "fastWorktreeCheckout",
+        held: Held::Server,
+        about: "On a Mac, clone new worktrees from a checkout cached in the talia home folder instead of writing every file. Uses Git's normal checkout when it can't. Turning it off deletes the cache.",
+        label: "Fast worktree checkout",
+        reset: "Reset fast worktree checkout to default",
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,

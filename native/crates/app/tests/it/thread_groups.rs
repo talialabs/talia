@@ -316,6 +316,31 @@ fn labs_warns_once_and_then_has_the_switches_that_work() {
     assert_eq!(change.payload["patch"]["threadGroupsEnabled"], false);
 }
 
+#[test]
+fn labs_has_fast_worktree_checkout_only_for_a_server_that_can_clone() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_settings(Page::Labs);
+    });
+    settle(&mut runtime);
+    runtime.click("labs-accept");
+    settle(&mut runtime);
+    assert!(runtime.find("set-worktree-fast-checkout").is_none());
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["fastWorktreeCheckout"] = true.into();
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    runtime.click("set-worktree-fast-checkout");
+    settle(&mut runtime);
+    let (_, change) = asked(&runtime, "server.updateSettings").expect("a change");
+    assert_eq!(change.payload["patch"]["fastWorktreeCheckout"], true);
+}
+
 /// The commands of a type, by the thread each is about.
 fn about(runtime: &Runtime<App>, kind: &str) -> Vec<String> {
     let calls = actions(runtime).iter().filter_map(|action| match action {

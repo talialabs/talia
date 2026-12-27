@@ -623,6 +623,9 @@ impl Main {
             found.retain(|item| item.page != "secrets");
         }
         found.retain(|item| browser_settings::offered(&item.id));
+        if !self.offers_fast_checkout() {
+            found.retain(|item| item.id != preferences::FAST_CHECKOUT);
+        }
         // The page of the other machines is there only for a server that links them.
         if !self.links_offered() {
             found.retain(|item| page_with(item) != Some(Page::Links));
