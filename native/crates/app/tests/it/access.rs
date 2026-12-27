@@ -712,6 +712,15 @@ fn the_tailscale_switch_asks_first_and_is_locked_by_a_policy() {
     press(&mut runtime, "tailscale-no");
     assert!(runtime.state.tailnet.question().is_none());
 
+    // It is off, and Tailscale still has the route.
+    let runtime = scene("access-tailscale-left");
+    let left = "The Tailscale route on port 443 could not be taken down yet";
+    assert!(said(&runtime).contains(left));
+    assert!(said(&runtime).contains("tailscale serve --https=443 --set-path=/ off"));
+    // What becomes of somebody's own lines is said before.
+    let runtime = scene("access-tailscale-own-lines");
+    assert!(said(&runtime).contains("Lines that go: Nice=5."));
+
     let mut runtime = scene("access-tailscale-managed");
     assert!(said(&runtime).contains("Example's policy does not allow"));
     assert!(!runtime.state.may_publish());

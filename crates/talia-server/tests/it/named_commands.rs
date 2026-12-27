@@ -17,6 +17,7 @@ const NOT_FOR_PEOPLE: &[&str] = &[
     "service finish-by-hand",
     "service take-over",
     "service finish-left",
+    "service tailscale",
     "acp-mcp-bridge",
     "acp-mcp-call",
     "__managed-chatgpt-token",

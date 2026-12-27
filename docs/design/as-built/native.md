@@ -3680,7 +3680,9 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   supervisor ends the server and starts it with `--tailscale-serve`; a service is
   installed again with that alone changed; one started by hand has the switch
   greyed. "Yes" acts only on a port that was looked at: before that the button
-  says "Check".
+  says "Check". While it is off and the server's note of the route is still there
+  (`userdata/tailscale-serve.json`), the row says that the route is not down yet
+  and looks at the note every two seconds.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
   brands' logos and with talia's name. The web app opens it only over T3

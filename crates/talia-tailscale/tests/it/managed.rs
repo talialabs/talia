@@ -150,9 +150,9 @@ async fn the_calls_are_upstreams() {
 
 /// A [`ManualClock`] that counts the waits between two repairs: only those
 /// say that a repair is over, as the calls of the program have waits too.
-struct Counting {
-    clock: ManualClock,
-    repairs: Arc<AtomicUsize>,
+pub(crate) struct Counting {
+    pub clock: ManualClock,
+    pub repairs: Arc<AtomicUsize>,
 }
 
 impl Clock for Counting {
@@ -174,7 +174,7 @@ impl Clock for Counting {
 }
 
 /// Waits for another process; the clock of the code under test stands still.
-async fn until(what: &str, done: impl Fn() -> bool) {
+pub(crate) async fn until(what: &str, done: impl Fn() -> bool) {
     let started = Instant::now();
     while !done() {
         assert!(started.elapsed() < Duration::from_secs(60), "no {what}");

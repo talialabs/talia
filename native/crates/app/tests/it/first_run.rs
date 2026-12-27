@@ -204,6 +204,27 @@ fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
         port == Some(None) && connected(runtime) && may_press(runtime)
     });
     assert!(tailscale.was_told("serve --https=443 --set-path=/ off"));
+    let left = "The Tailscale route on port 443 could not be taken down yet";
+    assert!(!says(&runtime, left));
+
+    // As one of a server that could not take its route down: the row says so until it is gone.
+    let note = home.path().join("base/userdata/tailscale-serve.json");
+    let text = r#"{"host":"127.0.0.1","localPort":1,"servePort":443}"#;
+    std::fs::write(&note, text).expect("the note");
+    let open = |runtime: &mut Runtime<App>, page: Page| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(page);
+        runtime.frame(FRAME);
+    };
+    open(&mut runtime, Page::Home);
+    open(&mut runtime, Page::Access);
+    until(&mut runtime, "the word of the route", |runtime| {
+        says(runtime, left)
+    });
+    std::fs::remove_file(&note).expect("it is gone");
+    until(&mut runtime, "the end of the route", |runtime| {
+        !says(runtime, left)
+    });
 }
 
 /// An app from before it asked for every scope left a sign-in without that for Talia Connect. Its

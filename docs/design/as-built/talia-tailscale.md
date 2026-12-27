@@ -23,13 +23,23 @@ server's.
 - **Funnel** (`AllowFunnel` of Tailscale's `ipn.ServeConfig`), which upstream does
   not look at: where it is on for the port, or cannot be read, nothing is
   published, since talia would be open to the whole internet; a route of ours that
-  is there goes. This holds for every `--tailscale-serve`, and is looked at again
-  with every repair: on Funnel that somebody switches on later the route goes
-  within half a minute, and comes back when Funnel is off.
+  is there goes, with or without a note. This holds for every `--tailscale-serve`,
+  and is looked at again with every repair: on Funnel that somebody switches on
+  later the route goes within half a minute, and comes back when Funnel is off. A
+  running server keeps its route for two looks in a row that could not read this,
+  as while Tailscale starts anew; with the third (one to one and a half minutes)
+  the route goes. Where not even the routes can be read it is tried with every
+  look, since only a route that is surely ours is taken down.
+- **Not connected is not gone.** Until tailscaled has its network map, `serve
+  status` is empty with exit 0 and `status` has no name; the routes come back with
+  the connection. So "the route is gone" counts only with `BackendState: Running`
+  and a MagicDNS name. Until then the note stays and it is tried again.
 - **A route that a killed server left** (`left.rs`): `tailscale-serve.json` in the
   state folder names it from before it is published until it was taken down. The
   next start of the same folder without the option removes it, when the port has
   no other root and nothing listens where it leads; else it stays, with a warning.
+  There is one note, so a server that is to publish at another port waits until
+  the old route is down.
 - **The managed policy** (`policy.rs`): only what upstream asks before it serves
   (`limits.clients` includes `remote`), from the same places and as strict about
   what it does not know (`tests/upstream/policy.mjs`). Upstream's server does not

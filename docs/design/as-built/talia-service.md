@@ -26,6 +26,10 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
 - `talia service tailscale` is for the desktop app's switch alone and not in the help. Without `on` or `off` it says
   as JSON what stands in the way (`talia_tailscale::look`); with one it installs the same service again with
   `--tailscale-serve` alone changed. It is a command and no call of the server, so that no paired device can use it.
+  The app runs its own program, and the service another one, maybe older and without the watch on Funnel. So `on`
+  first asks the installed program for `service tailscale`, which came with that watch, and refuses with "Update the
+  server first" where it does not know it. The look says this too, and which lines of somebody's own the new unit
+  file drops (`before_tailscale`). `off` is always possible.
 - `ensure.rs`: a server in the background for `talia connect`. It installs the service with the usual options
   when there is none (on the next free port when 4773 is taken), and starts one that is down as it is: it never
   writes a unit that is there, whatever version or options that has, so it need not ask. `Failed` and `Stuck`
