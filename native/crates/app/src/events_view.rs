@@ -14,6 +14,7 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
 use talia_native_client::model_switch;
+use talia_native_client::reply;
 use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 use talia_native_parts::button::{Button, Size, Variant};
@@ -29,7 +30,7 @@ use crate::rows::{self, Shown};
 use crate::tables;
 use crate::{
     agent_sign, annotation_card, code_blocks_view, context_handoff_view, diff_comments, file_icons,
-    icons, links_view, media, navigate_view, quotes_view, recording_view,
+    icons, links_view, media, navigate_view, quotes_view, recording_view, reply_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -602,7 +603,19 @@ fn body(item: &Item, shown: &Shown, words: &str, context: &Value) -> El {
         let index = count.replace(count.get() + 1);
         written(item, shown, index, part, context, &finding)
     };
-    quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words))
+    let drawn = |words: &str| quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words));
+    // What it replies to is a card over its words.
+    let (replies, rest) = reply::sent(words, context);
+    if replies.is_empty() {
+        return drawn(words);
+    }
+    let cards = replies.into_iter().enumerate();
+    let rest = rest.trim();
+    col()
+        .gap(10.0)
+        .selection_group(true)
+        .children(cards.map(|(at, record)| reply_view::card(look, at, record)))
+        .children((!rest.is_empty()).then(|| drawn(rest)))
 }
 
 struct Finding<'a> {

@@ -542,6 +542,7 @@ impl Main {
         }
         let text = self.draft_words();
         if text.trim().is_empty()
+            && self.pending_reply().is_none()
             && self.pictures().is_empty()
             && self.files().is_empty()
             && !self.is_awaited(&thread)
@@ -594,6 +595,7 @@ impl Main {
         let entry = Unsent {
             comments,
             records,
+            reply: self.field.replies.remove(&thread),
             thread: self.new_id("stash"),
             written: Message {
                 text,
@@ -652,6 +654,10 @@ impl Main {
         self.restore_line_comments(&thread, entry.comments);
         self.mark_line_comments();
         self.keep_records(entry.records);
+        // The one of the prompt that comes back, as with its words.
+        if let Some(reply) = entry.reply {
+            self.field.replies.insert(thread.clone(), reply);
+        }
         for picture in &pictures {
             self.make_thumbnail(picture);
         }

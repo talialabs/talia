@@ -10,7 +10,7 @@ use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 mod stream;
 
 pub(crate) use stream::in_code;
-pub use stream::{Part, blocks, selected};
+pub use stream::{Part, blocks, opening, selected};
 
 /// The longest text that can be quoted, and the longest comment on it, in UTF-16 units.
 pub const LONGEST: usize = 8_000;

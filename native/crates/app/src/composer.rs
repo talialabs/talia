@@ -98,6 +98,8 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
     } else if link.ends_with("never print it)") {
         // A saved key.
         Some(&icons::KEY)
+    } else if link.contains("](t3-context://v1/response/") {
+        Some(&icons::REPLY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
     } else if link.contains("](t3-context://v1/image/") {
@@ -203,6 +205,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let written = look
         .composer_face(written)
         .children(crate::banners_view::lines(look, main))
+        .children(crate::reply_view::bar(look, main))
         .children(queue_view::view(look, main))
         .children(attachments::kept(look, main))
         .children(

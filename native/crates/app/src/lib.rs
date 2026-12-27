@@ -317,6 +317,7 @@ mod recording_view;
 mod release_scenes;
 mod release_view;
 mod rename_view;
+mod reply_view;
 pub mod report_box_scenes;
 mod report_box_view;
 pub mod rest_scenes;

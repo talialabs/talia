@@ -56,6 +56,8 @@ pub struct Field {
     /// Attachments that went with their chips, for an undo.
     pub(crate) gone: Vec<attached_words::Gone>,
     pub(crate) chosen: HashMap<String, Chosen>,
+    /// The record of the answer that a thread's next message replies to.
+    pub(crate) replies: HashMap<String, serde_json::Value>,
 }
 
 pub(crate) fn mode(access: Access) -> &'static str {
@@ -150,6 +152,7 @@ impl Field {
     /// Drops what was chosen for a thread that has it by now.
     pub(crate) fn forget(&mut self, thread: &str) {
         self.chosen.remove(thread);
+        self.replies.remove(thread);
     }
 
     pub(crate) fn take(&mut self, thread: &str) -> Vec<Picture> {
