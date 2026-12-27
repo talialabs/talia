@@ -17,6 +17,7 @@ fn config() -> Value {
             "storageCleanup": true, "storageCleanupRun": true,
             "settledWorktreeCleanup": true, "worktreesDirectory": true,
             "otlpEndpointCheck": true, "projectWorktreeCleanup": true,
+            "deleteOldToolCalls": true,
         }},
         "observability": {"logsDirectoryPath": "/srv/lighthouse-state/logs"},
         "availableEditors": ["file-manager"],
@@ -133,6 +134,14 @@ fn database_ask(app: &mut App) {
     database_of(app, true);
     if let Some(main) = app.main_mut() {
         main.ask_reclaim();
+    }
+}
+
+/// The question before old tool calls are deleted, over a database of eight GiB.
+fn old_tool_calls(app: &mut App) {
+    database_of(app, false);
+    if let Some(main) = app.main_mut() {
+        main.press_old_tool_calls();
     }
 }
 
@@ -303,6 +312,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-maintenance-background", background),
     ("settings-maintenance-database", database),
     ("settings-maintenance-database-ask", database_ask),
+    ("settings-maintenance-old-tool-calls", old_tool_calls),
     ("settings-diagnostics", diagnostics),
     ("settings-diagnostics-dark", diagnostics_dark),
     ("settings-diagnostics-stop", stopping),

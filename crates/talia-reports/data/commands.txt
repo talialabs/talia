@@ -7,6 +7,7 @@ browser
 cancel
 clear
 configure
+connect
 connect-device
 cost
 create
@@ -21,6 +22,8 @@ issue
 limits
 link
 list
+login
+logout
 mcp
 methods
 name
@@ -28,10 +31,12 @@ open
 pair
 pairing
 project
+protect
 questions
 remove
 rename
 report
+request
 restart
 resume
 revoke
@@ -54,8 +59,11 @@ thread
 tokens
 trace
 triage
+tunnel
 uninstall
 unlink
+up
+update
 url
 usage
 withdraw

@@ -303,7 +303,7 @@ mod tests {
             "secret": {"provider": "1password", "reference": "op://a/b"},
         });
         let theirs = json!({
-            "deleteOldToolCalls": true,
+            "aNewerSetting": true,
             "eagerMcpServers": ["tracker"],
             // One that talia cannot read hides nothing of the others.
             "mcpServers": {"short": short, "sse": sse, "tracker": tracker},
@@ -322,7 +322,7 @@ mod tests {
                 "p": {
                     "mcpServers": {"short": short, "sse": sse, "tracker": tracker},
                     "defaultThreadEnvMode": "worktree",
-                    "deleteOldToolCalls": true,
+                    "aNewerSetting": true,
                     "disabledSkills": {"not": "a list"},
                 },
                 "q": {"defaultRuntimeMode": "careless", "later": 1, "notSaid": null},
@@ -331,11 +331,11 @@ mod tests {
         assert_eq!(
             settings(&theirs),
             [
-                "deleteOldToolCalls",
+                "aNewerSetting",
                 "eagerMcpServers",
                 "mcpServers.tracker.eager",
                 "projectSettingsOverrides.p.mcpServers.tracker.eager",
-                "projectSettingsOverrides.p.deleteOldToolCalls",
+                "projectSettingsOverrides.p.aNewerSetting",
                 "projectSettingsOverrides.q.later",
             ]
         );

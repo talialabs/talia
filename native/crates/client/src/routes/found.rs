@@ -84,6 +84,12 @@ impl Found {
         !self.is_plain() || self.lies().is_some()
     }
 
+    /// Whether it is one at home that nothing encrypts. An app from before did not write down how an
+    /// address was told, and of what it kept only these are used further: the others are told again.
+    pub(crate) fn stays_from_before(&self) -> bool {
+        self.over() == Some(Over::Home)
+    }
+
     /// Over what alone the connection may really go: another network may answer for the name or have
     /// the number. None: over anything, as it is encrypted.
     pub(crate) fn over(&self) -> Option<Over> {

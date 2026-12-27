@@ -158,6 +158,16 @@ impl Wizard<'_> {
         Ok(words.get(n).copied().unwrap_or_default().to_owned())
     }
 
+    /// Whether the command that is built takes a switch by its name alone.
+    fn has_bare_switches(&self) -> bool {
+        let mut words = self.words.iter().skip(1);
+        let first = match words.next() {
+            Some(level) if level == "--log-level" => words.nth(1),
+            first => first,
+        };
+        first.is_some_and(|first| commands::has_bare_switches(first))
+    }
+
     fn flag(&mut self, command: &str, flag: &Flag, required: bool) -> Result<(), Left> {
         let count = if spec::repeatable(flag.name) {
             loop {
@@ -178,10 +188,12 @@ impl Wizard<'_> {
         for _ in 0..count {
             let value = self.value(flag)?;
             let name = format!("--{}", flag.name);
-            if flag.kind == Kind::Switch && matches!(command, "import" | "methods") {
-                // These two take a switch by its name alone.
+            if flag.kind == Kind::Switch && self.has_bare_switches() {
                 if value == "true" {
                     self.words.push(name);
+                } else if command == "up" && ["connect", "lan"].contains(&flag.name) {
+                    // Not named, a way stays as it is.
+                    self.words.push(format!("--no-{}", flag.name));
                 }
             } else if value.len() > 1 && value.starts_with('-') {
                 // Inline, or it would be read as a flag.
@@ -420,6 +432,13 @@ mod tests {
         );
         let (built, _) = answered("--wizard", &["service", "status", ""]);
         assert_eq!(built, Some(vec!["service".to_owned(), "status".to_owned()]));
+        // Through Talia Connect, no longer in the network, and nothing else named.
+        let answers = ["up", "y", "y", "y", "n", "", "", "", ""];
+        let (built, said) = answered("--wizard", &answers);
+        assert_eq!(built.expect("a command"), ["up", "--connect", "--no-lan"]);
+        assert!(said.contains("$ talia up --connect --no-lan\n"), "{said}");
+        let (built, _) = answered("connect status --wizard", &["y", "y", "", ""]);
+        assert_eq!(built.expect("a command"), ["connect", "status", "--json"]);
     }
 
     #[test]

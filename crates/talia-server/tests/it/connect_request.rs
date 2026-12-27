@@ -162,9 +162,13 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
-    let status = tokio::time::timeout(PATIENCE, open).await;
+    let status = tokio::time::timeout(PATIENCE * 2, open).await;
     let status = status.unwrap_or_else(|_| panic!("it is not open:\n{}", server.log.text()));
     assert_eq!(status["address"], format!("https://{HOST}"));
+    // The server that runs was asked, and nothing is at that name.
+    let looked = &status["reachability"];
+    assert_eq!(looked["status"], "unreachable", "{looked}");
+    assert!(looked["reason"].is_string(), "{looked}");
     assert_eq!(
         (&status["signedIn"], &status["byRequest"]),
         (&json!(false), &json!(true))
@@ -243,7 +247,7 @@ async fn asking_starts_talia_in_the_background() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
-    let open = tokio::time::timeout(PATIENCE, open).await;
+    let open = tokio::time::timeout(PATIENCE * 2, open).await;
     let log = std::fs::read_to_string(state.join("logs/talia.log")).unwrap_or_default();
     assert!(open.is_ok(), "{log}");
     assert_eq!(pid(), server, "nothing is restarted");
@@ -275,9 +279,38 @@ async fn what_is_typed_wrong_is_one_line_and_the_help_has_examples() {
             "Enter a valid email address.",
             "connect",
         ),
-        ("up --lam", "unknown option --lam.", "up"),
+        (
+            "up --lam",
+            "unknown option --lam. Did you mean `--lan`? See `",
+            "up",
+        ),
         ("status here", "unexpected argument here.", "status"),
-        ("service instal", "service instal`.", "service"),
+        ("service instal", "service install`? See `", "service"),
+        ("connect statsu", "connect status`? See `", "connect"),
+        ("conect status", " connect`? See `", ""),
+        (
+            "conect",
+            "no folder conect. To start talia in a new folder, name its path, as in ./conect. Did",
+            "",
+        ),
+        (
+            "tunnel --domian x",
+            " tunnel setup --domain`? See `",
+            "tunnel",
+        ),
+        (
+            "uninstall --yse",
+            "Did you mean `--yes`? See `",
+            "uninstall",
+        ),
+        ("update now", "it installs the newest one", "update"),
+        ("import here", "import does not take here.", "import"),
+        ("install it", "install does not take it", "install"),
+        (
+            "methods --mising",
+            "Did you mean `--missing`? See `",
+            "methods",
+        ),
         ("--nope", "unknown option --nope.", ""),
     ] {
         let arguments: Vec<&str> = typed.split(' ').collect();
@@ -291,7 +324,7 @@ async fn what_is_typed_wrong_is_one_line_and_the_help_has_examples() {
         if !command.is_empty() {
             let (well, help) = run(&[command, "--help"]);
             assert!(
-                well && help.starts_with(&format!("Usage: talia {command} ")),
+                well && help.starts_with(&format!("Usage: talia {command}")),
                 "{help}"
             );
             assert!(

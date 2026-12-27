@@ -87,13 +87,11 @@ SELECT t.thread_id, t.payload_json,
           )
         )
       )
-                  AND (
-                    json_extract(message.payload_json, '$.createdBy') = 'user'
-                    OR (
-                      json_extract(message.payload_json, '$.createdBy') = 'agent'
-                      AND json_extract(message.payload_json, '$.creationSource') = 'mcp'
-                    )
-                  )
+                  AND CASE WHEN json_valid(message.payload_json) THEN
+    json_extract(message.payload_json, '$.createdBy') = 'user'
+    OR (json_extract(message.payload_json, '$.createdBy') = 'agent'
+      AND json_extract(message.payload_json, '$.creationSource') = 'mcp')
+  END
                 ORDER BY message.updated_at DESC, message.message_id DESC
                 LIMIT 1
               ) AS latest_resuming_message_at

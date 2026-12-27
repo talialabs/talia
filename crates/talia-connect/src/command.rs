@@ -3,6 +3,7 @@
 //! which is started in the background when none runs ([`Host`]). Without a
 //! sign-in here this machine can ask an account to add it (`requests.rs`).
 
+mod looks;
 mod requests;
 
 use std::path::PathBuf;
@@ -10,9 +11,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hyper::Method;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use talia_kernel::Env;
 use talia_prims::{DateTimeUtc, Random};
 use talia_store::{StateDir, is_owner_lock_held};
@@ -20,22 +19,19 @@ use talia_store::{StateDir, is_owner_lock_held};
 use crate::files::{FileError, Files, Link, SignedIn, Told, Wish, Word};
 use crate::guide::Section;
 use crate::place::{NoPlace, Place};
+use crate::reach::{Cause, Reached};
 use crate::request::Address;
 use crate::service::Service;
 use crate::sign_in::{Screen, SignIn, SignInError};
-use crate::web::{NoAnswer, Sent, Web};
+use crate::web::{NoAnswer, Web};
 use requests::Shown;
 
 /// How long linking is waited for; the first time includes a download.
 const OPENS: Duration = Duration::from_mins(3);
-/// How long the address may take to be known everywhere.
-const REACHES: Duration = Duration::from_mins(1);
-const AGAIN: Duration = Duration::from_secs(3);
 /// How long the server may take to end the tunnel. Longer than it gives its
 /// program.
 const CLOSES: Duration = Duration::from_secs(30);
 const LOOK: Duration = Duration::from_millis(250);
-const PATIENCE: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -181,6 +177,8 @@ pub struct Around<'a> {
     pub host_name: String,
     pub version: &'a str,
     pub screen: Screen<'a>,
+    /// Whether somebody watches: a look that `status` waits for is announced then.
+    pub is_watched: bool,
 }
 
 /// What a server says of itself in `server-runtime.json`, once it is ready.
@@ -188,6 +186,8 @@ pub struct Around<'a> {
 #[serde(rename_all = "camelCase")]
 struct Running {
     pid: Option<u32>,
+    /// Where it is, on this machine.
+    origin: Option<String>,
     /// It has a test session instead of a sign-in, and is never linked.
     #[serde(default)]
     test_session: bool,
@@ -238,6 +238,14 @@ impl Around<'_> {
         })
     }
 
+    /// The address that this machine has had for a while. Asked for before the server follows
+    /// another wish: it makes the link anew for that, mostly with the same address.
+    fn known_address(&self) -> Option<String> {
+        let link = self.files().link().ok().flatten()?;
+        let now = DateTimeUtc::now(self.env.clock.as_ref());
+        link.host.clone().filter(|_| looks::is_settled(&link, now))
+    }
+
     async fn wait<T>(&self, most: Duration, found: impl Fn() -> Option<T>) -> Option<T> {
         let clock = Arc::clone(&self.env.clock);
         let end = clock.monotonic() + most;
@@ -285,8 +293,9 @@ pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Re
         }
         Command::Link(browser) => {
             let had_wish = around.files().standing().wished;
+            let known = around.known_address();
             want(around, browser).await?;
-            match arrive(around).await {
+            match arrive_from(around, known).await {
                 Err(Refused::Stuck(why)) if !had_wish => Err(taken_back(around, &why).await),
                 arrived => arrived,
             }
@@ -294,7 +303,7 @@ pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Re
         Command::Ask { address, json } => requests::ask(around, &address, json).await,
         Command::RequestStatus { json } => requests::status(around, json),
         Command::RequestCancel { json } => requests::cancel(around, json).await,
-        Command::Status { json } => status(around, json),
+        Command::Status { json } => status(around, json).await,
         Command::Unlink => leave(around, false).await,
         Command::Logout => leave(around, true).await,
     }
@@ -401,12 +410,17 @@ pub async fn want(around: &mut Around<'_>, browser: Option<Browser>) -> Result<(
     Ok(())
 }
 
-/// The other half: has a server run that links it, and waits until it can be
-/// reached.
+/// The other half: has a server run that links it, and waits until other devices can reach it.
 ///
 /// # Errors
-/// What stood in the way.
+/// What stood in the way. An address that is only too new to be known everywhere does not.
 pub async fn arrive(around: &mut Around<'_>) -> Result<String, Refused> {
+    let known = around.known_address();
+    arrive_from(around, known).await
+}
+
+/// [`arrive`], where the address `known` is not new.
+async fn arrive_from(around: &mut Around<'_>, known: Option<String>) -> Result<String, Refused> {
     let files = around.files();
     let Some(wish) = files.wish()? else {
         return Err(Refused::Failed(ENDED_MEANWHILE.to_owned()));
@@ -449,7 +463,11 @@ pub async fn arrive(around: &mut Around<'_>) -> Result<String, Refused> {
             state: Word::Open,
             host: Some(host),
             ..
-        }) => reached(around, &host, &place).await,
+        }) => {
+            (around.screen.say)("Checking whether other devices can reach it ...");
+            let is_new = known.as_ref() != Some(&host);
+            looks::reached(around, &host, is_new, &place).await
+        }
         Some(told) => {
             let why = told.why.unwrap_or_default();
             Err(Refused::Failed(format!(
@@ -477,44 +495,12 @@ const TEST_SESSION: &str = "The talia that runs has a test session instead of a 
     not linked. One without it is.";
 const NOT_BEGUN: &str = "talia has not begun; it may be a version without Talia Connect";
 
-/// Goes the way a phone goes, to see whether it ends at this machine.
-async fn reached(around: &Around<'_>, host: &str, place: &Place) -> Result<String, Refused> {
-    let id = around.environment_id().await?;
-    let web = Web::new(Arc::clone(&around.env.clock))?;
-    let address = format!("https://{host}/.well-known/t3/environment");
-    let clock = &around.env.clock;
-    let end = clock.monotonic() + REACHES;
-    let open = format!(
-        "Open {} on any device and sign in with the same account.",
-        place.page
-    );
-    loop {
-        let answer = web.ask(Method::GET, &address, None, Sent::Nothing, PATIENCE);
-        let found: Option<Value> = answer.await.ok().and_then(|answer| answer.json());
-        let found = found.as_ref().and_then(|found| found.get("environmentId"));
-        if found.and_then(Value::as_str) == Some(id.as_str()) {
-            return Ok(format!(
-                "✓ This machine can be reached from anywhere: https://{host}\n{open}\n"
-            ));
-        }
-        if clock.monotonic() >= end {
-            // The name may still be on its way to this machine's resolver.
-            return Ok(format!(
-                "The tunnel is open, but https://{host} does not lead here yet, as far as this \
-                 machine can see. A new name can take some minutes.\n{}\n{open}\n",
-                Section::Address.more()
-            ));
-        }
-        clock.sleep(AGAIN).await;
-    }
-}
-
 impl Word {
     fn words(self) -> &'static str {
         match self {
             Self::Linking => "it is being linked",
             Self::Opening => "it is linked, and its tunnel is being opened",
-            Self::Open => "it can be reached from anywhere",
+            Self::Open => "its tunnel is open",
             Self::Linked => "it is linked without a tunnel, so nobody can reach it that way",
             Self::Retrying => "it did not work, and talia tries again",
             Self::Failed => "it cannot be reached",
@@ -546,13 +532,31 @@ struct Status<'a> {
     since: Option<&'a str>,
     /// What it asks an account for and has no answer to yet.
     request: Option<Shown<'a>>,
+    /// What the server found that runs, asked now. Null where there is nothing to look at, or no
+    /// answer.
+    reachability: Option<&'a Reached>,
 }
 
-fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
+async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     let files = around.files();
     let (wish, link, signed_in) = (files.wish()?, files.link()?, files.sign_in()?);
     let running = around.running()?;
     let told = running.as_ref().and_then(|running| running.told(&files));
+    // Without a tunnel the state says all there is, and so it does where talia does not follow.
+    let has_way = |told: &Told| told.state != Word::Linked;
+    let is_asked = wish.is_some() && told.as_ref().is_some_and(has_way);
+    let found = match running
+        .as_ref()
+        .filter(|running| is_asked && !running.test_session)
+    {
+        Some(running) => {
+            if around.is_watched && !json {
+                (around.screen.say)("Checking whether other devices can reach this machine ...");
+            }
+            looks::look(around, running).await
+        }
+        None => None,
+    };
     let host = link.as_ref().and_then(|link| link.host.as_deref());
     let brought = wish.as_ref().filter(|wish| wish.place.is_none());
     let by_request = brought.is_some_and(|wish| wish.request.is_some());
@@ -588,6 +592,7 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
             why,
             since: told.as_ref().map(|told| told.since.as_str()),
             request: request.as_ref().map(Shown::of),
+            reachability: found.as_ref(),
         };
         return Ok(talia_json::to_string(&status)? + "\n");
     }
@@ -620,7 +625,19 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     };
     let why = why.map_or_else(String::new, |why| format!("\n{why}"));
     let fails = |told: &Told| matches!(told.state, Word::Failed | Word::Retrying);
-    let more = if wish.is_some() && told.as_ref().is_some_and(fails) {
+    // Before the tunnel is there the state says that it is not, and why.
+    let is_open = told.as_ref().is_some_and(|told| told.state == Word::Open);
+    let only_missing = |found: &Reached| {
+        let missing = [Cause::NotLinked, Cause::ConnectorNotRunning];
+        matches!(found, Reached::Unreachable { cause, .. } if missing.contains(cause))
+    };
+    let says = is_asked && (is_open || found.as_ref().is_some_and(|found| !only_missing(found)));
+    let look = if says {
+        format!("\n\n{}", looks::of_status(found))
+    } else {
+        String::new()
+    };
+    let more = if look.is_empty() && wish.is_some() && told.as_ref().is_some_and(fails) {
         format!("\n{}", Section::Stages.more())
     } else {
         String::new()
@@ -641,7 +658,7 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     });
     Ok(format!(
         "Talia Connect\n  Account: {account}\n  Address: {address}\n  This machine: \
-         {state}.{why}{more}{whose}{asks}\n"
+         {state}.{why}{more}{whose}{asks}{look}\n"
     ))
 }
 
