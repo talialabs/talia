@@ -8,7 +8,7 @@ use rune::{El, Icon, Tx, el, icon, row};
 use crate::app::{App, Main};
 use crate::look::Look;
 use crate::palette_view::keys_of;
-use crate::{left, surfaces, tabs_view};
+use crate::{icons, left, surfaces, tabs_view};
 
 /// They stand in this, outside of the panes.
 pub(crate) const KEY: &str = "corner-buttons";
@@ -19,8 +19,9 @@ const GAP: f32 = 4.0;
 const EDGE: f32 = 16.0;
 
 /// Signs of the `refurnish` fork (`classicIcons.tsx`, MIT, Copyright (c) 2026 T3 Tools Inc. and
-/// Copyright (c) 2026 maria-rcks). All but [`TERMINAL`] it has from `@pierre/icons` 2.0.0-beta.6
-/// (Apache-2.0, Pierre Computer Company).
+/// Copyright (c) 2026 maria-rcks). It has them from `@pierre/icons` 2.0.0-beta.6
+/// (Apache-2.0, Pierre Computer Company). The terminals have the app's own sign: they can stand
+/// anywhere, and the fork's shows a strip at the bottom.
 macro_rules! signs {
     ($($name:ident $body:literal)*) => {$(
         static $name: Icon = Icon {
@@ -33,7 +34,6 @@ macro_rules! signs {
 
 signs! {
     DETAILS r#"<path fill="currentColor" d="M14.25 11.375a.625.625 0 0 1 0 1.25H1.75a.625.625 0 0 1 0-1.25zM14.25 7.375a.625.625 0 0 1 0 1.25H1.75a.625.625 0 0 1 0-1.25zM14.25 3.375a.625.625 0 0 1 0 1.25H1.75a.625.625 0 0 1 0-1.25z"/>"#
-    TERMINAL r#"<path fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" d="M.75 8V3.75a2 2 0 0 1 2-2h10.5a2 2 0 0 1 2 2V8ZM.75 10.5h14.5v1.75a2 2 0 0 1-2 2H2.75a2 2 0 0 1-2-2Z"/>"#
     PANEL r#"<path fill="currentColor" d="M0.125 12.25V3.75C0.125 2.30025 1.30025 1.125 2.75 1.125H8.25V2.375H2.75C1.99061 2.375 1.375 2.99061 1.375 3.75V12.25C1.375 13.0094 1.99061 13.625 2.75 13.625H8.25V14.875H2.75C1.30025 14.875 0.125 13.6997 0.125 12.25ZM14.625 3.75C14.625 2.99061 14.0094 2.375 13.25 2.375H10.875V13.625H13.25C14.0094 13.625 14.625 13.0094 14.625 12.25V3.75ZM15.875 12.25C15.875 13.6997 14.6997 14.875 13.25 14.875H9.625V1.125H13.25C14.6997 1.125 15.875 2.30025 15.875 3.75V12.25Z"/>"#
     MAXIMIZE r#"<path fill="currentColor" d="M14.625 6.5C14.625 6.84518 14.3451 7.125 14 7.125C13.6548 7.125 13.375 6.84518 13.375 6.5V3.50977L9.44234 7.44238C9.19826 7.68646 8.80165 7.68646 8.55757 7.44238C8.31349 7.19831 8.31349 6.80169 8.55757 6.55762L12.4902 2.625H9.49995C9.15477 2.625 8.87495 2.34518 8.87495 2C8.87495 1.65482 9.15477 1.375 9.49995 1.375H14C14.3451 1.375 14.625 1.65482 14.625 2V6.5Z"/><path fill="currentColor" d="M1.37505 9.5C1.37505 9.15482 1.65487 8.875 2.00005 8.875C2.34523 8.875 2.62505 9.15482 2.62505 9.5V12.4902L6.55766 8.55762C6.80174 8.31354 7.19835 8.31354 7.44243 8.55762C7.68651 8.80169 7.68651 9.19831 7.44243 9.44238L3.50981 13.375H6.50005C6.84523 13.375 7.12505 13.6548 7.12505 14C7.12505 14.3452 6.84523 14.625 6.50005 14.625H2.00005C1.65487 14.625 1.37505 14.3452 1.37505 14V9.5Z"/>"#
     MINIMIZE r#"<path fill="currentColor" d="M8.37505 2.5C8.37505 2.15482 8.65487 1.875 9.00005 1.875C9.34523 1.875 9.62505 2.15482 9.62505 2.5V5.49023L13.5577 1.55762C13.8017 1.31354 14.1984 1.31354 14.4424 1.55762C14.6865 1.80169 14.6865 2.19831 14.4424 2.44238L10.5098 6.375H13.5C13.8452 6.375 14.125 6.65482 14.125 7C14.125 7.34518 13.8452 7.625 13.5 7.625H9.00005C8.65487 7.625 8.37505 7.34518 8.37505 7V2.5Z"/><path fill="currentColor" d="M7.62495 13.5C7.62495 13.8452 7.34513 14.125 6.99995 14.125C6.65477 14.125 6.37495 13.8452 6.37495 13.5V10.5098L2.44234 14.4424C2.19826 14.6865 1.80165 14.6865 1.55757 14.4424C1.31349 14.1983 1.31349 13.8017 1.55757 13.5576L5.49019 9.625H2.49995C2.15477 9.625 1.87495 9.34518 1.87495 9C1.87495 8.65482 2.15477 8.375 2.49995 8.375H6.99995C7.34513 8.375 7.62495 8.65482 7.62495 9V13.5Z"/>"#
@@ -95,7 +95,7 @@ pub(crate) fn buttons(look: &Look, main: &Main, width: f32, details: bool) -> Op
         (main.terminal_place().is_some(), main.drawer_shown())
     })?;
     let name = "Toggle terminal drawer";
-    let terminal = button(look, "terminal-toggle", &TERMINAL, name, open);
+    let terminal = button(look, "terminal-toggle", &icons::TERMINAL, name, open);
     let terminal = if place {
         terminal
             .help(words(name, "terminal.toggle"))
@@ -131,6 +131,7 @@ pub(crate) fn buttons(look: &Look, main: &Main, width: f32, details: bool) -> Op
 }
 
 fn button(look: &Look, key: &'static str, sign: &'static Icon, name: &'static str, on: bool) -> El {
+    let ink = if on { look.text } else { look.muted };
     let button = el()
         .key(key)
         .role("button")
@@ -143,6 +144,6 @@ fn button(look: &Look, key: &'static str, sign: &'static Icon, name: &'static st
         .center()
         .expanded(on)
         .hover_fill(look.hover)
-        .child(icon(sign, 16.0).color(if on { look.text } else { look.muted }));
+        .child(icon(sign, 16.0).color(ink).key(sign.name));
     if on { button.fill(look.hover) } else { button }
 }
