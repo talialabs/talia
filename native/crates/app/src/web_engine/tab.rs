@@ -11,6 +11,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use rune::{Color, Waker};
@@ -367,7 +368,7 @@ pub enum News {
 /// A picture of what a page shows, for a recording.
 #[derive(Clone, PartialEq)]
 pub struct Frame {
-    pub rgba: Vec<u8>,
+    pub rgba: Arc<Vec<u8>>,
     pub size: (u32, u32),
     /// How large the page is drawn, in points.
     pub points: (f64, f64),

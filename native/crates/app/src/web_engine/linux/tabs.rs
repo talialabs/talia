@@ -726,7 +726,7 @@ impl Inner {
         let scale = self.size.get().map_or(1.0, |size| f64::from(size.scale));
         let frame = { (is_other || anew).then(|| picture.to_rgba()).flatten() }.map(
             |(width, height, rgba)| Frame {
-                rgba,
+                rgba: Arc::new(rgba),
                 size: (width, height),
                 points: (f64::from(width) / scale, f64::from(height) / scale),
             },

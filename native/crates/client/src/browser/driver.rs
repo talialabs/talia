@@ -553,6 +553,10 @@ impl Driver {
             "Input.dispatchDragEvent" => self.drags(given).await,
             "Talia.startRecording" => self.films(given).await,
             "Talia.stopRecording" => self.ends_film(given).await,
+            "Talia.dropRecording" => {
+                self.drops_film();
+                done()
+            }
             "Page.captureScreenshot" => {
                 let png = self.engine(false, Order::Picture).await?;
                 Ok(json!({ "data": png }))

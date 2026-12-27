@@ -8,6 +8,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use rune::{Color, El, Key, KeyEvent, NativeView, Tx};
 use talia_native_client::browser::driver::{self, MacEdit, Order};
@@ -534,7 +535,7 @@ impl Page {
             },
             Said::Free(wish) => News::Free(wish),
             Said::Frame(frame) => News::Frame(frame.map(|frame| Frame {
-                rgba: frame.rgba,
+                rgba: Arc::new(frame.rgba),
                 size: frame.size,
                 points: frame.points,
             })),

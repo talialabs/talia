@@ -299,7 +299,12 @@ impl Tab {
                 let starting = self.call("Talia.startRecording", how);
                 match timeout(&*self.clock, SETTLE, starting).await {
                     Some(started) => started.map_err(failed)?,
-                    None => return Err(failed("The app did not start the recording.")),
+                    None => {
+                        // It may be about to, and nobody would end it.
+                        let connection = &self.browser.connection;
+                        drop(connection.send(&self.session, "Talia.dropRecording", json!({})));
+                        return Err(failed("The app did not start the recording."));
+                    }
                 };
                 let started_at = self.clock.now_millis();
                 *self.recording() = Some(Recording::Apps { started_at });

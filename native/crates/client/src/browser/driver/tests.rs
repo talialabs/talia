@@ -1161,7 +1161,16 @@ async fn a_recording_is_the_apps_to_make_and_is_dropped_with_the_server() {
     assert!(answer["error"].is_object(), "{answer}");
     assert!(film(stage.driver.orders()).is_empty());
 
+    // One that it gave up waiting for.
+    stage.asks(3, "Talia.dropRecording", json!({}));
+    Stage::rest().await;
+    assert_eq!(film(stage.driver.orders()), [Order::Film(0, Film::Drop)]);
+
     // The server is gone, and nobody would end it.
+    let how = json!({"frameRate": 30, "maxBytes": 1000});
+    stage.asks(4, "Talia.startRecording", how);
+    Stage::rest().await;
+    stage.driver.orders();
     let (to_page, _) = mpsc::unbounded_channel();
     stage.to_page = to_page;
     Stage::rest().await;
@@ -1190,8 +1199,8 @@ async fn what_an_agent_drags_is_dropped_within_the_page() {
         }
         if ["drags", "dropped", "catches"].contains(&does) {
             done.push(format!(
-                "{of} {does} {} {}{}",
-                order["type"], order["x"], order["effect"]
+                "{of} {does} {} {}{}{}",
+                order["type"], order["x"], order["effect"], order["items"][0][1]
             ));
         } else if of == "engine" {
             done.push(order.as_str().unwrap()[..20].to_owned());
@@ -1230,14 +1239,25 @@ async fn what_an_agent_drags_is_dropped_within_the_page() {
     assert_eq!(
         done,
         [
-            "top catches null nullnull",
-            "inner catches null nullnull",
+            "top catches null nullnullnull",
+            "inner catches null nullnullnull",
             engine,
-            "inner drags \"dragEnter\" 10.0null",
-            "inner drags \"dragOver\" 10.0null",
-            "inner drags \"drop\" 10.0null",
+            // What it is it hears before, and what is in it only then.
+            "inner drags \"dragEnter\" 10.0null\"\"",
+            "inner drags \"dragOver\" 10.0null\"\"",
+            "inner drags \"drop\" 10.0null\"crate\"",
             engine,
-            "top dropped null 110.0\"copy\"",
+            "top dropped null 110.0\"copy\"null",
         ]
     );
+
+    // The server goes in the middle of one: the person's presses are the page's again.
+    stage.said(json!({"of": "top", "drags": {"items": [], "allowed": "move"}}));
+    let (nobody, _) = mpsc::unbounded_channel();
+    stage.to_page = nobody;
+    Stage::rest().await;
+    assert!(stage.driver.lock().drag.is_none());
+    let off = |order: &Order| matches!(order, Order::Reply(_, all) if all.contains("catches") && all.contains("false"));
+    let orders = stage.driver.orders();
+    assert_eq!(orders.iter().filter(|one| off(one)).count(), 2);
 }

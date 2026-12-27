@@ -69,6 +69,11 @@ impl Filming {
         if self.owes > 0 && now - self.asked < LAST || now < self.due {
             return false;
         }
+        // The picture is copied here, where the app draws.
+        if !self.tap.has_room() {
+            self.due = now + self.every;
+            return false;
+        }
         self.owes = 0;
         true
     }
@@ -170,6 +175,13 @@ impl Main {
                 }
                 page.does(Does::Frame(true));
             }
+        }
+    }
+
+    /// The app ends.
+    pub(in crate::app) fn drop_films(&mut self) {
+        for page in self.browser.here.pages.values_mut() {
+            page.film = None;
         }
     }
 

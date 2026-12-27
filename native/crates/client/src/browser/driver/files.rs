@@ -73,6 +73,8 @@ pub(super) struct Files {
     acted: Vec<(Instant, Instant)>,
     /// The page is recorded for it.
     pub films: bool,
+    /// What the page drags is the server's.
+    pub drags: bool,
 }
 
 /// While the server drives the page.
@@ -184,6 +186,10 @@ impl Driver {
         // Nobody would end it.
         if files.films {
             self.order(Order::Film(0, Film::Drop));
+        }
+        // The person's own presses would be kept from the page.
+        if files.drags {
+            self.leaves_drag();
         }
     }
 

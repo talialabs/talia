@@ -63,7 +63,7 @@ AGENT = """<!doctype html><title>Harbour desk</title><meta name=color-scheme con
 <div id=box><div style="height:400px">Notes</div></div>
 <iframe src="/agent-frame" width=300 height=60 title="Signals"></iframe><br>
 <a id=tide href="/tide.csv">Tide table</a> <label>Papers <input type=file id=papers multiple></label> <button id=choose>Choose</button>
-<p><span id=crate draggable=true>Crate</span> <span id=cask draggable=true>Cask</span> <span id=barge>Barge</span> <span id=sail>Sail</span> <a id=rope href="/quay">Rope</a></p>
+<p><span id=crate draggable=true>Crate</span> <span id=cask draggable=true>Cask</span> <span id=barge>Barge</span> <span id=sail>Sail</span> <a id=rope href="/quay">Rope</a> <input id=hull size=5></p>
 <ul id=said></ul><p style="margin-top:900px"><button id=deep>Below</button></p>
 <script>
 const say = (words) => { const li = document.createElement('li'); li.textContent = words; said.append(li); };
@@ -119,7 +119,7 @@ console.log('the desk is open');
 
 PAGES = {
     "/agent": AGENT,
-    "/agent-frame": "<!doctype html><title>Signals</title><button onclick=\"parent.postMessage('signal ' + event.isTrusted, '*')\">Signal</button><b id=hold>Hold</b><script>hold.ondragover=(e)=>e.preventDefault();hold.ondrop=(e)=>{e.preventDefault();parent.postMessage('takes '+e.dataTransfer.getData('x/cargo'),'*')}</script>",
+    "/agent-frame": "<!doctype html><title>Signals</title><button onclick=\"parent.postMessage('signal ' + event.isTrusted, '*')\">Signal</button><b id=hold>Hold</b><script>let seen;hold.ondragover=(e)=>{e.preventDefault();const all=e.dataTransfer;const now='sees '+[...all.types].includes('x/cargo')+' '+(all.getData('x/cargo')||'nothing');if(now!==seen)parent.postMessage(seen=now,'*')};hold.ondrop=(e)=>{e.preventDefault();parent.postMessage('takes '+e.dataTransfer.getData('x/cargo'),'*')}</script>",
     "/": HOME,
     "/two": "<!doctype html><title>Two</title><h1>Two",
     "/child": "<!doctype html><title>Child</title><button style='position:absolute;left:0;top:0;width:200px;height:200px' onclick=\"opener.document.title='from the child';window.close()\">x",

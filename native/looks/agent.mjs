@@ -216,16 +216,19 @@ const file = await call("preview_navigate", { url: `${site}/leads-tide` });
 holds("going to a file says that it was downloaded", file.failed && file.text.includes("lists it under downloads"), file.text);
 await comes("which it was", saved, (all) => all.length === 2);
 // Dragging: by the engine, within a page and into a frame of it, to a place that takes nothing, and by the page alone.
+// Both places have to be in sight: the button is held while the second is looked for.
+await call("preview_resize", { mode: "freeform", width: 900, height: 900 });
 await call("preview_navigate", { url: `${site}/agent` });
-await act("something is dragged to its place", { action: "drag", source: "#crate", target: "#barge" }, "crate begins true|barge is reached|barge takes crate 7  move|crate ends move");
-await act("and into a frame", { action: "drag", source: "#crate", target: "iframe >> internal:control=enter-frame >> #hold" }, "frame takes 7");
+await act("something is dragged to its place", { action: "drag", source: "#crate", target: "#barge" }, "crate begins true|barge is reached|barge takes crate 7  none|crate ends move");
+await act("and into a frame", { action: "drag", source: "#crate", target: "iframe >> internal:control=enter-frame >> #hold" }, "frame sees true nothing|frame takes 7");
 await act("where it is not taken it stays", { action: "drag", source: "#crate", target: "#sail" }, "crate ends none");
 holds("the page did not take it for a press", !String(await said()).includes("let go"), await said());
-await act("a link is dragged with its address", { action: "drag", source: "#rope", target: "#barge" }, `barge takes ${site}/quay  ${site}/quay move`);
-await call("preview_act", { action: "drag", source: "#crate", target: "#ship" });
-await comes("a field takes the words", () => run("ship.value"), (words) => words === "crate");
+await act("a link is dragged with its address", { action: "drag", source: "#rope", target: "#barge" }, `barge takes ${site}/quay  ${site}/quay none`);
+await call("preview_act", { action: "drag", source: "#crate", target: "#hull" });
+await comes("a field takes the words", () => run("hull.value"), (words) => words === "crate");
 await act("what the page moves itself is moved", { action: "drag", source: "#cask", target: "#sail" }, "cask rolls true to sail");
 await act("and a press is a press after that", { action: "click", selector: "#crate" }, "crate is let go");
+await call("preview_resize", { mode: "fill" });
 // Recording: a file of the thread's, with the page alone in it.
 const idle = await call("preview_recording_stop");
 holds("without a recording there is none to end", idle.failed && idle.text.includes("No recording is active"), idle.text);

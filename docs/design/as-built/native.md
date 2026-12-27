@@ -647,7 +647,7 @@ never an agent's; its agents have that server's Chromium, as upstream.
   Upstream's Chromium reads them from the disk, without a limit.
 - Dragging (`driver/drags.rs`, `page.js`), as Chromium's `Input.setInterceptDrags` does it: what an agent carries never reaches the
   system, on either computer. The page's own `dragstart` is the engine's; after the page's listeners had it, it is prevented, and what
-  it was to carry goes to the server, which sends enter, over and drop back. Those are events of a script, so `isTrusted` is false. A
+  it was to carry goes to the server, which sends enter, over and drop back; a page is told what is in it only at the drop. Those are events of a script, so `isTrusted` is false. A
   drag stays within its frame when it carries files, and words dropped into a field go in at its caret. A page that hides its `dragstart`
   (`stopImmediatePropagation`) has its drag called off: on Linux the engine calls the program's own `gtk_drag_begin_with_coordinates`
   (`drive.c`) in place of GTK's, which ended the program for a drag without a pointer over it; on a Mac the view begins no session.
@@ -656,6 +656,7 @@ never an agent's; its agents have that server's Chromium, as upstream.
   it. The person sees no sign of it, as in upstream. The pictures are the engine's of this one page (`Does::Frame`: WebKitGTK's surface,
   `takeSnapshot` on a Mac), so no other window, no screen, no permission and no sound; the agent's pointer and its
   presses are painted in. A picture has 1920x1080 points of colour at most, or the encoder does not keep up. A page nobody looks at is kept drawn meanwhile.
+  A server that is put aside for another one is not listened to, so what an agent does in its tabs waits, a recording's end too.
 - Not there yet: a viewer in a web browser or on a phone sees no picture of such a tab.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or

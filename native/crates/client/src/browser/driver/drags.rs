@@ -22,10 +22,28 @@ impl Driver {
         let frames: Vec<_> = {
             let mut state = self.lock();
             state.drag = None;
+            state.files.drags = on;
             state.docs.iter().map(|doc| doc.of.clone()).collect()
         };
         let all = { frames.iter() }.map(|of| self.ask(of, json!({ "do": "catches", "on": on })));
         let _ = timeout(PLACED, futures_util::future::join_all(all)).await;
+    }
+
+    /// The server is gone, in the middle of one perhaps. Nobody waits for the pages' answers.
+    pub(super) fn leaves_drag(&self) {
+        let mut state = self.lock();
+        state.drag = None;
+        let frames: Vec<_> = state.docs.iter().map(|doc| doc.of.clone()).collect();
+        for of in frames {
+            let number = state.number();
+            if let Some(doc) = state.doc(&of) {
+                let off = json!({ "id": number, "do": "catches", "on": false });
+                doc.orders.push(off);
+                state.hand_over(&of);
+            }
+        }
+        drop(state);
+        (self.0.wake)();
     }
 
     /// The page drags something from this frame.
@@ -84,7 +102,11 @@ impl Driver {
         let (of, x, y) = self.deepest((x, y)).await?;
         let data = &given["data"];
         let items: Vec<_> = { data["items"].as_array().into_iter().flatten() }
-            .map(|item| json!([item["mimeType"], item["data"]]))
+            // A page sees what it is, and what is in it once it is let go there.
+            .map(|item| match kind {
+                "drop" => json!([item["mimeType"], item["data"]]),
+                _ => json!([item["mimeType"], ""]),
+            })
             .collect();
         let over = json!({
             "do": "drags", "type": kind, "x": x, "y": y, "items": items, "allowed": data["allowed"],

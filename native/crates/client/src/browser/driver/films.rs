@@ -45,6 +45,12 @@ impl Driver {
             .await
     }
 
+    /// The server gave its beginning up.
+    pub(super) fn drops_film(&self) {
+        self.lock().files.films = false;
+        self.order(Order::Film(0, Film::Drop));
+    }
+
     /// The movie is being ended: once it is whole it goes where the order `number` says.
     pub fn filmed(&self, number: u64, movie: Finishing, to: PathBuf) {
         let driver = self.clone();

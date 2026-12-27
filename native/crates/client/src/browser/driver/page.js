@@ -251,14 +251,17 @@ ${valued(Function, script)}`;
     catches({ on }) {
       catches = on ? performance.now() + LONGEST_DRAG : 0;
       visited = null;
-      if (!on && carried) does.dropped({ effect: "none", x: 0, y: 0 });
+      if (carried) does.dropped({ effect: "none", x: 0, y: 0 });
     },
     // What is dragged is over this place, or let go there: what becomes of it.
     drags({ type, x, y, items, allowed }) {
       const isNew = visited === null;
       if (isNew) {
         const own = carried;
-        visited = { transfer: own?.transfer ?? filled(items), allowed: own?.allowed ?? allowed, target: null, effect: "none" };
+        // As a real one: until it is let go here a page sees only what kinds there are.
+        const kinds = own ? Array.from(own.transfer.types).filter((type) => type !== "Files") : items.map(([type]) => type);
+        const transfer = filled(kinds.map((type) => [type, ""]), own?.transfer.files);
+        visited = { transfer, allowed: own?.allowed ?? allowed, target: null, effect: "none" };
       }
       const visit = visited;
       const fires = (name, target, relatedTarget = null) => fire(name, target, visit, { x, y, relatedTarget });
@@ -277,8 +280,12 @@ ${valued(Function, script)}`;
       }
       if (type !== "drop") return visit.effect;
       visited = null;
-      if (visit.effect === "none") fires("dragleave", target);
-      else if (!fires("drop", target).is && writes(target, visit)) {
+      if (visit.effect === "none") {
+        fires("dragleave", target);
+        return "none";
+      }
+      visit.transfer = carried?.transfer ?? filled(items);
+      if (!fires("drop", target).is && writes(target, visit)) {
         target.focus();
         document.execCommand("insertText", false, visit.transfer.getData("text/plain"));
       }
@@ -287,7 +294,9 @@ ${valued(Function, script)}`;
     dropped({ effect, x, y }) {
       const own = carried;
       carried = null;
-      if (own) fire("dragend", own.source, own, { x, y, effect });
+      // It is the word of another frame.
+      const is = /^(copy|move|link)$/.test(effect) ? effect : "none";
+      if (own) fire("dragend", own.source, own, { x, y, effect: is });
     },
     hides() {
       hides = performance.now() + 2000;
@@ -334,6 +343,8 @@ ${valued(Function, script)}`;
   addEventListener("pagehide", (event) => {
     if (!event.isTrusted) return;
     round++;
+    // It may come back.
+    [catches, carried, visited] = [0, null, null];
     say({ goes: true });
   });
   // Back from where the engine keeps pages that were left.

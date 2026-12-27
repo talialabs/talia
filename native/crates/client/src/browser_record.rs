@@ -108,7 +108,7 @@ pub type Clock = Arc<dyn Fn() -> Millis + Send + Sync>;
 #[derive(Clone)]
 enum Source {
     File(Vec<u8>),
-    Pixels(Vec<u8>, (u32, u32)),
+    Pixels(Arc<Vec<u8>>, (u32, u32)),
 }
 
 struct Picture {
@@ -191,15 +191,26 @@ impl Tap {
 
     /// The same for a picture that is decoded already, in RGBA. It costs nothing while nothing
     /// is recorded; [`Tap::keep`] says what a recording starts with.
-    pub fn seen_pixels(&self, rgba: &[u8], size: (u32, u32)) {
+    pub fn seen_pixels(&self, rgba: &Arc<Vec<u8>>, size: (u32, u32)) {
         if let Some(take) = &mut self.state().take {
-            take.take_in(|| Source::Pixels(rgba.to_vec(), size));
+            take.take_in(|| Source::Pixels(rgba.clone(), size));
         }
+    }
+
+    /// Whether another picture would be written now: not while two wait for the encoder, nor once the
+    /// movie takes no more.
+    #[must_use]
+    pub fn has_room(&self) -> bool {
+        let state = self.state();
+        let take = state.take.as_ref();
+        take.is_some_and(|take| {
+            !take.worker.is_finished() && take.waiting.load(Ordering::Acquire) < WAITING / 2
+        })
     }
 
     /// What is seen now, for a recording that begins.
     pub fn keep(&self, rgba: Vec<u8>, size: (u32, u32)) {
-        self.state().last = Some(Source::Pixels(rgba, size));
+        self.state().last = Some(Source::Pixels(Arc::new(rgba), size));
     }
 
     /// Something happened on the page: a running recording draws it, where it draws anything.
@@ -251,7 +262,14 @@ impl Tap {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
-        let file = File::create_new(path)?;
+        let mut options = File::options();
+        options.write(true).create_new(true);
+        // An agent's is no file of the person's.
+        #[cfg(unix)]
+        if most.is_some() {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        let file = options.open(path)?;
         let (to, pictures) = mpsc::channel();
         let waiting = Arc::new(AtomicUsize::new(0));
         let end = Arc::new(AtomicI64::new(0));
@@ -361,7 +379,7 @@ struct Reel {
     movie: Option<Movie<File>>,
     over: Option<(Overlay, Stamp)>,
     /// The picture that is seen, without what is drawn over it.
-    seen: Option<(Vec<u8>, (u32, u32))>,
+    seen: Option<(Arc<Vec<u8>>, (u32, u32))>,
     /// When the movie's newest picture is, and whether something happened after it.
     at: u64,
     changed: bool,
@@ -415,7 +433,7 @@ impl Reel {
             }
             None => Vec::new(),
         };
-        let mut drawn = Cow::Borrowed(rgba);
+        let mut drawn = Cow::Borrowed(&**rgba);
         if let Some((_, stamp)) = &self.over
             && !marks.is_empty()
         {
@@ -459,7 +477,7 @@ impl Reel {
         match coming {
             Coming::Picture(picture) => {
                 let picture_of = match picture.from {
-                    Source::File(file) => decode(&file),
+                    Source::File(file) => decode(&file).map(|(rgba, size)| (Arc::new(rgba), size)),
                     Source::Pixels(rgba, size) => Some((rgba, size)),
                 };
                 if let Some(picture_of) = picture_of {
@@ -589,7 +607,10 @@ mod tests {
         let ended = (0..500_u64).find(|n| {
             let shade = (n * 37 % 256) as u8;
             let picture = Picture {
-                from: Source::Pixels([shade, shade, shade, 255].repeat(64 * 48), (64, 48)),
+                from: Source::Pixels(
+                    Arc::new([shade, shade, shade, 255].repeat(64 * 48)),
+                    (64, 48),
+                ),
                 at: n * 20,
             };
             let taken = reel.take_in(Coming::Picture(picture), &decode());

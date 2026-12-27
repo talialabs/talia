@@ -1643,6 +1643,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
         if let Some(main) = app.main_mut() {
             // A recording under way is not lost: it goes into its draft, which is written below.
             main.keep_recording();
+            main.drop_films();
             main.commit_typed();
             main.save_project_title();
             main.flush_unsent();
