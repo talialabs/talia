@@ -5443,8 +5443,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - **What a machine tells counts only over a connection that nobody in between can change** (`Route::is_sure`): over the
     account's own way, HTTPS, and a found plain address of Tailscale's, which is held to its interface. Over any other
     plain HTTP, a found one at home or one that was paired by hand (also with a number of Tailscale's, as that one is
-    not held to the interface), no address comes and none goes. Upstream hears it over every connection.
-  - An app from before heard them over any. Its `found.json` has no `sure`: the first start forgets the HTTPS ones in
+    not held to the interface), no address comes and none goes.
+  - The `found.json` of an app from before has no `sure`: the first start forgets the HTTPS ones in
     it, and the machine tells them again over the account; the plain ones, the order and the yes stay. In `direct.json`
     each entry has `sure`. One without it that is HTTPS with a name outside of `*.ts.net` is not used any more, and
     `Store::settle` takes it off the disk: the person pairs it once more. An app from before that writes these files
