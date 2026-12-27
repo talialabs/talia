@@ -241,7 +241,7 @@ fn sessions(app: &mut App, dark: bool) {
     };
     let (claude, codex) = ("claudeAgent", "codex");
     let folder = |name: &str, sessions: Value| {
-        json!({"path": format!("/home/dev/{name}"), "title": name, "projectId": null,
+        json!({"path": format!("/home/keeper/{name}"), "title": name, "projectId": null,
             "git": {"remoteKey": format!("example.com/{name}"),
                 "repository": format!("example/{name}")},
             "sessions": sessions})
