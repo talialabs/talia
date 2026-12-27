@@ -256,6 +256,9 @@ use init::{HostInit, HostWaker};
     /// True once `Host::release_gpu_for_drop` has drained this host's GPU slots and detached its
     /// terminal loss latch, keeping the immediately following `Drop for Host` idempotent.
     #[doc(hidden)] pub gpu_dropped: bool,
+    /// A glide of the trackpad on its way to the frames it belongs to (`input::even_scroll`).
+    #[cfg(target_os = "macos")]
+    #[doc(hidden)] pub even_scroll: crate::input::even_scroll::EvenScroll<(winit::event::MouseScrollSource, ModifiersState)>,
     #[doc(hidden)] pub mods: ModifiersState,
     #[doc(hidden)] pub control_click: bool,
     #[doc(hidden)] pub files: FileDrop,

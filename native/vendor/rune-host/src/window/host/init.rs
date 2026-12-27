@@ -689,6 +689,8 @@ impl Host {
             rest_after,
             retire: Default::default(),
             gpu_dropped: false,
+            #[cfg(target_os = "macos")]
+            even_scroll: Default::default(),
             mods: ModifiersState::empty(),
             control_click: false,
             files: FileDrop::default(),

@@ -124,6 +124,24 @@ fn native(kind: Kind) -> Option<Instant> {
     matches.then(|| since_boot(crate::time::now(), NSProcessInfo::process_info().system_uptime(), timestamp))
 }
 
+/// talia's own: whether the scroll AppKit is dispatching is a glide, which goes on after the fingers
+/// have left the trackpad.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+#[doc(hidden)] pub fn gliding() -> bool {
+    use rune_objc::app_kit::{NSApplication, NSEventPhase, NSEventType};
+    use rune_objc::autoreleasepool;
+    use rune_objc::foundation::NSThread;
+
+    NSThread::is_main_thread() && autoreleasepool(|| {
+        // SAFETY: `NSThread::is_main_thread()` verified we are on the AppKit main thread.
+        let app = unsafe { NSApplication::shared_application() };
+        app.current_event().is_some_and(|event| {
+            event.event_type() == NSEventType::ScrollWheel && event.momentum_phase() != NSEventPhase::None
+        })
+    })
+}
+
 #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 fn native(_: Kind) -> Option<Instant> { None }
 

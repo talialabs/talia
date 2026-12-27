@@ -563,6 +563,12 @@ impl DisplayLink {
         self.stats.record_transactional();
     }
 
+    /// talia's own: the next tick is not left out to bring the picture one refresh nearer. In a
+    /// glide the frame that is missing is seen, and the refresh it is late by is not.
+    #[doc(hidden)] pub fn keep_frame(&mut self) {
+        self.core.note_transactional_frame();
+    }
+
     #[doc(hidden)] pub fn reset_drain(&mut self) {
         self.core.reset_drain();
     }

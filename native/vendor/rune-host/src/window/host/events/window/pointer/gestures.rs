@@ -22,9 +22,69 @@ impl Host {
                 pacing.note_precise_scroll(wheel_now, active);
             }
         }
+        let (phase, cancelled) = gesture_step(phase);
+        #[cfg(target_os = "macos")]
+        if let winit::event::MouseScrollDelta::PixelDelta(moved) = delta
+            && let Some(period) = l.native.pacing.as_ref().map(|pacing| pacing.hw_period())
+            && crate::input::even_scroll::EvenScroll::<()>::suits(period)
+            && self.life.uncovered()
+            && crate::input::time::gliding()
+        {
+            self.even_scroll.push(crate::input::even_scroll::Movement {
+                at: crate::input::time::current().unwrap_or(wheel_now),
+                x: moved.x,
+                y: moved.y,
+                phase,
+                cancelled,
+                with: (source, self.mods),
+            }, period);
+            l.request_redraw();
+            let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            self.even_scroll.end();
+            self.release_scroll(None);
+        }
+        self.wheel_moved(delta, phase, cancelled, source, self.mods);
+    }
+
+    /// Hands the runtime the movement of a glide up to `until`, or all of it. While some is left
+    /// another frame comes for it.
+    #[cfg(target_os = "macos")]
+    #[doc(hidden)] pub fn release_scroll(&mut self, until: Option<crate::time::Instant>) {
+        if self.even_scroll.is_empty() {
+            return;
+        }
+        while let Some(moved) = self.even_scroll.take(until) {
+            let _input = crate::input::time::scope(Some(moved.at));
+            let (source, mods) = moved.with;
+            let delta = winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(moved.x, moved.y));
+            self.wheel_moved(delta, moved.phase, moved.cancelled, source, mods);
+        }
+        if let Some(l) = self.win.as_mut() {
+            l.timer_frame.no_longer_quiet();
+            l.loop_frame.touched_wheel();
+            if !self.even_scroll.is_empty() {
+                l.request_redraw();
+            }
+        }
+    }
+
+    fn wheel_moved(
+        &mut self,
+        delta: winit::event::MouseScrollDelta,
+        phase: crate::GesturePhase,
+        cancelled: bool,
+        source: winit::event::MouseScrollSource,
+        mods: winit::keyboard::ModifiersState,
+    ) {
+        let Some(l) = self.win.as_mut() else { return };
+        #[cfg(target_os = "macos")]
+        let wheel_now = crate::time::now();
         let app = &mut *self.app;
         let scale = l.window.scale_factor() as f32;
-        let (phase, cancelled) = gesture_step(phase);
         if app.has_pointer_map() && app.rt().pointer_left() {
             match phase {
                 crate::GesturePhase::Began => app.rt_mut().wheel_began(),
@@ -33,7 +93,7 @@ impl Host {
                 crate::GesturePhase::Moved => return,
             }
         } else {
-            host_events::wheel_step_with_source(app.rt_mut(), delta, source, phase, cancelled, scale, self.mods);
+            host_events::wheel_step_with_source(app.rt_mut(), delta, source, phase, cancelled, scale, mods);
         }
         #[cfg(target_os = "windows")]
         if l.native.tooltip.is_initialized() && !app.rt().has_visible_help() {

@@ -125,6 +125,11 @@ impl Host {
         if !defers_input_wake(&event) && crate::input::time::current().is_some() {
             self.note_input_now();
         }
+        // Whatever else happens finds the page where the trackpad has it by now.
+        #[cfg(target_os = "macos")]
+        if !matches!(event, WindowEvent::RedrawRequested | WindowEvent::MouseWheel { .. } | WindowEvent::CursorMoved { .. }) {
+            self.release_scroll(None);
+        }
         self.a11y_window_event(&event);
         // What says whether other windows cover it (`look`): the pointer reaching it shows some
         // of it; its own move, size or focus makes the next frame look.

@@ -118,6 +118,15 @@ What `native/` does with a thread. The layout of the workspace is in
   Rune's main thread and its GPU prewarm connect to X at the same moment. `main` now puts that name
   into the environment before the first thread, and libXau uses no buffer
   (`native/vendor/rune-host/src/platform/xauthority.rs`). What the app starts inherits the variable.
+- On a Mac a trackpad glide (what goes on after the fingers have left) was uneven: up to a third of the frames
+  moved by nothing or by two of macOS's reports, because both come 120 times a second but not in step.
+  `rune-host` now moves each frame by what belongs to its own stretch of time, 14 ms behind. The steps of a
+  glide are even, the times written on them are up to 5 ms off, so the times are straightened first; used as
+  they are, they make every frame shake a little, which a person felt as worse than before. While the fingers
+  are on the trackpad nothing waits, and the 14 ms begin little by little, or the page would stand still for a
+  frame when they leave. After a slow frame Rune leaves out a frame to be 8 ms nearer again: not in a glide. A
+  wheel with notches, screens of another rhythm than 60 or 120 Hz, Linux, and menus in a window of their own are
+  as they were. Checked by `tests/it/even_scroll.rs` without a window.
 
 ## Keys and the menu bar
 

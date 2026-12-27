@@ -81,6 +81,7 @@ mod escape;
 mod escape_open;
 mod escape_table;
 mod escape_words;
+mod even_scroll;
 mod events;
 #[cfg(target_os = "linux")]
 mod everything;
