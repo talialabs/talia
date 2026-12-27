@@ -54,9 +54,9 @@ const STEPS: &str = "('command_execution', 'reasoning', 'file_change', 'file_sea
 /// so that call stays. So does a row whose JSON is damaged.
 const UNREAD: &str = "status IN ('completed', 'interrupted', 'cancelled')
   AND inline_work_output = 0
-  AND NOT (type = 'dynamic_tool' AND CASE WHEN json_valid(payload_json)
-    THEN COALESCE(json_extract(payload_json, '$.toolName'), '') LIKE '%preview_recording_stop'
-    ELSE 1 END)";
+  AND CASE WHEN json_valid(payload_json) THEN NOT (type = 'dynamic_tool'
+    AND COALESCE(json_extract(payload_json, '$.toolName'), '') LIKE '%preview_recording_stop')
+    ELSE 0 END";
 
 /// Names the row that holds the newest compaction whose earlier output is gone.
 pub(crate) const EXPIRED_OUTPUT: &str = "expired-output:";

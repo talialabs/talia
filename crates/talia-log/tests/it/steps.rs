@@ -340,6 +340,28 @@ async fn steps_of_idle_threads_go_and_what_a_person_reads_stays() {
     assert_eq!(world.pass().await, Steps::default());
 }
 
+/// Nobody can say what a damaged row was.
+#[tokio::test]
+async fn a_damaged_step_stays() {
+    let world = World::new().await;
+    world.thread("main", json!({})).await;
+    let mut items = steps();
+    items.push(command("command", 8, "text", json!({})));
+    world.items("main", items).await;
+    world
+        .run(
+            "UPDATE orchestration_v2_projection_turn_items
+             SET payload_json = substr(payload_json, 1, 40)
+             WHERE type IN ('command_execution', 'reasoning', 'dynamic_tool')
+               AND turn_item_id NOT LIKE '%:read'",
+        )
+        .await;
+    world.clock.advance(400 * 24 * HOUR).await;
+    // The one that is whole.
+    assert_eq!(world.pass().await.deleted, 1);
+    assert_eq!(world.pass().await, Steps::default());
+}
+
 #[tokio::test]
 async fn output_from_before_a_compaction_goes_two_days_later() {
     let world = World::new().await;

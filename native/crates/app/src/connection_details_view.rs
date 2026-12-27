@@ -4,9 +4,11 @@
 
 use rune::{El, Tx, col, el, row, text};
 use talia_native_client::failure::Failure;
-use talia_native_client::offline::details::{Mark, facts, stages, to_try};
+use talia_native_client::offline::details::{Mark, facts, more, stages, to_try};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
+use crate::about_view::open_link;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::pill_view::once_still;
@@ -33,7 +35,7 @@ impl At<'_> {
         }
     }
 
-    fn press(self, act: fn(&mut App, &str, &mut Tx)) -> Press {
+    fn press(self, act: impl Fn(&mut App, &str, &mut Tx) + 'static) -> Press {
         let id = match self {
             Self::Row(id) => Some(id.to_owned()),
             Self::Pill | Self::Page => None,
@@ -61,6 +63,10 @@ pub(crate) fn toggle(look: &Look, main: &Main, at: At, when: Option<String>) -> 
         .gap(4.0)
         .items_center()
         .flex_wrap();
+    // Alone on its line its words stand below the others, not its edge.
+    if when.is_none() && attempt.is_none() {
+        line = line.ml(-values::BUTTON_MICRO.pad);
+    }
     for words in when.into_iter().chain(attempt) {
         line = line.child(quiet(words)).child(quiet("·".to_owned()));
     }
@@ -129,6 +135,10 @@ pub(crate) fn panel(look: &Look, main: &Main, why: &Failure, at: At, retry: bool
         let press = at.press(|app, id, _| app.reconnect_machine(id));
         sidebar::button(look, &at.key("retry"), "Retry now", press).h(24.0)
     });
+    let guide = more(why).map(|address| {
+        let press = at.press(move |app, _, tx| open_link(app, &address, tx));
+        sidebar::button(look, &at.key("more"), "More info", press).h(24.0)
+    });
     let press = at.press(App::copy_diagnostics);
     let copy = sidebar::button(look, &at.key("copy"), "Copy diagnostics", press).h(24.0);
     col()
@@ -146,5 +156,12 @@ pub(crate) fn panel(look: &Look, main: &Main, why: &Failure, at: At, retry: bool
         )
         .child(tries)
         .child(col().gap(1.0).children(known))
-        .child(row().gap(6.0).flex_wrap().children(again).child(copy))
+        .child(
+            row()
+                .gap(6.0)
+                .flex_wrap()
+                .children(again)
+                .child(copy)
+                .children(guide),
+        )
 }

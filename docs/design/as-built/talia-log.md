@@ -41,7 +41,8 @@ and needs the `Store` and the `Env`.
 
 - Old tool calls (`steps.rs`, upstream's `StepRetention.ts` of 82b9c8121 and its repairs, all after the pin), only where
   the setting `deleteOldToolCalls` is on and more than 1 GiB of the database is in use, at the end of the same pass. The
-  setting is asked before every write; without a reader, a readable file or the key it is off.
+  setting is asked before every write; without a reader, a readable file or the key it is off, also when the file stops
+  being readable while the server runs.
 
   | What | Goes when | Stays |
   | --- | --- | --- |
@@ -49,7 +50,7 @@ and needs the `Store` and the `Env`.
   | long input and output of commands and other tool calls (over 4 KiB) | 2 days after a compaction later in the same conversation | the call, how it ended, both ends of the input, the last 2,000 characters a command printed |
 
   Nothing goes from a thread at work, a side chat, a thread that a live fork or a waiting merge-back reads, or one whose
-  row is damaged. Upstream also deletes the nodes of finished calls in threads that go on, and makes them up again in
+  row is damaged, and no step whose row is damaged (upstream deletes that). Upstream also deletes the nodes of finished calls in threads that go on, and makes them up again in
   every reader; talia keeps them. The mark `deleted-steps:<thread>` in `orchestration_v2_projection_metadata` tells
   `talia-timeline` that rows went, and `expired-output:<thread>` until where output did; both go with the thread. An
   import of T3 Code's settings leaves this one off. Upstream's limit of 128 KiB for each value of a new call is not here either.

@@ -16,6 +16,7 @@ use talia_store::rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{Error, Result};
 use crate::fold;
+use crate::history::DELETED_STEPS;
 use crate::item::{self, Item};
 use crate::projection::{Projection, VisibleItem};
 use crate::rows::{id, id_list, named, named_all, named_items};
@@ -743,11 +744,13 @@ fn window_node_ids(
             AND NOT {live}
           UNION
           -- A subagent's own turns have no run, and its status is read from the last one's root.
-          -- No item is sure to lead there once old tool calls are deleted.
+          -- No item is sure to lead there once old tool calls of it were deleted.
           SELECT node_id FROM (
             SELECT node_id FROM orchestration_v2_projection_nodes
               INDEXED BY orchestration_v2_projection_nodes_thread_run_idx
             WHERE thread_id = :thread AND run_id IS NULL AND kind = 'root_turn'
+              AND EXISTS (SELECT 1 FROM orchestration_v2_projection_metadata
+                WHERE projection_name = '{DELETED_STEPS}' || :thread)
             ORDER BY COALESCE(started_at, '') DESC, node_id DESC LIMIT 1
           )
           UNION

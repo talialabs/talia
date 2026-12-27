@@ -310,6 +310,23 @@ async fn old_tool_calls_are_deleted_only_where_the_file_says_so() {
     let settings = SettingsService::new(state.path()).settings();
     assert_eq!(settings.delete_old_tool_calls, None);
 
+    // Nor once it cannot be read any more.
+    let state = tempfile::tempdir().unwrap();
+    let path = state.path().join("settings.json");
+    let on = r#"{"deleteOldToolCalls":true}"#;
+    fs::write(&path, on).unwrap();
+    let service = Arc::new(SettingsService::new(state.path()));
+    service.load().await.unwrap();
+    assert_eq!(service.settings().delete_old_tool_calls, Some(true));
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    service.revalidate().await.unwrap_err();
+    assert_eq!(service.settings().delete_old_tool_calls, None);
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, on).unwrap();
+    service.revalidate().await.unwrap();
+    assert_eq!(service.settings().delete_old_tool_calls, Some(true));
+
     let state = tempfile::tempdir().unwrap();
     let started = Started::new(state.path()).await;
     let writer = started.server.writer.lock().unwrap().clone().unwrap();
