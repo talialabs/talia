@@ -1064,10 +1064,8 @@ fn the_person_records_their_own_tab_wherever_it_goes() {
 
     // And under the name that a server started anew gives the tab.
     trial.starts_again("two");
-    let again = calls(&trial.runtime, "preview.open").into_iter();
-    let own = again
-        .filter(|one| one.1["url"] == "https://a.example/")
-        .last();
+    let mut again = calls(&trial.runtime, "preview.open").into_iter();
+    let own = again.rfind(|one| one.1["url"] == "https://a.example/");
     trial.names_one(own.expect("opened again"), "tab_9");
     trial.says(0, vec![frame(200)]);
     later(0.1);
