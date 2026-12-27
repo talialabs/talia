@@ -138,6 +138,9 @@ fn boxless(app: &mut App, dark: bool) {
     page(app, dark, Drawn::Page);
     if let Some(main) = app.main_mut() {
         main.set_web_engine(Some(without_sandbox()), None);
+        if dark {
+            main.toggle_tells_page();
+        }
     }
 }
 

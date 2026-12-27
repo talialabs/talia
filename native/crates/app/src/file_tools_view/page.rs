@@ -85,22 +85,49 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
     }
 }
 
-/// Why the app draws the page itself on a computer whose web engine has no sandbox, and what the person can do.
+/// That the app draws the page itself on a computer whose web engine has no sandbox. Why, and what the person can do, when
+/// they want to know: it is under every page, and that takes half of a low window.
 fn boxless(look: &Look, main: &Main) -> Option<El> {
     let tabs = main.tabs_run_here();
     if matches!(&tabs, Tabs::Not(unfit) if !unfit.is_boxless) {
         return None;
     }
+    let is_open = main.tells_page();
     let words = |unfit: &Unfit| {
         let why = &unfit.why;
         format!(
-            "talia draws this page itself: it has no internet, and some of its scripts may not work. \
-             This computer's web engine would run it only inside a sandbox, which keeps it away from \
+            "This computer's web engine would run it only inside a sandbox, which keeps it away from \
              your files. {why}"
         )
     };
-    let note = browser_here_view::boxless(look, &tabs, words)?;
-    Some(note.key("file-page-boxless").px(12.0).pt(4.0).pb(10.0))
+    let more = browser_here_view::boxless(look, &tabs, words)?;
+    let toggle = Button::new(if is_open { "Show less" } else { "What to do" })
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
+        .expanded(is_open)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_tells_page();
+            }
+        })
+        .key("file-page-why");
+    let words = "talia draws this page itself: no internet, and some scripts may not work.";
+    let words = text(words).font(SMALL).color(look.text);
+    let line = row()
+        .w_full()
+        .items_center()
+        .gap(8.0)
+        .child(words.shrink().min_w(0.0).wrap())
+        .child(toggle);
+    let note = col()
+        .key("file-page-boxless")
+        .role("status")
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(8.0);
+    Some(note.child(line).children(is_open.then_some(more)))
 }
 
 /// Words in the middle of the room for the page.

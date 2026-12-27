@@ -115,6 +115,16 @@ impl Main {
         Some((self.thread_id()?.to_owned(), path.clone()))
     }
 
+    /// Whether all is said of why the app draws the page itself, or only that it does.
+    #[must_use]
+    pub fn tells_page(&self) -> bool {
+        self.file_tools.tells_page
+    }
+
+    pub fn toggle_tells_page(&mut self) {
+        self.file_tools.tells_page = !self.file_tools.tells_page;
+    }
+
     /// Whether this computer's web engine runs files, which it does only where it has a sandbox for them. `None` while
     /// that is found out.
     fn engine_runs_files(&self) -> Option<bool> {

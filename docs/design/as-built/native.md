@@ -595,7 +595,7 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     once in a message (`browserOnThisComputerTold`). "Check again" tries it anew. The page of such a tab waits with its address
     (`Page::starts`), which the server goes on hearing. The reason names the system only when `bwrap` alone is refused too.
   - An HTML file is the same, since its script can send the page to a website (`decide`): without a sandbox the app draws it
-    itself (`engine_runs_files`), and a line under it says so. When one works the page moves to the engine by itself.
+    itself (`engine_runs_files`), and a line under it says so, with why and what to do behind a button. When one works the page moves to the engine by itself.
   - An MCP app has no other place to run, so it runs without one (`bare` in `main.c`), and a line under it says so, in full screen
     a word in its title. It waits for the trial. Once a sandbox works, "Start it again" puts it in one; not by itself, as
     that would lose what the app holds. A program for an app that was to have one ends rather than run without.
