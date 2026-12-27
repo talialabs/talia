@@ -63,6 +63,7 @@ pub mod devices_fold;
 pub mod devices_rename;
 pub mod devices_tools;
 pub mod dictation;
+pub mod dock_icon;
 pub(crate) mod drag;
 pub mod drawing;
 pub mod everything;
@@ -505,6 +506,7 @@ pub struct App {
     connect_devices: connect_devices::Devices,
     /// The machines that ask to join the person's account.
     pub(crate) connect_requests: connect_requests::State,
+    pub(crate) dock_icon: dock_icon::State,
     /// What comes after a sign-in to Talia Connect.
     pub(crate) connect_setup: connect_setup::State,
     /// Math is typeset aside; this window hears when an equation is ready.
@@ -806,6 +808,7 @@ pub struct Main {
     access_extras: access_extras::State,
     connect_devices: connect_devices::State,
     joins: connect_requests::Message,
+    dock_says: dock_icon::Message,
     connect_switch: connect_switch::State,
     own_sign_in: own_sign_in::State,
     restoring: restoring::State,
@@ -1061,6 +1064,7 @@ impl App {
             second: second_machine::State::default(),
             connect_devices: connect_devices::Devices::default(),
             connect_requests: connect_requests::State::default(),
+            dock_icon: dock_icon::State::default(),
             connect_setup: connect_setup::State::default(),
         };
         let device = app.store.device();
@@ -1770,6 +1774,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_unencrypted();
     changed |= app.tell_of_an_hour();
     changed |= app.tend_host_requests(tx);
+    changed |= app.tend_dock_icon();
     app.tend_own_sign_in();
     changed |= app.tend_connect_switch(tx);
     changed |= app.tend_connect_setup(tx);
@@ -2285,6 +2290,7 @@ impl Main {
             access_extras: access_extras::State::default(),
             connect_devices: connect_devices::State::default(),
             joins: connect_requests::Message::default(),
+            dock_says: dock_icon::Message::default(),
             connect_switch: connect_switch::State::default(),
             own_sign_in: own_sign_in::State::default(),
         }

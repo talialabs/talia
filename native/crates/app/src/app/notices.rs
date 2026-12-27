@@ -434,6 +434,7 @@ impl Main {
         self.drop_held(id);
         self.connect_notice_left(id, false);
         self.join_notice_left(id, false);
+        self.dock_notice_left(id, false);
         self.dismiss_notice(id);
     }
 
@@ -453,6 +454,7 @@ impl Main {
         }
         self.connect_notice_left(id, true);
         self.join_notice_left(id, true);
+        self.dock_notice_left(id, !other);
         let run = self.notices.stack.remove(id).and_then(|notice| {
             let Notice {
                 button,

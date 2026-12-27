@@ -6840,6 +6840,20 @@ in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
   and `assets/icon.svg` beside it. Tried without a window only.
 - Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.
 
+### The old icon in a Mac's Dock (`client/src/dock_icon.rs`, `dock_icon/entry.js`, `app/src/app/dock_icon.rs`)
+
+- **An app that is kept in the Dock keeps the picture it was kept with**, whatever an update brings. Tried on macOS 15, 26 and 27: a new
+  build number, a new name of the icon's file, a new time, `lsregister`, `setIcon`, a new start of the Dock all leave it.
+  `applicationIconImage` changes it only while the app runs. The picture hangs on the Dock's own mark of the app (`tile-data.book`):
+  an entry with only the app's place and name gets the new one and keeps it, one that is taken out and put back as it was does not.
+- So the app says it once, over the window, with a button. **Only the press** writes the entry anew in its place and starts the Dock anew.
+  The script runs in `osascript` by itself, asks for no permission, goes on when talia quits, compares every other entry with what it
+  was, and puts the earlier list back when anything is not as it should be. A Dock that a profile manages is left alone, without a word.
+- **Who sees it:** talia was on this computer before the letter t was given out (the time its folder was made, `Store::since`), and the
+  Dock's entry was made for an app from before it (the mark says when that app was made, and no update changes the mark). Not "was
+  just updated": somebody may have gone to the new icon long before the version with the message. A person who has put talia into
+  the Dock anew has a newer mark. `dockIconSettled` on this device ends it for good: repaired, put away, or nothing to repair.
+
 ## The card's workspace row
 
 A thread in a worktree is named by the worktree's folder, not by the word "Worktree". A right press

@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::connect::{no_token, over_connect};
 use crate::routes::gives_way;
+use crate::time::Millis;
 
 /// What Talia Connect keeps. A child, so that its files are written as the sessions are.
 pub(crate) mod connect;
@@ -323,6 +324,14 @@ impl Store {
             vault: signed.then(vault).flatten(),
             ..Self::in_home(home)
         }
+    }
+
+    /// When talia was first on this computer: its folder is made by the first start and stays.
+    #[must_use]
+    pub fn since(&self) -> Option<Millis> {
+        let made = std::fs::metadata(&self.folder).ok()?.created().ok()?;
+        let since = made.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Millis::try_from(since.as_millis()).ok()
     }
 
     /// The same store with its tokens in a vault of a test's own.

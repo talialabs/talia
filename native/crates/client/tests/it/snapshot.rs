@@ -24,7 +24,7 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     png
 }
 
-fn script(folder: &Path, name: &str, body: &str) -> PathBuf {
+pub(crate) fn script(folder: &Path, name: &str, body: &str) -> PathBuf {
     let path = folder.join(name);
     // Written by a program of its own: a file this process still holds open for writing, or has
     // handed to another test's child, cannot be run ("Text file busy").

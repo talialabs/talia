@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use rune::{AppHandle, QuitResponse, Tx};
 use talia_native_client::Store;
+use talia_native_client::dock_icon::Dock;
 use talia_native_client::first_run::{self, Marker};
 use talia_native_client::releases::{self, Newer};
 use talia_native_client::updater::fetch::Source;
@@ -443,6 +444,9 @@ impl App {
         self.updater.proving = proving;
         self.updater.installed = Some(installed.clone());
         let this = installed.this.clone();
+        if let Some(dock) = Dock::here() {
+            self.look_at_dock(dock, installed.app.clone(), self.store.since());
+        }
         self.update_job("update-look", move |_| {
             let app = &installed.app;
             let may = updater::may_update(app, &this);

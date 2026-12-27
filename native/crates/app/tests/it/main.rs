@@ -69,6 +69,8 @@ mod dialogs;
 mod dictation;
 mod dictation_two_servers;
 mod diff_comments;
+#[cfg(unix)]
+mod dock_icon;
 mod double_press;
 mod drag;
 mod drag_motion;
