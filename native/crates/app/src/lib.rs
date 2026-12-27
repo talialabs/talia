@@ -154,6 +154,8 @@ mod glance_scenes;
 mod glance_view;
 mod group_box;
 mod group_icon_view;
+pub mod guest_share_scenes;
+mod guest_share_view;
 mod handoff_card;
 mod handoff_link_view;
 mod handoff_request_scenes;
@@ -1193,6 +1195,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         questions.extend(asked.into_iter().map(of_page));
     }
     snooze_dialog::view(app, main, dark, &mut questions);
+    guest_share_view::dialog(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);
     mcp_sign_in_card::dialog(app, main, dark, &mut questions);
     link_card::dialog(app, main, dark, &mut questions);

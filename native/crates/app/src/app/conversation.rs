@@ -421,12 +421,15 @@ impl Main {
         }
         // Also those of the side chats, which hang on this thread.
         let beside = self.side_views().flat_map(|view| view.items.iter());
+        let shared = thread.shared.iter();
+        let guests = shared.flat_map(|share| share.waiting.iter());
         let wanted: Vec<String> = { thread.items.iter().chain(beside) }
             .filter_map(|item| match &item.kind {
                 Kind::User { attachments, .. } => Some(attached::attached(attachments)),
                 Kind::Question(asked) => Some(attached::attached(&asked.files)),
                 _ => None,
             })
+            .chain(guests.map(|message| attached::attached(&message.attachments)))
             .flatten()
             .filter(|one| one.picture && !self.conversation.pictures.contains_key(&one.id))
             .map(|one| one.id)

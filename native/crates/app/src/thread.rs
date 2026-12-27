@@ -13,6 +13,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
 use crate::broadcast_view;
 use crate::group_box::{self, Lines, Places};
+use crate::guest_share_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
 use crate::rows::{self, Shown};
@@ -72,6 +73,7 @@ pub(crate) fn view(
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(pane_view::room(main))
+                .children(guest_share_view::mark(app, main, dark))
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark, room))
                 .children(not_synced)
@@ -356,22 +358,27 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         ))
         .child(rows)
         .children(put_away(app, main, dark))
+        .children(guest_share_view::waiting(look, main))
         .children(missing_folder_view::view(look, main))
         .child(el().w_full().h(room).min_h(room))
 }
 
-/// A conversation without rows. That its folder is gone holds messages back here too.
+/// A conversation without rows. That its folder is gone holds messages back here too, and a guest
+/// can write the first one.
 fn bare(look: &Look, main: &Main, words: &str) -> El {
     let hint = hint(look, words);
-    match missing_folder_view::view(look, main) {
-        Some(missing) => col()
-            .grow(1.0)
-            .min_h(0.0)
-            .items_center()
-            .child(hint)
-            .child(missing),
-        None => hint,
+    let guest = guest_share_view::waiting(look, main);
+    let missing = missing_folder_view::view(look, main);
+    if guest.is_none() && missing.is_none() {
+        return hint;
     }
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .items_center()
+        .child(hint)
+        .children(guest)
+        .children(missing)
 }
 
 /// Over the first message of a subagent's thread: whose it is, and the way there. A parent on another

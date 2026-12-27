@@ -210,6 +210,7 @@ pub(crate) mod settings_scope;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
+pub mod guest_share;
 pub(crate) mod list_motion;
 mod load_ahead;
 pub(crate) mod shift_guard;
@@ -750,6 +751,7 @@ pub struct Main {
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
+    guest_share: guest_share::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
     pub layout_editor: layout_page::Editor,
@@ -2053,6 +2055,9 @@ impl Main {
         changed |= self.tick_git(now);
         self.each_pane(|main| main.resume_tick(now));
         changed |= self.access_tick(now);
+        let (turned, due) = self.guest_share_tick(now);
+        changed |= turned;
+        wakes.at(guest_share::WAKE, due);
         wakes.at(browse::WAKE, self.browse_tick(now));
         wakes.at(device_settings::WAKE, self.ask_rights_again(now));
         self.every_pane(|main| {
@@ -2217,6 +2222,7 @@ impl Main {
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),
+            guest_share: guest_share::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
             layout_editor: layout_page::Editor::default(),
@@ -2593,6 +2599,7 @@ impl Main {
             main.refold();
             main.follow_background();
             main.follow_missing_folder(!was);
+            main.follow_guest_share();
         });
         self.find_target();
         self.reveal_thread();

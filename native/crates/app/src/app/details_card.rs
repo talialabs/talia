@@ -376,6 +376,11 @@ impl Main {
         };
     }
 
+    /// What the server said this session may do, once it has.
+    pub(super) fn known_session(&self) -> Option<&Value> {
+        self.details_card.session.as_ref()
+    }
+
     /// The server has said what this session may do, and changing threads is not part of it.
     #[must_use]
     pub fn session_denies_operate(&self) -> bool {

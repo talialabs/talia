@@ -99,6 +99,7 @@ mod forges;
 mod forks;
 mod glance;
 mod gone;
+mod guest_share;
 mod handoff;
 mod handoff_link;
 mod handoff_request;

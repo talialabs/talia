@@ -467,6 +467,7 @@ fn sign_of(command: &Command) -> &'static Icon {
     match command {
         Command::Off(command) => sign_of(command),
         Command::Menu(_, Item::NewThread) => &icons::SQUARE_PEN,
+        Command::Menu(_, Item::ShareWithGuest) => &icons::USER_PLUS,
         Command::Menu(..) => &icons::FOLDER,
         Command::ChooseGroup | Command::Group(..) => &icons::FOLDER,
         Command::ChooseAutoSettle | Command::AutoSettle(..) => &icons::ALARM,

@@ -378,7 +378,8 @@ When a machine cannot be reached through Talia Connect:
   any name. When you type a code, the page has "Auto" chosen: the assistant can start agents here that
   do routine things without asking you. Choose less if you want less. Revoking its access later shuts it out, but the threads
   it already started go on: stop those yourself.
-- **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
+- **Guest links** show one thread to somebody without an account for 24 hours, over
+  that tunnel or, on a machine that is linked to Talia Connect, over that one:
   switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
   A guest sees the thread as you do, only not the text of file changes: also what every tool was given
   and what every command printed, with any password or key in it, and the full paths on this machine.
