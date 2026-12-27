@@ -156,6 +156,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         elif self.path == "/windows":
             self.answer(200, b"<!doctype html><title>Windows</title>"
                              b"<button id=asks style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='window.open(\"/two\")'>Ask</button>"
+                             b"<button id=early style='position:absolute;left:240px;top:0;width:200px;height:60px' onpointerdown='window.open(\"/two\")'>Early</button>"
                              b"<a id=link href=/two target=_blank style='position:absolute;left:0;top:80px'>Two</a>"
                              b"<a id=apart href=/two target=_blank rel=noopener></a><form id=form action=/two target=_blank></form>"
                              b"<iframe name=inner src=/two></iframe>")

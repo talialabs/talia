@@ -609,9 +609,15 @@ never an agent's; its agents have that server's Chromium, as upstream.
   server; a tab the app did not take within ten seconds.
 - A tab that such a page opens is one of the server's too, with the page that already runs. As in upstream's desktop app it
   is of no agent: the list of tabs names it, and any agent works in it. It stays behind what is shown when an agent's press or script
-  opened it. A window of its own, as one to sign in is, is the person's alone, as there: `window.open` with a size, a place, or with
-  "no" to a bar or to resizing. WebKit does not say that a page asked for `popup` or named what it wants to have (`scrollbars=yes`), nor
-  on Linux a size or a place of 0. Such a window counts as a tab, which upstream's desktop app gives to no agent.
+  opened it. A window of its own, as one to sign in is, is the person's alone, as there.
+- Whether it is one Chromium tells by the words given to `window.open`, and WebKit tells the app only a part of them (not `popup`, not
+  `scrollbars=yes`). So `console.js` stands before the page's `window.open` and `page.js` says "tab" to the engine right before the call where
+  Chromium would open one. Without that word, or with WebKit's own for a window, it is the person's; links and forms need no word
+  unless Shift is held. The page has no way to say it: the two scripts share a node that stands in no document. The `open` of a frame
+  made a moment ago is not known, so what it opens is the person's. `web-linux/windows.mjs` asks Chromium what it makes of 114
+  texts, and `try-tabs` compares: the same, but for five that WebKit calls a window and Chromium a tab (`popup=0,width=300,height=200`).
+- A frame of the same site that got hold of a new document before the scripts did could say "tab" for its own window. It gains
+  nothing by it: it could have opened a tab.
 - On Linux a page's new tab has the scripts and the ways to the app of the page that opened it, whatever it is made with (since
   WebKitGTK 2.46), and a message does not say of which tab it is. So a frame that is not known is asked to load
   `talia-driver:<its name>`, which nobody else can guess, and WebKit says of a load which tab asks (`web-linux/drive.c`).

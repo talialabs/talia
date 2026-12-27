@@ -67,9 +67,10 @@ def features():
 
 def cases(part):
     if part == 0:
-        # A press on the page's button, with Shift and without.
-        yield SHIFT, "1"
-        yield 0, "0"
+        # A press on the page's buttons, with Shift and without: one opens as it goes down.
+        for x in (50, 290):
+            yield (x, SHIFT), "1"
+            yield (x, 0), "0"
         yield from OTHERS
         return
     for is_window, text in features()[part - 1 :: PARTS - 1]:
@@ -86,7 +87,8 @@ def steps(part):
         if isinstance(script, str):
             print(f"> run 1 {number} " + quote(script + "; return 'done'", safe=""))
         else:
-            print(*(f"> point 1 {what} 50 20 0 {held} 1 {script}" for what, held in (("down", 1), ("up", 0))), sep="\n")
+            x, holds = script
+            print(*(f"> point 1 {what} {x} 20 0 {held} 1 {holds}" for what, held in (("down", 1), ("up", 0))), sep="\n")
         # A page may open four in a second.
         print(f"wait {400 * len(comes)}")
         for _ in comes:

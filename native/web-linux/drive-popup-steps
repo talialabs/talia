@@ -28,6 +28,7 @@ wait 500
 > run 1 24 open('/two'%2C%20'_blank'%2C%20'left%3D5%2Ctop%3D5')%3B%20return%20'opened'
 wait 500
 > close 1073741830
+# A tab, but this script does not say so.
 > run 1 25 open('/two'%2C%20'_blank'%2C%20'noopener')%3B%20return%20'opened'
 wait 500
 > close 1073741831

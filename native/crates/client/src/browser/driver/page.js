@@ -289,7 +289,7 @@ ${valued(Function, script)}`;
   // click which the page makes itself.
   let [isHeld, isMade] = [false, false];
   const opens = (what) => say({ opens: isHeld || isMade ? "window" : what });
-  for (const kind of ["mousedown", "mouseup", "click", "keydown", "keyup"])
+  for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keyup"])
     addEventListener(
       kind,
       ({ isTrusted, shiftKey }) => {

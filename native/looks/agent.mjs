@@ -199,10 +199,15 @@ holds("also in the frame", !crane.failed, crane.text);
 await comes("the page that opened it is as it was", () => run("document.title", tab), (is) => is === "Harbour desk");
 await call("preview_act", { tabId: tab, action: "click", selector: "#apart" });
 await comes("a window of its own is opened", () => said(tab), (list) => String(list).includes("Gate true"));
-await run("void open('/two', 'rigid', 'menubar=no,status=no')", tab);
-await delay(1500);
-const listed = await fresh();
-holds("and is the person's alone, as one without a menu bar is", listed.length === 1 && listed[0].tabId === beside, JSON.stringify(listed));
+await run("void open('/two', 'plain')", tab);
+await comes("a tab that its script opens is listed too", fresh, (all) => all.length === 2 && all.some((one) => one.url === `${site}/two`));
+// What Chromium makes a window of, whether WebKit tells of it or not.
+for (const [at, asked] of ["menubar=no,status=no", "popup", "scrollbars=yes", "width=0,height=0"].entries()) {
+  await run(`void open('/two', 'window${at}', '${asked}')`, tab);
+  await delay(1500);
+  const listed = await fresh();
+  holds(`a window with ${asked} is the person's alone`, listed.length === 2, JSON.stringify(listed));
+}
 const status = await call("preview_status");
 holds("it is the same tab all the time", status.value?.tabId === tab, status.text);
 console.log("done");

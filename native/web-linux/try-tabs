@@ -100,8 +100,7 @@ says() { heard "said\|$1\|[0-9]*\|\{\"of\":\"[a-z0-9]*\",\"is\":\"$2\"\}"; }
 for one in '1 /agent' '1 /agent-frame' '1073741824 /quay' '1073741824 /quay-frame' '1073741825 /gate' '1073741825 /quay-frame' '1073741824 /two'; do says $one; done
 never '^said\|1\|.*(quay|gate|two)'
 never '^said\|1073741824\|.*gate|^said\|1073741825\|.*(/quay"|two)'
-for one in 26 27 28 29 30; do heard "popup\|1\|10737418$one\|1\|1"; done
-heard 'popup\|1\|1073741831\|0\|1'
+for one in 26 27 28 29 30 31; do heard "popup\|1\|10737418$one\|1\|1"; done
 # Whatever a page asks for, and however: an agent has only what Chromium opens as a tab.
 parts=()
 for part in 0 1 2 3; do

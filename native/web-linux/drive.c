@@ -179,13 +179,13 @@ static gboolean acted(GtkWidget *view, GdkEvent *event, gpointer data) {
 }
 
 /* A menu that an agent's press opens would lie over the page until the person closes it. */
+gboolean drive_is_agents(const Drive *drive) { return drive && drive->is_agents; }
+
 Opens drive_opens(Drive *drive) {
   Opens what = drive->opens;
   drive->opens = OPENS_UNSAID;
   return what;
 }
-
-gboolean drive_is_agents(const Drive *drive) { return drive && drive->is_agents; }
 
 /* The list of a <select>, which would stay open as a menu does. An agent chooses without it. */
 static gboolean lists(WebKitWebView *view, WebKitOptionMenu *menu, GdkEvent *event, GdkRectangle *at,
