@@ -175,6 +175,16 @@ impl Keeper {
         move || place.forget_direct(&origin)
     }
 
+    /// The machine told these addresses over the account. Not on the worker's thread, as
+    /// [`Keeper::forget_direct`].
+    pub(crate) fn check_direct(
+        &self,
+        told: Vec<String>,
+    ) -> impl FnOnce() -> std::io::Result<()> + Send + 'static + use<> {
+        let place = self.place.clone();
+        move || place.check_direct(&told)
+    }
+
     pub(crate) fn keep_found(&self, told: &FoundWays) {
         self.writer.send(found::job(told));
     }

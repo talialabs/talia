@@ -56,6 +56,15 @@ async fn a_port() -> (tokio::net::TcpListener, u16) {
     (listener, port)
 }
 
+/// A machine of an account that somebody is signed in to, for the tests of the client. It is there as
+/// long as the first of the two is.
+pub(crate) async fn machine() -> (impl Sized, Machine) {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    ((stage, account), machine)
+}
+
 impl Stage {
     async fn new() -> Self {
         Self {

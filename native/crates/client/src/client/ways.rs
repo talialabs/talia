@@ -87,6 +87,9 @@ pub(super) struct Ways {
     pub(super) yes: Yes,
     /// What this device was given at addresses that it was paired with directly.
     pub(super) direct: Vec<Direct>,
+    /// The machine told nothing over the account in this run that says anything of those that are in
+    /// doubt ([`Ways::doubts`]).
+    pub(super) checked: bool,
     pub(super) pairing: Option<direct::Pairing>,
     /// The machine that is connected can pair its addresses directly.
     pub(super) pairs: bool,
@@ -102,6 +105,29 @@ impl Drop for Looking {
 }
 
 impl Ways {
+    /// Whether this address is from an app before, and the machine's list was not heard over the
+    /// account since. Of what it kept only plain ones at home can be: no other was taken over from it.
+    pub(super) fn is_in_doubt(&self, origin: &str) -> bool {
+        let direct = self.direct.iter().find(|one| one.found.origin == origin);
+        direct.map_or_else(
+            || {
+                let mut told = self.told.found.iter();
+                self.told.from_before
+                    && told.any(|one| one.origin == origin && one.stays_from_before())
+            },
+            |one| !one.sure,
+        )
+    }
+
+    /// The same, while that list may still come in this run. Until then it is behind the account.
+    pub(super) fn doubts(&self, origin: &str) -> bool {
+        !self.checked && self.is_in_doubt(origin)
+    }
+
+    fn doubts_any(&self) -> bool {
+        self.told.all().any(|one| self.doubts(&one.origin))
+    }
+
     /// `failures`: how many attempts there were before.
     pub(super) fn plan(&self, gate: &Gate, failures: u32) -> Plan {
         let now = Instant::now();
@@ -113,7 +139,9 @@ impl Ways {
             .collect();
         Plan {
             cooled,
-            first: self.hint.as_ref().and_then(|hint| place_of(gate, hint)),
+            first: { self.hint.as_ref() }
+                .filter(|hint| !self.doubts(hint))
+                .and_then(|hint| place_of(gate, hint)),
             offset: usize::try_from(failures).unwrap_or(0),
         }
     }
@@ -295,8 +323,15 @@ impl Worker {
         self.gate.at().unwrap_or(self.gate.routes().len())
     }
 
+    /// Whether it is connected over the account to hear which addresses are the machine's, and has not
+    /// heard it yet.
+    fn waits_for_list(&self) -> bool {
+        self.gate.active().account().is_some() && self.ways.doubts_any()
+    }
+
     fn look_later(&mut self) {
-        let better = self.places_before() > 0 || !self.waiting().is_empty();
+        let asks_account = || self.account_way().is_some() && self.ways.doubts_any();
+        let better = self.places_before() > 0 || !self.waiting().is_empty() || asks_account();
         self.ways.look_at = better.then(|| Instant::now() + LOOK_AFTER);
     }
 
@@ -330,22 +365,28 @@ impl Worker {
     }
 
     /// Tries the ways before the one in use, beside the connection. Those that cannot be checked
-    /// before they are tried are left out but for `all`.
+    /// before they are tried are left out but for `all`. While addresses are in doubt the account's is
+    /// tried wherever it stands: over it the machine tells which are its own.
     pub(super) fn look(&mut self, all: bool) {
         self.look_later();
-        if self.ways.looking.is_some() {
+        if self.ways.looking.is_some() || self.waits_for_list() {
             return;
         }
         let at = self.places_before();
         let now = Instant::now();
         let ways = &self.ways;
-        let tries: Vec<_> = { self.gate.routes()[..at].iter().enumerate() }
+        let (active, doubts) = (self.gate.at(), ways.doubts_any());
+        let asks_account =
+            |at: usize, route: &Route| doubts && active != Some(at) && route.account().is_some();
+        let tries: Vec<_> = { self.gate.routes().iter().enumerate() }
+            .filter(|(one, route)| *one < at || asks_account(*one, route))
             .filter(|(_, route)| {
                 let cooled = ways.cooled.get(route.saved());
                 let silent = ways.silent.get(route.saved()).map(|(until, _)| until);
                 { cooled.into_iter().chain(silent) }.all(|until| *until <= now)
             })
             .map(|(at, route)| {
+                let all = all || asks_account(at, route);
                 let (saved, trying) = (route.saved().to_owned(), self.gate.preflight(at, all));
                 async move { (saved, trying.await) }
             })
@@ -416,6 +457,11 @@ impl Worker {
     /// Goes over to the better way if it is there and nothing is cut off, else looks at the better
     /// ways again.
     pub(super) fn switch_or_look(&mut self, link: &Link) -> Result<(), Ended> {
+        if self.waits_for_list() {
+            // It tells none, or nobody asks for its configuration. The next start tries it again.
+            self.ways.checked = true;
+            self.gate.change(self.with_found(self.own_ways()));
+        }
         let now = Instant::now();
         let ready = self.ways.ready.take();
         // A way that was found may be gone since.
