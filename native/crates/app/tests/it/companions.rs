@@ -5,6 +5,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::app::changes::Scope;
 use talia_native::app::right::Surface;
+use talia_native::icons;
 
 use crate::pulls::press;
 use crate::window::main_of;
@@ -634,6 +635,27 @@ fn the_buttons_of_the_corner_stay_where_they_are() {
     click(&mut runtime, "panel-fill");
     assert!(!main_of(&runtime).is_filled());
     assert_eq!(places(&runtime), closed);
+}
+
+#[test]
+fn the_terminal_button_of_the_corner_says_terminal_wherever_the_terminal_is() {
+    let says_terminal = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        elements.iter().any(|one| {
+            one.path.split('/').any(|part| part == "terminal-toggle")
+                && one.key.as_deref() == Some(icons::TERMINAL.name)
+        })
+    };
+    let mut runtime = scene("tools");
+    assert!(says_terminal(&runtime), "none is open");
+    terminal(&mut runtime);
+    assert!(says_terminal(&runtime), "below the conversation");
+
+    let mut runtime = scene("tools");
+    click(&mut runtime, "panel-toggle");
+    click(&mut runtime, "open:t");
+    assert!(held(&runtime).is_some(), "a terminal");
+    assert!(says_terminal(&runtime), "in the side pane");
 }
 
 /// Another tab of the thread is behind the conversation in its pane: a file still opens beside it.
