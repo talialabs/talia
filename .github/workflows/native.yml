@@ -175,8 +175,8 @@ jobs:
     if: ${{ inputs.mac != 'false' && !inputs.named && !inputs.built }}
     runs-on: macos-15
     # The server inside the app alone took 43 minutes here as it is released. All the building took 78 (Dec 26), and
-    # the trials below may take 45.
-    timeout-minutes: 125
+    # the trials below may take 55.
+    timeout-minutes: 135
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
@@ -218,7 +218,7 @@ jobs:
       - name: The app with a server
         if: ${{ !cancelled() }}
         # A step that hangs must not take the pictures with it.
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: native/scripts/mac-run out/talia.app target/debug/talia pictures
       - name: The red button, and the ways back to the window
         if: ${{ !cancelled() }}
