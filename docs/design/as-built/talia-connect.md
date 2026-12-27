@@ -136,6 +136,11 @@ the app brings it here. So nobody is signed in on this machine.
   links the machine to T3's service when Live Activities are switched on, and that would take the place of Talia
   Connect. It is refused at the proof already, before that service takes the machine in, and again at the link itself.
   A machine that is linked with another service since before keeps that link and may renew it.
+  That phone shows the message of the 400 (`EnvironmentHttpBadRequestError`), leaves its switch off, does not ask again
+  and keeps its connection. For it any other status ends the same, but for the words, so the 400 is upstream's own.
+  While such a machine is paired with full rights, Live Activities cannot be switched on for the phone's other machines
+  either: one refusal keeps its setting from being saved. A phone paired by `talia pair` has no `relay:configure`, does
+  not ask for a link and is not concerned; the code that the server prints at its start gives full rights.
 - `talia connect unlink` has no sign-in to tell the service with. It ends the
   link here, says that the account still lists the machine, and names the page,
   or `talia connect login` and `unlink` again.

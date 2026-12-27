@@ -20,6 +20,7 @@ mod login_path;
 mod memory;
 mod named_commands;
 mod one_no_project;
+mod paired_phone;
 mod pairing;
 mod server;
 mod service;
