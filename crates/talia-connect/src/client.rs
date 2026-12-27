@@ -431,12 +431,18 @@ impl Clients {
     /// Refuses a link with another account service than this talia's. Upstream takes any: an app of
     /// upstream's that is signed in to its maker's service would link this machine there, in place
     /// of Talia Connect. One that this machine is linked with already may renew its link.
-    async fn is_ours(&self, service: &str) -> Result<(), Response> {
-        if self.service.as_deref() == Some(service) || (self.here && is_here(service)) {
+    ///
+    /// Who may come in over the link is asked of its `issuer`, which is the service's own address.
+    async fn is_ours(&self, service: &str, issuer: &str) -> Result<(), Response> {
+        let ours = self.service.as_deref() == Some(service) || (self.here && is_here(service));
+        if ours && issuer == service {
             return Ok(());
         }
         let link = self.on_files(NOT_READ, |files, _| link_of(files)).await?;
-        if link.is_some_and(|link| link.service == service) {
+        let same = |link: Link| {
+            link.service == service && secure(&link.issuer, self.here).as_deref() == Some(issuer)
+        };
+        if link.is_some_and(same) {
             return Ok(());
         }
         Err(bad(&match &self.service {
@@ -454,7 +460,7 @@ impl Clients {
         let (wanted, _): (ProofWanted, _) = self.sent(request, CONFIGURE).await?;
         // Before the service gets a proof with which it takes the machine in.
         let service = secure(&wanted.relay_issuer, self.here).ok_or_else(|| bad(NO_ISSUER))?;
-        self.is_ours(&service).await?;
+        self.is_ours(&service, &service).await?;
         let endpoint = Endpoint {
             http_base_url: wanted.endpoint.http_base_url.0,
             ws_base_url: wanted.endpoint.ws_base_url.0,
@@ -476,7 +482,7 @@ impl Clients {
     async fn relay_config(&self, request: Request) -> Result<Response, Response> {
         let (config, _): (Config, _) = self.sent(request, CONFIGURE).await?;
         let brought = config.checked(self.here)?;
-        self.is_ours(&brought.service).await?;
+        self.is_ours(&brought.service, &brought.issuer).await?;
         let clock = self.asked.env.clock.as_ref();
         let times = [WAITS, LINKS].map(|long| clock.monotonic() + long);
         let pending = self.on_files(NOT_WRITTEN, move |files, desk| {

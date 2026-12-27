@@ -288,15 +288,28 @@ async fn an_app_links_with_talias_own_service_and_no_other() {
     assert_eq!(server.state().await["linked"], false);
     server.app_links().await;
     assert_eq!(server.asks("relay-config", &config).await.status, 400);
+    // The issuer says who may come in over the link: it is not another one's at our address.
+    for (service, issuer) in [(OWN, ANOTHERS), (&*server.service.address, OWN)] {
+        config["relayUrl"] = service.into();
+        config["relayIssuer"] = issuer.into();
+        let refused = server.asks("relay-config", &config).await;
+        assert_eq!(refused.status, 400, "{service}: {refused:?}");
+        assert!(refused.body.contains(OWN), "{refused:?}");
+    }
     let mut link = server.files.link().unwrap().unwrap();
     assert_eq!(link.service, server.service.address);
     assert_eq!(server.service.count(), 0);
 
     // A machine that is linked with another one since before may renew that link.
     link.service = ANOTHERS.to_owned();
+    link.issuer = ANOTHERS.to_owned();
     server.files.set_link(&link).unwrap();
     assert!(takes(&server, ANOTHERS).await);
     assert!(!takes(&server, "https://third.example.org").await);
+    config["relayUrl"] = ANOTHERS.into();
+    config["relayIssuer"] = OWN.into();
+    assert_eq!(server.asks("relay-config", &config).await.status, 400);
+    assert_eq!(server.files.link().unwrap().unwrap().issuer, ANOTHERS);
     server.stop().await;
 }
 

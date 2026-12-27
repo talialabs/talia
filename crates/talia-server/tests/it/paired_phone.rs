@@ -5,13 +5,15 @@
 
 use std::io::ErrorKind;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::client::Client;
 use crate::connect_hooks::opens;
 use crate::connect_request::{KEY, Service};
-use crate::server::Server;
-use crate::sign_in::{Answer, http_with};
+use crate::server::{Home, Server, command_on};
+use crate::sign_in::{Answer, http_with, signed_in_by};
 use crate::tunnel::{Bench, exchange, proof};
 
 /// Its key signs each request, as `apps/mobile` has it since it pairs without a bearer token.
@@ -81,25 +83,33 @@ impl<'a> Phone<'a> {
             .into()
     }
 
-    /// Both are refused, in a shape that the phone reads: `EnvironmentHttpBadRequestError`.
-    async fn is_refused(&mut self, another: &str) {
+    /// The first step to a link with an account service.
+    async fn wants_a_proof(&mut self, service: &str) -> Answer {
         let wanted = json!({
-            "challenge": "the-challenge", "relayIssuer": another,
+            "challenge": "the-challenge", "relayIssuer": service,
             "endpoint": {
-                "httpBaseUrl": self.server.origin, "wsBaseUrl": self.server.origin,
+                "httpBaseUrl": self.server.origin,
+                "wsBaseUrl": self.server.origin.replacen("http", "ws", 1),
                 "providerKind": "manual",
             },
             "origin": { "localHttpHost": "127.0.0.1", "localHttpPort": 3773 },
         });
+        self.asks("POST", "/api/connect/link-proof", Some(&wanted))
+            .await
+    }
+
+    /// Both steps are refused, in a shape that the phone reads: `EnvironmentHttpBadRequestError`.
+    async fn is_refused(&mut self, another: &str) {
         let config = json!({
             "relayUrl": another, "relayIssuer": another, "cloudUserId": "user_elsewhere",
             "environmentCredential": "another-credential", "cloudMintPublicKey": KEY,
             "endpointRuntime": null,
         });
-        for (path, body) in [("link-proof", wanted), ("relay-config", config)] {
-            let path = format!("/api/connect/{path}");
-            let answer = self.asks("POST", &path, Some(&body)).await;
-            assert_eq!(answer.status, 400, "{path}: {}", answer.body);
+        let proof = self.wants_a_proof(another).await;
+        let path = "/api/connect/relay-config";
+        let link = self.asks("POST", path, Some(&config)).await;
+        for answer in [proof, link] {
+            assert_eq!(answer.status, 400, "{}", answer.body);
             assert_eq!(answer.body["_tag"], "EnvironmentHttpBadRequestError");
             let said = answer.body["message"].as_str().unwrap();
             assert!(said.contains("only with the account service"), "{said}");
@@ -176,5 +186,29 @@ async fn a_paired_phone_that_may_not_link_the_machine_elsewhere_stays_paired() {
 
     let nobody = elsewhere.accept().map(|(_, caller)| caller);
     assert_eq!(nobody.unwrap_err().kind(), ErrorKind::WouldBlock);
+    server.stop().await;
+}
+
+/// Somebody has an account service of their own: the variables name it to the server.
+#[tokio::test]
+async fn the_variables_of_the_server_name_the_only_service_it_is_linked_with() {
+    let home = Home::new();
+    let own = "https://relay.example.org";
+    let key = format!("pk_test_{}", STANDARD.encode("clerk.example.org$"));
+    let mut command = command_on(&home, "0");
+    command.envs([
+        ("TALIA_CONNECT_URL", own),
+        ("TALIA_CONNECT_PAGE_URL", "https://page.example.org"),
+        ("TALIA_CONNECT_CLERK_KEY", key.as_str()),
+        ("TALIA_CONNECT_CLI_CLIENT_ID", "the-client"),
+    ]);
+    let (server, code) = signed_in_by(command).await;
+    let mut phone = Phone::pairs(&server, &code).await;
+    let answer = phone.wants_a_proof(own).await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let answer = phone.wants_a_proof("https://relay.talialabs.dev").await;
+    assert_eq!(answer.status, 400, "{}", answer.body);
+    let said = answer.body["message"].as_str().unwrap();
+    assert!(said.contains(own), "{said}");
     server.stop().await;
 }

@@ -57,7 +57,7 @@ pub struct Local {
     /// `XDG_CONFIG_HOME`, where systemd's units of the user are.
     pub config_home: Option<PathBuf>,
     /// The environment of what is started. None: the app's, without what `T3CODE_*` and `TALIA_*`
-    /// would tell a server.
+    /// would tell a server, but with the account service of Talia Connect.
     pub env: Option<Vec<(OsString, OsString)>>,
     /// The port asked for until one is kept. None: the server's own choice.
     pub first_port: Option<u16>,
@@ -980,9 +980,35 @@ async fn this_computer(origin: &str) -> bool {
 }
 
 /// Whether the variable is a server's own, which one the app starts does not get.
-/// But for the switch of the agents' scopes: what turned them off holds here too.
+/// But for the switch of the agents' scopes: what turned them off holds here too. And for the
+/// account service of Talia Connect: the app signs in at the one that these name, and the server
+/// takes a link with no other.
 fn for_a_server(name: &OsStr) -> bool {
     name.to_str().is_some_and(|name| {
-        name.starts_with("T3CODE_") || (name.starts_with("TALIA_") && name != "TALIA_AGENT_SCOPES")
+        let holds = name == "TALIA_AGENT_SCOPES" || name.starts_with("TALIA_CONNECT_");
+        name.starts_with("T3CODE_") || (name.starts_with("TALIA_") && !holds)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_gets_the_account_service_of_the_app_and_nothing_else_of_a_servers() {
+        for (name, own) in [
+            ("TALIA_CONNECT_URL", false),
+            ("TALIA_CONNECT_PAGE_URL", false),
+            ("TALIA_CONNECT_CLERK_KEY", false),
+            ("TALIA_CONNECT_CLI_CLIENT_ID", false),
+            ("TALIA_AGENT_SCOPES", false),
+            ("PATH", false),
+            ("TALIA_CONNECTED", true),
+            ("TALIA_TEST_SESSION", true),
+            ("TALIA_HOME", true),
+            ("T3CODE_HOME", true),
+        ] {
+            assert_eq!(for_a_server(OsStr::new(name)), own, "{name}");
+        }
+    }
 }
