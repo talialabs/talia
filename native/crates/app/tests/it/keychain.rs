@@ -227,7 +227,9 @@ fn a_server_that_was_not_saved_says_why_it_cannot_be_disconnected() {
     });
     let id = runtime.state.machines.known[0].environment_id.clone();
     crate::machines::environments(&mut runtime);
-    runtime.click(&format!("machine-switch:{id}"));
+    assert!(runtime.find(&format!("machine-switch:{id}")).is_some());
+    // Not with the pointer: the message that it was not saved may lie over it.
+    runtime.update(|app, tx| app.press_switch(&id, tx));
     until(&mut runtime, "why it stays", |runtime| {
         said(runtime).is_some_and(|(title, _)| {
             title == "Could not disconnect server: it is not saved on this device."
