@@ -9,6 +9,7 @@ use talia_native::app::updater::Installed;
 use talia_native::app::{App, Server};
 use talia_native::updates_scenes::{NEW, OLD, config, session, talia, updates_to_newest};
 use talia_native::{SIZE, scenes};
+use talia_native_client::connection::State;
 use talia_native_client::releases::Newer;
 use talia_native_client::updater::LINUX;
 use talia_native_client::updater::states::Update;
@@ -161,6 +162,54 @@ fn begun_while_quiet(button: &str) {
 fn no_server_restarts_under_an_agent_that_the_window_did_not_show() {
     begun_while_quiet("updates-when-done");
     begun_while_quiet("updates-go");
+}
+
+/// The connection to a machine whose agents are waited for is gone, `back` says for how long.
+fn away_while_its_agents_work(back: Option<i64>) -> Runtime<App> {
+    thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
+    PASSED.set(0);
+    let mut runtime = scene_timed("update-server", || scenes::NOW + PASSED.get());
+    runtime.update(|app, _| set_to_work(app, false));
+    press(&mut runtime, "release");
+    press(&mut runtime, "updates-go");
+    runtime.update(|app, _| set_to_work(app, true));
+    let done = json!({"status": "succeeded", "message": null});
+    program_ends(&mut runtime, &done);
+    assert!(says(&runtime, "Waits for its agents…"));
+
+    let connected = main_of(&runtime).view.connection.clone();
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").view.connection = State::Waiting {
+            failures: 1,
+            reason: "gone".into(),
+        };
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Waits for its connection…"));
+    PASSED.set(back.unwrap_or(61_000));
+    if back.is_some() {
+        runtime.update(|app, _| app.main_mut().expect("main").view.connection = connected);
+    }
+    settle(&mut runtime);
+    assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_none());
+    runtime
+}
+
+#[test]
+fn a_connection_that_is_gone_for_a_moment_ends_no_wait_for_agents() {
+    let mut runtime = away_while_its_agents_work(Some(50_000));
+    assert!(says(&runtime, "Waits for its agents…"));
+    runtime.update(|app, _| set_to_work(app, false));
+    settle(&mut runtime);
+    assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
+}
+
+#[test]
+fn a_machine_that_does_not_come_back_is_not_waited_for_without_end() {
+    let runtime = away_while_its_agents_work(None);
+    let run = runtime.state.everything.run().expect("a run");
+    assert!(!run.is_open(), "{run:?}");
+    assert!(says(&runtime, "Not connected to the server."));
 }
 
 #[test]
