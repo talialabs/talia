@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use std::time::Instant;
 
-use rune::{ElementInfo, Env, Runtime};
+use rune::{ElementInfo, Env, Pick, Runtime};
 use talia_native::app::pill::About;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
@@ -307,16 +307,23 @@ fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &El
         && runtime.elements().iter().any(|one| one.role == "alert")
 }
 
+/// Where a press of it lands: in the middle of what is seen of it, as `try_click` has it.
+fn spot(runtime: &Runtime<App>, element: &ElementInfo) -> (f32, f32) {
+    let [x, y, width, height] = element.visible;
+    let (right, bottom) = runtime.viewport();
+    let middle = |from: f32, size: f32, end: f32| (from.max(0.0) + (from + size).min(end)) / 2.0;
+    (middle(x, width, right), middle(y, height, bottom))
+}
+
 /// Whether a notice, the open report box or the pill over the message field lies over the place where
 /// a pointer would press it.
 fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
-    let [x, y, width, height] = element.rect;
-    let (x, y) = (x + width / 2.0, y + height / 2.0);
-    // What is on top is asked: the pill measures itself in a box far wider than it is.
+    let (x, y) = spot(runtime, element);
+    // What takes the press is asked. The pill measures itself in a box far wider than it is, and
+    // over the whole chat lies an empty layer that lets every press through.
     let pill = "/pill-place/";
-    if !element.path.contains(pill) && { runtime.element_at(x, y) }
-        .is_some_and(|top| top.path().contains(pill))
-    {
+    let takes = runtime.element_at_with(x, y, Pick::new().interactive(true));
+    if !element.path.contains(pill) && takes.is_some_and(|top| top.path().contains(pill)) {
         return true;
     }
     let all = runtime.elements();
