@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The close-ups on the front page: the real app draws its scenes (invented data), and the part that the page talks about is cut out.
+#   site/close-ups <talia-desktop>     writes src/app/<name>-light.webp and -dark.webp
+# On Linux, with gcc and an ffmpeg that writes WebP. By hand, when these parts of the app look different; then look at
+# each picture, because the places below are where things stood on 27 December 2026.
+set -euo pipefail
+[ $# = 1 ] || { sed -n 2,6p "$0" >&2; exit 2; }
+app=$(realpath "$1") out=$(cd "$(dirname "$0")" && pwd)/src/app
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# The scenes have a day of their own. Without it, what happened "4m" ago happened weeks ago.
+cat > "$work/clock.c" <<'C'
+#define _GNU_SOURCE
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+static time_t first;
+int clock_gettime(clockid_t id, struct timespec *t) {
+  int r = syscall(SYS_clock_gettime, id, t);
+  if (!r && id == CLOCK_REALTIME) { if (!first) first = t->tv_sec; t->tv_sec = 1797854420 + (t->tv_sec - first); }
+  return r;
+}
+C
+gcc -shared -fPIC -O1 -o "$work/clock.so" "$work/clock.c"
+# name, scene, then width, height, left and top in points of the app, and the width of the picture
+while read -r name scene w h x y wide; do
+  for look in light dark; do
+    from=$scene; [ $look = light ] || from=$scene-dark
+    [ -s "$work/$from.png" ] || { mkdir -p "$work/home"; LD_PRELOAD=$work/clock.so HOME=$work/home "$app" --snap "$work/$from.png" --scene "$from" --settle --size 1360x860 --scale 4 < /dev/null; }
+    ffmpeg -nostdin -v error -y -i "$work/$from.png" -vf "crop=$((4 * w)):$((4 * h)):$((4 * x)):$((4 * y)),scale=$wide:-2:flags=lanczos" \
+      -c:v libwebp -quality 90 -compression_level 6 "$out/$name-$look.webp"
+  done
+done <<'T'
+list short-list 256 562 0 203 1000
+point browser-mark 488 780 863 44 1300
+review pull-lines 576 538 776 238 1700
+machines machines-map 638 414 489 254 1900
+machines-narrow machines-map 424 340 489 300 1200
+limits usage-limits-three 1000 296 308 118 2600
+limits-narrow usage-limits-three 498 296 308 118 1200
+T
