@@ -293,6 +293,8 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     out["first_ms"] = at(begun)
     out["shown_ms"] = at(stays(nearly))
     out["still_ms"] = at(stays(0.004))
+    // It was still changing when the recording ended: the time is not that of the end.
+    if given["dot"] as? Bool == true, stays(nearly).map({ ms(start, some[$0].at) > seconds * 1000 - 500 }) ?? true { out["error"] = "not finished in \(seconds) s" }
     if steps.contains(where: { $0["scroll"] != nil }) {
       // Only while the wheel turns, from its first to its last moment: a window that stands still is one long pause.
       let edges = [start] + later.map(\.at).filter { $0 < done } + [done]
@@ -310,11 +312,16 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     // Each letter: the first frame after it that differs from the one that stood there when it was pressed. One that is
     // not there when the next is pressed counts with all the time that it had.
     var late: [Double] = [], missed = 0
-    let letters = 0..<(H - 12)  // above the dot
+    /// Wider than the text cursor, which blinks between two letters: a space moves it, and that is wide enough.
+    func written(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+      var from = W, to = -1
+      for y in 0..<(H - 12) { for x in 0..<W where abs(Int(a[y * W + x]) - Int(b[y * W + x])) > 14 { from = min(from, x); to = max(to, x) } }  // above the dot
+      return to - from >= 3
+    }
     for (i, at) in pressed.enumerated() {
       guard let was = frames.last(where: { $0.at < at }) else { continue }
       let until = i + 1 < pressed.count ? pressed[i + 1] : done
-      if let seen = frames.first(where: { $0.at >= at && $0.at < until && apart($0.grey, was.grey, all, letters) * Double(W * H) >= 4 }) { late.append(round1(ms(at, seen.at))) } else { missed += 1; late.append(round1(ms(at, until))) }
+      if let seen = frames.first(where: { $0.at >= at && $0.at < until && written(was.grey, $0.grey) }) { late.append(round1(ms(at, seen.at))) } else { missed += 1; late.append(round1(ms(at, until))) }
     }
     out["letters_ms"] = late
     out["letters_missed"] = missed
