@@ -23,6 +23,7 @@ mod keys;
 mod mcp_frame;
 mod merged;
 mod order;
+mod packed;
 mod pull_sharing;
 mod raw_audio;
 mod remote;
