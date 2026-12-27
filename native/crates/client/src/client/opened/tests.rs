@@ -11,6 +11,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 
 use super::super::*;
 use crate::client::calls::tests::{Server, held, link, worker};
+use crate::pictures;
 
 /// The next request for this method: its id and what it asks.
 async fn asked(server: &mut Server, method: &str) -> (String, Value) {

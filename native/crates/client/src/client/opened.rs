@@ -257,8 +257,8 @@ impl Worker {
             .collect();
         let mut brings = false;
         for (one, shown) in self.threads.iter_mut().zip(shown) {
-            let is_new = shown && !std::mem::replace(&mut one.on_screen, shown);
-            brings |= is_new && (!one.shown.loaded || pictures::are_in(&one.shown));
+            let was_shown = std::mem::replace(&mut one.on_screen, shown);
+            brings |= shown && !was_shown && (!one.shown.loaded || pictures::are_in(&one.shown));
         }
         brings
     }
