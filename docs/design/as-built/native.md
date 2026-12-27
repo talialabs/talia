@@ -726,7 +726,8 @@ the page). The web app records no device screen with marks, and records none at 
 A device's screen is recorded the same way, from the button of its rail, out of
 the pictures that are drawn (turned as shown); it is saved when no pane watches
 the screen any more. Quitting, pairing and showing another server end every
-recording first, waiting two seconds at most.
+recording first, waiting two seconds at most. A movie that takes longer is said once it
+is there; quitting does not wait for it.
 
 ## Devices
 
