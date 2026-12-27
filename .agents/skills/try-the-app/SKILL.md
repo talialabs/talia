@@ -76,7 +76,7 @@ Options of `run.mjs`: `--dark`, `--size 400x860`, `--thread tides` (which one is
 | change the window | `ask window.resize '{"width":400,"height":860}'`, `ask window.appearance '{"scheme":"dark"}'` |
 
 A key that several things have needs more of its path: `"tides/card"`. Before a picture wait for the words and for
-rest, or it shows a page half faded in. A thread that works never rests: there wait for the words, then a second.
+rest, or it shows a page half faded in. A thread that works never rests: there wait for the words, then a second. `snap` writes no picture over one that is there: take a new name.
 
 The time stands still in it (ages do not move), and the agent answers only what `native/looks/turns.mjs` has for it.
 
