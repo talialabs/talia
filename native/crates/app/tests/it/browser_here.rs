@@ -1092,6 +1092,8 @@ fn the_person_records_their_own_tab_wherever_it_goes() {
 
     presses(&mut trial);
     for _ in 0..500 {
+        // It looks again after a while of the test's own clock.
+        later(1.0);
         trial.tick();
         if trial.named("Recording saved") {
             break;
