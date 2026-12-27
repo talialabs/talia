@@ -25,6 +25,13 @@ fn element(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
     all.find(|one| !one.exiting && one.key.as_deref() == Some(key))
 }
 
+/// Whether a text with exactly these words is drawn. `says` looks at what elements are called, and
+/// a message is called by its title.
+fn reads(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.any(|one| !one.exiting && one.text.as_deref() == Some(words))
+}
+
 /// The second line of a machine's row.
 fn state_of(runtime: &Runtime<App>, id: &str) -> String {
     let found = element(runtime, &format!("machine-state:{id}"));
@@ -163,18 +170,14 @@ fn a_machine_of_another_version_says_which_end_is_to_be_updated() {
         words(&runtime, "workshop"),
         "Update this app to connect to Workshop"
     );
-    let why = |runtime: &Runtime<App>, words: &str| {
-        let mut all = runtime.elements().into_iter().filter_map(|one| one.text);
-        all.any(|text| text == words)
-    };
-    assert!(why(&runtime, "Attic runs an older talia"));
-    assert!(why(&runtime, "Workshop runs a newer talia"));
+    assert!(reads(&runtime, "Attic runs an older talia"));
+    assert!(reads(&runtime, "Workshop runs a newer talia"));
 
     press(&mut runtime, "machine-update:attic");
     let copied = board.text().map(|text| text.to_string());
     assert_eq!(copied.as_deref(), Some(UPDATE_COMMAND));
     let said = format!("Run `{UPDATE_COMMAND}` on Attic. Then press Reconnect.");
-    assert!(says(&runtime, &said));
+    assert!(says(&runtime, "Update command copied") && reads(&runtime, &said));
 
     // Its machine is told, and not the server, which would not understand it.
     press(&mut runtime, "machine-update:harbour");
@@ -205,18 +208,17 @@ fn a_machine_of_the_account_says_which_end_is_to_be_updated() {
         label(&runtime, "connect-update:barn").as_deref(),
         Some("Update this app to connect to Barn")
     );
-    let texts: Vec<String> = { runtime.elements().into_iter() }
-        .filter_map(|one| one.text)
-        .collect();
     for words in [
         "Talia Connect · Not added · Runs an older talia",
         "Talia Connect · Not added · Runs a newer talia",
     ] {
-        assert!(texts.iter().any(|text| text == words), "{words}");
+        assert!(reads(&runtime, words), "{words}");
     }
     press(&mut runtime, "connect-update:attic");
     let copied = board.text().map(|text| text.to_string());
     assert_eq!(copied.as_deref(), Some(UPDATE_COMMAND));
+    let said = format!("Run `{UPDATE_COMMAND}` on Attic. Then it can be added here.");
+    assert!(says(&runtime, "Update command copied") && reads(&runtime, &said));
     press(&mut runtime, "connect-update:barn");
     let main = runtime.state.main().expect("the shown machine");
     assert_eq!(main.settings_page(), Some(Page::About));
