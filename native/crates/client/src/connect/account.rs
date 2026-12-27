@@ -394,6 +394,12 @@ impl Account {
         self.0.came_back.swap(false, Ordering::SeqCst)
     }
 
+    /// Where the machines of the account are in any browser: an address without anything secret.
+    #[must_use]
+    pub fn page_address(&self) -> &str {
+        &self.0.asker.place.page
+    }
+
     /// Where the person manages the account itself, in the browser.
     #[must_use]
     pub fn manage_address(&self) -> String {

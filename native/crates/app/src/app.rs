@@ -49,7 +49,7 @@ pub mod connect;
 mod connect_devices;
 pub(crate) mod connect_requests;
 pub(crate) mod connect_setup;
-mod connect_switch;
+pub(crate) mod connect_switch;
 pub mod continuation;
 pub mod conversation;
 pub mod deliveries;

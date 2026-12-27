@@ -12,7 +12,7 @@ use talia_auth::{CommandSession, CommandSessions};
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::DateTimeUtc;
 
-use super::{Around, Refused, Running};
+use super::{Around, Refused, Running, scan};
 use crate::files::Link;
 use crate::guide::Section;
 use crate::place::Place;
@@ -184,7 +184,8 @@ pub(super) async fn reached(
     }
     match found {
         Some(Reached::Reachable { .. }) => Ok(format!(
-            "✓ This machine can be reached from anywhere: https://{host}\n{open}\n"
+            "✓ This machine can be reached from anywhere: https://{host}\n{open}\n{}",
+            scan(&place.page, around.draws)
         )),
         Some(Reached::Unreachable { cause, reason, .. }) if is_new && cause.passes() => {
             let more = cause.section().more();

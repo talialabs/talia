@@ -152,6 +152,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::connect_scenes::ALL,
     crate::connect_setup_scenes::ALL,
     crate::connect_switch_scenes::ALL,
+    crate::phone_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
     crate::fault_reports_scenes::ALL,

@@ -3646,6 +3646,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   lists in `directEndpoints`; a loopback address gets no QR code, as the web
   app. The code is made by `qrcodegen` (MIT), as the server's is; a test reads
   it back with `rqrr` (dev-dependency, MIT or Apache-2.0, and ISC).
+- Settings, "Phone & browser" (`phone_view.rs`): the page of Talia Connect as a QR code, the steps on the phone,
+  and whether this computer is reached there. It is `PhoneSection` of the web app's welcome, where the code leads to
+  upstream's own app. The code holds the page's address alone. While the page is open, this computer's server is
+  asked as for the setup after a sign-in (`look_at_own_link`), and nothing heard before that is shown as now.
 - Not upstream's: a link can also name the machine's Talia Connect address
   (`tunnelHostname` of the link state, which the server says only while the
   tunnel is open; asked every 30 seconds while the page is shown). It is offered
