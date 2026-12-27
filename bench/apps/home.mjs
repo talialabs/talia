@@ -233,10 +233,12 @@ export function makeHome(folder) {
   THREADS.forEach(({ title, items, last }, i) => {
     made[title] = thread(`bench-${i + 1}`, title, Math.max(3, Math.round(items / each)), (i + 1) * 3_600_000, last);
   });
-  // Between the measured ones and those that only stand in the list.
+  // Between the measured ones and those that only stand in the list, whose words stay what they were without these two.
+  const before = seed;
   thread("bench-pictures", PICTURES.title, PICTURES.turns, 5.3 * 3_600_000, PICTURES.last);
   thread("bench-videos", VIDEO.title, VIDEO.turns, 5.6 * 3_600_000, VIDEO.last);
   made.media = addMedia(db, { userdata, project, pictures: "bench-pictures", videos: "bench-videos" });
+  seed = before;
   for (let i = 0; i < MORE; i++) thread(`bench-more-${i + 1}`, i === MORE - 1 ? `${FAR.typed} ${FAR.found}` : words(18 + (next() % 30)), 3, (i + 6) * 3_600_000);
   // The first checkpoint of a thread follows none.
   db.exec(`update orchestration_v2_projection_checkpoints set parent_checkpoint_id=null, payload_json=json_set(payload_json,'$.parentCheckpointId',null)

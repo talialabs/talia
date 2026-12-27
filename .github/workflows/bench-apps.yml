@@ -52,7 +52,7 @@ jobs:
     needs: versions
     if: ${{ contains(fromJSON('["", "all", "mac"]'), inputs.where || '') }}
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:

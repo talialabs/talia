@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 
-/** Two threads, opened over a slow line. In the first ten messages have a picture and ten answers name one. */
+/** Two threads, opened over a slow line. In the first ten messages have a picture and ten answers name one; the last answer of the second names a video. */
 export const PICTURES = { title: "Thread of pictures", turns: 12, last: "The pictures end here." };
 export const VIDEO = { title: "Thread of videos", turns: 3, last: "The videos end here." };
 
@@ -39,14 +39,14 @@ function screenshot(n, bytes) {
   head.set([8, 2, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
-/** clip.mp4 as a file of this size: a box that players pass over stands before its index, which is at the end. */
+/** clip.mp4 as a file of this size: its box of pictures and sound is longer than what is in it, and its index is at the end. */
 function recording(bytes) {
   const clip = readFileSync(join(fileURLToPath(new URL(".", import.meta.url)), "clip.mp4"));
   const index = clip.lastIndexOf("moov") - 4;
-  const free = Buffer.alloc(bytes - clip.length);
-  free.writeUInt32BE(free.length, 0);
-  free.write("free", 4, "latin1");
-  return Buffer.concat([clip.subarray(0, index), free, clip.subarray(index)]);
+  const more = bytes - clip.length;
+  const data = clip.indexOf("mdat") - 4;
+  clip.writeUInt32BE(clip.readUInt32BE(data) + more, data);
+  return Buffer.concat([clip.subarray(0, index), Buffer.alloc(more), clip.subarray(index)]);
 }
 
 /** `db` is the open database, and the threads are in it. Before the project's files are committed. */
@@ -59,11 +59,8 @@ export function addMedia(db, { userdata, project, pictures, videos }) {
     writeFileSync(path, file);
     return { path, size: file.length };
   });
-  const clips = [14_000_000, 4_000_000, 4_000_000].map((size, i) => {
-    const path = join(shots, `run-${i + 1}.mp4`);
-    writeFileSync(path, recording(size));
-    return path;
-  });
+  const clip = join(shots, "run.mp4");
+  writeFileSync(clip, recording(4_000_000));
   const items = (thread, type) => db.prepare("select turn_item_id, run_id, payload_json from orchestration_v2_projection_turn_items where thread_id=? and type=? order by ordinal").all(thread, type).map((row) => ({ ...row, payload: JSON.parse(row.payload_json) }));
   const save = ({ turn_item_id: id, payload }) => {
     db.prepare("update orchestration_v2_projection_turn_items set payload_json=? where turn_item_id=?").run(JSON.stringify(payload), id);
@@ -87,12 +84,11 @@ export function addMedia(db, { userdata, project, pictures, videos }) {
   });
   const said = lastAnswers(pictures, asked.map(({ run_id }) => run_id));
   said.forEach((row, i) => {
-    const clip = [2, 5, 8].indexOf(i);
-    row.payload.text = [`Answer ${i + 1}.`, `![picture ${i + 11}](${files[i + 10].path})`, ...(clip < 0 ? [] : [`![video ${clip + 1}](${clips[clip]})`]), i === said.length - 1 ? PICTURES.last : "That is all."].join("\n\n");
+    row.payload.text = [`Answer ${i + 1}.`, `![picture ${i + 11}](${files[i + 10].path})`, i === said.length - 1 ? PICTURES.last : "That is all."].join("\n\n");
     save(row);
   });
   const [filmed] = lastAnswers(videos, items(videos, "user_message").slice(-1).map(({ run_id }) => run_id));
-  filmed.payload.text = `Recorded.\n\n![the run](${clips[2]})\n\n${VIDEO.last}`;
+  filmed.payload.text = `Recorded.\n\n![the run](${clip})\n\n${VIDEO.last}`;
   save(filmed);
   return { sent: asked.length, answers: said.length };
 }

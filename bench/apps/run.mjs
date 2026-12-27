@@ -99,8 +99,9 @@ const STEPS = [
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [pause(22_000), ...[1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500)))], do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },
-  // After what the memory is counted for: pictures need much of it.
-  media("pictures-first", 15, pictured),
+  // After what the memory is counted for: pictures need much of it. From the kept home: the new threads of the steps before
+  // stand above these, and the digits would open others.
+  media("pictures-first", 15, pictured, { anew: true }),
   media("pictures-again", 8, pictured),
   media("video-first", 15, filmed),
   media("video-again", 8, filmed),
@@ -144,12 +145,19 @@ rmSync(results, { force: true });
 for (let round = 1; round <= rounds; round++) {
   for (const app of round % 2 ? apps : apps.toReversed()) {
     const note = (test, result) => appendFileSync(results, `${JSON.stringify({ app: app.name, version: app.version, round, test, ...result })}\n`);
-    const alone = at.again(app);
+    // The start of a server is timed over the usual way.
+    const again = () => { at.way?.(); return at.again(app); };
+    const alone = again();
     // The server of the other machine, before anybody is connected.
     if (alone) note("server", { ...watch(app, `r${round}-server`, { seconds: 30, hidden: true }), ...alone });
     let started = false;
     for (const step of STEPS) {
       const launches = step.group === "start";
+      if (step.anew && started) {
+        (at.stop ?? at.quit)(app);
+        again();
+        started = false;
+      }
       if (step.fresh || step.quit) at.quit(app);
       if (step.fresh) at.purge();
       if (step.fresh || step.quit) sleep(3000);
