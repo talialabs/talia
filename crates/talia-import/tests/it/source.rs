@@ -211,7 +211,7 @@ fn child_that_writes() {
     db.busy_timeout(std::time::Duration::from_secs(60)).unwrap();
     db.execute_batch("PRAGMA synchronous = OFF; PRAGMA wal_autocheckpoint = 40")
         .unwrap();
-    for nth in 0_u64.. {
+    for nth in 0..u64::MAX {
         db.execute_batch(&format!(
             "BEGIN IMMEDIATE;
              UPDATE pairs SET number = number + {nth} WHERE id = {};

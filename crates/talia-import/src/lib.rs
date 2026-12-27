@@ -584,10 +584,6 @@ impl Making {
         let rewritten = match (&parked, how) {
             (Err(_), _) => Ok(false),
             _ if self.is_stage => Ok(false),
-            // What the upgrade dropped. What is free in a shared one takes no room.
-            (_, How::Anew) => { store.give_back_free_pages().await }
-                .map_err(Error::from)
-                .map(|()| false),
             _ => write_anew(&store, &anew, progress).await,
         };
         store.close().await;
@@ -598,6 +594,11 @@ impl Making {
         by_account.retain(|[id, ..]| !old.left_out.contains(id));
         if rewritten? {
             take_place(&anew, &state.database())?;
+        }
+        if how == How::Anew && !self.is_stage {
+            // What the upgrade dropped. What is free in a shared one takes no room.
+            let shrink = || talia_store::shrink_copy(&state.database(), |_| Ok(()));
+            tokio::task::block_in_place(shrink)?;
         }
         self.remove_lock()?;
 

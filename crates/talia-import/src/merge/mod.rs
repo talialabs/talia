@@ -55,6 +55,9 @@ use report::Counted;
 /// name before this. `talia import` removes what is left of its own copies,
 /// which have another name.
 const STAGE: &str = ".merging-";
+/// The log of talia's database is copied back before the next thread when it is
+/// longer than this many bytes.
+const LONG_LOG: u64 = 64 * 1024 * 1024;
 /// What came of an import, in the state folder.
 const REPORT: &str = "imported-";
 
@@ -688,17 +691,14 @@ impl Merger {
         if converted.is_ok() {
             legacy.pending_transcripts().await;
         }
-        // The rows that come need the room. In a shared copy these take none.
-        let emptied = match (&converted, how) {
-            (Err(_), _) | (_, How::Shared) => Ok(()),
-            (Ok(_), _) => match { store.write(|tx| rows::empty_logs(tx)) }.await {
-                Ok(()) => store.give_back_free_pages().await,
-                failed => failed,
-            },
-        };
         store.close().await;
         converted?;
-        emptied?;
+        // The rows that come need the room. In a shared copy these take none.
+        if how != How::Shared {
+            let database = StateDir::new(&folder).database();
+            let shrink = || talia_store::shrink_copy(&database, rows::empty_logs);
+            tokio::task::block_in_place(shrink)?;
+        }
         let shared = match Known::load(&folder) {
             Known::These(shared) => *shared,
             Known::Nothing | Known::Everything => return Err(Error::NoDatabase(folder)),
@@ -768,6 +768,8 @@ impl Merger {
             let refusal = match (refusals.of(&thread), ids.get(&thread.project)) {
                 (None, Some(project)) => match self.thread(&thread, project, &ids).await? {
                     Ok(brought) => {
+                        let store = self.parts.store.get();
+                        store.keep_log_short(LONG_LOG).await?;
                         done.came.push(thread.id);
                         done.brought.extend(brought);
                         continue;

@@ -630,6 +630,23 @@ impl Store {
         Ok(reclaimed)
     }
 
+    /// Copies the log into the database when it is longer than this many bytes,
+    /// so that the next write begins it anew. For many large writes in a row: the
+    /// thread that does it otherwise comes too late for them, and the log would
+    /// have all of them.
+    pub async fn keep_log_short(&self, bytes: u64) -> Result<()> {
+        self.exclusive(move |conn| {
+            let log = conn.path().map(|path| files::wal_path(Path::new(path)));
+            let length = log.and_then(|log| std::fs::metadata(log).ok());
+            if length.is_some_and(|found| found.len() > bytes) {
+                // A reader that is in the way does not matter: it is tried again.
+                conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
     /// Finishes what was submitted, closes the connections and releases the
     /// ownership lock. Later calls fail with [`Error::Closed`].
     pub async fn close(&self) {

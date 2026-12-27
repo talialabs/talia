@@ -4,7 +4,7 @@ use std::process::Command;
 
 use rustix::process::{Resource, Signal, getrlimit, setrlimit};
 use talia_store::rusqlite::Connection;
-use talia_store::{Error, RewriteError, StateDir, Store, write_into};
+use talia_store::{Error, RewriteError, StateDir, Store, shrink_copy, write_into};
 use tempfile::TempDir;
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -240,13 +240,18 @@ async fn free_pages_are_given_back_all_at_once() {
     let store = open(&directory).await;
     fill(&store).await;
     let before = index(&store).await;
-    assert!(store.size().await.unwrap().free_bytes > 2_000_000);
+    let more = "CREATE TABLE scrap (bytes BLOB); INSERT INTO scrap VALUES (randomblob(3000000));";
+    script(&store, more).await;
+    store.close().await;
 
-    store.give_back_free_pages().await.unwrap();
+    let database = StateDir::new(directory.path()).database();
+    let empty = |conn: &Connection| Ok(conn.execute_batch("DELETE FROM scrap")?);
+    shrink_copy(&database, empty).unwrap();
 
+    let store = open(&directory).await;
     let size = store.size().await.unwrap();
     assert!(!size.needs_rewrite() && size.free_bytes == 0, "{size:?}");
-    let file = std::fs::metadata(StateDir::new(directory.path()).database()).unwrap();
+    let file = std::fs::metadata(&database).unwrap();
     assert!(file.len() < 2_000_000, "{} bytes", file.len());
     assert_eq!(index(&store).await, before);
     let sound = "SELECT integrity_check = 'ok' FROM pragma_integrity_check";

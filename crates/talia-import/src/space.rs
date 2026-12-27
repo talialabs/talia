@@ -7,60 +7,39 @@ use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use talia_store::HEAD;
-
 use crate::error::{Error, Result, file};
 use crate::size;
 use crate::source::{Before, How, Source};
 
-/// What an import takes, in hundredths of what the source's database holds:
-/// measured (`tests/space/measure`) for made-up databases of many shapes, the
-/// worst of each kind and [`MARGIN`] on top.
-#[derive(Clone, Copy)]
-struct Rates {
-    /// What the copy grows by at most while it is upgraded, with its log.
-    grows: u64,
-    /// The pages that are changed in a copy which shares the others, with its
-    /// log.
-    changes: u64,
-    /// In the temporary folder, where an upgrade sorts for its new indexes.
-    sorts: u64,
-    /// The copy in the end.
-    stays: u64,
-}
+// Measured (`tests/space/measure`) for made-up databases of many shapes on ext4,
+// XFS, btrfs and APFS: the worst of each, before the margin. In hundredths of
+// what the source's database holds, or in parts of its messages.
 
-/// What a database of the first generation takes, before T3 Code 0.1.0.
-const FIRST: Rates = Rates {
-    grows: 100,
-    changes: 100,
-    sorts: 25,
-    stays: 125,
-};
-/// One of an older migration than talia's.
-const OLDER: Rates = Rates {
-    grows: 60,
-    changes: 60,
-    sorts: 25,
-    stays: 140,
-};
-/// One of talia's, or a newer one.
-const NEW: Rates = Rates {
-    grows: 25,
-    changes: 25,
-    sorts: 10,
-    stays: 110,
-};
-/// The first migration of the second generation.
+/// What the upgrade makes a database of before the search larger by.
+const UPGRADE: u64 = 15;
+/// What a small upgrade, ending the work, and leaving out what is newer change.
+const CHANGES: u64 = 5;
+/// The indexes for the search, of the messages.
+const SEARCH: u64 = 4;
+/// What sorting for them takes in the temporary folder, of the messages.
+const SORT: u64 = 6;
+/// The records of threads in the old format, of their messages, and the same
+/// while they are made.
+const CONVERTED: u64 = 8;
+const CONVERTING: u64 = 16;
+/// The first migration of the second generation: threads from before it are in
+/// the old format.
 const SECOND_GENERATION: u32 = 55;
 
 /// In hundredths, and at least [`LEAST`].
 const MARGIN: u64 = 15;
-/// For what does not depend on the size, and for what other programs write
-/// meanwhile.
+/// For what does not depend on the size, as the log of the database, and for
+/// what other programs write meanwhile.
 const LEAST: u64 = 256 * 1024 * 1024;
+/// The same in the temporary folder, where small indexes are sorted in memory.
+const SORT_LEAST: u64 = 32 * 1024 * 1024;
 
 fn part(of: u64, hundredths: u64) -> u64 {
-    // In this order, as a small database would lose its part otherwise.
     of.saturating_mul(hundredths) / 100
 }
 
@@ -135,30 +114,36 @@ impl Needs {
         }
     }
 
-    fn rates(&self) -> Rates {
-        match self.source.migration {
-            ..SECOND_GENERATION => FIRST,
-            SECOND_GENERATION..HEAD => OLDER,
-            HEAD.. => NEW,
-        }
-    }
-
     pub fn room(&self, how: How) -> Room {
-        let (live, rates) = (self.source.live_bytes, self.rates());
-        // Of a copy that shares its blocks the log is written into the file.
-        let (copy, while_made) = match how {
-            How::Shared => {
-                let changed = part(live, rates.changes) + self.log;
-                (changed, changed)
-            }
-            How::Anew => (part(live, rates.stays), live + part(live, rates.grows)),
+        let Before {
+            live_bytes: live,
+            logs,
+            dropped,
+            messages,
+            ..
+        } = self.source;
+        let is_first = self.source.migration < SECOND_GENERATION;
+        let (grows, sorts) = match is_first || self.source.is_searchable {
+            true => (part(live, CHANGES), 0),
+            false => (part(live, UPGRADE) + messages * SEARCH, messages * SORT),
+        };
+        // By the server that starts on a new talia, or in the copy for one in use.
+        let (converted, converting) = match is_first {
+            true => (messages * CONVERTED, messages * CONVERTING),
+            false => (0, 0),
+        };
+        // What is changed is in the log and in the file.
+        let changed = self.log + 2 * grows;
+        let whole = live.saturating_sub(dropped) + grows + converted;
+        let (while_made, copy) = match how {
+            How::Shared => (changed, changed),
+            How::Anew => (live + 2 * grows, whole),
             How::Pages => {
-                let upgraded = self.database + part(live, rates.grows);
-                let twice = match self.source.keeps_free_pages && self.own.is_none() {
-                    true => upgraded + part(live, rates.stays),
-                    false => upgraded,
-                };
-                (part(live, rates.stays), twice)
+                let upgraded = self.database + 2 * grows;
+                match self.source.keeps_free_pages && self.own.is_none() {
+                    true => (upgraded + whole, whole),
+                    false => (upgraded, whole),
+                }
             }
         };
         // Files share their blocks too, by themselves.
@@ -169,20 +154,32 @@ impl Needs {
         let (most, stays) = match self.own {
             None => (while_made.max(copy) + files, copy + files),
             Some(own) => {
-                let own = match self.shares.with_own {
-                    true => 0,
-                    false => own,
+                // Shared with the copy from before, until it is written.
+                let (own, indexes) = match self.shares.with_own {
+                    true => (own / 2, messages * SEARCH),
+                    false => (own, 0),
                 };
-                let rows = part(live, rates.stays);
+                let rows = match is_first {
+                    true => converted + part(live, CHANGES),
+                    false => live.saturating_sub(logs) + grows,
+                };
+                // Of those that the rows change, btrfs keeps the old parts.
+                let rows = rows + indexes;
+                // Its event logs are gone before the rows come, if that gives room.
+                let stage = match how {
+                    How::Shared => changed + converting,
+                    How::Anew | How::Pages => copy.saturating_sub(logs),
+                };
                 // While the rows come, the largest thread is in the log too.
-                let coming = copy + rows + self.source.largest_thread;
-                (own + while_made.max(coming) + files, own + rows + files)
+                let coming = own + stage + rows + self.source.largest_thread;
+                let most = (while_made + converting).max(coming);
+                (most + files, own + rows + files)
             }
         };
         let with_margin = |bytes: u64| bytes + part(bytes, MARGIN).max(LEAST);
         Room {
             target: with_margin(most),
-            temporary: part(live, rates.sorts),
+            temporary: sorts + part(sorts, MARGIN) + SORT_LEAST,
             stays,
             shares: how == How::Shared && self.own.is_none(),
         }
@@ -342,5 +339,138 @@ pub(crate) fn check(target: &Path, needs: Needs, how: How) -> Result<()> {
             database: needs.database,
             is_new: needs.own.is_none(),
         })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_store::HEAD;
+
+    use super::*;
+
+    const MB: u64 = 1024 * 1024;
+    const GB: u64 = 1024 * MB;
+
+    /// A database of the stable T3 Code: half of it event logs, which say what
+    /// the tool calls say.
+    fn needs(gigabytes: u64, own: Option<u64>, can_share: bool) -> Needs {
+        let live = gigabytes * GB;
+        Needs {
+            source: Before {
+                migration: HEAD + 1,
+                live_bytes: live,
+                keeps_free_pages: false,
+                logs: part(live, 45),
+                dropped: 0,
+                messages: part(live, 2),
+                is_searchable: true,
+                largest_thread: GB,
+            },
+            database: live,
+            log: 0,
+            files: GB,
+            own,
+            shares: Shares {
+                with_source: can_share,
+                with_own: can_share,
+            },
+        }
+    }
+
+    /// In whole GB, as a person is told them.
+    fn told(needs: Needs) -> (u64, u64) {
+        let room = needs.room(needs.how());
+        (room.target.div_ceil(GB), room.stays.div_ceil(GB))
+    }
+
+    /// The table in docs/design/as-built/talia-import.md.
+    #[test]
+    fn what_is_asked_for() {
+        let own = Some(2 * GB);
+        assert_eq!(told(needs(12, None, true)), (2, 2));
+        assert_eq!(told(needs(25, None, true)), (3, 3));
+        assert_eq!(told(needs(12, own, true)), (14, 10));
+        assert_eq!(told(needs(25, own, true)), (25, 18));
+        assert_eq!(told(needs(12, None, false)), (17, 14));
+        assert_eq!(told(needs(25, None, false)), (33, 28));
+        assert_eq!(told(needs(12, own, false)), (22, 11));
+        assert_eq!(told(needs(25, own, false)), (40, 18));
+    }
+
+    #[test]
+    fn free_pages_need_no_room_unless_they_are_copied() {
+        let full = needs(12, None, false);
+        let mut half_free = full;
+        half_free.database *= 2;
+        assert_eq!(full.room(How::Anew), half_free.room(How::Anew));
+        let pages = half_free.room(How::Pages).target;
+        assert!(pages > full.room(How::Pages).target + 12 * GB);
+    }
+
+    /// A copy that shares its blocks would never give its free pages back.
+    #[test]
+    fn an_old_file_is_written_anew_unless_the_copy_goes_again() {
+        let mut old = needs(12, None, true);
+        old.source.keeps_free_pages = true;
+        assert_eq!(old.how(), How::Anew);
+        old.own = Some(GB);
+        assert_eq!(old.how(), How::Shared);
+    }
+
+    #[test]
+    fn a_disk_with_both_folders_needs_room_for_both() {
+        let room = Room {
+            target: 100,
+            temporary: 30,
+            stays: 50,
+            shares: false,
+        };
+        let disk = |device, free| Disk { device, free };
+        let (home, tmp) = (Path::new("/home"), Path::new("/tmp"));
+        let short = |target, temporary| -> Vec<(bool, u64, u64)> {
+            { shortages((home, target), (tmp, temporary), room).iter() }
+                .map(|one| (one.is_temporary, one.needed, one.free))
+                .collect()
+        };
+        assert_eq!(short(disk(1, 130), disk(1, 130)), []);
+        assert_eq!(short(disk(1, 129), disk(1, 129)), [(false, 130, 129)]);
+        assert_eq!(short(disk(1, 100), disk(2, 30)), []);
+        assert_eq!(
+            short(disk(1, 99), disk(2, 29)),
+            [(false, 100, 99), (true, 30, 29)]
+        );
+    }
+
+    #[test]
+    fn a_refusal_says_what_a_person_can_do() {
+        let refusal = |is_new, is_temporary, database| {
+            let error = NoSpace {
+                short: vec![Shortage {
+                    at: PathBuf::from("/made/up"),
+                    is_temporary,
+                    needed: 10 * GB,
+                    free: 4 * GB,
+                }],
+                stays: 6 * GB,
+                database,
+                is_new,
+            };
+            error.to_string()
+        };
+        assert_eq!(
+            refusal(true, false, 12 * GB),
+            "There is not enough free disk space, and nothing was copied. The disk of /made/up \
+             needs about 10.0 GB free while the import runs and has 4.0 GB: free 6.0 GB more. \
+             About 6.0 GB stay in use afterwards, the rest is free again. Or import to a folder on \
+             another disk with --to. T3 Code's database has 12.0 GB. If you do not need the output \
+             of old tool calls, T3 Code 0.1.18 and newer can delete it for good: Settings, Labs, \
+             \"Delete old tool calls\"."
+        );
+        assert_eq!(
+            refusal(false, true, GB),
+            "There is not enough free disk space, and nothing was copied. The disk of the \
+             temporary folder /made/up needs about 10.0 GB free while the import runs and has \
+             4.0 GB: free 6.0 GB more. Or set TMPDIR to a folder on a disk with more room."
+        );
     }
 }

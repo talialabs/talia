@@ -82,7 +82,7 @@ jobs:
         run: |
           nightly=0.1.19-nightly.20261226.6833
           case ${{ matrix.part }} in
-            old) homes=(0.0.45:{outputs,logged,small,chat,free} 0.1.0:{outputs,small,chat,free}) ;;
+            old) homes=(0.0.45:{outputs,logged,small,chat,free} 0.1.0:{outputs,small,chat,free} 0.1.10:{outputs,small,chat}) ;;
             released) homes=(0.1.18:{outputs,logged,many,small,chat,free} $nightly:{outputs,small,chat} 0.1.17:{outputs,small}) ;;
             large) homes=(0.1.18:outputs); export AT_ONCE=1 ;;
           esac

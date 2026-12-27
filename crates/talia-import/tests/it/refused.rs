@@ -199,7 +199,8 @@ async fn a_copy_that_fails_half_way() {
         let error = talia_import::import(import, &env(), losing_the_source(&home))
             .await
             .unwrap_err();
-        assert!(matches!(error, Error::File { .. }), "{error}");
+        let is_said = matches!(error, Error::File { .. } | Error::Copy { .. });
+        assert!(is_said, "{error}");
         fs::rename(&gone, &database).unwrap();
         assert_eq!(paths(&home.path("")), before, "after: {error}");
     }

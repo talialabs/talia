@@ -64,16 +64,35 @@ pub(crate) struct Before {
     pub live_bytes: u64,
     /// Only writing it anew gives its free pages back.
     pub keeps_free_pages: bool,
-    /// The most that the tool calls and messages of one thread hold.
+    /// What the event logs say. A talia in use does not get them.
+    pub logs: u64,
+    /// The tool calls in T3 Code's old format, which an upgrade drops.
+    pub dropped: u64,
+    /// The messages: indexes for the search are made of them, and new records of
+    /// those in the old format.
+    pub messages: u64,
+    /// Whether the messages have such an index.
+    pub is_searchable: bool,
+    /// The most that the tool calls of one thread hold.
     pub largest_thread: u64,
 }
 
-/// Reads the lengths, not what is that long. Threads of the first generation come
-/// without their tool calls, and are small.
+/// What a column holds, by the lengths: what is that long is not read. Nothing
+/// where there is no such column.
+fn held(conn: &Connection, table: &str, column: &str) -> Result<u64, Sqlite> {
+    let has = "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)";
+    if !conn.query_row(has, [table, column], |row| row.get(0))? {
+        return Ok(0);
+    }
+    let sql = format!("SELECT coalesce(sum(octet_length({column})), 0) FROM {table}");
+    let bytes: i64 = conn.query_row(&sql, [], |row| row.get(0))?;
+    Ok(u64::try_from(bytes).unwrap_or_default())
+}
+
+/// Threads of the first generation come without their tool calls, and are small.
 fn largest_thread(conn: &Connection) -> Result<u64, Sqlite> {
     const TABLE: &str = "orchestration_v2_projection_turn_items";
-    let has = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)";
-    if !conn.query_row(has, [TABLE], |row| row.get(0))? {
+    if !has_table(conn, TABLE)? {
         return Ok(0);
     }
     let bytes: i64 = conn.query_row(
@@ -85,6 +104,11 @@ fn largest_thread(conn: &Connection) -> Result<u64, Sqlite> {
         |row| row.get(0),
     )?;
     Ok(u64::try_from(bytes).unwrap_or_default())
+}
+
+fn has_table(conn: &Connection, table: &str) -> Result<bool, Sqlite> {
+    let has = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)";
+    conn.query_row(has, [table], |row| row.get(0))
 }
 
 /// How the file looked, to see whether somebody wrote it meanwhile.
@@ -209,7 +233,13 @@ impl Source {
                 [],
                 |row| row.get(0),
             )
-            .map_err(|error| Error::NotADatabase(self.database.clone(), error.to_string()))?;
+            .map_err(|source| match is_of_the_database(&source) {
+                true => Error::NotADatabase(self.database.clone(), source.to_string()),
+                false => Error::Copy {
+                    path: self.database.clone(),
+                    source,
+                },
+            })?;
         let found = latest.unwrap_or(0);
         if found > HEAD {
             newer::check(conn).map_err(|unfit| self.too_new(found, unfit))?;
@@ -232,16 +262,26 @@ impl Source {
                     source,
                 })
         };
-        let largest = largest_thread(&conn).map_err(|source| Error::Copy {
+        let failed = |source| Error::Copy {
             path: database.clone(),
             source,
-        })?;
+        };
+        let held = |table: &str, column: &str| held(&conn, table, column).map_err(failed);
+        let messages = match self.first_generation {
+            true => held("projection_thread_messages", "text")?,
+            false => held("orchestration_v2_projection_messages", "payload_json")?,
+        };
         let pages = pragma("page_count")?.saturating_sub(pragma("freelist_count")?);
         Ok(Before {
             migration,
             live_bytes: pages.saturating_mul(pragma("page_size")?),
             keeps_free_pages: pragma("auto_vacuum")? == 0,
-            largest_thread: largest,
+            logs: held("orchestration_events", "payload_json")?
+                + held("orchestration_v2_events", "payload_json")?,
+            dropped: held("projection_thread_activities", "payload_json")?,
+            messages,
+            is_searchable: has_table(&conn, "orchestration_v2_message_search").map_err(failed)?,
+            largest_thread: largest_thread(&conn).map_err(failed)?,
         })
     }
 

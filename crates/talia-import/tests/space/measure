@@ -13,7 +13,7 @@ unpack() { mkdir -p "$2" && zstd -dqc "$here/../versions/homes/$1.tar.zst" | tar
 
 one() { # <release:shape> <name>
   local release=${1%%:*} shape=${1##*:} on=$work/$2 made own=null
-  disk "$2" $((megabytes * 7 + 2000))
+  disk "$2" $((megabytes * 14 + 2000))
   disk "$2-tmp" $((megabytes * 2 + 500))
   export TALIA_SPACE_TO=$on/to
   if [ "$kind" = used ]; then
@@ -26,7 +26,8 @@ one() { # <release:shape> <name>
   fi
   unpack "$release" "$on/from"
   made=$("$here/grow" "$on/from" "$megabytes" "$shape")
-  TALIA_SPACE_FROM=$on/from SQLITE_TMPDIR=$on-tmp "$program" --ignored --nocapture --exact space::measure >"$work/$2.log" 2>&1 || cat "$work/$2.log" >&2
+  # With no more room than it asks for.
+  TALIA_SPACE_TIGHT=1 TALIA_SPACE_FROM=$on/from SQLITE_TMPDIR=$on-tmp "$program" --ignored --nocapture --exact space::measure >"$work/$2.log" 2>&1 || cat "$work/$2.log" >&2
   sed -n 's/.*MEASURED //p' "$work/$2.log" | python3 -c '
 import json, sys
 told = json.load(sys.stdin)

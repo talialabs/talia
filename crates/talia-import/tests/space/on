@@ -11,6 +11,8 @@ failed=0
 disk all 6000
 TMPDIR=$work/all "$program" || failed=1
 gone all
+# On a full btrfs the system stops a program that uses SQLite's shared memory file (SIGBUS). That is as if it was killed, which other tests do.
+[ "$system" = btrfs ] && { rm -rf "$work"; exit $failed; }
 disk small 800
 TMPDIR=$work/small "$program" --ignored --nocapture --exact full::a_disk_that_is_really_full || failed=1
 gone small

@@ -112,26 +112,6 @@ impl Store {
         .await
     }
 
-    /// Gives all free pages of a database that shrinks on its own back at once,
-    /// in one transaction, whose log has each page that moves. For a copy that
-    /// nobody works with: writes wait until it is done. Taking them one at a
-    /// time looks through the list of all free ones for each.
-    pub async fn give_back_free_pages(&self) -> Result<(), Error> {
-        self.exclusive(|conn| -> Result<(), Error> {
-            let size = size(conn)?;
-            if size.needs_rewrite() || size.free_bytes == 0 {
-                return Ok(());
-            }
-            truncate_log(conn)?;
-            // The commit of this moves the pages, and nothing else is in it.
-            let given = conn.execute_batch("PRAGMA auto_vacuum = FULL");
-            let back = conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL");
-            given.and(back)?;
-            Ok(truncate_log(conn)?)
-        })
-        .await
-    }
-
     /// [`Store::rewrite`] with `vacuum` as the statements that rewrite, so that
     /// a test can have them renumber the messages.
     #[doc(hidden)]
@@ -159,6 +139,28 @@ impl Store {
         })
         .await
     }
+}
+
+/// Lets `work` take rows out of a database that nobody else has open, and gives
+/// all its free pages back at once: taking them one at a time looks through the
+/// list of all free ones for each. No log is written, which would need as much
+/// room again. So one that fails half way is damaged: this is for a copy that is
+/// thrown away then.
+pub fn shrink_copy(
+    database: &Path,
+    work: impl FnOnce(&Connection) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let conn = Connection::open(database)?;
+    let journal =
+        |mode: &str| conn.query_row(&format!("PRAGMA journal_mode = {mode}"), [], |_| Ok(()));
+    journal("OFF")?;
+    work(&conn)?;
+    let size = size(&conn)?;
+    if !size.needs_rewrite() && size.free_bytes > 0 {
+        // The commit of this moves the pages, and nothing else is in it.
+        conn.execute_batch("PRAGMA auto_vacuum = FULL; PRAGMA auto_vacuum = INCREMENTAL")?;
+    }
+    Ok(journal("WAL")?)
 }
 
 /// Writes what `conn` reads anew into `target`, a file that is not there yet:

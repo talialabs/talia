@@ -3,12 +3,12 @@
 import json, sys
 
 lines = [json.loads(line) for path in sys.argv[1:] for line in open(path) if line.startswith("{")]
-print(f"{'disk':6}{'kind':5}{'release':9}{'shape':9}{'MB':>6}{'free':>6}{'own':>6} | {'most':>6}{'sort':>6}{'after':>6}{'s':>6}  worst step")
+print(f"{'disk':6}{'kind':5}{'release':9}{'shape':9}{'MB':>6}{'free':>6}{'own':>6} | {'most':>6}{'sort':>6}{'after':>6}{'asked':>6}{'s':>6}  worst step")
 for one in sorted(lines, key=lambda one: (one["system"], one["kind"], one["source"]["bytes"] // 2**30, one["release"], one["shape"])):
     mb, source = 2**20, one["source"]
     live = source["bytes"] - source["free"]
     own = one["own"] or 0
     step = max(one["steps"], key=lambda step: step[1])
     print(f"{one['system']:6}{one['kind']:5}{one['release'][:7]:9}{one['shape']:9}{source['bytes'] // mb:6}{source['free'] // mb:6}{own // mb:6} | "
-          f"{(one['most'] - own) / live:6.2f}{one['temporary'] / live:6.2f}{(one['after'] - own) / live:6.2f}{one['seconds']:6.0f}  "
+          f"{(one['most'] - own) / live:6.2f}{one['temporary'] / live:6.2f}{(one['after'] - own) / live:6.2f}{(one.get('asked', own) - own) / live:6.2f}{one['seconds']:6.0f}  "
           f"{step[0][:44]}{'  FAILED: ' + one['error'][:90] if one['error'] else ''}")

@@ -2,7 +2,7 @@
 //! makes a home, gives it a disk of its own and runs [`measure`] on it.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,6 +16,36 @@ use crate::merge::Talia;
 fn used(folder: &Path) -> u64 {
     let space = rustix::fs::statvfs(folder).unwrap();
     (space.f_blocks - space.f_bfree) * space.f_frsize
+}
+
+/// The bytes in "needs about 850 MB of free disk space".
+fn asked_in(said: &str) -> u64 {
+    let mut words = said.split("about ").nth(1).unwrap().split(' ');
+    let number: f64 = words.next().unwrap().parse().unwrap();
+    let unit = if words.next() == Some("GB") { 1024 } else { 1 };
+    (number * 1024.0 * 1024.0) as u64 * unit
+}
+
+/// Takes all of the disk but `asked`, so that it is seen whether that is enough,
+/// and answers how much that is. Only where a file can take room without being
+/// written.
+#[cfg(target_os = "linux")]
+fn leave(folder: &Path, asked: u64) -> u64 {
+    use rustix::fs::{FallocateFlags, fallocate};
+    let space = rustix::fs::statvfs(folder).unwrap();
+    let taken = (space.f_bavail * space.f_frsize)
+        .checked_sub(asked)
+        .unwrap();
+    let before = used(folder);
+    let file = std::fs::File::create(folder.join("filler")).unwrap();
+    fallocate(&file, FallocateFlags::empty(), 0, taken).unwrap();
+    file.sync_all().unwrap();
+    used(folder) - before
+}
+
+#[cfg(not(target_os = "linux"))]
+fn leave(_: &Path, _: u64) -> u64 {
+    0
 }
 
 /// The most that was taken since each step began, by its words.
@@ -37,13 +67,31 @@ async fn measure() {
 
     let steps: Arc<Mutex<Steps>> = Arc::new(Mutex::new(vec![("begins".to_owned(), 0, 0)]));
     let ended = Arc::new(AtomicBool::new(false));
+    // What was asked for, and what is taken so that no more is there.
+    let room = Arc::new((AtomicU64::new(0), AtomicU64::new(0)));
+    let is_tight = std::env::var_os("TALIA_SPACE_TIGHT").is_some();
+    let ask = {
+        let (room, disk) = (Arc::clone(&room), disk.clone());
+        move |said: &str| {
+            let asked = asked_in(said);
+            room.0.store(asked, Ordering::Relaxed);
+            if is_tight {
+                room.1.store(leave(&disk, asked), Ordering::Relaxed);
+            }
+        }
+    };
+    if let Some(talia) = &talia {
+        ask(&talia.merger.look(&from).await.unwrap().space);
+    }
     let watching = std::thread::spawn({
         let (steps, ended, disk) = (Arc::clone(&steps), Arc::clone(&ended), disk.clone());
+        let room = Arc::clone(&room);
         move || {
             while !ended.load(Ordering::Relaxed) {
+                let mut steps = steps.lock().unwrap();
+                let at_first = at_first + room.1.load(Ordering::Relaxed);
                 let now = used(&disk).saturating_sub(at_first);
                 let sorting = used(&temporary).saturating_sub(sorted);
-                let mut steps = steps.lock().unwrap();
                 let step = steps.last_mut().unwrap();
                 (step.1, step.2) = (step.1.max(now), step.2.max(sorting));
                 drop(steps);
@@ -54,6 +102,12 @@ async fn measure() {
     let progress: Progress = Box::new({
         let steps = Arc::clone(&steps);
         move |step| {
+            if step.starts_with("The import needs") {
+                // Nothing is counted meanwhile.
+                let _counted = steps.lock().unwrap();
+                ask(step);
+                return;
+            }
             // Not each thread, nor how far a copy is.
             let step = step.split(" (").next().unwrap().to_owned();
             if !step.starts_with("Bringing thread") && !step.starts_with("Copied ") {
@@ -83,7 +137,8 @@ async fn measure() {
     let told = json!({
         "most": most(|step| step.1),
         "temporary": most(|step| step.2),
-        "after": used(&disk).saturating_sub(at_first),
+        "after": used(&disk).saturating_sub(at_first + room.1.load(Ordering::Relaxed)),
+        "asked": room.0.load(Ordering::Relaxed),
         "seconds": seconds,
         "steps": *steps,
         "error": error.map(|error| error.to_string()),
