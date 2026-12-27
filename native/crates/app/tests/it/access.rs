@@ -418,14 +418,58 @@ fn the_qr_code_reads_as_the_link() {
 
 /// The machine says how its link stands, when it is asked again. The scene's clock goes on.
 fn link_stands(runtime: &mut Runtime<App>, state: &serde_json::Value) {
+    link_stands_over(runtime, state, true);
+}
+
+/// The same over a way over which the machine's word for its addresses counts or does not.
+fn link_stands_over(runtime: &mut Runtime<App>, state: &serde_json::Value, is_sure: bool) {
     later(31.0);
     polled(runtime);
     let state = state.clone();
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
-        connect_switch_scenes::says(main, &state);
+        connect_switch_scenes::says_over(main, &state, is_sure);
     });
     settle(runtime);
+}
+
+/// Over a way that is not sure.
+#[test]
+fn where_talia_connect_leads_is_offered_only_as_the_account_has_it() {
+    let far = format!("https://{ANYWHERE}");
+    let state = connect_switch_scenes::linked_open();
+    let mut runtime = scene_timed("access-anywhere", goes_on);
+    assert_eq!(main_of(&runtime).link_address("made"), Some(far.clone()));
+    link_stands_over(&mut runtime, &state, false);
+    let near = "http://192.0.2.10:4773";
+    let main = main_of(&runtime);
+    assert_eq!(main.link_connect_address("made"), None);
+    assert_eq!(main.link_address("made").as_deref(), Some(near));
+    assert_eq!(main.mcp_url(), None);
+    assert!(!said(&runtime).contains(ANYWHERE));
+    assert!(said(&runtime).contains("signed in to the account that this machine is in"));
+
+    // The account has the machine elsewhere, then there.
+    runtime.update(|app, _| app.list_shown("https://prod-fedcba9876543210.example.org"));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).link_connect_address("made"), None);
+    assert!(!said(&runtime).contains(ANYWHERE));
+    let listed = far.clone();
+    runtime.update(move |app, _| app.list_shown(&listed));
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.link_connect_address("made"), Some(far.clone()));
+    assert_eq!(main.mcp_url().expect("a URL").0, format!("{far}/mcp"));
+}
+
+/// The switch is on already, so it is not what helps.
+#[test]
+fn use_in_another_app_says_why_there_is_no_url() {
+    let mut runtime = scene_timed("access-cloud-on", goes_on);
+    main_mut(&mut runtime).origin = "http://192.0.2.10:4773".into();
+    link_stands_over(&mut runtime, &connect_switch_scenes::linked_open(), false);
+    assert!(said(&runtime).contains("The URL is not known here."));
+    assert!(runtime.find("not-public").is_none() && !said(&runtime).contains(ANYWHERE));
 }
 
 #[test]
@@ -714,7 +758,7 @@ fn addresses_that_are_not_shown_over_this_way_are_said_to_be_there() {
     main_mut(&mut runtime).set_config(&config);
     settle(&mut runtime);
     assert!(runtime.find("reachable").is_some() && runtime.find("copy-address").is_none());
-    assert!(said(&runtime).contains("Shown when connected over Talia Connect, HTTPS"));
+    assert!(said(&runtime).contains("Shown when connected over Talia Connect, HTTPS or SSH."));
 }
 
 #[test]

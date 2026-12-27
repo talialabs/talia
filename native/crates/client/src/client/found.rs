@@ -5,7 +5,6 @@
 use super::*;
 use crate::connect::Yes;
 use crate::network;
-use crate::routes::Kind;
 use crate::ssh::over_ssh;
 
 const ENDPOINTS: &str = "directEndpoints";
@@ -22,6 +21,19 @@ fn part(event: &Value) -> Option<&'static str> {
 /// What an item of the configuration's stream says of the machine's addresses.
 fn endpoints(event: &Value) -> Option<&Value> {
     { event[part(event)?].get(ENDPOINTS) }.filter(|told| told.is_array())
+}
+
+/// Takes them out of the item.
+fn withhold(event: &mut Value) {
+    if let Some(part) = part(event)
+        && let Some(part) = event[part].as_object_mut()
+    {
+        let taken = part.remove(ENDPOINTS);
+        // The page says so, and not that there are none.
+        if taken.is_some_and(|all| all.as_array().is_some_and(|all| !all.is_empty())) {
+            part.insert(network::WITHHELD.to_owned(), true.into());
+        }
+    }
 }
 
 impl Worker {
@@ -165,22 +177,8 @@ impl Worker {
         for told in events.iter().filter_map(endpoints) {
             self.hear_told(told);
         }
-        let active = self.gate.active();
-        // What goes by this computer alone is in nobody's hands but the person's.
-        let is_here = Kind::of(active.saved()) == Kind::Loopback;
-        if active.is_sure() || is_here || over_ssh(active.saved()) {
-            return;
-        }
-        for event in events {
-            if let Some(part) = part(event)
-                && let Some(part) = event[part].as_object_mut()
-            {
-                let taken = part.remove(ENDPOINTS);
-                // The page says so, and not that there are none.
-                if taken.is_some_and(|all| all.as_array().is_some_and(|all| !all.is_empty())) {
-                    part.insert(network::WITHHELD.to_owned(), true.into());
-                }
-            }
+        if !self.gate.active().tells_addresses() {
+            events.iter_mut().for_each(withhold);
         }
     }
 
@@ -228,5 +226,36 @@ impl Worker {
             view.pairing = pairing;
             view.unencrypted = unencrypted;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn every_item_that_names_addresses_is_withheld() {
+        let all = json!([{"httpBaseUrl": "http://192.0.2.10:4773/", "kind": "lan"}]);
+        for (kind, part) in [("snapshot", "config"), ("discoveryUpdated", "payload")] {
+            let of = |inner: Value| json!({"type": kind, part: inner});
+            for (told, left) in [
+                (
+                    json!({ENDPOINTS: all, "x": 1}),
+                    json!({"x": 1, network::WITHHELD: true}),
+                ),
+                (json!({ENDPOINTS: [], "x": 1}), json!({"x": 1})),
+                (json!({"x": 1}), json!({"x": 1})),
+            ] {
+                let mut event = of(told);
+                withhold(&mut event);
+                assert_eq!(event, of(left));
+            }
+        }
+        let other = json!({"type": "settingsUpdated", "payload": {ENDPOINTS: all}});
+        let mut event = other.clone();
+        withhold(&mut event);
+        assert_eq!(event, other);
     }
 }

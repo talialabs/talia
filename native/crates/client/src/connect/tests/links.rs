@@ -787,3 +787,43 @@ async fn a_sign_in_that_is_not_given_it_asks_for_nothing() {
         assert_eq!((stage.times(RIGHT), stage.times(PROOF)), (0, 0), "{right}");
     }
 }
+
+/// At an address of this computer nobody is in between. The other leads there as well, as one at home.
+#[tokio::test]
+async fn where_the_tunnel_leads_counts_only_over_a_sure_way_or_from_the_account() {
+    let stage = Stage::new().await;
+    let there = "https://prod-0123456789abcdef.example.org";
+    let state = json!({"linked": true, "managedTunnelActive": true, "linkRevoked": false,
+        "tunnelHostname": there.strip_prefix("https://"), "publishAgentActivity": false,
+        "holdWebhooksWhileOffline": true});
+    stage.instead(STATE, 200, state.clone());
+    stage.instead("machine/api/connect/preferences", 200, state);
+    let here = stage.session();
+    let port = here.origin.rsplit_once(':').expect("a port").1;
+    let at_home = Session {
+        origin: format!("http://0.0.0.0:{port}"),
+        ..here.clone()
+    };
+    for (session, is_sure) in [(here, true), (at_home, false)] {
+        let Known::Read(read) = link::state(&Keys::of(session.clone())).await else {
+            panic!("it is read");
+        };
+        let (tell, mut told) = mpsc::unbounded_channel();
+        link::begin(
+            Keys::of(session),
+            link::Ask::Hold { on: true },
+            move |heard| {
+                let _ = tell.send(heard);
+            },
+        );
+        let held = tokio::time::timeout(PATIENCE, told.recv()).await;
+        let Ok(Some(link::Heard::Held(Ok(held)))) = held else {
+            panic!("it is held");
+        };
+        for link in [read, held] {
+            assert_eq!(link.address(None).is_some(), is_sure);
+            assert_eq!(link.withholds_address(None), !is_sure);
+            assert_eq!(link.address(Some(there)).as_deref(), Some(there));
+        }
+    }
+}

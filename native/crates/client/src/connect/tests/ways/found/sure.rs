@@ -6,8 +6,10 @@ use futures_util::FutureExt as _;
 use super::unencrypted::{leading, port};
 use super::*;
 use crate::client::{Event, News};
+use crate::connect::Yes;
 use crate::network;
 use crate::offline::headline;
+use crate::routes::Found;
 
 const HOST: &str = "100.80.1.2";
 
@@ -295,4 +297,63 @@ async fn while_it_cannot_be_told_again_the_app_says_what_is_the_matter() {
         );
     }
     drop(listener);
+}
+
+/// Over which kinds of way the app offers to others the addresses that the machine tells.
+#[tokio::test]
+async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let paired = |saved: &str, origin: &str| {
+        let session = Session {
+            origin: origin.to_owned(),
+            environment_id: MACHINE.to_owned(),
+            label: "A machine".to_owned(),
+            token: PAIRED.into(),
+        };
+        Route::paired(saved, session)
+    };
+    let by_hand = |origin: &str| paired(origin, origin);
+    let itself = |origin: &str, tailscale: bool| {
+        let origin = origin.to_owned();
+        Route::found(&Found { origin, tailscale }, &machine, &Yes::new(true))
+    };
+    for (what, way, are_offered) in [
+        (
+            "SSH",
+            paired("http://made-up.ssh.invalid", "http://127.0.0.1:4773"),
+            true,
+        ),
+        ("this computer", by_hand("http://127.0.0.1:4773"), true),
+        ("HTTPS", by_hand("https://box.example.org"), true),
+        ("home, by hand", by_hand("http://192.168.1.20:4773"), false),
+        (
+            "Tailscale, by hand",
+            by_hand("http://100.80.1.2:4773"),
+            false,
+        ),
+        (
+            "Tailscale's name, by hand",
+            by_hand("http://desk.tail1234.ts.net:4773"),
+            false,
+        ),
+        (
+            "the account",
+            Route::over_connect(ACCOUNT, machine.clone()),
+            true,
+        ),
+        (
+            "Tailscale, found",
+            itself("http://100.80.1.2:4773", true),
+            true,
+        ),
+        (
+            "home, found",
+            itself("http://192.168.1.20:4773", false),
+            false,
+        ),
+    ] {
+        assert_eq!(way.tells_addresses(), are_offered, "{what}");
+    }
 }

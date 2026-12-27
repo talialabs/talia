@@ -148,10 +148,13 @@ impl Route {
     /// Whether what comes over it is the machine's own word: nobody in between can change it, as it is
     /// encrypted or goes over Tailscale's own interface alone.
     pub(crate) fn is_sure(&self) -> bool {
-        match &self.way {
-            Way::Connect(machine) => machine.is_sure(),
-            _ => { self.session() }.is_some_and(|session| session.origin.starts_with("https:")),
-        }
+        self.way.is_sure()
+    }
+
+    /// Whether the app offers to others the addresses of itself that the machine tells over it. See
+    /// [`Keys::tells_addresses`].
+    pub(crate) fn tells_addresses(&self) -> bool {
+        self.way.tells_addresses()
     }
 
     /// Whether the account opens it, with a session that can bring this device in elsewhere
@@ -178,11 +181,7 @@ impl Route {
 
     /// The session that pairing gave, as it is saved.
     fn session(&self) -> Option<&Session> {
-        match &self.way {
-            Way::Paired(session) => Some(session),
-            Way::ByKey(by_key) => Some(by_key.session()),
-            Way::Connect(_) | Way::Shut(..) => None,
-        }
+        self.way.session()
     }
 
     fn environment_id(&self) -> &str {
@@ -661,6 +660,29 @@ enum Way {
 }
 
 impl Way {
+    fn session(&self) -> Option<&Session> {
+        match self {
+            Self::Paired(session) => Some(session),
+            Self::ByKey(by_key) => Some(by_key.session()),
+            Self::Connect(_) | Self::Shut(..) => None,
+        }
+    }
+
+    fn is_sure(&self) -> bool {
+        match self {
+            Self::Connect(machine) => machine.is_sure(),
+            _ => { self.session() }.is_some_and(|session| session.origin.starts_with("https:")),
+        }
+    }
+
+    fn tells_addresses(&self) -> bool {
+        // What goes by this computer alone is in nobody's hands but the person's: SSH too, whose
+        // near end is here.
+        let is_here =
+            |session: &Session| routes::Kind::of(&session.origin) == routes::Kind::Loopback;
+        self.is_sure() || self.session().is_some_and(is_here)
+    }
+
     /// What is believed of a connection over it.
     fn trust(&self, trust: &Trust) -> Trust {
         match self {
@@ -848,6 +870,12 @@ impl Keys {
     /// Which certificates are believed. It holds nothing secret.
     pub(crate) fn trust(&self) -> &Trust {
         &self.trust
+    }
+
+    /// Whether the app offers to others, in a link or to another machine, the addresses of itself
+    /// that the machine tells over the way in use: only where nobody in between can change them.
+    pub(crate) fn tells_addresses(&self) -> bool {
+        self.way().tells_addresses()
     }
 
     /// The address, which is no secret.

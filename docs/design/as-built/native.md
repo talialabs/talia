@@ -5451,7 +5451,15 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - Over a connection where it does not count the app does not get to see the list either (`Worker::hear_addresses`), so
     it offers in a link, on the network page and to another machine only the address that it reaches the machine at.
     The network page says that the others are shown over another way (`network::withheld`).
-    A connection to this computer itself and one over SSH are as good as an encrypted one here.
+    A connection to this computer itself and one over SSH are as good as an encrypted one here
+    (`Keys::tells_addresses`, the one test for all of this).
+  - Where Talia Connect leads to a machine is told by the machine too (`tunnelHostname` in the state of its link). Each
+    answer keeps whether it came over such a way (`LinkState::heard`); if not, the address is offered in a link, as the
+    MCP URL and to an app only where the account lists the machine at the same one. The command `connectCommand` is
+    then left out as well, and the usual one stands there. What the machine says of its tunnel (why it is not reached and
+    what helps) is shown as it is, over every way.
+  - Another machine is told first where this app reaches a machine now, then where it is saved and where the account has
+    it (`App::link_urls`).
   - The `found.json` of an app from before has no `sure`. Of what is in it only the plain addresses at home stay, with the
     order and the yes; the first start takes the others off the disk, and the machine tells them again over the account.
     In `direct.json` each entry has `sure`, and the same holds for one without it (`Store::settle`): the person pairs

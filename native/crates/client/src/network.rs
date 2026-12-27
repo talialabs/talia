@@ -100,7 +100,11 @@ pub fn withheld(config: &Value) -> bool {
 }
 
 /// What stands on the page in their place.
-pub const WITHHELD_SAID: &str = "Shown when connected over Talia Connect, HTTPS, Tailscale or SSH.";
+pub const WITHHELD_SAID: &str = "Shown when connected over Talia Connect, HTTPS or SSH.";
+
+/// The same for the address of the machine's Talia Connect tunnel, which the account has too.
+pub const TUNNEL_WITHHELD_SAID: &str = "Shown when connected over Talia Connect, HTTPS or SSH, or \
+     when you are signed in to the account that this machine is in.";
 
 /// The addresses the server lists, in its order.
 #[must_use]

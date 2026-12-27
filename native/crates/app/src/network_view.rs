@@ -63,6 +63,10 @@ pub(crate) fn card_of(look: &Look, main: &Main) -> Option<El> {
             .role("group")
             .label("MCP URL");
         rows.push(around(look, main, "mcp-url", row));
+    } else if main.withholds_connect_address() {
+        let said = network::TUNNEL_WITHHELD_SAID;
+        let row = setting(look, "MCP URL", said, None, Vec::new());
+        rows.push(row.key("mcp-url").role("group").label("MCP URL"));
     }
     (!rows.is_empty()).then(|| card(look, rows))
 }

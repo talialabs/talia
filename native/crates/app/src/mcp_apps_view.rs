@@ -11,6 +11,7 @@ use rune::{El, Tx, col, el, row, text};
 use rune_kit::ButtonVariant;
 use talia_native_client::access::Secret;
 use talia_native_client::mcp_apps::{self, APPS, AgentApp, Handover, OTHER_STEPS};
+use talia_native_client::network;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::access_extras_view::connect_row;
@@ -48,6 +49,14 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 "Agents sign in over HTTPS, or on the machine itself. Reach {} that way to use it \
                  in another app.",
                 main.environment
+            ),
+        )),
+        // It is on: turning it on is not the way out.
+        Gate::NoUrl if main.withholds_connect_address() => col().child(words(
+            look,
+            format!(
+                "The URL is not known here. {}",
+                network::TUNNEL_WITHHELD_SAID
             ),
         )),
         // In a holder as in the first step, so that the switch is the same one in all of them.
