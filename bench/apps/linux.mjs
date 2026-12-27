@@ -12,6 +12,8 @@ import { environment, FOLDER, kill, onlyOnGitHub, sleep } from "./tools.mjs";
 const WAY = { delay: "10ms", rate: "100mbit" };
 const words = ({ delay, rate }) => ["root", "netem", "delay", delay, "rate", rate, "limit", "20000"];
 const [NEAR, THERE, PORT] = ["10.77.0.1", "10.77.0.2", "4773"];
+/** Where the system counts the bytes that came from there. */
+const RECEIVED = "/sys/class/net/near/statistics/rx_bytes";
 const SCHEME = { "T3 Code": "t3code", talia: "talia" };
 /** How the server that the app has with it is told apart from the app. */
 const OWN_SERVER = { "T3 Code": () => "apps/server/dist/bin.mjs", talia: (path) => `${dirname(path)}/talia ` };
@@ -136,7 +138,9 @@ export function place({ given, out, here, tools, said, project }) {
       said("sudo", ["ip", "netns", "exec", "there", "tc", "qdisc", "change", "dev", "far", ...words(one)]);
     },
     /** How many bytes came from the other machine until now. */
-    received: () => (remote ? Number(readFileSync("/sys/class/net/near/statistics/rx_bytes", "utf8")) : undefined),
+    received: () => (remote ? Number(readFileSync(RECEIVED, "utf8")) : undefined),
+    /** The same as a file, for the times between. */
+    ...(remote && { counter: RECEIVED }),
     machine: () => ({
       machine: "a virtual machine of GitHub's", chip: cpus()[0].model.trim(), cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30),
       system: /PRETTY_NAME="(.*)"/.exec(readFileSync("/etc/os-release", "utf8"))[1], screen: "1920x1080",

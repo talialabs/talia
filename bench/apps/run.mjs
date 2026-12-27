@@ -167,7 +167,7 @@ for (let round = 1; round <= rounds; round++) {
       if (!started || launches) at.allow();
       started = true;
       const received = at.received?.();
-      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: step.look }), dot: !UNSEEN.has(step.group), ...(step.crop && { crop: step.crop, width: step.width }) });
+      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: step.look }), dot: !UNSEEN.has(step.group), ...(step.crop && { crop: step.crop, width: step.width }), ...(step.group === "media" && at.counter && { counter: at.counter }) });
       if (launches) { at.allow(); at.front(app); sleep(1500); }
       if (received !== undefined) result.received_mb = (at.received() - received) / 1e6;
       note(step.name, result);
