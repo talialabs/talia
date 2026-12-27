@@ -31,6 +31,8 @@ put("favicon-32x32.png", await draw(mark, 32));
 put("apple-touch-icon.png", await draw(name, 180, true));
 put("icon-192x192.png", await draw(name, 192));
 put("icon-512x512.png", await draw(name, 512));
+// Android cuts a shape of its own out of this one, and keeps what is within 40 % of its side from the middle.
+put("icon-maskable-512x512.png", await draw(name.replace('viewBox="0 0 64 64"', 'viewBox="-6 -6 76 76"').replace(/<rect [^>]*\/>/, '<rect x="-6" y="-6" width="76" height="76" fill="#0d0d14"/>'), 512));
 put("app-icon.png", await draw(mark, 180));
 
 // An .ico that holds one PNG.

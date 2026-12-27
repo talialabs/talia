@@ -953,6 +953,8 @@ impl Store {
         }
         let _lock = self.lock()?;
         self.clear_left()?;
+        // Where it cannot be, they are not used all the same, and the next start tries again.
+        let _ = self.settle_direct();
         let Some(vault) = &self.vault else {
             return Ok(false);
         };

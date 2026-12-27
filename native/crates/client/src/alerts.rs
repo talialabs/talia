@@ -163,7 +163,8 @@ impl Facts {
     }
 
     /// How many messages of guests wait for the user.
-    pub(crate) fn guests(&self) -> u64 {
+    #[must_use]
+    pub fn guests(&self) -> u64 {
         self.guests
     }
 

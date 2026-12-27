@@ -101,7 +101,7 @@ impl App {
             return false;
         };
         let mut listed = self.not_added().into_iter();
-        listed.any(|one| one.linked.environment_id == id && !one.other_version)
+        listed.any(|one| one.linked.environment_id == id && one.other_version.is_none())
     }
 
     /// "Add Talia Connect" on the page, which is left once that is saved.

@@ -6,6 +6,7 @@ use rune::TextEdit;
 use talia_native_client::Machine;
 use talia_native_client::client::{InUse, Unencrypted};
 use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
+use talia_native_client::failure::Cause;
 use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::routes::{Found, FoundWays};
 
@@ -30,6 +31,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-browser-dark", |app| browser(app, true)),
     ("connect-environments", |app| listed(app, false)),
     ("connect-environments-dark", |app| listed(app, true)),
+    ("connect-apart", |app| apart(app, false)),
+    ("connect-apart-dark", |app| apart(app, true)),
     ("connect-remove", |app| remove(app, false)),
     ("connect-remove-dark", |app| remove(app, true)),
     ("connect-account", |app| account(app, false)),
@@ -78,7 +81,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
 
 const SIGN_IN: &str = "a-sign-in";
 
-fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> Listed {
+pub(crate) fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> Listed {
     Listed {
         linked: Linked {
             environment_id: id.to_owned(),
@@ -89,7 +92,7 @@ fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> Listed {
         },
         reach,
         named: None,
-        other_version: false,
+        other_version: None,
     }
 }
 
@@ -155,6 +158,14 @@ pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
 
 fn listed(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Environments);
+}
+
+/// "Attic" has an older talia than this app can talk to, and "Barn" a newer one.
+fn apart(app: &mut App, dark: bool) {
+    listed(app, dark);
+    let machines = &mut Arc::make_mut(&mut app.connect.roster).machines;
+    machines[1].other_version = Some(Cause::Outdated);
+    machines[2].other_version = Some(Cause::Newer);
 }
 
 fn remove(app: &mut App, dark: bool) {

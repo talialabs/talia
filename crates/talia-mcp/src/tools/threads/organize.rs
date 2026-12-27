@@ -102,14 +102,37 @@ impl Services {
     /// One look at the run the settle waits for. True when nothing is left to
     /// wait for.
     async fn try_settle(&self, asked: &Asked) -> Result<bool, ToolError> {
+        // This looks every second for as long as the turn takes, so only the run
+        // is read until it ends.
+        let only = RecordFilter {
+            run_ids: Some(vec![asked.run_id.clone()]),
+            ..RecordFilter::default()
+        };
+        let found = self
+            .reads()?
+            .thread_records(&asked.thread_id, &[RecordField::Runs], only)
+            .await
+            .map_err(unavailable)?;
+        let Some(run) = found.runs.first() else {
+            return Ok(true);
+        };
+        let run = serde_json::to_value(run).map_err(unavailable)?;
+        if !ended(run["status"].as_str().unwrap_or_default()) {
+            return Ok(false);
+        }
         let fields = [
             RecordField::Runs,
             RecordField::Messages,
             RecordField::TurnItems,
         ];
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["user_message"]),
+            turn_item_run_id: Some(asked.run_id.clone()),
+            ..RecordFilter::default()
+        };
         let records = self
             .reads()?
-            .thread_records(&asked.thread_id, &fields, RecordFilter::default())
+            .thread_records(&asked.thread_id, &fields, filter)
             .await
             .map_err(unavailable)?;
         let thread = serde_json::to_value(&records.thread).map_err(unavailable)?;
@@ -167,9 +190,18 @@ impl Services {
                     })
             })
             .collect();
-        if following
-            .iter()
-            .any(|later| !automatic(&later["userMessageId"]))
+        // A wake alone does not keep the thread; a message steered into it does.
+        let written = messages.iter().any(|message| {
+            message["role"] == "user"
+                && following
+                    .iter()
+                    .any(|later| later["id"] == message["runId"])
+                && !automatic(&message["id"])
+        });
+        if written
+            || following
+                .iter()
+                .any(|later| !automatic(&later["userMessageId"]))
         {
             return Ok(true);
         }

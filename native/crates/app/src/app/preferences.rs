@@ -120,6 +120,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "about" => Page::About,
         "archived" => Page::Archived,
         preferences::ACCOUNT_PAGE => Page::Connect,
+        preferences::PHONE_PAGE => Page::Phone,
         _ => return None,
     })
 }

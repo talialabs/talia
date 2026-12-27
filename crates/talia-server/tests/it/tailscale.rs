@@ -138,6 +138,53 @@ async fn tailscale_serve_publishes_and_takes_down() {
     assert!(calls().contains(off), "{}\n{}", calls(), server.log.text());
 }
 
+/// Killed, a server cannot take its route down: the next one does, where nothing
+/// is to be published any more.
+#[tokio::test]
+async fn a_route_that_a_killed_server_left_goes_at_the_next_start() {
+    let home = Home::new();
+    let tailscale = Scripted::new();
+    let calls = || tailscale.read("calls");
+    let start = |serves: bool| {
+        let mut command = command(&home);
+        command.env("PATH", tailscale.path());
+        command.env_remove("TALIA_TEST_SESSION");
+        if serves {
+            command.args(["--tailscale-serve", "--tailscale-serve-port", "8443"]);
+        }
+        command
+    };
+    let mut server = Server::spawn(start(true)).await;
+    let port = port_of(&server);
+    let published = format!("serve --bg --https=8443 http://127.0.0.1:{port}");
+    until("publish", || calls().contains(&published)).await;
+    tailscale.write("serve.json", &route(8443, port));
+
+    // What the app asks before its switch, here of a server that is published.
+    let base = home.base_dir().display().to_string();
+    let words = [
+        "service",
+        "tailscale",
+        "--port",
+        "8443",
+        "--base-dir",
+        &base,
+    ];
+    let mut look = commands::command(&home, &home.project(), &words);
+    let said = look.env("PATH", tailscale.path()).output().await;
+    let said = said.expect("talia runs");
+    let said = String::from_utf8_lossy(&said.stdout).into_owned();
+    assert_eq!(said, "{\"address\":\"https://desktop.invalid:8443\"}\n");
+
+    server.signal(rustix::process::Signal::KILL);
+    server.exit_code().await;
+    let off = "serve --https=8443 --set-path=/ off\n";
+    assert!(!calls().contains(off));
+    let server = Server::spawn(start(false)).await;
+    until("end of the route", || calls().contains(off)).await;
+    server.stop().await;
+}
+
 #[tokio::test]
 async fn pair_gives_a_code_only_for_a_server_it_could_publish() {
     let home = Home::new();

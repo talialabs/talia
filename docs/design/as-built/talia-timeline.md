@@ -45,6 +45,12 @@ omitting the local rows relies on, as upstream relies on object identity.
 
 Compared with upstream through `talia-thread-stream`'s fixtures.
 
+Old tool calls are deleted without an event (`talia-log`, `steps.rs`): `history/cache.rs` therefore also counts a
+thread's items, and in a thread with the mark of a deletion a fold whose first row is gone opens with the rest of its
+run. Without the mark such a row is an invalid cursor, as in the pin; upstream's later code answers so for any row. `expire.rs` says what a call keeps
+without its output (`tests/upstream/expire.mjs` records upstream's); `getTurnItem` answers such a call with `null`,
+which clients show as "Output is no longer available."
+
 ## Missing
 
 - Search.

@@ -23,7 +23,7 @@ const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers
     loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from \
     this machine.";
 
-fn label(kind: Machine) -> &'static str {
+pub(crate) fn label(kind: Machine) -> &'static str {
     match kind {
         Machine::Server => "Server",
         Machine::Cloud => "Cloud VM",
@@ -34,6 +34,8 @@ fn label(kind: Machine) -> &'static str {
         Machine::MacStudio => "Workstation",
     }
 }
+
+pub(crate) const NO_RIGHT: &str = "Your session on this environment cannot change its settings.";
 
 fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let shown = main.server_config().machine();
@@ -46,7 +48,7 @@ fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     // Until the server has said what this session may do, nothing is claimed about it.
     let may = main.may("settings:write");
     let words = match may {
-        Some(false) => "Your session on this environment cannot change its settings.",
+        Some(false) => NO_RIGHT,
         _ => (main.session_unverified()).unwrap_or("The sign other apps show for this machine."),
     };
     let control = match may != Some(true) {
@@ -194,6 +196,11 @@ pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
         if let Some(address) = &shown.more {
             let more = link_button(look, "talia-connect-more", "More info", address.clone());
             return col().gap(6.0).items_start().child(words).child(more);
+        }
+        if shown.asks {
+            let yes = button("talia-connect-unencrypted", "Use it", App::link_unencrypted)
+                .label("Switch Talia Connect on without encryption");
+            return col().gap(6.0).items_start().child(words).child(yes);
         }
         if !shown.in_account {
             return words;

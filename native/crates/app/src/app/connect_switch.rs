@@ -8,8 +8,8 @@
 use rune::{Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::connect::{
-    Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
-    Row, SignIn, Told, looks_like_a_tunnel, over_connect,
+    Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Place,
+    Roster, Row, SignIn, Told, looks_like_a_tunnel, over_connect,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
@@ -48,24 +48,50 @@ pub struct State {
     /// It was heard over the connection there is now, and the page was not closed since: an address
     /// of the time before may lead nowhere.
     fresh: bool,
-    /// The setup after a sign-in needs it, whatever page is shown.
+    /// The setup after a sign-in needs it, or the page about phones, whatever page is shown.
     wanted: bool,
+    /// When it is asked again what this session may do, where that was refused.
+    verify: Option<Millis>,
     /// The press under way.
     switching: Option<Switching>,
     /// The press on "Hold webhooks while offline" that is under way.
     holding: Option<Holding>,
     /// How the last one ended, when not well.
     failure: Option<Failure>,
+    /// The last press sent nothing, as nothing encrypts the way to the machine at this address: the row
+    /// asks whether to go on.
+    unencrypted: Option<String>,
     /// It is to be turned on once somebody is signed in.
     waits: bool,
     /// As of the last look. None where the app has no Talia Connect.
     sign_in: Option<SignIn>,
     /// The address of the account service. None in a picture.
     service: Option<String>,
+    /// Where the account has the machine, as of the last look.
+    listed: Option<String>,
     /// A press has ended, and the account's list is of before it.
     unlisted: bool,
     /// It is the server of the computer that the app runs on.
     this_computer: bool,
+}
+
+/// How a phone that is signed in to the page of Talia Connect gets to a machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PhoneWay {
+    Asking,
+    Reached,
+    /// The tunnel is open, and nobody has looked yet whether it leads here.
+    On,
+    /// It is open, and does not lead here.
+    Shut {
+        why: Option<String>,
+    },
+    /// The machine is in no account.
+    Off,
+    /// It is in another account than that of whoever is signed in here.
+    Anothers,
+    /// The machine is away, too old or does not say it to this session.
+    Unknown,
 }
 
 struct Switching {
@@ -104,6 +130,8 @@ impl State {
             wanted: false,
             // Its answer goes with the old connection. The machine is asked how it stands.
             holding: None,
+            // Another way may be there now: the next press finds out.
+            unencrypted: None,
             ..old
         };
     }
@@ -154,6 +182,7 @@ impl Main {
             waits: state.waits,
             doing: state.switching.as_ref().map(|one| one.step),
             failure: state.failure.as_ref(),
+            unencrypted: state.unencrypted.as_deref(),
             away: state.stale,
             own: match &self.view.way {
                 Some(way) => !over_connect(&way.saved),
@@ -231,6 +260,7 @@ impl Main {
         let state = &mut self.connect_switch;
         state.stale = true;
         state.fresh = false;
+        state.unencrypted = None;
         state.due = None;
         // Whatever comes of that is from before.
         state.asking = None;
@@ -287,13 +317,13 @@ impl Main {
 
     /// Has the state of the link and what this session may do asked for, also when the page is
     /// closed.
-    pub(super) fn want_connect_state(&mut self, wanted: bool, now: Millis) {
+    pub(crate) fn want_connect_state(&mut self, wanted: bool, now: Millis) {
         let new = !std::mem::replace(&mut self.connect_switch.wanted, wanted) && wanted;
         if !wanted || !self.connect_there() {
             return;
         }
         // One that could not be asked is asked again when the page is opened.
-        if self.may(READ).is_none() && self.session_unverified().is_none() {
+        if self.may(READ).is_none() && (new || self.session_unverified().is_none()) {
             self.ask_session();
         }
         if new {
@@ -324,8 +354,23 @@ impl Main {
     }
 
     /// Where its tunnel leads to it, for a pairing link: only while it is linked with Talia Connect,
-    /// the tunnel is open, and nothing is being changed about that.
+    /// the tunnel is open, and nothing is being changed about that. Over a way over which the machine's
+    /// word does not count for that, only where the account has it too.
     pub(crate) fn connect_address(&self) -> Option<String> {
+        self.current_link()?.address(self.listed_at())
+    }
+
+    /// Whether it leads there, and the app does not say where, as it is not sure of it.
+    pub(crate) fn withholds_connect_address(&self) -> bool {
+        { self.current_link() }.is_some_and(|link| link.withholds_address(self.listed_at()))
+    }
+
+    fn listed_at(&self) -> Option<&str> {
+        self.connect_switch.listed.as_deref()
+    }
+
+    /// Its link with Talia Connect as it is now, with nothing being changed about it.
+    fn current_link(&self) -> Option<&LinkState> {
         let state = &self.connect_switch;
         let Known::Read(link) = &state.known else {
             return None;
@@ -333,7 +378,7 @@ impl Main {
         let service = state.service.as_deref();
         let elsewhere = service.is_some_and(|service| link.is_elsewhere(service));
         let holds = state.fresh && !state.stale && state.switching.is_none() && !elsewhere;
-        link.address().filter(|_| holds)
+        holds.then_some(link)
     }
 
     /// Whether the machine was reached at that address when it last looked.
@@ -341,6 +386,39 @@ impl Main {
         match &self.connect_switch.known {
             Known::Read(link) => link.is_reached(),
             _ => None,
+        }
+    }
+
+    /// Whether a phone gets to this machine by the page of the account, for whoever is signed in here
+    /// (`PhoneConnectLink` of the web app's welcome).
+    #[must_use]
+    pub fn phone_way(&self) -> PhoneWay {
+        let state = &self.connect_switch;
+        let refused = self.may(READ).is_none() && self.session_unverified().is_some();
+        if !self.connect_there() || self.may(READ) == Some(false) || refused {
+            return PhoneWay::Unknown;
+        }
+        if !state.fresh || state.stale || state.switching.is_some() {
+            return PhoneWay::Asking;
+        }
+        let link = match &state.known {
+            Known::Read(link) => link,
+            Known::Unread => return PhoneWay::Asking,
+            Known::Old | Known::Failed(_) => return PhoneWay::Unknown,
+        };
+        let service = state.service.as_deref();
+        if !link.linked || !link.is_on() || service.is_some_and(|one| link.is_elsewhere(one)) {
+            return PhoneWay::Off;
+        }
+        if self.connect_is_anothers() {
+            return PhoneWay::Anothers;
+        }
+        match link.is_reached() {
+            Some(true) => PhoneWay::Reached,
+            Some(false) => PhoneWay::Shut {
+                why: self.connect_row().and_then(|row| row.note),
+            },
+            None => PhoneWay::On,
         }
     }
 
@@ -359,8 +437,14 @@ impl Main {
         matches!(&self.connect_switch.known, Known::Read(link) if link.is_anothers(user))
     }
 
-    /// Links the machine, or ends its link, unless something is under way.
-    pub(super) fn switch_connect(&mut self, account: Account, on: bool) {
+    /// Links the machine, or ends its link, unless something is under way. `unencrypted` as in
+    /// [`Ask::Switch`].
+    pub(super) fn switch_connect(
+        &mut self,
+        account: Account,
+        on: bool,
+        unencrypted: Option<String>,
+    ) {
         if self.connect_switch.switching.is_some() || self.connect_switch.holding.is_some() {
             return;
         }
@@ -368,6 +452,7 @@ impl Main {
         let state = &mut self.connect_switch;
         state.waits = false;
         state.failure = None;
+        state.unencrypted = None;
         // What was asked before the press says nothing about after it.
         state.asking = None;
         state.switching = Some(Switching {
@@ -381,7 +466,11 @@ impl Main {
             ended: false,
             behind: false,
         });
-        let ask = Ask::Switch { account, on };
+        let ask = Ask::Switch {
+            account,
+            on,
+            unencrypted,
+        };
         self.act(Action::Connect { number, ask });
     }
 
@@ -405,6 +494,9 @@ impl Main {
                     let on = is_on(&known) == Some(true);
                     state.failure = state.failure.take().filter(|why| why.listed && !on);
                 }
+                if is_on(&known) == Some(true) {
+                    state.unencrypted = None;
+                }
                 if let Known::Read(link) = &known {
                     state.tunnel = link.tunnel().or(state.tunnel.take());
                 }
@@ -423,6 +515,18 @@ impl Main {
                         let on = switching.on;
                         self.connect_done(on, done);
                     }
+                    Told::Unencrypted(address) => {
+                        // Nothing was done: the machine stands as before the press.
+                        self.connect_switch.switching = None;
+                        self.connect_switch.unencrypted = Some(address);
+                        // Whoever has left the page would take it for on.
+                        if !self.connect_switch.shown {
+                            let notice = Notice::info("Talia Connect is not on yet");
+                            let words = "Nothing encrypts the way to the machine. The switch in \
+                                         Sharing & access asks whether to go on.";
+                            self.notify(notice.text(words));
+                        }
+                    }
                 }
             }
         }
@@ -437,6 +541,10 @@ impl Main {
             ended: false,
             behind: false,
         });
+    }
+
+    pub(crate) fn show_connect_question(&mut self, address: &str) {
+        self.connect_switch.unencrypted = Some(address.to_owned());
     }
 
     pub(crate) fn show_connect_failure(&mut self, failure: Failure) {
@@ -498,6 +606,24 @@ impl Main {
         true
     }
 
+    /// Whoever waits for the state waits for what this session may do first. Where that was refused,
+    /// it is asked again after a while: nothing else would.
+    fn verify_again(&mut self, now: Millis) -> Option<Millis> {
+        let refused = self.may(READ).is_none() && self.session_unverified().is_some();
+        let state = &mut self.connect_switch;
+        if !refused || !state.wanted {
+            state.verify = None;
+            return None;
+        }
+        let due = *state.verify.get_or_insert(now + SOON);
+        if due > now {
+            return Some(due);
+        }
+        state.verify = Some(now + SOON);
+        self.ask_session();
+        Some(now + SOON)
+    }
+
     /// What there is to do now, with when to look again.
     fn tend_connect_link(&mut self, now: Millis) -> Option<Millis> {
         let shown = self.own_settings_page() == Some(Page::Access);
@@ -505,7 +631,7 @@ impl Main {
         let there = self.connect_there();
         let state = &mut self.connect_switch;
         state.sign_in.as_ref()?;
-        if !shown {
+        if !shown && !state.wanted {
             state.fresh = false;
         }
         if opened {
@@ -531,7 +657,7 @@ impl Main {
             return None;
         }
         if self.may(READ) != Some(true) && ended.is_none() {
-            return None;
+            return self.verify_again(now);
         }
         // Somebody waits for it in "Use in another app (MCP)", too.
         let runs = self.connect_row().is_some_and(|row| row.command.is_some())
@@ -549,6 +675,21 @@ impl Main {
 }
 
 impl App {
+    /// The machine that the page about phones speaks of, and whether that is this computer: else it
+    /// is the shown one, where the app has none here.
+    pub(crate) fn computer_for_phone(&self) -> (&str, bool) {
+        match self.this_computer() {
+            Some(here) => (here, true),
+            None => (self.shown_server(), false),
+        }
+    }
+
+    /// Where the person's machines are in any browser.
+    pub(crate) fn connect_page_address(&self) -> &str {
+        self.connect_account()
+            .map_or(Place::usual_page(), Account::page_address)
+    }
+
     /// After the servers were heard, and before the row is drawn.
     pub(super) fn tend_connect_switch(&mut self, tx: &mut Tx) -> bool {
         let now = self.time();
@@ -558,6 +699,7 @@ impl App {
         let sign_in = self.connect_sign_in().cloned();
         let (mut changed, mut due, mut asks) = (false, None, false);
         for server in self.all_servers() {
+            let listed = self.connect.origin_of(&server).map(str::to_owned);
             // As the setup after a sign-in names it.
             let here = self.this_computer() == Some(&*server);
             let Some(main) = self.server_mut(&server) else {
@@ -566,6 +708,8 @@ impl App {
             changed |= main.hear_link_behind();
             let state = &mut main.connect_switch;
             changed |= std::mem::replace(&mut state.this_computer, here) != here;
+            changed |= state.listed != listed;
+            state.listed = listed;
             if state.sign_in != sign_in || state.service.as_deref() != service {
                 state.sign_in.clone_from(&sign_in);
                 state.service = service.map(str::to_owned);
@@ -615,14 +759,26 @@ impl App {
                 };
                 let waited = std::mem::take(&mut main.connect_switch.waits);
                 if let Some(account) = account.filter(|_| waited && signed_in) {
-                    main.switch_connect(account, true);
+                    main.switch_connect(account, true, None);
                 }
             });
             return;
         }
         let account = self.connect_account().cloned();
         if let (Some(account), Some(main)) = (account, self.main_mut()) {
-            main.switch_connect(account, on);
+            main.switch_connect(account, on, None);
+        }
+    }
+
+    /// "Use it" below the switch: the yes to the way that was asked about, for this one link. Where the
+    /// client goes over another by now, it asks about that one.
+    pub fn link_unencrypted(&mut self) {
+        let account = self.connect_account().cloned();
+        if let (Some(account), Some(main)) = (account, self.main_mut())
+            && main.connect_row().is_some_and(|row| row.asks)
+        {
+            let address = main.connect_switch.unencrypted.clone();
+            main.switch_connect(account, true, address);
         }
     }
 

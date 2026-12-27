@@ -309,8 +309,14 @@ fn publish_step(look: &Look, app: &App, main: &Main, setup: &Setup) -> El {
     });
     let problem = setup.problem.clone().map(|why| (why, false));
     // Why the last press failed, or why the server cannot be asked.
-    let said = shown.as_ref().filter(|row| row.bad);
-    let said = said.and_then(|row| Some((row.note.clone()?, row.in_account)));
+    let said = shown.as_ref().filter(|row| row.bad || row.asks);
+    let said = said.and_then(|row| {
+        let mut why = row.note.clone()?;
+        if row.asks {
+            why.push_str(" The settings, under Sharing & access, ask whether to go on.");
+        }
+        Some((why, row.in_account))
+    });
     let problem = problem.or(said).map(|(why, in_account)| {
         let there = in_account.then(|| {
             let words = "Talia Connect settings";

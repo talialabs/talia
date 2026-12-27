@@ -47,7 +47,8 @@ Any program on the person's computer can open this address in the app's name, an
 
 ## What is changed, and where
 
-- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own. For the command, `/connect` says on which computer it works. Where `/connect` waits, another account can be chosen. A phone can be told when a thread needs its person (07, below).
+- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia: the page without a computer has the install line (below; none for Windows, there is no version), which breaks on a phone where upstream cuts it off, and a machine that cannot update itself gets `talia update` to copy. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own. For the command, `/connect` says on which computer it works. Where `/connect` waits, another account can be chosen. A phone can be told when a thread needs its person (07, below).
+- `patches/09` and `brand/icon-maskable-512x512.png`: an icon that Android may cut to its own shape, with nothing of the name near the edge.
 - `texts.mjs`: the few texts that the patches add and upstream has no translations of, in all of its languages.
 - `brand/`: our icons (`draw.mjs` draws them from `assets/` and `docs/design/logo/`) and `logo.mjs`.
 - `names.mjs`: upstream's names and ours, and the two texts that stay as they are because they say what is so: the name a linked machine is entered under (`T3 Code · …`), and the default branch prefix (`t3`).
@@ -57,6 +58,12 @@ Any program on the person's computer can open this address in the app's name, an
 The wire is upstream's, also where it says `t3`.
 
 After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, with a small stand-in for Clerk's script.
+
+### The install line
+
+`curl -fsSL https://app.talialabs.dev/get | sh`. `/get` is only a redirect (`_redirects`: 302, `no-store`) to `scripts/get` in `main` on GitHub, so no build of the page holds an old copy. Cloudflare looks at `_redirects` before the files and before "every address is the page"; the app has no route of that name, and its service worker answers no requests.
+
+The long line at the top of `scripts/get` has `--proto '=https' --tlsv1.2`, and this one is as safe without them. The address is written with `https://`, and what it leads to is `https://` as well and is said over that connection. So `curl` speaks plain http only if this page or GitHub sends it there, and either could then as well send a bad script over https. GitHub speaks no TLS older than 1.2, and nobody in between can talk two sides that both know a newer one down to an older. What the script fetches, it still fetches with both, and checks it.
 
 ### Notices on the phone
 
@@ -79,6 +86,7 @@ A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in 
    A pull request that changes the page gets such a run too. Its artifact is called `connect-page-pull-request-…` and is not for putting online. Building here, as above, works as well.
 4. `cd connect/page && wrangler deploy`
    The first time `wrangler deploy --domain app.talialabs.dev`, which gives the Worker its address; later ones keep it.
+5. `curl -sI https://app.talialabs.dev/get` has to say `302`, `no-store` and the address of `scripts/get` on GitHub.
 
 The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt`, those of its libraries in Settings → About.
 

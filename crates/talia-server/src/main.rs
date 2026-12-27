@@ -177,6 +177,9 @@ fn main() -> ExitCode {
         Ok(Command::Service(command)) => {
             return talia_server::service::run(command, program);
         }
+        Ok(Command::LookAtTailscale { base_dir, port }) => {
+            return talia_server::service::look_at_tailscale(&base_dir, port, program);
+        }
         Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
         Ok(Command::Connect(command, state_dir)) => {
             return talia_server::connect::run(command, state_dir);
@@ -199,7 +202,16 @@ fn main() -> ExitCode {
             let usual = std::env::home_dir().unwrap_or_default().join(".talia");
             // One line: whoever wants the rest finds it by that.
             let help = help::of(std::env::args_os().nth(1).as_deref());
-            let line = format!("{} See `{help}`.", ended(&error.to_string()));
+            let error = ended(&error.to_string());
+            let words: Vec<String> = std::env::args_os()
+                .skip(1)
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect();
+            let meant = talia_cli::meant(&words)
+                .map(|meant| format!("`{meant}`"))
+                .filter(|meant| !error.contains(meant.as_str()));
+            let meant = meant.map_or_else(String::new, |meant| format!(" Did you mean {meant}?"));
+            let line = format!("{error}{meant} See `{help}`.");
             eprintln!("{}", hints::put(&line, &usual));
             return ExitCode::from(1);
         }

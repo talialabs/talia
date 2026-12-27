@@ -75,6 +75,12 @@ pub(crate) fn pair_both(store: &Store, link_a: &str, link_b: &str) -> (String, S
     (id_a, id_b)
 }
 
+/// The list of this server's threads is on the disk.
+fn is_kept(home: &std::path::Path, id: &str) -> bool {
+    let copies = std::fs::read_dir(crate::kept_folder(home).join("servers").join(id));
+    { copies.into_iter().flatten().flatten() }.any(|copy| copy.path().join("list.json").exists())
+}
+
 #[test]
 fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -98,6 +104,11 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
     assert_eq!(store.load().expect("a session").environment_id, id_a);
     assert!(runtime.find("two/card").is_some());
+    // The next start reads the kept list once, and a thread of its own writes it: a start before
+    // that has no row of the second server, however long one waits.
+    until(&mut runtime, "the second server's list on the disk", |_| {
+        is_kept(&own.path().join("home"), &id_b)
+    });
     drop(runtime);
 
     // A server that takes the connection and never answers holds nothing up.

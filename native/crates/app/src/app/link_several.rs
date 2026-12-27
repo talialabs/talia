@@ -330,8 +330,8 @@ impl App {
     }
 
     /// Where another machine may reach a saved one, best first (`linkableMachines`): what it says
-    /// itself, the address it is saved under, and where the account has it. One over SSH or the
-    /// account is saved under a name that nothing resolves.
+    /// itself, where this app reaches it now, the address it is saved under, and where the account has
+    /// it. One over SSH or the account is saved under a name that nothing resolves.
     pub(super) fn link_urls(&self, saved: &talia_native_client::Machine) -> Vec<String> {
         let screen = self.screen_of(&saved.environment_id);
         let named = talia_native_client::ssh::over_ssh(&saved.origin) || is_of_account(saved);
@@ -342,7 +342,9 @@ impl App {
         };
         let account = { self.connect.origin_of(&saved.environment_id) }.or_else(last);
         let own = (!named).then_some(saved.origin.as_str());
-        let origins: Vec<&str> = own.into_iter().chain(account).collect();
+        let in_use = screen.and_then(|main| main.view.way.as_ref());
+        let in_use = { in_use.map(|way| way.origin.as_str()) }.filter(|one| !one.is_empty());
+        let origins: Vec<&str> = in_use.into_iter().chain(own).chain(account).collect();
         match screen {
             Some(main) => urls(main.server_config().value(), &origins),
             None => urls(&serde_json::Value::Null, &origins),

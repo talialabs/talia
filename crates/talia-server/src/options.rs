@@ -42,12 +42,11 @@ Usage: talia [start|serve] [options] [cwd]
        talia auth pairing create|list|revoke
        talia auth session issue|list|revoke
        talia auth connect-device list|approve|revoke
-       talia <command> --help   for connect, up, status, service, project,
-                                thread, browser, trace, mcp, theme,
-                                environment, usage and doctor
+       talia <command> --help   what it does and its options, with examples
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
        talia service install [--port <port>] [--host <host>] [--lan]
+                             [--tailscale-serve] [--tailscale-serve-port <port>]
                              [--static-dir <dir>] [--base-dir <dir>]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
@@ -113,82 +112,18 @@ Usage: talia [start|serve] [options] [cwd]
   --completions <bash|zsh|fish|powershell|sh|pwsh>
                      print a script that completes these commands in a shell
 
-  import copies the projects, threads and settings of an installed app to try
-  talia with them. That app may go on running; nothing of it is changed.
-    --from <dir>     the app's data directory. Default: ~/.t3
-    --to <dir>       the new data directory. Default: ~/.talia
-    --replace        keep what is in it as a backup, and import over it
-
-  service runs the installed talia as a service of your user, by systemd or on a
-  Mac by launchd: it starts with the machine (on a Mac when you sign in) and
-  comes back after a crash. The options are those of `serve`; install again to
-  change them. update installs the package in a folder, as `scripts/package.sh`
-  makes one, and restarts with it; when that does not start, the version from before runs
-  again. restart takes what is installed, and starts it when it is stopped.
-  protect (Linux) keeps the server's memory for it when agents fill the
-  machine's: it shows what it adds to systemd's settings, asks, and uses sudo;
-  --undo removes that, --yes asks nothing.
-
-  up sets how your other devices reach this machine: with your account through
-  Talia Connect, or in the local network and the tailnet with a pairing code. It
-  installs the service if there is none, and asks when no way is named.
-    --connect, --lan  open that way; --no-connect and --no-lan close it. The one
-                     that is not named stays as it is
-    --yes            ask nothing; a new machine gets Talia Connect
-    --headless       sign in with a code on any device
-  status shows the service and who can reach it; --json is for scripts.
-
-  update fetches the newest release of talia from GitHub, checks it, installs it
-  and restarts the service with it; when that does not start, the version from
-  before runs again. A talia that you started by hand goes on until you start it
-  again.
-    --channel <channel>  stable, nightly or preview. Default: that of the
-                     installed version
-    --allow-downgrade  also install a version that is older than the installed
-                     one, or when that is no release
-    --yes, -y        restart the service without asking
-    --github-token <token>  for releases that are not public. Others on this
-                     machine can see it while this runs: better set GH_TOKEN or
-                     GITHUB_TOKEN, which are read too
-
-  install makes the command `talia` in ~/.local/bin for the installed version.
-  uninstall removes the service, that command and every installed version; your
-  data stays. It asks first; --yes does not.
-
-  tunnel lets you reach talia from anywhere through a Cloudflare tunnel of your
-  own, which leads https://<host> to http://127.0.0.1:4773 (talia's port). talia
-  keeps a copy of the tunnel's run token and holds the tunnel open itself, now
-  and whenever it runs. remove ends that and forgets the token.
-    --token-file <file>  has the run token, and is not needed afterwards
-    --address <url>      the public address, as it is set at Cloudflare
-  Instead of these, setup can make the tunnel and its DNS record, and remove
-  takes both away again when it gets the API token too:
-    --domain <domain>    a domain in your Cloudflare account
-    --name <name>        for https://<name>.<domain>. Default: talia
-    --api-token-file <file>  an API token with Account > Cloudflare Tunnel > Edit
-                         and Zone > DNS > Edit; - or none reads standard input.
-                         It is not kept.
-    --base-dir <dir>     as above
-
-  connect lets you reach this machine from anywhere with an account of Talia
-  Connect: it signs you in, runs talia in the background when it does not run, and
-  links the machine, which then has an address and a tunnel of its own. login
-  only signs in, status says how it is, unlink ends the link, and logout signs
-  out as well. Both also end a request.
-    --for <email>    without a sign-in on this machine: ask to add it to the
-                     account with this address. Somebody signed in to that
-                     account compares the code and approves it on another
-                     device. request status says how that stands
-    --headless       sign in with a code on any device. By itself over SSH,
-                     without a terminal, without a screen, and in a terminal
-                     of talia or T3 Code
-    --browser        sign in with a browser that comes back to 127.0.0.1:34338
-                     here, over SSH with `ssh -L 34338:127.0.0.1:34338`
-    --json           the answer for scripts, of status and of what is about a
-                     request
-
-  methods lists the calls of the web app as built, placeholder (a fixed, empty
-  or refusing answer) or missing.
+  import     copies the projects, threads and settings of an installed app
+  service    runs the installed talia as a service of your user
+  up         sets how your other devices reach this machine, and runs talia in
+             the background
+  status     shows whether talia runs there and who can reach this machine
+  update     installs the newest release and restarts the service with it
+  install    makes the command `talia` for the installed version
+  uninstall  removes the service, that command and every version; not your data
+  tunnel     lets you reach talia through a Cloudflare tunnel of your own
+  connect    lets you reach this machine from anywhere with an account of Talia
+             Connect
+  methods    lists the calls of the web app and what answers them
 
 A boolean option may be followed by true or false, and --no-<option> is false.
 A variable that is empty counts as not set.
@@ -242,6 +177,12 @@ pub enum Command {
     Import(Import),
     Methods(crate::listing::Show),
     Service(talia_service::Command),
+    /// Whether this data folder's server may be published on the tailnet at this
+    /// https port; without one only whether the administrator lets it be.
+    LookAtTailscale {
+        base_dir: PathBuf,
+        port: Option<u16>,
+    },
     /// With the state directory of the server it is for.
     Tunnel(talia_tunnel::command::Command, PathBuf),
     /// As above.
@@ -541,6 +482,19 @@ impl Surroundings<'_> {
         Ok(base_dir)
     }
 
+    /// As upstream (`runDefaultServerCommand`): a word that is no command and no folder is a
+    /// mistake, and starts nothing. A new folder is named by its path.
+    fn refuse_wrong_command(&self, word: &str) -> Result<(), UsageError> {
+        let is_path = [".", "..", "~"].contains(&word) || word.contains('/');
+        if is_path || self.cwd.join(word).is_dir() {
+            return Ok(());
+        }
+        Err(UsageError(format!(
+            "there is no command and no folder {word}. To start talia in a new folder, name its \
+             path, as in ./{word}"
+        )))
+    }
+
     /// Refuses new data among the versions of talia, which come and go. What is
     /// there already still starts: gives what to say of it.
     fn misplaced(&self, base_dir: &Path, state_dir: &Path) -> Result<Option<String>, UsageError> {
@@ -602,7 +556,7 @@ fn import(
                 replace = true;
                 continue;
             }
-            "-h" | "--help" => return Ok(Command::Help(USAGE)),
+            "-h" | "--help" => return Ok(Command::Help(help::IMPORT)),
             _ => return Err(UsageError(format!("import does not take {argument}"))),
         };
         let value = inline.or_else(|| arguments.next());
@@ -631,7 +585,16 @@ fn service(
     mut arguments: impl Iterator<Item = OsString>,
     around: &Surroundings<'_>,
 ) -> Result<Command, UsageError> {
-    const TAKEN: &[&str] = &["base-dir", "port", "host", "lan", "static-dir", "log-level"];
+    const TAKEN: &[&str] = &[
+        "base-dir",
+        "port",
+        "host",
+        "lan",
+        "static-dir",
+        "log-level",
+        "tailscale-serve",
+        "tailscale-serve-port",
+    ];
     let what = arguments.next().unwrap_or_default();
     let arguments: Vec<OsString> = arguments.collect();
     let command = match what.to_string_lossy().as_ref() {
@@ -647,6 +610,8 @@ fn service(
         "finish-by-hand" => return finish_by_hand(&arguments, around),
         "take-over" => return take_over(&arguments),
         "finish-left" => return finish_left(&arguments, around),
+        // The same for the app on this computer, before and after its switch.
+        "tailscale" => return tailscale(&arguments, around),
         "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help(help::SERVICE)),
         "start" => {
@@ -678,6 +643,36 @@ fn service(
     Ok(Command::Service(talia_service::Command::Install(
         install_options(arguments, &flags, around)?,
     )))
+}
+
+/// The arguments after `service tailscale`: `on` or `off`, or a look at what `on`
+/// would do.
+fn tailscale(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
+    let wrong = || UsageError("service tailscale is for talia's app alone".to_owned());
+    let (mut turns, mut port, mut base_dir) = (None, None, None);
+    let mut arguments = arguments.iter().map(|word| word.to_string_lossy());
+    while let Some(word) = arguments.next() {
+        match word.as_ref() {
+            "on" | "off" if turns.is_none() => turns = Some(word == "on"),
+            "--port" => {
+                let named = arguments.next().and_then(|port| port.parse().ok());
+                port = Some(named.filter(|port| *port > 0).ok_or_else(wrong)?);
+            }
+            "--base-dir" => base_dir = Some(arguments.next().ok_or_else(wrong)?),
+            _ => return Err(wrong()),
+        }
+    }
+    let base_dir = around.base_dir(base_dir.as_deref())?;
+    let port = match (turns, port) {
+        (None, port) => return Ok(Command::LookAtTailscale { base_dir, port }),
+        (Some(false), Some(_)) => return Err(wrong()),
+        (Some(false), None) => None,
+        (Some(true), port) => Some(port.unwrap_or(talia_tailscale::DEFAULT_SERVE_PORT)),
+    };
+    Ok(Command::Service(talia_service::Command::Tailscale {
+        base_dir,
+        port,
+    }))
 }
 
 /// The arguments after `service protect`.
@@ -786,7 +781,9 @@ fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, 
         .iter()
         .map(|word| word.to_string_lossy())
         .collect();
-    match words.as_slice() {
+    // The wizard puts it before what is not an option.
+    let words = words.strip_prefix(&["--".into()]).unwrap_or(&words);
+    match words {
         [] => Err(UsageError(
             "service update needs the folder of a package: `scripts/package.sh` in a checkout \
              makes one, in target/package. `talia update` fetches the newest release"
@@ -823,7 +820,7 @@ fn fetch(
             None => (argument.as_str(), None),
         };
         match (name, &inline) {
-            ("-h" | "--help", None) => return Ok(Command::Help(USAGE)),
+            ("-h" | "--help", None) => return Ok(Command::Help(help::UPDATE)),
             ("--yes" | "-y", None) => fetch.yes = true,
             ("--allow-downgrade", None) => fetch.allow_downgrade = true,
             ("--channel" | "--github-token" | "--base-dir", _) => {
@@ -895,6 +892,7 @@ fn install_options(
             .unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string()),
         lan: options.private_network_only,
         port,
+        tailscale_serve: options.tailscale_serve,
         static_dir: static_dir.transpose()?,
         log_level: flags.get("log-level").map(str::to_owned),
     })
@@ -980,7 +978,7 @@ fn tunnel(
             "--name" => &mut called,
             "--api-token-file" => &mut api_token,
             "--base-dir" => &mut base_dir,
-            "-h" | "--help" => return Ok(Command::Help(USAGE)),
+            "-h" | "--help" => return Ok(Command::Help(help::TUNNEL)),
             "setup" | "status" | "remove" if what.is_none() => {
                 what = Some(argument);
                 continue;
@@ -1102,11 +1100,12 @@ fn connect(
             },
         }
     }
-    if address.is_some() && (what.is_some() || browser.is_some()) {
+    let links = matches!(what.as_deref(), None | Some("link"));
+    if address.is_some() && (!links || browser.is_some()) {
         return refused("--for stands alone: it needs no sign-in here".to_owned());
     }
     let command = match what.as_deref() {
-        None if address.is_some() => Connect::Ask {
+        _ if address.is_some() => Connect::Ask {
             // Without the address: what is refused ends up in logs.
             address: address
                 .unwrap_or_default()
@@ -1162,7 +1161,7 @@ pub fn parse(
     if arguments.next_if(|first| first == "install").is_some() {
         return match arguments.next() {
             None => Ok(Command::Service(talia_service::Command::AddCommand)),
-            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help(USAGE)),
+            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help(help::INSTALL)),
             Some(other) => Err(UsageError(format!(
                 "install does not take {}: it makes the command `talia` for the installed \
                  version. `scripts/install <package>` installs one",
@@ -1175,7 +1174,7 @@ pub fn parse(
         for argument in arguments {
             match argument.to_string_lossy().as_ref() {
                 "--yes" | "-y" => yes = true,
-                "-h" | "--help" => return Ok(Command::Help(USAGE)),
+                "-h" | "--help" => return Ok(Command::Help(help::UNINSTALL)),
                 other => return Err(UsageError(format!("uninstall does not take {other}"))),
             }
         }
@@ -1192,7 +1191,7 @@ pub fn parse(
     }
     if arguments.next_if(|first| first == "methods").is_some() {
         let show = crate::listing::flags(arguments).map_err(UsageError)?;
-        return Ok(show.map_or(Command::Help(USAGE), Command::Methods));
+        return Ok(show.map_or(Command::Help(help::METHODS), Command::Methods));
     }
     let flags = Flags::read(arguments)?;
     if flags.help {
@@ -1200,6 +1199,9 @@ pub fn parse(
     }
     if flags.version {
         return Ok(Command::Version);
+    }
+    if let Some(word) = flags.cwd.as_deref().filter(|_| flags.command.is_none()) {
+        around.refuse_wrong_command(word)?;
     }
     refuse_unbuilt(around.env)?;
     // Upstream does not start with an export setting it cannot read.
@@ -1431,7 +1433,7 @@ mod tests {
             Ok(Command::Version) => Err("version".to_owned()),
             Ok(Command::Import(_)) => Err("import".to_owned()),
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
-            Ok(Command::Service(_)) => Err("service".to_owned()),
+            Ok(Command::Service(_) | Command::LookAtTailscale { .. }) => Err("service".to_owned()),
             Ok(Command::Tunnel(..)) => Err("tunnel".to_owned()),
             Ok(Command::Connect(..)) => Err("connect".to_owned()),
             Err(error) => Err(error.to_string()),
@@ -1447,6 +1449,88 @@ mod tests {
             if !["log-level", "service", "wizard"].contains(name) {
                 assert!(known.contains(name), "{name}");
             }
+        }
+    }
+
+    /// What they know is read here, and what the help shows is known to them.
+    #[test]
+    fn completions_know_the_commands_that_set_up_the_machine() {
+        let around = Surroundings {
+            env: &|_| None,
+            home: Some("/home/u".into()),
+            cwd: "/work".into(),
+            program: None,
+        };
+        let all = talia_cli::setup_options();
+        for (command, options) in &all {
+            for (option, takes_value) in options {
+                let mut words: Vec<OsString> = command.split(' ').map(OsString::from).collect();
+                words.push(format!("--{option}").into());
+                words.extend(takes_value.then(|| "5".into()));
+                let Err(error) = parse(words, &around) else {
+                    continue;
+                };
+                // Something else can be missing, or be wrong with that value.
+                let error = error.to_string();
+                for unknown in ["does not take", "unknown option", "there is no"] {
+                    assert!(!error.contains(unknown), "{command} --{option}: {error}");
+                }
+            }
+        }
+        for own in help::OWN {
+            let Ok(Command::Help(text)) = parse([own.into(), "--help".into()], &around) else {
+                panic!("{own} has no help");
+            };
+            let known: Vec<&str> = { all.iter() }
+                .filter(|(command, _)| command.split(' ').next() == Some(own))
+                .flat_map(|(_, options)| options.iter().map(|(option, _)| *option))
+                .collect();
+            for word in text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-') {
+                let Some(option) = word.strip_prefix("--").filter(|it| !it.is_empty()) else {
+                    continue;
+                };
+                let is_known = known.contains(&option)
+                    || option
+                        .strip_prefix("no-")
+                        .is_some_and(|it| known.contains(&it));
+                // Of every command line.
+                assert!(
+                    is_known || ["help", "log-level"].contains(&option),
+                    "{own} {word}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_word_that_is_no_command_starts_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("here")).unwrap();
+        let around = Surroundings {
+            env: &|_| None,
+            home: Some("/home/u".into()),
+            cwd: folder.path().into(),
+            program: None,
+        };
+        let cwd = |arguments: &str| {
+            let read = parse(arguments.split(' ').map(OsString::from), &around);
+            match read.map_err(|error| error.to_string())? {
+                Command::Run(options) => Ok(options.server.cwd),
+                _ => Err("another command".to_owned()),
+            }
+        };
+        for (typed, below) in [
+            ("here", "here"),
+            ("./conect", "conect"),
+            ("--port 0 here", "here"),
+            // Its own command takes any folder, as upstream's.
+            ("serve conect", "conect"),
+        ] {
+            assert_eq!(cwd(typed), Ok(folder.path().join(below)), "{typed}");
+        }
+        for typed in ["conect", "--port 0 conect", "-- conect"] {
+            let error = cwd(typed).unwrap_err();
+            assert!(error.contains("no command and no folder conect"), "{error}");
         }
     }
 
@@ -1468,7 +1552,7 @@ mod tests {
     #[test]
     fn options_win_over_variables() {
         let env = [("T3CODE_PORT", "4000"), ("T3CODE_HOST", "0.0.0.0")];
-        let options = read("--base-dir ~/t --port=5000 sub", &env).unwrap();
+        let options = read("--base-dir ~/t --port=5000 ./sub", &env).unwrap();
         assert_eq!(options.port, Port::Fixed(5000));
         assert_eq!(options.server.host.as_deref(), Some("0.0.0.0"));
         assert_eq!(options.server.state_dir, Path::new("/home/u/t/userdata"));
@@ -2194,6 +2278,7 @@ mod tests {
             host: "127.0.0.1".to_owned(),
             lan: false,
             port: DEFAULT_PORT,
+            tailscale_serve: None,
             static_dir: None,
             log_level: None,
         };
@@ -2216,6 +2301,31 @@ mod tests {
                 ..plain.clone()
             }))
         );
+        assert_eq!(
+            read("service install --tailscale-serve --tailscale-serve-port 8443"),
+            Ok(install(talia_service::Install {
+                tailscale_serve: Some(8443),
+                ..plain.clone()
+            }))
+        );
+        let published = |port| {
+            Ok(talia_service::Command::Tailscale {
+                base_dir: "/home/u/.talia".into(),
+                port,
+            })
+        };
+        assert_eq!(read("service tailscale on"), published(Some(443)));
+        assert_eq!(
+            read("service tailscale on --port 8443"),
+            published(Some(8443))
+        );
+        assert_eq!(read("service tailscale off"), published(None));
+        for wrong in ["on --port 0", "off --port 1", "up", "on now", "on --lan"] {
+            assert!(
+                read(&format!("service tailscale {wrong}")).is_err(),
+                "{wrong}"
+            );
+        }
         assert_eq!(read("service status"), Ok(talia_service::Command::Status));
         assert_eq!(
             read("service update target/package"),

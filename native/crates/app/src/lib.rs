@@ -154,6 +154,8 @@ mod glance_scenes;
 mod glance_view;
 mod group_box;
 mod group_icon_view;
+pub mod guest_share_scenes;
+mod guest_share_view;
 mod handoff_card;
 mod handoff_link_view;
 mod handoff_request_scenes;
@@ -188,6 +190,7 @@ pub mod live_html_view;
 mod logo;
 pub mod look;
 mod low_limits_view;
+mod machine_menu_view;
 mod machines_map_scenes;
 mod machines_map_view;
 mod many_scenes;
@@ -233,6 +236,8 @@ mod pasted_view;
 pub mod pdf;
 pub mod pdf_scenes;
 mod pdf_view;
+mod phone_scenes;
+mod phone_view;
 mod pill_scenes;
 mod pill_view;
 mod pin_view;
@@ -1164,6 +1169,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     browse_view::head_menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
+    machine_menu_view::layers(app, main, dark, &mut menus);
     // The card's own menu, whose press is of the pane the card is of.
     if let Some(talk) = talk.filter(|_| expanded) {
         let mut card = Vec::new();
@@ -1193,6 +1199,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         questions.extend(asked.into_iter().map(of_page));
     }
     snooze_dialog::view(app, main, dark, &mut questions);
+    guest_share_view::dialog(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);
     mcp_sign_in_card::dialog(app, main, dark, &mut questions);
     link_card::dialog(app, main, dark, &mut questions);

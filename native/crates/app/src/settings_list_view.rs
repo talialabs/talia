@@ -45,6 +45,7 @@ const GROUPS: &[&[(Page, &Icon)]] = &[
     ],
     &[
         (Page::Environments, &icons::SERVER),
+        (Page::Phone, &icons::QR_CODE),
         (Page::Links, &icons::LINK),
         (Page::Access, &icons::SHIELD),
         (Page::Secrets, &icons::KEY),
@@ -67,7 +68,7 @@ fn offered(app: &App, main: &Main, page: Page) -> bool {
         Page::Secrets => main.offers_secrets(),
         // A system that cannot take a picture has no row that leads nowhere.
         Page::SnapShots => app.snapshots.is_some(),
-        Page::Connect => app.connect_sign_in().is_some(),
+        Page::Connect | Page::Phone => app.connect_sign_in().is_some(),
         _ => true,
     }
 }
@@ -124,6 +125,7 @@ fn summary(app: &App, main: &Main, page: Page, dark: bool) -> String {
         Page::Environments => main.environment.clone(),
         Page::Links => "Links between machines".to_owned(),
         Page::Connect => "Your account".to_owned(),
+        Page::Phone => "Talia on your other devices".to_owned(),
         Page::Access => "Pairing, network access".to_owned(),
         Page::Secrets => "Secret providers".to_owned(),
         Page::Maintenance => "Background activity, storage".to_owned(),

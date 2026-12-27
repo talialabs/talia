@@ -1,0 +1,3 @@
+# The install line, `curl -fsSL <this page>/get | sh`. It only leads on, so that no build of the page keeps an old copy.
+/get https://raw.githubusercontent.com/talialabs/talia/main/scripts/get 302
+/get/ https://raw.githubusercontent.com/talialabs/talia/main/scripts/get 302

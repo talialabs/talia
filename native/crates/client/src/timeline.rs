@@ -1326,6 +1326,7 @@ mod tests {
             resume: Default::default(),
             stamps: Default::default(),
             alone: None,
+            shared: None,
             id: "t".into(),
             items: items.into(),
             runs: runs

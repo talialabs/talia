@@ -18,6 +18,7 @@ mod http;
 mod links;
 mod mcp;
 mod mcp_url;
+mod meant;
 mod pair;
 mod paths;
 mod project;
@@ -39,6 +40,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use change::{Local, LocalError, OpenData, OpenLocal, Opening, OpeningData};
+pub use meant::meant;
 use talia_kernel::Env;
 use talia_prims::Random;
 
@@ -126,6 +128,22 @@ pub fn wizard(
 pub fn server_options() -> impl Iterator<Item = &'static str> {
     let flags = commands::SERVER_ROOT.flags.iter();
     flags.flat_map(|flag| std::iter::once(flag.name).chain(spec::aliases(flag.name)))
+}
+
+/// Every command that sets up this machine, as its words, with each option that the completions
+/// and the wizard know for it, and whether that takes a value.
+pub fn setup_options() -> Vec<(String, Vec<(&'static str, bool)>)> {
+    fn walk(spec: &spec::Spec, before: &str, found: &mut Vec<(String, Vec<(&'static str, bool)>)>) {
+        let path = format!("{before} {}", spec.name).trim().to_owned();
+        let flags = spec.flags.iter();
+        let flags = flags.map(|flag| (flag.name, flag.kind != spec::Kind::Switch));
+        found.push((path.clone(), flags.collect()));
+        spec.commands.iter().for_each(|it| walk(it, &path, found));
+    }
+    let mut found = Vec::new();
+    let own = commands::top().filter(|spec| commands::has_bare_switches(spec.name));
+    own.for_each(|spec| walk(spec, "", &mut found));
+    found
 }
 
 /// Standard output, without a panic when whoever reads it has left.

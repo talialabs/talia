@@ -278,6 +278,7 @@ impl ClaudeEvents {
                     input: call.input.clone(),
                     output: output.value().map(Some),
                     output_omitted: None,
+                    output_expired: None,
                 })
             }
         };
