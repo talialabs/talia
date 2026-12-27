@@ -8,6 +8,7 @@ use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
 
+use crate::about_view::open_link;
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::small_menu::Act;
 use crate::app::{App, Main, PaneId};
@@ -325,12 +326,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             scope
         })
         .children(repository_crumbs(look, main))
-        .children(main.diff_commit().map(|sha| {
-            let sha = commits::short(sha).to_owned();
-            col()
-                .key("diff-commit")
-                .child(text(sha).font(TINY.mono()).color(look.muted))
-        }))
+        .children(main.diff_commit().map(|sha| shown_commit(look, main, sha)))
         .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()));
     // Two pickers leave less room for the rest.
     let picks = main.diff_base().is_some() || !main.diff_sections().is_empty();
@@ -360,6 +356,40 @@ fn open_list(app: &mut App, tx: &mut Tx, menu: Menu) {
         if by_keys && main.diff().menu.is_some() {
             tx.focus_next_in("diff-menu", true);
         }
+    }
+}
+
+/// What a press opens the commit's page with, where the forge has one.
+fn host_link(look: &Look, key: String, sha: &str, address: String) -> El {
+    row()
+        .key(key)
+        .focusable(true)
+        .label(format!("Open commit {} on host", commits::short(sha)))
+        .radius(5.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            // The list of commits closes, as a menu does.
+            if let Some(main) = app.main_mut() {
+                main.diff_mut().menu = None;
+            }
+            open_link(app, &address, tx);
+        })
+}
+
+/// The commit that is shown, beside the scope; a press opens it on the forge.
+fn shown_commit(look: &Look, main: &Main, sha: &str) -> El {
+    let words = text(commits::short(sha).to_owned())
+        .font(TINY.mono())
+        .color(look.muted);
+    match main.commit_address(sha) {
+        Some(address) => host_link(look, "diff-commit".to_owned(), sha, address)
+            .role("link")
+            .px(3.0)
+            .gap(3.0)
+            .child(words)
+            .child(icon(&icons::EXTERNAL, 10.0).color(look.muted)),
+        None => col().key("diff-commit").child(words),
     }
 }
 
@@ -1070,7 +1100,25 @@ fn commit_rows(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
                     .font(TINY.mono())
                     .color(look.muted),
             );
-        if on { line.fill(look.hover) } else { line }
+        let line = if on { line.fill(look.hover) } else { line };
+        let Some(address) = main.commit_address(&commit.sha) else {
+            return line;
+        };
+        let link = host_link(
+            look,
+            format!("commit-link:{}", commit.sha),
+            &commit.sha,
+            address,
+        )
+        .role("menuitem")
+        .size(24.0, 24.0)
+        .justify_center()
+        .child(icon(&icons::EXTERNAL, 12.0).color(look.muted));
+        row()
+            .gap(2.0)
+            .items_center()
+            .child(line.grow(1.0).min_w(0.0))
+            .child(link)
     }));
     if list.commits.is_empty() {
         rows.push(said("No commits on this branch.".to_owned()));

@@ -1130,6 +1130,55 @@ fn a_diff_that_git_refuses_says_why() {
 }
 
 #[test]
+fn a_commit_is_linked_to_its_page_on_the_host() {
+    const SHA: &str = "4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0";
+    let identity = |app: &mut App, identity: Value| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for one in &mut shell.projects {
+            let identity = serde_json::from_value(identity.clone()).expect("an identity");
+            Arc::make_mut(one).repository_identity = Some(identity);
+        }
+        main.view.shell = Arc::new(shell);
+    };
+    let link = "Open commit 4f1c2a9 on host";
+    let mut runtime = scene("panel");
+    runtime.update(|app, _| {
+        identity(
+            app,
+            json!({"provider": "github", "canonicalKey": "github.com/harbour/lamp",
+                "locator": {"remoteUrl": "git@github.com:harbour/lamp.git"}}),
+        );
+    });
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    answer(
+        &mut runtime,
+        "review.getBranchCommits",
+        json!({"truncated": false, "commits": [{"sha": SHA, "subject": "Sound the signal at once",
+            "committedAt": "2026-12-21T11:55:00Z"}]}),
+    );
+    assert_eq!(
+        main_of(&runtime).commit_address(SHA),
+        Some(format!("https://github.com/harbour/lamp/commit/{SHA}"))
+    );
+    assert!(says(&runtime, link), "in the list of commits");
+    press(&mut runtime, "Sound the signal at once");
+    assert!(says(&runtime, link), "beside the scope");
+
+    // A repository on no forge has no page to open.
+    runtime.update(|app, _| {
+        identity(
+            app,
+            json!({"canonicalKey": "git.example.com/harbour/lamp",
+                "locator": {"remoteUrl": "git@git.example.com:harbour/lamp.git"}}),
+        );
+    });
+    settle(&mut runtime);
+    assert!(!says(&runtime, link));
+}
+
+#[test]
 fn a_commit_of_the_branch_is_shown_and_left() {
     let mut runtime = scene("panel");
     press(&mut runtime, "Diff scope: Branch changes");
