@@ -124,6 +124,6 @@ try {
     if (!ending) console.log(`ready. Threads: ${THREADS.map(({ id, title }) => `${id} (${title})`).join(", ")}`);
   }
 } catch (error) {
-  console.error(error);
+  if (!ending) console.error(error); // a start that was stopped fails, and rightly
   await end("it did not start");
 }
