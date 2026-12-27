@@ -30,6 +30,48 @@ pub struct Held {
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct State(pub PutAway, pub LayoutPrefs, pub bool, pub bool);
 
+/// What a press of a corner's button brought up came before this. Known until the keyboard is moved
+/// in another way, by the keys of the tabs: one that is put away has another id when it is back.
+#[derive(Default)]
+pub(super) struct Turned {
+    terminals: Option<Before>,
+    panel: Option<Before>,
+    /// The terminal that was in front when they were put away, and its thread.
+    front: Option<(ThreadRef, String)>,
+    /// A button's press is being done, which moves the keyboard itself.
+    turning: bool,
+}
+
+struct Before {
+    thread: ThreadRef,
+    /// The tab with the keyboard.
+    keyboard: String,
+    /// The one in front among the thread's own tabs.
+    side: Option<String>,
+    /// The side panel was not there.
+    folded: bool,
+}
+
+impl Before {
+    fn of(layout: &Layout, thread: &ThreadRef) -> Option<Self> {
+        Some(Self {
+            thread: thread.clone(),
+            keyboard: layout.tab()?.content.key(),
+            side: { layout.side_of(thread) }
+                .and_then(Pane::shown)
+                .map(|tab| tab.content.key()),
+            folded: layout.panel_of(thread).is_none(),
+        })
+    }
+}
+
+/// The tab with this key, if it is in front in its pane.
+fn in_front(layout: &Layout, key: &str) -> Option<String> {
+    let mut shown = layout.visible();
+    let tab = shown.find(|tab| tab.content.key() == key)?;
+    Some(tab.id.clone())
+}
+
 fn is_terminal(surface: &str) -> bool {
     surface.starts_with("terminal:")
 }
@@ -687,7 +729,8 @@ impl Main {
     }
 
     /// ⌘J: the terminals go below their conversation, or where else "Terminals open" says, or
-    /// behind it when they are there (`toggleThreadTerminalPane`). False when the thread has none.
+    /// behind it when they are there and drawn (`toggleThreadTerminalPane`). False when the thread
+    /// has none.
     pub(super) fn toggle_terminal_tabs(&mut self) -> bool {
         let Some(thread) = self.panel_thread() else {
             return false;
@@ -695,6 +738,16 @@ impl Main {
         if self.drawer_of(&thread.thread).is_empty() {
             return false;
         }
+        // Of panes that are drawn one at a time only this tab is in sight.
+        let alone = self.focused_tab().filter(|_| self.shows_one_pane());
+        let alone = alone.map(|tab| tab.id.clone());
+        let keyboard = self.layout().and_then(Layout::tab);
+        let keyboard = keyboard.map(|tab| tab.content.key());
+        let front = self.tabs.turned.front.take();
+        let front = front.filter(|(of, _)| *of == thread).map(|(_, key)| key);
+        let before = self.tabs.turned.terminals.take();
+        let before = before.filter(|before| before.thread == thread);
+        let mut put_away = None;
         self.arrange_companions(|companions, layout, ids| {
             let to = companions.usual("terminal:");
             let folded = to == Where::Panel && companions.0.folded.contains(&thread.key());
@@ -707,8 +760,11 @@ impl Main {
                 there.map(|(tab, _)| tab.clone()).collect()
             };
             let there = at(to);
-            let shown = { all.iter() }.find(|(tab, _)| is_shown(layout, tab));
-            let shown = shown.cloned();
+            let is_drawn = |tab: &str| {
+                is_shown(layout, tab)
+                    && (folded || alone.as_deref().is_none_or(|alone| alone == tab))
+            };
+            let shown = all.iter().find(|(tab, _)| is_drawn(tab)).cloned();
             let Some(chat) = layout.chat_of(&thread, None) else {
                 return;
             };
@@ -722,7 +778,17 @@ impl Main {
                 return;
             }
             if !is_there {
-                let last = there.last().cloned();
+                // The one that was in front there, also behind the pane that is drawn alone.
+                let last = there.iter().find(|tab| is_shown(layout, tab)).cloned();
+                let last = last.or_else(|| {
+                    let mut tabs = all.iter().map(|(tab, _)| tab);
+                    let was = |tab: &&String| {
+                        let at = layout.find_tab(tab);
+                        at.map(|at| layout.tab_at(at).content.key()) == front
+                    };
+                    tabs.find(was).cloned()
+                });
+                let last = last.or_else(|| there.last().cloned());
                 let last = last.or_else(|| shown.map(|(tab, _)| tab));
                 let last = last.or_else(|| all.last().map(|(tab, _)| tab.clone()));
                 for from in [Where::Tabs, Where::Below] {
@@ -735,18 +801,33 @@ impl Main {
                 }
                 return;
             }
+            put_away = shown.and_then(|(tab, _)| {
+                let at = layout.find_tab(&tab)?;
+                Some((thread.clone(), layout.tab_at(at).content.key()))
+            });
+            // The conversation comes before those among its tabs, or what was in front of it.
+            let mut side = layout.pane_at(chat).active.clone();
             if to == Where::Tabs {
-                layout.focus_tab(&talk, ids);
-                return;
+                let was = before.as_ref().and_then(|before| before.side.as_ref());
+                let mut tabs = layout.pane_at(chat).tabs.iter();
+                let was =
+                    tabs.find(|tab| Some(&tab.content.key()) == was && !there.contains(&tab.id));
+                side = was.map(|tab| tab.id.clone());
+            } else {
+                let to = Destination::Pane {
+                    pane: layout.pane_at(chat).id.clone(),
+                    index: Some(chat.tab + 1),
+                };
+                layout.move_tabs(&there, &to, ids);
             }
-            let shown = layout.pane_at(chat).active.clone();
-            let to = Destination::Pane {
-                pane: layout.pane_at(chat).id.clone(),
-                index: Some(chat.tab + 1),
-            };
-            layout.move_tabs(&there, &to, ids);
-            layout.focus_tab(&shown.unwrap_or(talk), ids);
+            // The panel came for them only.
+            if to == Where::Panel && before.as_ref().is_some_and(|before| before.folded) {
+                layout.fold_panel(&thread, &mut companions.0);
+            }
+            layout.focus_tab(&side.unwrap_or(talk), ids);
+            give_back(layout, keyboard.as_deref(), before.as_ref(), ids);
         });
+        self.tabs.turned.front = put_away;
         true
     }
 
@@ -841,6 +922,10 @@ impl Main {
         };
         let mut done = true;
         let drawn = self.side_pane_shown();
+        let keyboard = self.layout().and_then(Layout::tab);
+        let keyboard = keyboard.map(|tab| tab.content.key());
+        let before = self.tabs.turned.panel.take();
+        let before = before.filter(|before| before.thread == thread);
         // A browser's page in front floats; set first, so that its socket goes on through the fold.
         let put_away = { self.panel_tab() }
             .filter(|_| drawn)
@@ -849,6 +934,7 @@ impl Main {
         self.arrange_companions(|companions, layout, ids| {
             if drawn {
                 layout.fold_panel(&thread, &mut companions.0);
+                give_back(layout, keyboard.as_deref(), before.as_ref(), ids);
                 return;
             }
             companions.unfold(layout, &thread, ids);
@@ -862,6 +948,51 @@ impl Main {
             }
         });
         done
+    }
+
+    /// The button of the side panel, or its key: it goes away or comes back; where nothing ever
+    /// was, it is what can be opened, or the tab of "Side pane opens on".
+    pub(crate) fn turn_side_pane(&mut self) {
+        let before = self.before().filter(|_| !self.side_pane_shown());
+        self.turning(|main| {
+            if !main.toggle_side_tabs() {
+                main.open_side_pane();
+            }
+        });
+        if before.is_some() {
+            self.tabs.turned.panel = before;
+        }
+    }
+
+    /// The button of the terminals, or its key. False where a shell has no folder.
+    pub(super) fn turn_terminals(&mut self) -> bool {
+        let before = self.before().filter(|_| !self.drawer_shown());
+        let done = self.turning(Self::toggle_or_open_terminal);
+        if before.is_some() {
+            self.tabs.turned.terminals = before;
+        }
+        done
+    }
+
+    fn before(&self) -> Option<Before> {
+        Before::of(self.layout()?, &self.panel_thread()?)
+    }
+
+    fn turning<T>(&mut self, press: impl FnOnce(&mut Self) -> T) -> T {
+        self.tabs.turned.turning = true;
+        let done = press(self);
+        self.tabs.turned.turning = false;
+        done
+    }
+
+    /// The keyboard was moved from `before`: where a button took it from is no way back any more.
+    pub(super) fn forget_turned(&mut self, before: Option<&Layout>) {
+        let of = |layout: &Layout| layout.tab().map(|tab| tab.content.key());
+        let now = self.tabs.layout.as_ref().and_then(of);
+        if !self.tabs.turned.turning && before.and_then(of) != now {
+            self.tabs.turned.terminals = None;
+            self.tabs.turned.panel = None;
+        }
     }
 
     /// The tab in front in the side panel gets the keyboard. False when there is none.
@@ -1040,6 +1171,16 @@ impl Main {
             }
         });
         Some(was)
+    }
+}
+
+/// Something was put away. The keyboard stays where it was, and goes back to where it was before if
+/// it was in that: `before` the press that brought it up. Else the conversation keeps it.
+fn give_back(layout: &mut Layout, keyboard: Option<&str>, before: Option<&Before>, ids: Ids) {
+    let stays = keyboard.and_then(|key| in_front(layout, key));
+    let back = before.and_then(|before| in_front(layout, &before.keyboard));
+    if let Some(tab) = stays.or(back) {
+        layout.focus_tab(&tab, ids);
     }
 }
 

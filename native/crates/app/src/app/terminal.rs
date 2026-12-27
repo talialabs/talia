@@ -1363,13 +1363,19 @@ impl Main {
     /// ⌘J: the thread's terminals are shown or put away; there is one afterwards. False where a
     /// shell has no folder.
     pub fn toggle_terminal(&mut self) -> bool {
+        self.turn_terminals()
+    }
+
+    pub(super) fn toggle_or_open_terminal(&mut self) -> bool {
         if self.toggle_terminal_tabs() {
             return true;
         }
         if self.terminal_place().is_none() {
             return false;
         }
-        self.open_terminal();
+        // From the conversation: beside a terminal of the side panel, which has the keyboard, it
+        // would be one more of those.
+        self.in_pane(self.talk_pane(), Self::open_terminal);
         true
     }
 

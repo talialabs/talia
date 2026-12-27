@@ -73,6 +73,8 @@ pub struct State {
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
     side_fill: Option<SideFill>,
+    /// What the buttons of the corner go back to.
+    pub(super) turned: companions::Turned,
     /// The window was last drawn too narrow for panes beside each other.
     narrow: Cell<bool>,
     /// The window was last drawn so narrow that the web app lays what stands beside the
@@ -225,6 +227,7 @@ impl Main {
         });
         self.tabs.layout = Some(layout);
         self.tabs.companions = companions;
+        self.forget_turned(before.as_ref());
         self.follow_conversation();
         if self.give_row() {
             if let Some(before) = &before {
