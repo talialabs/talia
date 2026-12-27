@@ -4085,6 +4085,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - Where the bytes come from: the system's player gets an address on `127.0.0.1` with 128 random bits for one
   file. The app passes each range it asks for on to the checked server and streams the answer back, so a large
   file of another machine is never loaded whole and the player never sees the session or the signed address.
+  A Mac's player reads on to the end of the file while it stands still, 10 MB in the first 5 seconds of a line of
+  20 Mbit/s, and `preferredForwardBufferDuration` changes nothing. So once such a player has its picture and nobody
+  plays it, the relay lets no more than 1 MB of each answer through (`Source::Hold`); it asks again after a minute, and
+  after 90 seconds it still began 80 ms after the press. GStreamer stops by itself after 3 MB and gives up a request
+  that brings nothing for 15 seconds, so it is not held back.
   Not Rune's `MediaStream`: on a Mac its loader reads one after another on one queue, and "to the end of the
   file" loads the rest whole.
 - The server's address of a file lasts an hour. One that breaks off after that is asked for again and goes on at

@@ -16,6 +16,7 @@ use talia_native::player_scenes::{
 };
 use talia_native::viewer_scenes::serve;
 use talia_native::{host_with, scenes};
+use talia_native_client::attached::Source;
 use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, Refusal, Store};
 
@@ -241,6 +242,44 @@ fn a_file_that_is_gone_says_so_and_is_asked_for_again_only_by_its_button() {
     serve(runtime.state.main_mut().expect("the main screen"));
     settle(&mut runtime);
     assert_eq!(face(&runtime, RUN).lost, None);
+}
+
+#[test]
+fn a_video_that_nobody_plays_is_held_back_and_let_go_when_it_plays() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    let holds = |runtime: &Runtime<App>| -> Vec<bool> {
+        let all = actions(runtime);
+        let held = all.iter().filter_map(|action| match action {
+            Action::Fetch {
+                source: Source::Hold { address, held },
+                ..
+            } if address.ends_with("run.mp4") => Some(*held),
+            _ => None,
+        });
+        held.collect()
+    };
+    woken(&mut runtime);
+    assert!(holds(&runtime).is_empty(), "this player stops by itself");
+
+    made.reads_on.set(true);
+    let run = made.clip("run.mp4");
+    run.state.set(State::Loading);
+    woken(&mut runtime);
+    assert!(holds(&runtime).is_empty(), "its picture is not here yet");
+    run.state.set(State::Ready);
+    woken(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(holds(&runtime), [true]);
+
+    let play = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.press_player(RUN);
+        woken(runtime);
+    };
+    play(&mut runtime);
+    assert_eq!(holds(&runtime), [true, false]);
+    play(&mut runtime);
+    assert_eq!(holds(&runtime), [true, false, true]);
 }
 
 #[test]

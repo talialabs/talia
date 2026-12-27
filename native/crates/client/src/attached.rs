@@ -104,6 +104,9 @@ pub enum Source {
     /// a [`Played`](crate::media_relay::Played) with an address on this machine, and no bytes of the
     /// file are got yet.
     Played(String),
+    /// Nothing to get: the player with this address of [`Played`](Self::Played) stands still and is
+    /// held back, or is let go again.
+    Hold { address: String, held: bool },
     /// An HTML file of the server's by the path it gave, for the system's web engine, which gets
     /// what lies beside it too. Answers as [`Played`](Self::Played) does. `at` is the address the
     /// engine has the same file at: it stays, though the server's path is another every time.

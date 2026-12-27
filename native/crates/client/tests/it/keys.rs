@@ -26,6 +26,8 @@ use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
 const TOKEN: &str = "made-up-token-of-a-test";
+/// How many bytes a long recording has.
+const LONG: usize = 24 * 1024 * 1024;
 
 /// What answers at the saved address: the server the session is of, on the connections it took
 /// before `moved`, and another one on every later connection.
@@ -98,7 +100,13 @@ impl Address {
                 return;
             }
             if text.starts_with("get /api/assets/signed/run.mp4 ") {
-                if stream.write_all(&ranged(&text)).await.is_err() {
+                if stream.write_all(&ranged(&text, 1000)).await.is_err() {
+                    return;
+                }
+                continue;
+            }
+            if text.starts_with("get /api/assets/signed/long.mp4 ") {
+                if stream.write_all(&ranged(&text, LONG)).await.is_err() {
                     return;
                 }
                 continue;
@@ -158,14 +166,14 @@ impl Address {
 }
 
 /// A thousand bytes that count, of which a part is given as it was asked for.
-fn ranged(request: &str) -> Vec<u8> {
+fn ranged(request: &str, size: usize) -> Vec<u8> {
     let asked = header(request, "range: bytes=").expect("a range");
     let (first, last) = asked.split_once('-').expect("a range");
     let first: usize = first.parse().expect("a number");
-    let last = last.parse().unwrap_or(999).min(999);
+    let last = last.parse().unwrap_or(size - 1).min(size - 1);
     let head = format!(
         "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\n\
-         Content-Range: bytes {first}-{last}/1000\r\nAccept-Ranges: bytes\r\n\
+         Content-Range: bytes {first}-{last}/{size}\r\nAccept-Ranges: bytes\r\n\
          Set-Cookie: secret=1\r\nContent-Length: {}\r\n\r\n",
         last + 1 - first
     );
@@ -488,6 +496,79 @@ async fn the_systems_player_gets_the_parts_it_asks_for_and_nothing_of_another_se
         "{head}"
     );
     address.given_nothing();
+}
+
+/// What comes until nothing more does for a while. Real time, as above.
+async fn read_on(stream: &mut TcpStream) -> usize {
+    let mut part = vec![0; 64 * 1024];
+    let mut all = 0;
+    while let Ok(Ok(read @ 1..)) =
+        tokio::time::timeout(Duration::from_millis(700), stream.read(&mut part)).await
+    {
+        all += read;
+    }
+    all
+}
+
+#[tokio::test]
+async fn a_player_that_stands_still_does_not_get_the_rest_until_it_plays() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let origin = format!("http://{}", listener.local_addr().expect("a port"));
+    let _serving = tokio::spawn(Arc::new(Address::default()).serve(listener));
+    let mut client = Client::start(
+        Session {
+            origin,
+            environment_id: "mine".to_owned(),
+            label: "A box".to_owned(),
+            token: TOKEN.into(),
+        },
+        || {},
+    )
+    .expect("a client");
+    let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
+    connected.await.expect("connected");
+    let fetch = |client: &Client, number, source| {
+        client.act(Action::Fetch {
+            number,
+            source,
+            decode: |_| None,
+        });
+    };
+    let path = "/api/assets/signed/long.mp4".to_owned();
+    fetch(&client, 1, Source::Played(path));
+    let played = loop {
+        if let Some(Event::Fetched { number: 1, file }) = client.next_event().await {
+            break Played::read(&file.expect("an address").bytes).expect("an address");
+        }
+    };
+    let hold = |client: &Client, held| {
+        let address = played.address.clone();
+        fetch(client, 2, Source::Hold { address, held });
+    };
+    let (at, path) = { played.address.strip_prefix("http://") }
+        .and_then(|rest| rest.split_once('/'))
+        .expect("an address");
+
+    hold(&client, true);
+    while !matches!(
+        client.next_event().await,
+        Some(Event::Fetched { number: 2, .. })
+    ) {}
+    let mut stream = TcpStream::connect(at).await.expect("a relay");
+    let asked = format!(
+        "GET /{path} HTTP/1.1\r\nHost: {at}\r\nRange: bytes=0-\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(asked.as_bytes()).await.expect("asked");
+    let first = read_on(&mut stream).await;
+    let megabyte = 1024 * 1024;
+    assert!((megabyte..3 * megabyte).contains(&first), "{first}");
+
+    // It is let go and held back again at once: the last word counts.
+    hold(&client, false);
+    hold(&client, true);
+    hold(&client, false);
+    let rest = read_on(&mut stream).await;
+    assert!(first + rest > LONG, "{first} and {rest}");
 }
 
 #[tokio::test]

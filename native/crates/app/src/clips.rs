@@ -76,6 +76,12 @@ pub trait Clips {
     fn sound(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip>;
     /// A sound that was read by [`Clips::read`]. None where nothing can be heard.
     fn read_sound(&self, sound: AudioClip, waker: Option<Waker>) -> Option<Rc<dyn Clip>>;
+    /// Whether a player that stands still reads on to the end of its file, whatever else waits for
+    /// the line. A Mac's does, whatever it is told (`preferredForwardBufferDuration`); GStreamer
+    /// stops after 3 MB, and gives up a request that brings nothing for 15 seconds.
+    fn read_on(&self) -> bool {
+        false
+    }
     /// Reads a sound's file beside the thread that draws, and wakes the app when it has.
     fn read(&self, bytes: Arc<[u8]>, waker: Option<Waker>) -> Receiver<Decoded> {
         read(bytes, waker)
@@ -117,6 +123,10 @@ impl Clips for Machine {
             player.set_waker(waker);
         }
         Some(Rc::new(Read { player, length }))
+    }
+
+    fn read_on(&self) -> bool {
+        cfg!(target_os = "macos")
     }
 }
 

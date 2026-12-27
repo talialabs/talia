@@ -1406,6 +1406,10 @@ impl Worker {
     fn get(&self, number: u64, source: Source, decode: Decoder) {
         let keys = self.gate.keys();
         let relay = Arc::clone(&self.relay);
+        // Here and not beside the others: the last word counts.
+        if let Source::Hold { address, held } = &source {
+            relay.hold(address, *held);
+        }
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
             let file = fetch(&keys, &relay, source, decode).await;
@@ -1810,6 +1814,8 @@ async fn fetch(
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
         Source::Played(path) => told_place(relay.open(keys, &path).await)?,
+        // `Worker::get` has done it.
+        Source::Hold { .. } => Arc::default(),
         Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
         Source::App(path) => told_place(relay.app(keys, &path).await)?,
         // The path was signed for this session.

@@ -2,7 +2,8 @@
 //! it wants by itself, and knows neither the session nor which server is the right one. So it is
 //! given an address on this machine; what it asks there is asked of the checked server
 //! ([`Keys::request`]) and passed on as it comes, a range as a range. Nothing is kept, and what the
-//! player gives up is given up at the server too.
+//! player gives up is given up at the server too. A player that reads on while it stands still is
+//! held back ([`Relay::hold`]): the line belongs to what is looked at.
 //!
 //! An address holds 128 random bits and names one file. It works until the client is gone, and no
 //! longer than the server's own signature on the file does.
@@ -18,8 +19,9 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use futures_util::stream;
 use http_body_util::combinators::BoxBody;
-use http_body_util::{BodyExt as _, Empty};
+use http_body_util::{BodyExt as _, Empty, StreamBody};
 use hyper::body::Bytes;
 use hyper::header::{self, HeaderName, HeaderValue};
 use hyper::service::service_fn;
@@ -27,6 +29,7 @@ use hyper::{HeaderMap, Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::{Deserialize, Serialize};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::file_tools;
@@ -39,6 +42,10 @@ use crate::pictures;
 const MOST: usize = 256;
 /// How long the server may take to say what the file is.
 const PATIENCE: Duration = Duration::from_secs(30);
+
+/// What an answer still brings once its player is held back: the picture of the place it stands at,
+/// where somebody moves it to another one too.
+const WHILE_HELD: u64 = 1024 * 1024;
 
 const ASKED: [HeaderName; 3] = [header::RANGE, header::IF_RANGE, header::IF_NONE_MATCH];
 const TOLD: [HeaderName; 5] = [
@@ -86,6 +93,7 @@ struct Shared {
     secret: String,
     path: String,
     kind: Kind,
+    held: watch::Sender<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -185,8 +193,20 @@ impl Relay {
             secret,
             path: path.to_owned(),
             kind,
+            held: watch::Sender::new(false),
         });
         Ok(Played { address, size })
+    }
+
+    /// The player of the file at an address that [`Relay::open`] gave stands still, and gets no more
+    /// than [`WHILE_HELD`] of each answer until it is let go again. Its requests stay open, so it goes
+    /// on where it was.
+    pub(crate) fn hold(&self, address: &str, held: bool) {
+        let files = Arc::clone(&lock(&self.0).files);
+        let secret = address.split('/').nth(3).unwrap_or_default();
+        if let Some(file) = lock(&files).iter().find(|file| file.secret == secret) {
+            file.held.send_replace(held);
+        }
     }
 
     async fn port(&self, keys: &Keys) -> std::io::Result<u16> {
@@ -305,6 +325,29 @@ fn passed<'a>(
         .filter_map(|name| Some((name, from.get(name)?)))
 }
 
+/// `body` as it comes, but no more than [`WHILE_HELD`] of it while its player is `held`.
+fn held_back(body: hyper::body::Incoming, held: watch::Receiver<bool>) -> Body {
+    let parts = stream::unfold(
+        (body, held, WHILE_HELD),
+        |(mut body, mut held, mut left)| async move {
+            let is_held = *held.borrow();
+            if is_held && left == 0 {
+                // A file that is forgotten holds nobody back.
+                let _ = held.wait_for(|held| !held).await;
+            }
+            if !is_held || left == 0 {
+                left = WHILE_HELD;
+            }
+            let part = body.frame().await?;
+            if let Some(bytes) = part.as_ref().ok().and_then(|part| part.data_ref()) {
+                left = left.saturating_sub(bytes.len() as u64);
+            }
+            Some((part, (body, held, left)))
+        },
+    );
+    StreamBody::new(parts).boxed()
+}
+
 async fn answer(
     keys: &Keys,
     files: &Mutex<VecDeque<Shared>>,
@@ -318,15 +361,15 @@ async fn answer(
     let found = {
         let files = lock(files);
         let file = files.iter().find(|file| file.secret == secret);
-        file.map(|file| (file.path.clone(), file.kind))
+        file.map(|file| (file.path.clone(), file.kind, file.held.subscribe()))
     };
-    let found = found.and_then(|(path, kind)| match kind {
-        Kind::File(_) => Some((path, kind)),
-        Kind::App => (inside == APP).then_some((path, kind)),
+    let found = found.and_then(|(path, kind, held)| match kind {
+        Kind::File(_) => Some((path, kind, held)),
+        Kind::App => (inside == APP).then_some((path, kind, held)),
         Kind::Page if climbs(inside) => None,
-        Kind::Page => Some((file_tools::beside(&path, inside)?, kind)),
+        Kind::Page => Some((file_tools::beside(&path, inside)?, kind, held)),
     });
-    let Some((path, kind)) = found else {
+    let Some((path, kind, held)) = found else {
         return bare(StatusCode::NOT_FOUND);
     };
     let mut asked = Request::builder().method(request.method()).uri(path);
@@ -346,7 +389,10 @@ async fn answer(
             StatusCode::BAD_GATEWAY
         });
     }
-    let mut answer = Response::new(body.boxed());
+    let mut answer = Response::new(match kind {
+        Kind::File(_) => held_back(body, held),
+        Kind::Page | Kind::App => body.boxed(),
+    });
     *answer.status_mut() = parts.status;
     let told = answer.headers_mut();
     for (name, value) in passed(&parts.headers, &TOLD) {

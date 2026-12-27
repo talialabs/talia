@@ -94,6 +94,8 @@ struct Held {
     room: Option<(u32, u32)>,
     place: Option<Place>,
     clip: Option<Rc<dyn Clip>>,
+    /// The address on this machine that it reads from, and whether it is held back there.
+    reads: Option<(String, bool)>,
     size: Option<u64>,
     /// When its clip was made, from the first look at it.
     opened: Option<Millis>,
@@ -129,6 +131,7 @@ impl Held {
             room,
             place: None,
             clip: None,
+            reads: None,
             size: None,
             opened: None,
             turn: 0,
@@ -170,6 +173,17 @@ impl Held {
         if let Some(clip) = &self.clip {
             clip.pause();
         }
+    }
+
+    /// What is to be said where it reads from, if that is news: one that has its picture and that
+    /// nobody plays needs no more.
+    fn hold(&mut self) -> Option<Source> {
+        let stands = self.state() == State::Ready && !self.wanted;
+        let (address, held) = self.reads.as_mut()?;
+        (std::mem::replace(held, stands) != stands).then(|| Source::Hold {
+            address: address.clone(),
+            held: stands,
+        })
     }
 
     fn state(&self) -> State {
@@ -392,6 +406,9 @@ impl Main {
                             held.size = played.size;
                         }
                         main.open_player(&key, &played.address);
+                        if let Some(held) = main.seen.players.held.get_mut(&key) {
+                            held.reads = Some((played.address, false));
+                        }
                         main.want_bars(&key);
                     },
                 );
@@ -689,6 +706,8 @@ impl Main {
         let waker = self.players.waker.clone();
         let mut failed = Vec::new();
         let mut sizes = Vec::new();
+        let mut holds = Vec::new();
+        let read_on = clips.as_ref().is_some_and(|clips| clips.read_on());
         let mut changed = false;
         let mut due = None;
         for (key, held) in &mut self.seen.players.held {
@@ -717,6 +736,9 @@ impl Main {
                 held.pause();
             }
             held.note();
+            if read_on {
+                holds.extend(held.hold());
+            }
             let opened = *held.opened.get_or_insert(now);
             let old = now >= opened + AGAIN;
             if held.state() == State::Failed {
@@ -733,6 +755,9 @@ impl Main {
                 held.drawn = face;
                 changed = true;
             }
+        }
+        for hold in holds {
+            self.get_file(hold, |_| None, |_, _| {});
         }
         for (key, size) in sizes {
             self.learn_shape(&key, size);

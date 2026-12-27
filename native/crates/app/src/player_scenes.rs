@@ -139,6 +139,8 @@ pub struct Made {
     pub reads: Cell<bool>,
     /// Nothing is known of a new one yet, as of one over a slow line.
     pub slow: Cell<bool>,
+    /// They read on while they stand still, as a Mac's do.
+    pub reads_on: Cell<bool>,
 }
 
 impl Made {
@@ -188,6 +190,10 @@ impl Clips for Shelf {
 
     fn read_sound(&self, _: AudioClip, _: Option<Waker>) -> Option<Rc<dyn Clip>> {
         Some(self.0.make("read", false))
+    }
+
+    fn read_on(&self) -> bool {
+        self.0.reads_on.get()
     }
 
     /// At once, and always the same swell.

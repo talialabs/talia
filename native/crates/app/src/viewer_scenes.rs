@@ -184,7 +184,10 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                         Source::Played(path) | Source::App(path) | Source::Shown { path, .. } => {
                             played(&path)
                         }
-                        Source::Own(_) | Source::Reach | Source::AgentIcon(_) => continue,
+                        Source::Own(_)
+                        | Source::Reach
+                        | Source::Hold { .. }
+                        | Source::AgentIcon(_) => continue,
                         Source::Web(_) => named("/harbour.png").into(),
                         Source::Media { kind: true, .. } => b"image/png".as_slice().into(),
                         Source::Media {
