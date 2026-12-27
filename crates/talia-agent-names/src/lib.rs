@@ -1,0 +1,228 @@
+//! What agents call talia and its tools.
+//!
+//! Everything talia stores, shows, counts and puts on the wire has upstream's
+//! names: the server `t3-code`, the tool `t3_thread_send`. The agent of a
+//! thread here reads talia's: `talia`, `thread_send`. The two meet only where
+//! an agent is told something ([`text`], [`shown`]) and where it calls
+//! something ([`stored`], [`stored_call`], [`stored_server`]). What is recorded
+//! from upstream stays as recorded and goes through [`text`] when it is read.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+use serde_json::Value;
+
+/// The server's name as agents get it.
+pub const SERVER: &str = "talia";
+/// The server again, for the tools Codex may not call from its code mode.
+pub const DIRECT_SERVER: &str = "talia-direct";
+/// Upstream's names of the two, which stay on the wire.
+pub const STORED_SERVER: &str = "t3-code";
+pub const STORED_DIRECT_SERVER: &str = "t3-code-direct";
+
+/// Every tool there is or was: upstream's name, and talia's where it differs.
+const TOOLS: &str = include_str!("../data/tools.txt");
+
+struct Names {
+    shown: HashMap<&'static str, &'static str>,
+    stored: HashMap<&'static str, &'static str>,
+}
+
+static NAMES: LazyLock<Names> = LazyLock::new(|| Names {
+    shown: tools().collect(),
+    stored: tools().map(|(stored, shown)| (shown, stored)).collect(),
+});
+
+/// Upstream's name of each tool with talia's.
+pub fn tools() -> impl Iterator<Item = (&'static str, &'static str)> {
+    TOOLS
+        .lines()
+        .map(|line| line.split_once(' ').unwrap_or((line, line)))
+}
+
+/// What an agent calls a tool. A name of nobody's stays.
+#[must_use]
+pub fn shown(tool: &str) -> &str {
+    NAMES.shown.get(tool).copied().unwrap_or(tool)
+}
+
+/// Upstream's name of a tool an agent named. One that already has it, as an
+/// agent from before the renaming says it, stays.
+#[must_use]
+pub fn stored(tool: &str) -> &str {
+    NAMES.stored.get(tool).copied().unwrap_or(tool)
+}
+
+/// Upstream's name of the server an agent named.
+#[must_use]
+pub fn stored_server(server: &str) -> &str {
+    match server {
+        SERVER => STORED_SERVER,
+        DIRECT_SERVER => STORED_DIRECT_SERVER,
+        server => server,
+    }
+}
+
+/// `mcp__talia__thread_send` as it is stored. Only for the name of a call that
+/// an agent made: any other name stays, also one of another server.
+#[must_use]
+pub fn stored_call(name: &str) -> Cow<'_, str> {
+    for (server, stored_as) in [
+        (SERVER, STORED_SERVER),
+        (DIRECT_SERVER, STORED_DIRECT_SERVER),
+    ] {
+        let tool = name
+            .strip_prefix("mcp__")
+            .and_then(|rest| rest.strip_prefix(server)?.strip_prefix("__"));
+        if let Some(tool) = tool {
+            return Cow::Owned(format!("mcp__{stored_as}__{}", stored(tool)));
+        }
+    }
+    Cow::Borrowed(name)
+}
+
+/// The other way round: a stored call as the agent of a thread is told of it.
+#[must_use]
+pub fn shown_call(name: &str) -> Cow<'_, str> {
+    let at = [
+        ("mcp__t3-code__", SERVER),
+        ("mcp__t3-code-direct__", DIRECT_SERVER),
+    ];
+    for (prefix, server) in at {
+        if let Some(tool) = name.strip_prefix(prefix) {
+            return Cow::Owned(format!("mcp__{server}__{}", shown(tool)));
+        }
+    }
+    Cow::Borrowed(shown(name))
+}
+
+/// A file, a folder, an address or a longer name goes on here.
+fn joins(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-' | '/' | '\\' | '@' | '~' | '$')
+}
+
+/// A server's words as the agent of a thread here reads them: talia's name and
+/// its tools'. Only for text that the server wrote, never for what a person or
+/// an agent did. What stays: the names of upstream's folders, addresses,
+/// variables and GitHub app.
+#[must_use]
+pub fn text(words: &str) -> Cow<'_, str> {
+    static OLD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?P<call>mcp__t3[-_]code(?P<direct>-direct)?__(?P<tool>[a-z0-9_]*))",
+            r"|(?P<tag>t3_code(?:_[a-z0-9_]+)?)",
+            r"|(?P<name>t3_[a-z][a-z0-9_]*)",
+            r"|(?P<server>t3-code(?P<second>-direct)?)",
+            r"|(?P<kept>T3 Code for GitHub)",
+            r"|(?P<connect>T3 Connect)",
+            r"|(?P<app>T3 Code|T3)",
+            r"|`t3(?P<command> [a-z][^`]*)?`",
+        ))
+        .expect("the pattern is written here")
+    });
+    OLD.replace_all(words, |found: &Captures<'_>| {
+        let whole = found.get(0).expect("the whole match");
+        let before = words[..whole.start()].chars().next_back();
+        let after = words[whole.end()..].chars().next();
+        let old = whole.as_str();
+        if let Some(command) = found.name("command") {
+            return format!("`talia{}`", command.as_str());
+        }
+        if old == "`t3`" {
+            return "`talia`".to_owned();
+        }
+        // The end of a tag has a slash before it, a tool of the server one behind.
+        let starts = before.is_some_and(|c| joins(c) && !(c == '/' && found.name("tag").is_some()));
+        let is_app = found.name("app").is_some();
+        let goes_on = after.is_some_and(|c| joins(c) && c != '/' && !(c == '-' && is_app));
+        if starts || goes_on {
+            return old.to_owned();
+        }
+        let server = |direct: &str| match found.name(direct) {
+            Some(_) => DIRECT_SERVER,
+            None => SERVER,
+        };
+        if let Some(tool) = found.name("tool") {
+            return format!("mcp__{}__{}", server("direct"), renamed(tool.as_str()));
+        }
+        if let Some(tag) = found.name("tag") {
+            return tag.as_str().replacen("t3_code", "talia", 1);
+        }
+        if let Some(name) = found.name("name") {
+            return renamed(name.as_str()).to_owned();
+        }
+        if found.name("server").is_some() {
+            return server("second").to_owned();
+        }
+        if found.name("kept").is_some() {
+            return old.to_owned();
+        }
+        match found.name("connect") {
+            Some(_) => "Talia Connect".to_owned(),
+            None => "talia".to_owned(),
+        }
+    })
+}
+
+/// A tool's name, or the start of several (`t3_widget_*`).
+fn renamed(tool: &str) -> &str {
+    let known = shown(tool);
+    if known == tool && tool.ends_with('_') {
+        return tool.strip_prefix("t3_").unwrap_or(tool);
+    }
+    known
+}
+
+/// [`text`] of every string in a value. Keys stay.
+pub fn texts(value: &mut Value) {
+    match value {
+        Value::String(words) => {
+            if let Cow::Owned(new) = text(words) {
+                *words = new;
+            }
+        }
+        Value::Array(values) => values.iter_mut().for_each(texts),
+        Value::Object(values) => values.values_mut().for_each(texts),
+        _ => {}
+    }
+}
+
+/// JSON recorded from upstream, with talia's names in its texts.
+///
+/// # Errors
+/// When it is no JSON.
+pub fn recorded(json: &str) -> serde_json::Result<Value> {
+    let mut value = serde_json::from_str(json)?;
+    texts(&mut value);
+    Ok(value)
+}
+
+/// What may still say `T3 Code`, `t3-code` or `t3_` to an agent, and why.
+pub const ALLOWED: &[(&str, &str)] = &[
+    ("T3 Code for GitHub", "the GitHub app has this name"),
+    (
+        "import_from_t3_code",
+        "the tool that reads the real T3 Code",
+    ),
+    (
+        "t3_context",
+        "the envelope of what a person attached, which upstream's web app writes too",
+    ),
+];
+
+/// The first old name in what an agent is given, if there is one.
+#[must_use]
+pub fn old_name(given: &str) -> Option<&'static str> {
+    let mut rest = given.to_owned();
+    for (allowed, _) in ALLOWED {
+        rest = rest.replace(allowed, "");
+    }
+    ["T3 Code", "t3-code", "t3_"]
+        .into_iter()
+        .find(|old| rest.contains(old))
+}
+
+#[cfg(test)]
+mod tests;

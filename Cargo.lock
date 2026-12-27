@@ -4751,6 +4751,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-agent-names"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "talia-agent-scope"
 version = "0.1.0"
 dependencies = [
