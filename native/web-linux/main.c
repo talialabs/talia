@@ -29,6 +29,8 @@ static int out;
 static gboolean is_app;
 /* As long as an MCP app's longest message, with what stands before it (LONGEST of mcp.rs). */
 #define LONGEST (1024 * 1024 + 64)
+/* A side of what GTK shows over a page. */
+#define LONGEST_OVER 2048
 
 void say(const char *what, const char *with) {
   /* A line is a message: an address has no line breaks, and nothing else is passed on. */
@@ -235,12 +237,53 @@ static gboolean has_box(void) {
   return ran && status == 0;
 }
 
+/* What GTK shows over a page (the picture of what is dragged, a tooltip, a list of choices) is as large as the
+ * page likes, and GTK ends this program, with all its tabs, when it gets no memory for one. Each such window
+ * says here how large it is to be, by what is in it and by what was asked for. What is beyond is cut off. */
+static GtkWidgetClass theirs;
+static void cuts(GtkWidget *window, int *least, int *wished) {
+  if (gtk_window_get_window_type(GTK_WINDOW(window)) != GTK_WINDOW_POPUP) return;
+  *least = MIN(*least, LONGEST_OVER);
+  *wished = MIN(*wished, LONGEST_OVER);
+}
+static void width(GtkWidget *window, int *least, int *wished) {
+  theirs.get_preferred_width(window, least, wished);
+  cuts(window, least, wished);
+}
+static void height(GtkWidget *window, int *least, int *wished) {
+  theirs.get_preferred_height(window, least, wished);
+  cuts(window, least, wished);
+}
+static void width_for(GtkWidget *window, int height, int *least, int *wished) {
+  theirs.get_preferred_width_for_height(window, height, least, wished);
+  cuts(window, least, wished);
+}
+static void height_for(GtkWidget *window, int width, int *least, int *wished) {
+  theirs.get_preferred_height_for_width(window, width, least, wished);
+  cuts(window, least, wished);
+}
+static void asked(GtkWidget *window, GtkOrientation way, int *least, int *wished) {
+  theirs.adjust_size_request(window, way, least, wished);
+  cuts(window, least, wished);
+}
+/* Before GTK makes a kind of window from this one: that has it then as well. */
+static void cut_windows(void) {
+  GtkWidgetClass *windows = g_type_class_ref(GTK_TYPE_WINDOW);
+  theirs = *windows;
+  windows->get_preferred_width = width;
+  windows->get_preferred_height = height;
+  windows->get_preferred_width_for_height = width_for;
+  windows->get_preferred_height_for_width = height_for;
+  windows->adjust_size_request = asked;
+}
+
 int main(int count, char **words) {
   /* What a library prints is no message to the app. */
   out = dup(1);
   dup2(2, 1);
   gboolean boxed = has_box();
   gtk_init(NULL, NULL);
+  cut_windows();
   if (count < 2 || out < 0) return 2;
   if (!strcmp(words[1], "tabs")) return tabs(count, words, boxed);
   is_app = count > 2 && !strcmp(words[2], "app");

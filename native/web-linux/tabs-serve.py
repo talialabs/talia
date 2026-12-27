@@ -123,6 +123,22 @@ PAGES = {
     "/": HOME,
     "/two": "<!doctype html><title>Two</title><h1>Two",
     "/child": "<!doctype html><title>Child</title><button style='position:absolute;left:0;top:0;width:200px;height:200px' onclick=\"opener.document.title='from the child';window.close()\">x",
+    # What is shown over the page is as large as the page likes: what is dragged, a tooltip, a list.
+    "/huge": """<!doctype html><title>huge</title><style>*{margin:0}</style>
+<div draggable=true style='width:200px;height:200px'>x</div><p style='height:100px'>x</p><select style='width:200px;height:100px'></select>
+<script>const picture = new Image(); let n = 0;
+picture.onload = () => document.title = 'huge ' + picture.width;
+picture.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12000" height="12000"><rect width="12000" height="12000" fill="green"/></svg>');
+ondragstart = event => {
+  event.dataTransfer.setData('text/plain', 'x');
+  event.dataTransfer.setDragImage(picture, 5, 5);
+  document.title = 'begins ' + ++n;
+};
+ondragend = () => document.title = 'ends ' + n;
+document.querySelector('p').title = 'w\\n'.repeat(3000);
+for (let i = 0; i < 5; i++) document.querySelector('select').add(new Option('w'.repeat(20000) + i));
+addEventListener('pointermove', event => { if (event.target.matches('p')) document.title = 'over'; });
+document.querySelector('select').onpointerdown = () => document.title = 'opens';</script>""",
     "/unasked": "<title>unasked",
     "/flood": "<title>flood</title><script>let n=0;setInterval(()=>{for(let i=0;i<500;i++)document.title='flood '+(++n)},1);</script>",
     "/dark": "<title>?</title><script>const q=matchMedia('(prefers-color-scheme: dark)');const t=()=>document.title='dark '+q.matches;q.onchange=t;t()</script>",

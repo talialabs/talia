@@ -103,6 +103,11 @@ for one in '1 /agent' '1 /agent-frame' '1073741824 /quay' '1073741824 /quay-fram
 never '^said\|1\|.*(quay|gate|two)'
 never '^said\|1073741824\|.*gate|^said\|1073741825\|.*(/quay"|two)'
 for one in 26 27 28 29 30 31; do heard "popup\|1\|10737418$one\|1\|1"; done
+# A page chooses how large a tooltip, a list and the picture of what is dragged are. None ends the program.
+run "" "$here/huge-steps"
+for one in 'huge 12000' over opens 'begins 1' 'ends 1'; do heard "at\|1\|1\|BASE/huge\|$one\|0\|0\|0"; done
+heard 'at\|2\|1\|BASE/two\|Two\|0\|0\|0'
+heard 'ended Ok\(Some\(0\)\)'
 # Whatever a page asks for, and however: an agent has only what Chromium opens as a tab.
 parts=()
 for part in 0 1 2 3; do

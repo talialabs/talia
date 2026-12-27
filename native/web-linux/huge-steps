@@ -1,0 +1,31 @@
+# What GTK shows over a page, larger than there is memory for: a tooltip, a list, and the picture of what is
+# dragged. Then another tab, which goes with the program if it ends.
+> here 0 1
+size 1 640 480 2
+> open 1 BASE/huge
+> seen 1 1
+focus 1
+wait 2000
+at 1 50 250
+wait 100
+at 1 52 252
+wait 2000
+at 1 50 350
+wait 200
+press
+wait 1500
+key Escape
+wait 500
+at 1 50 30
+hold
+wait 100
+at 1 60 40
+at 1 65 58
+wait 700
+at 1 70 70
+wait 700
+at 1 75 80
+let
+wait 700
+> open 2 BASE/two
+wait 1500
