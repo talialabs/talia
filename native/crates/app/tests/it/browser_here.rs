@@ -11,7 +11,8 @@ use talia_native::app::browser::PAGE;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Server, poll};
 use talia_native::web_engine::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Frame, News, Place, Profile, Question, Way,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Frame, Hand, News, Place, Profile, Question,
+    Way,
 };
 use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
 use talia_native_client::browser::Seen;
@@ -1002,6 +1003,124 @@ fn files_of_a_page_are_the_persons_unless_an_agent_acts_in_it() {
     assert_eq!(downloads(true), 1);
 }
 
+fn frame(shade: u8) -> News {
+    News::Frame(Some(Frame {
+        rgba: Arc::new([shade, shade, shade, 255].repeat(64 * 48)),
+        size: (64, 48),
+        points: (64.0, 48.0),
+    }))
+}
+
+/// Of a page without any script of ours: the button is there as for one of the server's, and the movie
+/// comes into the person's own folder.
+#[test]
+fn the_person_records_their_own_tab_wherever_it_goes() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_5");
+    trial.says(0, vec![place(1, "https://a.example/", "A")]);
+    assert!(!trial.page(0).opened.drives);
+    assert!(!trial.named("Record page"), "there is nowhere to put it");
+    let movies = trial.folder.path().join("movies");
+    let folder = movies.clone();
+    trial.runtime.update(move |app, _| {
+        app.downloads = Some(folder);
+    });
+    trial.tick();
+    trial.did(0);
+    let saved = || {
+        let all = std::fs::read_dir(&movies).into_iter().flatten().flatten();
+        all.map(|one| one.path()).collect::<Vec<_>>()
+    };
+    let asked = |trial: &Trial| {
+        let did = trial.did(0);
+        did.iter().any(|one| matches!(one, Does::Frame(_)))
+    };
+    let presses = |trial: &mut Trial| {
+        trial.runtime.click("browser-record");
+        trial.tick();
+    };
+
+    presses(&mut trial);
+    let did = trial.did(0);
+    assert!(
+        did.contains(&Does::Kept(true)) && did.contains(&Does::Frame(true)),
+        "{did:?}"
+    );
+    assert!(trial.named("Stop recording"));
+    trial.says(0, vec![frame(10)]);
+    trial.says(0, vec![News::Hand(Hand::Move(9.0, 9.0)), frame(90)]);
+
+    // It goes on where nobody looks.
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Diff);
+    });
+    trial.tick();
+    assert!(trial.did(0).contains(&Does::Seen(false)));
+    trial.says(0, vec![frame(120)]);
+    later(0.1);
+    trial.tick();
+    assert!(asked(&trial));
+
+    // And under the name that a server started anew gives the tab.
+    trial.starts_again("two");
+    let again = calls(&trial.runtime, "preview.open").into_iter();
+    let own = again
+        .filter(|one| one.1["url"] == "https://a.example/")
+        .last();
+    trial.names_one(own.expect("opened again"), "tab_9");
+    trial.says(0, vec![frame(200)]);
+    later(0.1);
+    trial.tick();
+    assert!(asked(&trial));
+    let shown = Surface::Browser("tab_9".to_owned());
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(shown.clone());
+    });
+    trial.tick();
+    assert!(trial.named("Stop recording"));
+
+    // Its page ends and comes again, and is in the same movie.
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Page("It ended.".to_owned()));
+    trial.tick();
+    assert!(trial.named("Stop recording") && trial.named("This page stopped."));
+    trial.runtime.click("browser-again");
+    trial.tick();
+    let again = trial.page(1).did.take();
+    assert!(again.contains(&Does::Kept(true)), "{again:?}");
+    trial.says(1, vec![frame(30)]);
+    assert!(saved().len() == 1);
+
+    presses(&mut trial);
+    for _ in 0..500 {
+        trial.tick();
+        if trial.named("Recording saved") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(trial.named("Recording saved") && trial.named("Add to chat"));
+    let all = saved();
+    let [movie] = all.as_slice() else {
+        panic!("one movie: {all:?}");
+    };
+    let written = std::fs::read(movie).expect("the movie");
+    assert_eq!(&written[4..8], b"ftyp");
+    assert!(trial.page(1).did.take().contains(&Does::Kept(false)));
+
+    // A tab that is closed saves what there is.
+    presses(&mut trial);
+    trial.says(1, vec![frame(30)]);
+    trial.runtime.update(|app, _| {
+        { app.main_mut() }
+            .expect("main")
+            .close_surface("browser:tab_9");
+    });
+    trial.tick();
+    assert_eq!(saved().len(), 2);
+}
+
 /// As in T3 Code: of the page alone, while nobody looks too, and into the file that the server names.
 #[test]
 fn an_agent_has_a_page_recorded_that_nobody_looks_at() {
@@ -1023,13 +1142,6 @@ fn an_agent_has_a_page_recorded_that_nobody_looks_at() {
                 tokio::task::yield_now().await;
             }
         });
-    };
-    let frame = |shade: u8| {
-        News::Frame(Some(Frame {
-            rgba: Arc::new([shade, shade, shade, 255].repeat(64 * 48)),
-            size: (64, 48),
-            points: (64.0, 48.0),
-        }))
     };
     let asked = |trial: &Trial| {
         let did = trial.did(0);

@@ -308,7 +308,8 @@ fn record_button(
     can_save: bool,
 ) -> Option<El> {
     let time = main.page_recording_time(&tab.id);
-    let seen = live.is_some_and(|live| live.size.is_some()) && !tab.url.is_empty();
+    let is_drawn = live.is_some_and(|live| live.size.is_some() || live.here);
+    let seen = is_drawn && (!tab.here || main.shows_page_here()) && !tab.url.is_empty();
     if time.is_none() && !(can_save && seen) {
         return None;
     }

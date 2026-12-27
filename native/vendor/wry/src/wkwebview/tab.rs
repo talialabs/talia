@@ -22,7 +22,7 @@ use objc2::{DefinedClass, MainThreadOnly, Message, available, define_class, msg_
 use objc2_app_kit::{
   NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
   NSAutoresizingMaskOptions, NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSPasteboard, NSPasteboardNameDrag,
-  NSResponder, NSUserInterfaceItemIdentification, NSView,
+  NSResponder, NSUserInterfaceItemIdentification, NSView, NSWindow,
 };
 use objc2_foundation::{
   MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSInteger, NSMutableCopying,
@@ -46,7 +46,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 pub use super::drive::{Button, MenuEdit, Point, Press, Scripts, Stroke};
 pub use super::frame::Frame;
 pub use super::mark::Mark;
-use super::drive::{Drive, Opens};
+use super::drive::{Away, Drive, Opens};
 use super::far::{Decision, Far};
 pub use super::far::{Lead, Names, Rules};
 
@@ -489,6 +489,7 @@ pub(super) struct State {
   /// The key that the page was given last. The very same comes again when the page left it.
   given: RefCell<Option<Retained<NSEvent>>>,
   drive: OnceCell<Rc<Drive>>,
+  away: Away,
 }
 
 fn cut(words: &str, most: usize) -> String {
@@ -546,6 +547,7 @@ impl State {
       left: Cell::new(false),
       given: RefCell::default(),
       drive: OnceCell::new(),
+      away: Away::default(),
     })
   }
 
@@ -1230,6 +1232,10 @@ define_class!(
 );
 
 impl View {
+  pub(super) fn away(&self) -> &Away {
+    &self.ivars().away
+  }
+
   fn undoes(&self) -> Retained<NSUndoManager> {
     let undo = &self.ivars().undo;
     undo.get_or_init(|| NSUndoManager::new(self.mtm())).clone()
@@ -2005,24 +2011,43 @@ impl Tab {
 
   /// Whether the page goes on as one that is looked at while something hides its window.
   pub fn is_kept(&self, is: bool) {
-    if let Some(drive) = self.state.drive.get() {
-      drive.is_kept(is);
-    }
+    super::drive::is_kept(&self.view, is, self.state.drive.get().is_some());
   }
 
   /// Into a window of its own that nobody sees, this large: to be worked in there. [`Tab::put_into`]
   /// takes it back.
   pub fn goes_away(&self, width: f64, height: f64) {
-    if let Some(drive) = self.state.drive.get() {
-      drive.goes_away((width, height));
-    }
+    self.state.away.goes(&self.view, (width, height));
   }
 
   /// Nobody works in it where nobody sees it any more.
   pub fn comes_back(&self) {
-    if let Some(drive) = self.state.drive.get() {
-      drive.comes_back();
+    self.state.away.comes_back();
+  }
+
+  /// How large it is drawn, once it was.
+  pub fn size(&self) -> Option<(f64, f64)> {
+    let size = self.view.bounds().size;
+    (size.width >= 1.0 && size.height >= 1.0).then_some((size.width, size.height))
+  }
+
+  /// Where the person's pointer is on the page, from its corner, and whether a button is down. None
+  /// where something else lies there.
+  pub fn pointer(&self) -> Option<((f64, f64), bool)> {
+    let window = self.view.window()?;
+    let at = NSEvent::mouseLocation();
+    // Also one of another app's.
+    let front = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(at, 0, self.view.mtm());
+    if front != window.windowNumber() {
+      return None;
     }
+    let inside = window.mouseLocationOutsideOfEventStream();
+    let hit = window.contentView()?.hitTest(inside)?;
+    if !hit.isDescendantOf(&self.view) {
+      return None;
+    }
+    let at = self.view.convertPoint_fromView(inside, None);
+    Some(((at.x, at.y), NSEvent::pressedMouseButtons() != 0))
   }
 
   /// None cancels the page's picker.
@@ -2145,6 +2170,7 @@ impl Drop for Tab {
       let content = unsafe { self.view.configuration().userContentController() };
       drive.ends(&content);
     }
+    state.away.ends();
     // Tabs and files that nobody has heard of go too.
     let said = state.said.take();
     drop(said);

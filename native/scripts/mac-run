@@ -443,8 +443,23 @@ SWIFT
   note "        tab: window $x $y $width $height, page $room"
   x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
   touch_() { within 20 "$programs/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
+  # The round button of the address row, the third from its end.
+  touch_ $((${room% *} - 89)) -25
+  shows "the person records the page" "/ \"Home\" .* recorded=true"
   touch_ 60 25
-  shows "a link leads on" "/two \"Two\" loading=false back=true"
+  shows "a link leads on" "/two \"Two\" loading=false back=true .* recorded=true"
+  picture tab-recorded
+  # Where it was before: the time beside the button has moved it a little to the left.
+  touch_ $((${room% *} - 89)) -25
+  shows "and ends it" "/two \"Two\" .* recorded=false"
+  local movie=
+  for _ in $(seq 40); do
+    movie=$(find "$home" "$HOME/Downloads" -name 'browser-recording-*.mp4' -size +10k 2>/dev/null | head -1)
+    [ -n "$movie" ] && grep -q moov "$movie" && break
+    sleep 0.25
+  done
+  if [ -n "$movie" ]; then note "ok      tab: the movie is there: $(wc -c < "$movie") bytes"; cp "$movie" "$out/tab-recorded.mp4"; else error "tab: there is no movie"; fi
+  picture tab-movie
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/\" & return"
   shows "⌘L is the app's address field, and leads somewhere" "/ \"Home\" loading=false back=true"

@@ -313,10 +313,7 @@ impl Main {
             let is_seen = page.watcher.is_some();
             host.shown(&key, is_seen);
             // Before what is done in it: a page that is not drawn takes no press.
-            let is_used = host.is_used(&key) || page.film.is_some();
-            if std::mem::replace(&mut page.is_kept, is_used) != is_used {
-                page.does(Does::Kept(is_used));
-            }
+            page.keeps(host.is_used(&key) || page.is_recorded());
             if is_seen {
                 page.was_seen = true;
                 page.size = None;

@@ -201,7 +201,8 @@ pub enum Does {
     Door(Way),
     /// What is done in the page for an agent, of those orders that no other word here is for.
     Driven(Order),
-    /// Whether it draws and takes presses also while nobody sees it, since an agent works in it.
+    /// Whether it draws and takes presses also while nobody sees it, since an agent works in it or it
+    /// is recorded.
     Kept(bool),
     /// How large it is for as long as nobody has looked at it.
     Size(u16, u16),
@@ -360,6 +361,8 @@ pub enum News {
     /// What the page shows, or that it shows what it did the last time. Only the page: what the app or
     /// the system draws over it is not in it, nor an agent's pointer.
     Frame(Option<Frame>),
+    /// What the person's pointer did on the page, said before the frame that was asked for after it.
+    Hand(Hand),
     /// Of a tab that agents work in: what its page's script says, what came of an order, and when a
     /// load begins and its page comes, all in the order in which they were.
     Driven(driver::Heard),
@@ -372,6 +375,77 @@ pub struct Frame {
     pub size: (u32, u32),
     /// How large the page is drawn, in points.
     pub points: (f64, f64),
+}
+
+/// What the person's pointer does on a page, in points from the corner of the page as it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hand {
+    Move(f64, f64),
+    /// The first button went down, and the last one came up.
+    Down(f64, f64),
+    Up(f64, f64),
+    Left,
+}
+
+/// What the pointer did since a recording last asked. While nothing is recorded that is no more than
+/// the last few things.
+#[derive(Debug, Default)]
+pub(super) struct Hands {
+    did: Vec<Hand>,
+    at: Option<(f64, f64)>,
+    /// How many buttons are down.
+    pub(super) held: u32,
+}
+
+const MOST_HANDS: usize = 32;
+
+impl Hands {
+    pub(super) fn button(&mut self, is_down: bool) {
+        let was = self.held;
+        self.held = if is_down {
+            was + 1
+        } else {
+            was.saturating_sub(1)
+        };
+        if let Some((x, y)) = self.at {
+            match (was, self.held) {
+                (0, 1) => self.adds(Hand::Down(x, y)),
+                (1, 0) => self.adds(Hand::Up(x, y)),
+                _ => {}
+            }
+        }
+    }
+
+    pub(super) fn moves(&mut self, x: f64, y: f64) {
+        if self.at.replace((x, y)) == Some((x, y)) {
+            return;
+        }
+        if let Some(Hand::Move(..)) = self.did.last() {
+            self.did.pop();
+        }
+        self.adds(Hand::Move(x, y));
+    }
+
+    pub(super) fn leaves(&mut self) {
+        self.held = 0;
+        if self.at.take().is_some() {
+            self.adds(Hand::Left);
+        }
+    }
+
+    fn adds(&mut self, hand: Hand) {
+        if self.did.len() >= MOST_HANDS {
+            self.did.remove(0);
+        }
+        self.did.push(hand);
+    }
+
+    /// For a recording that begins nothing was done before.
+    pub(super) fn takes(&mut self, begins: bool) -> Vec<News> {
+        let did = std::mem::take(&mut self.did);
+        let did = if begins { Vec::new() } else { did };
+        did.into_iter().map(News::Hand).collect()
+    }
 }
 
 /// More pixels than this are too many to encode as they come. An engine that can make the picture
