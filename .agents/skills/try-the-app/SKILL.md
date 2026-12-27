@@ -19,7 +19,7 @@ that build: one here needs more disk than there is. The scripts lie beside this 
 
 ## 1. Get it
 
-From the top of a checkout, in one shell. When each command is a new shell for you, write the path of `$T` down and set both again.
+From the top of a checkout, in one shell. When each command is a new shell for you, write the path of `$T` down and set `T`, `S` and, further down, `draw` and `ask` again in each.
 
 ```sh
 T=$(mktemp -d) S=.agents/skills/try-the-app
@@ -95,7 +95,7 @@ a stand-in for each (`native/crates/app/tests/it/`: `ssh*`, `connect*`, `updates
 ## 5. Clean up
 
 ```sh
-kill $(cat "$T/pid") 2>/dev/null
+[ ! -e "$T/pid" ] || kill $(cat "$T/pid")
 until [ ! -e "$T/pid" ]; do sleep 1; done
 rm -r "${T:?}"        # first copy the pictures you want to show out of it
 ```

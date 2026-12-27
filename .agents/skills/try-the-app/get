@@ -9,9 +9,9 @@ fail() { echo "get: $*" >&2; exit 1; }
 repo=talialabs/talia branch=main
 mkdir -p "$1"; cd "$1"
 if [ "$2" != main ]; then
-  read -r branch fork < <(gh pr view "$2" -R $repo --json headRefName,isCrossRepository --jq '"\(.headRefName) \(.isCrossRepository)"')
+  read -r branch from < <(gh api "repos/$repo/pulls/$2" --jq '"\(.head.ref) \(.head.repo.full_name)"')
   # What a stranger wrote, or an agent because of a stranger's issue, does not run on this machine.
-  [ "$fork" = false ] && [[ $branch != agent/* ]] || fail "#$2 is not from a branch of our own: read it first, and do not run it here"
+  [ "$from" = $repo ] && [[ $branch != agent/* ]] || fail "#$2 is not from a branch of our own: read it first, and do not run it here"
 fi
 # Anybody may name an artifact `native`: only those of this repository's own branches.
 read -r run commit < <(gh api --paginate "repos/$repo/actions/artifacts?name=native&per_page=100" --jq ".artifacts[] | select(.expired == false
