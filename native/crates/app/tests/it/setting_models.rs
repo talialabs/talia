@@ -1138,7 +1138,11 @@ fn an_account_that_only_one_project_has_on_is_offered_there() {
         config["settings"]["providerInstances"]["claude_spare"]["enabled"] = false.into();
         switch(config, "claude_spare", true);
     });
-    look_at(&mut runtime, Some("p1"));
-    press(&mut runtime, "text-model-trigger");
-    assert!(tabs(&runtime).contains(&"claude_spare".to_owned()));
+    for (project, offered) in [(None, false), (Some("p1"), true)] {
+        look_at(&mut runtime, project);
+        press(&mut runtime, "text-model-trigger");
+        let found = tabs(&runtime).contains(&"claude_spare".to_owned());
+        assert_eq!(found, offered, "{project:?}");
+        stroke(&mut runtime, Key::Escape);
+    }
 }
