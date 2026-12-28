@@ -226,6 +226,43 @@ fn of_a_wide_sheet_the_first_columns_are_shown() {
     assert_eq!((layout.columns.len(), layout.is_cut), (1_025, true));
 }
 
+/// The engine reads a sheet whatever its file and its outermost element are called.
+#[test]
+fn a_sheet_by_another_name_has_the_same_limits() {
+    let renamed = |words: &str| {
+        let parts = ooxml_opc::unzip_parts(&book(&[("One", false, "<sheetData/>")]));
+        let mut parts = parts.expect("the parts");
+        for (path, part) in &mut parts {
+            if path == "xl/worksheets/sheet1.xml" {
+                "xl/worksheets/sheet1.bin".clone_into(path);
+                *part = words.as_bytes().to_vec();
+            } else {
+                let words = String::from_utf8_lossy(part).replace("sheet1.xml", "sheet1.bin");
+                *part = words.into_bytes();
+            }
+        }
+        ooxml_opc::rezip_parts(&parts).expect("a file")
+    };
+    let far = r#"<sheetData><row r="250001"><c r="A250001"/></row></sheetData>"#;
+    for root in ["worksheet", "x"] {
+        let words = format!(r#"<{root} xmlns="{NAMES}">{far}</{root}>"#);
+        assert_eq!(refused(&renamed(&words)), Refused::TooManyRows);
+    }
+    let words = "<!DOCTYPE x><x><sheetData/></x>";
+    assert_eq!(refused(&renamed(words)), Refused::Declarations);
+}
+
+/// A picture may begin with a declaration, and may hold any word.
+#[test]
+fn a_picture_with_a_declaration_is_no_reason_to_refuse() {
+    let parts = ooxml_opc::unzip_parts(&book(&[("One", false, "<sheetData/>")]));
+    let mut parts = parts.expect("the parts");
+    let picture = "<!DOCTYPE svg><svg><text>sheetData</text></svg>";
+    parts.push(("xl/media/lamp.svg".to_owned(), picture.into()));
+    let bytes = ooxml_opc::rezip_parts(&parts).expect("a file");
+    assert!(Book::open(&bytes).is_ok());
+}
+
 /// Each of them is a tab, also when they all name one part.
 #[test]
 fn no_more_sheets_are_opened_than_the_limit() {

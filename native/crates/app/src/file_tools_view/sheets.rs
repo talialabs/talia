@@ -256,13 +256,14 @@ fn head(
 }
 
 /// The rows or columns of a part that have a head. A file may make them as small as it likes: of
-/// those closer together than this only some have one, or there could be 250,000.
+/// those smaller than this only some have one, or there could be 250,000.
 fn heads(edges: &[f32], from: f32, to: f32) -> Vec<usize> {
     const CLOSEST: f32 = 4.0;
     let mut last = f32::NEG_INFINITY;
     let mut heads = Vec::new();
     for at in cells_in(edges, from, to) {
-        if edges[at + 1] > edges[at] && edges[at] - last >= CLOSEST {
+        let size = edges[at + 1] - edges[at];
+        if size >= CLOSEST || (size > 0.0 && edges[at] - last >= CLOSEST) {
             last = edges[at];
             heads.push(at);
         }
@@ -528,5 +529,12 @@ mod tests {
             .map(|row| f32::from(row) / 1_000.0)
             .collect();
         assert!(heads(&tiny, 0.0, 40.0).len() <= 11);
+        // Narrow rows between others, as forms have them, take no head from the row after them.
+        let form = [0.0, 20.0, 23.0, 43.0, 46.0, 66.0, 86.0];
+        let heads = heads(&form, 0.0, 86.0);
+        assert!(
+            [0, 2, 4, 5].iter().all(|row| heads.contains(row)),
+            "{heads:?}"
+        );
     }
 }

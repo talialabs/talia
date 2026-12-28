@@ -20,8 +20,8 @@ const MAX_CELLS: u64 = 2_000_000;
 /// Rows times columns of one sheet.
 const MAX_PLACES: u64 = 8_000_000;
 pub const MAX_SHEETS: usize = 100;
-/// What the part of a sheet is.
-const SHEET: &[u8] = b"worksheet";
+/// What holds the rows of a sheet. The engine reads them whatever is around it.
+const ROWS: &[u8] = b"sheetData";
 /// Elements inside each other.
 const MAX_DEPTH: usize = 64;
 /// How the files of older versions of Office begin, and locked ones.
@@ -104,11 +104,11 @@ pub(crate) fn file(bytes: &[u8]) -> Result<(), Refused> {
     let mut sheets = 0;
     for (path, part) in &parts {
         if path.ends_with(".xml") || path.ends_with(".rels") {
-            sheets += usize::from(read(part, &mut cells)?);
-        } else if part.windows(SHEET.len()).any(|words| words == SHEET) {
+            sheets += usize::from(read(part, &mut cells, true)?);
+        } else if part.windows(ROWS.len()).any(|words| words == ROWS) {
             // The engine finds a sheet by what names it, whatever its file is called. A picture may
             // hold the word too.
-            match read(part, &mut cells) {
+            match read(part, &mut cells, false) {
                 Err(Refused::Damaged) => {}
                 sheet => sheets += usize::from(sheet?),
             }
@@ -138,11 +138,13 @@ fn column(tag: &BytesStart) -> Option<u32> {
     (column > 0).then_some(column)
 }
 
-/// Goes through a part, counting the cells of a sheet. True when it is one.
-fn read(part: &[u8], cells: &mut u64) -> Result<bool, Refused> {
+/// Goes through a part, counting the cells of a sheet. True when it is one. What is wrong with a
+/// part that is no sheet counts only when it is `strict`.
+fn read(part: &[u8], cells: &mut u64, strict: bool) -> Result<bool, Refused> {
     let mut reader = Reader::from_reader(part);
     reader.config_mut().check_end_names = false;
     let (mut depth, mut is_sheet) = (0_usize, false);
+    let mut wrong = None;
     let (mut row, mut at, mut last) = (0_u32, 0_u32, [0_u32; 2]);
     loop {
         let (tag, opens) = match reader.read_event().map_err(|_| Refused::Damaged)? {
@@ -152,18 +154,22 @@ fn read(part: &[u8], cells: &mut u64) -> Result<bool, Refused> {
                 depth = depth.saturating_sub(1);
                 continue;
             }
-            Event::DocType(_) => return Err(Refused::Declarations),
+            Event::DocType(_) if strict => return Err(Refused::Declarations),
+            Event::DocType(_) => {
+                wrong = Some(Refused::Declarations);
+                continue;
+            }
             Event::Eof => return Ok(is_sheet),
             _ => continue,
         };
-        let inside = depth;
         depth += usize::from(opens);
         if depth > MAX_DEPTH {
-            return Err(Refused::TooLarge);
+            wrong = wrong.or(Some(Refused::TooLarge));
         }
         let name = tag.local_name();
-        if inside == 0 {
-            is_sheet = name.as_ref() == SHEET;
+        is_sheet |= name.as_ref() == ROWS;
+        if let Some(wrong) = wrong.filter(|_| strict || is_sheet) {
+            return Err(wrong);
         }
         if !is_sheet {
             continue;
