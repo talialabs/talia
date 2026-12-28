@@ -161,14 +161,23 @@ fn a_list_rests_while_nobody_is_there_and_is_read_on_coming_back() {
 #[test]
 fn a_list_under_the_settings_waits_until_they_are_closed() {
     for (scene, method) in [("pulls", PULLS), ("issues", ISSUES)] {
-        let mut runtime = open(scene);
-        change(&mut runtime, |main| main.open_settings(settings::Page::Home));
-        let before = count(&runtime, method);
-        pass(&mut runtime, 11 * MINUTE);
-        assert_eq!(count(&runtime, method), before, "{method}");
-        change(&mut runtime, Main::close_settings);
-        pass(&mut runtime, 0);
-        assert!(count(&runtime, method) > before, "{method}");
+        for (time, read) in [
+            (29 * SECOND, false),
+            (30 * SECOND, true),
+            (11 * MINUTE, true),
+        ] {
+            let mut runtime = open(scene);
+            let before = count(&runtime, method);
+            change(&mut runtime, |main| {
+                main.open_settings(settings::Page::Home)
+            });
+            pass(&mut runtime, time);
+            assert_eq!(count(&runtime, method), before, "{method}, {time}");
+            change(&mut runtime, Main::close_settings);
+            pass(&mut runtime, 0);
+            let more = count(&runtime, method) > before;
+            assert_eq!(more, read, "{method}, {time}");
+        }
     }
 }
 

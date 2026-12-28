@@ -62,7 +62,7 @@ Above T3 Code in three places. Linked issues in sight are read each minute, 60 r
 hour for up to 64 issues of a repository, one app or two; T3 Code reads each once when it comes into
 sight (ten linked issues: ten requests each time). One request in all for a row whose pull request
 is known by its branch, as the native app looks at rows out of sight too. And, not in the table, each change that the thread
-list tells of the card's pull request costs up to two more reads of its detail, at most one in 65 s. In the background it is the
+list tells of the card's pull request costs up to two more reads of its detail, at most one in 65 s, and one each 65 s while it fails. In the background it is the
 server's own look at the linked pull request, each minute, in both; one that nobody touched for half an
 hour is looked at every five minutes. Pull requests an agent watches come on top, 120 an hour each at
 the most, the same in both. The second app asks 35 s after the first here; closer together they share

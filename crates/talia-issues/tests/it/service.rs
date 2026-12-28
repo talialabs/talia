@@ -268,9 +268,11 @@ async fn two_apps_that_ask_for_linked_issues_at_once_share_one_read() {
     let (held, tracker) = slow();
     let service = service(&tracker, &ManualClock::at(0));
     let release = async {
-        tokio::task::yield_now().await;
-        // A second read would find nobody to let it go on.
-        held.notify_one();
+        // Enough for a read of each.
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+            held.notify_one();
+        }
     };
     let (first, second, ()) = tokio::join!(together(&service), together(&service), release);
     assert_eq!([first, second], [[1, 1], [1, 1]]);

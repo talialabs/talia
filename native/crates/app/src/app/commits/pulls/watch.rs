@@ -446,9 +446,14 @@ impl Main {
             let Ok(checks) = serde_json::from_value::<Checks>(answer) else {
                 return;
             };
-            let Some(held) = &page.detail else { return };
+            let Some(held) = &mut page.detail else {
+                return;
+            };
             let mut read = held.clone();
             checks.put(&mut read, true);
+            // Known to be so since then, also where nothing is new.
+            read.observed_at = read.observed_at.max(checks.seen());
+            held.observed_at = read.observed_at;
             page.reads.alone = Some(checks);
             if *held == read {
                 return;

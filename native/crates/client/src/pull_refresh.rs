@@ -183,6 +183,12 @@ pub struct Checks {
 }
 
 impl Checks {
+    /// When the server saw them, if it says so.
+    #[must_use]
+    pub fn seen(&self) -> Option<Millis> {
+        self.observed_at
+    }
+
     /// Puts these into what was read of the pull request, where they are the newer
     /// (`resolvePullRequestDetailChecks`). `later`: they came after it, for a server that says of
     /// neither when it was seen.

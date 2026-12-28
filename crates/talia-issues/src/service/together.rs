@@ -25,6 +25,12 @@ pub(super) struct Held {
     asking: HashMap<String, Arc<tokio::sync::Mutex<()>>>,
 }
 
+/// Without those that are not there.
+fn in_order(keys: &IndexSet<&str>, mut known: HashMap<&str, Summary>) -> Vec<Map<String, Value>> {
+    let items = keys.iter().filter_map(|key| known.remove(key).flatten());
+    items.collect()
+}
+
 impl IssueService {
     pub(super) fn forget_together(&self, key: &str) {
         let mut held = self.together.lock().unwrap_or_else(PoisonError::into_inner);
@@ -42,23 +48,19 @@ impl IssueService {
         }
         let keys: IndexSet<&str> = keys.iter().copied().collect();
         let mut known: HashMap<&str, Summary> = HashMap::new();
+        self.held_together(served, &keys, &mut known);
+        if known.len() == keys.len() {
+            return Ok(in_order(&keys, known));
+        }
         let turn = {
             let mut held = self.together.lock().unwrap_or_else(PoisonError::into_inner);
             let repository = Self::detail_key(served, "");
             Arc::clone(held.asking.entry(repository).or_default())
         };
         let _turn = turn.lock().await;
-        let forgotten = {
-            let now = self.clock.now_millis();
-            let held = self.together.lock().unwrap_or_else(PoisonError::into_inner);
-            for key in &keys {
-                let read = held.read.get(&Self::detail_key(served, key));
-                if let Some((_, one)) = read.filter(|(at, _)| now - at < DETAIL_TTL_MS) {
-                    known.insert(*key, one.clone());
-                }
-            }
-            held.forgotten
-        };
+        // Those before may have read it, or a write forgot it.
+        known.clear();
+        let forgotten = self.held_together(served, &keys, &mut known);
         let asked: Vec<&str> = { keys.iter().copied() }
             .filter(|key| !known.contains_key(key))
             .collect();
@@ -83,7 +85,24 @@ impl IssueService {
                 known.insert(key, one);
             }
         }
-        let items = keys.iter().filter_map(|key| known.remove(key).flatten());
-        Ok(items.collect())
+        Ok(in_order(&keys, known))
+    }
+
+    /// Puts what is held of `keys` into `known`. Returns how often something was forgotten so far.
+    fn held_together<'a>(
+        &self,
+        served: &Served,
+        keys: &IndexSet<&'a str>,
+        known: &mut HashMap<&'a str, Summary>,
+    ) -> u64 {
+        let now = self.clock.now_millis();
+        let held = self.together.lock().unwrap_or_else(PoisonError::into_inner);
+        for key in keys {
+            let read = held.read.get(&Self::detail_key(served, key));
+            if let Some((_, one)) = read.filter(|(at, _)| now - at < DETAIL_TTL_MS) {
+                known.insert(*key, one.clone());
+            }
+        }
+        held.forgotten
     }
 }

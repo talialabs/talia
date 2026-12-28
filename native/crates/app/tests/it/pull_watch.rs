@@ -453,9 +453,11 @@ fn what_the_thread_list_says_has_the_card_read_again_and_the_server_forgets_noth
     assert_eq!(asked(&runtime, INVALIDATE).len(), forgotten);
 }
 
-/// Whether the card is read in the next minutes, with somebody at the app.
-fn goes_on(runtime: &mut Runtime<App>) -> bool {
+/// Whether the card is read by `change` and in the minutes after it, with somebody at the app.
+fn goes_on(runtime: &mut Runtime<App>, change: impl FnOnce(&mut Runtime<App>)) -> bool {
     let before = counts(runtime);
+    change(runtime);
+    settle(runtime);
     pass(runtime, 11 * MINUTE);
     let read = since(runtime, before);
     if read == [0, 0, 0] {
@@ -476,9 +478,10 @@ fn card_detail() -> Value {
 
 #[test]
 fn a_details_card_that_is_not_drawn_asks_for_nothing() {
-    let on = |runtime: &mut Runtime<App>, change: fn(&mut Main)| {
-        runtime.update(|app, _| change(app.main_mut().expect("the main screen")));
-        settle(runtime);
+    let on = |change: fn(&mut Main)| {
+        move |runtime: &mut Runtime<App>| {
+            runtime.update(move |app, _| change(app.main_mut().expect("the main screen")));
+        }
     };
     let ways: [(&str, fn(&mut Main), fn(&mut Main)); 3] = [
         (
@@ -499,27 +502,20 @@ fn a_details_card_that_is_not_drawn_asks_for_nothing() {
     ];
     for (name, away, back) in ways {
         let mut runtime = open_card();
-        assert!(goes_on(&mut runtime), "{name}: before");
-        on(&mut runtime, away);
-        assert!(!goes_on(&mut runtime), "{name}: away");
-        on(&mut runtime, back);
-        assert!(goes_on(&mut runtime), "{name}: back");
+        assert!(goes_on(&mut runtime, |_| {}), "{name}: before");
+        assert!(!goes_on(&mut runtime, on(away)), "{name}: away");
+        assert!(goes_on(&mut runtime, on(back)), "{name}: back");
     }
 }
 
 #[test]
 fn in_a_narrow_window_the_details_card_is_read_while_it_is_open_over_it() {
     let mut runtime = card_in(crate::scene_in("pull-fix", (1100.0, 800.0), now));
-    assert!(!goes_on(&mut runtime));
-    let press = |runtime: &mut Runtime<App>| {
-        runtime.click("details-toggle");
-        settle(runtime);
-    };
-    press(&mut runtime);
-    assert!(goes_on(&mut runtime));
+    assert!(!goes_on(&mut runtime, |_| {}));
+    let press = |runtime: &mut Runtime<App>| runtime.click("details-toggle");
+    assert!(goes_on(&mut runtime, press));
     crate::double_press::wait(&mut runtime, 2.0);
-    press(&mut runtime);
-    assert!(!goes_on(&mut runtime));
+    assert!(!goes_on(&mut runtime, press));
 }
 
 #[test]
