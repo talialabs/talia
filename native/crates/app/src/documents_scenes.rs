@@ -22,6 +22,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-document-attachment", |app| {
         document(app, false, Sample::Attached)
     }),
+    ("file-document-long", |app| {
+        opened(app, false, Sample::Whole, &long());
+    }),
 ];
 
 const WORDS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -132,8 +135,31 @@ pub fn harbour() -> Vec<u8> {
     )
 }
 
+/// A book of the watch with 40 pages, of which the end is too long to be shown.
+#[must_use]
+pub fn long() -> Vec<u8> {
+    let head = r#"<w:b/><w:color w:val="2F5496"/><w:sz w:val="28"/>"#;
+    let next = r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#;
+    let nights: String = (1..=40)
+        .map(|night| {
+            let words = paragraph("", KEEPING).repeat(5);
+            let next = if night < 40 { next } else { "" };
+            format!(
+                "{}{words}{next}",
+                paragraph(head, &format!("Night {night}"))
+            )
+        })
+        .collect();
+    let end = paragraph("", &"The lamp is lit. ".repeat(10_000));
+    made(&format!("{nights}{end}{}", section(12_240, 15_840)))
+}
+
 /// The tab of a document.
 fn document(app: &mut App, dark: bool, sample: Sample) {
+    opened(app, dark, sample, &harbour());
+}
+
+fn opened(app: &mut App, dark: bool, sample: Sample, file: &[u8]) {
     tools(app, dark);
     app.downloads = Some("/home/keeper/Downloads".into());
     let Some(main) = app.main_mut() else { return };
@@ -146,6 +172,6 @@ fn document(app: &mut App, dark: bool, sample: Sample) {
     match sample {
         Sample::Large => too_long(main),
         Sample::Broken => fetched_bytes(main, &locked()),
-        _ => fetched_bytes(main, &harbour()),
+        _ => fetched_bytes(main, file),
     }
 }

@@ -240,17 +240,13 @@ fn a_document_that_cannot_be_shown_whole_says_why() {
     click(&mut runtime, "slides-anyway");
     assert!(!shows(&runtime, said));
 
-    let mut runtime = scene("file-document");
     let said = "Preview limited. Save it or open it in another app to read the full document.";
-    assert!(!shows(&runtime, said));
-    asks_again(&mut runtime);
-    let long = paragraph("", &"la ".repeat(50_000));
-    arrive(
-        &mut runtime,
-        &made(&format!("{}{long}", paragraph("", KEEPING))),
-    );
+    assert!(!shows(&scene("file-document"), said));
+    let mut runtime = scene("file-document-long");
     assert!(shows(&runtime, said), "{:?}", texts(&runtime));
-    assert!(shows(&runtime, "1 / 1 page"), "{:?}", texts(&runtime));
+    assert!(shows(&runtime, "1 / 40 pages"), "{:?}", texts(&runtime));
+    click(&mut runtime, "pdf-next");
+    assert!(shows(&runtime, "2 / 40 pages"), "{:?}", texts(&runtime));
 }
 
 #[test]
