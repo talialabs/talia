@@ -4310,16 +4310,18 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - What a video nobody has played downloads, at 62 ms and 20 Mbit/s. On a Mac 0.03 to 0.3 MB of 4 or 14 MB, in about
   0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
   read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
-  recording whose index is at its end was read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
-  `ring-buffer-max-size` ends that, and `native/vendor/rune-media-av`, Rune's media crate with two repairs, sets it. It
-  plays a video from an address by `playbin` everywhere, not only on known graphics cards: with that buffer a jump back
-  in `playbin3` sometimes stood still for 5 s.
+  recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
+  `ring-buffer-max-size` (2 MiB, with `playbin` for every video from an address) was tried in the whole app and left out:
+  the short one opened in 2.6 s instead of 4.4 at 20 Mbit/s, but a long one in 4.0 instead of 2.7, a jump back in the
+  short one at 2.5 Mbit/s took 6.6 s instead of 0.2, and in 5 of 9 tries at 20 Mbit/s the picture went away at the press
+  on play. With `playbin3` a jump back sometimes stood still for 5 s.
 - The Mac's player had the picture and then waited (`toMinimizeStalls`) until 4 to 19 s of video were there. Chromium
   starts with four decoded pictures and 0.2 s of sound, stops when nothing is left, and goes on with one picture more
-  each time, up to eight. The copy does nearly that: the waiting is off, and one that ran empty goes on when a second is
-  there. Without that second it stopped five times instead of twice at 1.5 Mbit/s (a video of 1.75). With the waiting
-  on and `playImmediately` it stopped once, but for 6 to 35 s. With rare key frames (one a minute) a jump takes 4 to
-  5 s until its first picture, in T3 Code too, and nothing of that is this wait.
+  each time, up to eight. `native/vendor/rune-media-av`, a copy of Rune's media crate, does nearly that: the waiting is
+  off, and one that ran empty goes on when a second is there. Without that second it stopped five times instead of twice
+  at 1.5 Mbit/s (a video of 1.75). With the waiting on and `playImmediately` it stopped once, but for 6 to 35 s. With
+  rare key frames (one a minute) a jump takes 4 to 5 s until its first picture, in T3 Code too, and nothing of that is
+  this wait.
 - The first video after the app started takes 2 s on Linux also with the server on the same machine, each later one
   0.15 s. GStreamer alone needs 0.1 s, and up to 0.25 s more when it has no list of its plugins yet. Where the rest
   goes was not found.
