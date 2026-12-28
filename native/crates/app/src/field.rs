@@ -13,7 +13,7 @@ use talia_native_client::effort_button::{self, Typed};
 use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
-use talia_native_client::{Call, Refusal, account, commands, commits, many, spread};
+use talia_native_client::{Call, Refusal, account, commands, commits, many, preferences, spread};
 
 use crate::app::model_picker::Whose;
 use crate::app::notices::Notice;
@@ -340,6 +340,7 @@ impl Main {
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
         self.menu = (!same).then_some(menu);
         self.menu_of = side.map(str::to_owned);
+        self.menu_under = false;
         self.line_focused = None;
         if self.menu == Some(Menu::Model) {
             self.start_model_list(Whose::Message);
@@ -356,6 +357,14 @@ impl Main {
             self.ask_folder(root);
             self.act(Action::Branches { cwd });
         }
+    }
+
+    /// Settings › Appearance › Composer context, of a thread that has started.
+    #[must_use]
+    pub(crate) fn keeps_context(&self) -> bool {
+        self.device().on(preferences::COMPOSER_CONTEXT)
+            && self.new_draft().is_none()
+            && self.thread_id().is_some()
     }
 
     pub fn close_menu(&mut self) {

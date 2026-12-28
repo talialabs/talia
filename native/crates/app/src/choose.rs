@@ -22,7 +22,7 @@ use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::model_picker_view::may_close;
 use crate::{
     agent_sign, branch_menu_view, composer, icons, model_options_view, model_picker_view,
-    pane_view, starts_view,
+    pane_view, panel, spread_view, starts_view,
 };
 
 /// The words of an access mode.
@@ -87,19 +87,26 @@ fn opens(
     let side = of.map(str::to_owned);
     let part = part(look, signs, shown);
     let part = part.child(el().key(place).absolute(0.0, 0.0).w_full().h_full());
-    { hint.into_iter() }
-        .fold(part, El::help)
-        .key(format!("{prefix}{}", name.to_lowercase()))
-        .role("button")
-        .focusable(true)
-        .label(format!("{name}: {words}"))
-        .expanded(main.menu() == Some(menu) && main.menu_of() == of)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+    let part = { hint.into_iter() }.fold(part, El::help);
+    let key = format!("{prefix}{}", name.to_lowercase());
+    let open = main.menu() == Some(menu) && main.menu_of() == of;
+    button(part, key, format!("{name}: {words}"), open).on_press(
+        move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu_of(side.as_deref(), menu);
                 focus_list(main, tx, false);
             }
-        })
+        },
+    )
+}
+
+/// A part under the field as the button of its list.
+fn button(part: El, key: String, said: String, open: bool) -> El {
+    part.key(key)
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .expanded(open)
 }
 
 /// The key of the mark over the button that opens a list, which the list floats over.
@@ -359,6 +366,75 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         ))
 }
 
+const CONTEXT_BRANCH: &str = "context-branch";
+
+/// The strip that stays under the field of a started thread (`BranchToolbar.tsx`): the machine
+/// where there are several, the checkout, and the branch with its list.
+pub(crate) fn context(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    details: bool,
+    narrow: bool,
+) -> Option<El> {
+    let thread = main.thread_row().filter(|_| main.keeps_context())?;
+    let machine = app.only_machine(main);
+    let repository = !thread.cwd.is_empty()
+        && !main.git_is_not_ours()
+        && main.git().is_none_or(|status| status.is_repo);
+    if machine.is_none() && !repository {
+        return None;
+    }
+    let checkout = repository.then(|| {
+        let words = panel::checkout_words(thread);
+        row()
+            .key("context-checkout")
+            .label(words.to_owned())
+            .min_w(0.0)
+            .child(
+                text(words.to_owned())
+                    .font(TINY_MEDIUM)
+                    .color(look.muted)
+                    .truncate(),
+            )
+    });
+    // Whether the details card has the list that is open, or would get it by a key.
+    let on_card = (details || main.card_floats()) && main.card_shows("branch");
+    let branch = main.branch_of(thread).filter(|_| repository).map(|words| {
+        let shown = if narrow { "" } else { words };
+        let part = part(look, vec![drawn(look, &icons::BRANCH)], shown);
+        let listed = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
+        let open = listed && (main.menu_under || !on_card);
+        let said = format!("Branch: {words}");
+        button(part, CONTEXT_BRANCH.to_owned(), said, open)
+            .shrink()
+            .min_w(SIGN)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    // The card's list is another one: it closes, and this one opens at once.
+                    let card = on_card && !main.menu_under && main.menu_of().is_none();
+                    if card && main.menu() == Some(Menu::Branch) {
+                        main.close_menu();
+                    }
+                    main.open_menu(Menu::Branch);
+                    main.menu_under = true;
+                    focus_list(main, tx, false);
+                }
+            })
+    });
+    let strip = row()
+        .key("context")
+        .h(28.0)
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .children(machine.map(|(name, connected)| spread_view::only(look, name, connected)))
+        .children(checkout)
+        .child(el().grow(1.0))
+        .children(branch);
+    Some(strip)
+}
+
 /// One access mode of the strip: its sign alone, in the web app's order.
 fn segment(look: &Look, main: &Main, mode: &'static str, words: &str, on: bool) -> El {
     let ink = if on { look.text } else { look.muted };
@@ -593,8 +669,12 @@ pub fn menu(
         ""
     };
     // Without a button, the branches' list was opened by the keys.
-    let button = menu != Menu::Branch || main.menu_of().is_some() || !details;
-    let opener = button.then(|| format!("{prefix}{}", name.to_lowercase()));
+    let own_branch = menu == Menu::Branch && main.menu_of().is_none();
+    let button = !own_branch || !details || main.keeps_context();
+    let opener = button.then(|| match own_branch && main.keeps_context() {
+        true => CONTEXT_BRANCH.to_owned(),
+        false => format!("{prefix}{}", name.to_lowercase()),
+    });
     let panel = popover::popover::<App>(look.paint(), at, "menu")
         .key("menu")
         .label(name)

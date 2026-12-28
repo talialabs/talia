@@ -74,7 +74,7 @@ pub(crate) fn open(app: &mut App, tx: &mut Tx, card: bool) {
 const NAME: f32 = 160.0;
 
 /// The one machine a new thread can start on: there is nothing to choose.
-fn only(look: &Look, name: String, connected: bool) -> El {
+pub(crate) fn only(look: &Look, name: String, connected: bool) -> El {
     let (said, ink) = if connected {
         (format!("Run on: {name}"), look.muted)
     } else {

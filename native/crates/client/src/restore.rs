@@ -196,6 +196,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         Put::Forget(vec![preferences::HIDE_WINDOW_CONTROLS]),
     );
     list.add(!now.word_wrap, "Word wrap", Put::WordWrap);
+    list.device("Composer context", preferences::COMPOSER_CONTEXT);
     list.add(
         device.on(layout_prefs::SHARED_WIDTH),
         "Shared panel width",

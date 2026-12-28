@@ -61,6 +61,9 @@ pub struct Pane {
     pub(crate) menu: Option<crate::field::Menu>,
     /// The side chat from whose field the list was opened; none for the thread's own.
     pub(crate) menu_of: Option<String>,
+    /// The list of branches was opened by the button that stays under the field, so it floats
+    /// there also while the details card, which has a branch's row too, is shown.
+    pub(crate) menu_under: bool,
     /// The line of the open list the keyboard is on, by its key: it is the one marked.
     pub(crate) line_focused: Option<String>,
     pub(crate) models: model_picker::State,
@@ -166,6 +169,7 @@ impl Pane {
             pill: pill::State::default(),
             menu: None,
             menu_of: None,
+            menu_under: false,
             line_focused: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),

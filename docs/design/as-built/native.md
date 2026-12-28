@@ -7232,3 +7232,11 @@ points on, else the list. The choice of the list is not kept over a start.
 - **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
   `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
   Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.
+
+## Composer context
+
+`persistComposerContextStrip`, kept on this device. When on, a started thread has a strip under the
+line of the message field: the machine where there are several, the checkout, and the branch with its
+list (`choose::context`). The line then has no branch button. `menu_under` says which button opened
+the branches' list, as the details card has a branch's row too. The checkout is words only: the web
+app's choice between checkout and new worktree for a thread without a message yet is not there.
