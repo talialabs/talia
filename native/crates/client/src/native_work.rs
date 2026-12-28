@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::client::calls::Call;
+use crate::Call;
 
 /// What the web app says of this call's own error, which has no words on the wire.
 const FAILED: &str = "Failed to read the subagent's work.";
