@@ -118,8 +118,10 @@ fn cell(
         ),
         _ if cell.source.trim().is_empty() => None,
         _ => {
-            // As the language of a fence these two draw something other than the source.
-            let drawn = matches!(language, "mermaid" | "diff");
+            // As the language of a fence these draw something other than the source.
+            let drawn = ["mermaid", "diff", "patch", "math"]
+                .iter()
+                .any(|one| language.eq_ignore_ascii_case(one));
             let language = if cell.kind == Kind::Code && !drawn {
                 language
             } else {
@@ -193,11 +195,13 @@ fn picture(look: &Look, main: &Main, read: &Read, cell: usize, output: usize, nu
     }
 }
 
-/// A Markdown cell: nothing is fetched for it, and a press on a link does nothing.
+/// A Markdown cell: nothing is fetched for it, and it has no links.
 fn prose(look: &Look, key: &str, words: &str) -> El {
     let words = markdown::masked(words);
     look.typeset(tables::markdown(&words, false), &words)
         .key(format!("{key}:words"))
+        // The web app renders a saved file's Markdown inert: a link is its words, with no icon.
+        .link_targets(|_| false)
         .style(look.markdown.clone())
         .selectable(true)
         .build(&look.kit)

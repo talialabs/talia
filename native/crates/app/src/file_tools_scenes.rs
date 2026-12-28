@@ -244,7 +244,7 @@ const VAST: &str =
 /// more than are shown at first.
 fn tides() -> String {
     let mut cells = vec![
-        json!({"cell_type": "markdown", "source": ["# Tides\n", "High water at **four**, says tide@example.com."]}),
+        json!({"cell_type": "markdown", "source": ["# Tides\n", "High water at **four**, says tide@example.com in [the tables](https://example.com/tides)."]}),
         json!({"cell_type": "code", "source": "print(height, \"192.0.2.7\")", "outputs": [
             {"output_type": "stream", "name": "stdout", "text": "4.2 m, sent to out@example.com\n"},
             {"output_type": "error", "ename": "ValueError", "evalue": "no tide at 198.51.100.4", "traceback": []},

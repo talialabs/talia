@@ -81,7 +81,8 @@ impl Read {
             };
             // A drawing that says what to draw is not one of these.
             let info = rune::image::probe_raster(bytes, ImageLimits::new()).ok()?;
-            let [width, height] = info.encoded_size;
+            // A photograph that says it is turned is shown upright.
+            let [width, height] = info.upright_size.unwrap_or(info.encoded_size);
             left = left.checked_sub(cost((width, height))?)?;
             Some(Picture {
                 size: (width, height),
@@ -98,6 +99,32 @@ impl Read {
             pictures,
             waiting: RefCell::default(),
         }
+    }
+
+    /// Takes the decoded pictures of `before` that are still in the notebook, so that a save
+    /// does not blank them.
+    fn carry(&self, before: &Self) {
+        let held: Vec<(&[u8], &Image)> = (before.shown())
+            .filter_map(|(bytes, picture)| Some((bytes, picture.image.get()?)))
+            .collect();
+        for (bytes, picture) in self.shown() {
+            if let Some((_, image)) = held.iter().find(|(held, _)| *held == bytes) {
+                if picture.image.set((*image).clone()).is_ok() && !image.is_ready() {
+                    self.waiting.borrow_mut().push((*image).clone());
+                }
+            }
+        }
+    }
+
+    /// Each picture with the bytes it is made of.
+    fn shown(&self) -> impl Iterator<Item = (&[u8], &Picture)> {
+        let cells = self.book.as_ref().map_or(&[][..], |book| &book.cells[..]);
+        (cells.iter().zip(&self.pictures)).flat_map(|(cell, pictures)| {
+            (cell.outputs.iter().zip(pictures)).filter_map(|(output, picture)| match output {
+                Output::Image(bytes) => Some((&bytes[..], picture.as_ref()?)),
+                _ => None,
+            })
+        })
     }
 
     /// True when a picture was decoded since this was last asked.
@@ -126,10 +153,13 @@ struct Fetched {
     stale: bool,
 }
 
+/// A file's text, and what was found in it.
+type Parsed = (Box<str>, Rc<Read>);
+
 #[derive(Default)]
 pub(super) struct State {
     /// The text last read of each file, and what was found in it.
-    read: RefCell<HashMap<Key, (Box<str>, Rc<Read>)>>,
+    read: RefCell<HashMap<Key, Parsed>>,
     whole: HashMap<Key, Fetched>,
     asked: u64,
     /// The cells shown of each, past the first.
@@ -137,6 +167,12 @@ pub(super) struct State {
 }
 
 impl State {
+    /// Lets go of what was parsed and decoded of files that `shown` does not name. Their whole
+    /// text stays.
+    pub(super) fn keep_read(&self, shown: impl Fn(&Key) -> bool) {
+        self.read.borrow_mut().retain(|key, _| shown(key));
+    }
+
     /// True when a picture of a notebook was decoded since this was last asked.
     pub(super) fn pictures_arrived(&self) -> bool {
         let read = self.read.borrow();
@@ -167,6 +203,9 @@ impl Main {
             held.retain(|key, _| self.is_file_shown(key));
         }
         let read = Rc::new(Read::of(text));
+        if let Some((_, before)) = held.get(&key) {
+            read.carry(before);
+        }
         held.insert(key, (text.into(), Rc::clone(&read)));
         read
     }

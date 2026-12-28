@@ -219,6 +219,7 @@ impl Main {
             if let Some(before) = before.as_ref().filter(|one| !self.is_file_shown(one)) {
                 self.leave_file(before);
             }
+            (self.file_tools.notebooks).keep_read(|key| self.is_file_shown(key));
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
