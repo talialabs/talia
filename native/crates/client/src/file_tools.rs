@@ -6,6 +6,7 @@ pub mod font;
 pub mod markdown;
 pub mod notebook;
 pub mod save;
+pub mod sqlite;
 pub mod table;
 pub mod text;
 

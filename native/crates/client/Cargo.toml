@@ -39,6 +39,7 @@ unicode-segmentation.workspace = true
 regress.workspace = true
 ring.workspace = true
 rune-markdown.workspace = true
+rusqlite.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
 serde.workspace = true
