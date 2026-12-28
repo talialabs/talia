@@ -7312,3 +7312,9 @@ go, and `threadId`, `sendMode` are sent only where they changed. The list of thr
 `Combobox`, newest first and searched by title. While a thread is bound the form shows its model in
 place of the picker. The question before deleting such a thread names the task that goes with it,
 which the web app's does not; it uses the list of tasks the app last heard and asks nothing new.
+
+## Scheduled tasks of one project
+
+The page has the picker of a project, as the web app's: it lists the tasks of that project's copies on
+every machine that has one, and a new task starts in it. It has no picker of a folder: the tasks of all
+folders of a project are listed together, unlike the web app, where one folder can be chosen.

@@ -9,6 +9,7 @@ use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Author;
 use talia_native_client::scheduled::{self, List, Task};
+use talia_native_client::shell::groups::groups;
 use talia_native_client::thread::Kind;
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
@@ -361,6 +362,29 @@ impl App {
             }
         });
         listed.collect()
+    }
+
+    /// The projects the page is about, each with the server that has it: the copies of the one
+    /// that is chosen over the page. None while it is about all of them.
+    pub(crate) fn scheduled_scope(&self, main: &Main) -> Option<Vec<(String, String)>> {
+        let project = main.settings_scope()?;
+        let shown = self.shown_server();
+        let lists: Vec<(&str, &Main)> = self.every_screen(main).collect();
+        let projects = lists
+            .iter()
+            .map(|(id, main)| (*id, &main.view.shell.projects[..]));
+        let groups = groups(projects, shown, &main.grouping_rules());
+        let is_chosen = |server: &str, id: &str| server == shown && id == project;
+        let group = groups.iter().find(|group| {
+            let mut members = group.members.iter();
+            members.any(|one| is_chosen(one.server, &one.project.id))
+        });
+        Some(match group {
+            Some(group) => (group.members.iter())
+                .map(|one| (one.server.to_owned(), one.project.id.clone()))
+                .collect(),
+            None => vec![(shown.to_owned(), project.to_owned())],
+        })
     }
 
     /// The screen that a row of the page belongs to: what is done with a task is told to its own

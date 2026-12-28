@@ -186,6 +186,7 @@ pub(crate) fn input(
         .label(label)
         .placeholder(placeholder)
         .width(None)
+        .read_only(editor.saving())
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.save_task();
@@ -234,6 +235,7 @@ fn prompt(look: &Look, editor: &Editor) -> El {
         .placeholder("What should the agent do each time this runs?")
         .width(None)
         .auto_grow(4, 8)
+        .read_only(editor.saving())
         .on_edit(|app: &mut App| app.field(|main| main.task_editor_mut()?.field_mut(Field::Prompt)))
         .build(&look.kit)
         .prose()

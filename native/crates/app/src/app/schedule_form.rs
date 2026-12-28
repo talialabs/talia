@@ -170,6 +170,11 @@ impl Main {
     /// The project a new task starts with: the open thread's, or else the first.
     fn new_task_project(&self) -> String {
         let projects = &self.view.shell.projects;
+        // The project the page is about, where it is about one.
+        let chosen = self.settings_scope().map(str::to_owned);
+        if let Some(chosen) = chosen.filter(|id| projects.iter().any(|one| one.id == *id)) {
+            return chosen;
+        }
         let current = self.thread_row().map(|row| row.project_id.clone());
         let current = current.filter(|id| projects.iter().any(|one| one.id == *id));
         let first = self.pickable_projects().first().map(|one| one.id.clone());
@@ -233,8 +238,8 @@ impl Main {
 
     /// The dialog that another server had. What was typed stays; what named something of that
     /// server is this one's from now on.
-    fn give_new_task(&mut self, mut editor: Box<Editor>) {
-        let project = self.new_task_project();
+    fn give_new_task(&mut self, mut editor: Box<Editor>, chosen: Option<String>) {
+        let project = chosen.unwrap_or_else(|| self.new_task_project());
         editor.form.model = self.task_model(&project);
         editor.form.unbind();
         editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
@@ -466,11 +471,17 @@ impl App {
         if self.fronted() == environment {
             return;
         }
+        // The project the page is about, as the other machine has it.
+        let scope = self.main().and_then(|main| self.scheduled_scope(main));
+        let chosen = scope.and_then(|scope| {
+            let there = scope.into_iter().find(|(server, _)| server == environment);
+            there.map(|(_, project)| project)
+        });
         let Some(editor) = self.main_mut().and_then(Main::take_new_task) else {
             return;
         };
         match self.screen_of_mut(environment) {
-            Some(there) => there.give_new_task(editor),
+            Some(there) => there.give_new_task(editor, chosen),
             None => {
                 if let Some(main) = self.main_mut() {
                     main.scheduled.editor = Some(editor);
