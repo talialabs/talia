@@ -408,7 +408,7 @@ pub fn asks(look: &Look, main: &Main, asking: &Asking) -> El {
 
 /// In place of the message field of a subagent that its provider's program runs: it takes no
 /// messages (`ProviderSubagentBar`). It says how `thread` does, once that is loaded. `compact`:
-/// there is room only for the sign of "Subagent work".
+/// there is room only for the sign of "Subagent work", and none for "Runs on its own".
 pub(crate) fn bar(
     look: &Look,
     main: &Main,
@@ -483,7 +483,8 @@ pub(crate) fn bar(
                     .min_w(0.0)
                     .truncate(),
             )
-            .child(text("Runs on its own").font(SMALL).color(look.muted))
+            // Without the room for it, it goes, as in the web app.
+            .children((!compact).then(|| text("Runs on its own").font(SMALL).color(look.muted)))
             .children(work)
             .children(open),
     )
