@@ -15,6 +15,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
 use crate::app::conversation::Opened;
+use crate::app::file_tools::notebook::Whole;
 use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
@@ -27,6 +28,7 @@ use crate::{
     browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, tab_player_view,
 };
 
+mod notebook;
 mod page;
 mod table;
 
@@ -57,6 +59,11 @@ pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
             main.renders_page(path),
             "Preview",
             ["Show rendered page", "Show HTML source"],
+        ),
+        Form::Notebook => (
+            main.renders_notebook(path),
+            "Preview",
+            ["Show notebook preview", "Show notebook source"],
         ),
         Form::Picture | Form::Text => return Vec::new(),
     };
@@ -153,11 +160,42 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
                 _ => None,
             }
         }
+        Form::Notebook if main.renders_notebook(path) => {
+            if let Some(editing) = editing {
+                let read = main.notebook_of(&editing.edit.text);
+                let book = notebook::view(look, main, path, &read);
+                return Some(asked(look, main, path, editing, book));
+            }
+            match main.opened_file(path)? {
+                Opened::Ready {
+                    text,
+                    truncated: false,
+                    ..
+                } => Some(notebook::view(look, main, path, &main.notebook_of(text))),
+                Opened::Ready { .. } => Some(whole_notebook(look, main, path)),
+                _ => None,
+            }
+        }
         _ => editing.map(|editing| {
             let below = editor(look, main, path, editing, dark);
             asked(look, main, path, editing, below)
         }),
     }
+}
+
+/// A notebook too large for the read of a text file, from the whole of it.
+fn whole_notebook(look: &Look, main: &Main, path: &str) -> El {
+    let said = match main.whole_notebook(path) {
+        Some(Whole::Got(text)) => return notebook::view(look, main, path, &main.notebook_of(text)),
+        Some(Whole::Failed(why)) => *why,
+        Some(Whole::Loading) | None => "Loading...",
+    };
+    said_of_notebook(look, said)
+}
+
+/// Why a notebook is not there, or that it is on its way.
+fn said_of_notebook(look: &Look, words: &str) -> El {
+    said(look, words).key("notebook")
 }
 
 /// A mark on the tab of a file that has something not written yet.

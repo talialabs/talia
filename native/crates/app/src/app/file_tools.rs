@@ -1,6 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
 mod edit;
+pub(crate) mod notebook;
 mod page;
 mod quit;
 pub(super) mod table;
@@ -52,6 +53,7 @@ pub struct State {
     /// Tells the window that a page asks for something.
     waker: Option<Waker>,
     views: Views,
+    notebooks: notebook::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
     /// What was read of each file. It is of the file and not of a tab: two panes may show one.
@@ -354,6 +356,7 @@ impl Main {
     /// Reads the pictures of the Markdown file that is shown rendered, as far as they are not
     /// here.
     pub(super) fn load_markdown_pictures(&mut self) {
+        self.load_whole_notebook();
         let Some((cwd, path)) = self.file.clone() else {
             return;
         };
@@ -527,6 +530,7 @@ impl Main {
             Form::Markdown => self.file_tools.views.markdown,
             Form::Table => self.file_tools.views.table,
             Form::Page => self.file_tools.views.page,
+            Form::Notebook => self.file_tools.views.notebook,
             Form::Picture | Form::Text => false,
         };
         let line = self.opened_line(path);
@@ -543,6 +547,7 @@ impl Main {
             Form::Markdown => views.markdown = rendered,
             Form::Table => views.table = rendered,
             Form::Page => views.page = rendered,
+            Form::Notebook => views.notebook = rendered,
             Form::Picture | Form::Text => return,
         }
         let line = self.opened_line(path).filter(|_| rendered);

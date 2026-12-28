@@ -123,6 +123,7 @@ impl Main {
             Form::Markdown => !self.renders_markdown(path),
             Form::Table => !self.renders_table(path),
             Form::Page => !self.renders_page(path),
+            Form::Notebook => !self.renders_notebook(path),
             Form::Text => true,
         }
     }

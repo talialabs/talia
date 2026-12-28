@@ -1,0 +1,159 @@
+[
+ {
+  "name": "kinds",
+  "file": "{\"nbformat\":4,\"metadata\":{\"language_info\":{\"name\":\"python\"}},\"cells\":[{\"cell_type\":\"markdown\",\"source\":[\"# Tides\\n\",\"High water.\"]},{\"cell_type\":\"raw\",\"source\":\"as it is\"},{\"cell_type\":\"other\"}]}",
+  "language": "python",
+  "cells": [
+   {
+    "kind": "markdown",
+    "source": "# Tides\nHigh water.",
+    "outputs": []
+   },
+   {
+    "kind": "raw",
+    "source": "as it is",
+    "outputs": []
+   },
+   {
+    "kind": "raw",
+    "source": "",
+    "outputs": []
+   }
+  ]
+ },
+ {
+  "name": "streams",
+  "file": "{\"nbformat\":4,\"metadata\":{\"language_info\":{\"name\":\"python\"}},\"cells\":[{\"cell_type\":\"code\",\"source\":[\"a = 1\\n\",\"a\"],\"outputs\":[{\"output_type\":\"stream\",\"name\":\"stdout\",\"text\":[\"one\\n\"]},{\"output_type\":\"stream\",\"name\":\"stdout\",\"text\":\"two\\n\"},{\"output_type\":\"stream\",\"name\":\"stderr\",\"text\":\"\\r 10%|#   |\\r100%|####|\\n\"},{\"output_type\":\"stream\",\"name\":\"stdout\",\"text\":\"\\u001b[32mgreen\\u001b[0m\\n\"},{\"output_type\":\"stream\",\"name\":\"stdout\",\"text\":\"abc\\b\\bXY\\n\"},{\"output_type\":\"stream\",\"name\":\"stdout\",\"text\":\"  \\n\"}]}]}",
+  "language": "python",
+  "cells": [
+   {
+    "kind": "code",
+    "source": "a = 1\na",
+    "outputs": [
+     {
+      "kind": "text",
+      "text": "one\ntwo\n"
+     },
+     {
+      "kind": "text",
+      "text": "100%|####|\n"
+     },
+     {
+      "kind": "text",
+      "text": "green\naXY\n  \n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "results",
+  "file": "{\"nbformat\":4,\"metadata\":{\"language_info\":{\"name\":\"python\"}},\"cells\":[{\"cell_type\":\"code\",\"source\":[\"a = 1\\n\",\"a\"],\"outputs\":[{\"output_type\":\"display_data\",\"data\":{\"image/png\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==\",\"text/plain\":\"<Figure>\"}},{\"output_type\":\"display_data\",\"data\":{\"text/plain\":[\"12\"]}},{\"output_type\":\"display_data\",\"data\":{\"text/plain\":\"<IPython.core.display.Markdown object>\",\"text/markdown\":\"**bold**\"}},{\"output_type\":\"display_data\",\"data\":{\"text/plain\":\"<IPython.core.display.Markdown object>\",\"text/markdown\":\" \"}},{\"output_type\":\"display_data\",\"data\":{\"text/markdown\":[\"| a |\\n\",\"|---|\"]}},{\"output_type\":\"display_data\",\"data\":{\"text/plain\":\"\",\"text/html\":\"\"}},{\"output_type\":\"display_data\",\"data\":{}}]}]}",
+  "language": "python",
+  "cells": [
+   {
+    "kind": "code",
+    "source": "a = 1\na",
+    "outputs": [
+     {
+      "kind": "image",
+      "text": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+     },
+     {
+      "kind": "text",
+      "text": "12"
+     },
+     {
+      "kind": "text",
+      "text": "**bold**"
+     },
+     {
+      "kind": "text",
+      "text": "<IPython.core.display.Markdown object>"
+     },
+     {
+      "kind": "text",
+      "text": "| a |\n|---|"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "pages",
+  "file": "{\"nbformat\":4,\"metadata\":{\"language_info\":{\"name\":\"python\"}},\"cells\":[{\"cell_type\":\"code\",\"source\":[\"a = 1\\n\",\"a\"],\"outputs\":[{\"output_type\":\"display_data\",\"data\":{\"text/html\":\"<b>12</b>\",\"text/plain\":\"12\"}},{\"output_type\":\"display_data\",\"data\":{\"text/html\":\"<b>x</b>\"}}]}]}",
+  "language": "python",
+  "cells": [
+   {
+    "kind": "code",
+    "source": "a = 1\na",
+    "outputs": [
+     {
+      "kind": "html",
+      "text": "<b>12</b>"
+     },
+     {
+      "kind": "html",
+      "text": "<b>x</b>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "errors",
+  "file": "{\"nbformat\":4,\"metadata\":{\"language_info\":{\"name\":\"python\"}},\"cells\":[{\"cell_type\":\"code\",\"source\":[\"a = 1\\n\",\"a\"],\"outputs\":[{\"output_type\":\"error\",\"ename\":\"ValueError\",\"evalue\":\"no tide\",\"traceback\":[\"-----\",\"\\u001b[0;31mValueError\\u001b[0m  Traceback\",\"line 4\\n\",\"end\"]}]},{\"cell_type\":\"code\",\"source\":[\"a = 1\\n\",\"a\"],\"outputs\":[{\"output_type\":\"error\",\"ename\":\"KeyError\",\"evalue\":\"'buoy'\",\"traceback\":[]}]}]}",
+  "language": "python",
+  "cells": [
+   {
+    "kind": "code",
+    "source": "a = 1\na",
+    "outputs": [
+     {
+      "kind": "text",
+      "text": "-----\nValueError  Traceback\nline 4\nend"
+     }
+    ]
+   },
+   {
+    "kind": "code",
+    "source": "a = 1\na",
+    "outputs": [
+     {
+      "kind": "text",
+      "text": "KeyError: 'buoy'"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "empty",
+  "file": "{\"nbformat\":4,\"metadata\":{},\"cells\":[]}",
+  "language": "text",
+  "cells": []
+ },
+ {
+  "name": "python3",
+  "file": "{\"nbformat\":4,\"metadata\":{\"kernelspec\":{\"name\":\"Python3\"}},\"cells\":[]}",
+  "language": "python",
+  "cells": []
+ },
+ {
+  "name": "julia",
+  "file": "{\"nbformat\":4,\"metadata\":{\"kernelspec\":{\"name\":\"julia-1.11\"}},\"cells\":[]}",
+  "language": "julia",
+  "cells": []
+ },
+ {
+  "name": "odd",
+  "file": "{\"nbformat\":4,\"metadata\":{\"language_info\":{\"name\":\"C++ 17!\"}},\"cells\":[]}",
+  "language": "C++17",
+  "cells": []
+ },
+ {
+  "name": "old",
+  "file": "{\"nbformat\":3,\"cells\":[]}",
+  "refused": "notebook-unsupported"
+ }
+]

@@ -17,6 +17,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-markdown-dark", |app| markdown(app, true)),
     ("file-tasks", |app| tasks(app, false)),
     ("file-tasks-dark", |app| tasks(app, true)),
+    ("file-notebook", |app| notebook(app, false, &tides())),
+    ("file-notebook-dark", |app| notebook(app, true, &tides())),
     ("file-table", |app| table(app, false, TABLE)),
     ("file-table-dark", |app| table(app, true, TABLE)),
     ("file-table-wide", |app| table(app, false, &wide())),
@@ -227,6 +229,25 @@ fn tasks(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.set_rendered(path, true);
     }
+}
+
+fn notebook(app: &mut App, dark: bool, contents: &str) {
+    file(app, dark, "notes/tides.ipynb", contents);
+}
+
+/// A made-up notebook: words, code with what it printed and failed with, and enough cells to have
+/// more than are shown at first.
+fn tides() -> String {
+    let mut cells = vec![
+        json!({"cell_type": "markdown", "source": ["# Tides\n", "High water at **four**."]}),
+        json!({"cell_type": "code", "source": "print(height)", "outputs": [
+            {"output_type": "stream", "name": "stdout", "text": "4.2 m\n"},
+            {"output_type": "error", "ename": "ValueError", "evalue": "no tide", "traceback": []},
+        ]}),
+    ];
+    cells.extend((0..20).map(|at| json!({"cell_type": "code", "source": format!("row = {at}")})));
+    json!({"nbformat": 4, "metadata": {"language_info": {"name": "python"}}, "cells": cells})
+        .to_string()
 }
 
 /// Something typed, and a file that an agent wrote meanwhile.

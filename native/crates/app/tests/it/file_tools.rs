@@ -135,6 +135,7 @@ fn a_page_starts_from_its_own_folder_and_hides_its_front_matter() {
             markdown: true,
             table: true,
             page: true,
+            notebook: true,
         })
         .expect("the choice");
     let host = host_with(store, now);
@@ -401,6 +402,7 @@ fn a_box_of_the_page_is_ticked_on_the_disk_and_a_table_follows_the_file() {
             markdown: true,
             table: true,
             page: true,
+            notebook: true,
         })
         .expect("the choice");
     let host = host_with(store, now);
@@ -685,4 +687,22 @@ fn a_file_is_only_read_by_a_session_that_may_not_write_files() {
     enter_text(&mut runtime, "Why?");
     let writing = main_of(&runtime).writing_line_comment().expect("a comment");
     assert_eq!(&*writing.text.text, "Why?");
+}
+
+#[test]
+fn a_notebook_is_shown_as_its_cells_and_its_source_on_request() {
+    let mut runtime = scene("file-notebook");
+    assert!(says(&runtime, "Cell 1"));
+    assert!(says(&runtime, "Cell 20"));
+    assert!(!says(&runtime, "Cell 21"));
+    runtime.click("notebook-more");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Cell 22"));
+    assert!(runtime.find("notebook-more").is_none());
+    runtime.click("view-source");
+    settle(&mut runtime);
+    assert!(runtime.find("notebook").is_none());
+    runtime.click("view-rendered");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Cell 1"));
 }
