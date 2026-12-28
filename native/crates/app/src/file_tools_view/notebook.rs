@@ -196,7 +196,7 @@ fn picture(look: &Look, main: &Main, read: &Read, cell: usize, output: usize, nu
 /// A Markdown cell: nothing is fetched for it, and a press on a link does nothing.
 fn prose(look: &Look, key: &str, words: &str) -> El {
     let words = markdown::masked(words);
-    tables::markdown(&words, false)
+    look.typeset(tables::markdown(&words, false), &words)
         .key(format!("{key}:words"))
         .style(look.markdown.clone())
         .selectable(true)
@@ -206,7 +206,8 @@ fn prose(look: &Look, key: &str, words: &str) -> El {
 /// The source of a cell as a block of code, coloured and with its copy button.
 fn code(look: &Look, main: &Main, key: &str, block: &str) -> El {
     let key = format!("{key}:source");
-    let page = tables::markdown(block, false)
+    let page = look
+        .typeset(tables::markdown(block, false), block)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true);
