@@ -434,7 +434,7 @@ fn a_lost_tab_that_is_closed_while_it_waits_is_not_opened_again() {
 #[test]
 fn a_lost_tab_can_be_duplicated_while_it_waits() {
     let mut trial = on();
-    let (_, asked) = trial.loses_the_server();
+    let (number, asked) = trial.loses_the_server();
     let runtime = &mut trial.runtime;
     let shown = runtime.state.main().expect("main").surface();
     let tab = beside::tab(runtime, &shown.expect("it is shown").id()).expect("its tab");
@@ -450,6 +450,15 @@ fn a_lost_tab_can_be_duplicated_while_it_waits() {
     runtime.pointer_up(x + w / 2.0, y + h / 2.0);
     settle(runtime);
     assert_eq!(trial.times_asked(asked), 1);
+    let copy = trial.asks_again(asked).expect("asked for");
+    assert_eq!(copy.1["runtime"], "desktop", "it runs here");
+    // The one that waits is not touched by it.
+    trial.host_says(number, Seen::Open);
+    later(3.1);
+    trial.tick();
+    assert_eq!(trial.times_asked(asked), 2);
+    let again = trial.asks_again(asked).expect("asked for");
+    assert_ne!(again.1["runtime"], "desktop");
 }
 
 #[test]

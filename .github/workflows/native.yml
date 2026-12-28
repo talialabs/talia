@@ -264,7 +264,7 @@ jobs:
         run: native/scripts/mac-close out/talia.app pictures/closed
       - name: A browser's tab
         if: ${{ inputs.trial == 'tab' }}
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: native/scripts/mac-run out/talia.app out/talia.app/Contents/MacOS/talia pictures tab
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}

@@ -290,8 +290,8 @@ impl Main {
         let was_open = std::mem::replace(&mut hosting.is_open, matches!(seen, Seen::Open));
         match seen {
             Seen::Open => (hosting.is_refused, hosting.waits) = (false, None),
-            // The end of a connection is no refusal, and the next one comes at once: a tab whose page has not begun waits
-            // for it as at the start.
+            // The end of a connection is no refusal, and the next one mostly comes at once: a tab whose page has not begun
+            // waits for it as at the start, and no longer.
             Seen::Lost => {
                 hosting.is_refused = !was_open;
                 hosting.is_awaited |= was_open;
