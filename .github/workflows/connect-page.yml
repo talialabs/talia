@@ -27,10 +27,10 @@ env:
   # Talia's own, all of them public: they are in every page and every program.
   TALIA_CONNECT_PAGE_URL: https://app.talialabs.dev
   TALIA_CONNECT_RELAY_URL: https://relay.talialabs.dev
-  TALIA_CONNECT_CLERK_PUBLISHABLE_KEY: pk_test_Y29oZXJlbnQtaW5zZWN0LTMxNDQuY2xlcmsuYWNjb3VudHMuZGV2JA
+  TALIA_CONNECT_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsudGFsaWFsYWJzLmRldiQ
   TALIA_CONNECT_CLERK_JWT_TEMPLATE: talia-connect
-  TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID: aSdimmnruTIIkiJ6
-  TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID: 3Gnsnwm9Y8H1yJoW
+  TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID: R8LlaahSP6lZcOM9
+  TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID: tv8TzWSrhqkxRBYH
   # The talia that is started here asks the machine's own systemd for no scope.
   TALIA_AGENT_SCOPES: ""
 
