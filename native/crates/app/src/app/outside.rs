@@ -1736,6 +1736,15 @@ impl Start {
             // A window that cannot be opened is said by Rune, and the Dock icon tries again.
             host.keep_running()
         };
+        #[cfg(target_os = "linux")]
+        let host = {
+            let mut early = crate::early_video::EarlyVideo::default();
+            host.on_frame_drawn(move |runtime| {
+                if let Some(needs) = early.due(runtime.render_tier()) {
+                    needs.prepare();
+                }
+            })
+        };
         let handle = host.handle();
         let request = self.request;
         // The first of an empty queue is never refused.

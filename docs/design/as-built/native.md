@@ -109,6 +109,10 @@ What `native/` does with a thread. The layout of the workspace is in
 - Rune lets go of all uploaded pictures while a window is covered, minimised or hidden, and its first
   frame after that has them all again (`tests/it/seen_again.rs`). An image budget (`image_gpu_budget`) would not
   keep them: it counts only what Rune loaded itself, and talia gives it decoded pixels.
+- On Linux a first video needs `GStreamer`, which looks through its plugins (about a second when no other program
+  has done it for this user), and, where the processor draws the window, a renderer that Rune otherwise never makes
+  there (about a second of compiling). `early_video.rs` does both 5 seconds after it is known who draws. The
+  renderer goes after 30 seconds without a video; what was compiled stays in Mesa's folder on the disk.
 - A project's icon that is shown goes only when the server says that there is none
   (an address that ends in `project-favicon-missing`, or `AssetProjectFaviconNotFoundError`); after any other failure it stays, also on disk.
 - A covered window of Rune's burns a core once a late fallback font (emoji,

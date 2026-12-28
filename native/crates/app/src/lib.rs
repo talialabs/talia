@@ -121,6 +121,8 @@ mod drag_scenes;
 mod drag_view;
 pub mod draw;
 mod draw_view;
+#[cfg(target_os = "linux")]
+mod early_video;
 pub mod environments;
 mod environments_page;
 mod events_scenes;
