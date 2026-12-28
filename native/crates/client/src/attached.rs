@@ -102,8 +102,9 @@ pub enum Source {
     Reach,
     /// A video or a sound of the server's by the path it gave, for the system's player: the bytes are
     /// a [`Played`](crate::media_relay::Played) with an address on this machine, and no bytes of the
-    /// file are got yet.
-    Played(String),
+    /// file are got yet. `of` is what the server was asked for when it gave the path: under that it is
+    /// kept, as the path is another one every time.
+    Played { path: String, of: Value },
     /// An HTML file of the server's by the path it gave, for the system's web engine, which gets
     /// what lies beside it too. Answers as [`Played`](Self::Played) does. `at` is the address the
     /// engine has the same file at: it stays, though the server's path is another every time.

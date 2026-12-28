@@ -946,7 +946,7 @@ impl Keys {
     }
 
     /// Whether the server in use runs on this computer. Not said of a way that is fixed.
-    fn is_here(&self) -> bool {
+    pub(crate) fn is_here(&self) -> bool {
         match &self.by {
             By::Now(active) => active.borrow().route.kind == routes::Kind::Loopback,
             By::Always(_) => false,

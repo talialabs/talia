@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File, Permissions};
-use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, UNIX_EPOCH};
@@ -20,6 +20,8 @@ use talia_kernel::FileAssets;
 use talia_store::{Options, Query as _, StateDir, Store};
 
 use crate::support::Server;
+
+const REVISION: &str = "x-talia-file-revision";
 
 /// The port as the server has it, with a home of the test's.
 struct FilesUnder {
@@ -173,6 +175,10 @@ async fn fetch(server: &Server, url: &str, get: &Value) -> Value {
 
 /// Takes away what only the two HTTP libraries differ in.
 fn comparable(ours: &mut Value, theirs: &Value, get: &Value) {
+    // talia's own (`a_part_of_a_video_says_of_which_state_it_is`).
+    if let Some(headers) = ours["headers"].as_object_mut() {
+        headers.remove(REVISION);
+    }
     // Node sends an empty answer in chunks, hyper with a length of zero.
     if theirs["headers"]["content-length"].is_null()
         && ours["headers"]["content-length"] == "0"
@@ -262,6 +268,49 @@ async fn files_as_upstream_does() {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+/// Upstream says nothing on a video that would tell one state of it from the next.
+#[tokio::test]
+async fn a_part_of_a_video_says_of_which_state_it_is() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let root = fs::canonicalize(dir.path()).expect("its real path");
+    let root = root.to_str().expect("a UTF-8 path");
+    for folder in ["proj", "tree", "home"] {
+        fs::create_dir_all(Path::new(root).join(folder)).expect("a folder");
+    }
+    let files = FilesUnder {
+        store: known(root).await,
+        home: format!("{root}/home"),
+    };
+    let server = Server::start_at(&Path::new(root).join("base"), None, &[&files]).await;
+    let video = Path::new(root).join("proj/run.mp4");
+    fs::write(&video, "0123456789").expect("a file");
+    let resource = json!({ "_tag": "media-file", "threadId": "root", "path": video });
+    let value = create_url(&server, resource).await.expect("a URL");
+    let url = value["relativeUrl"].as_str().expect("a URL").to_owned();
+    let part = async |range: &str| {
+        let answer = fetch(&server, &url, &json!({ "headers": { "range": range } })).await;
+        assert_eq!(answer["status"], 206, "{answer}");
+        let revision = answer["headers"][REVISION].as_str().expect("a revision");
+        (revision.to_owned(), answer["body"].clone())
+    };
+    let (first, _) = part("bytes=0-3").await;
+    let (second, body) = part("bytes=4-9").await;
+    assert_eq!((&second, body), (&first, "456789".into()));
+    // As many bytes at the same address, and the time set back.
+    let state = || fs::metadata(&video).expect("the file");
+    let before = state();
+    // The clock of the files may stand still for some milliseconds.
+    while (state().ctime(), state().ctime_nsec()) == (before.ctime(), before.ctime_nsec()) {
+        fs::write(&video, "abcdefghij").expect("written");
+        let written = File::options().write(true).open(&video).expect("the file");
+        let time = before.modified().expect("its time");
+        written.set_modified(time).expect("its time");
+    }
+    let (now, body) = part("bytes=4-9").await;
+    assert_eq!(body, "efghij");
+    assert_ne!(now, first);
 }
 
 /// The steps of files-cases.json: what is changed after a URL was issued is

@@ -8,10 +8,12 @@
 //! - Rows are drawn again when what a player shows has changed ([`Shelf::version`]). One that stands
 //!   still changes nothing, and a video whose controls are hidden draws its pictures alone.
 //! - The system's player is given an address on this machine and asks there for the parts it wants
-//!   (`media_relay.rs`). A small sound it cannot read is read whole by this app.
+//!   (`media_relay.rs`), which keeps them. Of one that was started it gets the rest ahead, until the
+//!   player is gone. A small sound it cannot read is read whole by this app.
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use rune::{WakeKey, Waker};
@@ -20,7 +22,7 @@ use talia_native_client::attached::Source;
 use talia_native_client::media_relay::Played;
 use talia_native_client::pictures::Media;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, Refusal};
+use talia_native_client::{Action, Call, Refusal};
 
 use super::right::Surface;
 use super::tab_player::is_of_tab;
@@ -97,6 +99,10 @@ struct Held {
     place: Option<Place>,
     clip: Option<Rc<dyn Clip>>,
     size: Option<u64>,
+    /// Where the system's player gets a file of the server's.
+    address: Option<String>,
+    /// While this is there, the rest of a file that was started is got ahead.
+    open: Arc<()>,
     /// When its clip was made, from the first look at it.
     opened: Option<Millis>,
     /// What it got from [`clips::begin`] when it was last started.
@@ -132,6 +138,8 @@ impl Held {
             place: None,
             clip: None,
             size: None,
+            address: None,
+            open: Arc::default(),
             opened: None,
             turn: 0,
             wanted: false,
@@ -409,8 +417,13 @@ impl Main {
             Place::Path(path) => {
                 let key = key.to_owned();
                 let of = self.shelf_of();
+                let asked = self.seen.players.asks.get(&key);
+                let resource = asked.map(|call| call.payload["resource"].clone());
                 self.get_file(
-                    Source::Played(path),
+                    Source::Played {
+                        path,
+                        of: resource.unwrap_or_default(),
+                    },
                     |_| None,
                     move |main, file| {
                         // Another thread is open now, which may name a file of its own so.
@@ -423,6 +436,7 @@ impl Main {
                         };
                         if let Some(held) = main.seen.players.held.get_mut(&key) {
                             held.size = played.size;
+                            held.address = Some(played.address.clone());
                         }
                         main.open_player(&key, &played.address);
                         main.want_bars(&key);
@@ -447,6 +461,7 @@ impl Main {
             _ => clips.video(address, waker),
         });
         self.players_changed();
+        self.play_on(key);
     }
 
     /// The server gives no address for it. Said also where nothing plays: there a card stands for
@@ -476,6 +491,8 @@ impl Main {
             return;
         };
         held.wanted = false;
+        // Nor is the rest of it got.
+        held.open = Arc::default();
         held.clip = None;
         held.lost = Some(lost);
         self.players_changed();
@@ -587,6 +604,18 @@ impl Main {
                 clip.play();
             }
         });
+        self.play_on(key);
+    }
+
+    /// Has the rest of one that was started got ahead, as long as it is there.
+    fn play_on(&mut self, key: &str) {
+        let held = self.seen.players.held.get(key);
+        if let Some(held) = held.filter(|held| held.wanted)
+            && let Some(address) = held.address.clone()
+        {
+            let open = Arc::downgrade(&held.open);
+            self.act(Action::PlayOn { address, open });
+        }
     }
 
     pub(super) fn pause_player(&mut self, key: &str) {

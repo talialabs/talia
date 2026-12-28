@@ -4199,12 +4199,34 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - A file that is gone says "Video unavailable" or "Audio unavailable" at once, with its caption and "Retry", as the
   web app does for a video. It is asked for again only by that button and by a new connection.
 - Where the bytes come from: the system's player gets an address on `127.0.0.1` with 128 random bits for one
-  file. The app passes each range it asks for on to the checked server and streams the answer back, so a large
-  file of another machine is never loaded whole and the player never sees the session or the signed address.
+  file. What it asks for there is asked of the checked server, so the player never sees the session or the signed
+  address.
   Not Rune's `MediaStream`: on a Mac its loader reads one after another on one queue, and "to the end of the
   file" loads the rest whole.
-- The server's address of a file lasts an hour. One that breaks off after that is asked for again and goes on at
-  its second.
+- What came of a file on another machine is kept (`media_relay/film.rs`, `kept.rs`), for the system's player asks
+  for the same part anew at every jump, and each time that was two or three ways to the server and back. A part that is here is answered at
+  once, and the server is asked for the holes alone. From the press on play the rest is got too, as long as that
+  player is there and no other was started; a jump to a part that is missing ends what is under way and goes
+  first, on a connection that is open already (`Keys::connect_ahead`). While the player reads several places, as a Mac's
+  does after a jump, each request is for what it asked and no more: one that is broken off takes its connection with it.
+  A file nobody has started gets no more than its player reads.
+- Where and how long: one file for each video, readable by this user, taken out of its folder as soon as it is made
+  (`unnamed`), so it has no name and the system gives the room back when the app ends, also after a crash. For all
+  servers together 1 GiB at most and no more than a tenth of what the disk has free; the video that was used
+  longest ago goes first, then the oldest parts of the same one. Gone with the client: a sign-out, a server that
+  is removed or put off.
+- Never two states of a file in one: each part says of which it is, and all have to say the same. Upstream says
+  nothing of the kind on a video or sound of the machine (no `ETag`, on purpose), so talia's server adds
+  `x-talia-file-revision` there; an older server or T3 Code's own does not, and nothing of its files
+  is kept. Where a part says another state the address answers 410, and the player stops there: as with any that
+  breaks off the app asks for the file again by itself when it was opened a minute ago or more, else "Retry" does.
+  What is left: a file written in place while an answer with it is still under way can put new bytes under the old
+  state, as with an `ETag`; one that is replaced (written beside and renamed) cannot. An
+  attachment is written once and needs none; any other file without a state is not kept. Nothing is kept of a
+  server on this computer either: its files are on this disk.
+- The server's address of a file lasts an hour. What is here is given for 50 minutes without a question; after that
+  the server is asked first (`SURE`). One that breaks off after the hour is asked for again and goes on at its
+  second.
 - Nothing moves while one loads. A video has its room from the first picture on, 16:9 as in the web app, and that
   room stays as long as the thread is open, also when the video turns out to have another shape or is lost. Its own
   shape, once known, is for the next time (`app/src/app/shapes.rs`, as long as the app runs). The server sends the

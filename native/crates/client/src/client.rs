@@ -248,6 +248,13 @@ pub enum Action {
         source: Source,
         decode: Decoder,
     },
+    /// The person started the video or sound that is played from this address
+    /// ([`Played::address`](crate::media_relay::Played::address)): the rest of it is got ahead, as
+    /// long as `open` is there.
+    PlayOn {
+        address: String,
+        open: std::sync::Weak<()>,
+    },
     /// Sends a file to the path the server gave for it. Answered by an [`Event::Answered`].
     Upload {
         number: u64,
@@ -931,6 +938,7 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::PlayOn { address, open } => self.relay.play(&address, open),
                     Action::Save {
                         number,
                         folder,
@@ -1063,6 +1071,7 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::PlayOn { address, open } => self.relay.play(&address, open),
                     Action::Save {
                         number,
                         folder,
@@ -1813,7 +1822,7 @@ async fn fetch(
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
-        Source::Played(path) => told_place(relay.open(keys, &path).await)?,
+        Source::Played { path, of } => told_place(relay.open(keys, &path, &of).await)?,
         Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
         Source::App(path) => told_place(relay.app(keys, &path).await)?,
         // The path was signed for this session.
