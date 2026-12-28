@@ -62,17 +62,18 @@ pub(crate) fn session_rules(
             let root = root.strip_suffix('/').unwrap_or(root);
             rules.push(rule("external_directory", &format!("{root}/*"), "allow"));
         }
-        if let Some(pattern) = attachments.and_then(attachments_pattern) {
-            rules.push(rule("external_directory", &pattern, "allow"));
-            // Read, not changed, where edits need no question.
-            if edit == "allow" {
-                rules.push(rule("edit", &pattern, "ask"));
-            }
-        }
         rules
     };
     if !full {
         rules.extend_from_slice(grants);
+        // After an allowed shell command the folder is asked for again: a
+        // command that runs in it would need no question at all.
+        let shell = grants.iter().any(|it| it["action"] == "shell");
+        if let Some(pattern) = attachments.filter(|_| !shell).and_then(attachments_pattern) {
+            rules.push(rule("external_directory", &pattern, "allow"));
+            // Read, not changed, even where edits need no question.
+            rules.push(rule("edit", &pattern, "ask"));
+        }
     }
     if policy.interaction_mode == ProviderInteractionMode::Plan {
         rules.push(rule("edit", "*", "deny"));
@@ -248,7 +249,7 @@ pub(crate) fn same_model(left: &Value, right: &Value) -> bool {
 mod tests {
     use super::*;
 
-    fn rules(mode: &str, plan: bool, attachments: Option<&Path>) -> Vec<Value> {
+    fn rules(mode: &str, plan: bool, attachments: Option<&Path>, grants: &[Value]) -> Vec<Value> {
         let policy = RuntimePolicy {
             runtime_mode: serde_json::from_value(json!(mode)).unwrap(),
             interaction_mode: serde_json::from_value(json!(if plan { "plan" } else { "default" }))
@@ -260,7 +261,7 @@ mod tests {
             workspace: None,
             environment: Default::default(),
         };
-        session_rules(&policy, attachments, &[], &[], "talia-0", &[], &[], &[])
+        session_rules(&policy, attachments, &[], grants, "talia-0", &[], &[], &[])
     }
 
     #[test]
@@ -268,20 +269,30 @@ mod tests {
         let folder = Some(Path::new("/state/attachments"));
         let read = rule("external_directory", "/state/attachments/*", "allow");
         let edit = rule("edit", "/state/attachments/*", "ask");
-        let asks = rules("approval-required", false, folder);
-        assert_eq!(asks[2], rule("external_directory", "*", "ask"));
-        assert_eq!(asks[3], read);
-        assert!(!asks.contains(&edit));
-        // Changing one is still asked for, and refused in plan mode.
-        let edits = rules("auto-accept-edits", true, folder);
-        assert_eq!(edits[3..5], [read.clone(), edit]);
-        assert_eq!(edits[5], rule("edit", "*", "deny"));
-        assert!(!rules("full-access", false, folder).contains(&read));
-        assert!(!rules("approval-required", false, None).contains(&read));
-        let glob = Some(Path::new("/st?te/attachments"));
+        let edits = [rule("edit", "*", "allow")];
+        for mode in ["approval-required", "auto-accept-edits"] {
+            let asks = rules(mode, false, folder, &[]);
+            assert_eq!(asks[2], rule("external_directory", "*", "ask"));
+            assert_eq!(asks[3..5], [read.clone(), edit.clone()]);
+            // Changing one is still asked for when every edit is allowed, and
+            // refused in plan mode.
+            let allowed = rules(mode, true, folder, &edits);
+            assert_eq!(allowed[3], edits[0]);
+            assert_eq!(allowed[4..6], [read.clone(), edit.clone()]);
+            assert_eq!(allowed[6], rule("edit", "*", "deny"));
+            // A command that is allowed could run in the folder.
+            let shell = [rule("shell", "rm *", "allow")];
+            assert_eq!(
+                rules(mode, false, folder, &shell),
+                rules(mode, false, None, &shell)
+            );
+            assert!(!rules(mode, false, None, &[]).contains(&read));
+            let glob = Some(Path::new("/st?te/attachments"));
+            assert_eq!(rules(mode, false, glob, &[]), rules(mode, false, None, &[]));
+        }
         assert_eq!(
-            rules("approval-required", false, glob),
-            rules("approval-required", false, None)
+            rules("full-access", false, folder, &[]),
+            rules("full-access", false, None, &[])
         );
     }
 }

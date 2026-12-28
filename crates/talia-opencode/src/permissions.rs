@@ -58,25 +58,21 @@ pub fn rules(
     disabled_skills: &[String],
 ) -> Vec<Value> {
     let mut rules = runtime_rules(policy);
-    // Only a session that would ask: one that may not is left as it is.
+    // Only a session that would ask: one that may not is left as it is. Nor
+    // where edits need no question: a patch that moves a file names only where
+    // it was, so that this rule alone asks before it lands in the folder.
     let outside = rules
         .iter()
         .rev()
         .find(|it| it["permission"] == "external_directory" && it["pattern"] == "*");
-    if outside.is_some_and(|it| it["action"] == "ask")
+    let edits = rules
+        .iter()
+        .any(|it| it["permission"] == "edit" && it["action"] == "allow");
+    if !edits
+        && outside.is_some_and(|it| it["action"] == "ask")
         && let Some(pattern) = attachments.and_then(attachments_pattern)
     {
         rules.push(rule("external_directory", &pattern, "allow"));
-        // Where edits need no question, the folder's still do. OpenCode names
-        // an edited file from the project's folder, or without one from `/`.
-        if rules
-            .iter()
-            .any(|it| it["permission"] == "edit" && it["action"] == "allow")
-        {
-            let name = pattern.rsplit('/').nth(1).unwrap_or_default();
-            rules.push(rule("edit", &format!("../*{name}/*"), "ask"));
-            rules.push(rule("edit", &format!("*{}", &pattern[1..]), "ask"));
-        }
     }
     rules.extend(
         disabled_skills
@@ -277,19 +273,9 @@ mod tests {
     fn the_attachments_are_read_without_a_question() {
         let folder = "/state/attachments";
         let read = rule("external_directory", "/state/attachments/*", "allow");
-        assert_eq!(
-            added(&policy("approval-required"), folder),
-            std::slice::from_ref(&read)
-        );
-        // Changing one is still asked for.
-        assert_eq!(
-            added(&policy("auto-accept-edits"), folder),
-            [
-                read,
-                rule("edit", "../*attachments/*", "ask"),
-                rule("edit", "*state/attachments/*", "ask"),
-            ]
-        );
+        assert_eq!(added(&policy("approval-required"), folder), [read]);
+        // A file could be moved there without a question.
+        assert!(added(&policy("auto-accept-edits"), folder).is_empty());
         assert!(added(&policy("full-access"), folder).is_empty());
         assert!(added(&policy("approval-required"), "/st*te/attachments").is_empty());
         let never = RuntimePolicy {

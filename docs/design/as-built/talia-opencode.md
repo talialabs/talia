@@ -41,11 +41,15 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 - `permissions.rs` decides what OpenCode may do without asking, and
   `session/children.rs` writes that into the sessions of subagents: when one
   appears, when a `task` call names it, and before each prompt.
-- Beyond upstream, both protocols: where a folder outside the project is asked
-  for, the folder of the attachments (that one only) is read without a question,
-  since a message or an answer names files there. Editing in it is asked for as
-  before, also with edits accepted. Not for a server somebody else runs, and not
-  where nothing may be asked.
+- Beyond upstream: where a folder outside the project is asked for, the folder
+  of the attachments (that one only) is read without a question, since a message
+  or an answer names files there. Changing a file in it is asked for each time.
+  Not for a server somebody else runs, and not where nothing may be asked.
+  OpenCode 1 with edits accepted asks as upstream does: it does not say where a
+  patch moves a file. OpenCode 2 asks again once a shell command is allowed for
+  the session, which could run in the folder. A command that names the folder
+  has its own question, but no second one for the folder. OpenCode follows a
+  link in it without a question.
 - A question or request that no turn takes is refused, so that OpenCode does not
   wait for ever.
 - talia writes none of OpenCode's own files. It reads two, only in `go.rs` and
