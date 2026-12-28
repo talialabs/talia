@@ -63,14 +63,20 @@ fn drawn(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-/// Whether something is to be drawn again as soon as a picture's next frame. What waits for a time
-/// of day is due at once by a scene's own clock, which stands long ago: these run by the real one.
+/// An hour ahead of the real clock, which Rune holds the app's timers against. None of them can then
+/// come due while a test runs: by the real clock one armed a second ago does, on a loaded machine,
+/// and by a scene's own, which stands long ago, all of them are due at once.
+fn ahead() -> i64 {
+    talia_native::clock() + 3_600_000
+}
+
+/// Whether something is to be drawn again as soon as a picture's next frame.
 fn plays(runtime: &Runtime<App>) -> bool {
     runtime.next_wake().is_some_and(|wake| wake <= STANDS)
 }
 
 fn with_picture(file: Vec<u8>) -> Runtime<App> {
-    let mut runtime = scene_timed("sent-pictures", talia_native::clock);
+    let mut runtime = scene_timed("sent-pictures", ahead);
     drawn(&mut runtime);
     assert!(!plays(&runtime), "the window has something else that moves");
     let main = runtime.state.main_mut().expect("the main screen");
@@ -107,7 +113,7 @@ fn a_sent_picture_moves_and_stands_still_under_reduced_motion() {
 /// The small picture over the message being written, until it is taken away.
 #[test]
 fn an_attached_picture_moves_in_its_tile() {
-    let mut runtime = scene_timed("sent-pictures", talia_native::clock);
+    let mut runtime = scene_timed("sent-pictures", ahead);
     let main = runtime.state.main_mut().expect("the main screen");
     main.attach(Picture::new("buoy.gif", gif(64, 3)).expect("a picture"));
     // Its still copy is made beside the window.
@@ -142,7 +148,7 @@ fn an_attached_picture_moves_in_its_tile() {
 /// still until something else draws the window. Under the settings nothing of it runs.
 #[test]
 fn a_files_picture_moves_by_itself_and_not_under_the_settings() {
-    let mut runtime = scene_timed("tools", talia_native::clock);
+    let mut runtime = scene_timed("tools", ahead);
     let news = |runtime: &mut Runtime<App>| {
         let mut news = false;
         runtime.update(|app, tx| news = talia_native::app::poll(app, 0.0, tx));
@@ -192,7 +198,7 @@ fn a_gif_of_one_frame_asks_for_nothing() {
 fn nothing_runs_for_a_picture_that_is_scrolled_away() {
     for (side, frames) in [(64, 3), (400, 40)] {
         // The conversation's end is shown, and the picture is in its first message.
-        let mut runtime = scene_in("sent-pictures", (1000.0, 460.0), talia_native::clock);
+        let mut runtime = scene_in("sent-pictures", (1000.0, 460.0), ahead);
         let main = runtime.state.main_mut().expect("the main screen");
         main.keep_picture_file("chart", gif(side, frames));
         let start = Instant::now();
