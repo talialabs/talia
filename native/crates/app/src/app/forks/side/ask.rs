@@ -314,6 +314,7 @@ impl Main {
                     thread,
                     request,
                     answers,
+                    attached: Default::default(),
                 });
                 self.refold_side();
             }

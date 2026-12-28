@@ -285,6 +285,13 @@ fn chosen<'a>(question: &Question, answer: &'a Answer) -> Vec<&'a str> {
 /// The answer to send for one question, or none while it has none.
 #[must_use]
 pub fn answer_of(question: &Question, answer: &Answer) -> Option<Value> {
+    answer_with(question, answer, false)
+}
+
+/// [`answer_of`], when pictures or files may stand beside the answer: alone they are one too, with
+/// no words.
+#[must_use]
+pub fn answer_with(question: &Question, answer: &Answer, attached: bool) -> Option<Value> {
     let multiple = question.multi_select == Some(true);
     // A typed text cannot stand for a number of choices that is asked for.
     let choices_required =
@@ -300,7 +307,8 @@ pub fn answer_of(question: &Question, answer: &Answer) -> Option<Value> {
         return Some("".into());
     }
     let chosen = chosen(question, answer);
-    let typed = typed.map(Value::from);
+    let alone = (attached && takes_custom(question)).then_some("");
+    let typed = typed.or(alone).map(Value::from);
     if multiple {
         // To choose nothing is an answer, unless one is asked for.
         if chosen.is_empty() {
@@ -362,11 +370,22 @@ pub fn answers(
     questions: &[Question],
     drafts: &HashMap<String, Answer>,
 ) -> Option<Map<String, Value>> {
+    answers_with(questions, drafts, |_| false)
+}
+
+/// [`answers`], when pictures or files stand beside those of the questions that `attached` names.
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "the app has one map")]
+pub fn answers_with(
+    questions: &[Question],
+    drafts: &HashMap<String, Answer>,
+    attached: impl Fn(&str) -> bool,
+) -> Option<Map<String, Value>> {
     let empty = Answer::default();
     let mut answers = Map::new();
     for question in questions {
         let draft = drafts.get(&question.id).unwrap_or(&empty);
-        match answer_of(question, draft) {
+        match answer_with(question, draft, attached(&question.id)) {
             Some(answer) => {
                 answers.insert(question.id.clone(), answer);
             }

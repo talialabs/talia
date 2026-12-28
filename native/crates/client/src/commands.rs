@@ -148,9 +148,18 @@ pub fn decide(
 
 /// Answers the questions of a request.
 #[must_use]
-pub fn answer(command: &str, thread: &str, request: &str, answers: Map<String, Value>) -> Value {
+pub fn answer(
+    command: &str,
+    thread: &str,
+    request: &str,
+    answers: Map<String, Value>,
+    attached: Map<String, Value>,
+) -> Value {
     let mut value = respond(command, thread, request);
     value["answers"] = answers.into();
+    if !attached.is_empty() {
+        value["attachmentsByQuestionId"] = attached.into();
+    }
     value
 }
 
@@ -236,7 +245,7 @@ mod tests {
         assert!(read.decision.is_some() && read.feedback.is_some());
         let answers = [("q".to_owned(), json!(["a"]))].into_iter().collect();
         let read: Command =
-            serde_json::from_value(answer(&id, "thread", "request", answers)).unwrap();
+            serde_json::from_value(answer(&id, "thread", "request", answers, Map::new())).unwrap();
         assert!(
             matches!(read, Command::RuntimeRequestRespond(_)),
             "{read:?}"

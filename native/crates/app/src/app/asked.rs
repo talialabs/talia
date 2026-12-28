@@ -511,6 +511,7 @@ impl Main {
             thread,
             request,
             answers,
+            attached: Default::default(),
         });
     }
 

@@ -32,7 +32,7 @@ use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
 use ways::{Came, Ways};
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -46,6 +46,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::access;
+use crate::answering::{Answering, Attached};
 use crate::attached::{Decoder, File, Source};
 use crate::browser::door::Door;
 use crate::browser::host::Host;
@@ -217,6 +218,8 @@ pub enum Action {
         thread: String,
         request: String,
         answers: Map<String, Value>,
+        /// Pictures and files, by the question's id.
+        attached: BTreeMap<String, Attached>,
     },
     /// Takes a question away without answering it.
     Dismiss {
@@ -653,6 +656,8 @@ struct Command {
 
 enum Followup {
     Message(Box<Sending>),
+    /// The answer whose pictures the server has now, and what it was for.
+    Answer(Value, Origin),
     /// The thread and its new branch.
     Branch(String, String),
     /// The terminal of the action with this [`Script::tag`], and the write of its command.
@@ -694,6 +699,8 @@ enum Origin {
     },
     /// A step of sending a message.
     Message(Box<Sending>),
+    /// The pictures of an answer, which goes after them.
+    Answer(Box<Answering>),
     /// An answer to an approval or a question.
     Request {
         thread: String,
@@ -1728,14 +1735,14 @@ async fn at(time: Option<Instant>) {
     }
 }
 
-/// The command of an answer to an approval or a question.
-fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
+/// The first request of an answer to an approval or a question.
+fn answer_call(action: Action, id: &str) -> Option<(Call, Origin)> {
     let origin = |thread: String, request: String, feedback: Option<String>| Origin::Request {
         thread,
         request,
         feedback,
     };
-    Some(match action {
+    let (payload, origin) = match action {
         Action::Decide {
             thread,
             request,
@@ -1749,16 +1756,33 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
             thread,
             request,
             answers,
+            attached,
         } => {
-            let payload = commands::answer(id, &thread, &request, answers);
-            (payload, origin(thread, request, None))
+            let answering = Answering {
+                thread,
+                request,
+                answers,
+                attached,
+                id: id.to_owned(),
+            };
+            if let Some(upload) = answering.upload() {
+                // Sent once, as the answer is: the question may be another one after a break.
+                let upload = upload.within(UPLOAD_TIMEOUT);
+                return Some((upload, Origin::Answer(Box::new(answering))));
+            }
+            let payload = answering.command(None)?;
+            (payload, origin(answering.thread, answering.request, None))
         }
         Action::Dismiss { thread, request } => {
             let payload = commands::dismiss(id, &thread, &request);
             (payload, origin(thread, request, None))
         }
         _ => return None,
-    })
+    };
+    Some((
+        Call::change("orchestration.dispatchCommand", payload),
+        origin,
+    ))
 }
 
 /// What the web gave, or the refusal that stands for all that can go wrong there.

@@ -236,6 +236,9 @@ impl Worker {
                         self.call(link, "terminal.write", input, origin).await
                     }
                     Some(Followup::Message(sending)) => self.step(link, sending).await,
+                    Some(Followup::Answer(payload, origin)) => {
+                        self.command(link, payload, origin).await
+                    }
                     Some(Followup::Branch(thread, branch)) => {
                         let id = commands::id("command", random());
                         let payload = commands::branch(&id, &thread, &branch);
@@ -285,6 +288,22 @@ impl Worker {
                 });
                 None
             }
+            Origin::Answer(answering) => {
+                let Some(payload) = answering.command(value.as_ref()) else {
+                    let refusal = Refusal {
+                        tag: String::new(),
+                        text: "The server did not keep every picture.".to_owned(),
+                    };
+                    self.unsent(Origin::Answer(answering), refusal);
+                    return None;
+                };
+                let origin = Origin::Request {
+                    thread: answering.thread,
+                    request: answering.request,
+                    feedback: None,
+                };
+                Some(Followup::Answer(payload, origin))
+            }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
             Origin::Terminal { tag, input } => Some(Followup::Opened { tag, input }),
             Origin::Typed { tag } => {
@@ -333,6 +352,14 @@ impl Worker {
                 let maybe_arrived = lost && sending.at_message();
                 self.not_sent(sending.thread, sending.message, reason, maybe_arrived);
             }
+            // Nothing of the answer itself has gone.
+            Origin::Answer(answering) => self.tell(Event::NotAnswered {
+                thread: answering.thread,
+                request: answering.request,
+                feedback: None,
+                reason: reason.to_owned(),
+                maybe_arrived: false,
+            }),
             Origin::Terminal { .. } | Origin::Typed { .. } => self.fail(reason),
             Origin::Request {
                 thread,
