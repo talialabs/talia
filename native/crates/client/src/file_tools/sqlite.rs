@@ -235,6 +235,9 @@ fn connect(
     shared: &Arc<Shared>,
 ) -> Result<Connection, rusqlite::Error> {
     let mut connection = Connection::open_in_memory()?;
+    // First: the load of the schema already needs the cap. It answers with a row.
+    let heap = format!("PRAGMA hard_heap_limit={HEAP}");
+    connection.query_row(&heap, [], |_| Ok(()))?;
     let (watch, shared) = (Arc::clone(watch), Arc::clone(shared));
     // Stops what runs: its time is up, or something else is wished for.
     connection.progress_handler(
@@ -261,9 +264,6 @@ fn connect(
     connection.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
     // Before any statement that would load it without them.
     load(&connection)?;
-    // It answers with a row.
-    let heap = format!("PRAGMA hard_heap_limit={HEAP}");
-    connection.query_row(&heap, [], |_| Ok(()))?;
     connection.execute_batch("PRAGMA cell_size_check=ON; PRAGMA query_only=ON;")?;
     Ok(connection)
 }
