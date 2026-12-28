@@ -291,7 +291,7 @@ impl Open<'_> {
 impl Main {
     /// The accounts that a thread of this project can run on. The server refuses a message that is
     /// sent on one that is off for the project.
-    fn offered_in(&self, project: &str) -> Cow<'_, Catalog> {
+    pub(crate) fn offered_in(&self, project: &str) -> Cow<'_, Catalog> {
         let whole = self.server_config().value();
         if project_accounts::as_told(whole, &self.held_settings(), project) {
             return Cow::Borrowed(self.catalog());

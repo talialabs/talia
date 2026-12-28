@@ -7,6 +7,7 @@ use rune_kit::ComboboxState;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
+use talia_native_client::spread;
 use talia_native_client::threads::{self as start, Refs};
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
@@ -158,13 +159,25 @@ impl Main {
         id.is_some_and(|id| self.scheduled().is_some() && self.scheduled_task(id).is_none())
     }
 
-    /// The model a task of this project starts with.
+    /// The model a task of this project starts with: one whose account the project has on.
     fn task_model(&self, project: &str) -> Option<ModelSelection> {
         let project = (self.view.shell.projects.iter()).find(|one| one.id == project)?;
         let has_threads = (self.view.shell.threads.iter()).any(|row| row.project_id == project.id);
         let config = self.server_config().value();
         let defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
-        defaults.model.or(defaults.first_model)
+        let mut models = [defaults.model, defaults.first_model].into_iter().flatten();
+        models.find(|one| spread::offers(config, &project.id, &one.instance_id))
+    }
+
+    /// The model that the form shows and saves: what was chosen, or what its project starts with
+    /// where the account of that is off for it. The server refuses every run on such an account.
+    pub(crate) fn form_model(&self) -> Option<ModelSelection> {
+        let form = &self.task_editor()?.form;
+        let config = self.server_config().value();
+        let chosen = form.model.as_ref();
+        { chosen.filter(|one| spread::offers(config, &form.project, &one.instance_id)) }
+            .cloned()
+            .or_else(|| self.task_model(&form.project))
     }
 
     /// The project a new task starts with: the open thread's, or else the first.
@@ -375,12 +388,14 @@ impl Main {
             .and_then(|editor| editor.form.editing())
             .and_then(|id| self.scheduled_task(id))
             .map(|task| task.raw.clone());
+        let model = self.form_model();
         let Some(editor) = self
             .task_editor_mut()
             .filter(|editor| editor.saving.is_none())
         else {
             return;
         };
+        editor.form.model = model;
         let typed = editor.typed();
         let base = editor.default_base.as_deref();
         let payload = match editor.form.save(&typed, base, live.as_ref()) {

@@ -3789,8 +3789,8 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
 - On the page of a project, its settings and accounts are read through `Main::project_config` (`project_accounts.rs`, the web app's
   `resolveProjectSettings`): an account that the project has off is not offered. A choice of the project's own on it does not count; what writes a text goes
   to the next in line, and a default model for all stays named with "… is turned off." The fallback and the voice's cleanup are for all projects.
-  A new thread and a new task take the default from there too (`threads::configured_model`). A thread then moves off an account that is off (`moved`); a task
-  does not yet, and the server refuses its runs.
+  A new thread and a new task take the default from there too (`threads::configured_model`). A thread then moves off an account that is off (`moved`). A
+  task's form keeps what was chosen, and shows and saves another where that account is off for its project (`Main::form_model`), as the web app's does.
   The message field's list leaves such an account out too (`Main::offered_in`); the server refuses a message on it, so a thread that is on one is shown and
   sent on another of its program, or of any where it can be handed over (`moved`). With none that fits it stays named, and the server refuses. A send to
   several models starts none while one's account is off.
