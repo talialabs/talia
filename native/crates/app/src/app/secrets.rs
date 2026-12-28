@@ -14,6 +14,7 @@ use talia_native_client::{Call, Refusal, commits};
 
 use crate::app::right::Surface;
 use crate::app::{Main, Pane};
+use crate::keys::settled;
 
 const UNANSWERED: &str = "Could not answer the request. Try again.";
 
@@ -96,6 +97,9 @@ pub struct Secrets {
     /// A card that was being filled in has gone, and nobody here answered it. Until the person presses somewhere or
     /// types into a field, what they type beside every field may still be meant for it.
     went: bool,
+    /// When the card that had the keyboard was found to have gone: a press that lands then was
+    /// aimed at it, and says nothing.
+    went_at: Option<f64>,
 }
 
 impl Secrets {
@@ -134,6 +138,20 @@ impl Secrets {
     /// The person has gone on to something else.
     pub(crate) fn moved_on(&mut self) {
         self.went = false;
+        self.went_at = None;
+    }
+
+    /// A press, or a key in a field or on a button: it means nothing right after a card went
+    /// from under the keyboard.
+    pub(crate) fn turned_elsewhere(&mut self, clock: f64, wait: f64) {
+        if self.went_at.is_none_or(|at| settled(at, clock, wait)) {
+            self.moved_on();
+        }
+    }
+
+    /// Whether a card has the keyboard.
+    pub(crate) fn has_keyboard(&self) -> bool {
+        self.forms.values().any(|form| form.held)
     }
 
     /// Wipes all that is typed.
@@ -141,6 +159,7 @@ impl Secrets {
         self.forms.clear();
         self.gone = None;
         self.went = false;
+        self.went_at = None;
     }
 }
 
@@ -224,8 +243,14 @@ impl Main {
     }
 
     /// The keyboard came into a card, or left it.
-    pub(crate) fn secret_held(&mut self, item: &str, held: bool) {
+    pub(crate) fn secret_held(&mut self, item: &str, held: bool, clock: f64) {
+        if !held && self.secrets.went && self.secrets.form(item).is_none() {
+            self.secrets.went_at = Some(clock);
+        }
         self.change_secret(item, |form| form.held = held);
+        if held {
+            self.where_dictated(Self::stop_dictating_for_a_secret);
+        }
         // What waited behind the card while it had the keyboard may come forward.
         // A side chat's pane holds no requests of its own: the thread's are settled where it is shown.
         if !held && self.held().is_none() {
