@@ -385,6 +385,8 @@ impl Main {
         self.sync_sign_in();
         // The new account's dialog goes with its sign-in.
         self.codex_go_on();
+        // An agent that was added while this one was open.
+        self.open_next_sign_in();
         // "Set up all" of the welcome goes on to the next one.
         self.welcome_next_setup();
     }

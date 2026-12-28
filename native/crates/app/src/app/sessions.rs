@@ -383,7 +383,7 @@ impl App {
         {
             main.first_run.welcome = None;
             main.first_run.land = land;
-            main.welcome_left();
+            main.drop_adding();
         }
         self.tell_menu_bar();
     }

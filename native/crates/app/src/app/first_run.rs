@@ -827,7 +827,7 @@ impl App {
             return false;
         }
         main.first_run.welcome = None;
-        main.welcome_left();
+        main.drop_adding();
         self.tell_menu_bar();
         true
     }
@@ -1004,7 +1004,7 @@ impl App {
         if !stays {
             main.first_run.welcome = None;
             main.first_run.land = land;
-            main.welcome_left();
+            main.drop_adding();
         }
         if let Some(warning) = run.outcome.warning() {
             // Until it is closed, as there ("Some history was not imported").

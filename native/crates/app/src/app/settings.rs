@@ -452,8 +452,9 @@ impl Main {
         self.layout_editor = super::layout_page::Editor::default();
         self.close_choice();
         self.links_left();
+        // Before the sign-in is closed, which would go on to the one of an added agent.
+        self.drop_adding();
         self.close_sign_in();
-        self.close_add_provider();
         self.sync_scheduled();
         self.sync_providers();
         self.sync_codex_setup();
