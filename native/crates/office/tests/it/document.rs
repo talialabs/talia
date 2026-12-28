@@ -63,6 +63,13 @@ fn with<T>(document: &Document, page: usize, then: impl FnOnce(&Laid<'_>) -> T) 
     document.laid_out(page, then).expect("it is laid out")
 }
 
+fn sizes(document: &Document) -> (Vec<[f32; 2]>, usize) {
+    with(document, 0, |laid| {
+        let (sizes, total) = laid.sizes();
+        (sizes, total)
+    })
+}
+
 fn lines(document: &Document, page: usize) -> Vec<Line> {
     with(document, page, |laid| laid.lines(page)).expect("the lines")
 }
@@ -91,7 +98,7 @@ fn a_document_is_laid_out_and_drawn_page_by_page() {
     .concat();
     let document = document(&body);
     assert!(!document.is_cut());
-    let (sizes, total) = with(&document, 0, Laid::sizes);
+    let (sizes, total) = sizes(&document);
     assert_eq!(sizes, [[816.0, 1056.0], [1056.0, 816.0]]);
     assert_eq!(total, 2);
     let drawn = draw(&document, 0, 1.0).expect("a picture");
@@ -246,7 +253,7 @@ fn the_end_of_a_long_document_is_left_out() {
     body.push_str(&section(15_840, 12_240));
     let document = document(&body);
     assert!(document.is_cut());
-    let (sizes, _) = with(&document, 0, Laid::sizes);
+    let (sizes, _) = sizes(&document);
     assert_eq!(sizes, [[816.0, 1056.0], [1056.0, 816.0]]);
     assert_eq!(words(&lines(&document, 1)), "The second lamp\n");
 }
@@ -259,7 +266,7 @@ fn a_document_of_many_pages_is_read_at_its_end_too() {
         .map(|page| format!("{}{NEXT_PAGE}", plain(&format!("Lamp {page}"))))
         .collect();
     let document = document(&body);
-    let (sizes, total) = with(&document, 0, Laid::sizes);
+    let (sizes, total) = sizes(&document);
     assert_eq!(sizes.len(), MAX_PAGES);
     assert!(total >= count, "{total}");
     let last = MAX_PAGES - 1;
