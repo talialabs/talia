@@ -1691,7 +1691,7 @@ fn another_picked_machine_drops_the_picked_checkout() {
     click(&mut runtime, "nav-threads");
     pick_second_checkout(&mut runtime);
     click(&mut runtime, "settings-machine-trigger");
-    click(&mut runtime, "settings-machine-option-");
+    click(&mut runtime, "settings-machine-option-all");
     click(&mut runtime, "settings-back");
     click(&mut runtime, "nav-scheduled");
     let shown = said(&runtime);
@@ -1701,6 +1701,7 @@ fn another_picked_machine_drops_the_picked_checkout() {
 #[test]
 fn a_checkout_of_another_machine_does_not_narrow_the_tasks() {
     let mut runtime = two_machines();
+    add_checkout(runtime.state.main_mut().expect("Desk"), "p1");
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
     add_checkout(tower, "far-p1");
     click(&mut runtime, "settings-back");
