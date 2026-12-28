@@ -29,4 +29,6 @@ The page needs no script to be read. Its numbers have a date: `numbers.json` for
 
 The style and the script are inside of each page, so the first picture needs one answer of the server; `_headers` allows them by their hash, which `build.mjs` writes. So a style or script that is changed by hand in `public/` is blocked. On the front page the sections further down are laid out at the first sign of a visitor (a movement, a scroll, a key): a new kind of section needs its rough height in `style.css`, `--tall`.
 
+`src/pages/privacy.html` and `terms.html` are about Talia Connect. What they promise has to be true of `connect/service`, `connect/page` and the companies behind them: whoever changes what is kept, for how long or by whom changes the page in the same pull request, with the date under "Changes". The person named there decides about both.
+
 The font is Archivo, under the SIL Open Font License (`src/archivo-LICENSE.txt`), cut down to what the pages use: ASCII and a few signs (© · × é – — ‘ ’ “ ” …), weight 450 to 800, width 100 to 125 %. Another letter or weight needs a new cut from the whole font: `fonttools varLib.instancer Archivo.ttf wght=450:800 wdth=100:125`, then `pyftsubset` with `--flavor=woff2 --layout-features=kern,liga,mark,mkmk,ccmp,locl,tnum,rvrn`. Leave its hinting in: without it the text runs wider.

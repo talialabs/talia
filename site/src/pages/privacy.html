@@ -1,0 +1,85 @@
+title: Privacy: what Talia Connect knows about you
+description: What Talia Connect keeps about you, why and for how long, which companies work for it, and how to have it all deleted. No ads, no analytics.
+name: Privacy
+<section class="hero">
+<h1>Privacy</h1>
+<div>
+<p class="lead">Talia Connect lets you reach your own computers from your other devices. This page says what it knows about you. The talia app without Talia Connect needs no account and does not use this service.</p>
+</div>
+</section>
+<section class="part">
+<h2>The short version</h2>
+<div>
+<ul>
+<li>No ads, no analytics, nothing sold.</li>
+<li>Your threads, files and terminals stay on your computer. We store none of them.</li>
+<li>We keep what is needed to sign you in and find your computers. Delete your account, and that goes too.</li>
+<li>Don’t want an account at all? talia works without one.</li>
+</ul>
+</div>
+</section>
+<section class="part">
+<h2>Who is responsible</h2>
+<div>
+<p>Mikita Voitsik, Spain, <a href="mailto:hello@talialabs.dev">hello@talialabs.dev</a>.</p>
+</div>
+</section>
+<section class="part">
+<h2>What we keep, and why</h2>
+<div>
+<ul>
+<li><strong>Your account</strong> at our sign-in provider Clerk: e-mail address, name, picture, how you sign in (Google, GitHub or a code by e-mail), and your sessions with device and IP address. It is there so that you can sign in, until you delete your account.</li>
+<li><strong>Each linked computer:</strong> its name, a random id, its public key, its web address, and when it was linked. With this your devices find it. We keep it while the computer is linked, and for 30 days after.</li>
+<li><strong>The talia app on each computer you signed in with:</strong> the computer’s name and system, the fingerprint of its key, when it was first and last used, and when you signed it out. So you can sign out a lost computer from another device. We keep it until you delete your account.</li>
+<li><strong>A computer that asks to join an account</strong> (<code>talia connect --for</code>): its name, system and version, and the country, city and network it asked from. So you see who is asking before you say yes. We keep it for up to 14 days.</li>
+<li><strong>Webhooks for a computer that is off, only if you switch that on:</strong> their whole content, to hand them over when the computer is back. We keep them for up to 24 hours.</li>
+<li><strong>Warnings and errors of the service,</strong> some with your account’s id, none with your IP address. With these we repair faults and stop misuse. We keep them for up to 7 days.</li>
+</ul>
+<p>We do not sell anything, show no advertising and use no analytics.</p>
+</div>
+</section>
+<section class="part">
+<h2>Cookies</h2>
+<div>
+<p>Only what sign-in needs. When you open the page of Talia Connect, Clerk sets cookies that remember your sign-in, for up to a year, and Cloudflare sets short ones that keep robots out. Clerk also checks your browser and its connection to tell people from robots, and keeps a random number for that in the browser’s storage. None of this is for advertising.</p>
+</div>
+</section>
+<section class="part">
+<h2>What we do not keep</h2>
+<div>
+<p>Your threads, files and terminals stay on your computer. We store none of them.</p>
+<p><strong>But you should know this:</strong> what you do with a computer over Talia Connect passes through Cloudflare. The connection is encrypted from your device to Cloudflare, and from Cloudflare to your computer. Cloudflare itself could technically read it on the way. At home or over Tailscale, talia connects directly when it can, without Cloudflare.</p>
+<p><strong>Notifications on your phone:</strong> your computer encrypts the text. Apple, Google, Mozilla or Microsoft deliver it and cannot read it. We see only which of those companies delivers it, and when.</p>
+</div>
+</section>
+<section class="part">
+<h2>Who works for us</h2>
+<div>
+<ul>
+<li><strong>Clerk</strong> (USA): accounts and sign-in.</li>
+<li><strong>Cloudflare</strong> (USA, servers worldwide): the service, the connections, the web addresses.</li>
+<li><strong>Supabase</strong> (its database is in Frankfurt, Germany): the list of accounts and computers.</li>
+</ul>
+<p>If you sign in with Google or GitHub, that company knows that you did. From Google we receive your name, e-mail address and picture. We use them only for your account here, and give them to nobody but the companies above.</p>
+<p>Clerk and Cloudflare take part in the EU-US Data Privacy Framework. With Supabase we rely on the EU’s standard contract clauses.</p>
+</div>
+</section>
+<section class="part">
+<h2>Your rights</h2>
+<div>
+<p>You may ask what we know about you, have it corrected or deleted, get a copy, and object. Write to <a href="mailto:hello@talialabs.dev">hello@talialabs.dev</a>. You may also complain to the data protection authority of your country. In Spain that is the <a href="https://www.aepd.es">AEPD</a>.</p>
+<p>We need the data listed above to run the service for you (Art. 6(1)(b) GDPR), and the warnings and errors to keep it safe (Art. 6(1)(f)). Without it you cannot use Talia Connect. You can use talia without it.</p>
+</div>
+</section>
+<section class="part">
+<h2>Deleting your account</h2>
+<div>
+<p>You can do it yourself, in the account settings. That also removes your computers, their web addresses and held webhooks from our service, normally within an hour. One line stays: your account’s random id and when it was deleted, so that it cannot come back by mistake.</p>
+</div>
+</section>
+<section class="part">
+<h2>Changes</h2>
+<div>
+<p>If this page changes in something that matters to you, we say so here with the date. This is the first version, of 28 December 2026. There are also the <a href="/terms">terms</a>.</p>
+</div>
+</section>
