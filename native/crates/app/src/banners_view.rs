@@ -212,7 +212,7 @@ pub(crate) fn feedback(look: &Look, main: &Main) -> Option<Said> {
         more,
         body: None,
         ends,
-        alert: matches!(one.status, Status::Failed(_)),
+        alert: matches!(one.status, Status::Failed(_) | Status::Unsure),
         brief: false,
     })
 }
