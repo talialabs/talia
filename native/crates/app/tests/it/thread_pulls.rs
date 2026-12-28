@@ -246,7 +246,10 @@ fn a_row_of_the_list_dragged_to_the_field_puts_its_chip_there() {
     assert!(runtime.find("takes-path").is_some());
     runtime.pointer_up(to_x, to_y);
     settle(&mut runtime);
-    let words = main_of(&runtime).draft_words();
+    // The panel keeps the keyboard: the field is that of the conversation beside it.
+    let panel = main_of(&runtime);
+    let words = panel.with_pane(panel.talk_pane(), talia_native::app::Main::draft_words);
+    let words = words.expect("the conversation");
     assert!(words.starts_with("[#47]("), "{words}");
     assert!(runtime.find("takes-path").is_none());
 }
