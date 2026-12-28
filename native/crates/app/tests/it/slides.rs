@@ -14,7 +14,7 @@ use talia_native::pdf::wire::{Ask, Said};
 use talia_native::scenes;
 use talia_native::sheets_scenes::locked;
 use talia_native::slides::Slides;
-use talia_native::slides_scenes::{ROUND, SAID, harbour};
+use talia_native::slides_scenes::{Made, ROUND, SAID, harbour, made};
 use talia_native_office::Refused;
 
 use crate::file_tools::{arrive, asks_again};
@@ -171,6 +171,8 @@ fn every_slide_is_gone_to_by_button_and_by_key_and_back() {
         click(runtime, "pdf-previous");
         assert!(shows(runtime, &format!("{at} / 4 slides")), "{at}");
     }
+    // The keys are the slides' once one of them is pressed.
+    click(runtime, "pdf-page:1");
     for (forward, back) in [(Key::PageDown, Key::PageUp), (Key::Right, Key::Left)] {
         for at in 2..=4 {
             press(runtime, forward.clone());
@@ -208,6 +210,14 @@ fn slides_are_zoomed_searched_and_their_words_copied() {
     let copied = board.text().as_deref().cloned();
     assert_eq!(copied.as_deref(), Some(ROUND[0]));
 
+    // Notes that are marked after them are what is copied then.
+    let [left, top, wide, high] = rect(runtime, "slide-notes:2");
+    let middle = top + high / 2.0;
+    drag(runtime, [left + 1.0, middle], [left + wide - 1.0, middle]);
+    command(runtime, 'c');
+    let copied = board.text().as_deref().cloned().unwrap_or_default();
+    assert!(!copied.is_empty() && SAID.contains(&copied), "{copied}");
+
     command(runtime, 'f');
     assert!(shows(runtime, "Find in slides"));
     for letter in "ferry".chars() {
@@ -219,6 +229,46 @@ fn slides_are_zoomed_searched_and_their_words_copied() {
     assert!(shows(runtime, "3 / 4 slides"), "{:?}", texts(runtime));
     press(runtime, Key::Escape);
     assert!(runtime.find("pdf-find").is_none());
+}
+
+/// Another width breaks the notes elsewhere, which moves every slide after them.
+#[test]
+fn a_slide_after_long_notes_stays_where_it_is_when_the_width_changes() {
+    let notes = "Hold up the old lamp and wait for the questions. ".repeat(12);
+    let slides: Vec<Made> = (0..12)
+        .map(|_| Made {
+            shapes: String::new(),
+            is_hidden: false,
+            notes: &notes,
+        })
+        .collect();
+    let mut runtime = scene("file-slides");
+    let runtime = &mut runtime;
+    asks_again(runtime);
+    arrive(runtime, &made(&slides));
+    for _ in 0..7 {
+        click(runtime, "pdf-next");
+    }
+    let top = |runtime: &Runtime<App>| rect(runtime, "pdf-page:8")[1];
+    let before = top(runtime);
+    for key in ["pdf-zoom-out", "pdf-zoom-out", "pdf-fit", "file-explorer"] {
+        click(runtime, key);
+        assert!(
+            shows(runtime, "8 / 12 slides"),
+            "{key} {:?}",
+            texts(runtime)
+        );
+        assert!(
+            (top(runtime) - before).abs() < 2.0,
+            "{key} {}",
+            top(runtime)
+        );
+    }
+    // It is read again and comes back to the same slide.
+    asks_again(runtime);
+    arrive(runtime, &made(&slides));
+    assert!(shows(runtime, "8 / 12 slides"), "{:?}", texts(runtime));
+    assert!((top(runtime) - before).abs() < 2.0, "{}", top(runtime));
 }
 
 #[test]
@@ -273,7 +323,7 @@ fn a_lost_process_costs_a_slide_at_most_and_ends_with_the_view() {
     if cfg!(target_os = "linux") {
         let process = main_of(runtime).pdf_worker().expect("a worker");
         kill(process);
-        click(runtime, "pdf-zoom-out");
+        click(runtime, "pdf-zoom-in");
         until(runtime, "another process", |runtime| {
             drawn(runtime) && main_of(runtime).pdf_worker() != Some(process)
         });

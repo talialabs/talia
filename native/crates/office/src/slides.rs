@@ -19,6 +19,8 @@ const MAX_CHARS: usize = 200_000;
 const MAX_LINES: usize = 20_000;
 /// What is shown of the notes to one slide, in characters.
 const MAX_NOTES: usize = 10_000;
+/// And of the notes to all of them: the app lays them out, not the process that reads the file.
+const MAX_ALL_NOTES: usize = 200_000;
 /// Tables lie in tables no deeper than this.
 const MAX_NESTED: usize = 32;
 
@@ -73,11 +75,16 @@ impl Deck {
             .filter(|slide| slide.hidden == Some(true))
             .map(|slide| slide.part_path.as_str())
             .collect();
+        let mut left = MAX_ALL_NOTES;
         let slides = { deck.slides.iter() }
-            .map(|slide| Slide {
-                is_hidden: { slide.source_part_path.as_deref() }
-                    .is_some_and(|path| hidden.contains(path)),
-                notes: shortened(slide.notes.trim()),
+            .map(|slide| {
+                let notes = shortened(slide.notes.trim(), left.min(MAX_NOTES));
+                left = left.saturating_sub(notes.chars().count());
+                Slide {
+                    is_hidden: { slide.source_part_path.as_deref() }
+                        .is_some_and(|path| hidden.contains(path)),
+                    notes,
+                }
             })
             .collect();
         Ok(Self {
@@ -130,8 +137,8 @@ impl Deck {
 }
 
 /// The notes as far as they are shown.
-fn shortened(notes: &str) -> String {
-    match notes.char_indices().nth(MAX_NOTES) {
+fn shortened(notes: &str, most: usize) -> String {
+    match notes.char_indices().nth(most) {
         Some((end, _)) => format!("{}\u{2026}", &notes[..end]),
         None => notes.to_owned(),
     }

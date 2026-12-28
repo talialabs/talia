@@ -109,7 +109,7 @@ pub struct State {
     pub program: Option<PathBuf>,
     pub patience: Patience,
     /// Zoom and place of the documents left behind.
-    places: HashMap<Key, (Option<f64>, f32)>,
+    places: HashMap<Key, Place>,
     heard: (mpsc::Sender<Heard>, mpsc::Receiver<Heard>),
     /// Told apart from the documents before it.
     number: u64,
@@ -133,6 +133,22 @@ impl Default for State {
             large: HashSet::new(),
         }
     }
+}
+
+/// How a document was left: its zoom, how far it was scrolled, and which slide that was.
+type Place = (Option<f64>, f32, Held);
+
+/// The place of the view among the slides. The words under them take another height when their width
+/// changes, which moves the slides after them: this stays.
+#[derive(Clone, Copy, Debug, Default)]
+struct Held {
+    slide: usize,
+    /// How far into the slide the top of the view is, in widths of the slide, and how far beyond it.
+    within: f64,
+    beyond: f64,
+    /// It was gone to. Near the end a slide does not come to the top, and is the current one all the
+    /// same.
+    is_chosen: bool,
 }
 
 /// The process that reads a document.
@@ -280,23 +296,16 @@ pub struct Open {
     pub slides: Vec<Slide>,
     /// How much room the words under each slide take, once they are laid out.
     below: Vec<f64>,
-    /// The slide that was gone to, and how far that scrolled. Near the end it does not come to the
-    /// top, and is the current one all the same.
-    chosen: Option<(usize, f32)>,
+    held: Held,
 }
 
 impl Open {
     /// A document as it was left, or at its top.
-    fn new(
-        sizes: Vec<(f32, f32)>,
-        total: usize,
-        place: Option<(Option<f64>, f32)>,
-        slides: Vec<Slide>,
-    ) -> Self {
+    fn new(sizes: Vec<(f32, f32)>, total: usize, place: Option<Place>, slides: Vec<Slide>) -> Self {
         let ratios = (sizes.iter())
             .map(|(width, height)| f64::from(*height) / f64::from(*width))
             .collect();
-        let (zoom, top) = place.unwrap_or((None, 0.0));
+        let (zoom, top, held) = place.unwrap_or_default();
         Self {
             sizes,
             ratios,
@@ -313,7 +322,7 @@ impl Open {
             marked: None,
             below: vec![0.0; slides.len()],
             slides,
-            chosen: None,
+            held,
         }
     }
 
@@ -334,8 +343,8 @@ impl Open {
     pub fn current(&self) -> usize {
         let offsets = self.offsets();
         if self.kind() == Kind::Slides {
-            if let Some((slide, _)) = self.chosen {
-                return slide;
+            if self.held.is_chosen {
+                return self.held.slide;
             }
             let end = furthest(&offsets, self.view.1);
             if end > 0.0 && f64::from(self.top) >= end - 1.0 {
@@ -365,10 +374,35 @@ impl Open {
         ]
     }
 
-    /// It is scrolled to `top` by hand or by the layout.
-    fn scrolled(&mut self, top: f32) {
+    /// The slides were scrolled to `top` by hand.
+    fn hold(&mut self, top: f32) {
         self.top = top;
-        self.chosen = self.chosen.filter(|(_, at)| (at - top).abs() <= 1.0);
+        let offsets = self.offsets();
+        let width = self.width().1;
+        let slide = pdf::current_page(&offsets, f64::from(top));
+        let into = f64::from(top) - (offsets[slide] - pdf::PAGE_GAP);
+        let within = into.min(width * self.ratios[slide]);
+        self.held = Held {
+            slide,
+            within: within / width,
+            beyond: into - within,
+            is_chosen: false,
+        };
+    }
+
+    /// Goes to where the place is with the widths and heights of now, and gives how far that is.
+    fn go_to_held(&mut self) -> f32 {
+        let offsets = self.offsets();
+        let held = self.held;
+        let slide = held.slide.min(self.sizes.len().saturating_sub(1));
+        let mut top = offsets[slide] - pdf::PAGE_GAP + held.within * self.width().1 + held.beyond;
+        if self.view.1 > 0.0 {
+            top = top.min(furthest(&offsets, self.view.1));
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
+        let top = top.max(0.0) as f32;
+        self.top = top;
+        top
     }
 
     pub(crate) fn shown(&self) -> std::ops::Range<usize> {
@@ -777,7 +811,7 @@ impl Main {
         let Status::Open(open) = &doc.status else {
             return;
         };
-        let (key, place) = (doc.key.clone(), (open.zoom, open.top));
+        let (key, place) = (doc.key.clone(), (open.zoom, open.top, open.held));
         if self.pdf.places.len() >= KEPT {
             self.pdf.places.clear();
         }
@@ -1063,26 +1097,49 @@ impl Main {
         None
     }
 
-    /// The words under a slide were laid out. True when they take another room than before.
-    pub(crate) fn slide_below(&mut self, slide: usize, height: f32) -> bool {
-        let Some(open) = self.pdf_open_mut() else {
-            return false;
-        };
-        let Some(below) = open.below.get_mut(slide) else {
-            return false;
-        };
+    /// The words under a slide were laid out. When they take another room than before, gives where to
+    /// scroll to, so that the view stays where it is.
+    pub(crate) fn slide_below(&mut self, slide: usize, height: f32) -> Option<f32> {
+        let open = self.pdf_open_mut()?;
+        let below = open.below.get_mut(slide)?;
         let height = f64::from(height);
-        let changed = (*below - height).abs() > 0.5;
-        if changed {
-            *below = height;
-            self.pdf_next();
+        if (*below - height).abs() <= 0.5 {
+            return None;
         }
-        changed
+        *below = height;
+        let top = open.go_to_held();
+        self.pdf_next();
+        Some(top)
     }
 
-    /// The view was laid out or scrolled: `top` is how far.
-    pub(crate) fn pdf_viewed(&mut self, width: f32, height: f32, top: f32) -> Option<f32> {
+    /// Nothing is marked on the pages any more.
+    pub(crate) fn pdf_unmark(&mut self) {
+        if let Some(open) = self.pdf_open_mut() {
+            open.marked = None;
+        }
+    }
+
+    /// The view was laid out or scrolled, `by_hand` or not: `top` is how far.
+    pub(crate) fn pdf_viewed(
+        &mut self,
+        width: f32,
+        height: f32,
+        top: f32,
+        by_hand: bool,
+    ) -> Option<f32> {
         let open = self.pdf_open_mut()?;
+        if open.kind() == Kind::Slides {
+            open.view = (width, height);
+            let mut go = None;
+            if by_hand {
+                open.hold(top);
+            } else {
+                go = Some(open.go_to_held()).filter(|to| (to - top).abs() > 0.5);
+            }
+            open.forget();
+            self.pdf_next();
+            return go;
+        }
         let first = open.view.0 <= 0.0;
         let resized = !first && (open.view.0 - width).abs() > 0.5;
         let before = open.width().1;
@@ -1093,14 +1150,13 @@ impl Main {
             go = Some(open.top);
         } else if resized && open.zoom.is_none() {
             let after = open.width().1;
-            let kept =
-                pdf::resized_scroll_top(&open.ratios, &open.below, f64::from(top), before, after);
+            let kept = pdf::resized_scroll_top(&open.ratios, f64::from(top), before, after);
             #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
             let kept = kept as f32;
-            open.scrolled(kept);
+            open.top = kept;
             go = Some(kept);
         } else {
-            open.scrolled(top);
+            open.top = top;
         }
         open.forget();
         self.pdf_next();
@@ -1113,16 +1169,13 @@ impl Main {
         let (scale, before) = open.width();
         open.zoom = larger.map(|larger| pdf::step_zoom(scale, larger));
         let after = open.width().1;
-        let top = pdf::resized_scroll_top(
-            &open.ratios,
-            &open.below,
-            f64::from(open.top),
-            before,
-            after,
-        );
         #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
-        let top = top as f32;
-        open.scrolled(top);
+        let top = if open.kind() == Kind::Slides {
+            open.go_to_held()
+        } else {
+            pdf::resized_scroll_top(&open.ratios, f64::from(open.top), before, after) as f32
+        };
+        open.top = top;
         open.forget();
         self.pdf_next();
         Some(top)
@@ -1132,15 +1185,17 @@ impl Main {
     pub(crate) fn pdf_go(&mut self, page: usize) -> Option<f32> {
         let open = self.pdf_open_mut()?;
         let page = page.min(open.sizes.len().saturating_sub(1));
-        let offsets = open.offsets();
-        let mut top = pdf::page_scroll_top(&offsets, page);
-        let is_slide = open.kind() == Kind::Slides;
-        if is_slide && open.view.1 > 0.0 {
-            top = top.min(furthest(&offsets, open.view.1));
-        }
         #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
-        let top = top as f32;
-        open.chosen = is_slide.then_some((page, top));
+        let top = if open.kind() == Kind::Slides {
+            open.held = Held {
+                slide: page,
+                is_chosen: true,
+                ..Held::default()
+            };
+            open.go_to_held()
+        } else {
+            pdf::page_scroll_top(&open.offsets(), page) as f32
+        };
         open.top = top;
         open.forget();
         self.pdf_next();

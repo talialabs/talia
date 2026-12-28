@@ -3,8 +3,8 @@
 //! presentation are shown in the same way, each with its notes under it (`office/Presentation.tsx`).
 
 use rune::{
-    Color, El, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon, row,
-    text,
+    Color, El, Key, KeyEvent, Phase, ScrollPos, ScrollSource, SurfaceFit, TextEdit, Tx, col, el,
+    hex, icon, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::approval_text;
@@ -541,12 +541,23 @@ fn caption(look: &Look, main: &Main, index: usize, slide: &Slide, width: f32) ->
         .pt(8.0)
         .on_layout_tx(move |app: &mut App, [_, _, _, height], tx: &mut Tx| {
             // The walk that gives handlers their pane does not reach this one.
-            let changed = pane_view::act_in(app, pane, |app| {
-                { app.main_mut() }.is_some_and(|main| main.slide_below(index, height))
+            let is_moved = pane_view::act_in(app, pane, |app| {
+                let main = app.main_mut()?;
+                let top = main.slide_below(index, height)?;
+                tx.scroll_to_y(pages_key(main), top);
+                Some(())
             });
-            if !changed {
+            if is_moved.is_none() {
                 tx.live_only();
             }
+        })
+        // What is copied is what was marked last.
+        .on_any_press(move |app: &mut App, _, _, _: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.pdf_unmark();
+                }
+            });
         })
         .children(hidden)
         .children(notes)
@@ -614,7 +625,9 @@ fn pages(look: &Look, main: &Main, open: &Open, name: &str) -> El {
                 .into_iter()
                 .flatten(),
         );
-        match slide.filter(|slide| slide.is_hidden || !slide.notes.is_empty()) {
+        // Before the view has a width they would be laid out letter under letter.
+        let is_laid_out = open.view.0 > 0.0;
+        match slide.filter(|slide| is_laid_out && (slide.is_hidden || !slide.notes.is_empty())) {
             Some(slide) => {
                 let below = caption(look, main, index, slide, width.clamp(least, most));
                 col().items_center().child(sheet).child(below)
@@ -633,8 +646,9 @@ fn pages(look: &Look, main: &Main, open: &Open, name: &str) -> El {
         // The walk that gives handlers their pane does not reach this one.
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             pane_view::act_in(app, pane, |app| {
+                let by_hand = !matches!(at.source, ScrollSource::None | ScrollSource::Programmatic);
                 act(app, tx, |main| {
-                    main.pdf_viewed(at.viewport[0], at.viewport[1], at.offset[1])
+                    main.pdf_viewed(at.viewport[0], at.viewport[1], at.offset[1], by_hand)
                 });
             });
         })

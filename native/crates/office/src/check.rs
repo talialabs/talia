@@ -114,6 +114,7 @@ fn parts(bytes: &[u8], main: &str) -> Result<Vec<(String, Vec<u8>)>, Refused> {
 }
 
 fn is_xml(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
     path.ends_with(".xml") || path.ends_with(".rels")
 }
 

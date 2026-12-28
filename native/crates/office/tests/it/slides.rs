@@ -275,6 +275,12 @@ fn a_file_that_is_no_presentation_or_too_much_is_refused() {
     let deep = format!("{}{}", "<x>".repeat(300), "</x>".repeat(300));
     assert_eq!(slide(&deep), Refused::TooLarge);
     assert_eq!(slide("<!DOCTYPE a><a/>"), Refused::Declarations);
+    let mut loud = parts(&[("", false, "")]);
+    loud.push((
+        "ppt/slides/slide2.XML".to_owned(),
+        "<!DOCTYPE a><a/>".to_owned(),
+    ));
+    assert_eq!(refused(&file(&loud)), Refused::Declarations);
     let mut long = String::from("<a>");
     for number in 0..1_000_000_u32 {
         let _ = write!(long, "{:09}", number.wrapping_mul(2_654_435_761));
@@ -290,4 +296,15 @@ fn long_notes_are_cut() {
     let shown = &deck.slides()[0].notes;
     assert_eq!(shown.chars().count(), 10_001);
     assert!(shown.ends_with('\u{2026}'));
+}
+
+#[test]
+fn the_notes_of_all_slides_together_are_cut_too() {
+    let notes = "la ".repeat(3_000);
+    let deck = deck(&vec![("", false, notes.as_str()); 60]);
+    let long = |slide: &Slide| slide.notes.chars().count();
+    assert_eq!(long(&deck.slides()[0]), 8_999);
+    let all: usize = deck.slides().iter().map(long).sum();
+    assert!(all <= 200_060, "{all}");
+    assert_eq!(deck.slides()[59].notes, "\u{2026}");
 }

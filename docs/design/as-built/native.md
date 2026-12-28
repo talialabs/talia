@@ -1471,8 +1471,9 @@ draws no base: it is in the row's help and read out with the exact counts, which
   slides. Up to 50 MB is read unasked, up to 100 MB after "Load anyway".
 - The slides are below each other, each with its notes and "Hidden slide" under it, as upstream. The
   height of those words is measured (`slide_below`) and is a part of where the pages are.
-- Near the end a slide does not come to the top. The one that was gone to stays the current one until
-  the view is scrolled (`Open::chosen`), else "next" would stay where it is.
+- The place is kept as a slide and how far into it (`Held`): another width breaks the notes elsewhere,
+  and every slide after them moves. Only a scroll by hand changes it. Near the end a slide does not come
+  to the top; the one that was gone to is the current one all the same, else "next" would stay there.
 - Page Up and Page Down go from slide to slide when a whole one is seen, Left and Right when there is
   nothing to scroll to at the side.
 - Fonts: one of the computer under its own name, or one as wide; else the engine's Liberation Sans, which

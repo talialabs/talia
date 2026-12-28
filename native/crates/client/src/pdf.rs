@@ -94,14 +94,14 @@ pub fn page_scroll_top(offsets: &[f64], page: usize) -> f64 {
 
 /// Where the place at `top`, seen with pages `from` wide, is once they are `width` wide.
 #[must_use]
-pub fn resized_scroll_top(ratios: &[f64], below: &[f64], top: f64, from: f64, width: f64) -> f64 {
+pub fn resized_scroll_top(ratios: &[f64], top: f64, from: f64, width: f64) -> f64 {
     if ratios.is_empty() {
         return 0.0;
     }
-    let before = page_offsets(ratios, below, from);
+    let before = page_offsets(ratios, &[], from);
     let page = current_page(&before, top);
     let offset = top - (before[page] - PAGE_GAP);
-    let after = page_offsets(ratios, below, width);
+    let after = page_offsets(ratios, &[], width);
     let within = (width * ratios[page] - 1.0).max(0.0);
     after[page] - PAGE_GAP + (offset * width / from).min(within)
 }
@@ -486,7 +486,7 @@ mod tests {
                     .map(|page| page as u64)
                     .collect();
                 assert_eq!(at["shown"], json!(shown), "{top}");
-                let resized = resized_scroll_top(&ratios, &[], top, width, width * 1.5);
+                let resized = resized_scroll_top(&ratios, top, width, width * 1.5);
                 assert!(close(resized, number(&at["resized"])), "{top}");
             }
             for (page, top) in numbers(&case["scrollTops"]).into_iter().enumerate() {
