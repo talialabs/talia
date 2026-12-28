@@ -60,11 +60,16 @@ fn snapshot_of(items: &[Value], requests: &Value) -> Value {
 
 /// The server says what is in the side chat.
 pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
+    hear_of(runtime, ASIDE, items, requests);
+}
+
+/// [`hear`], for another side chat.
+pub(crate) fn hear_of(runtime: &mut Runtime<App>, chat: &str, items: &[Value], requests: &Value) {
     let number = actions(runtime)
         .iter()
         .rev()
         .find_map(|action| match action {
-            Action::Follow { number, follow } if follow.payload["threadId"] == ASIDE => {
+            Action::Follow { number, follow } if follow.payload["threadId"] == chat => {
                 Some(*number)
             }
             _ => None,
