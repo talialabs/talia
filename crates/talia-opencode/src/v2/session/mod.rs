@@ -1153,7 +1153,19 @@ impl Shared {
             .filter(|name| !user.contains(name))
             .collect();
         let disabled = tools.map_or(&[][..], |it| &it.disabled_skills);
-        rules::session_rules(policy, &paths, grants, &server, &user, &stale, disabled)
+        // A server somebody else runs may not share the attachments' folder.
+        let attachments = &self.instance.host.attachments_dir;
+        let attachments = (!self.external).then_some(attachments.as_path());
+        rules::session_rules(
+            policy,
+            attachments,
+            &paths,
+            grants,
+            &server,
+            &user,
+            &stale,
+            disabled,
+        )
     }
 
     /// `writeRules`

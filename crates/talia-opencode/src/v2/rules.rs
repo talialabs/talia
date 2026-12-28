@@ -2,6 +2,8 @@
 //! how a model is named to it (`sessionRules`, `formQuestions`, `modelRef` of
 //! `v2/adapter.ts`).
 
+use std::path::Path;
+
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_model::{ModelSelection, ProviderInteractionMode, RuntimeMode};
@@ -9,6 +11,7 @@ use talia_prims::js;
 use talia_provider::RuntimePolicy;
 
 use crate::catalog::DEFAULT_VARIANT;
+use crate::permissions::attachments_pattern;
 use crate::session::{option_of, parse_model};
 
 /// The name talia's own server has for a thread, one per thread because OpenCode
@@ -27,9 +30,12 @@ fn rule(action: &str, resource: &str, effect: &str) -> Value {
 }
 
 /// `sessionRules`: the last matching rule wins. `grants` are what the user
-/// allowed for the rest of the session.
+/// allowed for the rest of the session, `attachments` the folder whose files
+/// the messages name.
+#[expect(clippy::too_many_arguments, reason = "each is a list of its own")]
 pub(crate) fn session_rules(
     policy: &RuntimePolicy,
+    attachments: Option<&Path>,
     paths: &[Value],
     grants: &[Value],
     server: &str,
@@ -55,6 +61,13 @@ pub(crate) fn session_rules(
         for root in roots.filter(|root| !root.contains(['*', '?'])) {
             let root = root.strip_suffix('/').unwrap_or(root);
             rules.push(rule("external_directory", &format!("{root}/*"), "allow"));
+        }
+        if let Some(pattern) = attachments.and_then(attachments_pattern) {
+            rules.push(rule("external_directory", &pattern, "allow"));
+            // Read, not changed, where edits need no question.
+            if edit == "allow" {
+                rules.push(rule("edit", &pattern, "ask"));
+            }
         }
         rules
     };
@@ -229,4 +242,46 @@ pub(crate) fn same_model(left: &Value, right: &Value) -> bool {
     left["providerID"] == right["providerID"]
         && left["id"] == right["id"]
         && variant(left) == variant(right)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rules(mode: &str, plan: bool, attachments: Option<&Path>) -> Vec<Value> {
+        let policy = RuntimePolicy {
+            runtime_mode: serde_json::from_value(json!(mode)).unwrap(),
+            interaction_mode: serde_json::from_value(json!(if plan { "plan" } else { "default" }))
+                .unwrap(),
+            cwd: Some("/work".to_owned()),
+            approval_policy: None,
+            sandbox_policy: None,
+            max_runtime_mode: None,
+            workspace: None,
+            environment: Default::default(),
+        };
+        session_rules(&policy, attachments, &[], &[], "talia-0", &[], &[], &[])
+    }
+
+    #[test]
+    fn the_attachments_are_read_without_a_question() {
+        let folder = Some(Path::new("/state/attachments"));
+        let read = rule("external_directory", "/state/attachments/*", "allow");
+        let edit = rule("edit", "/state/attachments/*", "ask");
+        let asks = rules("approval-required", false, folder);
+        assert_eq!(asks[2], rule("external_directory", "*", "ask"));
+        assert_eq!(asks[3], read);
+        assert!(!asks.contains(&edit));
+        // Changing one is still asked for, and refused in plan mode.
+        let edits = rules("auto-accept-edits", true, folder);
+        assert_eq!(edits[3..5], [read.clone(), edit]);
+        assert_eq!(edits[5], rule("edit", "*", "deny"));
+        assert!(!rules("full-access", false, folder).contains(&read));
+        assert!(!rules("approval-required", false, None).contains(&read));
+        let glob = Some(Path::new("/st?te/attachments"));
+        assert_eq!(
+            rules("approval-required", false, glob),
+            rules("approval-required", false, None)
+        );
+    }
 }

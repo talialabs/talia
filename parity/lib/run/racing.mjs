@@ -225,14 +225,18 @@ export function sentBytes(records) {
 
 // Two rules that talia has beyond upstream's, and which only forbid. A thread of OpenCode may not call the server's own
 // tools under the names of other threads, as upstream says too, and as an older version named them. And Claude is not
-// given a server that has the name which talia's had.
-const isOwnRule = (rule) => rule?.action === "talia-????????????????_*" && rule.effect === "deny";
+// given a server that has the name which talia's had. And what a thread of OpenCode may do with the attachments its
+// messages name: read them without a question, change them only with one.
+const isOwnRule = (rule) =>
+  (rule?.action === "talia-????????????????_*" && rule.effect === "deny") ||
+  (["external_directory", "edit"].includes(rule?.permission ?? rule?.action) &&
+    /attachments\/\*$/.test(rule.pattern ?? rule.resource));
 const FORMER = '{"serverName":"t3-code"}';
 const withoutFormer = (text) =>
   text.replace(`"deniedMcpServers":[${FORMER}],`, "").replace(`"deniedMcpServers":[${FORMER}]`, "").replace(`,${FORMER}]`, "]");
 const withoutOwnRules = (value) =>
   mapped(value, (item, key) => {
-    if (key === "permissions" && Array.isArray(item)) return item.filter((rule) => !isOwnRule(rule));
+    if ((key === "permissions" || key === "permission") && Array.isArray(item)) return item.filter((rule) => !isOwnRule(rule));
     return typeof item === "string" ? withoutFormer(item) : item;
   });
 
