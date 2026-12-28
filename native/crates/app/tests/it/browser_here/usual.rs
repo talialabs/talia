@@ -230,6 +230,40 @@ fn where_the_server_has_another_app_a_tab_waits_only_a_moment() {
     assert!(trial.is_watched("tab_7"));
 }
 
+/// That is told once, and nobody may look at a tab before much later.
+#[test]
+fn a_refusal_from_before_a_tab_waits_makes_that_short_too() {
+    let mut trial = on();
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").awaits_server_here();
+    });
+    let number = trial.hosts_not_yet();
+    trial.host_says(number, Seen::Lost);
+    later(60.0);
+    trial.shows("tab_7");
+    assert!(!trial.is_watched("tab_7"), "it is asked again first");
+    later(1.1);
+    trial.tick();
+    assert!(trial.is_watched("tab_7"));
+}
+
+#[test]
+fn a_late_refusal_leaves_time_to_ask_the_server_again() {
+    let mut trial = on();
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").awaits_server_here();
+    });
+    let number = trial.hosts_not_yet();
+    trial.shows("tab_7");
+    // Nothing happened meanwhile that the app would have looked at the clock for.
+    later(1.5);
+    trial.host_says(number, Seen::Lost);
+    assert!(!trial.is_watched("tab_7"));
+    later(1.1);
+    trial.tick();
+    assert!(trial.is_watched("tab_7"));
+}
+
 impl Trial {
     /// A tab of the server's runs here, and the server starts again. Its watch, which is lost with it, and how many tabs
     /// were asked for before.
@@ -283,6 +317,113 @@ fn a_lost_tab_stays_here_where_the_server_does_not_get_to_know_this_app() {
     assert_eq!(again.1["runtime"], "desktop", "as this app's own");
     trial.names_one(again, "tab_1");
     assert_eq!((trial.pages(), Rc::strong_count(&page)), (1, had));
+}
+
+impl Trial {
+    /// As [`Trial::loses_the_server`], but nobody has looked at the tab since the app was started: it has no page yet.
+    fn loses_an_unseen_tab(&mut self) -> (u64, usize) {
+        let person = json!({"automationOwner": null, "reveal": true});
+        self.agents("opened", "tab_7", &person);
+        let number = self.hosts();
+        assert_eq!(self.pages(), 0);
+        let asked = calls(&self.runtime, "preview.open").len();
+        self.host_says(number, Seen::Lost);
+        self.starts_again("two");
+        assert_eq!(self.asks_again(asked), None);
+        (number, asked)
+    }
+}
+
+/// Its sign-ins are on this computer all the same.
+#[test]
+fn a_lost_tab_that_nobody_has_looked_at_waits_as_well() {
+    let mut trial = on();
+    let (number, asked) = trial.loses_an_unseen_tab();
+    trial.host_says(number, Seen::Open);
+    let again = trial.asks_again(asked).expect("asked for");
+    assert_ne!(again.1["runtime"], "desktop", "agents can work in it");
+    assert!(again.1["headless"].is_null());
+
+    let mut trial = on();
+    let (_, asked) = trial.loses_an_unseen_tab();
+    later(3.1);
+    trial.tick();
+    let again = trial.asks_again(asked).expect("asked for");
+    assert_eq!(again.1["runtime"], "desktop", "as this app's own");
+}
+
+/// It is another app's then, as one that was opened while the server had that one.
+#[test]
+fn a_lost_tab_that_never_was_this_apps_is_the_servers_at_once() {
+    let mut trial = on();
+    let number = trial.hosts_not_yet();
+    trial.host_says(number, Seen::Lost);
+    let person = json!({"automationOwner": null, "reveal": true});
+    trial.agents("opened", "tab_7", &person);
+    let asked = calls(&trial.runtime, "preview.open").len();
+    trial.starts_again("two");
+    let again = trial.asks_again(asked).expect("asked for");
+    assert_eq!(again.1["runtime"], "server");
+}
+
+#[test]
+fn a_lost_tab_that_is_closed_while_it_waits_is_not_opened_again() {
+    let mut trial = on();
+    let (number, asked) = trial.loses_the_server();
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let shown = main.surface().expect("it is shown").id();
+        assert!(shown.starts_with("browser:tab_7"), "{shown}");
+        main.close_surface(&shown);
+    });
+    trial.host_says(number, Seen::Open);
+    later(3.1);
+    trial.tick();
+    assert_eq!(trial.asks_again(asked), None);
+    // Unless the person wants it back, which is with its address.
+    trial.runtime.update(|app, _| {
+        assert!(app.main_mut().expect("main").reopen_tab());
+    });
+    trial.tick();
+    assert!(trial.asks_again(asked).is_some());
+}
+
+#[test]
+fn a_lost_tab_waits_through_another_restart_and_is_asked_for_once() {
+    let mut trial = on();
+    let (number, asked) = trial.loses_the_server();
+    trial.starts_again("three");
+    assert_eq!(trial.asks_again(asked), None);
+    trial.host_says(number, Seen::Open);
+    later(3.1);
+    trial.tick();
+    let all = calls(&trial.runtime, "preview.open").split_off(asked);
+    let again = all.iter().filter(|one| one.1["url"] == AT);
+    assert_eq!(again.count(), 1);
+}
+
+/// The switch is about new tabs: this one has its page here.
+#[test]
+fn a_lost_tab_stays_here_when_the_setting_is_switched_off_while_it_waits() {
+    let mut trial = on();
+    let (_, asked) = trial.loses_the_server();
+    let setting = talia_native_client::preferences::setting(ON_THIS_COMPUTER).expect("it is there");
+    trial
+        .runtime
+        .update(move |app, _| app.set_setting(setting, json!(false)));
+    trial.tick();
+    let again = trial.asks_again(asked).expect("asked for");
+    assert_eq!(again.1["runtime"], "desktop");
+}
+
+#[test]
+fn the_page_of_a_lost_tab_outlives_a_new_sign_in_while_it_waits() {
+    let mut trial = on();
+    trial.loses_the_server();
+    let page = trial.page(0);
+    let had = Rc::strong_count(&page);
+    trial.runtime.update(|app, _| app.replace_scripted());
+    assert_eq!(Rc::strong_count(&page), had);
 }
 
 /// The server says that its browser has it only a moment after it says that it is there.

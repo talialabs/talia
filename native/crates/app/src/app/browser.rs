@@ -272,9 +272,16 @@ impl Main {
         tab.map(|tab| tab.url.clone()).unwrap_or_default()
     }
 
+    /// Also one that waits to be opened again.
+    pub(super) fn tab_or_held(&self, thread: &str, tab: &str) -> Option<&Tab> {
+        let known = self.browser.threads.get(thread);
+        let known = known.and_then(|tabs| tabs.get(tab));
+        known.or_else(|| self.browser.here.hosting.held(thread, tab))
+    }
+
     /// The id of the profile a tab is in.
     pub(super) fn browser_profile_of(&self, thread: &str, tab: &str) -> Option<String> {
-        let shown = &self.browser.threads.get(thread)?.get(tab)?.shown;
+        let shown = &self.tab_or_held(thread, tab)?.shown;
         let built_in = shown.profile.map(str::to_lowercase);
         shown.made_profile.clone().or(built_in)
     }
@@ -608,9 +615,9 @@ impl Main {
                 }
                 // Its page runs on: the next connection asks again.
                 Err(refusal) if here && !is_there && refusal.tag == NOT_REACHED => {
-                    if let Some(tabs) = main.browser.threads.get_mut(&thread) {
-                        tabs.stays_lost(old);
-                    }
+                    // The thread may not have been listed yet since a new sign-in.
+                    let tabs = main.browser.threads.entry(thread.clone()).or_default();
+                    tabs.stays_lost(old);
                 }
                 Err(refusal) => {
                     if !is_there {

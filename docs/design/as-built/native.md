@@ -475,9 +475,11 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - The app starts with a tab that ran here before: its pictures are not asked for until the server knows this app, for at
   most three seconds (`waits_for_hosting`). The server would give the tab to its own browser, and that for good. The three
   seconds count anew once the server's folder is known, after an update two seconds after the start (`Updater::proving`).
-  Where the server refuses this app, since another one has its tabs, it is one second. No wait where the local server is off.
+  Once the server has refused this app, since another one has its tabs, it is one second, also where it did so long before.
+  No wait where the local server is off.
 - A tab that a restart of that server took is opened again only when the server knows this app again (`holds_lost`), else
   after the same time as this app's own tab (`runtime: "desktop"`): it stays here either way, but agents do not work in it then.
+  So does one whose page has not begun since the app was started (`Tab::was_here`), but not one that another app drew.
 - With the server on this computer new tabs are the server's own and agents work in them too: see "An agent in a
   tab on this computer". Of a server elsewhere, and before the server knows this app, it is so:
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,

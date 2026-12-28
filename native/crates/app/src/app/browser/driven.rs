@@ -44,9 +44,11 @@ pub(crate) struct Hosting {
     is_open: bool,
     /// It soon will, as far as this app can see: the server's tabs that an app draws wait for that.
     is_awaited: bool,
+    /// The server did not take this app when it last asked. That is told once, maybe long before a tab waits.
+    is_refused: bool,
     /// One waits.
     waits: Option<Waits>,
-    /// Those that a restart of the server took, whose pages run here, with their threads: opened now, the server would have
+    /// Those of this app that a restart of the server took, with their threads: opened now, the server would have
     /// them in its own browser from then on.
     held: Vec<(String, Tab)>,
     /// The state directory of the server on this computer.
@@ -61,14 +63,20 @@ struct Waits {
     until: Option<Millis>,
     /// The server's folder was known then.
     knows: bool,
+    /// Not for long any more, since the server refused this app.
+    is_short: bool,
 }
 
 impl Hosting {
     /// Such a tab keeps its place, and its page.
     pub(super) fn holds(&self, thread: &str, tab: &str) -> bool {
-        self.held
-            .iter()
-            .any(|(of, one)| of == thread && one.id == tab)
+        self.held(thread, tab).is_some()
+    }
+
+    pub(super) fn held(&self, thread: &str, tab: &str) -> Option<&Tab> {
+        let mut held = self.held.iter();
+        let found = held.find(|(of, one)| of == thread && one.id == tab);
+        found.map(|(_, one)| one)
     }
 
     /// The person closed it.
@@ -103,14 +111,17 @@ impl Main {
         self.browser.here.hosting.is_open && self.why_not_here().is_none()
     }
 
-    /// Keeps a tab of the server's that is to be opened again until the server knows this app over the new connection. Gives
-    /// it back where that is not to be waited for.
-    pub(super) fn holds_lost(&mut self, thread: &str, lost: Tab) -> Option<Tab> {
+    /// Keeps a tab of the server's that is to be opened again until the server knows this app over the new connection, also
+    /// one whose page nobody has looked at yet. Gives it back where that is not to be waited for.
+    pub(super) fn holds_lost(&mut self, thread: &str, mut lost: Tab) -> Option<Tab> {
+        let is_ours = lost.is_servers && lost.was_here && !lost.is_of_servers_browser();
         let runs = self.why_not_here().is_none();
         let hosting = &mut self.browser.here.hosting;
-        if !(lost.here && lost.is_servers && runs) || hosting.host.is_none() || hosting.is_open {
+        if !(is_ours && runs) || hosting.host.is_none() || hosting.is_open {
             return Some(lost);
         }
+        // It did not count as that since the connection was lost, if it had no page.
+        lost.here = true;
         hosting.is_awaited = true;
         hosting.waits.get_or_insert_default();
         hosting.held.push((thread.to_owned(), lost));
@@ -152,11 +163,18 @@ impl Main {
     pub(super) fn tend_waiting(&mut self) -> Option<Millis> {
         let now = self.browser.here.now;
         let hosting = &mut self.browser.here.hosting;
-        let knows = hosting.state.is_some();
+        let (knows, is_refused) = (hosting.state.is_some(), hosting.is_refused);
         let waits = hosting.waits.as_mut()?;
         if waits.until.is_none() || knows && !waits.knows {
-            let until = Some(now + AWAITED);
-            *waits = Waits { until, knows };
+            *waits = Waits {
+                until: Some(now + AWAITED),
+                knows,
+                is_short: false,
+            };
+        }
+        if is_refused && !waits.is_short {
+            waits.is_short = true;
+            waits.until = waits.until.map(|until| until.min(now + REFUSED));
         }
         let until = waits.until?;
         if hosting.is_open || !hosting.is_awaited {
@@ -260,19 +278,21 @@ impl Main {
 
     /// What the server says of this app as a whole.
     pub(in crate::app) fn host_seen(&mut self, number: u64, seen: &Seen) {
-        let now = self.browser.here.now;
         let hosting = &mut self.browser.here.hosting;
         if hosting.number != Some(number) {
             return;
         }
-        hosting.is_open = matches!(seen, Seen::Open);
+        let was_open = std::mem::replace(&mut hosting.is_open, matches!(seen, Seen::Open));
+        match seen {
+            Seen::Open => (hosting.is_refused, hosting.waits) = (false, None),
+            // The end of a connection is no refusal.
+            Seen::Lost => hosting.is_refused = !was_open,
+            _ => {}
+        }
         if matches!(seen, Seen::Over { .. }) {
             hosting.number = None;
         }
         let is_open = hosting.is_open;
-        if let Some(until) = { hosting.waits.as_mut() }.and_then(|waits| waits.until.as_mut()) {
-            *until = (*until).min(now + REFUSED);
-        }
         if is_open {
             hosting.is_awaited = false;
             eprintln!("talia: agents work in this app's browser tabs");
