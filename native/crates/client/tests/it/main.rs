@@ -14,6 +14,7 @@ mod dock_icon;
 mod door;
 mod first_run;
 mod folders;
+mod font;
 mod forward;
 mod glance;
 mod group_drag;

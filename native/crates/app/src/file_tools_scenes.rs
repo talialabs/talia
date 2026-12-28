@@ -1,6 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: made-up data for its pictures.
 
 use base64::Engine as _;
+use rune_text_fonts::fonts::default_fonts::native_inter_bytes;
 use serde_json::json;
 use talia_native_client::attached::File;
 use talia_native_client::{Action, Event, Refusal};
@@ -21,6 +22,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-archive-picture", |app| {
         archive(app, false, Some("lamp.png"))
     }),
+    ("file-font", |app| font(app, false, true)),
+    ("file-font-dark", |app| font(app, true, true)),
+    ("file-font-damaged", |app| font(app, false, false)),
     ("file-binary", |app| binary(app, false)),
     ("file-binary-dark", |app| binary(app, true)),
     ("file-markdown", |app| markdown(app, false)),
@@ -240,6 +244,22 @@ fn archive(app: &mut App, dark: bool, open: Option<&str>) {
     if let Some(index) = index {
         main.open_archive_member(path, index, open.to_owned());
     }
+    }
+}
+
+/// The tab of a font file: the app's own Inter, or bytes that are no font.
+fn font(app: &mut App, dark: bool, whole: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_surface(Surface::File("assets/lamp.ttf".to_owned()));
+    let url = json!({"relativeUrl": "/api/assets/token/lamp.ttf", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    let bytes: &[u8] = if whole {
+        native_inter_bytes(1)
+    } else {
+        b"not a font"
+    };
+    fetched_bytes(main, bytes);
 }
 
 /// A file that is not text.

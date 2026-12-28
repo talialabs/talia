@@ -929,3 +929,13 @@ fn refresh_reads_an_archive_again_and_it_can_still_be_saved() {
     settle(&mut runtime);
     assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 1);
 }
+
+#[test]
+fn a_font_file_shows_a_sample_and_bytes_that_are_none_say_so() {
+    let runtime = scene("file-font");
+    assert!(says(&runtime, "Font preview"));
+    let runtime = scene("file-font-damaged");
+    assert!(!says(&runtime, "Font preview"));
+    assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
+        == Some("The font is damaged or unsupported. Save it to open in another app.")));
+}

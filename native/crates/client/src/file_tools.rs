@@ -2,6 +2,7 @@
 
 pub mod archive;
 pub mod diff;
+pub mod font;
 pub mod markdown;
 pub mod notebook;
 pub mod save;

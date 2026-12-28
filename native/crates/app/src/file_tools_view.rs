@@ -30,6 +30,7 @@ use crate::{
 };
 
 mod archive;
+mod font;
 mod notebook;
 mod page;
 mod table;
@@ -124,6 +125,9 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     }
     if file_tools::archive::is_archive(path) {
         return Some(archive::view(app, main, path, dark));
+    }
+    if file_tools::font::is_font(path) {
+        return Some(font::view(look, main, path));
     }
     if let Some(player) = tab_player_view::of_file(look, main, path) {
         return Some(player);
