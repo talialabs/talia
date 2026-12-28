@@ -4136,8 +4136,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   for the same part anew at every jump, and each time that was two or three ways to the server and back. A part that is here is answered at
   once, and the server is asked for the holes alone. From the press on play the rest is got too, as long as that
   player is there and no other was started; a jump to a part that is missing ends what is under way and goes
-  first, on a connection that is open already (`Keys::connect_ahead`). A file nobody has started gets no more than
-  its player reads.
+  first, on a connection that is open already (`Keys::connect_ahead`). While the player reads several places, as a Mac's
+  does after a jump, each request is for what it asked and no more: one that is broken off takes its connection with it.
+  A file nobody has started gets no more than its player reads.
 - Where and how long: one file for each video, readable by this user, taken out of its folder as soon as it is made
   (`unnamed`), so it has no name and the system gives the room back when the app ends, also after a crash. For all
   servers together 1 GiB at most and no more than a tenth of what the disk has free; the video that was used

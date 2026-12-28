@@ -299,6 +299,84 @@ async fn what_is_got_ahead_gives_way_to_a_jump() {
     assert_eq!(play(&address, &range).await, (206, body));
 }
 
+/// The range of the blocks from `from` on, before `until`.
+fn blocks(from: u64, until: u64) -> String {
+    format!("{}-{}", from * BLOCK, until * BLOCK - 1)
+}
+
+#[tokio::test]
+async fn beside_other_places_a_piece_is_asked_for_alone() {
+    let stage = Stage::new().await;
+    let address = stage.open(file()).await;
+    *lock(&stage.there.held) = Some(Arc::new(Semaphore::new(0)));
+    let open = Arc::new(());
+    stage.relay.play(&address, Arc::downgrade(&open));
+    // Two places to the end, and both wait for more.
+    let mut others = Vec::new();
+    for at in [70, 100] {
+        let mut other = ask(&address, &format!("{}-", at * BLOCK)).await;
+        within(other.read_exact(&mut [0; 200])).await.unwrap();
+        others.push(other);
+    }
+    *lock(&stage.there.held) = None;
+    let asked = stage.there.times();
+    let pieces: Vec<String> = { (20..60).step_by(4) }
+        .map(|at| blocks(at, at + 4))
+        .collect();
+    for (piece, at) in pieces.iter().zip((20..).step_by(4)) {
+        let body = bytes(0, at * BLOCK, (at + 4) * BLOCK - 1);
+        assert_eq!(play(&address, piece).await, (206, body));
+    }
+    // One for each, to its end and no further.
+    assert_eq!(lock(&stage.there.asked)[asked..], pieces);
+    // They are kept.
+    assert_eq!(play(&address, &blocks(20, 60)).await.0, 206);
+    assert_eq!(stage.there.times(), asked + pieces.len());
+}
+
+#[tokio::test]
+async fn playing_on_does_not_fall_apart_into_small_requests() {
+    let pieces = async |address: &str| {
+        for at in (0..60).step_by(4) {
+            let body = bytes(0, at * BLOCK, (at + 4) * BLOCK - 1);
+            assert_eq!(play(address, &blocks(at, at + 4)).await, (206, body));
+        }
+    };
+    let open = Arc::new(());
+    // In pieces, one after the other: the beginning came with the address, the rest with one more.
+    let stage = Stage::new().await;
+    let address = stage.open(file()).await;
+    stage.relay.play(&address, Arc::downgrade(&open));
+    pieces(&address).await;
+    assert_eq!(stage.there.times(), 2);
+
+    // Also while the player has another request open and reads nothing from it.
+    let stage = Stage::new().await;
+    let address = stage.open(file()).await;
+    stage.relay.play(&address, Arc::downgrade(&open));
+    let film = Arc::clone(&lock(&stage.relay.films)[0]);
+    let mut idle = film.reader(PATH, 80 * BLOCK, SIZE - 1);
+    within(idle.next()).await.unwrap().unwrap();
+    pieces(&address).await;
+    assert!(stage.there.times() <= 6, "{:?}", lock(&stage.there.asked));
+
+    // And in one go, while another place waits for more.
+    let stage = Stage::new().await;
+    let address = stage.open(file()).await;
+    *lock(&stage.there.held) = Some(Arc::new(Semaphore::new(0)));
+    stage.relay.play(&address, Arc::downgrade(&open));
+    let mut other = ask(&address, &format!("{}-", 100 * BLOCK)).await;
+    within(other.read_exact(&mut [0; 200])).await.unwrap();
+    *lock(&stage.there.held) = None;
+    let asked = stage.there.times();
+    let range = format!("{}-", 10 * BLOCK);
+    let mut long = ask(&address, &range).await;
+    within(long.read_exact(&mut vec![0; 80 * 16 * 1024]))
+        .await
+        .unwrap();
+    assert_eq!(lock(&stage.there.asked)[asked..], [blocks(10, 100)]);
+}
+
 #[tokio::test]
 async fn a_second_request_is_not_held_up_by_one_that_reads_no_further() {
     let stage = Stage::new().await;

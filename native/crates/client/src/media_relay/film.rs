@@ -465,8 +465,11 @@ impl Film {
         if let Some((from, until)) = self.kept.hole(block)
             && from == block
         {
-            // One that is read to its end leaves its connection for the next.
-            let until = if desk.is_open(self.kept.room()) {
+            // One that is read to its end leaves its connection for the next. After a jump a Mac's player
+            // reads two places to the end and a third in pieces of 64 KiB: what went on after a piece
+            // would be broken off for the others, and each piece need a new connection.
+            let alone = desk.readers.iter().all(|reader| reader.id == id);
+            let until = if alone && desk.is_open(self.kept.room()) {
                 until
             } else {
                 until.min(enough)
