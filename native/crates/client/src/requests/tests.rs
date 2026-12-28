@@ -134,3 +134,27 @@ fn the_buttons_of_a_card() {
     assert_eq!(verdict(None, true), ("Approved", true));
     assert_eq!(verdict(Some(Decision::Cancel), true), ("Cancelled", false));
 }
+
+#[test]
+fn a_file_alone_is_an_answer_where_words_would_be_one() {
+    let nothing = Answer::default();
+    let one = choice(false);
+    assert_eq!(answer_with(&one, &nothing, true), Some(json!("")));
+    assert_eq!(answer_with(&choice(true), &nothing, true), Some(json!("")));
+    let mut chosen = Answer::default();
+    toggle(&one, &mut chosen, "fog-1");
+    assert_eq!(answer_with(&one, &chosen, true), Some(json!("fog-1")));
+
+    let mut only_choices = one.clone();
+    only_choices.allow_custom_answer = Some(false);
+    assert_eq!(answer_with(&only_choices, &nothing, true), None);
+    let mut two = choice(true);
+    two.required = Some(true);
+    two.min_selections = Some(2);
+    assert_eq!(answer_with(&two, &nothing, true), None);
+
+    let drafts = HashMap::new();
+    assert_eq!(answers(std::slice::from_ref(&one), &drafts), None);
+    let given = answers_with(&[one], &drafts, |id| id == "q").expect("an answer");
+    assert_eq!(given["q"], "");
+}
