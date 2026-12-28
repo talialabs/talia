@@ -4,12 +4,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_native_client::Call;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools::sqlite::{
-    Database, LARGE_BYTES, Limits, MAX_BYTES, Refused, View,
+    Database, LARGE_BYTES, Limits, MAX_BYTES, Page, Refused, View,
 };
 use talia_native_client::first_run::loopback;
+use talia_native_client::{Call, NOT_REACHED, approval_text};
 
 use super::Key;
 use crate::app::{Main, PaneId, pull_sharing};
@@ -21,6 +21,8 @@ enum Got {
     Read(Box<Database>),
     Refused(Refused),
     Failed,
+    /// The server was not reached: asked again once it is.
+    Lost,
 }
 
 struct Held {
@@ -34,6 +36,23 @@ struct Held {
     place: Option<(String, u64)>,
     /// A file over [`MAX_BYTES`] is read too.
     large: bool,
+}
+
+/// Puts its name in the place of each character that a screen would not draw.
+fn name_the_undrawn(view: &mut View) {
+    if let Some(Ok(tables)) = &mut view.tables {
+        for table in Arc::make_mut(tables) {
+            table.name = approval_text::named(&table.name);
+        }
+    }
+    if let Some(Ok(page)) = &mut view.page {
+        let all = |words: &[String]| words.iter().map(|one| approval_text::named(one)).collect();
+        *page = Arc::new(Page {
+            columns: all(&page.columns),
+            rows: page.rows.iter().map(|row| all(row)).collect(),
+            more: page.more,
+        });
+    }
 }
 
 const fn largest(large: bool) -> usize {
@@ -129,10 +148,14 @@ impl Main {
             Call::read("assets.createUrl", json!({ "resource": resource }))
         };
         self.call(call, move |main, answer| {
-            let address = answer
-                .as_ref()
-                .ok()
-                .and_then(|value| attached::address(value).map(str::to_owned));
+            let address = match &answer {
+                Ok(value) => attached::address(value).map(str::to_owned),
+                Err(refusal) if refusal.tag == NOT_REACHED => {
+                    main.keep_sqlite(&key, number, Got::Lost);
+                    return;
+                }
+                Err(_) => None,
+            };
             let Some(address) = address else {
                 main.keep_sqlite(&key, number, Got::Failed);
                 return;
@@ -149,6 +172,9 @@ impl Main {
                     // An answer longer than the app reads is told as one that did not arrive.
                     Err(refusal) if refusal.text.contains("length limit") => {
                         main.keep_sqlite(&key, number, Got::Refused(Refused::TooLarge));
+                    }
+                    Err(refusal) if refusal.tag == NOT_REACHED => {
+                        main.keep_sqlite(&key, number, Got::Lost);
                     }
                     Err(_) => main.keep_sqlite(&key, number, Got::Failed),
                 },
@@ -200,15 +226,22 @@ impl Main {
         };
         match &held.got {
             Got::Loading => Shown::Loading,
-            Got::Failed => Shown::Failed(UNREAD),
+            Got::Failed | Got::Lost => Shown::Failed(UNREAD),
             Got::Refused(why) => Shown::Refused {
                 why: *why,
                 anyway: *why == Refused::TooLarge && !held.large,
             },
-            Got::Read(database) => Shown::Open {
-                view: database.view(),
-                picking: held.picking == Some(self.pane()),
-            },
+            Got::Read(database) => {
+                let mut view = database.view();
+                // A guest's file that the owner has yet to judge (see `approval_text`).
+                if key.0.is_empty() && self.is_guests_file(&key.1) {
+                    name_the_undrawn(&mut view);
+                }
+                Shown::Open {
+                    view,
+                    picking: held.picking == Some(self.pane()),
+                }
+            }
         }
     }
 
@@ -222,6 +255,21 @@ impl Main {
         if let Some(held) = self.file_tools.databases.held.get_mut(key) {
             held.large = true;
             self.get_sqlite(key.clone());
+        }
+    }
+
+    /// The server is back: what did not reach it is asked for again.
+    pub(in crate::app) fn sqlite_reconnected(&mut self) {
+        let held = &mut self.file_tools.databases.held;
+        held.retain(|_, held| !matches!(held.got, Got::Lost));
+    }
+
+    /// A file of a message that is opened again is asked for again, if it failed.
+    pub(in crate::app) fn retry_failed_sqlite(&mut self, id: &str) {
+        let key = (String::new(), id.to_owned());
+        let held = &mut self.file_tools.databases.held;
+        if { held.get(&key) }.is_some_and(|held| matches!(held.got, Got::Failed | Got::Lost)) {
+            held.remove(&key);
         }
     }
 

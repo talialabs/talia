@@ -1271,6 +1271,58 @@ fn a_database_of_a_message_shows_its_table() {
 }
 
 #[test]
+fn a_database_of_a_message_that_did_not_reach_the_server_is_asked_for_again() {
+    let mut runtime = scene("file-database-attachment");
+    let asked = |runtime: &Runtime<App>| calls(runtime, "assets.createUrl").len();
+    let open = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_attachment("sent-log", "log.db");
+        });
+        settle(runtime);
+    };
+    let loses = |runtime: &mut Runtime<App>| {
+        let (number, _) = calls(runtime, "assets.createUrl").pop().expect("asked for");
+        runtime.update(move |app, _| {
+            let refusal = Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: String::new(),
+            };
+            app.main_mut()
+                .expect("the main screen")
+                .heard(Event::Answered {
+                    number,
+                    answer: Err(refusal),
+                });
+        });
+        settle(runtime);
+        assert!(reads(runtime, "This database could not be loaded."));
+    };
+    open(&mut runtime);
+    loses(&mut runtime);
+    // Its card, pressed again.
+    let before = asked(&runtime);
+    open(&mut runtime);
+    assert_eq!(asked(&runtime), before + 1);
+    loses(&mut runtime);
+    // And the server's return.
+    for connection in [
+        Connection::Connecting { failures: 1 },
+        Connection::Connected { failures: 0 },
+    ] {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+    }
+    signs(&mut runtime);
+    assert_eq!(largest_of_last_fetch(&runtime), LARGE_BYTES);
+}
+
+#[test]
 fn a_database_over_the_limit_is_read_when_a_person_asks_for_it() {
     let mut runtime = scene("file-database-large");
     assert!(reads(&runtime, "This database is too large to preview."));

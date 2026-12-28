@@ -84,6 +84,7 @@ impl Main {
         if let Some(Opened::Failed(_)) = self.file_tools.attachments.get(id) {
             self.file_tools.attachments.remove(id);
         }
+        self.retry_failed_sqlite(id);
         let surface = Surface::Attachment {
             id: id.to_owned(),
             name: name.to_owned(),

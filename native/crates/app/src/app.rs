@@ -2726,6 +2726,7 @@ impl Main {
         self.every_pane(|main| {
             if !was {
                 main.file_page_reconnected();
+                main.sqlite_reconnected();
             }
             main.load_shown_file();
             main.start_drawn_terminals();

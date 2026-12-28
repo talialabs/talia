@@ -284,8 +284,10 @@ fn connect(
     // A copy in memory has no log beside it, so the header of ours says that it keeps none.
     let mut header = [0; 100];
     header.copy_from_slice(&bytes[..100]);
-    header[18] = header[18].min(1);
-    header[19] = header[19].min(1);
+    if header[18] == 2 || header[19] == 2 {
+        header[18] = 1;
+        header[19] = 1;
+    }
     let copy = header.as_slice().chain(&bytes[100..]);
     connection.deserialize_read_exact(MAIN_DB, copy, bytes.len(), true)?;
     // Not before: reading the copy in attaches it.
