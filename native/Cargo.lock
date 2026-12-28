@@ -4259,7 +4259,6 @@ source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6e
 [[package]]
 name = "rune-media-av"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
 dependencies = [
  "bytemuck",
  "libc",

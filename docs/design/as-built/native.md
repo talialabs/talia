@@ -4408,7 +4408,22 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
   read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
   recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
-  `ring-buffer-max-size` brings the first to 0.16 s, but Rune makes the player and has no word for it. Left as it is.
+  `ring-buffer-max-size` (2 MiB, with `playbin` for every video from an address) was tried in the whole app and left out:
+  the short one opened in 2.6 s instead of 4.4 at 20 Mbit/s, but a long one in 4.0 instead of 2.7, a jump back in the
+  short one at 2.5 Mbit/s took 6.6 s instead of 0.2, and in 5 of 9 tries at 20 Mbit/s the picture went away at the press
+  on play. With `playbin3` a jump back sometimes stood still for 5 s.
+- The Mac's player had the picture and then waited (`toMinimizeStalls`) until 4 to 19 s of video were there. Chromium
+  starts with four decoded pictures and 0.2 s of sound, stops when nothing is left, and goes on with one picture more
+  each time, up to eight. `native/vendor/rune-media-av`, a copy of Rune's media crate, does nearly that: the waiting is
+  off, and one that ran empty goes on when a second is there. Without that second it stopped five times instead of twice
+  at 1.5 Mbit/s (a video of 1.75). With the waiting on and `playImmediately` it stopped once, but for 6 to 35 s. With
+  rare key frames (one a minute) a jump takes 4 to 5 s until its first picture, in T3 Code too, and nothing of that is
+  this wait.
+- Never start that player with nothing loaded: in 4 of 34 tries with the line or the server away for 8 s its clock then
+  ran on for 12 to 14 s without a picture. After a connection broke it asks again only when told to play or to seek, so
+  after 10 s without data the copy seeks to where the video stands. In 3 of 13 tries with the server away that seek
+  asked nothing, and it took 30 to 36 s (12 to 16 s else; 23 to 30 s before). After 45 s away it is not back within
+  40 s, as before.
 - On Linux without a graphics chip, with the server on the same machine, the first video ever takes 2.4 s, the first
   after a later start 1.0 to 1.1 s (one to four runs each), and each one after that 0.15 s. The processor draws such a window until a video needs
   Rune's renderer for a graphics chip, which then runs in software. The first time 1.1 s go into compiling: the
