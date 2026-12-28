@@ -6,6 +6,7 @@ use talia_native_client::sign_in::Sign;
 use talia_native_client::time::Millis;
 
 use super::Main;
+use super::feedback::Status;
 use super::pill::{About, Face};
 
 /// A notice about the thread or its machine.
@@ -33,6 +34,8 @@ pub enum Over {
     Stop,
     /// The next message starts a fresh session.
     Fresh,
+    /// What became of `/feedback`.
+    Feedback,
 }
 
 /// What stands in front, the first first. Those of one rank keep the order they are looked at in.
@@ -79,6 +82,11 @@ impl Main {
             true => Rank::Error,
             false => Rank::Live,
         });
+        let feedback = self.feedback_notice().map(|one| match one.status {
+            Status::Uploading => Rank::Live,
+            Status::Sent(_) => Rank::Asked,
+            Status::Failed(_) | Status::Unsure => Rank::Error,
+        });
         let is = |there: bool, rank| there.then_some(rank);
         let all = [
             (is(branch == Some(true), Rank::Asked), Over::Switch),
@@ -95,6 +103,7 @@ impl Main {
             (provider, Over::Provider),
             (is(branch == Some(false), Rank::Warning), Over::Branch),
             (is(self.fresh_armed(), Rank::Told), Over::Fresh),
+            (feedback, Over::Feedback),
         ];
         let mut all: Vec<(Rank, Over)> = { all.into_iter() }
             .filter_map(|(rank, over)| Some((rank?, over)))

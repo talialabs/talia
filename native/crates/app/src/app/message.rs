@@ -215,6 +215,10 @@ impl Main {
         if free && (self.side_command() || self.limits_command()) {
             return;
         }
+        // Nothing is sent while the thread's feedback is on its way.
+        if self.feedback_uploading() || free && self.feedback_command() {
+            return;
+        }
         // Nothing goes into a thread that is being rewound; the text stays.
         if self.rewinding() {
             return;
@@ -251,7 +255,9 @@ impl Main {
             self.notify(Notice::error(why));
             return true;
         }
-        if self.limits_command() {
+        // Not `feedback_command`: what goes through here was not all pressed just now, as a
+        // message that was held, and nothing goes to OpenAI without its own press.
+        if self.limits_command() || self.feedback_uploading() {
             return true;
         }
         let text = self.message_to_send();

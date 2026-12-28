@@ -738,6 +738,22 @@ const FIRST: &[(&str, Scene)] = &[
     ("queue-edit-files", turns_scenes::queue_edit_files),
     ("banners", |app| turns_scenes::banners(app, false)),
     ("banners-dark", |app| turns_scenes::banners(app, true)),
+    ("feedback", |app| turns_scenes::codex(app, false)),
+    ("feedback-menu", |app| {
+        turns_scenes::feedback_menu(app, false)
+    }),
+    ("feedback-menu-dark", |app| {
+        turns_scenes::feedback_menu(app, true)
+    }),
+    ("feedback-said", |app| {
+        turns_scenes::codex_says(app, false, "/feedback");
+    }),
+    ("feedback-sent", |app| {
+        turns_scenes::feedback_sent(app, false)
+    }),
+    ("feedback-sent-dark", |app| {
+        turns_scenes::feedback_sent(app, true)
+    }),
     ("resume", |app| turns_scenes::resumable(app, false, false)),
     ("resume-dark", |app| {
         turns_scenes::resumable(app, true, false)

@@ -1,0 +1,72 @@
+[
+ {
+  "text": "/feedback",
+  "read": {}
+ },
+ {
+  "text": "  /feedback  ",
+  "read": {}
+ },
+ {
+  "text": "/FeedBack slow",
+  "read": {
+   "reason": "slow"
+  }
+ },
+ {
+  "text": "/feedback\n\nit stopped\nhalfway  ",
+  "read": {
+   "reason": "it stopped\nhalfway"
+  }
+ },
+ {
+  "text": "/feedback   ",
+  "read": {}
+ },
+ {
+  "text": "/feedbacks",
+  "read": null
+ },
+ {
+  "text": "/feedback: slow",
+  "read": null
+ },
+ {
+  "text": "say /feedback",
+  "read": null
+ },
+ {
+  "text": "/feed",
+  "read": null
+ },
+ {
+  "text": "",
+  "read": null
+ },
+ {
+  "text": " /feedback why",
+  "read": {
+   "reason": "why"
+  }
+ },
+ {
+  "text": "/feedbackx",
+  "read": null
+ },
+ {
+  "text": "﻿/feedback",
+  "read": {}
+ },
+ {
+  "text": "//feedback",
+  "read": null
+ },
+ {
+  "text": "/feedbäck",
+  "read": null
+ },
+ {
+  "text": "/feedbac😀",
+  "read": null
+ }
+]

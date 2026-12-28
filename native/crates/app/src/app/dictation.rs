@@ -1954,6 +1954,10 @@ impl Main {
             } else if self.holds_linked() {
                 // Nor are a link's words sent, which may have come while the person spoke.
                 self.notify(Notice::error(LINKED));
+            } else if self.feedback_typed() {
+                // The press came before these words did: what goes to OpenAI takes its own.
+                let why = "Press Send again.";
+                self.notify(Notice::warning("Feedback not sent").text(why));
             } else {
                 self.send_as(tx, send.queue);
                 self.waits_for_spoken_words();

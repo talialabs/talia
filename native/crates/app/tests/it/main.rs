@@ -88,6 +88,7 @@ mod everything;
 mod everywhere;
 mod fault_reports;
 mod favicons;
+mod feedback;
 mod field;
 mod field_chips;
 mod file_page;
