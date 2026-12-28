@@ -1,0 +1,74 @@
+Our privacy page and terms
+
+Clerk's sign-in window links to both, and Settings, About has the row for the privacy page again
+(02 hid it, as it led to upstream's). The words are upstream's, so they are translated.
+
+diff --git a/apps/web/src/components/clerk/clerkAppearance.ts b/apps/web/src/components/clerk/clerkAppearance.ts
+index 119ec7124d..39f1caf75b 100644
+--- a/apps/web/src/components/clerk/clerkAppearance.ts
++++ b/apps/web/src/components/clerk/clerkAppearance.ts
+@@ -1,5 +1,7 @@
+ import type { ClerkProviderProps } from "@clerk/react";
+ 
++import { PRIVACY_POLICY_URL, TERMS_URL } from "../../legalLinks";
++
+ // Scoped to auth flows: UserProfile reuses formButtonPrimary for destructive confirmations.
+ const authFlowElements = {
+   formButtonPrimary:
+@@ -9,7 +11,7 @@ const authFlowElements = {
+ export const clerkAppearance = {
+   // index.css orders this layer below components and utilities so the element classes below win.
+   cssLayerName: "clerk",
+-  options: { shimmer: false },
++  options: { shimmer: false, privacyPageUrl: PRIVACY_POLICY_URL, termsPageUrl: TERMS_URL },
+   variables: {
+     borderRadius: "0.5rem",
+     // Clerk reuses its primary color for filled buttons and bare links.
+diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
+index a5d481dbb7..ace02feb0f 100644
+--- a/apps/web/src/components/settings/SettingsPanels.tsx
++++ b/apps/web/src/components/settings/SettingsPanels.tsx
+@@ -2800,11 +2800,12 @@ export function AboutSettingsPanel() {
+       </SettingsSection>
+ 
+       <SettingsSection id="legal" title={gt`Legal`}>
+-        {UPSTREAM_ONLY ? (
+         <SettingsRow
+           {...setting("privacy-policy")}
+           description={
+-            telemetryOff === undefined
++            !UPSTREAM_ONLY
++              ? null
++              : telemetryOff === undefined
+               ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`
+               : gt`How we handle your data. ${{ telemetryOff }}`
+           }
+@@ -2818,7 +2819,6 @@ export function AboutSettingsPanel() {
+             </Button>
+           }
+         />
+-        ) : null}
+         <SettingsRow
+           {...setting("open-source-licenses")}
+           description={gt`Notices for dependencies, assets, and optional tools used by T3 Code.`}
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index 639a37a6d1..bf1655d8b9 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -1948,7 +1948,7 @@ export function settingsForThisPlatform(
+       (item.phoneOnly !== true || isPhone()) &&
+       (!item.releaseChannelOnly || isElectron || (UPSTREAM_ONLY && HOSTED_APP_CHANNEL !== null)) &&
+       (UPSTREAM_ONLY ||
+-        !["mobile-app", "privacy-policy", "publish-agent-activity"].includes(item.id)) &&
++        !["mobile-app", "publish-agent-activity"].includes(item.id)) &&
+       (!item.macOnly || isMacPlatform(platform)) &&
+       (!item.windowsOnly || isWindowsPlatform(platform)),
+   );
+diff --git a/apps/web/src/legalLinks.ts b/apps/web/src/legalLinks.ts
+index 2c42b81435..effb7569ad 100644
+--- a/apps/web/src/legalLinks.ts
++++ b/apps/web/src/legalLinks.ts
+@@ -1 +1,2 @@
+-export const PRIVACY_POLICY_URL = "https://t3.codes/privacy-policy";
++export const PRIVACY_POLICY_URL = "https://talialabs.dev/privacy";
++export const TERMS_URL = "https://talialabs.dev/terms";
