@@ -451,6 +451,28 @@ pub(crate) fn bar(
                 }
             })
     });
+    let name = text(model)
+        .font(SMALL_MEDIUM)
+        .color(look.text)
+        .min_w(0.0)
+        .truncate();
+    let effort = effort.map(|effort| text(effort).font(SMALL).color(look.muted));
+    let status = text(status)
+        .font(SMALL)
+        .color(look.muted)
+        .font_features([(*b"tnum", 1)])
+        .min_w(0.0)
+        .truncate();
+    // With little room the status has a line of its own under the model, as in the web app.
+    let said: Vec<El> = if compact {
+        let lead = row().gap(8.0).items_center().min_w(0.0);
+        let lead = lead.child(name).children(effort);
+        let lines = col().key("said").grow(1.0).min_w(0.0);
+        vec![lines.child(lead).child(status)]
+    } else {
+        let lead = [Some(name), effort, Some(status.grow(1.0))];
+        lead.into_iter().flatten().collect()
+    };
     let foot = col().key("subagent-foot").items_center();
     foot.px(main.lane_pad()).pb(12.0).child(
         row()
@@ -466,23 +488,7 @@ pub(crate) fn bar(
             .radius(12.0)
             .border(1.0, look.line)
             .child(sign)
-            .child(
-                text(model)
-                    .font(SMALL_MEDIUM)
-                    .color(look.text)
-                    .min_w(0.0)
-                    .truncate(),
-            )
-            .children(effort.map(|effort| text(effort).font(SMALL).color(look.muted)))
-            .child(
-                text(status)
-                    .font(SMALL)
-                    .color(look.muted)
-                    .font_features([(*b"tnum", 1)])
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .truncate(),
-            )
+            .children(said)
             // Without the room for it, it goes, as in the web app.
             .children((!compact).then(|| text("Runs on its own").font(SMALL).color(look.muted)))
             .children(work)
