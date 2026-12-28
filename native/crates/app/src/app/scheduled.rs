@@ -379,7 +379,7 @@ impl App {
         }
         let shown = page.settings_scope()?;
         // As it was chosen: the shown machine need not have it.
-        let chosen = page.everywhere.chosen_project();
+        let chosen = page.everywhere.remembered.chosen_project();
         let (server, project) = chosen.map_or((home, shown), |of| (&of.server, &of.project));
         let lists: Vec<(&str, &Main)> = self.all_screens().collect();
         let projects = lists
