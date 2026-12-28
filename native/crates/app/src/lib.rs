@@ -353,6 +353,8 @@ pub mod settings_page;
 pub mod settings_scenes;
 mod settings_scope_view;
 mod setup_card;
+pub mod sheets;
+pub mod sheets_scenes;
 mod shop_list;
 mod short_list;
 mod short_list_scenes;

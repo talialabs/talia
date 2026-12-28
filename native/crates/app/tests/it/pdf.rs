@@ -22,20 +22,20 @@ use crate::window::main_of;
 use crate::{FRAME, enter, scene_timed, settle};
 
 /// The app, which is also the worker.
-const PROGRAM: &str = env!("CARGO_BIN_EXE_talia-native");
+pub(crate) const PROGRAM: &str = env!("CARGO_BIN_EXE_talia-native");
 
 /// A PDF under the password "horn" (`data/locked_pdf.py`).
 const LOCKED: &[u8] = include_bytes!("../data/locked.pdf");
 
 /// A program that ends without a word.
-const ENDS: &str = if cfg!(target_os = "macos") {
+pub(crate) const ENDS: &str = if cfg!(target_os = "macos") {
     "/usr/bin/false"
 } else {
     "/bin/false"
 };
 
 /// Long enough for a busy machine; no test waits it out.
-fn patient() -> Patience {
+pub(crate) fn patient() -> Patience {
     let long = Duration::from_secs(120);
     Patience {
         open: long,
@@ -206,7 +206,7 @@ fn a_worker_that_takes_too_long_or_ends_is_let_go() {
 }
 
 /// Kills the process and returns once it has ended.
-fn kill(process: u32) {
+pub(crate) fn kill(process: u32) {
     let killed = std::process::Command::new("kill")
         .args(["-9", &process.to_string()])
         .status()
@@ -274,26 +274,26 @@ fn command(runtime: &mut Runtime<App>, letter: char) {
     settle(runtime);
 }
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
 }
 
-fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     let elements = runtime.elements();
     elements
         .iter()
         .any(|one| one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words))
 }
 
-fn texts(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn texts(runtime: &Runtime<App>) -> Vec<String> {
     let elements = runtime.elements();
     elements.into_iter().filter_map(|one| one.text).collect()
 }
 
 /// Where an element is drawn: left, top, width and height.
-fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+pub(crate) fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     let elements = runtime.elements();
     let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
     found.unwrap_or_else(|| panic!("no {key}")).rect

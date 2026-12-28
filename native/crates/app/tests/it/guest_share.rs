@@ -626,7 +626,7 @@ fn the_preview_of_a_waiting_file_shows_what_is_in_it() {
 
 /// Opens the file `name` that came with a message, which says the base64 `bytes`; it is a guest's
 /// that waits, or any other.
-fn open_sent(name: &'static str, bytes: &'static str, guests: bool) -> Runtime<App> {
+fn open_sent(name: &'static str, bytes: &str, guests: bool) -> Runtime<App> {
     const ADDRESS: &str = "/api/assets/t/sent";
     crate::still::forget();
     let mut runtime = scene("tools");
@@ -654,10 +654,12 @@ fn open_sent(name: &'static str, bytes: &'static str, guests: bool) -> Runtime<A
         _ => None,
     });
     let number = number.expect("it is got");
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(bytes)
+        .expect("the file");
     change(&mut runtime, move |main| {
-        let bytes = base64::engine::general_purpose::STANDARD.decode(bytes);
         let file = File {
-            bytes: bytes.expect("the file").into(),
+            bytes: bytes.clone().into(),
             decoded: None,
         };
         main.heard(Event::Fetched {
@@ -679,6 +681,16 @@ fn the_database_of_a_waiting_file_shows_what_is_in_it() {
     // Any other file is as it is written.
     let shown = words(&open_sent("times.db", DATABASE, false));
     assert!(shown.contains("High\u{200B} water"), "{shown}");
+}
+
+/// A workbook is drawn as pictures, in which nothing can be named: that is said.
+#[test]
+fn the_workbook_of_a_waiting_file_says_what_it_does_not_show() {
+    let said = "Characters that cannot be seen are not marked in the cells.";
+    let lamps = talia_native::sheets_scenes::lamps();
+    let lamps = base64::engine::general_purpose::STANDARD.encode(lamps);
+    assert!(words(&open_sent("lamps.xlsx", &lamps, true)).contains(said));
+    assert!(!words(&open_sent("lamps.xlsx", &lamps, false)).contains(said));
 }
 
 /// The names in an archive and the text of a file of it too.

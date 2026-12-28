@@ -49,6 +49,8 @@ pub enum Viewer {
     Database,
     /// A sample is drawn with it.
     Font,
+    /// Its sheets are drawn.
+    Workbook,
 }
 
 #[must_use]
@@ -61,6 +63,9 @@ pub fn viewer(name: &str) -> Option<Viewer> {
         Some(Viewer::Database)
     } else if font::is_font(name) {
         Some(Viewer::Font)
+    } else if ends_with_one_of(name, &[".xlsx"]) {
+        // The one kind of workbook that upstream opens.
+        Some(Viewer::Workbook)
     } else {
         None
     }
