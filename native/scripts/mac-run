@@ -572,7 +572,8 @@ SWIFT
   picture tab-pinched
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/plain\" & return"
-  shows "a page that does not zoom is there" '/plain "plain" loading=false'
+  # WebKit may say already while it loads how large it is.
+  shows "a page that does not zoom is there" '/plain "plain( 1\.00 0)?" loading=false'
   sleep 1
   within 20 "$programs/pinch" "$((x + 200))" "$((y + 200))" 0.05 >> "$out/capture.log" 2>&1
   shows "a pinch magnifies it" '"plain 1\.[2-9]'
