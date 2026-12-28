@@ -721,3 +721,21 @@ fn a_notebook_is_shown_as_its_cells_and_its_source_on_request() {
     settle(&mut runtime);
     assert!(says(&runtime, "Cell 1"));
 }
+
+#[test]
+fn a_large_file_is_shown_and_copied_whole() {
+    let runtime = scene("file-large");
+    let main = main_of(&runtime);
+    let path = "logs/foghorn.log";
+    assert!(
+        main.whole_file(path)
+            .is_some_and(|text| text.contains("0012 the"))
+    );
+    let shown =
+        |words: &str| (runtime.elements().iter()).any(|one| one.text.as_deref() == Some(words));
+    assert!(shown("0012 the horn sounded"), "the last line of the whole");
+    assert!(!shown("The file is large. Only its beginning is shown."));
+    assert!(runtime.find("file-copy").is_some());
+    // It is still not written to: the editor holds no part of it.
+    assert!(main.editing(path).is_none());
+}

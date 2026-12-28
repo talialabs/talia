@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rune::{El, col, row, text};
 
 use crate::app::conversation::Opened;
+use crate::app::file_tools::whole::Whole;
 use crate::app::{App, Main};
 use crate::file_tools_view;
 use crate::look::{Look, SMALL, TINY};
@@ -47,24 +48,29 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
         Some(Opened::Ready {
             lines, truncated, ..
         }) => {
-            let note = truncated.then(|| {
-                col().px(12.0).pb(4.0).child(
-                    text("The file is large. Only its beginning is shown.")
-                        .font(TINY)
-                        .color(look.muted),
-                )
+            let cut = truncated.then(|| match main.whole_of(path) {
+                Some(Whole::Got { .. }) => None,
+                Some(Whole::Failed { .. }) => {
+                    Some("The file is large. Only its beginning is shown.")
+                }
+                None => Some("The file is large. Loading the rest of it..."),
+            });
+            let lines = match main.whole_of(path) {
+                Some(Whole::Got { lines: all, .. }) if *truncated => Arc::clone(all),
+                _ => Arc::clone(lines),
+            };
+            let note = cut.flatten().map(|words| {
+                col()
+                    .px(12.0)
+                    .pb(4.0)
+                    .child(text(words).font(TINY).color(look.muted))
             });
             col()
                 .grow(1.0)
                 .min_h(0.0)
                 .children(note)
                 .child(crate::browse_view::listing(
-                    app,
-                    main,
-                    path,
-                    Arc::clone(lines),
-                    line,
-                    dark,
+                    app, main, path, lines, line, dark,
                 ))
         }
         Some(Opened::Binary) => no_preview_view::of_file(look, app, main, path),

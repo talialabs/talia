@@ -721,7 +721,7 @@ impl Main {
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
         self.file_tools.files.insert(key.clone(), opened);
-        self.forget_whole_notebook(&key);
+        self.forget_whole(&key);
         self.file_read_again(&key);
         self.every_pane(Self::load_markdown_pictures);
         self.file_read(&key, answer);
@@ -812,10 +812,16 @@ impl Main {
     /// The line of the pane's file to scroll to now, once.
     pub(super) fn take_jump(&mut self) -> Option<u32> {
         let key = self.file.clone()?;
-        match self.file_tools.files.get(&key) {
-            Some(Opened::Ready { .. }) => self.file_tools.jumps.remove(&key),
-            _ => None,
+        let Some(Opened::Ready { truncated, .. }) = self.file_tools.files.get(&key) else {
+            return None;
+        };
+        // A line past the beginning of a large file waits for the whole of it.
+        let line = *self.file_tools.jumps.get(&key)?;
+        let here = self.all_lines(&key).map_or(0, |lines| lines.len());
+        if *truncated && line as usize > here && self.whole_of(&key.1).is_none() {
+            return None;
         }
+        self.file_tools.jumps.remove(&key)
     }
 
     pub fn dismiss_failure(&mut self) {

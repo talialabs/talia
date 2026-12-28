@@ -12,6 +12,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::Main;
 use crate::app::conversation::Opened;
+use crate::app::file_tools::whole::Whole;
 
 /// The wake that takes a "Copied" back.
 pub const COPIED: WakeKey = WakeKey::new(71);
@@ -106,10 +107,7 @@ impl Main {
         if let Some(editing) = self.file_tools.editing.get(key) {
             return Some(editing.edit.text.split('\n').map(str::to_owned).collect());
         }
-        match self.file_tools.files.get(key)? {
-            Opened::Ready { lines, .. } => Some(Arc::clone(lines)),
-            _ => None,
-        }
+        self.all_lines(key)
     }
 
     /// Whether the file at `path` is shown as its lines, not as a picture or rendered.
@@ -254,6 +252,10 @@ impl Main {
                 truncated: false,
                 ..
             } => Some(Arc::clone(text)),
+            Opened::Ready { .. } => match self.whole_of(path)? {
+                Whole::Got { text, .. } => Some(Arc::clone(text)),
+                Whole::Failed { .. } => None,
+            },
             _ => None,
         }
     }

@@ -18,6 +18,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-markdown-dark", |app| markdown(app, true)),
     ("file-tasks", |app| tasks(app, false)),
     ("file-tasks-dark", |app| tasks(app, true)),
+    ("file-large", |app| large(app, false)),
+    ("file-large-dark", |app| large(app, true)),
     ("file-notebook", |app| notebook(app, false, &tides())),
     ("file-notebook-dark", |app| notebook(app, true, &tides())),
     ("file-table", |app| table(app, false, TABLE)),
@@ -243,6 +245,28 @@ fn tasks(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.set_rendered(path, true);
     }
+}
+
+/// A log longer than the read of a text file, of which the whole has come.
+fn large(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let path = "logs/foghorn.log";
+    let line = |at| format!("{at:04} the horn sounded\n");
+    let beginning: String = (1..=3).map(line).collect();
+    main.open_surface(Surface::File(path.to_owned()));
+    answer(
+        main,
+        "projects.readFile",
+        json!({"relativePath": path, "contents": beginning, "byteLength": 2_000_000,
+            "truncated": true}),
+    );
+    answer(
+        main,
+        "assets.createUrl",
+        json!({"relativeUrl": "/api/assets/token/foghorn.log", "expiresAt": 0}),
+    );
+    fetched(main, &(1..=12).map(line).collect::<String>());
 }
 
 fn notebook(app: &mut App, dark: bool, contents: &str) {

@@ -5,6 +5,7 @@ pub(crate) mod notebook;
 mod page;
 mod quit;
 pub(super) mod table;
+pub(crate) mod whole;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -56,6 +57,7 @@ pub struct State {
     waker: Option<Waker>,
     views: Views,
     notebooks: notebook::State,
+    whole: whole::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
     /// What was read of each file. It is of the file and not of a tab: two panes may show one.
@@ -222,6 +224,9 @@ impl Main {
                 self.leave_file(before);
             }
             (self.file_tools.notebooks).keep_read(|key| self.is_file_shown(key));
+            let mut whole = std::mem::take(&mut self.file_tools.whole);
+            whole.leave(|key| self.is_file_shown(key));
+            self.file_tools.whole = whole;
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
@@ -359,7 +364,11 @@ impl Main {
     /// Reads the pictures of the Markdown file that is shown rendered, as far as they are not
     /// here.
     pub(super) fn load_markdown_pictures(&mut self) {
-        self.follow_notebook();
+        // What decodes the pictures of a shown notebook.
+        if (self.file.as_ref()).is_some_and(|key| self.renders_notebook(&key.1)) {
+            self.picture_cache();
+        }
+        self.follow_whole();
         let Some((cwd, path)) = self.file.clone() else {
             return;
         };
