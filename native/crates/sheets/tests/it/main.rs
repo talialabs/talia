@@ -1,0 +1,204 @@
+//! Workbooks as this crate reads and draws them. They are made here: no workbook of anyone is kept.
+
+use std::fmt::Write as _;
+
+use talia_native_sheets::{Book, Layout, MAX_WORDS, Picture, Refused, made};
+
+const NAMES: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+/// A workbook of these sheets: their names, whether they are hidden, and what they hold.
+fn book(sheets: &[(&str, bool, &str)]) -> Vec<u8> {
+    let (mut list, mut relations, mut types) = (String::new(), String::new(), String::new());
+    let mut parts = Vec::new();
+    for (index, (name, hidden, words)) in sheets.iter().enumerate() {
+        let number = index + 1;
+        let state = if *hidden { r#" state="hidden""# } else { "" };
+        let _ = write!(
+            list,
+            r#"<sheet name="{name}" sheetId="{number}"{state} r:id="r{number}"/>"#
+        );
+        let _ = write!(
+            relations,
+            r#"<Relationship Id="r{number}" Type="{RELATIONS}/worksheet" Target="worksheets/sheet{number}.xml"/>"#
+        );
+        let _ = write!(
+            types,
+            r#"<Override PartName="/xl/worksheets/sheet{number}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#
+        );
+        parts.push((
+            format!("xl/worksheets/sheet{number}.xml"),
+            format!(r#"<worksheet xmlns="{NAMES}">{words}</worksheet>"#),
+        ));
+    }
+    let package = "http://schemas.openxmlformats.org/package/2006";
+    parts.extend([
+        (
+            "[Content_Types].xml".to_owned(),
+            format!(
+                r#"<Types xmlns="{package}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>{types}</Types>"#
+            ),
+        ),
+        (
+            "_rels/.rels".to_owned(),
+            format!(
+                r#"<Relationships xmlns="{package}/relationships"><Relationship Id="r1" Type="{RELATIONS}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels".to_owned(),
+            format!(r#"<Relationships xmlns="{package}/relationships">{relations}</Relationships>"#),
+        ),
+        (
+            "xl/workbook.xml".to_owned(),
+            format!(
+                r#"<workbook xmlns="{NAMES}" xmlns:r="{RELATIONS}"><bookViews><workbookView activeTab="{}"/></bookViews><sheets>{list}</sheets></workbook>"#,
+                sheets.len() - 1
+            ),
+        ),
+    ]);
+    let parts: Vec<(&str, &str)> = { parts.iter() }
+        .map(|(path, words)| (path.as_str(), words.as_str()))
+        .collect();
+    made(&parts)
+}
+
+fn words(row: usize, cells: &[&str]) -> String {
+    let cells: String = { cells.iter() }
+        .map(|cell| format!(r#"<c t="inlineStr"><is><t>{cell}</t></is></c>"#))
+        .collect();
+    format!(r#"<row r="{row}">{cells}</row>"#)
+}
+
+/// Rows of lamps, a frozen head of one row and one column, two merged cells.
+fn lamps(rows: usize) -> String {
+    let mut data = words(1, &["Lamp", "Hours", "Note"]);
+    for row in 2..=rows {
+        data += &words(row, &[&format!("Lamp {row}"), "14", "lit"]);
+    }
+    format!(
+        r#"<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="1" topLeftCell="B2" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="20" customWidth="1"/></cols><sheetData>{data}</sheetData><mergeCells count="1"><mergeCell ref="E3:F4"/></mergeCells>"#
+    )
+}
+
+fn refused(bytes: &[u8]) -> Refused {
+    match Book::open(bytes) {
+        Ok(_) => panic!("it opened"),
+        Err(why) => why,
+    }
+}
+
+/// How many pixels are dark.
+fn ink(picture: &Picture) -> usize {
+    let pixels = picture.rgba.as_chunks::<4>().0.iter();
+    pixels.filter(|pixel| pixel[0] < 100).count()
+}
+
+#[test]
+fn a_workbook_says_its_sheets_and_where_their_cells_are() {
+    let bytes = book(&[
+        ("Lamps", false, &lamps(80)),
+        ("Secret", true, "<sheetData/>"),
+        ("Empty &amp; open", false, "<sheetData/>"),
+    ]);
+    let book = Book::open(&bytes).expect("it opens");
+    assert_eq!(book.names(), ["Lamps", "Empty & open"]);
+    assert_eq!(book.active(), 1);
+    let Layout {
+        columns,
+        rows,
+        frozen,
+        merged,
+        is_cut,
+        ..
+    } = book.layout(0).expect("the first");
+    // The eighty rows and two empty ones; as many columns as a sheet shows at least.
+    assert_eq!((rows.len(), columns.len()), (83, 27));
+    assert_eq!((frozen, is_cut), ([1, 1], false));
+    assert_eq!(merged, [[2, 4, 3, 5]]);
+    assert_eq!((rows[0], rows[2]), (0.0, 40.0));
+    // The first column is twice as wide as the others.
+    assert!(columns[1] > 1.9 * (columns[3] - columns[2]), "{columns:?}");
+    assert!(columns.is_sorted() && rows.is_sorted());
+    assert_eq!(book.layout(2), None);
+}
+
+#[test]
+fn a_part_of_a_sheet_is_drawn_and_its_neighbours_fit() {
+    let book = Book::open(&book(&[("Lamps", false, &lamps(80))])).expect("it opens");
+    let whole = book.draw(0, [0, 0, 400, 1_200], 1.0).expect("the whole");
+    assert_eq!((whole.width, whole.height), (400, 1_200));
+    assert!(ink(&whole) > 500, "{}", ink(&whole));
+    // What lies far down is the same drawn alone, though the head is frozen.
+    let part = book.draw(0, [0, 900, 400, 200], 1.0).expect("a part");
+    let line = 400 * 4;
+    assert_eq!(part.rgba, whole.rgba[900 * line..1_100 * line]);
+    let sharp = book.draw(0, [0, 0, 100, 50], 2.0).expect("a sharp one");
+    assert_eq!((sharp.width, sharp.height), (200, 100));
+    assert_eq!(book.draw(1, [0, 0, 10, 10], 1.0), None);
+}
+
+/// The words of a cell go on over the empty cells after it, also where another picture begins.
+#[test]
+fn long_words_go_on_in_the_next_part() {
+    let long = "The lamp is lit at dusk and put out at dawn. ".repeat(6);
+    let sheet = format!("<sheetData>{}</sheetData>", words(1, &[&long]));
+    let book = Book::open(&book(&[("Lamps", false, &sheet)])).expect("it opens");
+    let far = book.draw(0, [600, 0, 200, 20], 1.0).expect("a part");
+    assert!(ink(&far) > 50, "{}", ink(&far));
+}
+
+#[test]
+fn cells_are_copied_as_other_apps_paste_them() {
+    let sheet = format!(
+        "<sheetData>{}{}</sheetData>",
+        words(1, &["Lamp", "say &quot;lit&quot;"]),
+        r#"<row r="2"><c><v>14.5</v></c><c t="b"><v>1</v></c></row>"#
+    );
+    let book = Book::open(&book(&[("Lamps", false, &sheet)])).expect("it opens");
+    let copied = book.words(0, [0, 0, 1, 2]).expect("the words");
+    assert_eq!(copied, "Lamp\t\"say \"\"lit\"\"\"\t\n14.5\tTRUE\t");
+    // In more than one go.
+    let many = book.words(0, [0, 0, 1_999, 99]).expect("many");
+    assert_eq!(many.lines().count(), 2_000);
+    let most = u32::try_from(MAX_WORDS).expect("a number");
+    assert_eq!(book.words(0, [0, 0, most, 0]), None);
+}
+
+#[test]
+fn a_file_that_is_no_workbook_or_too_much_is_refused() {
+    let sheet = |words: &str| refused(&book(&[("One", false, words)]));
+    assert_eq!(refused(b"PK\x03\x04 nothing"), Refused::Damaged);
+    assert_eq!(refused(b""), Refused::Damaged);
+    assert_eq!(refused(&made(&[("word/document.xml", "<a/>")])), Refused::Other);
+    let old = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0];
+    assert_eq!(refused(&old), Refused::Other);
+    let mut locked = old.to_vec();
+    locked.extend("EncryptedPackage".encode_utf16().flat_map(u16::to_le_bytes));
+    assert_eq!(refused(&locked), Refused::Locked);
+
+    let far = r#"<sheetData><row r="250001"><c r="A250001"><v>1</v></c></row></sheetData>"#;
+    assert_eq!(sheet(far), Refused::TooManyRows);
+    let wide = r#"<sheetData><row r="1"><c r="XFD1"/></row><row r="600"><c r="A600"/></row></sheetData>"#;
+    assert_eq!(sheet(wide), Refused::TooManyCells);
+    let deep = format!("<sheetData/>{}{}", "<x>".repeat(70), "</x>".repeat(70));
+    assert_eq!(sheet(&deep), Refused::TooLarge);
+    let entity = r#"<!DOCTYPE a [<!ENTITY b "c">]><a/>"#;
+    assert_eq!(
+        refused(&made(&[("xl/workbook.xml", entity)])),
+        Refused::Declarations
+    );
+    // A small file that unpacks to a great deal.
+    let bomb = " ".repeat(12 * 1024 * 1024);
+    let bomb = made(&[("xl/workbook.xml", "<workbook/>"), ("x.bin", &bomb)]);
+    assert!(bomb.len() < 40_000, "{}", bomb.len());
+    assert_eq!(refused(&bomb), Refused::TooLarge);
+}
+
+#[test]
+fn of_a_wide_sheet_the_first_columns_are_shown() {
+    let sheet = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="AMK1"><v>2</v></c></row></sheetData>"#;
+    let book = Book::open(&book(&[("Wide", false, sheet)])).expect("it opens");
+    let layout = book.layout(0).expect("the sheet");
+    assert_eq!((layout.columns.len(), layout.is_cut), (1_025, true));
+}

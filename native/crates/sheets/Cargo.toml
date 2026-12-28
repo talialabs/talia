@@ -1,0 +1,21 @@
+[package]
+name = "talia-native-sheets"
+version = "0.0.0"
+description = "Reads an Excel workbook and draws its sheets"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+betteroffice-opc.workspace = true
+betteroffice-xlsx.workspace = true
+fontique.workspace = true
+png.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
