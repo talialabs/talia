@@ -95,3 +95,15 @@ async fn a_late_abort_does_not_end_the_turn_that_stopped_it() {
         TerminalStatus::Completed { .. }
     ));
 }
+
+/// The fake is a server that the person runs: it gets none of talia's tools.
+#[tokio::test]
+async fn an_agent_on_a_server_of_the_persons_own_is_told_how_to_ask() {
+    let mut opened = Opened::new(false).await;
+    opened.start("one").await;
+    let prompt = format!("POST /session/{}/prompt_async", opened.native());
+    let sent = opened.fake.world().requests(&prompt);
+    let told = sent[0]["system"].as_str().unwrap_or_default();
+    assert!(told.contains(talia_agent_names::ASK_ANY), "{told}");
+    assert!(!told.contains(talia_agent_names::WHOSE_TOOLS), "{told}");
+}

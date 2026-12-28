@@ -148,12 +148,17 @@ pub fn text(words: &str) -> Cow<'_, str> {
 /// a reply is easily missed. Done here and not in the refusal itself, which a person reads too.
 fn with_the_card(words: &str) -> Cow<'_, str> {
     static ASKS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\botherwise ask the user(?P<end>[,.])").expect("the pattern is written here")
+        Regex::new(r"\b(?P<ask>[Oo]therwise ask the user)(?:(?P<end>[,.])|(?P<first> first)\.)")
+            .expect("the pattern is written here")
     });
-    ASKS.replace_all(
-        words,
-        "otherwise ask the user with your question tool if you have one${end}",
-    )
+    ASKS.replace_all(words, |found: &Captures<'_>| {
+        let ask = &found["ask"];
+        let with = "with your question tool if you have one";
+        match found.name("end") {
+            Some(end) => format!("{ask} {with}{}", end.as_str()),
+            None => format!("{ask} first, {with}."),
+        }
+    })
 }
 
 fn in_talias_names(words: &str) -> Cow<'_, str> {
