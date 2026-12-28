@@ -10,8 +10,8 @@ use talia_model::*;
 use talia_muse::{Host, MuseFactory};
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RuntimePolicy, SessionRuntime,
-    StartTurn, TerminalStatus, TurnMessage,
+    AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RequestResponse, RuntimePolicy,
+    SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
 };
 
 /// Takes every turn and ends one when it is interrupted, or at once when its
@@ -42,6 +42,9 @@ while IFS= read -r line; do
       case "$line" in
         *deaf*) deaf=1 ;;
         *done*) ended "$turn" completed ;;
+        *asks*)
+          question='{"id":"q","header":"Why","question":"Why?","options":[],"selection":{"mode":"single"}}'
+          say "\"method\":\"userInput/requested\",\"params\":{\"sessionId\":\"$session\",\"turnId\":\"$turn\",\"userInputId\":\"u\",\"questions\":[$question]}" ;;
       esac ;;
     turn/interrupt)
       if [ -n "$deaf" ]; then
@@ -50,6 +53,10 @@ while IFS= read -r line; do
         say "\"id\":$id,\"result\":{}"
         ended "$(value turnId)" cancelled
       fi ;;
+    userInput/answer)
+      printf '%s\n' "$line" > "$0.answer"
+      say "\"id\":$id,\"result\":{}"
+      say "\"method\":\"userInput/settled\",\"params\":{\"sessionId\":\"$session\",\"userInputId\":\"u\"}" ;;
     *) say "\"id\":$id,\"result\":{}" ;;
   esac
 done
@@ -220,6 +227,19 @@ impl Muse {
         }
     }
 
+    /// The next request that is told with this status.
+    async fn request(&mut self, status: &str) -> RuntimeRequest {
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(10), self.events.recv()).await;
+            let event = event.expect("a request").unwrap().unwrap();
+            if let AdapterEvent::RuntimeRequestUpdated { request, .. } = event
+                && json!(request)["status"] == status
+            {
+                return *request;
+            }
+        }
+    }
+
     fn interrupts(&self) -> usize {
         let log = std::fs::read_to_string(&self.log).unwrap();
         log.lines().filter(|it| *it == "turn/interrupt").count()
@@ -265,6 +285,32 @@ async fn a_running_turn_is_not_taken_for_an_earlier_runs() {
         assert!(refused.contains("previous_turn_active"), "{refused}");
     }
     assert_eq!(muse.interrupts(), 0);
+}
+
+/// Muse gets the path, and the request that people see keeps the words.
+#[tokio::test]
+async fn a_long_answer_reaches_muse_as_a_file() {
+    let mut muse = Muse::open().await;
+    muse.start(muse.turn(1, "asks")).await.unwrap();
+    let pending = muse.request("pending").await;
+    let words = "because ".repeat(100);
+    let respond = muse.runtime.respond_to_request(RequestResponse {
+        request_id: pending.id.clone(),
+        answers: Some(json!({ "q": words })),
+        decision: None,
+        feedback: None,
+    });
+    respond.await.unwrap();
+    let resolved = json!(muse.request("resolved").await);
+    assert_eq!(resolved["answers"]["q"], words);
+
+    let sent = std::fs::read_to_string(muse.log.with_extension("answer")).unwrap();
+    let sent: Value = serde_json::from_str(&sent).unwrap();
+    let told = sent["params"]["answers"][0]["freeText"].as_str().unwrap();
+    let id = talia_prims::ids::muse_answer_file("thread-1", pending.id.as_str(), "q").unwrap();
+    let path = muse.log.with_file_name(format!("attachments/{id}.txt"));
+    assert!(told.contains(path.to_str().unwrap()), "{told}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), words);
 }
 
 /// What the session's log was given: the protocol of each frame, and whether

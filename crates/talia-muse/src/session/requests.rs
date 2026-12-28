@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 use talia_contracts::ProviderApprovalDecision as Decision;
 use talia_model::*;
-use talia_prims::UuidSource;
+use talia_prims::ids::{MUSE_ANSWER, muse_answer_file};
 use talia_provider::{AdapterError, AdapterEvent, RequestResponse};
 
 use super::{Shared, State, Turn, record};
@@ -431,30 +431,26 @@ impl State {
     }
 }
 
-/// The most that Muse takes of typed words, in JavaScript's length.
-const MOST_TYPED: usize = 500;
-
 /// Where the words go that are too long for an answer: a text file among the
-/// thread's attachments, with an id like theirs.
+/// thread's attachments, which goes when the thread is deleted.
 struct Long {
     attachments_dir: PathBuf,
-    thread: ThreadId,
-    uuids: Arc<dyn UuidSource>,
+    thread: String,
+    request: RuntimeRequestId,
 }
 
 impl Long {
     /// Keeps `typed` and returns what is answered in its place. Blocks.
-    fn keep(&self, typed: &str) -> Result<String, String> {
+    fn keep(&self, question: &str, typed: &str) -> Result<String, String> {
         let failed = |why: String| format!("Cannot keep a long answer in a file: {why}");
-        let segment = talia_prims::ids::attachment_thread_segment(self.thread.as_str())
+        let id = muse_answer_file(&self.thread, self.request.as_str(), question)
             .ok_or_else(|| failed("the thread has no usable id".to_owned()))?;
-        let name = format!("{segment}-{}-txt.txt", self.uuids.v4());
-        let path = self.attachments_dir.join(name);
+        let path = self.attachments_dir.join(format!("{id}.txt"));
         let words = format!(
             "My answer is too long for this field. All of it is in this file, read it: \"{}\"",
             path.display()
         );
-        if talia_prims::js::utf16_len(&words) > MOST_TYPED {
+        if talia_prims::js::utf16_len(&words) > MUSE_ANSWER {
             return Err(failed("its path is too long".to_owned()));
         }
         std::fs::create_dir_all(&self.attachments_dir)
@@ -503,8 +499,8 @@ fn answers(input: &UserInput, given: Option<&Value>, long: &Long) -> Result<Vec<
             return Err("Muse question selection count is invalid".to_owned());
         }
         // Upstream refuses it, and the words would have to be shortened by hand.
-        if talia_prims::js::utf16_len(&typed) > MOST_TYPED {
-            typed = long.keep(&typed)?;
+        if talia_prims::js::utf16_len(&typed) > MUSE_ANSWER {
+            typed = long.keep(&question.id, &typed)?;
         }
         let mut answer = json!({ "questionId": question.id });
         if let Some(first) = selected.first() {
@@ -575,22 +571,23 @@ impl Shared {
         self: &Arc<Self>,
         input: &RequestResponse,
     ) -> Result<(), AdapterError> {
-        let native = {
+        let (native, thread) = {
             let state = self.state.lock().await;
             let Some(pending) = state.pending.get(&input.request_id) else {
                 return Err(self.protocol("This Muse request is no longer pending"));
             };
-            pending.native.clone()
+            let thread = pending.item["threadId"].as_str();
+            let thread = thread.unwrap_or(self.thread_id.as_str()).to_owned();
+            (pending.native.clone(), thread)
         };
         let question = match native {
             Native::Approval(_) => return self.decide(&input.request_id, input.decision).await,
             Native::Question(question) => question,
         };
-        let host = &self.instance.host;
         let long = Long {
-            attachments_dir: host.attachments_dir.clone(),
-            thread: self.thread_id.clone(),
-            uuids: Arc::clone(&host.env.uuids),
+            attachments_dir: self.instance.host.attachments_dir.clone(),
+            thread,
+            request: input.request_id.clone(),
         };
         let (asked, given) = (question.clone(), input.answers.clone());
         let read = move || answers(&asked, given.as_ref(), &long);
@@ -619,8 +616,6 @@ impl Shared {
 
 #[cfg(test)]
 mod tests {
-    use talia_kernel::testing::CountingUuids;
-
     use super::*;
 
     fn asked() -> UserInput {
@@ -640,31 +635,31 @@ mod tests {
         let attachments_dir = dir.path().join("attachments");
         let long = Long {
             attachments_dir: attachments_dir.clone(),
-            thread: serde_json::from_value(json!("thread:1")).unwrap(),
-            uuids: Arc::new(CountingUuids::default()),
+            thread: "thread:1".to_owned(),
+            request: serde_json::from_value(json!("request:1")).unwrap(),
         };
         let answer = |typed: &str| {
             let given = json!({ "q": typed });
             answers(&asked(), Some(&given), &long).map(|all| all[0].clone())
         };
 
-        let short = "a".repeat(MOST_TYPED);
+        let short = "a".repeat(MUSE_ANSWER);
         assert_eq!(answer(&short).unwrap()["freeText"], short);
         assert_eq!(answer("Blue").unwrap()["selectedLabel"], "Blue");
         assert!(!attachments_dir.exists(), "a short one needs no file");
         assert!(answer("").is_err());
 
-        let typed = "b".repeat(MOST_TYPED + 1);
+        let typed = "b".repeat(MUSE_ANSWER + 1);
         let answered = answer(&typed).unwrap();
         let words = answered["freeText"].as_str().unwrap();
-        assert!(words.len() <= MOST_TYPED, "{words}");
+        assert!(words.len() <= MUSE_ANSWER, "{words}");
         let path = words.split('"').nth(1).unwrap();
         assert_eq!(std::fs::read_to_string(path).unwrap(), typed);
-        let name = std::path::Path::new(path).file_name().unwrap();
-        let name = name.to_str().unwrap();
-        assert!(
-            name.starts_with("thread-1-") && name.ends_with("-txt.txt"),
-            "{name}"
-        );
+        // The name by which deleting the thread finds it.
+        let id = muse_answer_file("thread:1", "request:1", "q").unwrap();
+        assert!(path.ends_with(&format!("/{id}.txt")), "{path}");
+        // Sent once more, it is the same file.
+        answer(&typed).unwrap();
+        assert_eq!(std::fs::read_dir(&attachments_dir).unwrap().count(), 1);
     }
 }

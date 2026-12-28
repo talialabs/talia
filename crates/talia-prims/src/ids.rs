@@ -34,6 +34,29 @@ pub fn attachment_thread_segment(thread_id: &str) -> Option<String> {
     }
 }
 
+/// The most typed characters that Muse takes for an answer, in JavaScript's
+/// length.
+pub const MUSE_ANSWER: usize = 500;
+
+/// The attachment id of the text file that holds an answer longer than
+/// [`MUSE_ANSWER`]. No record names it: whoever deletes the thread's files
+/// builds it again from the answer's record.
+#[must_use]
+pub fn muse_answer_file(thread: &str, request: &str, question: &str) -> Option<String> {
+    let segment = attachment_thread_segment(thread)?;
+    let key = join("muse-answer", &[thread, request, question]);
+    let digest = Sha256::digest(key.as_bytes());
+    let hex: String = digest[..16].iter().map(|it| format!("{it:02x}")).collect();
+    let parts = [
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..],
+    ];
+    Some(format!("{segment}-{}-txt", parts.join("-")))
+}
+
 /// `joinId`: `prefix` as it is, then each part encoded.
 ///
 /// A part with a lone surrogate, on which upstream throws, has it replaced by
