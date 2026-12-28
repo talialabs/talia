@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::read_aloud_scenes::{self, Told, asked, recorded, timed, worded};
@@ -364,4 +364,21 @@ fn the_thread_follows_the_word_until_scrolled_and_jumps_back_when_asked() {
     settle(&mut runtime);
     assert!(!at_end(&runtime), "the jump did not go to the word");
     assert!(runtime.find("read-jump").is_none());
+}
+
+#[test]
+fn the_voices_are_searched_by_name() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "search");
+    read_aloud_scenes::settings(&mut runtime.state, false);
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.scroll_into_view("reader-voice-trigger".to_owned()));
+    settle(&mut runtime);
+    click(&mut runtime, "reader-voice-trigger");
+    for letter in ["r", "e", "x"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    settle(&mut runtime);
+    assert!(runtime.find("reader-voice-option-ara").is_none());
+    click(&mut runtime, "reader-voice-option-rex");
+    assert_eq!(main_of(&runtime).read_aloud_settings().voice, "rex");
 }
