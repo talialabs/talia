@@ -14,7 +14,7 @@ const UNREAD: &str = "This database could not be loaded.";
 
 enum Got {
     Loading,
-    Read(Database),
+    Read(Box<Database>),
     Refused(Refused),
     Failed,
 }
@@ -123,7 +123,7 @@ impl Main {
         let waker = self.file_tools.waker.clone();
         let waker = waker.map(|waker| Box::new(move || waker()) as Box<dyn Fn() + Send>);
         let database = Database::open(bytes, Limits::default(), waker);
-        self.keep_sqlite(key, number, Got::Read(database));
+        self.keep_sqlite(key, number, Got::Read(Box::new(database)));
     }
 
     fn keep_sqlite(&mut self, key: &Key, number: u64, got: Got) {

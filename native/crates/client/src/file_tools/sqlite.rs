@@ -512,7 +512,7 @@ mod tests {
 
     /// The bytes of a database that `sql` makes.
     fn made(sql: &str) -> Vec<u8> {
-        let connection = Connection::open_in_memory().expect("a database");
+        let mut connection = Connection::open_in_memory().expect("a database");
         connection.execute_batch(sql).expect("its statements");
         connection.serialize(MAIN_DB).expect("its bytes").to_vec()
     }
