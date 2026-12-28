@@ -602,6 +602,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   - The trial can be long ago, and in some containers (`/run/.containerenv`) WebKit leaves the sandbox out in one program and not
     in another. So each program looks for itself before its first page (`needs_box`) and ends where there is none. The app then
     says that the sandbox did not start, and has it tried anew with the next press (`not_started` in `web_engine/linux.rs`).
+    Tabs that run go on meanwhile, those of agents too (`has_tried_tabs`). If the answer is "no" then, those of the server on
+    this computer go to its browser, since no new one could start here; a tab of another server runs on (`has_page_here`).
   - A trial in a container needs `docker run --privileged` and a `bwrap` that is setuid or run as root. In the images of
     before without `xdg-dbus-proxy` tabs ran with no sandbox.
 - Light or dark counts for all tabs of a profile on Linux: GTK has one setting for the process.

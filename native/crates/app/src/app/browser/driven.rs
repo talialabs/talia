@@ -196,10 +196,15 @@ impl Main {
         browser_settings::on_this_computer(self.device())
             && self.browser.here.with_server
             && self.browser.here.hosting.state.is_some()
-            // Not before that is known: the server would wait for this app with every tab.
-            && self.tabs_run_here() == Tabs::Run
+            && self.has_tried_tabs()
             && self.why_not_here().is_none()
             && self.kept_store().is_some()
+    }
+
+    /// Not before that is known: the server would wait for this app with every tab. But where a sandbox failed after a trial
+    /// that found one, that is tried anew, and the server's tabs that run go on meanwhile.
+    fn has_tried_tabs(&self) -> bool {
+        self.browser.here.hosting.host.is_some() || self.tabs_run_here() == Tabs::Run
     }
 
     /// For a trial: whether an agent's page comes here, and why not.

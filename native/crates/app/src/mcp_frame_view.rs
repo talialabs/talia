@@ -147,7 +147,10 @@ fn bare(look: &Look, tabs: &Tabs, spot: Spot, shown: &Shown) -> El {
     };
     let note = browser_here_view::boxless(look, tabs, words).unwrap_or_else(|| {
         let shown = shown.clone();
-        let words = "This app still runs without a sandbox. One works now.";
+        let words = match tabs {
+            Tabs::Untried => "This app runs without a sandbox.",
+            _ => "This app still runs without a sandbox. One works now.",
+        };
         let again = answers("app-again", "Start it again", Variant::Secondary, look);
         col()
             .role("status")

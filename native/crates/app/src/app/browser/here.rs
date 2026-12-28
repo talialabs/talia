@@ -547,6 +547,12 @@ impl Main {
         self.watched_here().is_some_and(|((_, id), _)| id == tab.id)
     }
 
+    /// Its page is there, whatever is known by now of new ones.
+    pub(crate) fn has_page_here(&self, tab: &Known) -> bool {
+        self.watched_here()
+            .is_some_and(|((_, id), page)| id == tab.id && page.web.is_some())
+    }
+
     pub(crate) fn reload_browser(&mut self) {
         self.tell_browser(&Input::Reload);
     }

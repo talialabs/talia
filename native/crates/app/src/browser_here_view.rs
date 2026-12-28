@@ -145,7 +145,7 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
         }
         cover(look, children).key("browser-elsewhere")
     };
-    if let Some(why) = main.why_not_here() {
+    if let Some(why) = main.why_not_here().filter(|_| !main.has_page_here(tab)) {
         let mut words = vec![
             title(look, "This page can't run on this computer."),
             line(look, why).max_w(460.0),
