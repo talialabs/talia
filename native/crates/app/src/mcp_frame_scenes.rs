@@ -9,6 +9,7 @@ use talia_native_client::thread::{Kind, RunStatus, Status};
 
 use crate::app::html::{Place, Size, Spot};
 use crate::app::{App, Main};
+use crate::browser_settings_scenes::without_sandbox;
 use crate::scenes;
 use crate::web_engine::mcp::Said;
 use crate::web_engine::scripted::{Page, Scripted};
@@ -124,8 +125,16 @@ fn engine(app: &mut App) {
 /// Runs the app of [`app`] as if the server had drawn it. Its picture is one loud colour: where
 /// that shows, the app may draw.
 fn running(app: &mut App, dark: bool) -> Option<Rc<Page>> {
+    running_in(app, dark, &Scripted::default())
+}
+
+/// The app on a computer whose web engine has no sandbox for it.
+pub fn no_sandbox(app: &mut App, dark: bool) {
+    running_in(app, dark, &without_sandbox());
+}
+
+fn running_in(app: &mut App, dark: bool, engine: &Scripted) -> Option<Rc<Page>> {
     self::app(app, dark);
-    let engine = Scripted::default();
     let main = app.main_mut()?;
     main.set_web_engine(Some(Rc::new(engine.clone())), None);
     let spot = Spot {

@@ -12,9 +12,10 @@ use crate::app::live_html::State as Live;
 use crate::app::mcp_frame::{Question, State};
 use crate::app::{App, Main};
 use crate::keys;
-use crate::live_html_view;
 use crate::look::{Look, SMALL};
 use crate::page_look::css;
+use crate::web_engine::tab::{Tabs, Unfit};
+use crate::{browser_here_view, live_html_view};
 
 /// The theme under the names `mcpAppStyleVariables` reads.
 fn variables(look: &Look) -> Value {
@@ -136,6 +137,35 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
     )
 }
 
+const BARE: &str = " · Runs without a sandbox";
+
+/// Under an app that was started without a sandbox: that it was, why, and what the person can do.
+fn bare(look: &Look, tabs: &Tabs, spot: Spot, shown: &Shown) -> El {
+    let words = |unfit: &Unfit| {
+        let why = &unfit.why;
+        format!("This app runs without a sandbox, which would keep it away from your files. {why}")
+    };
+    let note = browser_here_view::boxless(look, tabs, words).unwrap_or_else(|| {
+        let shown = shown.clone();
+        let words = match tabs {
+            Tabs::Untried => "This app runs without a sandbox.",
+            _ => "This app still runs without a sandbox. One works now.",
+        };
+        let again = answers("app-again", "Start it again", Variant::Secondary, look);
+        col()
+            .role("status")
+            .gap(8.0)
+            .items_start()
+            .child(text(words).font(SMALL).color(look.text).wrap())
+            .child(again.on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.run_app_again(spot, &shown);
+                }
+            }))
+    });
+    note.key("app-boxless").py(4.0)
+}
+
 #[must_use]
 pub fn row_of(
     look: &Look,
@@ -148,13 +178,17 @@ pub fn row_of(
     let attachment = shown.app.attachment.clone();
     let view = state.view(spot, &attachment);
     let name = shown.app.server.clone();
+    let running = live.get(spot, &attachment);
+    // The note is under the app, which says itself how tall it is.
+    let is_bare = running.is_some_and(|running| running.bare.is_some());
+    let bare_too = if is_bare { BARE } else { "" };
     let mut card = col()
         .key(format!("mcp-app-{attachment}"))
         .w_full()
         .gap(4.0)
         .py(6.0)
         .child(
-            text(format!("{name} · {}", shown.app.tool))
+            text(format!("{name} · {}{bare_too}", shown.app.tool))
                 .font(SMALL)
                 .color(look.muted),
         );
@@ -217,7 +251,6 @@ pub fn row_of(
     if shown.app.border == Some(true) {
         frame = frame.border(1.0, look.line).radius(8.0);
     }
-    let running = live.get(spot, &attachment);
     #[expect(clippy::cast_precision_loss, reason = "a height up to 2000")]
     let room = height as f32;
     match running {
@@ -266,6 +299,9 @@ pub fn row_of(
         }
     }
     card = card.child(frame);
+    if let Some(tabs) = running.and_then(|running| running.bare.as_ref()) {
+        card = card.child(bare(look, tabs, spot, shown));
+    }
     if let Some(running) = running
         && let Some(run) = &running.app
         && let Some(first) = run.questions.front()
@@ -296,7 +332,11 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
     };
     let height = (window.1 - 54.0 - top).max(80.0);
     let back = button("leave-full", "Exit full screen", look).on_press(leave);
-    let server = text(shown.app.server.clone()).font(SMALL).color(look.text);
+    let mut server = shown.app.server.clone();
+    if live.bare.is_some() {
+        server.push_str(BARE);
+    }
+    let server = text(server).font(SMALL).color(look.text);
     let head = row()
         .key("head")
         .w(width)

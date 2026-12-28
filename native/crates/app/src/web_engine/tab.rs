@@ -139,7 +139,8 @@ pub(crate) fn remove(folder: &Path) -> io::Result<()> {
     }
 }
 
-/// Whether tabs can run on this computer.
+/// Whether websites, files of a project and MCP apps have a sandbox in this computer's web engine, and with that whether
+/// tabs run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Tabs {
     /// Nobody has asked for it to be tried yet.
@@ -154,9 +155,27 @@ pub enum Tabs {
 /// Why they cannot, and what the person can do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unfit {
+    /// It goes on after a sentence about the sandbox where that is what lacks.
     pub why: String,
     /// What to run in a terminal once.
     pub command: Option<String>,
+    /// The engine is there, and has no sandbox for a page.
+    pub is_boxless: bool,
+}
+
+impl Unfit {
+    #[must_use]
+    pub fn of_websites(&self) -> String {
+        let why = &self.why;
+        if self.is_boxless {
+            format!(
+                "Websites run on this computer only inside a sandbox, which keeps them away from \
+                 your files. {why}"
+            )
+        } else {
+            why.clone()
+        }
+    }
 }
 
 /// What a new tab is.

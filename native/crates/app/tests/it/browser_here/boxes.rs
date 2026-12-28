@@ -1,5 +1,7 @@
 //! A computer whose web engine has no sandbox for a page: no website runs there, and the person hears why.
 
+use std::rc::Rc;
+
 use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
@@ -24,6 +26,7 @@ impl Trial {
         self.is(Tabs::Not(Unfit {
             why: WHY.to_owned(),
             command: Some(RUN.to_owned()),
+            is_boxless: true,
         }));
     }
 
@@ -95,7 +98,12 @@ fn without_a_sandbox_tabs_open_in_the_servers_browser_and_it_is_said_once() {
     assert!(trial.named(title) && trial.named(WHY));
     // Once, also over a start of the app: it is kept.
     let kept = trial.runtime.state.main().expect("main").device();
-    assert_eq!(kept.value("browserOnThisComputerTold"), WHY);
+    let told = kept.value("browserOnThisComputerTold");
+    let told = told.as_str().expect("words");
+    assert!(
+        told.starts_with("Websites run on this computer only inside a sandbox")
+            && told.ends_with(WHY)
+    );
     trial.runtime.click("notice-1/close");
     crate::later(1.0);
     trial.tick();
@@ -157,6 +165,42 @@ impl Trial {
         crate::later(1.0);
         self.tick();
     }
+}
+
+#[test]
+fn an_agents_tab_goes_on_while_a_failed_sandbox_is_tried_again() {
+    let mut trial = on();
+    trial.is(Tabs::Run);
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    let page = trial.page(0);
+    let runs = Rc::strong_count(&page);
+    // Another page's sandbox failed, which has it tried anew.
+    trial.is(Tabs::Untried);
+    trial.is(Tabs::Trying);
+    trial.is(Tabs::Run);
+    assert_eq!((Rc::strong_count(&page), trial.runs()), (runs, 1));
+    trial.agents("resized", "tab_7", &json!({}));
+    assert_eq!(trial.runs(), 1, "the server still has it here");
+    // Where there is none any more the server goes on with it, in its own browser.
+    trial.is(Tabs::Trying);
+    trial.cannot();
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+}
+
+#[test]
+fn a_page_that_runs_is_not_covered_when_new_ones_have_no_sandbox() {
+    let mut trial = on();
+    trial.opens(Some(AT), "tab_5");
+    trial.is(Tabs::Untried);
+    trial.is(Tabs::Trying);
+    trial.cannot();
+    assert!(!trial.named("This page can't run on this computer."));
+    assert_eq!(trial.runs(), 1);
+    // Once it stopped by itself that is what there is to say.
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Page("It ended.".to_owned()));
+    trial.tick();
+    assert!(trial.named("This page can't run on this computer."));
 }
 
 #[test]

@@ -228,20 +228,6 @@ static void crashed(WebKitWebView *of, WebKitWebProcessTerminationReason why, gp
   exit(3);
 }
 
-/* The engine keeps a page in a box where the system can make one. Where it cannot, it would end. For a file of the
- * project and an MCP app, which run without one then; a browser's tab does not. */
-static gboolean has_box(void) {
-  char *proxy = g_find_program_in_path("xdg-dbus-proxy");
-  char *test[] = {"bwrap", "--unshare-all", "--ro-bind", "/", "/", "true", NULL};
-  int status = 1;
-  gboolean ran = proxy && g_spawn_sync(NULL, test, NULL,
-                                       G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL |
-                                           G_SPAWN_STDERR_TO_DEV_NULL,
-                                       NULL, NULL, NULL, NULL, &status, NULL);
-  g_free(proxy);
-  return ran && status == 0;
-}
-
 /* What GTK shows over a page (the picture of what is dragged, a tooltip, a list of choices, what a form says is
  * wrong) is as large as the page likes, and GTK ends this program, with all its tabs, when it gets no memory
  * for one. Each says here how large it is to be, by what is in it and by what was asked for. What is beyond is
@@ -307,25 +293,13 @@ void cairo_surface_set_device_offset(cairo_surface_t *picture, double x, double 
   if (picture) set(picture, x, y);
 }
 
-int main(int count, char **words) {
-  /* What a library prints is no message to the app. */
-  out = dup(1);
-  dup2(2, 1);
-  gtk_init(NULL, NULL);
-  cut_kind(GTK_TYPE_WINDOW, &windows);
-  cut_kind(GTK_TYPE_POPOVER, &bubbles);
-  if (count < 2 || out < 0) return 2;
-  if (!strcmp(words[1], "box")) return box();
-  if (!strcmp(words[1], "tabs")) return tabs(count, words);
-  is_app = count > 2 && !strcmp(words[2], "app");
+static const char *its_script;
 
-  WebKitWebContext *context = webkit_web_context_new_ephemeral();
-  webkit_web_context_set_sandbox_enabled(context, has_box());
-  g_signal_connect(context, "download-started", G_CALLBACK(no_download), NULL);
-
-  WebKitUserContentManager *content = webkit_user_content_manager_new();
+/* The view has its sandbox, or is to go without: from here on it is a page's. */
+static void begins(void) {
+  WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
   WebKitUserScript *script =
-      webkit_user_script_new(words[1], WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+      webkit_user_script_new(its_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                              WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
   webkit_user_content_manager_add_script(content, script);
   if (is_app) {
@@ -333,15 +307,6 @@ int main(int count, char **words) {
     webkit_user_content_manager_register_script_message_handler(content, "ipc");
   }
 
-  WebKitSettings *settings = webkit_settings_new_with_settings(
-      "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
-      "media-playback-requires-user-gesture", TRUE,
-      /* A swipe ends with a sign that not every mouse and touchpad gives. */
-      "enable-back-forward-navigation-gestures", FALSE,
-      "enable-smooth-scrolling", FALSE, NULL);
-
-  view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager", content,
-                      "settings", settings, NULL);
   g_signal_connect(view, "decide-policy", G_CALLBACK(decide), NULL);
   if (is_app) g_signal_connect(view, "load-changed", G_CALLBACK(loaded), NULL);
   g_signal_connect(view, "create", G_CALLBACK(no_window), NULL);
@@ -360,6 +325,42 @@ int main(int count, char **words) {
   gtk_widget_grab_focus(GTK_WIDGET(view));
   listen(told);
   gtk_widget_show_all(window);
+}
+
+int main(int count, char **words) {
+  /* What a library prints is no message to the app. */
+  out = dup(1);
+  dup2(2, 1);
+  gtk_init(NULL, NULL);
+  cut_kind(GTK_TYPE_WINDOW, &windows);
+  cut_kind(GTK_TYPE_POPOVER, &bubbles);
+  if (count < 2 || out < 0) return 2;
+  if (!strcmp(words[1], "box")) return box();
+  its_script = words[1];
+  is_app = count > 2 && !strcmp(words[2], "app");
+  /* The app has tried whether there is a sandbox (box.c). Only an MCP app runs without, and the person is told. */
+  gboolean is_bare = is_app && count > 3 && !strcmp(words[3], "bare");
+  if (!is_bare) asks_for_box();
+  if (!strcmp(words[1], "tabs")) return tabs(count, words);
+
+  WebKitWebContext *context = webkit_web_context_new_ephemeral();
+  webkit_web_context_set_sandbox_enabled(context, !is_bare);
+  g_signal_connect(context, "download-started", G_CALLBACK(no_download), NULL);
+
+  WebKitUserContentManager *content = webkit_user_content_manager_new();
+  WebKitSettings *settings = webkit_settings_new_with_settings(
+      "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
+      "media-playback-requires-user-gesture", TRUE,
+      /* A swipe ends with a sign that not every mouse and touchpad gives. */
+      "enable-back-forward-navigation-gestures", FALSE,
+      "enable-smooth-scrolling", FALSE, NULL);
+
+  view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager", content,
+                      "settings", settings, NULL);
+  if (is_bare)
+    begins();
+  else
+    needs_box(view, begins);
   gtk_main();
   return 0;
 }

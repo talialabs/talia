@@ -542,6 +542,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("mcp-app-may-dark", |app| {
         mcp_frame_scenes::may_send(app, true)
     }),
+    ("mcp-app-no-sandbox", |app| {
+        mcp_frame_scenes::no_sandbox(app, false)
+    }),
+    ("mcp-app-no-sandbox-dark", |app| {
+        mcp_frame_scenes::no_sandbox(app, true)
+    }),
     ("mcp-app-full", mcp_frame_scenes::full),
     ("mcp-app-side", mcp_frame_scenes::side),
     ("pulls", |app| pulls_scenes::page(app, false)),

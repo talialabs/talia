@@ -594,8 +594,17 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   - Without one new tabs are the server's. Why, and what to do, stands under the setting, in a tab from before, and
     once in a message (`browserOnThisComputerTold`). "Check again" tries it anew. The page of such a tab waits with its address
     (`Page::starts`), which the server goes on hearing. The reason names the system only when `bwrap` alone is refused too.
-  - This is for browser tabs only. An HTML file and an MCP app run without a sandbox where there is none (`has_box` in `main.c`), and
-    nobody is told. A file's script can send its page to a website (`decide`), which then has none either.
+  - An HTML file is the same, since its script can send the page to a website (`decide`): without a sandbox the app draws it
+    itself (`engine_runs_files`), and a line under it says so, with why and what to do behind a button. When one works the page moves to the engine by itself.
+  - An MCP app has no other place to run, so it runs without one (`bare` in `main.c`), and a line under it says so, in full screen
+    a word in its title. It waits for the trial. Once a sandbox works, "Start it again" puts it in one; not by itself, as
+    that would lose what the app holds. Its title line says it too, since the app says itself how tall it is.
+  - The trial can be long ago, and in some containers (`/run/.containerenv`) WebKit leaves the sandbox out in one program and not
+    in another. So each program looks for itself before its first page (`needs_box`) and ends where there is none, or where that
+    takes 20 seconds (`asks_for_box`). The app then
+    says that the sandbox did not start, and has it tried anew with the next press (`not_started` in `web_engine/linux.rs`).
+    Tabs that run go on meanwhile, those of agents too (`has_tried_tabs`). If the answer is "no" then, those of the server on
+    this computer go to its browser, since no new one could start here; a tab of another server runs on (`has_page_here`).
   - A trial in a container needs `docker run --privileged` and a `bwrap` that is setuid or run as root. In the images of
     before without `xdg-dbus-proxy` tabs ran with no sandbox.
 - Light or dark counts for all tabs of a profile on Linux: GTK has one setting for the process.
@@ -3512,9 +3521,11 @@ thread and the width of the list stay.
   Nothing else of the server can be named, and no session goes with it. The server's `sandbox` policy
   is left out there: it takes the origin away, and with it modules, `fetch` of the page's own data
   and storage. It protects the web app the page is a frame of; here there is none.
-- The internet is there as in a browser, over https (decided by the user on December 25, 2026), so a page can send
-  out what it reads in its folder. It gets no camera, microphone or place, downloads nothing, opens no
-  window, and what it stores is gone with it.
+- The internet is there as in a browser, over https and http (decided by the user on December 25, 2026), so a page can
+  send out what it reads in its folder, and its script can lead the preview to a website and take along what it holds. It can
+  also send requests to programs on this computer (`localhost`), whose answers it cannot read unless they allow that. The
+  same holds in T3 Code: its frame for such a file and the policy its server sends set no limit for the network. The page
+  gets no camera, microphone or place, downloads nothing, opens no window, and what it stores is gone with it.
 - A link out of the folder goes to the person's browser: a script before the page's own gives it
   `target=_blank`, and the engine then asks for a window, which it does only after a press: `vendor/wry`
   says so to it, since on a Mac pages may otherwise open windows as they like. A script
@@ -3547,9 +3558,7 @@ thread and the width of the list stay.
 - WebKitGTK scrolls four pixels for one of the wheel's; `seat.rs` takes that back.
 - The program has the clipboard only with a paste or a right press; what is copied in it is asked for
   at once. Choosing a file or a colour, printing and dragging out are left out, since each opens a window.
-- For a file and an MCP app WebKit's own sandbox is on where `bwrap` works, which is tried first: it ends the
-  program where it does not, as in a container. There they run without one. A website does not: see "No website
-  without a sandbox".
+- WebKit's own sandbox is always on, but for an MCP app where there is none: see "No website without a sandbox".
 - Without a graphics card for it, about 40 pictures a second at 800 by 600.
 - `native/web-linux/try <program>` does with a page what a person does, and needs no screen.
 

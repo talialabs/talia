@@ -47,6 +47,8 @@ type Key = (String, String);
 pub struct State {
     /// Counts the pages that were read.
     page_number: u64,
+    /// The person wants to read why the app draws a page itself.
+    tells_page: bool,
     /// Runs an HTML file as a web page. Without it the app draws the file itself.
     engine: Option<Rc<dyn crate::web_engine::Engine>>,
     /// Tells the window that a page asks for something.
