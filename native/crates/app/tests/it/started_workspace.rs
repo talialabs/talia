@@ -1,5 +1,7 @@
 //! "Current checkout" or "New worktree" for a started thread without a message.
 
+use std::sync::Arc;
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
@@ -157,4 +159,29 @@ fn a_launch_pending_at_a_quit_is_back_with_the_doubt_and_not_sent_again() {
     assert!(said.contains("before you send it again"), "{said}");
     assert!(asked(&runtime, "orchestration.launchThread").is_none());
     assert!(ways::sent(&runtime).is_empty());
+}
+
+#[test]
+fn a_message_waits_while_its_threads_row_is_not_there() {
+    let mut runtime = scene("unstarted");
+    runtime.click("card-started-workspace");
+    settle(&mut runtime);
+    runtime.click("workspace:worktree");
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row| row.id != "t1");
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+        main.draft.replace_text("Light the lamp");
+    });
+    runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+    settle(&mut runtime);
+    assert!(ways::sent(&runtime).is_empty());
+    assert!(asked(&runtime, "orchestration.launchThread").is_none());
+    assert_eq!(main_of(&runtime).draft_words(), "Light the lamp");
+    let said = main_of(&runtime).notice.as_deref();
+    assert_eq!(said, Some("Not sent. The thread is still loading."));
 }
