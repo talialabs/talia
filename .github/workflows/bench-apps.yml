@@ -187,9 +187,11 @@ jobs:
         with:
           pattern: bench-part-*-${{ matrix.where }}
           path: parts
-      - run: |
+      - env:
+          MACHINES: ${{ needs.versions.outputs.machines }}
+        run: |
           set -euo pipefail
-          node bench/apps/report.mjs --join results parts/*
+          node bench/apps/report.mjs --join results "$(jq length <<< "$MACHINES")" parts/*
           cat results/results.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:

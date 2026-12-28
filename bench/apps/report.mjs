@@ -1,6 +1,6 @@
 // The table of a measuring: node report.mjs <results.ndjson> <machine.json>. The middle of the rounds, and in brackets
 // the smallest and the largest. A round whose picture lacked the expected words counts as failed and is left out.
-// Several machines that measured the same become one: node report.mjs --join <out> <folder> <folder> ...
+// Several machines that measured the same become one: node report.mjs --join <out> <how many should be there> <folder> <folder> ...
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -151,26 +151,30 @@ export function summary(results, apps) {
  * Which of two apps is better in a row, and how many times. Only values of one machine are compared with each other. It counts
  * as clear when on every machine the same app is better, in at least 8 of 10 pairs of rounds too, and by at least 5 %.
  */
-export function better({ cells, more }, names) {
-  const [one, two] = cells;
-  const times = [];
+export function better({ cells: [one, two], more }, names) {
+  if (!one.good.length || !two.good.length) return "-";
+  // An app that failed on a whole machine does not win on those that are left.
+  if (one.on.size !== two.on.size || [...one.on.keys()].some((machine) => !two.on.has(machine))) return "not on every machine";
+  if (Math.min(one.good.length, two.good.length) < 4) return "too few rounds";
+  const middles = [];
   let pairs = 0, won = 0;
   for (const [machine, a] of one.on) {
     const b = two.on.get(machine);
-    if (!b) continue;
     const [x, y] = [a, b].map((all) => middle(all.map(([, v]) => v)));
-    times.push(more ? y / x : x / y);
+    middles.push(more ? [y, x] : [x, y]);
     for (const [, v] of a) for (const [, w] of b) { pairs++; won += v === w ? 0.5 : (more ? w > v : w < v) ? 1 : 0; }
   }
-  if (!times.length) return "-";
-  if (pairs < 4) return "too few rounds";
-  if (!times.every((t) => Number.isFinite(t) && t > 0)) return one.middle === two.middle ? "the same" : "-";
-  const second = middle(times) > 1;
-  const by = times.map((t) => (second ? t : 1 / t));
-  if (!by.every((t) => t > 1) || middle(by) < 1.05 || (second ? won : pairs - won) < pairs * 0.8) return "no clear difference";
+  if (middles.every(([x, y]) => x === y)) return "the same";
+  const second = middles.every(([x, y]) => x > y);
+  if ((!second && !middles.every(([x, y]) => x < y)) || (second ? won : pairs - won) < pairs * 0.8) return "no clear difference";
+  const by = middles.map(([x, y]) => (second ? x / y : y / x));
+  const name = names[second ? 1 : 0];
+  // Nothing at all is better than something, but not so many times.
+  if (!by.every(Number.isFinite)) return name;
+  if (middle(by) < 1.05) return "no clear difference";
   const written = (t) => `${t.toFixed(1)}×`;
   const range = [Math.min(...by), Math.max(...by)].map(written);
-  return `${names[second ? 1 : 0]} **${written(middle(by))}**${range[0] === range[1] ? "" : ` (${range.join(" to ")})`}`;
+  return `${name} **${written(middle(by))}**${range[0] === range[1] ? "" : ` (${range.join(" to ")})`}`;
 }
 
 /** `machine` is one, or all that measured the same two versions in the same setup. */
@@ -210,16 +214,16 @@ const lines = (file) => readFileSync(file, "utf8").trim().split("\n").map((line)
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const words = process.argv.slice(2);
   if (words[0] === "--join") {
-    const [, out, ...folders] = words;
+    const [, out, wanted, ...folders] = words;
     // One that broke down before its table has no part in it, and the table says how many have.
-    const whole = folders.filter((folder) => ["machine.json", "results.ndjson"].every((file) => existsSync(join(folder, file))));
+    const whole = folders.filter((folder) => ["machine.json", "results.ndjson", "results.md"].every((file) => existsSync(join(folder, file))));
     if (!whole.length) throw new Error(`no results in ${folders.join(", ")}`);
     const machines = whole.map((folder) => JSON.parse(readFileSync(join(folder, "machine.json"), "utf8")));
     const results = whole.flatMap((folder, i) => lines(join(folder, "results.ndjson")).map((r) => ({ on: i + 1, ...r })));
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "machine.json"), `${JSON.stringify(machines, null, 2)}\n`);
     writeFileSync(join(out, "results.ndjson"), results.map((r) => `${JSON.stringify(r)}\n`).join(""));
-    writeFileSync(join(out, "results.md"), `${report(machines, results)}${whole.length < folders.length ? `\n${folders.length - whole.length} of ${folders.length} machines have no result.\n` : ""}`);
+    writeFileSync(join(out, "results.md"), `${report(machines, results)}${whole.length < Number(wanted) ? `\n${Number(wanted) - whole.length} of ${wanted} machines did not come to the end and are left out.\n` : ""}`);
     console.log(readFileSync(join(out, "results.md"), "utf8"));
   } else console.log(report(JSON.parse(readFileSync(words[1], "utf8")), lines(words[0])));
 }

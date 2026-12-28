@@ -139,14 +139,15 @@ func ink(_ grey: [UInt8], _ look: [Double]) -> Set<Int> {
   }
   return found
 }
-/// Whether the text of a kept picture stands on the screen now: at least four fifths of it, because the times in the list go on.
-func stands(_ file: String, _ look: [Double]) throws -> () -> Bool {
+/// Whether the text of a kept picture stands on the screen now, and since which moment it was seen: at least four fifths of it,
+/// because the times in the list go on.
+func stands(_ file: String, _ look: [Double]) throws -> () -> UInt64? {
   let kept = [UInt8](try Data(contentsOf: URL(fileURLWithPath: file)))
   let wanted = ink(kept, look)
   guard wanted.count > 200 else { throw Failure(why: "no text in \(file)") }
   return {
-    guard let now = tape.lock.withLock({ tape.frames.last?.grey }), now.count == kept.count else { return false }
-    return ink(now, look).intersection(wanted).count * 5 >= wanted.count * 4
+    guard let now = tape.lock.withLock({ tape.frames.last }), now.grey.count == kept.count else { return nil }
+    return ink(now.grey, look).intersection(wanted).count * 5 >= wanted.count * 4 ? now.at : nil
   }
 }
 func picture(_ grey: [UInt8], _ h: Int, _ file: String) {
@@ -198,15 +199,15 @@ func perform(_ step: [String: Any]) throws {
   let look = step["look"] as? [Double] ?? [0, 0, 1, 1]
   if let file = step["until"] as? String, let most = step["most"] as? Double {
     let there = try stands(file, look), from = mach_absolute_time()
-    while came == nil, ms(from, mach_absolute_time()) < most { if there() { came = ms(start, mach_absolute_time()) } else { usleep(8_000) } }
+    while came == nil, ms(from, mach_absolute_time()) < most { if let at = there() { came = ms(start, at) } else { usleep(8_000) } }
   }
   if let combination = step["key"] as? String, let file = step["unless"] as? String, let every = step["every"] as? Double {
     let there = try stands(file, look)
-    while !there(), ms(start, mach_absolute_time()) < seconds * 1000 - 2000 {
+    while there() == nil, ms(start, mach_absolute_time()) < seconds * 1000 - 2000 {
       try key(combination)
       presses += 1
       let from = mach_absolute_time()
-      while ms(from, mach_absolute_time()) < every, !there() { usleep(8_000) }
+      while ms(from, mach_absolute_time()) < every, there() == nil { usleep(8_000) }
     }
   } else if let combination = step["key"] as? String { try key(combination) }
   if let words = step["type"] as? String { for unit in words.utf16 { letter(unit) } }
@@ -327,7 +328,7 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     return Double(n) / Double(xs.count * ys.count)
   }
   if pressed.isEmpty {
-    let some = later.count > 900 ? later.enumerated().filter { $0.offset % 2 == 0 }.map { $0.element } : later
+    let some = later.count > 2400 ? later.enumerated().filter { $0.offset % 2 == 0 }.map { $0.element } : later
     let left = some.map { apart($0.grey, last.grey, xs, ys) }, moved = some.map { apart($0.grey, first.grey, all, full) }
     let total = apart(first.grey, last.grey, xs, ys)
     func at(_ i: Int?) -> Any { i.map { round1(ms(start, some[$0].at)) } ?? NSNull() }
@@ -347,7 +348,11 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     out["whole_ms"] = at(stays(0.001))
     // It was still changing when the recording ended: the time is not that of the end.
     if given["dot"] as? Bool == true, stays(nearly).map({ ms(start, some[$0].at) > seconds * 1000 - 500 }) ?? true { out["error"] = "not finished in \(seconds) s" }
+    // What it waited for never came, or was there without a press: the time is not that of a person who presses.
+    if steps.contains(where: { $0["until"] != nil }), came == nil || presses == 0 { out["error"] = came == nil ? "the list did not come" : "nothing had to be pressed" }
     if steps.contains(where: { $0["scroll"] != nil }) {
+      // The recording can bring the same picture twice.
+      let later = later.enumerated().filter { $0.offset == 0 || $0.element.grey != later[$0.offset - 1].grey }.map { $0.element }
       // Only while the wheel turns, from its first to its last moment: a window that stands still is one long pause.
       let edges = [start] + later.map(\.at).filter { $0 < done } + [done]
       let gaps = zip(edges.dropFirst(), edges).map { ms($1, $0) }

@@ -209,7 +209,7 @@ for (let round = 1; round <= rounds; round++) {
       if (launches) { at.allow(); at.front(app); sleep(1500); }
       if (received !== undefined) result.received_mb = (at.received() - received) / 1e6;
       note(step.name, result);
-      console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB${result.received_mb === undefined ? "" : `, received ${result.received_mb.toFixed(2)} MB`}`);
+      console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms${result.presses > 1 ? ` after ${result.presses} presses` : ""}, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB${result.received_mb === undefined ? "" : `, received ${result.received_mb.toFixed(2)} MB`}`);
     }
     if (round === 1) at.snap(join(out, `end-${app.name.replace(" ", "")}.png`));
     (at.stop ?? at.quit)(app);

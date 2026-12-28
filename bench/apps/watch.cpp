@@ -190,21 +190,23 @@ vector<bool> ink(const vector<uint8_t>& grey, int W, const vector<double>& look)
   }
   return found;
 }
+struct Frame { double at; vector<uint8_t> grey; };
 /// The picture that was recorded last.
-std::function<vector<uint8_t>()> latestPicture;
-/// Whether the text of a kept picture stands on the screen now: at least four fifths of it, because the times in the list go on.
-std::function<bool()> stands(const string& file, const vector<double>& look) {
+std::function<Frame()> latestPicture;
+/// Whether the text of a kept picture stands on the screen now, and since which moment it was seen, or less than nothing: at
+/// least four fifths of it, because the times in the list go on.
+std::function<double()> stands(const string& file, const vector<double>& look) {
   string kept = slurp(file);
   auto wanted = ink(vector<uint8_t>(kept.begin(), kept.end()), WIDTH, look);
   long all = std::count(wanted.begin(), wanted.end(), true);
   if (all <= 200 || !latestPicture) throw std::runtime_error("no text in " + file);
   return [=] {
     auto now = latestPicture();
-    if (now.size() != wanted.size()) return false;
-    auto here = ink(now, WIDTH, look);
+    if (now.grey.size() != wanted.size()) return -1.0;
+    auto here = ink(now.grey, WIDTH, look);
     long both = 0;
     for (size_t i = 0; i < here.size(); i++) both += here[i] && wanted[i];
-    return both * 5 >= all * 4;
+    return both * 5 >= all * 4 ? now.at : -1.0;
   };
 }
 /// When the task began and ends, when what it waited for was there, and how often the key was pressed until it did something.
@@ -213,14 +215,14 @@ int presses = 0;
 void perform(const json& step) {
   if (step.contains("until")) {
     auto there = stands(step["until"], step["look"]);
-    for (double from = now(); came < 0 && now() - from < step["most"].get<double>();) { if (there()) came = now() - taskBegan; else rest(8); }
+    for (double from = now(); came < 0 && now() - from < step["most"].get<double>();) { if (double at = there(); at >= 0) came = at - taskBegan; else rest(8); }
   }
   if (step.contains("unless")) {
     auto there = stands(step["unless"], step["look"]);
-    while (!there() && now() < taskEnds - 2000) {
+    while (there() < 0 && now() < taskEnds - 2000) {
       key(step["key"]);
       presses++;
-      for (double from = now(); now() - from < step["every"].get<double>() && !there();) rest(8);
+      for (double from = now(); now() - from < step["every"].get<double>() && there() < 0;) rest(8);
     }
   } else if (step.contains("key")) key(step["key"]);
   if (step.contains("click")) click(step["click"][0], step["click"][1]);
@@ -253,7 +255,6 @@ void perform(const json& step) {
 }
 
 // ---- The recording
-struct Frame { double at; vector<uint8_t> grey; };
 struct Tape {
   Display* d = XOpenDisplay(nullptr);
   Box area; int W, H;
@@ -337,7 +338,7 @@ int main(int count, char** words) try {
   for (auto& step : beforeSteps) perform(step);
 
   Tape tape(area, given.value("width", WIDTH));
-  latestPicture = [&] { std::lock_guard held(tape.lock); return tape.frames.back().grey; };
+  latestPicture = [&] { std::lock_guard held(tape.lock); return tape.frames.back(); };
   rest(300);
   Use before = use(true);
   measuring = true;
@@ -411,7 +412,7 @@ int main(int count, char** words) try {
       return double(n) / (double(x1 - x0) * (y1 - y0));
     };
     vector<const Frame*> some;
-    for (size_t i = 0; i < later.size(); i++) if (later.size() <= 900 || i % 2 == 0) some.push_back(later[i]);
+    for (size_t i = 0; i < later.size(); i++) if (later.size() <= 2400 || i % 2 == 0) some.push_back(later[i]);
     vector<double> left;
     int begun = -1;
     for (size_t i = 0; i < some.size(); i++) { left.push_back(apart(some[i], last, x0, x1, y0, y1)); if (begun < 0 && apart(some[i], first, 0, W, 0, H) > 0.0005) begun = int(i); }
@@ -426,6 +427,8 @@ int main(int count, char** words) try {
     // The last small thing too, such as a number that comes later.
     out["whole_ms"] = at(stays(0.001));
     if (given.value("dot", false) && (shown < 0 || some[shown]->at - start > seconds * 1000 - 500)) out["error"] = "not finished in " + std::to_string(int(seconds)) + " s";
+    // What it waited for never came, or was there without a press: the time is not that of a person who presses.
+    if (has("until") && (came < 0 || !presses)) out["error"] = came < 0 ? "the list did not come" : "nothing had to be pressed";
     if (has("scroll")) {
       double from = start, longest = 0, stood = 0, bare = 0; int stutters = 0, moves = 0;
       auto edge = [&](double at) { double gap = at - from; longest = std::max(longest, gap); if (gap > 50) { stutters++; stood += gap; } from = at; };

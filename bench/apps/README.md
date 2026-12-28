@@ -11,7 +11,7 @@ the same machine, the same clock. Neither app helps or knows. In three setups, e
 
 ```sh
 gh workflow run bench-apps.yml -R talialabs/talia            # the newest of both, all three setups, on three machines each with four rounds, about two hours
-gh workflow run bench-apps.yml -R talialabs/talia -f talia=<tag> -f t3=<tag> -f machines=1 -f rounds=2 -f only=open,scroll -f where=linux
+gh workflow run bench-apps.yml -R talialabs/talia -f talia=<tag> -f t3=<tag> -f machines=1 -f rounds=4 -f only=open,scroll -f where=linux
 ```
 
 The tables are in the run's summary; the artifacts `bench-apps-<where>` have `results.md`, every single value (`results.ndjson`, with
@@ -34,7 +34,8 @@ is exact to one picture of a 60 Hz display, 17 ms.
   shows nothing of them before its server answers. So quote both rows of a start: when a person can read, and when all is there.
 - **From the start to a thread's messages** is what a person does in the morning: start the app, see the list, press a thread,
   read. `watch` knows from a picture made before the rounds how the list looks in that app, and presses the thread's key as soon as
-  four fifths of the list's text stand there, and again every 0.7 s if the app did not take it (`presses`). It ends when the thread's
+  four fifths of the list's text stand there, and again every 0.7 s until the thread's page stands (`presses`). An app that is slow with it can so get
+  a second press while it loads, which changes nothing; one that did not take the first loses 0.7 s. A round in which the list did not come, or nothing had to be pressed, has failed. It ends when the thread's
   last page stands. Another thread was open when the app was quit, because talia shows the last one by itself. A person needs a moment to look and to press; that is not in it, for neither.
 - **The right thing has to be there.** At the end of a step macOS reads the window's text, and the words that belong
   there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round
@@ -54,7 +55,7 @@ is exact to one picture of a 60 Hz display, 17 ms.
   something else changes. So `watch.swift` shows a dot of 4 points in the corner that changes all the time, for both apps.
 - **Letters** are typed 400 ms apart. One that is not there by then counts as 400 ms.
 - **Scrolling** counts from the first to the last turn of the wheel. Frames a second are those that differ from the one before. A page
-  is half empty when no text stands in half of its height: what was scrolled to and had not been drawn yet. How far the
+  is half empty when no text stands in half the height of its middle part (`page` in `watch.swift`): what was scrolled to and had not been drawn yet. How far the
   same wheel goes each app decides, so that is not compared.
 - **The command palette and a new thread** are timed until nothing changes any more. Until 28 December 2026 a fifth of the change was
   allowed to be missing, and because talia darkens the whole page that was much, and its palette was still half transparent.
@@ -66,7 +67,8 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Rounds** begin from the same copy of the data, with the apps in turn first. The table has the middle one and the range.
 - **Several machines** measure the same, because GitHub's are not equally quick: T3 Code's start on a Mac took 4.6 s on one day and
   5.1 s on the next, talia's 1.1 s and 0.95 s. Both apps are compared on each machine by itself. The last column says which is better
-  and how many times, and in brackets what the single machines say. Where they disagree, or the rounds do, it says "no clear difference".
+  and how many times, and in brackets what the single machines say. Where they disagree, or the rounds do, it says "no clear difference",
+  and it names nobody from fewer than four rounds. A machine that did not come to the end is left out, and the table says so.
 - `TALIA_AGENT_SCOPES` is empty for both: talia would otherwise put each agent into a group of its own through systemd, which the
   invented home of a round does not have. It changes nothing that is measured on a Mac.
 
