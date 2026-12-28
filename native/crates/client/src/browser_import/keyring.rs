@@ -170,7 +170,9 @@ pub(super) fn ask(bus: &Connection, application: &str) -> Result<Secret, Reason>
         .map_err(refusal)?;
     let secret = match key {
         Some(key) => key.open(&iv, &secret).ok_or(Reason::KeychainUnavailable)?,
-        None => secret,
+        None if iv.is_empty() => secret,
+        // Says of a plain one how it was enciphered: not the password.
+        None => return Err(Reason::KeychainUnavailable),
     };
     Secret::new(String::from_utf8_lossy(&secret).into_owned()).ok_or(Reason::KeychainItemMissing)
 }
