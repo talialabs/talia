@@ -889,12 +889,20 @@ PYTHON
 # a screen reader. The browser and its password are made up, in a home and a keychain of their own. The password is one
 # that every program may have, since nobody can answer the question that macOS asks for a real one.
 import_cookies() {
+  pid=
+  import_trial
+  # On every way out: an app that goes on holds the server's tabs, and the next trial has none.
+  if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null; fi
+}
+
+import_trial() {
   local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room before
   at_home "$dir/import-session.json" import || return
   cat > "$programs/named.swift" <<'SWIFT'
 import ApplicationServices
 import Foundation
 // named <process> <name> [press]: waits for what has this name, and presses its middle. A name with * at its end begins so.
+// The last one of that name: what lies over the rest, as the settings, a menu or a dialog, comes last.
 let words = CommandLine.arguments
 let app = AXUIElementCreateApplication(pid_t(words[1])!)
 AXUIElementSetMessagingTimeout(app, 5)
@@ -912,13 +920,12 @@ func fits(_ name: String) -> Bool {
 }
 var seen: [String] = []
 func find(_ from: AXUIElement) -> AXUIElement? {
-  let own = names(from)
-  seen += own
-  if own.contains(where: fits) { return from }
-  for child in value(from, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+  for child in (value(from, kAXChildrenAttribute) as? [AXUIElement] ?? []).reversed() {
     if let found = find(child) { return found }
   }
-  return nil
+  let own = names(from)
+  seen += own.reversed()
+  return own.contains(where: fits) ? from : nil
 }
 for _ in 0..<60 {
   seen = []
@@ -941,7 +948,7 @@ for _ in 0..<60 {
   }
   usleep(500_000)
 }
-print("no \(wanted) in: \(seen.filter { !$0.isEmpty }.joined(separator: " | "))")
+print("no \(wanted) in: \(seen.reversed().filter { !$0.isEmpty }.joined(separator: " | "))")
 exit(1)
 SWIFT
   build named || { error "import: what finds a button was not built"; return; }
@@ -974,7 +981,7 @@ SWIFT
       named "Imported 1 cookie"
   }
   goes_back() { # The dialog is closed, and the page asked for once more.
-    named Done press && keys 'key code 53'
+    named Done press && named "Close settings" press
     sleep 1
     touch_ 60 200
     keys 'keystroke "l" using command down'; sleep 1
@@ -1006,9 +1013,9 @@ SWIFT
   imports shut import-out || return
   goes_back
   shows "import: the usual profile is signed out again" '^tab .*/door "signed out" loading=false .* seen=true' || { picture import-failed; return; }
-  imports open import-new "New profile*" passing || return
+  imports open import-new "New profile, Created for these cookies" passing || return
   picture import-new-done
-  named Done press && keys 'key code 53' || return
+  named Done press && named "Close settings" press || return
   sleep 1
   keys 'keystroke "t" using command down'
   named "Browser in a profile*" press && named Helium press || return
@@ -1023,7 +1030,6 @@ SWIFT
   else error "import: a tab of the new profile is not signed in: $(grep '^door' "$dir/site" | tail -5 | tr '\n' ';')"; fi
   if grep -rqsF "$password" "$log" "$home/Library/Application Support/talia desktop" "$base"; then error "import: the made-up password is in a log or a file of talia's"
   else note "ok      import: the password is in no log and no file of talia's"; fi
-  kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
 if [ "$only" = tab ]; then
