@@ -7,8 +7,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use talia_native_office::Refused;
-use talia_native_office::slides::Deck;
+use talia_native_office::slides::{Deck, Line};
+use talia_native_office::{Picture, Refused};
 
 use crate::page::host::FONT_VARIABLES;
 use crate::pdf::host::{Patience, Pdf, Talk};
@@ -82,13 +82,25 @@ pub(crate) fn opened(deck: &Deck) -> Said {
 
 /// None for a second file.
 pub(crate) fn answer(deck: &Deck, ask: &Ask) -> Option<Said> {
+    let draw = |page, scale| deck.draw(page, scale);
+    answer_with(ask, |_| Some(deck.size()), draw, |page| deck.lines(page))
+}
+
+/// The answer of what gives the size of a page, its picture and its lines. None for a second file.
+pub(crate) fn answer_with(
+    ask: &Ask,
+    size: impl FnOnce(usize) -> Option<[f32; 2]>,
+    draw: impl FnOnce(usize, f32) -> Option<Picture>,
+    lines: impl FnOnce(usize) -> Option<Vec<Line>>,
+) -> Option<Said> {
     let failed = |page: usize, text: bool| Said::Failed { page, text };
     Some(match *ask {
         Ask::Open { .. } => return None,
         Ask::Draw { page, scale } => {
-            let [width, height] = deck.size();
-            let most = bounded(width, height, scale);
-            let drawn = catch_unwind(AssertUnwindSafe(|| deck.draw(page, most)));
+            let drawn = catch_unwind(AssertUnwindSafe(|| {
+                let [width, height] = size(page)?;
+                draw(page, bounded(width, height, scale))
+            }));
             match drawn.ok().flatten() {
                 Some(drawn) => Said::Drawn {
                     page,
@@ -101,7 +113,7 @@ pub(crate) fn answer(deck: &Deck, ask: &Ask) -> Option<Said> {
             }
         }
         Ask::Text { page } => {
-            let lines = catch_unwind(AssertUnwindSafe(|| deck.lines(page)));
+            let lines = catch_unwind(AssertUnwindSafe(|| lines(page)));
             match lines.ok().flatten() {
                 Some(lines) => {
                     let runs = lines.into_iter().map(|line| Run {

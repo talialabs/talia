@@ -1,9 +1,10 @@
 //! The fonts a file is drawn in: the computer's own where it has the one that is named or one as
 //! wide, else the one that the engine brings: for a workbook one as wide as Excel's usual Calibri,
-//! for slides another, which it sets as wide as the font that is named.
+//! for slides and documents
+//! another, which it sets as wide as the font that is named.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use betteroffice_xlsx::fonts::{
     FontFaceHandle, FontProvider, FontSource, LastResortOffice, resolve_metric_compat_family,
@@ -59,24 +60,27 @@ struct Found {
     faces: HashMap<Asked, Option<FontFaceHandle>>,
 }
 
-struct Own(Mutex<Found>);
+struct Own {
+    found: Mutex<Found>,
+    /// It is for documents, for which the engine asks in the same words as for a workbook.
+    is_document: bool,
+}
 
 /// Has the engine use these fonts, the first time it is called.
 pub(crate) fn install() {
     use std::sync::Once;
     static INSTALLED: Once = Once::new();
     INSTALLED.call_once(|| {
-        let own = Own(Mutex::new(Found {
-            collection: Collection::new(CollectionOptions {
-                shared: false,
-                system_fonts: true,
-            }),
-            files: SourceCache::default(),
-            faces: HashMap::new(),
-        }));
         // Somebody else's choice would stand; there is nobody else.
-        let _ = set_default_font_source(FontSource::Provider(Arc::new(own)));
+        let _ = set_default_font_source(FontSource::Provider(Arc::new(Own::new(false))));
     });
+}
+
+/// The fonts of documents.
+pub(crate) fn of_documents() -> FontSource {
+    static OWN: OnceLock<Arc<Own>> = OnceLock::new();
+    let own = OWN.get_or_init(|| Arc::new(Own::new(true)));
+    FontSource::Provider(Arc::clone(own) as Arc<dyn FontProvider>)
 }
 
 impl Found {
@@ -107,6 +111,21 @@ impl Found {
 }
 
 impl Own {
+    fn new(is_document: bool) -> Self {
+        let found = Found {
+            collection: Collection::new(CollectionOptions {
+                shared: false,
+                system_fonts: true,
+            }),
+            files: SourceCache::default(),
+            faces: HashMap::new(),
+        };
+        Self {
+            found: Mutex::new(found),
+            is_document,
+        }
+    }
+
     fn find(
         &self,
         name: &str,
@@ -114,7 +133,7 @@ impl Own {
         italic: bool,
         families: impl FnOnce(&mut Collection) -> Vec<FamilyInfo>,
     ) -> Option<FontFaceHandle> {
-        let mut found = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
         let asked = (name.to_lowercase(), bold, italic);
         if let Some(face) = found.faces.get(&asked) {
             return face.clone();
@@ -165,7 +184,7 @@ impl FontProvider for Own {
     }
 
     /// For a workbook a font without a byte, which the engine leaves out: then it uses the one that it
-    /// brings. For slides it wants a whole one.
+    /// brings. For slides and documents it wants a whole one.
     fn resolve_last_resort(
         &self,
         _: &str,
@@ -173,7 +192,7 @@ impl FontProvider for Own {
         italic: bool,
         office: LastResortOffice,
     ) -> FontFaceHandle {
-        if office == LastResortOffice::PowerPoint {
+        if self.is_document || office == LastResortOffice::PowerPoint {
             return FontFaceHandle::new(base_latin::FAMILY, bold, italic, move || {
                 Ok(base_latin::face(bold, italic).to_vec())
             });

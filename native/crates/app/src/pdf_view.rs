@@ -1,6 +1,7 @@
 //! A PDF in the file view, as the web app's (`PdfViewer.tsx`): the page number, zoom, the pages
 //! under each other, search, and text that is marked by dragging and copied. The slides of a
-//! presentation are shown in the same way, each with its notes under it (`office/Presentation.tsx`).
+//! presentation are shown in the same way, each with its notes under it (`office/Presentation.tsx`),
+//! and so are the pages of a Word document (`office/WordDocument.tsx`).
 
 use rune::{
     Color, El, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon, row,
@@ -40,7 +41,7 @@ fn colour(of: &str) -> Color {
     hex(of).unwrap_or(Color::BLACK)
 }
 
-/// The file view's part for the PDF or the presentation at `path`, or of a message's file with this
+/// The file view's part for the PDF, the presentation or the document at `path`, or of a message's file with this
 /// id; `name` is what it is called.
 pub(crate) fn view(app: &App, main: &Main, path: &str, name: &str, dark: bool) -> El {
     let look = app.look(dark);
@@ -64,7 +65,7 @@ pub(crate) fn view(app: &App, main: &Main, path: &str, name: &str, dark: bool) -
         }
         Some(Status::TooLarge { anyway }) => {
             let load = anyway.then(|| {
-                let load = button_of(look, "slides-anyway", "Load anyway", Main::slides_anyway);
+                let load = button_of(look, "slides-anyway", "Load anyway", Main::office_anyway);
                 row().pt(8.0).child(load)
             });
             said(look, words.too_large).children(load)
@@ -74,8 +75,9 @@ pub(crate) fn view(app: &App, main: &Main, path: &str, name: &str, dark: bool) -
     }
 }
 
-/// Escape closes the search. Page Up and Page Down go from slide to slide where a whole one is seen,
-/// and so do the arrows to the side where there is nothing to scroll to.
+/// Escape closes the search. Page Up and Page Down go from slide to slide, or from page to page of
+/// a document, where a whole one is seen, and so do the arrows to the side where there is nothing to
+/// scroll to.
 fn any_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
@@ -87,7 +89,7 @@ fn any_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if mods.alt || mods.cmd || mods.ctrl || mods.logo || mods.shift {
         return false;
     }
-    let Some(open) = main.pdf_shown().filter(|open| open.kind() == Kind::Slides) else {
+    let Some(open) = main.pdf_shown().filter(|open| open.kind.is_office()) else {
         return false;
     };
     let [across, down] = open.fits();
@@ -367,7 +369,7 @@ fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find, words: &Words) 
     let next = button(
         look,
         "pdf-find-next",
-        if open.kind() == Kind::Slides {
+        if open.kind == Kind::Slides {
             "Next matching slide"
         } else {
             "Next matching page"
@@ -417,19 +419,27 @@ fn notes(look: &Look, main: &Main, open: &Open, words: &Words) -> Vec<El> {
     };
     let mut notes = Vec::new();
     if open.total > open.sizes.len() {
+        let said = match open.kind {
+            Kind::Document => "Preview limited to 1,000 pages.",
+            _ => "Preview limited to 2,000 pages. Save this PDF to read it in full.",
+        };
+        notes.push(note("pdf-limited", said));
+    }
+    if open.is_cut {
         notes.push(note(
-            "pdf-limited",
-            "Preview limited to 2,000 pages. Save this PDF to read it in full.",
+            "document-cut",
+            "Preview limited. Save it or open it in another app to read the full document.",
         ));
     }
     if open.find.is_some() && open.search_is_refused() {
         notes.push(note("pdf-unsearchable", words.unsearchable));
     }
-    if main.judges_shown_slides() {
-        notes.push(note(
-            "slides-judged",
-            "Characters that cannot be seen are not marked in the slides.",
-        ));
+    if main.judges_shown_office() {
+        let said = match open.kind {
+            Kind::Document => "Characters that cannot be seen are not marked in the pages.",
+            _ => "Characters that cannot be seen are not marked in the slides.",
+        };
+        notes.push(note("slides-judged", said));
     }
     notes
 }
@@ -523,7 +533,7 @@ fn caption(look: &Look, main: &Main, index: usize, slide: &Slide, width: f32) ->
     let words = |words: String| text(words).font(SMALL).color(look.muted).wrap();
     let hidden = { slide.is_hidden }.then(|| words("Hidden slide".to_owned()));
     let notes = (!slide.notes.is_empty()).then(|| {
-        let notes = if main.judges_shown_slides() {
+        let notes = if main.judges_shown_office() {
             approval_text::named(&slide.notes)
         } else {
             slide.notes.clone()
@@ -570,7 +580,7 @@ fn caption(look: &Look, main: &Main, index: usize, slide: &Slide, width: f32) ->
 /// Every page at its height, so that the scroll bar is true; only those around the view have
 /// pixels.
 fn pages(look: &Look, main: &Main, open: &Open, name: &str) -> El {
-    let words = open.kind().words();
+    let words = open.kind.words();
     let pane = main.pane();
     let (_, width) = open.width();
     #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]

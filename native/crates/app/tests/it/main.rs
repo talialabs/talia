@@ -74,6 +74,7 @@ mod dictation_two_servers;
 mod diff_comments;
 #[cfg(unix)]
 mod dock_icon;
+mod documents;
 mod double_press;
 mod drag;
 mod drag_motion;
