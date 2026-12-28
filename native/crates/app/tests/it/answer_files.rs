@@ -236,15 +236,15 @@ fn a_question_of_choices_alone_takes_no_files() {
 fn the_limit_counts_the_files_of_all_answers() {
     let mut runtime = scene("question");
     let first = beside(&runtime);
-    for _ in 0..99 {
+    for _ in 0..3 {
         attach_picture(&mut runtime, &first, "lamp.png");
     }
     press(&mut runtime, "answer");
     let second = beside(&runtime);
-    for _ in 0..3 {
+    for _ in 0..100 {
         attach_picture(&mut runtime, &second, "fog.png");
     }
-    assert_eq!(names(&runtime, &second).len(), 1);
+    assert_eq!(names(&runtime, &second).len(), 97);
 }
 
 #[test]

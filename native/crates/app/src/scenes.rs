@@ -1295,6 +1295,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("question-dark", |app| question(app, true)),
     ("question-files", |app| question_with_files(app, false)),
     ("question-files-dark", |app| question_with_files(app, true)),
+    ("question-files-side", |app| {
+        question_with_files_aside(app, false);
+    }),
+    ("question-files-side-dark", |app| {
+        question_with_files_aside(app, true);
+    }),
     ("long", |app| long(app, 402)),
     ("very-long", |app| long(app, 5_000)),
     ("offline", |app| {
@@ -2583,16 +2589,52 @@ fn approval_of_a_change(app: &mut App) {
 /// A question whose answer has a picture and a file that is on its way.
 fn question_with_files(app: &mut App, dark: bool) {
     question(app, dark);
-    let Some(files) = app.main().and_then(Main::answer_files) else {
+    if let Some(files) = app.main().and_then(Main::answer_files) {
+        attach_both(app, &files);
+    }
+}
+
+/// The same in a side chat.
+fn question_with_files_aside(app: &mut App, dark: bool) {
+    const ASIDE: &str = "aside";
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
         return;
     };
-    attach_picture_to(app, &files);
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    let Some(mut row) = main
+        .thread_id()
+        .and_then(|id| shell.thread(id))
+        .map(|row| (**row).clone())
+    else {
+        return;
+    };
+    row.kin.parent = Some(std::mem::replace(&mut row.id, ASIDE.to_owned()));
+    row.kin.side_chat = true;
+    "When the signal starts".clone_into(&mut row.title);
+    shell.threads.push(Arc::new(row));
+    main.show_at_once(view);
+    main.open_side_chat(ASIDE);
+    let mut side = question_thread();
+    side.id = ASIDE.into();
+    main.hold_side_view(ASIDE, side);
+    let files = main.side_files(ASIDE);
+    attach_both(app, &files);
+}
+
+fn attach_both(app: &mut App, files: &str) {
+    attach_picture_to(app, files);
     if let Some(main) = app.main_mut() {
-        main.attach_file_to(&files, "signal-log.csv", vec![b'x'; 18_432]);
+        main.attach_file_to(files, "signal-log.csv", vec![b'x'; 18_432]);
     }
 }
 
 pub(crate) fn question(app: &mut App, dark: bool) {
+    show(app, dark, question_thread());
+}
+
+fn question_thread() -> ThreadView {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),
@@ -2643,7 +2685,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         item("before", "r1", Status::Done, before),
         item("limit", "r1", Status::Running, asked),
     ];
-    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+    thread_of(items, &[("r1", RunStatus::Running)])
 }
 
 /// `turns` turns, each a question, some work and one of three answers.
