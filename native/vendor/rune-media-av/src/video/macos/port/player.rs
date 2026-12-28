@@ -86,8 +86,11 @@ fn observe_end(item: &AVPlayerItem, ended: Arc<AtomicBool>) -> Option<Retained<A
 /// Starts or resumes `AVPlayer` at a positive `rate`. Local files use `playImmediatelyAtRate:`
 /// so CoreMedia switches straight to `Playing` instead of waiting on buffering-rate evaluation;
 /// remote URLs use `setRate:` so streaming still buffers smoothly. Main thread only.
-pub(in super::super) fn start_native_playback(player: &AVPlayer, rate: f32, is_local: bool) {
-    if is_local {
+///
+/// talia: `at_once` is also set for a remote video after a quick jump (`playback::QUICK_SEEK`).
+/// `AVPlayer` still waits by itself when nothing is left, as only a local file turns that off.
+pub(in super::super) fn start_native_playback(player: &AVPlayer, rate: f32, at_once: bool) {
+    if at_once {
         player.play_immediately_at_rate(rate);
     } else {
         player.set_rate(rate);

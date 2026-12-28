@@ -48,6 +48,11 @@ const EARLY_UNLOCK_FRAMES: u8 = 2;
 /// the completion block.
 pub(in crate::video) const SEEK_SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// talia: a jump in a video from an address that was there within this time has a line that brings
+/// the next pictures in time too, so playback goes on at once. After a slower one `AVPlayer` first
+/// gathers some, as before: started at once, it would soon stand still again.
+pub(in crate::video) const QUICK_SEEK: Duration = Duration::from_millis(1500);
+
 /// Maximum retries for a seek interrupted by AVFoundation (`finished == false`) or an exact seek
 /// whose landed `currentTime()` drifted past tolerance.
 pub(in crate::video) const MAX_SEEK_RETRIES: u8 = 3;
@@ -212,6 +217,13 @@ impl PlaybackFloor {
         raw_time.is_some_and(|r| r.is_finite() && r >= self.target)
             && current.is_some_and(|c| c.is_finite() && c >= self.target)
     }
+}
+
+/// talia: whether the tracked seek `seq` was there at the first try and within [`QUICK_SEEK`].
+pub(in crate::video) fn seek_was_quick(pending: Option<PendingSeek>, seq: u64, now: Instant) -> bool {
+    pending.is_some_and(|p| {
+        p.seq == seq && p.retries == 0 && now.saturating_duration_since(p.started) < QUICK_SEEK
+    })
 }
 
 /// Evaluates a `seekToTime:completionHandler:` result against the currently tracked seek.

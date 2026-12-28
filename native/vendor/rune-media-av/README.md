@@ -9,6 +9,14 @@ moves, copy the crate again.
 
 ## What differs
 
+Our lines are marked with `talia:`.
+
+- `src/video/macos/` (`mod.rs`, `playback.rs`, `port/player.rs`): a video from an address plays on at
+  once after a jump that was there within 1.5 seconds. Rune let `AVPlayer` first gather about four
+  seconds. After a slower jump, and at the first play, it still gathers.
+- `src/video/linux/pipeline.rs`: a video from an address has GStreamer's `ring-buffer-max-size` (2 MiB),
+  so a small one is not read to its end before the first picture. Only with `playbin`, which Rune takes
+  on known graphics cards; `playbin3` sometimes stands still for seconds with it.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the tests and dev-dependencies are gone.
 - The files that only hold tests are gone.
