@@ -218,7 +218,7 @@ fn an_agent_of_the_registry_added_from_the_welcome_goes_on_to_its_sign_in() {
             .into_iter()
             .rev()
             .find_map(|action| match action {
-                Action::Call { number, call } if call.method == method => Some(number),
+                Action::Call { number, call } if call.method == method => Some(*number),
                 _ => None,
             });
         let number = found.unwrap_or_else(|| panic!("no {method}"));
