@@ -226,6 +226,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("git-dark", |app| git(app, true)),
     ("unstarted", |app| unstarted(app, false)),
     ("unstarted-dark", |app| unstarted(app, true)),
+    ("unstarted-strip", |app| unstarted_strip(app, false)),
+    ("unstarted-strip-dark", |app| unstarted_strip(app, true)),
     ("git-menu", |app| {
         git(app, false);
         if let Some(main) = app.main_mut() {
@@ -1377,6 +1379,15 @@ pub(crate) fn git(app: &mut App, dark: bool) {
 fn unstarted(app: &mut App, dark: bool) {
     show(app, dark, thread_of(Vec::new(), &[]));
     changed_checkout(app);
+}
+
+/// The same with the line that stays under the field.
+fn unstarted_strip(app: &mut App, dark: bool) {
+    unstarted(app, dark);
+    let key = talia_native_client::preferences::COMPOSER_CONTEXT;
+    if let Some(setting) = talia_native_client::preferences::setting(key) {
+        app.set_setting(setting, serde_json::json!(true));
+    }
 }
 
 /// The open thread's folder is a repository with two changed files.

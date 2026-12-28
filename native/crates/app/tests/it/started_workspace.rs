@@ -69,6 +69,14 @@ fn the_current_checkout_sends_as_always() {
 }
 
 #[test]
+fn the_line_under_the_field_has_the_choice_too() {
+    let mut runtime = scene("unstarted-strip");
+    runtime.click("context-workspace");
+    settle(&mut runtime);
+    assert!(runtime.find("workspace:worktree").is_some());
+}
+
+#[test]
 fn a_thread_with_a_message_has_no_choice() {
     let runtime = scene("git");
     assert!(runtime.find("card-started-workspace").is_none());
