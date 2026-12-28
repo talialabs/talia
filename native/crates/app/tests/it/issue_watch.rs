@@ -11,7 +11,7 @@ use talia_native::app::{App, Main, poll};
 use talia_native::{icons, scenes};
 use talia_native_client::issues::Link;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
-use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
+use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal};
 
 use crate::window::{actions, main_of};
 use crate::{scene, scene_timed, settle};
@@ -485,4 +485,60 @@ fn an_open_page_is_read_whole_again_once_when_its_issue_changed() {
     );
     pass(&mut runtime, SECOND);
     assert_eq!(count(&runtime, ALONE), whole + 1);
+}
+
+#[test]
+fn the_threads_of_an_open_issue_are_read_when_the_server_says_that_links_changed() {
+    let mut runtime = scene_timed("issue-beside", || scenes::NOW + PASSED.get());
+    let linked = "issues.linkedThreads";
+    say(&mut runtime, &["gitHubIssueSummaries"]);
+    let follows = |runtime: &Runtime<App>| {
+        { actions(runtime).iter() }.find_map(|action| match action {
+            Action::Follow { number, follow }
+                if follow.method == "pullRequests.subscribeLinkedThreadRefreshes" =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        })
+    };
+    // An older server cannot say it.
+    assert_eq!(follows(&runtime), None);
+    say(
+        &mut runtime,
+        &["gitHubIssueSummaries", "linkedThreadRefreshes"],
+    );
+    let number = follows(&runtime).expect("followed");
+    // Also while nobody is there: our own server knows it.
+    pass_unused(&mut runtime, 20 * MINUTE);
+    let before = [linked, ALONE, TOGETHER].map(|one| count(&runtime, one));
+    for revision in [1, 2] {
+        change(&mut runtime, |main| {
+            main.heard(Event::Streamed {
+                number,
+                news: News::Values(vec![json!(revision)]),
+            });
+        });
+        pass_unused(&mut runtime, 0);
+    }
+    let after = [linked, ALONE, TOGETHER].map(|one| count(&runtime, one));
+    assert_eq!(after, [before[0] + 2, before[1], before[2]]);
+    // An answer to the first that comes last says nothing.
+    let asked = asked(&runtime, linked);
+    let [.., (first, _), (second, _)] = &asked[..] else {
+        panic!("asked twice");
+    };
+    let thread = json!({"id": "t2", "projectId": "p1", "title": "Lamp", "archivedAt": null});
+    for (number, threads) in [(*second, json!([thread])), (*first, json!([]))] {
+        change(&mut runtime, |main| {
+            main.heard(Event::Answered {
+                number,
+                answer: Ok(json!({"threads": threads})),
+            });
+        });
+    }
+    let id = "github github.com harbour/lighthouse 41";
+    let opened = main_of(&runtime).issues.opened(id).expect("open");
+    let threads = opened.threads.as_ref().expect("read");
+    assert_eq!(threads.len(), 1);
 }

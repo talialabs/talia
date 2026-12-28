@@ -21,7 +21,7 @@ the screen again; the native app what was lost, the lists on the screen, and the
 | Pull request in the details card | detail 10 min*, checks 45/60 s*, return | same, and on the server's word; also when the thread list says something new of it: at once if the last read is 65 s old, and once more a minute later, as the server may hold an older answer | as above | wanted difference |
 | Linked pull requests in rows | server's sync: 1 min, quiet ones 5 min | same | | same |
 | Pull request known by its branch, in rows | 60 s, rows in sight | 60 s, all rows, hidden too | answers from what it holds | same cost at GitHub (none) |
-| Threads linked to a pull request | at once and on the server's word | with a press of Refresh, the server's word on the pull request, a new connection | | stale, small |
+| Threads linked to a pull request or an issue | shown at once, server's word (`pullRequests.subscribeLinkedThreadRefreshes`); 10 s with an older server | server's word (`app/link_watch.rs`), and with each read of the page; an older server: only with each read | our own server knows them | same, but for older servers |
 | Watched pull requests | server: 2 min, 30 s while checks run | same | 15 s | same |
 | Labels, reviewers | shown 60 s | each time the menu opens | | same |
 | Files ticked as viewed | shown 15 s | with the diff | 15 s | tiny |

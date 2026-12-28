@@ -216,6 +216,9 @@ impl Main {
         self.issue_watch.now = now;
         self.issue_watch.woken.set(false);
         let there = self.view.shell.loaded && Connected::of(&self.view.connection).is_none();
+        if there {
+            self.read_changed_links();
+        }
         if !looked_at || !there {
             // All of it comes on the screen when somebody is back.
             self.issue_watch.shown.clear();
@@ -305,6 +308,26 @@ impl Main {
             }
         }
         next
+    }
+
+    /// Reads the threads linked to the open issues on the screen, where links have changed. Our own
+    /// server knows them, so it does not matter whether somebody is there.
+    fn read_changed_links(&mut self) {
+        let seen = self.issue_watch.seen.borrow();
+        let open = |(id, one): &(&String, &Seen)| one.full && self.issues.opened(id).is_some();
+        let open: Vec<String> = { seen.iter() }
+            .filter(open)
+            .map(|(id, _)| id.clone())
+            .collect();
+        drop(seen);
+        if !open.is_empty() {
+            self.follow_linked_threads();
+        }
+        for id in open {
+            if self.issues.links_changed(&id) {
+                self.load_linked_threads(&id);
+            }
+        }
     }
 
     /// As the web app reads a linked issue: whole.

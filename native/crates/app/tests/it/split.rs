@@ -88,7 +88,7 @@ fn written(runtime: &Runtime<App>, thread: &str) -> String {
 }
 
 /// Presses the right button on the shown tab of the pane with the keyboard.
-fn tab_menu(runtime: &mut Runtime<App>, entry: &str) {
+pub(crate) fn tab_menu(runtime: &mut Runtime<App>, entry: &str) {
     let main = main_of(runtime);
     let shown = main.tab_pane().and_then(|pane| pane.active.clone());
     let path = inside(

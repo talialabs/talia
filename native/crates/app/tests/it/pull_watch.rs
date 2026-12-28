@@ -7,10 +7,12 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::pullwork::At;
-use talia_native::app::{App, Main, poll, settings};
+use talia_native::app::{App, Main, Server, poll, settings};
 use talia_native::{issues_scenes, pulls_scenes, scenes};
+use talia_native_client::tabs::PaneFrame;
 use talia_native_client::{Action, Event, News, Refusal};
 
+use crate::drag::{drag, within};
 use crate::pulls::{asked, says};
 use crate::window::{actions, main_of};
 use crate::{scene_timed, settle};
@@ -27,6 +29,8 @@ const CHECKS: &str = "pullRequests.checks";
 const STACK: &str = "pullRequests.stack";
 const INVALIDATE: &str = "pullRequests.invalidate";
 const REFRESHES: &str = "pullRequests.subscribeRefreshes";
+const LINKED: &str = "pullRequests.linkedThreads";
+const LINK_REFRESHES: &str = "pullRequests.subscribeLinkedThreadRefreshes";
 
 fn now() -> i64 {
     scenes::NOW + PASSED.get()
@@ -89,19 +93,23 @@ fn passed() -> Value {
 
 /// The server says something by itself.
 fn told(runtime: &mut Runtime<App>, signal: Value) {
-    let followed = { actions(runtime).iter() }.find_map(|action| match action {
-        Action::Follow { number, follow } if follow.method == REFRESHES => {
-            assert_eq!(follow.payload, json!({"scoped": true}));
-            Some(*number)
+    let (number, payload) = followed(runtime, REFRESHES).expect("followed");
+    assert_eq!(payload, json!({"scoped": true}));
+    streamed(runtime, number, News::Values(vec![signal]));
+}
+
+fn followed(runtime: &Runtime<App>, method: &str) -> Option<(u64, Value)> {
+    { actions(runtime).iter() }.find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == method => {
+            Some((*number, follow.payload.clone()))
         }
         _ => None,
-    });
-    let number = followed.expect("followed");
+    })
+}
+
+fn streamed(runtime: &mut Runtime<App>, number: u64, news: News) {
     let main = runtime.state.main_mut().expect("the main screen");
-    main.heard(Event::Streamed {
-        number,
-        news: News::Values(vec![signal]),
-    });
+    main.heard(Event::Streamed { number, news });
     pass_unused(runtime, 0);
 }
 
@@ -556,4 +564,137 @@ fn what_the_thread_list_says_is_read_twice_and_again_after_a_failure() {
     heard(&mut runtime, DETAIL, card_detail());
     pass(&mut runtime, 5 * MINUTE);
     assert_eq!(since(&runtime, before)[0], 3);
+}
+
+/// Which of the two servers, "Desk" and "Tower", are asked for their card's pull request by
+/// `change` and in the minutes after it, with somebody at the app.
+fn cards_read(runtime: &mut Runtime<App>, change: impl FnOnce(&mut Runtime<App>)) -> [bool; 2] {
+    let asked = |runtime: &Runtime<App>| {
+        ["env-desk", "env-tower"].map(|id| {
+            let main = runtime.state.machines.parked(id);
+            let main = main.unwrap_or_else(|| main_of(runtime));
+            let Server::Scripted(actions) = &main.server else {
+                panic!("a scripted server");
+            };
+            let is_it =
+                |one: &&Action| matches!(one, Action::Call { call, .. } if call.method == DETAIL);
+            actions.iter().filter(is_it).count()
+        })
+    };
+    let before = asked(runtime);
+    change(runtime);
+    settle(runtime);
+    // What was asked for on coming into sight, and then on the card's clock: one that is on its
+    // way is not asked for again.
+    heard(runtime, DETAIL, card_detail());
+    pass(runtime, 11 * MINUTE);
+    heard(runtime, DETAIL, card_detail());
+    let after = asked(runtime);
+    [0, 1].map(|at| after[at] > before[at])
+}
+
+/// Where a server's pane is on the window, whose panes are those of all of them.
+fn pane_of(main: &Main) -> PaneFrame {
+    let pane = main.pane_ref(main.keyboard_pane()).expect("a pane");
+    let is_it = |one: &PaneFrame| one.pane == pane.place();
+    main.pane_frames().into_iter().find(is_it).expect("drawn")
+}
+
+#[test]
+fn of_two_servers_in_one_column_the_card_of_the_one_with_the_keyboard_is_read() {
+    let mut runtime = scene_timed("pull-fix-two-servers", now);
+    pass(&mut runtime, 0);
+    // Side by side the card has no place beside them.
+    assert_eq!(cards_read(&mut runtime, |_| {}), [false, false]);
+    let desk = pane_of(main_of(&runtime)).frame;
+    let tower = runtime.state.machines.parked("env-tower").expect("beside");
+    let tab = pane_of(tower).tabs[0].1;
+    let (from, to) = (within(tab, 0.6, 0.5), within(desk, 0.5, 0.9));
+    let read = cards_read(&mut runtime, |runtime| drag(runtime, from, to));
+    assert_eq!(main_of(&runtime).environment, "Tower", "it was moved");
+    assert_eq!(read, [false, true]);
+    let desk = runtime.state.machines.parked("env-desk").expect("above");
+    let [desk, tower] = [desk, main_of(&runtime)].map(|main| pane_of(main).frame);
+    assert!((desk.left - tower.left).abs() < 1.0, "one column");
+    assert!(desk.bottom <= tower.top + 1.0, "one over the other");
+    for (id, name, expected) in [
+        ("env-desk", "Desk", [true, false]),
+        ("env-tower", "Tower", [false, true]),
+    ] {
+        let there = runtime.state.machines.parked(id).expect("in the column");
+        let pane = there.keyboard_pane();
+        let read = cards_read(&mut runtime, |runtime| {
+            runtime.update(|app, tx| app.keyboard_in(pane, tx));
+        });
+        assert_eq!(main_of(&runtime).environment, name);
+        assert_eq!(read, expected, "{name}");
+    }
+}
+
+#[test]
+fn beside_another_pane_the_details_card_is_read_while_it_is_open_over_them() {
+    let mut runtime = open_card();
+    assert!(goes_on(&mut runtime, |_| {}));
+    let split = |runtime: &mut Runtime<App>| crate::split::tab_menu(runtime, "Split right");
+    assert!(!goes_on(&mut runtime, split));
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+    let press = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+    };
+    assert!(goes_on(&mut runtime, press));
+    crate::double_press::wait(&mut runtime, 2.0);
+    assert!(!goes_on(&mut runtime, press));
+}
+
+/// The page of a pull request that two threads are linked from.
+fn with_linked(can: &Value) -> Runtime<App> {
+    let mut runtime = scene_timed("pull-head", now);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"environment": {"capabilities": can}}));
+    });
+    pass(&mut runtime, 0);
+    assert!(says(&runtime, "Linked from 2 threads"));
+    runtime
+}
+
+#[test]
+fn the_linked_threads_are_read_when_the_server_says_that_links_changed() {
+    let mut runtime = with_linked(&json!({"linkedThreadRefreshes": true}));
+    let (number, payload) = followed(&runtime, LINK_REFRESHES).expect("followed");
+    assert_eq!(payload, json!({}));
+    let linked = |runtime: &Runtime<App>| asked(runtime, LINKED).len();
+    let (first, before) = (linked(&runtime), counts(&runtime));
+    let changed = |revision: u64| News::Values(vec![revision.into()]);
+    streamed(&mut runtime, number, changed(1));
+    assert_eq!(linked(&runtime), first + 1);
+    heard(&mut runtime, LINKED, json!({"threads": []}));
+    assert!(!says(&runtime, "Linked from 2 threads"));
+    // One that is not on the screen is read when it comes back there.
+    let on = |runtime: &mut Runtime<App>, change: Change| {
+        runtime.update(move |app, _| change(app.main_mut().expect("the main screen")));
+        pass_unused(runtime, 0);
+    };
+    on(&mut runtime, |main| {
+        main.open_settings(settings::Page::Home)
+    });
+    streamed(&mut runtime, number, changed(2));
+    streamed(&mut runtime, number, changed(3));
+    assert_eq!(linked(&runtime), first + 1);
+    on(&mut runtime, Main::close_settings);
+    assert_eq!(linked(&runtime), first + 2);
+    // What was said without a connection was missed.
+    streamed(&mut runtime, number, News::Again);
+    assert_eq!(linked(&runtime), first + 3);
+    pass_unused(&mut runtime, SECOND);
+    assert_eq!(linked(&runtime), first + 3);
+    // Its host was asked for nothing.
+    assert_eq!(since(&runtime, before), [0, 0, 0]);
+}
+
+#[test]
+fn an_older_server_is_not_asked_to_say_that_links_changed() {
+    let runtime = with_linked(&json!({}));
+    assert!(followed(&runtime, REFRESHES).is_some());
+    assert!(followed(&runtime, LINK_REFRESHES).is_none());
 }
