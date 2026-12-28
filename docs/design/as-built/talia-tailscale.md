@@ -46,11 +46,11 @@ server's.
   forgotten, taken down or published. `stands` in the note says why, for the app's
   row. Two profiles of the same tailnet are not told apart, and a tailnet that got
   a new name counts as another one: then the note has to be deleted by hand.
-- **The managed policy** (`policy.rs`): only what upstream asks before it serves
-  (`limits.clients` includes `remote`), from the same places and as strict about
+- **The managed policy** (`policy.rs`, read by `talia-managed-policy`): only what upstream asks
+  before it serves (`limits.clients` includes `remote`), from the same places and as strict about
   what it does not know (`tests/upstream/policy.mjs`). Upstream's server does not
   start under a policy that denies it; talia's starts without publishing and logs
-  why, since a service would try for ever. The rest of the policy is not enforced.
+  why, since a service would try for ever. The server enforces nothing else of the policy.
 - `look.rs` says for the desktop app's switch what stands in the way of a port,
   and the address. Without a port it does not run `tailscale`: on a Mac that alone
   can bring up a question of the system.

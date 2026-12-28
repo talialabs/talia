@@ -5984,6 +5984,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-managed-policy"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "talia-prims",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "talia-mcp"
 version = "0.0.0"
 dependencies = [
@@ -7306,6 +7317,7 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-json",
+ "talia-managed-policy",
  "talia-prims",
  "talia-tls",
  "tempfile",
