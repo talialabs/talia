@@ -47,8 +47,9 @@ pub(crate) struct Remembered {
     /// The project as it was chosen, which another server may stand in for.
     project: Option<Of>,
     /// The server whose page was last given the project, and what it is there. Once that page says
-    /// something else, another was chosen on it.
-    given: Option<(String, Option<String>)>,
+    /// something else, another was chosen on it. The flag is [`lists_every_machine`] of that page:
+    /// on a page of the other kind the chosen project is looked at anew.
+    given: Option<(String, Option<String>, bool)>,
 }
 
 impl Remembered {
@@ -163,14 +164,16 @@ impl App {
         let subject = main.settings_about().unwrap_or(&front).to_owned();
         let remembered = &main.everywhere.remembered;
         let given = remembered.given.as_ref();
-        let given = given.filter(|(server, _)| *server == subject);
+        // A page of every machine may have been given what a picked one does not have.
+        let every = lists_every_machine(main);
+        let given = given.filter(|(server, _, of_every)| *server == subject && *of_every == every);
         let says = { self.server_screen(&subject) }
             .and_then(Main::kept_scope)
             .map(str::to_owned);
         let (project, stays) = match (given, &remembered.project) {
-            (Some((_, given)), _) => (says.clone(), *given == says),
+            (Some((_, given, _)), _) => (says.clone(), *given == says),
             (None, Some(of)) if scoped => {
-                let picked = main.everywhere.alone && !lists_every_machine(main);
+                let picked = main.everywhere.alone && !every;
                 let there = self.project_on(of, &subject, picked);
                 let stays = there.is_some();
                 (there, stays)
@@ -193,7 +196,7 @@ impl App {
             remembered.given = None;
             return changed;
         }
-        remembered.given = Some((subject.clone(), project.clone()));
+        remembered.given = Some((subject.clone(), project.clone(), every));
         if !stays {
             remembered.project = project.map(|project| Of {
                 server: subject.clone(),

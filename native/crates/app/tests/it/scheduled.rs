@@ -1483,3 +1483,22 @@ fn the_page_leaves_the_project_that_another_page_was_set_to() {
     let shown = said(&runtime);
     assert!(shown.contains("Buoys"), "{shown}");
 }
+
+#[test]
+fn a_project_of_another_machine_does_not_follow_to_a_page_of_a_picked_one() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-env-desk");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    let shown = said(&runtime);
+    assert!(!shown.contains("Unavailable project"), "{shown}");
+    assert!(shown.contains("All projects"), "{shown}");
+}
