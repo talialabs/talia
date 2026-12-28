@@ -24,7 +24,7 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
     let machines = app.listed_machines(main);
     let content = match main.scheduled() {
         _ if !machines.is_empty() => every_list(look, main, &machines, layer, now),
-        Some(list) if list.tasks.is_empty() => nothing(look, main),
+        Some(list) if list.tasks.is_empty() => nothing(look, takes_tasks(main).then_some(None)),
         Some(list) => {
             let zone = list.zone.as_deref();
             let rows = (list.tasks.iter().enumerate()).map(|(index, task)| {
@@ -160,7 +160,14 @@ fn every_list(
     }
     let instead = match (listed, loading.is_empty()) {
         (false, false) => Some(notice(look, "Loading scheduled tasks…", "").role("status")),
-        (false, true) if !none.is_empty() => Some(nothing(look, main)),
+        (false, true) if !none.is_empty() => {
+            // As the web app: the shown machine where it takes a task, else the first that does.
+            let taking = |one: &&Listed| one.screen.is_some_and(takes_tasks);
+            let other = || machines.iter().find(taking);
+            let there = (takes_tasks(main).then_some(None))
+                .or_else(|| other().map(|one| one.elsewhere.map(str::to_owned)));
+            Some(nothing(look, there))
+        }
         _ => None,
     };
     let lines = [
@@ -196,10 +203,16 @@ fn machine_row(look: &Look, screen: &Main, elsewhere: Option<&str>, label: &str)
         .child(text("Connected").font(TINY).color(look.muted))
 }
 
+/// A new task can be made on the machine of this screen now.
+fn takes_tasks(screen: &Main) -> bool {
+    matches!(screen.view.connection, Connection::Connected { .. }) && screen.may_operate()
+}
+
 /// What stands where there is no task: what a task is, examples to start from and how one runs.
-fn nothing(look: &Look, main: &Main) -> El {
-    // Only where a task may be made.
-    let examples = main.may_operate().then(|| {
+/// `there`: the machine an example's task is for, with None inside for the shown one; none where no
+/// machine takes a task.
+fn nothing(look: &Look, there: Option<Option<String>>) -> El {
+    let examples = there.map(|there| {
         let rows = (schedule_form::TEMPLATES.iter()).map(|template| {
             let sign = match template.id {
                 "dependency-check" => &icons::PACKAGE,
@@ -207,18 +220,25 @@ fn nothing(look: &Look, main: &Main) -> El {
                 _ => &icons::FLASK,
             };
             let badge = text(template.badge).font(TINY).color(look.muted);
-            let start = button(
-                look,
-                &format!("template-{}", template.id),
-                "Use template",
-                Variant::Ghost,
-                false,
-                move |main| main.new_task_from(template),
-            );
+            let there = there.clone();
+            let start = Button::new("Use template")
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.new_task_from(template);
+                    }
+                    if let Some(there) = &there {
+                        app.move_new_task(there);
+                    }
+                })
+                .key(format!("template-{}", template.id));
+            // In a narrow window the two go under the words together.
+            let then = row().gap(10.0).items_center().child(badge).child(start);
             tile(look, sign, template.title, template.about)
                 .flex_wrap()
-                .child(badge)
-                .child(start)
+                .child(then)
         });
         tiles(look, "Start from an example", rows.collect())
     });
