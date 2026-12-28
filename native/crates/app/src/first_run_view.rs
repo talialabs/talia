@@ -17,8 +17,8 @@ use crate::keys::{comes, meant, meant_here};
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{
-    connect_setup_view, notices_view, offline_view, rows, sessions_view, settings_page,
-    sign_in_view, updates_view,
+    connect_setup_view, notices_view, offline_view, providers_view, rows, sessions_view,
+    settings_page, sign_in_view, updates_view,
 };
 
 /// What the import from the other app does.
@@ -104,18 +104,20 @@ pub(crate) fn welcome(
             .color(look.failed)
             .wrap()
     });
-    // Those that are on this computer are shown; "more" is for the ones that are off or not here.
+    // Those that are on this computer are shown; "more" is for the ones that are off or not here,
+    // and for the ACP Registry's.
     let found = |one: &&Agent| matches!(one.state, State::Ready | State::SignIn | State::Attention);
-    let hidden = others.iter().any(|one| !found(&one));
-    let more = hidden.then(|| {
-        let words = if welcome.more {
-            "Fewer agents"
-        } else {
-            "Add more agents"
-        };
+    let toggle = if welcome.more {
+        "Fewer agents"
+    } else {
+        "Add more agents"
+    };
+    // An organization's policy can leave no registry.
+    let allowed = main.registry_allowed();
+    let more = (allowed || others.iter().any(|one| !found(&one))).then(|| {
         row()
             .key("add")
-            .child(small(look, words, Variant::Ghost, on_main(Main::welcome_more)).key("more"))
+            .child(small(look, toggle, Variant::Ghost, on_main(Main::welcome_more)).key("more"))
     });
     let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
     let agents = col()
@@ -123,7 +125,8 @@ pub(crate) fn welcome(
         .gap(8.0)
         .child(agents_head(look, welcome, config))
         .children(shown.map(|one| agent(look, main, one, config)))
-        .children(more);
+        .children(more)
+        .children((welcome.more && allowed).then(|| registry(look, main)));
     let projects = match &welcome.listing.result {
         // Also when no agent is ready any more.
         Some(came) => Some(projects_part(look).child(sessions_view::result(look, came))),
@@ -199,10 +202,30 @@ fn frame(
                 })
                 .child(page),
         )
+        // The wizard of "Browse".
+        .children(providers_view::dialogs(look, main, window))
         .children(sign_in_view::dialogs(look, main, window))
         // The question before a downloaded program is removed.
         .children(questions)
         .children(notices_view::view(app, main, dark, window.0))
+}
+
+/// "More agents in the ACP Registry".
+fn registry(look: &Look, main: &Main) -> El {
+    let browse = Button::new("Browse")
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .disabled(main.providers_read_only())
+        .build(look.paint())
+        .on_press(on_main(Main::welcome_browse_agents))
+        .key("browse-registry");
+    row()
+        .key("registry")
+        .gap(8.0)
+        .items_center()
+        .child(muted(look, "More agents in the ACP Registry"))
+        .child(el().grow(1.0))
+        .child(browse)
 }
 
 fn heading(look: &Look, words: &'static str) -> El {

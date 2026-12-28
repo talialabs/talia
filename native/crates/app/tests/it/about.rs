@@ -1,12 +1,14 @@
 //! The About page: the `talia` command of the terminal and the list of licences.
 
 use rune::Runtime;
+use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::about::Computer;
 use talia_native::app::settings::Page;
 
-use crate::window::toasted;
+use crate::window::{actions, toasted};
 use crate::{enter, enter_text, scene, settle};
+use talia_native_client::{Action, Event};
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().iter().any(|one| {
@@ -179,4 +181,79 @@ fn the_welcome_is_opened_again_and_left() {
     runtime.key(rune::KeyEvent::from(rune::Key::Escape));
     settle(&mut runtime);
     assert!(!has(&runtime, "welcome-page"));
+}
+
+/// The welcome's "Browse" opens the wizard that adds a provider, at the ACP Registry, over the
+/// welcome: Escape closes the wizard alone.
+#[test]
+fn the_welcome_opens_the_acp_registry() {
+    let mut runtime = scene("welcome");
+    press(&mut runtime, "more");
+    press(&mut runtime, "browse-registry");
+    assert!(has(&runtime, "add-provider-dialog"));
+    assert!(says(&runtime, "Or choose from ACP Registry"));
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert!(!has(&runtime, "add-provider-dialog"));
+    assert!(has(&runtime, "welcome-page"));
+
+    // A session that may not manage providers is offered nothing.
+    let main = runtime.state.main_mut().expect("the screen");
+    main.may_manage(Some(false));
+    settle(&mut runtime);
+    press(&mut runtime, "browse-registry");
+    assert!(!has(&runtime, "add-provider-dialog"));
+}
+
+/// The wizard of the welcome goes on to the sign-in there, and offers nothing that the welcome
+/// cannot draw.
+#[test]
+fn an_agent_of_the_registry_added_from_the_welcome_goes_on_to_its_sign_in() {
+    let mut runtime = scene("welcome");
+    press(&mut runtime, "more");
+    press(&mut runtime, "browse-registry");
+    assert!(!has(&runtime, "add-chatgpt-account"));
+    let answered = |runtime: &mut Runtime<App>, method: &str, body: Value| {
+        let found = actions(runtime)
+            .iter()
+            .rev()
+            .find_map(|action| match action {
+                Action::Call { number, call } if call.method == method => Some(*number),
+                _ => None,
+            });
+        let number = found.unwrap_or_else(|| panic!("no {method}"));
+        let main = runtime.state.main_mut().expect("the screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(body),
+        });
+        settle(runtime);
+    };
+    let agent = json!({"id": "goose", "name": "Goose", "version": "1.2.0", "description": "",
+        "distribution": "binary", "website": null, "repository": null, "icon": null});
+    answered(
+        &mut runtime,
+        "server.searchAcpRegistry",
+        json!({ "agents": [agent] }),
+    );
+    press(&mut runtime, "registry-add-goose");
+    answered(
+        &mut runtime,
+        "server.prepareAcpRegistryAgent",
+        json!({"agentId": "goose", "version": "1.2.0", "distribution": "binary",
+            "prepared": true}),
+    );
+    press(&mut runtime, "add-instance");
+    answered(&mut runtime, "server.updateSettings", json!({}));
+    let main = runtime.state.main_mut().expect("the screen");
+    let mut config = main.server_config().value().clone();
+    let added = json!({"instanceId": "acpRegistry_goose", "driver": "acpRegistry",
+        "displayName": "Goose", "enabled": true, "installed": true, "status": "ready",
+        "auth": {"status": "unauthenticated"}, "setup": {"canAuthenticate": true},
+        "models": []});
+    let all = config["providers"].as_array_mut().expect("providers");
+    all.push(added);
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert!(says(&runtime, "Sign in to Goose"));
 }

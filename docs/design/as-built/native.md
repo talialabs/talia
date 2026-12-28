@@ -5178,7 +5178,8 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   (see "The setup after a sign-in"). A page that has nothing to ask is left out. Which of the later two is shown is kept in the device's
   settings (`talia:first-start-page:v1`), so an app that is closed on it goes on there.
 - Agents: the three first ones always, the others once they are on this computer (else behind "Add
-  more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
+  more agents"). There "Browse" opens the providers' "Add provider" at the ACP Registry over the welcome
+  (`welcome_browse_agents`; the wizard stays while the settings are closed). Sign in (the app's dialog, else the command for a terminal, with the settings' own
   program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
   work. They are refreshed as the welcome opens. An agent that is not there has the providers'
   page's part about its program (`updates_view::install`) where the server can install it, else
