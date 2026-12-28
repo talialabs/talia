@@ -27,6 +27,16 @@ pub struct Look {
     pub came: bool,
 }
 
+/// Where a server's panes are on the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Place {
+    /// It has the keyboard: the details card is of its thread.
+    Front,
+    Beside,
+    /// The settings or the usage lie over them.
+    Covered,
+}
+
 impl InUse {
     /// Looked at with every poll, which each input brings. A start counts as use.
     pub(super) fn look(

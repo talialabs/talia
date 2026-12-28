@@ -1855,10 +1855,20 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let focused = app.main().is_some_and(Main::viewing);
     let look = (app.in_use).look(rune::last_input(), tx.window_visible(), focused, now);
     let mut due = app.glance_tick(now, look.used);
+    // The settings and the usage lie over the panes of every server on the window.
+    let covered = app.main().is_some_and(Main::panes_covered);
+    let front = app.fronted().to_owned();
     app.each_on_window(|app| {
+        let place = if covered {
+            in_use::Place::Covered
+        } else if app.fronted() == front {
+            in_use::Place::Front
+        } else {
+            in_use::Place::Beside
+        };
         if let Some(main) = app.main_mut() {
-            let pull = main.pull_watch_tick(now, look);
-            let lists = main.lists_watch_tick(now, look);
+            let pull = main.pull_watch_tick(now, look, place);
+            let lists = main.lists_watch_tick(now, look, place);
             due = [due, pull, lists].into_iter().flatten().min();
         }
         false

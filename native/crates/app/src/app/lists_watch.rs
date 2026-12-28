@@ -9,7 +9,7 @@ use talia_native_client::pull_refresh::Told;
 use talia_native_client::time::Millis;
 
 use super::Main;
-use super::in_use::Look;
+use super::in_use::{Look, Place};
 use super::pages::Page;
 
 const EVERY: Millis = 300_000;
@@ -54,8 +54,15 @@ impl List {
 
 impl Main {
     /// Reads the lists on the screen that are due. Returns when to look again.
-    pub(crate) fn lists_watch_tick(&mut self, now: Millis, look: Look) -> Option<Millis> {
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
+    pub(super) fn lists_watch_tick(
+        &mut self,
+        now: Millis,
+        look: Look,
+        place: Place,
+    ) -> Option<Millis> {
+        // Under the settings a list keeps its age, and is read when it comes out if that is late.
+        if place == Place::Covered || !matches!(self.view.connection, Connection::Connected { .. })
+        {
             return None;
         }
         let pulls = if self.shows_page(Page::Pulls) {

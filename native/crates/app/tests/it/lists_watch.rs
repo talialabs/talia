@@ -5,7 +5,7 @@ use std::cell::Cell;
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
-use talia_native::app::{App, Main, poll};
+use talia_native::app::{App, Main, poll, settings};
 use talia_native::{issues_scenes, pulls_scenes, scenes};
 use talia_native_client::{Action, Event, News, Refusal};
 
@@ -155,6 +155,20 @@ fn a_list_rests_while_nobody_is_there_and_is_read_on_coming_back() {
             before + reads,
             "after {away} s more"
         );
+    }
+}
+
+#[test]
+fn a_list_under_the_settings_waits_until_they_are_closed() {
+    for (scene, method) in [("pulls", PULLS), ("issues", ISSUES)] {
+        let mut runtime = open(scene);
+        change(&mut runtime, |main| main.open_settings(settings::Page::Home));
+        let before = count(&runtime, method);
+        pass(&mut runtime, 11 * MINUTE);
+        assert_eq!(count(&runtime, method), before, "{method}");
+        change(&mut runtime, Main::close_settings);
+        pass(&mut runtime, 0);
+        assert!(count(&runtime, method) > before, "{method}");
     }
 }
 

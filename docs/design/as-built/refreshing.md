@@ -3,7 +3,8 @@
 T3 Code at the pin (e6cb4d2). To be gone through again with the next pin. "Shown" = when it comes on the screen and the answer is older than the
 time given. "Return" = the window comes to the front, 10 s at the least after the last read. T3
 Code's clocks marked * stop while the window is hidden and after 6 minutes without a key or pointer.
-The native app has the same brakes (`app/in_use.rs`). On a new connection T3 Code reads everything on
+The native app has the same brakes (`app/in_use.rs`), and nothing is read by a clock under the
+settings or the usage page, nor for a details card that is not drawn (`Main::card_drawn`). On a new connection T3 Code reads everything on
 the screen again; the native app what was lost, the lists on the screen, and the open pull request.
 
 | Place | T3 Code app | Native app | Server holds (both) | |
@@ -57,10 +58,11 @@ REST requests, where "free" is a 304. "Before" is the app that read once (before
 | | 2 | 24 (24) | 2 (2) | 24 (24) |
 | app in the background | 1 or 2 | 60 (60) | 61 (61) | 61 (61) |
 
-Above T3 Code in two places. Linked issues in sight are read each minute, 60 requests of one point an
+Above T3 Code in three places. Linked issues in sight are read each minute, 60 requests of one point an
 hour for up to 64 issues of a repository, one app or two; T3 Code reads each once when it comes into
-sight (ten linked issues: ten requests each time). And one request in all for a row whose pull request
-is known by its branch, as the native app looks at rows out of sight too. In the background it is the
+sight (ten linked issues: ten requests each time). One request in all for a row whose pull request
+is known by its branch, as the native app looks at rows out of sight too. And, not in the table, each change that the thread
+list tells of the card's pull request costs up to two more reads of its detail, at most one in 65 s. In the background it is the
 server's own look at the linked pull request, each minute, in both; one that nobody touched for half an
 hour is looked at every five minutes. Pull requests an agent watches come on top, 120 an hour each at
 the most, the same in both. The second app asks 35 s after the first here; closer together they share

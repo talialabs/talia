@@ -16,7 +16,7 @@ use talia_native_client::{Call, News, Refusal};
 
 use super::{Page, Shown, Then};
 use crate::app::Main;
-use crate::app::in_use::Look;
+use crate::app::in_use::{Look, Place};
 
 /// A little more than the server holds it (`refreshIntervalMs`).
 const DETAIL_EVERY: Millis = 65_000;
@@ -86,6 +86,8 @@ pub(super) struct Reads {
     /// Since when the thread list says something else of it than when it was read. The server may
     /// hold an older answer for a while, so one read may not be enough.
     listed: Part,
+    /// What is on its way is the read that was enough for that, if it comes.
+    for_listed: bool,
     /// The change the conversation was last read for.
     talked: Option<String>,
     /// The host does not tell the checks alone.
@@ -103,6 +105,7 @@ impl Reads {
         self.stack.waiting = false;
         self.checks.waiting = false;
         self.listed = Part::default();
+        self.for_listed = false;
         self.talked = None;
     }
 
@@ -124,9 +127,14 @@ impl Reads {
     /// The detail is asked for again. What the server holds is no older than `FRESH`.
     fn ask_detail(&mut self, now: Option<Millis>) {
         self.detail.ask(now);
-        if now.is_some_and(|now| self.listed.age(now) >= FRESH) {
-            self.listed.told = false;
-        }
+        let enough = now.is_some_and(|now| self.listed.age(now) >= FRESH);
+        self.for_listed = self.listed.told && enough;
+        self.listed.told &= !enough;
+    }
+
+    /// It could not be read. What the thread list said is still to be read, at the next time.
+    fn missed_detail(&mut self) {
+        self.listed.told |= std::mem::take(&mut self.for_listed);
     }
 
     /// What was asked for since the last look was asked for now.
@@ -224,14 +232,19 @@ impl Page {
 
 impl Main {
     /// Reads of the pull requests on the screen what is due. Returns when to look again.
-    pub(crate) fn pull_watch_tick(&mut self, now: Millis, look: Look) -> Option<Millis> {
+    pub(in crate::app) fn pull_watch_tick(
+        &mut self,
+        now: Millis,
+        look: Look,
+        place: Place,
+    ) -> Option<Millis> {
         self.commits.pulls.watch.now = Some(now);
-        let next = self.read_due_pulls(now, look);
+        let next = self.read_due_pulls(now, look, place);
         self.commits.pulls.watch.now = None;
         next
     }
 
-    fn read_due_pulls(&mut self, now: Millis, look: Look) -> Option<Millis> {
+    fn read_due_pulls(&mut self, now: Millis, look: Look, place: Place) -> Option<Millis> {
         let connection = self.handoff.connections;
         let pulls = &mut self.commits.pulls;
         for page in pulls.pages.values_mut() {
@@ -248,12 +261,15 @@ impl Main {
             return None;
         }
         let before = std::mem::take(&mut pulls.watch.shown);
-        if pulls.pages.is_empty() {
+        if pulls.pages.is_empty() || place == Place::Covered {
             return None;
         }
         let looked = self.of_all_panes(Self::shown_pull);
         let pages = looked.into_iter().flatten().map(|one| (one, Where::Page));
-        let card = self.card_in_sight().map(|one| (one, Where::Card));
+        let card = (place == Place::Front)
+            .then(|| self.card_in_sight())
+            .flatten();
+        let card = card.map(|one| (one, Where::Card));
         let mut shown: Vec<(Shown, Where)> = pages.chain(card).collect();
         // Stable: one that is on the card too is looked after as a page.
         shown.sort_by(|(one, _), (other, _)| one.key.cmp(&other.key));
@@ -299,9 +315,10 @@ impl Main {
         next
     }
 
-    /// The pull request on the details card, where somebody can see that.
+    /// The pull request on the details card, where that is drawn and has a row for it.
     fn card_in_sight(&self) -> Option<Shown> {
-        let seen = |main: &Self| { main.card_shown() }.filter(|_| !main.card_hidden());
+        let row = |main: &Self| main.card_drawn() && main.card_shows("branch");
+        let seen = |main: &Self| { main.card_shown() }.filter(|_| row(main));
         self.with_pane(self.card_pane()?, seen)?
     }
 
@@ -386,8 +403,12 @@ impl Main {
             return;
         };
         page.reads.detail.waiting = false;
-        let Ok(answer) = answer else { return };
-        let Ok(mut read) = serde_json::from_value::<Detail>(answer.clone()) else {
+        let read = answer.ok().and_then(|answer| {
+            let read = serde_json::from_value::<Detail>(answer.clone()).ok()?;
+            Some((answer, read))
+        });
+        let Some((answer, mut read)) = read else {
+            page.reads.missed_detail();
             return;
         };
         page.error = None;

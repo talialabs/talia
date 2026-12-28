@@ -4,7 +4,7 @@
 //! time, as upstream does.
 
 use std::collections::HashMap;
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value};
@@ -21,6 +21,8 @@ pub(super) struct Held {
     read: IndexMap<String, (i64, Summary)>,
     /// How often something was forgotten: a read that began before is not held.
     forgotten: u64,
+    /// By repository: who asks now. The next waits, and finds what the first one read.
+    asking: HashMap<String, Arc<tokio::sync::Mutex<()>>>,
 }
 
 impl IssueService {
@@ -40,6 +42,12 @@ impl IssueService {
         }
         let keys: IndexSet<&str> = keys.iter().copied().collect();
         let mut known: HashMap<&str, Summary> = HashMap::new();
+        let turn = {
+            let mut held = self.together.lock().unwrap_or_else(PoisonError::into_inner);
+            let repository = Self::detail_key(served, "");
+            Arc::clone(held.asking.entry(repository).or_default())
+        };
+        let _turn = turn.lock().await;
         let forgotten = {
             let now = self.clock.now_millis();
             let held = self.together.lock().unwrap_or_else(PoisonError::into_inner);
