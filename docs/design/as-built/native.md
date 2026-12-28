@@ -4311,9 +4311,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
   read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
   recording whose index is at its end was read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
-  `ring-buffer-max-size` ends that, and `native/vendor/rune-media-av`, Rune's media crate with two repairs, sets it for
-  `playbin`, which Rune takes on known graphics cards. Not for `playbin3` (no such card, a virtual machine): with it a
-  jump back sometimes stood still for 5 s.
+  `ring-buffer-max-size` ends that, and `native/vendor/rune-media-av`, Rune's media crate with two repairs, sets it. It
+  plays a video from an address by `playbin` everywhere, not only on known graphics cards: with that buffer a jump back
+  in `playbin3` sometimes stood still for 5 s.
 - After a jump the Mac's player had the picture at 0.7 s and then waited (`toMinimizeStalls`) until 4.3 s of video were
   there, 0.6 s more at 62 ms and 20 Mbit/s. The copy starts it at once when the jump took less than 1.5 s. Always at
   once is no good: at 2.5 Mbit/s a video of 1.75 Mbit/s then stands still for 10 s after two. With rare key frames

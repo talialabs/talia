@@ -222,12 +222,16 @@ impl GstPipeline {
         // `autoplug-sort` and `autoplug-continue` across all GStreamer 1.x versions) on recognized
         // NVIDIA/Intel/AMD GPUs and for `video_only` playback so decoder preference and audio
         // autoplug suppression stay scoped strictly to this pipeline with zero global rank edits.
-        // talia: `ring` is set for `playbin` only. With it `playbin3` sometimes stands still for five
-        // seconds after a jump back.
+        // talia: a video that is played from an address always takes `playbin` and gets a ring buffer
+        // there: else a small one is read to its end before the first picture. `playbin3` with such a
+        // buffer sometimes stands still for five seconds after a jump back.
+        let from_address = !headless
+            && kind == Kind::Video
+            && matches!(source, ResolvedSource::Uri(uri) if uri.starts_with("http://") || uri.starts_with("https://"));
         let mut ring = false;
-        let playbin = if prefers_playbin(gpu.as_ref(), skip_audio) {
+        let playbin = if from_address || prefers_playbin(gpu.as_ref(), skip_audio) {
             GstElementRef::make(api, c"playbin")
-                .inspect(|_| ring = true)
+                .inspect(|_| ring = from_address)
                 .or_else(|_| GstElementRef::make(api, c"playbin3"))?
         } else {
             GstElementRef::make(api, c"playbin3")
@@ -245,8 +249,7 @@ impl GstPipeline {
                 let c_uri = CString::new(uri.as_str())
                     .map_err(|_| "media URI contains a NUL byte".to_owned())?;
                 playbin.set_string_prop(c"uri", &c_uri);
-                // talia: else a small video is read to its end before the first picture.
-                if ring && (uri.starts_with("http://") || uri.starts_with("https://")) {
+                if ring {
                     playbin.set_arg(c"ring-buffer-max-size", c"2097152");
                 }
                 if !headers.is_empty() {
