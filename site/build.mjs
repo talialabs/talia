@@ -64,6 +64,15 @@ const race = (at, where, label, words) => {
   if (better !== "talia") throw new Error(`"${label}" is on the front page, and talia is not better in it any more`);
   return `<div class="race ${at}"><h3>${words}</h3><p class="us"><i></i><b>${talia}</b> talia</p><p><i></i><b>${t3}</b> T3 Code</p></div>`;
 };
+names["bench.memory"] = measured("mac", "Memory at most, four at once").shown[1];
+// The pages say in words that T3 Code is quicker at finding words in a long thread. When it is not, they need other words.
+if (measured("mac", "Words found in the thread of 30,000 items").better !== "T3 Code") throw new Error("T3 Code is not clearly quicker at finding words any more: change index.html, t3-code.html and this line");
+// And that it is better at "a few more rows" (t3-code.html) and "a few things" (index.html, the README), and talia in most.
+const wins = [...read("pages/t3-code.html").matchAll(/\{\{row ([\w-]+): (.+?) = /g)].map(([, where, label]) => ({ label, better: measured(where, label).better }));
+if (new Set(wins.filter(({ label, better }) => better === "T3 Code" && !label.startsWith("Words found")).map(({ label }) => label)).size < 2) throw new Error("T3 Code is not better at a few more rows of t3-code.html any more: change it, index.html, the README in benchmarks.mjs and this line");
+const every = Object.values(bench.setups).flatMap(({ groups }) => groups.flatMap(({ rows }) => rows));
+if (every.filter(({ better }) => better === "talia").length * 2 <= every.length) throw new Error("talia is not better in most rows any more: change t3-code.html and this line");
+if (bench.setups.mac.machines.some(({ chip }) => !/^Apple M1\b/.test(chip))) throw new Error("not every Mac is an M1: change index.html, t3-code.html, the README in benchmarks.mjs and this line");
 const races = read("races.html").trimEnd();
 names.bars = [...races.matchAll(/\{\{race (r\d) ([\w-]+): (.+?) = /g)].map(([, at, where, label]) => { const { middle: [t3, talia] } = measured(where, label); return `.${at} .us { --w: ${+(100 * talia / t3).toFixed(1)}%; }`; }).join(" ");
 const day = new Date(`${bench.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
