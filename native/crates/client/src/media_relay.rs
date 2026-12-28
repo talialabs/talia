@@ -198,7 +198,7 @@ impl Relay {
         // What a message carries is written once. Anything else has to say which state it is.
         let is_fixed = of["_tag"] == "attachment";
         let size = facts.size.filter(|size| *size > 0)?;
-        if keys.is_here() || !facts.in_parts || !(is_fixed || facts.etag.is_some()) {
+        if keys.is_here() || !facts.in_parts || !(is_fixed || facts.names_state()) {
             return None;
         }
         let name = of.to_string();

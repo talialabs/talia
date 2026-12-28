@@ -35,6 +35,10 @@ const STREAMS: usize = 6;
 /// Blocks that a player is given at once.
 const RUN: usize = 16;
 
+/// What talia's server says on each part of a video or sound of its machine: which state of the file
+/// it is of. Upstream says neither this nor an `ETag` there.
+pub(super) const REVISION: &str = "x-talia-file-revision";
+
 /// What the server says of a file.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Facts {
@@ -42,10 +46,16 @@ pub(super) struct Facts {
     /// Any part of it can be asked for.
     pub(super) in_parts: bool,
     pub(super) etag: Option<HeaderValue>,
+    pub(super) revision: Option<HeaderValue>,
     pub(super) modified: Option<HeaderValue>,
 }
 
 impl Facts {
+    /// Two states of the file can be told from one another.
+    pub(super) fn names_state(&self) -> bool {
+        self.etag.is_some() || self.revision.is_some()
+    }
+
     pub(super) fn of(status: StatusCode, headers: &HeaderMap) -> Self {
         let words = |name| headers.get(name).and_then(|value| value.to_str().ok());
         let in_parts = status == StatusCode::PARTIAL_CONTENT;
@@ -60,6 +70,7 @@ impl Facts {
             size,
             in_parts,
             etag: headers.get(header::ETAG).cloned(),
+            revision: headers.get(REVISION).cloned(),
             modified: headers.get(header::LAST_MODIFIED).cloned(),
         }
     }
@@ -523,6 +534,8 @@ impl Reader {
                 // It went just now, or the disk does not give it back.
                 unread += 1;
                 if unread > 3 {
+                    // Asked for again, it comes from the server.
+                    lock(&self.film.desk).full = true;
                     return Err(StatusCode::BAD_GATEWAY);
                 }
             }

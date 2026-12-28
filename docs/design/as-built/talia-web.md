@@ -94,6 +94,12 @@ Never run on a Mac: the tests stand a script in for the four programs and hold
 talia to what upstream's resolver asked such a stand-in, so what the real
 programs print (`plutil` for a missing key above all) is only upstream's word.
 
+## Added to upstream's answers
+
+- `x-talia-file-revision` on each answer with a video or sound of the machine (`serve.rs`, `revision`): upstream leaves
+  the `ETag` out there, so nothing says whether two parts are of one state of the file. The native app keeps
+  parts only where this does. Browsers do not see it.
+
 ## Missing
 
 - Pictures and films of a private GitLab merge request are not fetched with

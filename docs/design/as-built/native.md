@@ -4143,10 +4143,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   servers together 1 GiB at most and no more than a tenth of what the disk has free; the video that was used
   longest ago goes first, then the oldest parts of the same one. Gone with the client: a sign-out, a server that
   is removed or put off.
-- Never two states of a file in one: the server's `ETag` holds the size and the time of the file and has to be the
-  same on every part. If it is not, the address answers 410, and the player stops there: as with any that breaks off the
-  app asks for the file again by itself when it was opened a minute ago or more, else "Retry" does. The server says no
-  `ETag` for an attachment, which is written once; any other file without one is not kept. Nothing is kept of a
+- Never two states of a file in one: each part says of which it is, and all have to say the same. Upstream says
+  nothing of the kind on a video or sound of the machine (no `ETag`, on purpose), so talia's server adds
+  `x-talia-file-revision` there; an older server or T3 Code's own does not, and nothing of its files
+  is kept. Where a part says another state the address answers 410, and the player stops there: as with any that
+  breaks off the app asks for the file again by itself when it was opened a minute ago or more, else "Retry" does. An
+  attachment is written once and needs none; any other file without a state is not kept. Nothing is kept of a
   server on this computer either: its files are on this disk.
 - The server's address of a file lasts an hour. What is here is given for 50 minutes without a question; after that
   the server is asked first (`SURE`). One that breaks off after the hour is asked for again and goes on at its

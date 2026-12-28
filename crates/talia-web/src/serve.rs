@@ -1,7 +1,8 @@
 //! `GET /api/assets/<token>/<name>` (`http.ts:117-466`, `842-923`): the types,
 //! sandbox headers, validators and ranges of a signed file.
 
-use std::fs::File;
+use std::fs::{File, Metadata};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -35,6 +36,10 @@ const MAX_HASHED: u64 = 5 * 1024 * 1024;
 const MAX_PAGE: u64 = MAX_HASHED + 128 * 1024;
 /// A page larger than this goes out without the script that leaves fullscreen.
 const MAX_ESCAPED: u64 = 32 * 1024 * 1024;
+
+/// talia's own, on a video or sound of the machine: which state of the file the bytes are of. Upstream
+/// says none there. The native app keeps parts only where each says this.
+const REVISION: &str = "x-talia-file-revision";
 
 /// Files that are read whole at a time, before [`crate::packed`] counts them.
 static READING: Semaphore = Semaphore::const_new(2);
@@ -205,6 +210,21 @@ fn hex32(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Another one as soon as the file is written or replaced, also with as many bytes in the same second:
+/// what `fileRevision` of `assets.createUrl` is made of.
+fn revision(info: &Metadata) -> String {
+    let of = [
+        i128::from(info.dev()),
+        i128::from(info.ino()),
+        i128::from(info.size()),
+        i128::from(info.mtime()),
+        i128::from(info.mtime_nsec()),
+        i128::from(info.ctime()),
+        i128::from(info.ctime_nsec()),
+    ];
+    hex32(format!("{of:?}").as_bytes())
+}
+
 /// `filePreviewHashedResponse`: a workspace file keeps its URL while it is
 /// edited, so its validator is made of its bytes.
 fn hashed(
@@ -369,6 +389,9 @@ async fn file_response(asset: Asset, method: &Method, request: &HeaderMap, escap
         return Reply::not_found();
     }
     let size = info.len();
+    if media && asset.file.is_some() {
+        reply.set(HeaderName::from_static(REVISION), &revision(&info));
+    }
     if !media && !asset.preview {
         let modified = info.modified().unwrap_or(SystemTime::UNIX_EPOCH);
         let etag = weak_etag(size, modified);

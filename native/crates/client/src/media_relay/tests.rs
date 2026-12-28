@@ -75,8 +75,8 @@ impl There {
         told.insert(header::CONTENT_RANGE, range.parse().unwrap());
         told.insert(header::CONTENT_LENGTH, (last + 1 - first).into());
         if self.says_state.load(Ordering::SeqCst) {
-            let etag = format!("W/\"{state}\"");
-            told.insert(header::ETAG, etag.parse().unwrap());
+            // As talia's server says it of a file on its disk, where it gives no `ETag`.
+            told.insert(film::REVISION, state.into());
         }
         answer
     }
