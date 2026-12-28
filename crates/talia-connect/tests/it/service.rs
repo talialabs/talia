@@ -191,6 +191,12 @@ impl Clock for Patient {
         if self.1.iter().any(|it| Duration::from_secs(*it) == duration) {
             return Box::pin(std::future::pending());
         }
+        // The next try for a lock that somebody has, by the real time. A program that another test
+        // starts has this one's locks too until it runs, so a lock that was just dropped can look
+        // taken, and nothing here would move the time for the next try.
+        if duration == Duration::from_millis(50) {
+            return Box::pin(tokio::time::sleep(duration));
+        }
         // Noted once it waits.
         let sleep = self.0.sleep(duration);
         self.2.lock().unwrap().push(duration);

@@ -916,6 +916,30 @@ async fn signing_out_works_when_the_service_does_not() {
 }
 
 #[tokio::test]
+async fn signing_out_ends_when_the_service_never_answers() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    machine.run(Command::Link(None)).await.unwrap();
+    machine.service.got();
+    machine.service.answers([json!({ "held": true })]);
+    let done = machine.run_as(Person::who_hurries(), Command::Logout, nothing_typed());
+    let mut done = std::pin::pin!(done);
+    let said = loop {
+        tokio::select! {
+            said = &mut done => break said.unwrap(),
+            () = a_moment() => {}
+        }
+        // Once it has asked: from then on the time that a request may take runs out.
+        if machine.service.count() > 0 {
+            machine.clock.advance(Duration::from_secs(5)).await;
+        }
+    };
+    assert!(said.contains("✓ Signed out on this machine."), "{said}");
+    assert!(said.contains("still lists this machine"), "{said}");
+    assert!(!machine.path("secrets/connect-sign-in.bin").exists());
+}
+
+#[tokio::test]
 async fn the_users_own_tunnel_is_not_pushed_aside() {
     let machine = Machine::new().await;
     machine.signed_in(Duration::from_secs(3600));
