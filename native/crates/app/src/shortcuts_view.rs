@@ -369,14 +369,19 @@ fn when_line(
             })
             .press_on_return()
     };
-    row()
-        .key("condition")
-        .min_h(24.0)
-        .min_w(0.0)
-        .gap(4.0)
+    // Beside the field, not half way down its menus.
+    let open = edit.is_some_and(|edit| edit.asking_when);
+    let name = row()
+        .h(if open { 28.0 } else { 24.0 })
         .items_center()
-        .child(text("When").font(TINY).color(look.faint))
-        .child(control)
+        .child(text("When").font(TINY).color(look.faint));
+    let line = row().key("condition").min_h(24.0).min_w(0.0).gap(4.0);
+    let line = if open {
+        line.items_start()
+    } else {
+        line.items_center()
+    };
+    line.child(name).child(control)
 }
 
 /// Where the keys of the line are recorded.
