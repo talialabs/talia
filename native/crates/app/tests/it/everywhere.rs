@@ -205,6 +205,45 @@ fn a_server_that_did_not_take_a_change_is_named() {
     assert!(said.iter().any(|(_, text)| unknown(text)), "{said:?}");
 }
 
+/// What the list of models would not offer for all is not sent past it either.
+#[test]
+fn a_model_that_cannot_do_the_job_on_a_server_is_not_saved_there() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let there = format!("tower-{project}");
+    tower(&mut runtime, |main| {
+        let mut config = main.server_config().value().clone();
+        let mut providers = config["providers"].as_array_mut().into_iter().flatten();
+        let spare = providers.find(|one| one["instanceId"] == "claude_spare");
+        spare.expect("the account")["supportsTextGeneration"] = json!(false);
+        config["settings"]["projectSettingsOverrides"] =
+            json!({there: {"providerInstances": {"claude_spare": {"enabled": false}}}});
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let give = |runtime: &mut Runtime<App>, key: &'static str| {
+        change(runtime, |main| {
+            main.change_scoped(key, model("claude_spare"))
+        });
+    };
+    // It writes no text there.
+    give(&mut runtime, "textGenerationModelSelection");
+    assert_eq!(to_desk(&runtime).len(), 1);
+    assert!(to_tower(&mut runtime).is_empty());
+    assert_eq!(notices(&runtime).len(), 1);
+    // It works in threads.
+    give(&mut runtime, DEFAULT);
+    assert_eq!(to_tower(&mut runtime).len(), 1);
+    // But not in those of this project.
+    change(&mut runtime, |main| {
+        main.set_settings_scope(Some(project.clone()));
+    });
+    give(&mut runtime, DEFAULT);
+    assert_eq!(to_desk(&runtime).len(), 3);
+    assert_eq!(to_tower(&mut runtime).len(), 1);
+}
+
 #[test]
 fn a_projects_setting_goes_to_that_project_of_every_server() {
     let mut runtime = scene("settings-everywhere-threads");

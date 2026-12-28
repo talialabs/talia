@@ -3775,6 +3775,7 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
 - `Catalog::only` filters the button's list and the rail alike. Where only one of the two is filtered, a review guide could be given to a writer of text.
 - On a page for every server, a model that one of them lacks, or cannot use for the same job (`Job`), stands dimmed with the reason; those servers' lists
   come with `everywhere::Elsewhere`. `Place::shared` is none where the pick is this machine's alone: a scheduled task, who writes a report, a text task.
+  The server that gets a change asks the same again (`take_shared`): "Use this everywhere" at a row goes past the list.
 - The keys' mark is on a model, not on a place in the list: a favourite marked meanwhile moves the lines.
 - A text generator is in no `providers` of the server. `Main::writers` reads a list in which each that is on stands as a provider, as the web app's
   `useTextGenerationTargets` does. The rules are the client's `writers.rs`, compared with the web app's code. Their models are asked for when the
@@ -3791,6 +3792,7 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   to the next in line, and a default model for all stays named with "… is turned off." The fallback and the voice's cleanup are for all projects.
   A new thread and a new task take the default from there too (`threads::configured_model`). A thread then moves off an account that is off (`moved`). A
   task's form keeps what was chosen, and shows and saves another where that account is off for its project (`Main::form_model`), as the web app's does.
+  What it starts with is `schedule_form::first_choice`: unlike a new thread's, never a model that is hidden or older. To press that one is no choice.
   The message field's list leaves such an account out too (`Main::offered_in`); the server refuses a message on it, so a thread that is on one is shown and
   sent on another of its program, or of any where it can be handed over (`moved`). With none that fits it stays named, and the server refuses. A send to
   several models starts none while one's account is off.

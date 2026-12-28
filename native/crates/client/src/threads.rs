@@ -139,10 +139,15 @@ pub(crate) fn is_healthy(provider: &Value) -> bool {
     provider["status"] != json!("error") && provider["auth"]["status"] != json!("unauthenticated")
 }
 
+/// Whether the program of a provider is there.
+pub(crate) fn is_installed(provider: &Value) -> bool {
+    provider["installed"] != json!(false)
+}
+
 /// Whether a provider is there and not turned off.
 pub(crate) fn is_usable(provider: &Value) -> bool {
     provider["enabled"] != json!(false)
-        && provider["installed"] != json!(false)
+        && is_installed(provider)
         && provider["availability"] != json!("unavailable")
 }
 

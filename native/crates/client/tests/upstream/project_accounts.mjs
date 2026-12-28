@@ -1,7 +1,7 @@
 // Writes expected/project_accounts.json: what the web app's settings of a project come to where the
 // project has accounts of its own switched off or on, from its own code: `resolveProjectSettings`,
 // `useTextGenerationTargets`, `resolveDefaultModelSettingsPresentation` and what
-// `SourceControlWritingSettings` does with them.
+// `SourceControlWritingSettings` does with them. `task`: `scheduledTaskDefaultModel`.
 // Needs `. scripts/upstream-env.sh`, then `node project_accounts.mjs`.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -54,6 +54,15 @@ const CASES = [
   { name: "it has no writer of its own", all: { [TEXT]: second, [WRITER]: opus }, own: { ...off("spare"), [WRITER]: null } },
   { name: "the next in line writes no text", all: { [TEXT]: on("pi", "sea/tide", high), [WRITER]: second }, own: off("spare"), providers: [codex, spare, pi([tide, buoy])] },
   { name: "the writer's account writes none", all: { [TEXT]: sol, [WRITER]: on("words", "qwen-4") }, own: off("spare"), providers: [codex, spare, { ...words, ...mute }] },
+  // What a scheduled task starts with where nothing is chosen, or what is chosen cannot run.
+  // The text model is one that is listed: a hidden one stays named here, as the server goes on writing with it.
+  { name: "a task and a hidden default", all: { [TEXT]: on("codex", "gpt-6-luna", high), providerModelPreferences: { codex: { hiddenModels: ["gpt-6-sol"], modelOrder: [] } } }, providers: [codex] },
+  { name: "a task and a default further down", all: { [TEXT]: on("codex", "gpt-6-luna", high), providerModelPreferences: { codex: { hiddenModels: ["gpt-6-sol"], modelOrder: [] } } } },
+  { name: "a task and the person's order", all: { [TEXT]: on("words", "b"), providerModelPreferences: { words: { hiddenModels: ["c"], modelOrder: ["c", "b"] } } }, providers: [{ ...words, models: [model("a", "A"), model("b", "B"), model("c", "C")] }] },
+  { name: "a task and an older model", all: { [DEFAULT]: on("codex", "old"), [TEXT]: sol }, providers: [{ ...codex, models: [model("old", "Old", { isLegacy: true, isDefault: true }), ...codex.models] }] },
+  { name: "a task and an account without a sign-in", all: { [DEFAULT]: sol, [TEXT]: sol }, providers: [{ ...codex, auth: { status: "unauthenticated" } }, claude] },
+  { name: "a task and a program that is not there", all: { [DEFAULT]: sol, [TEXT]: sol }, providers: [{ ...codex, installed: false }, claude] },
+  { name: "a task and a program that is not allowed", all: { [DEFAULT]: sol, [TEXT]: sol }, policy: { organization: "Example Corp", limits: { providers: { allowedDrivers: ["claudeAgent"] } } } },
 ];
 
 await withPackages(async (dir) => {
@@ -61,6 +70,7 @@ await withPackages(async (dir) => {
   const shared = (name) => import(pathToFileURL(join(dir, "packages/shared/src", name)).href);
   const [web, targets, presentation] = [await load("modelSelection.ts"), await load("targets.ts"), await load("presentation.ts")];
   const { resolveProjectSettings } = await shared("projectSettings.ts");
+  const { scheduledTaskDefaultModel } = await import(pathToFileURL(join(dir, "packages/client-runtime/src/scheduledTaskModel.ts")).href);
   const { resolveReviewGuideModelSelection, resolveSourceControlWriterModelSelection } = await shared("serverSettings.ts");
   targets.answer({});
   const out = CASES.map((one) => {
@@ -92,6 +102,8 @@ await withPackages(async (dir) => {
       held: Object.fromEntries([DEFAULT, TEXT, WRITER, GUIDE].map((key) => [key, held[key]])),
       on: providers.map((provider) => provider.instanceId).filter((id) => everyone.entries.some((entry) => entry.instanceId === id && entry.enabled)),
       default: presentation.resolveDefaultModelSettingsPresentation({ entries: everyone.entries, providers, settings: held, projectId: "p" }).selection?.instanceId ?? null,
+      task: scheduledTaskDefaultModel({ settings, providers, managedPolicy: one.policy }, { id: "p" }),
+      ...(one.policy ? { policy: one.policy } : {}),
       note: presentation.resolveDefaultModelSettingsPresentation({ entries: everyone.entries, providers, settings: held, projectId: "p" }).providerNote,
       shown: {
         [TEXT]: state(held[TEXT], text.providers, text.entries),
