@@ -84,7 +84,8 @@ impl Main {
         let number = databases.asked;
         // What was shown is shown again, also in another pane that has the file.
         let place = databases.held.get(&key).and_then(|held| match &held.got {
-            Got::Read(database) => database.place(),
+            // While it is still being opened it has none of its own.
+            Got::Read(database) => database.place().or_else(|| held.place.clone()),
             _ => held.place.clone(),
         });
         let held = Held {

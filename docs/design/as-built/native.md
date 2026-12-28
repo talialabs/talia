@@ -1376,6 +1376,9 @@ draws no base: it is in the row's help and read out with the exact counts, which
   make can take longer than any check, and a long chain of such columns takes more stack than a
   thread has.
 - The check of the time runs between SQLite's steps only, so no step may run what the file wrote.
+  Views are off, and every statement that names something of the file finds no virtual table
+  (`SQLITE_PREPARE_NO_VTAB`): a schema can be made so that a listed "table" is either. A name that
+  is not proper UTF-8 is never put into a statement.
 
 ## The archive
 

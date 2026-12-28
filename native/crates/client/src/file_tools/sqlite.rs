@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, ErrorCode, MAIN_DB};
+use rusqlite::{Connection, ErrorCode, MAIN_DB, PrepFlags, Statement};
 
 /// The largest database that is opened (`BINARY_PREVIEW_MAX_BYTES`).
 pub const MAX_BYTES: usize = 50 * 1024 * 1024;
@@ -22,6 +22,8 @@ pub const MAX_COLUMNS: usize = 50;
 pub const CELL: usize = 1024;
 /// Stands for the value of a column that the file says how to make (`VIRTUAL`).
 pub const GENERATED: &str = "[generated]";
+/// Stands for the value of a column whose name is not proper text, which no statement can say.
+pub const UNNAMED: &str = "[not read]";
 /// All that SQLite may hold, for every database that is open together.
 const HEAP: u64 = 512 * 1024 * 1024;
 const HEADER: &[u8] = b"SQLite format 3\0";
@@ -214,6 +216,7 @@ fn connect(
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false)?;
+    connection.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_VIEW, false)?;
     // A name that is no column is an error, not a text.
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DQS_DML, false)?;
     connection.deserialize_read_exact(MAIN_DB, bytes, bytes.len(), true)?;
@@ -243,34 +246,59 @@ fn prepared(mut bytes: Vec<u8>) -> Result<(Vec<u8>, bool), Refused> {
     Ok((bytes, wal))
 }
 
+/// A statement that names what the file holds. It finds no virtual table: the code of one runs
+/// further statements, over whatever the file names. Views are off for the connection. A schema
+/// can be made so that a "table" of the list is either.
+fn of_file<'c>(connection: &'c Connection, sql: &str) -> Result<Statement<'c>, rusqlite::Error> {
+    connection.prepare_with_flags(sql, PrepFlags::SQLITE_PREPARE_NO_VTAB)
+}
+
+/// A name as it stands in the file, so that a statement that says it means nothing else.
+fn exact(value: ValueRef<'_>) -> Option<String> {
+    match value {
+        ValueRef::Text(bytes) => std::str::from_utf8(bytes).ok().map(str::to_owned),
+        _ => None,
+    }
+}
+
 fn list(connection: &Connection) -> Result<Vec<Table>, Refused> {
-    let mut statement = connection
-        .prepare(
-            "SELECT name FROM sqlite_schema WHERE type='table' AND substr(name, 1, 7) != \
-             'sqlite_' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name LIMIT 101",
-        )
-        .map_err(|error| refused(&error))?;
+    let mut statement = of_file(
+        connection,
+        "SELECT name FROM sqlite_schema WHERE type='table' AND substr(name, 1, 7) != \
+         'sqlite_' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name LIMIT 101",
+    )
+    .map_err(|error| refused(&error))?;
     let names = statement
-        .query_map([], |row| Ok(words(row.get_ref(0)?)))
+        .query_map([], |row| Ok(exact(row.get_ref(0)?)))
         .and_then(Iterator::collect::<Result<Vec<_>, _>>)
         .map_err(|error| refused(&error))?;
     if names.len() > MAX_TABLES {
         return Err(Refused::TooManyTables);
     }
     let table = |name| Table { name, count: None };
-    Ok(names.into_iter().map(table).collect())
+    Ok(names.into_iter().flatten().map(table).collect())
 }
 
-/// The columns of a table, and for each whether SQLite would work its value out as it is read.
-fn columns(connection: &Connection, table: &str) -> Result<Vec<(String, bool)>, rusqlite::Error> {
-    let mut statement = connection.prepare(&format!("PRAGMA table_xinfo({})", quoted(table)))?;
+/// A column, and what stands for its values where they are not read.
+type Column = (String, Option<&'static str>);
+
+fn columns(connection: &Connection, table: &str) -> Result<Vec<Column>, rusqlite::Error> {
+    let sql = format!("PRAGMA table_xinfo({})", quoted(table));
+    let mut statement = of_file(connection, &sql)?;
     let mut rows = statement.query([])?;
     let mut names = Vec::new();
     while let Some(row) = rows.next()? {
         // 1 is a hidden column of a virtual table, 2 one that is made as it is read.
         let kind = row.get::<_, i64>(6)?;
         if kind != 1 && names.len() < MAX_COLUMNS {
-            names.push((words(row.get_ref(1)?), kind == 2));
+            let name = row.get_ref(1)?;
+            let stand_in = if kind == 2 {
+                // What the file says how to make can take for ever, or more stack than there is.
+                Some(GENERATED)
+            } else {
+                exact(name).is_none().then_some(UNNAMED)
+            };
+            names.push((words(name), stand_in));
         }
     }
     Ok(names)
@@ -282,10 +310,9 @@ fn read(connection: &Connection, table: &str, page: u64) -> Result<Page, rusqlit
         return Ok(Page::default());
     }
     let fields: Vec<String> = { columns.iter() }
-        .map(|(name, made)| {
-            // What the file says how to make can take for ever, or more stack than there is.
-            if *made {
-                return format!("'{GENERATED}'");
+        .map(|(name, stand_in)| {
+            if let Some(stand_in) = stand_in {
+                return format!("'{stand_in}'");
             }
             let field = quoted(name);
             format!(
@@ -295,13 +322,14 @@ fn read(connection: &Connection, table: &str, page: u64) -> Result<Page, rusqlit
             )
         })
         .collect();
-    let mut statement = connection.prepare(&format!(
+    let sql = format!(
         "SELECT {} FROM {} LIMIT {} OFFSET {}",
         fields.join(","),
         quoted(table),
         PAGE + 1,
         page.saturating_mul(PAGE),
-    ))?;
+    );
+    let mut statement = of_file(connection, &sql)?;
     let mut found = statement.query([])?;
     let mut rows = Vec::new();
     let mut more = false;
@@ -401,11 +429,9 @@ impl Reader {
         );
         let started = Instant::now();
         // With a condition the rows are walked one by one, which can be stopped.
-        let count = connection.query_row(
-            &format!("SELECT count(*) FROM {} WHERE +1", quoted(&name)),
-            [],
-            |row| row.get::<_, i64>(0),
-        );
+        let sql = format!("SELECT count(*) FROM {} WHERE +1", quoted(&name));
+        let count = of_file(connection, &sql)
+            .and_then(|mut statement| statement.query_row([], |row| row.get::<_, i64>(0)));
         self.counted += started.elapsed();
         // Stopped for a new wish: counted again after it.
         if count.is_err() && self.shared.wish.load(Ordering::Acquire) != wish {
@@ -447,15 +473,14 @@ impl Reader {
 
     /// Does one thing that is to be done. False when there is nothing, or it was closed.
     fn step(&mut self) -> bool {
+        let Some((wish, wanted)) = self.take() else {
+            return false;
+        };
         if let Some(bytes) = self.bytes.take() {
-            let wish = self.shared.wish.load(Ordering::Acquire);
             self.open(bytes, wish);
             return true;
         }
-        match self.take() {
-            Some((wish, wanted)) => self.act(wish, wanted),
-            None => false,
-        }
+        self.act(wish, wanted)
     }
 
     fn run(mut self) {
@@ -753,6 +778,81 @@ mod tests {
         );
         let cell = &page(&database).rows[0][0];
         assert_eq!(cell.chars().count(), CELL);
+    }
+
+    /// Nothing comes of the listed "table" `name`: no row, and no count.
+    fn nothing_comes_of(sql: &str, name: &str) {
+        let database = opened(made(sql), Limits::default());
+        let tables = tables(&database);
+        let at = tables.iter().position(|(one, _)| one == name);
+        let at = at.unwrap_or_else(|| panic!("{name} is not listed: {tables:?}"));
+        assert_eq!(tables[at].1, None, "{name} was counted");
+        database.show(at, 0);
+        let page = database.view().page.expect("asked");
+        let rows = page.map(|page| page.rows.clone()).unwrap_or_default();
+        assert!(rows.is_empty(), "{name} was read: {rows:?}");
+    }
+
+    #[test]
+    fn a_view_that_is_listed_as_a_table_is_not_run() {
+        // A row of type table with no statement, over an index that has the view's name.
+        nothing_comes_of(
+            "CREATE TABLE t(a); CREATE VIEW v AS SELECT 'ran' AS a; CREATE INDEX i ON t(a); \
+             PRAGMA writable_schema=ON; \
+             UPDATE sqlite_schema SET name='v', sql='CREATE INDEX v ON t(a)' WHERE name='i'; \
+             INSERT INTO sqlite_schema SELECT 'table','v','t',rootpage,'' FROM sqlite_schema \
+             WHERE name='v' AND type='index';",
+            "v",
+        );
+        // A second table of its name that SQLite passes over.
+        nothing_comes_of(
+            "CREATE VIEW v AS SELECT 'ran' AS a; PRAGMA writable_schema=ON; \
+             INSERT INTO sqlite_schema VALUES('table','v','v',0,\
+             'CREATE TABLE IF NOT EXISTS v(a)');",
+            "v",
+        );
+    }
+
+    #[test]
+    fn a_virtual_table_that_is_listed_as_a_table_is_not_read() {
+        // A built-in one, which would check what the file says.
+        nothing_comes_of(
+            "CREATE TABLE t(a); CREATE INDEX pragma_integrity_check ON t(a); \
+             PRAGMA writable_schema=ON; \
+             INSERT INTO sqlite_schema SELECT 'table','pragma_integrity_check','t',rootpage,'' \
+             FROM sqlite_schema WHERE type='index';",
+            "pragma_integrity_check",
+        );
+        // One that is written so that the list does not know it.
+        nothing_comes_of(
+            "CREATE VIEW v AS SELECT 1 AS rowid, 'ran' AS body; \
+             CREATE VIRTUAL TABLE f USING fts5(body, content='v'); PRAGMA writable_schema=ON; \
+             UPDATE sqlite_schema SET sql=replace(sql,'CREATE VIRTUAL','CREATE  VIRTUAL') \
+             WHERE name='f';",
+            "f",
+        );
+    }
+
+    #[test]
+    fn a_name_that_is_no_proper_text_is_not_said_in_a_statement() {
+        // With the replacement letter in place of its bytes, each name is that of something else.
+        let mut bytes = made(
+            "CREATE TABLE t(cq, \"c\u{FFFD}\" AS ('ran')); INSERT INTO t(cq) VALUES ('kept'); \
+             CREATE TABLE wq(a); CREATE VIEW \"w\u{FFFD}\" AS SELECT 'ran';",
+        );
+        for (from, to) in [(b"cq", [b'c', 0xff]), (b"wq", [b'w', 0xff])] {
+            let found: Vec<usize> = { bytes.windows(2).enumerate() }
+                .filter(|(_, two)| two == from)
+                .map(|(at, _)| at)
+                .collect();
+            assert!(!found.is_empty());
+            for at in found {
+                bytes[at..at + 2].copy_from_slice(&to);
+            }
+        }
+        let database = opened(bytes, Limits::default());
+        assert_eq!(tables(&database), [("t".to_owned(), Some(1))]);
+        assert_eq!(page(&database).rows, [[UNNAMED, GENERATED]]);
     }
 
     /// Where the first page of the table `t` starts.
