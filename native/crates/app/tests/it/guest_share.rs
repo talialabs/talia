@@ -654,10 +654,12 @@ fn open_sent(name: &'static str, bytes: &str, guests: bool) -> Runtime<App> {
         _ => None,
     });
     let number = number.expect("it is got");
-    let bytes = base64::engine::general_purpose::STANDARD.decode(bytes);
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(bytes)
+        .expect("the file");
     change(&mut runtime, move |main| {
         let file = File {
-            bytes: bytes.expect("the file").into(),
+            bytes: bytes.clone().into(),
             decoded: None,
         };
         main.heard(Event::Fetched {

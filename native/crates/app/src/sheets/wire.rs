@@ -15,6 +15,7 @@ use crate::pdf::wire::{receive, send};
 pub const TILE: [u32; 2] = [1_024, 512];
 /// No picture has more pixels to a point.
 pub const DENSITY: f32 = 2.0;
+const PIXELS: u32 = 2;
 /// Which picture of a sheet: how many are to the left of it and above it.
 pub type Tile = [u32; 2];
 
@@ -176,12 +177,7 @@ impl Said {
     fn read(head: &Value, body: Vec<u8>) -> Option<Self> {
         if head["drawn"].is_u64() {
             let (width, height) = (small(&head["width"])?, small(&head["height"])?);
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "2 pixels to a point"
-            )]
-            let most = TILE.map(|side| side * DENSITY as u32);
+            let most = TILE.map(|side| side * PIXELS);
             let bytes = u64::from(width) * u64::from(height) * 4;
             if width > most[0] || height > most[1] || bytes == 0 || bytes != body.len() as u64 {
                 return None;

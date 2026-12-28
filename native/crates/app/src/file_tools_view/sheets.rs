@@ -191,7 +191,7 @@ fn keys(app: &mut App, event: &KeyEvent, tx: &mut Tx, key: &Key, sheet: usize) -
         Pressed::Right => [0, 1],
         Pressed::Escape => return main.unmark_sheet(key),
         Pressed::Command(letter) if command && letter.eq_ignore_ascii_case(&'a') => {
-            main.mark_line(key, None, None, false);
+            main.mark_sheet_line(key, None, None, false);
             return true;
         }
         Pressed::Command(letter) if command && letter.eq_ignore_ascii_case(&'c') => {
@@ -244,7 +244,7 @@ fn head(
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let further = tx.mods().shift;
             if let Some(main) = app.main_mut() {
-                main.mark_line(&of, row_at, column_at, further);
+                main.mark_sheet_line(&of, row_at, column_at, further);
             }
         })
         .child(

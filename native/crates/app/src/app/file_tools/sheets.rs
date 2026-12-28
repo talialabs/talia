@@ -141,11 +141,9 @@ impl Drawn<'_> {
     }
 }
 
-/// The rows and columns that stay in place, and the room they take.
+/// The room that the rows and columns take which stay in place.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Frozen {
-    pub rows: u32,
-    pub columns: u32,
     pub width: f32,
     pub height: f32,
 }
@@ -215,18 +213,13 @@ fn frozen(layout: &Layout, room: [f32; 2]) -> Frozen {
     let width = { layout.columns.get(columns as usize) }
         .copied()
         .unwrap_or_default();
-    let mut frozen = Frozen {
-        rows,
-        columns,
-        width,
-        height,
-    };
+    let mut frozen = Frozen { width, height };
     // Before the view is laid out its room is not known.
     if room[0] > 0.0 && width > (room[0] - numbers(layout)) * MOST_FROZEN {
-        (frozen.columns, frozen.width) = (0, 0.0);
+        frozen.width = 0.0;
     }
     if room[1] > 0.0 && height > (room[1] - HEAD) * MOST_FROZEN {
-        (frozen.rows, frozen.height) = (0, 0.0);
+        frozen.height = 0.0;
     }
     frozen
 }
@@ -768,10 +761,10 @@ impl Main {
                         self.file_tools.sheets.copied = Some(approval_text::named(&words));
                     }
                     Some(words) => self.file_tools.sheets.copied = Some(words),
-                    None => self.notify(
-                        Notice::warning("Nothing was copied")
-                            .text("These are too many cells. Mark at most 200,000."),
-                    ),
+                    None => {
+                        let words = "These are too many cells. Mark at most 200,000.";
+                        self.notify(Notice::warning("Nothing was copied").text(words));
+                    }
                 }
             }
         }
@@ -977,7 +970,7 @@ impl Main {
 
     /// Marks a row or a column, or with None for both the whole sheet; `further` from what is
     /// marked.
-    pub(crate) fn mark_line(
+    pub(crate) fn mark_sheet_line(
         &mut self,
         key: &Key,
         row: Option<u32>,
@@ -1106,9 +1099,9 @@ mod tests {
     fn frozen_cells_stay_unless_they_fill_the_room() {
         let layout = layout();
         let held = frozen(&layout, [800.0, 600.0]);
-        assert_eq!((held.columns, held.width, held.height), (2, 200.0, 20.0));
+        assert_eq!((held.width, held.height), (200.0, 20.0));
         let held = frozen(&layout, [260.0, 600.0]);
-        assert_eq!((held.columns, held.rows), (0, 1));
+        assert_eq!((held.width, held.height), (0.0, 20.0));
     }
 
     #[test]
