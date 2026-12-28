@@ -714,11 +714,20 @@ impl Main {
                     .and_then(|value| {
                         serde_json::from_value::<Listing>(value).map_err(|error| error.to_string())
                     });
+                // The pages may belong to another list by now.
+                let longer = longer.filter(|_| main.pulls.cursors.is_some());
+                let read = &mut main.pulls.reads[which as usize];
                 match listing {
                     // What a row asks may still be answered.
                     Ok(listing) if same && read.data.as_ref() == Some(&listing) => {
                         read.error = None;
                         read.stamp = main.pull_checks.stamp();
+                        if let Some(grown) = longer {
+                            // A page after these may have failed: they go on from here again.
+                            read.request = wanted.clone();
+                            read.answered = wanted;
+                            main.pulls.take_longer_page(grown);
+                        }
                         main.size_pulls();
                         return;
                     }

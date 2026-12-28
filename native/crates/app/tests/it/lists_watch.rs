@@ -187,8 +187,8 @@ fn a_list_is_read_when_the_server_says_that_it_changed() {
     assert_eq!(count(&runtime, PULLS), before + 9);
 }
 
-#[test]
-fn the_pages_of_load_more_stay_until_the_longer_one_is_there() {
+/// The list with a second page under the first and a third to go on to, and both as one answer.
+fn two_pages() -> (Runtime<App>, Value) {
     let mut runtime = open("pulls");
     let mut first = pulls_scenes::listing("all");
     first["nextCursors"] = json!({"github.com Harbour/Lighthouse": "two"});
@@ -197,12 +197,44 @@ fn the_pages_of_load_more_stay_until_the_longer_one_is_there() {
     change(&mut runtime, |main| main.open_page(Page::Pulls));
     answer_pulls(&mut runtime, known, &Ok(first));
     press(&mut runtime, "pull-more");
-    let mut second = pulls_scenes::listing("all");
+    let mut both = pulls_scenes::listing("all");
+    both["nextCursors"] = json!({"github.com Harbour/Lighthouse": "three"});
+    let mut second = both.clone();
     second["entries"].as_array_mut().expect("rows").truncate(1);
     second["entries"][0]["number"] = json!(12);
-    second["nextCursors"] = json!({"github.com Harbour/Lighthouse": "three"});
+    let last = second["entries"][0].clone();
+    both["entries"].as_array_mut().expect("rows").push(last);
     let known = count(&runtime, PULLS) - 1;
     answer_pulls(&mut runtime, known, &Ok(second));
+    (runtime, both)
+}
+
+#[test]
+fn load_more_is_there_again_after_a_page_that_failed() {
+    let (mut runtime, both) = two_pages();
+    let known = count(&runtime, PULLS);
+    press(&mut runtime, "pull-more");
+    answer_pulls(&mut runtime, known, &Err(refusal()));
+    assert!(main_of(&runtime).pulls.error().is_some());
+    assert!(runtime.find("pull-more").is_none());
+
+    // The list is what it was, and goes on from where it did.
+    let known = count(&runtime, PULLS);
+    pass(&mut runtime, 5 * MINUTE);
+    answer_pulls(&mut runtime, known, &Ok(both));
+    assert!(main_of(&runtime).pulls.error().is_none());
+    let known = count(&runtime, PULLS);
+    press(&mut runtime, "pull-more");
+    let sent = asked(&runtime, PULLS).split_off(known);
+    assert_eq!(
+        sent[0]["cursors"],
+        json!({"github.com Harbour/Lighthouse": "three"})
+    );
+}
+
+#[test]
+fn the_pages_of_load_more_stay_until_the_longer_one_is_there() {
+    let (mut runtime, _) = two_pages();
     let there = |runtime: &Runtime<App>| {
         for key in [row(44), row(12), "pull-more".to_owned()] {
             assert!(runtime.find(&key).is_some(), "no {key}");
