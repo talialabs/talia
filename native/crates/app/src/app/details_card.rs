@@ -148,6 +148,16 @@ impl Main {
         self.details_hidden() && !self.card_floats()
     }
 
+    /// The card is on the screen, if its server is the one with the keyboard.
+    #[must_use]
+    pub(crate) fn card_drawn(&self) -> bool {
+        if self.card_inline.get() {
+            !self.details_hidden()
+        } else {
+            self.card_floats()
+        }
+    }
+
     /// The card has no place beside the open thread: the person put it away there, or it starts
     /// that way.
     #[must_use]

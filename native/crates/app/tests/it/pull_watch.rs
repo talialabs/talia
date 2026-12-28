@@ -1,11 +1,13 @@
 //! An open pull request is read again by itself, at the web app's times.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
-use talia_native::app::{App, poll};
+use talia_native::app::pullwork::At;
+use talia_native::app::{App, Main, poll, settings};
 use talia_native::{issues_scenes, pulls_scenes, scenes};
 use talia_native_client::{Action, Event, News, Refusal};
 
@@ -373,4 +375,185 @@ fn a_conversation_whose_refresh_failed_comes_back_with_the_page() {
     heard(&mut runtime, ACTIVITY, nothing);
     let page = main_of(&runtime).pull_page().expect("a page");
     assert!(page.error.is_none() && page.said_error.is_none());
+}
+
+/// A thread whose details card names a pull request, read at the start.
+fn open_card() -> Runtime<App> {
+    card_in(scene_timed("pull-fix", now))
+}
+
+fn card_in(mut runtime: Runtime<App>) -> Runtime<App> {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"environment": {"capabilities": {"pullRequestChecks": true}}}));
+        assert!(!main.details_hidden());
+    });
+    pass(&mut runtime, 0);
+    runtime
+}
+
+/// The thread list says that the pull request is over.
+fn listed_as(runtime: &mut Runtime<App>, state: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let open = main.thread_id().map(str::to_owned);
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            if Some(&row.id) != open.as_ref() {
+                continue;
+            }
+            for link in Arc::make_mut(&mut Arc::make_mut(row).pulls) {
+                if let Some(snapshot) = &mut link.snapshot {
+                    snapshot.state = state.to_owned();
+                }
+            }
+        }
+        main.show_at_once(view);
+    });
+    pass(runtime, 0);
+}
+
+#[test]
+fn the_details_card_is_read_again_every_ten_minutes_and_its_checks_each_minute() {
+    let mut runtime = open_card();
+    let before = counts(&runtime);
+    let forgotten = asked(&runtime, INVALIDATE).len();
+    pass(&mut runtime, 59 * SECOND);
+    assert_eq!(since(&runtime, before), [0, 0, 0]);
+    pass(&mut runtime, SECOND);
+    assert_eq!(since(&runtime, before), [0, 0, 1]);
+    pass(&mut runtime, 8 * MINUTE);
+    assert_eq!(since(&runtime, before)[0], 0);
+    pass(&mut runtime, MINUTE);
+    assert_eq!(since(&runtime, before)[..2], [1, 0]);
+    assert_eq!(asked(&runtime, INVALIDATE).len(), forgotten);
+}
+
+#[test]
+fn what_the_thread_list_says_has_the_card_read_again_and_the_server_forgets_nothing() {
+    let mut runtime = open_card();
+    let before = counts(&runtime);
+    let forgotten = asked(&runtime, INVALIDATE).len();
+    listed_as(&mut runtime, "merged");
+    // The server would only say what it said just now.
+    assert_eq!(since(&runtime, before)[0], 0);
+    pass(&mut runtime, 65 * SECOND);
+    assert_eq!(since(&runtime, before)[0], 1);
+    let page = main_of(&runtime).pullwork_detail(At::Card);
+    let mut merged = page.is_some().then(pulls_scenes::detail).expect("read");
+    merged["number"] = json!(52);
+    merged["state"] = json!("merged");
+    heard(&mut runtime, DETAIL, merged);
+    let read = main_of(&runtime).pullwork_detail(At::Card).expect("read");
+    assert_eq!(read.state, "merged");
+    // It is over: nothing is asked for it any more.
+    pass(&mut runtime, 30 * MINUTE);
+    assert_eq!(since(&runtime, before)[0], 1);
+    assert_eq!(asked(&runtime, INVALIDATE).len(), forgotten);
+}
+
+/// Whether the card is read by `change` and in the minutes after it, with somebody at the app.
+fn goes_on(runtime: &mut Runtime<App>, change: impl FnOnce(&mut Runtime<App>)) -> bool {
+    let before = counts(runtime);
+    change(runtime);
+    settle(runtime);
+    pass(runtime, 11 * MINUTE);
+    let read = since(runtime, before);
+    if read == [0, 0, 0] {
+        return false;
+    }
+    assert_eq!(read[0], 1, "{read:?}");
+    heard(runtime, DETAIL, card_detail());
+    true
+}
+
+/// What the server says of the card's pull request.
+fn card_detail() -> Value {
+    let mut detail = pulls_scenes::detail();
+    detail["number"] = json!(52);
+    detail["state"] = json!("open");
+    detail
+}
+
+type Change = fn(&mut Main);
+
+#[test]
+fn a_details_card_that_is_not_drawn_asks_for_nothing() {
+    let on = |change: Change| {
+        move |runtime: &mut Runtime<App>| {
+            runtime.update(move |app, _| change(app.main_mut().expect("the main screen")));
+        }
+    };
+    let ways: [(&str, Change, Change); 3] = [
+        (
+            "put away",
+            |main| main.hide_details(true),
+            |main| main.hide_details(false),
+        ),
+        (
+            "without the row",
+            |main| main.show_on_card("branch", false),
+            |main| main.show_on_card("branch", true),
+        ),
+        (
+            "under the settings",
+            |main| main.open_settings(settings::Page::Home),
+            Main::close_settings,
+        ),
+    ];
+    for (name, away, back) in ways {
+        let mut runtime = open_card();
+        assert!(goes_on(&mut runtime, |_| {}), "{name}: before");
+        assert!(!goes_on(&mut runtime, on(away)), "{name}: away");
+        assert!(goes_on(&mut runtime, on(back)), "{name}: back");
+    }
+}
+
+#[test]
+fn in_a_narrow_window_the_details_card_is_read_while_it_is_open_over_it() {
+    let mut runtime = card_in(crate::scene_in("pull-fix", (1100.0, 800.0), now));
+    assert!(!goes_on(&mut runtime, |_| {}));
+    let press = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+    };
+    assert!(goes_on(&mut runtime, press));
+    crate::double_press::wait(&mut runtime, 2.0);
+    assert!(!goes_on(&mut runtime, press));
+}
+
+#[test]
+fn a_details_card_rests_with_nobody_there_and_is_read_when_somebody_comes_back() {
+    let mut runtime = open_card();
+    for _ in 0..6 {
+        pass_unused(&mut runtime, MINUTE);
+    }
+    let before = counts(&runtime);
+    for _ in 0..20 {
+        pass_unused(&mut runtime, MINUTE);
+    }
+    assert_eq!(since(&runtime, before), [0, 0, 0]);
+    pass(&mut runtime, 0);
+    assert_eq!(since(&runtime, before)[0], 1);
+}
+
+#[test]
+fn what_the_thread_list_says_is_read_twice_and_again_after_a_failure() {
+    let mut runtime = open_card();
+    pass(&mut runtime, 2 * MINUTE);
+    let before = counts(&runtime);
+    listed_as(&mut runtime, "closed");
+    assert_eq!(since(&runtime, before)[0], 1);
+    // The server still had the older answer.
+    heard(&mut runtime, DETAIL, card_detail());
+    pass(&mut runtime, 64 * SECOND);
+    assert_eq!(since(&runtime, before)[0], 1);
+    pass(&mut runtime, SECOND);
+    assert_eq!(since(&runtime, before)[0], 2);
+    refuse(&mut runtime, DETAIL);
+    pass(&mut runtime, 65 * SECOND);
+    assert_eq!(since(&runtime, before)[0], 3);
+    heard(&mut runtime, DETAIL, card_detail());
+    pass(&mut runtime, 5 * MINUTE);
+    assert_eq!(since(&runtime, before)[0], 3);
 }

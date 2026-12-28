@@ -11,6 +11,9 @@ Jira, and the threads that work on them.
   on GitHub (`github/summaries.rs`): one GraphQL request instead of a whole detail for each, so that
   the app can look at linked issues every minute. The app is told by the capability
   `gitHubIssueSummaries`, which upstream's contract does not have; the unmodified web app never asks.
+  What was read of each issue on GitHub is held for 30 s, as a detail is, so that a second app on the
+  server costs nothing (`service/together.rs`); a write, a `refresh` or a read of the whole issue
+  forgets it.
 - The tracker is behind `IssueTracker` (`tracker.rs`); `service.rs` picks it by the project's
   binding, then by its repository (and a fork's parent on the same server), reads several projects at
   once and keeps a detail for 30 s. GitHub's tracker goes through the pull requests' client, so it

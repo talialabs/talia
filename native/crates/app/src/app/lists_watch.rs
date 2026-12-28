@@ -9,17 +9,21 @@ use talia_native_client::pull_refresh::Told;
 use talia_native_client::time::Millis;
 
 use super::Main;
-use super::in_use::Look;
+use super::in_use::{Look, Place};
 use super::pages::Page;
 
 const EVERY: Millis = 300_000;
 /// What is younger is not read again on coming back to the app (`LIVE_REFRESH_MIN_INTERVAL_MS`).
 const JUST_READ: Millis = 10_000;
+/// Nor when it comes out from under the settings (`staleTimeMs`).
+const FRESH: Millis = 30_000;
 
 #[derive(Debug, Default)]
 pub(super) struct State {
     pub(super) pulls: List,
     pub(super) issues: List,
+    /// The settings lay over them at the last look.
+    covered: bool,
 }
 
 /// When a list was read.
@@ -43,10 +47,17 @@ impl List {
     }
 
     /// Whether it is to be read again, and when to look again. `idle`: no answer is on its way.
-    fn due(&mut self, now: Millis, look: Look, idle: bool) -> (bool, Option<Millis>) {
+    fn due(
+        &mut self,
+        now: Millis,
+        look: Look,
+        appears: bool,
+        idle: bool,
+    ) -> (bool, Option<Millis>) {
         let age = now - *self.read.get_or_insert(now);
         let late = look.used && age >= EVERY;
-        let due = idle && (self.told || look.came && age >= JUST_READ || late);
+        let back = look.came && age >= JUST_READ || appears && age >= FRESH;
+        let due = idle && (self.told || back || late);
         let wait = if due || late { EVERY } else { EVERY - age };
         (due, look.used.then_some(now + wait))
     }
@@ -54,14 +65,21 @@ impl List {
 
 impl Main {
     /// Reads the lists on the screen that are due. Returns when to look again.
-    pub(crate) fn lists_watch_tick(&mut self, now: Millis, look: Look) -> Option<Millis> {
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
+    pub(super) fn lists_watch_tick(
+        &mut self,
+        now: Millis,
+        look: Look,
+        place: Place,
+    ) -> Option<Millis> {
+        let covered = place == Place::Covered;
+        let appears = std::mem::replace(&mut self.lists_watch.covered, covered) && !covered;
+        if covered || !matches!(self.view.connection, Connection::Connected { .. }) {
             return None;
         }
         let pulls = if self.shows_page(Page::Pulls) {
             self.follow_pull_refreshes();
             let idle = !self.pulls.on_its_way();
-            let (due, next) = self.lists_watch.pulls.due(now, look, idle);
+            let (due, next) = self.lists_watch.pulls.due(now, look, appears, idle);
             if due {
                 self.in_page(Page::Pulls, Self::read_pulls_again);
                 self.lists_watch.pulls.read = Some(now);
@@ -73,7 +91,7 @@ impl Main {
         };
         let issues = if self.shows_page(Page::Issues) {
             let idle = !self.issues.on_its_way();
-            let (due, next) = self.lists_watch.issues.due(now, look, idle);
+            let (due, next) = self.lists_watch.issues.due(now, look, appears, idle);
             if due {
                 self.read_issues_again();
                 self.lists_watch.issues.read = Some(now);

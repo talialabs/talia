@@ -58,6 +58,22 @@ impl IssueTracker for Counting {
             rest,
         })
     }
+    fn reads_summaries(&self) -> bool {
+        true
+    }
+    async fn summaries(
+        &self,
+        _: Scope<'_>,
+        keys: &[&str],
+    ) -> Result<Vec<Map<String, Value>>, TrackerError> {
+        let read = self.reads.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Some(held) = &self.held {
+            held.notified().await;
+        }
+        let summary =
+            |key: &&str| Map::from_iter([("key".into(), json!(key)), ("read".into(), json!(read))]);
+        Ok(keys.iter().map(summary).collect())
+    }
     async fn comments(&self, _: At<'_>, _: &str) -> Result<Value, TrackerError> {
         unreachable!()
     }
@@ -145,6 +161,25 @@ async fn read(service: &IssueService, refresh: bool) -> Value {
     service.detail(issue(refresh)).await.unwrap()["read"].clone()
 }
 
+/// By which read the issues 7 and 8 are known, asked for together.
+async fn together(service: &IssueService) -> [Value; 2] {
+    let input = json!({
+        "projectId": "app", "tracker": "github", "scope": "Acme/App", "keys": ["7", "8"],
+    });
+    let read = service.summaries(serde_json::from_value(input).unwrap());
+    let read = read.await.unwrap();
+    [read[0]["read"].clone(), read[1]["read"].clone()]
+}
+
+/// A comment on issue 7, which fails.
+async fn write(service: &IssueService) {
+    let comment = json!({
+        "projectId": "app", "tracker": "github", "scope": "Acme/App", "key": "7", "body": "hi",
+    });
+    let comment = service.comment(serde_json::from_value(comment).unwrap());
+    assert!(comment.await.is_err());
+}
+
 #[tokio::test]
 async fn an_issue_is_read_once_in_half_a_minute_unless_asked_again() {
     let tracker = Arc::new(Counting::default());
@@ -165,13 +200,7 @@ async fn a_write_that_fails_still_has_the_next_read_look_again() {
     let clock = ManualClock::at(0);
     let service = service(&tracker, &clock);
     assert_eq!(read(&service, false).await, 1);
-    let comment = json!({
-        "projectId": "app", "tracker": "github", "scope": "Acme/App", "key": "7", "body": "hi",
-    });
-    let failed = service
-        .comment(serde_json::from_value(comment).unwrap())
-        .await;
-    assert!(failed.is_err());
+    write(&service).await;
     assert_eq!(read(&service, false).await, 2);
 }
 
@@ -205,4 +234,62 @@ async fn a_read_that_failed_is_not_kept() {
     assert!(service.detail(issue(false)).await.is_err());
     assert!(service.detail(issue(false)).await.is_err());
     assert_eq!(tracker.reads.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn what_was_read_together_is_forgotten_by_a_write_and_by_a_newer_read() {
+    let tracker = Arc::new(Counting::default());
+    let clock = ManualClock::at(0);
+    let service = service(&tracker, &clock);
+    let together = async || together(&service).await;
+    assert_eq!(together().await, [1, 1]);
+    assert_eq!(together().await, [1, 1]);
+    write(&service).await;
+    // Only the one that was written to is read again.
+    assert_eq!(together().await, [2, 1]);
+    // The issue was read whole since.
+    assert_eq!(read(&service, false).await, 3);
+    assert_eq!(together().await, [4, 1]);
+    clock.advance(Duration::from_secs(30)).await;
+    assert_eq!(together().await, [5, 5]);
+}
+
+fn slow() -> (Arc<Notify>, Arc<Counting>) {
+    let held = Arc::new(Notify::new());
+    let tracker = Counting {
+        held: Some(held.clone()),
+        ..Counting::default()
+    };
+    (held, Arc::new(tracker))
+}
+
+#[tokio::test]
+async fn two_apps_that_ask_for_linked_issues_at_once_share_one_read() {
+    let (held, tracker) = slow();
+    let service = service(&tracker, &ManualClock::at(0));
+    let release = async {
+        // Enough for a read of each.
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+            held.notify_one();
+        }
+    };
+    let (first, second, ()) = tokio::join!(together(&service), together(&service), release);
+    assert_eq!([first, second], [[1, 1], [1, 1]]);
+    assert_eq!(tracker.reads.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn what_was_asked_for_before_a_write_is_not_held_after_it() {
+    let (held, tracker) = slow();
+    let service = service(&tracker, &ManualClock::at(0));
+    let write = async {
+        tokio::task::yield_now().await;
+        write(&service).await;
+        held.notify_one();
+    };
+    let (before, ()) = tokio::join!(together(&service), write);
+    assert_eq!(before, [1, 1]);
+    held.notify_one();
+    assert_eq!(together(&service).await, [2, 2]);
 }

@@ -3,6 +3,8 @@
 //! (`ThreadDetailsPrRow.tsx`, `pullRequestDetail.logic.ts`, `ThreadPullRequestsPanel.tsx`).
 //! `tests/upstream/pullwork.mjs` records the web app's answers.
 
+use std::cmp::Ordering;
+
 use serde_json::{Value, json};
 
 use crate::commits::pulls::{Check, Detail, RUN_ACTION};
@@ -10,7 +12,7 @@ use crate::composer_tokens;
 use crate::quotes;
 use crate::review::{self, Record};
 use crate::thread_pulls::Snapshot;
-use crate::time::millis;
+use crate::time::{Millis, millis};
 
 /// How many findings are named.
 const FINDING_LIMIT: usize = 20;
@@ -477,13 +479,29 @@ fn checks_state(checks: &[Check]) -> Option<&'static str> {
     }
 }
 
+/// The thread's row knows more than what was read (`comparePullRequestSummaries`): a merged one is
+/// final, then the later change is, then what the server saw later, as checks go on without one.
+fn row_is_newer(said: &Snapshot, read: &Detail, changed: Millis) -> bool {
+    let time = |at: Option<&str>| at.and_then(millis);
+    let merged = said.state == "merged";
+    if merged != (read.state == "merged") {
+        return merged;
+    }
+    time(said.updated_at.as_deref()).is_some_and(|at| match at.cmp(&changed) {
+        Ordering::Equal => {
+            let seen = time(said.synced_at.as_deref()).zip(read.observed_at);
+            seen.is_some_and(|(row, read)| row > read)
+        }
+        order => order == Ordering::Greater,
+    })
+}
+
 /// What is said of a linked pull request once it has been read as well: the read one where it is
 /// not older than what the thread's row says (`newestPullRequestSummary`).
 #[must_use]
 pub fn live(said: Option<&Snapshot>, read: &Detail) -> Option<Snapshot> {
-    let time = |at: Option<&str>| at.and_then(millis);
-    let fresh = time(read.updated_at.as_deref())?;
-    if said.is_some_and(|said| time(said.updated_at.as_deref()).is_some_and(|at| at > fresh)) {
+    let changed = read.updated_at.as_deref().and_then(millis)?;
+    if said.is_some_and(|said| row_is_newer(said, read, changed)) {
         return None;
     }
     let mut live = said.cloned().unwrap_or_default();
@@ -631,7 +649,41 @@ mod tests {
             updated_at: Some("2026-12-21T09:00:00Z".into()),
             ..read
         };
+        // Merged is final, whatever the dates say.
+        assert!(live(Some(&said), &older).is_some());
+        let older = Detail {
+            state: "open".into(),
+            ..older
+        };
         assert_eq!(live(Some(&said), &older), None);
+    }
+
+    /// Checks end without a change of the pull request.
+    #[test]
+    fn of_two_that_say_the_same_change_the_one_seen_later_is_said() {
+        let at = "2026-12-21T10:00:00Z";
+        let seen = millis("2026-12-21T10:05:00Z").expect("a time");
+        let said = |synced: &str| Snapshot {
+            state: "open".into(),
+            updated_at: Some(at.into()),
+            synced_at: Some(synced.into()),
+            checks_state: Some("passing".into()),
+            ..Snapshot::default()
+        };
+        let read = Detail {
+            state: "open".into(),
+            updated_at: Some(at.into()),
+            observed_at: Some(seen),
+            ..Detail::default()
+        };
+        assert_eq!(live(Some(&said("2026-12-21T10:06:00Z")), &read), None);
+        assert!(live(Some(&said("2026-12-21T10:04:00Z")), &read).is_some());
+        // A server that does not say when it saw it.
+        let undated = Detail {
+            observed_at: None,
+            ..read
+        };
+        assert!(live(Some(&said("2026-12-21T10:06:00Z")), &undated).is_some());
     }
 
     #[test]

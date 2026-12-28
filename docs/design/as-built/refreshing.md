@@ -3,7 +3,8 @@
 T3 Code at the pin (e6cb4d2). To be gone through again with the next pin. "Shown" = when it comes on the screen and the answer is older than the
 time given. "Return" = the window comes to the front, 10 s at the least after the last read. T3
 Code's clocks marked * stop while the window is hidden and after 6 minutes without a key or pointer.
-The native app has the same brakes (`app/in_use.rs`). On a new connection T3 Code reads everything on
+The native app has the same brakes (`app/in_use.rs`), and nothing is read by a clock under the
+settings or the usage page, nor for a details card that is not drawn (`Main::card_drawn`). On a new connection T3 Code reads everything on
 the screen again; the native app what was lost, the lists on the screen, and the open pull request.
 
 | Place | T3 Code app | Native app | Server holds (both) | |
@@ -16,8 +17,8 @@ the screen again; the native app what was lost, the lists on the screen, and the
 | Server's word (`pullRequests.subscribeRefreshes`: turn, push, change, checks run again) | followed | the open page and the list follow it | | same |
 | List of pull requests | shown 30 s, 5 min*, return, server's word | same (`app/lists_watch.rs`); shown: each time the page is opened | 30 s | same |
 | List of issues | shown 30 s, 5 min*, return; the pages of "Load more" too | same; shown: each time the page is opened | none | same |
-| Linked issue: row, card, list, tab | shown 30 s | shown 30 s, and 1 min (closed 10 min) where read together | 30 s, together: none | wanted difference |
-| Pull request in the details card | detail 10 min*, checks 45/60 s*, return | when the link's snapshot changes; it first makes the server forget | as above | waste |
+| Linked issue: row, card, list, tab | shown 30 s | shown 30 s, and 1 min (closed 10 min) where read together | 30 s, together too | wanted difference |
+| Pull request in the details card | detail 10 min*, checks 45/60 s*, return | same, and on the server's word; also when the thread list says something new of it: at once if the last read is 65 s old, and once more a minute later, as the server may hold an older answer | as above | wanted difference |
 | Linked pull requests in rows | server's sync: 1 min, quiet ones 5 min | same | | same |
 | Pull request known by its branch, in rows | 60 s, rows in sight | 60 s, all rows, hidden too | answers from what it holds | same cost at GitHub (none) |
 | Threads linked to a pull request | at once and on the server's word | with a press of Refresh, the server's word on the pull request, a new connection | | stale, small |
@@ -30,8 +31,8 @@ the screen again; the native app what was lost, the lists on the screen, and the
 | Diff of the checkout | shown and return (10 s), after changes | when the server says the checkout changed | | small |
 | Settings, source control | return | opened, changed, new connection | 10 s | small |
 | Machine load | 15 s | 15 s | | same |
-| Card over a link to a pull request or an issue, in a message | each time it opens: 60 s, issue 30 s | once in a run of the app (`app/links.rs`) | as above | **stale** |
-| Comment or commit such a link names | with the card, 60 s | once found, never again | 60 s | tiny |
+| Card over a link to a pull request or an issue, in a message | each time it opens: 60 s, issue 30 s | same (`app/links.rs`) | as above | same |
+| Comment or commit such a link names | with the card, 60 s | same | 60 s | same |
 | Sign-in and installation of an agent | the server's stream | same | | same |
 | Usage limits of the accounts | server: every 5 min by the setting; the usage page when it opens | same, the page at most each 5 min by itself | | same |
 | Workflow runs, and the run that is open | the server's stream; the run when the list says that it changed | same, and when the page opens | | same |
@@ -39,20 +40,31 @@ the screen again; the native app what was lost, the lists on the screen, and the
 
 ## GitHub's side of one hour
 
-Counted before the open page and the lists had their clocks; to be counted again with the details card.
+Counted by `crates/talia-pull-requests/tests/upstream/hour.mjs`: T3 Code's own services on a scripted
+GitHub and a clock moved by hand, asked at the times above; talia's server asks the same for the same
+calls (`it::answers`, `it::against_recording`). An hour in use, one linked pull request that somebody
+works on, one linked issue. Requests, and in brackets the points of GitHub's published rule and the
+REST requests, where "free" is a 304. "Before" is the app that read once (before #339, #340 and #353).
 
-T3 Code's own `PullRequestService` on a scripted GitHub and a clock of its own, asked at the times
-above; talia's server asks the same for the same calls (`it::answers`, `it::against_recording`).
-Points by GitHub's published rule, from the query texts. "Free" is a 304.
+| One hour | Apps | T3 Code | Native before | Native now |
+|---|---|---|---|---|
+| thread open with its details card, checks at rest | 1 | 245 (122; REST 64, free 59) | 66 (63; REST 3) | 304 (181; REST 64, free 59) |
+| | 2 | 423 (182; REST 123, free 118) | 67 (64; REST 3) | 482 (241; REST 123, free 118) |
+| the same, checks running all hour | 1 | 311 (144; REST 86, free 81) | 66 (63; REST 3) | 370 (203; REST 86, free 81) |
+| | 2 | 318 (147; REST 88, free 83) | 67 (64; REST 3) | 377 (206; REST 88, free 83) |
+| list of pull requests | 1 | 40 (144; REST 4) | 4 (12; REST 1) | 40 (144; REST 4) |
+| | 2 | 77 (288; REST 5) | 7 (24; REST 1) | 77 (288; REST 5) |
+| list of issues | 1 | 12 (12) | 1 (1) | 12 (12) |
+| | 2 | 24 (24) | 2 (2) | 24 (24) |
+| app in the background | 1 or 2 | 60 (60) | 61 (61) | 61 (61) |
 
-| 20 linked, 5 watched (one with running checks), one open page with running checks, the list | Requests | GraphQL points | REST counted / free |
-|---|---|---|---|
-| T3 Code, one app | 577 | 458 | 125 / 116 |
-| T3 Code, two apps on one server | 817 | 538 | 205 / 196 |
-| native before, one app | 191 | 210 | 4 / 0 |
-| native before, two apps on one server | 191 | 210 | 4 / 0 |
-
-Of it, alone: linked 60 requests and 60 points; watched 120 and 120; the open page 361 and 134 (two
-apps: 601 and 214); the list 40 and 144, with two apps too. The native app was cheap because it did
-not look. Ten linked issues of one repository, by the clock and not run: T3 Code 10 requests and
-points each time they come into sight; native 60 an hour while in sight, 120 with two apps.
+Above T3 Code in three places. Linked issues in sight are read each minute, 60 requests of one point an
+hour for up to 64 issues of a repository, one app or two; T3 Code reads each once when it comes into
+sight (ten linked issues: ten requests each time). One request in all for a row whose pull request
+is known by its branch, as the native app looks at rows out of sight too. And, not in the table, each change that the thread
+list tells of the card's pull request costs up to two more reads of its detail, at most one in 65 s, and one each 65 s while it fails. In the background it is the
+server's own look at the linked pull request, each minute, in both; one that nobody touched for half an
+hour is looked at every five minutes. Pull requests an agent watches come on top, 120 an hour each at
+the most, the same in both. The second app asks 35 s after the first here; closer together they share
+more. The read of linked issues is talia's own and is put in by its rule (one request, held for 30 s),
+which `two_apps_that_look_every_minute_cost_what_one_does` tests.

@@ -1,5 +1,6 @@
-//! The open pull request is read again by itself, at the web app's times
-//! (`usePullRequestDetail`, `PullRequestDetailPanel` and `state/pullRequests.ts`): on its clocks,
+//! The open pull request, and the one on the details card, are read again by themselves, at the web
+//! app's times (`usePullRequestDetail`, `PullRequestDetailPanel`, `ThreadDetailsPrRow` and
+//! `state/pullRequests.ts`): on their clocks,
 //! when somebody comes back to the app, when the server says that it may have changed, and over a
 //! new connection. What was read stays on the page until the answer is there, and stays when none
 //! comes.
@@ -15,10 +16,12 @@ use talia_native_client::{Call, News, Refusal};
 
 use super::{Page, Shown, Then};
 use crate::app::Main;
-use crate::app::in_use::Look;
+use crate::app::in_use::{Look, Place};
 
 /// A little more than the server holds it (`refreshIntervalMs`).
 const DETAIL_EVERY: Millis = 65_000;
+/// The same for the row of the details card (`ThreadDetailsPrRow`), which rests with the user.
+const CARD_EVERY: Millis = 10 * 60_000;
 /// What is younger is not read again when it comes on the screen (`staleTimeMs`).
 const FRESH: Millis = 60_000;
 const CHECKS_FRESH: Millis = 45_000;
@@ -30,12 +33,19 @@ pub(super) struct State {
     /// During a look. What is asked for between two is as old as the next one says: the last can be
     /// long ago.
     now: Option<Millis>,
-    /// The pages that were on the screen at the last look.
-    shown: HashSet<String>,
+    /// What was on the screen at the last look, and whether as a page or on the details card.
+    shown: HashSet<(String, Where)>,
     /// Which connection it was at the last look (`Main::handoff`): it can go and come between two.
     connection: Option<u64>,
     following: Option<u64>,
     heard: Heard,
+}
+
+/// Where a pull request is on the screen. The card shows neither its conversation nor its stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Where {
+    Page,
+    Card,
 }
 
 /// One of the questions a page is read with.
@@ -73,6 +83,11 @@ pub(super) struct Reads {
     activity: Part,
     stack: Part,
     checks: Part,
+    /// Since when the thread list says something else of it than when it was read. The server may
+    /// hold an older answer for a while, so one read may not be enough.
+    listed: Part,
+    /// What is on its way is the read that was enough for that, if it comes.
+    for_listed: bool,
     /// The change the conversation was last read for.
     talked: Option<String>,
     /// The host does not tell the checks alone.
@@ -89,6 +104,8 @@ impl Reads {
         self.activity.waiting = false;
         self.stack.waiting = false;
         self.checks.waiting = false;
+        self.listed = Part::default();
+        self.for_listed = false;
         self.talked = None;
     }
 
@@ -99,6 +116,27 @@ impl Reads {
         }
     }
 
+    /// The thread list says something else of it now.
+    pub(super) fn note_listed(&mut self) {
+        self.listed = Part {
+            told: true,
+            ..Part::default()
+        };
+    }
+
+    /// The detail is asked for again. What the server holds is no older than `FRESH`.
+    fn ask_detail(&mut self, now: Option<Millis>) {
+        self.detail.ask(now);
+        let enough = now.is_some_and(|now| self.listed.age(now) >= FRESH);
+        self.for_listed = self.listed.told && enough;
+        self.listed.told &= !enough;
+    }
+
+    /// It could not be read. What the thread list said is still to be read, at the next time.
+    fn missed_detail(&mut self) {
+        self.listed.told |= std::mem::take(&mut self.for_listed);
+    }
+
     /// What was asked for since the last look was asked for now.
     fn date(&mut self, now: Millis) {
         for part in [
@@ -106,6 +144,7 @@ impl Reads {
             &mut self.activity,
             &mut self.stack,
             &mut self.checks,
+            &mut self.listed,
         ] {
             part.asked.get_or_insert(now);
         }
@@ -133,30 +172,36 @@ struct Due {
 
 impl Page {
     /// `alone`: the server can be asked for the checks alone.
-    fn due(&mut self, now: Millis, look: Look, appears: bool, alone: bool) -> Due {
+    fn due(&mut self, now: Millis, look: Look, at: Where, appears: bool, alone: bool) -> Due {
         let reads = &mut self.reads;
+        let whole = at == Where::Page;
+        // On the card one that is over is not looked at again.
+        let open = whole || { self.detail.as_ref() }.is_none_or(|read| read.state == "open");
+        let every = if whole || reads.listed.told {
+            DETAIL_EVERY
+        } else {
+            CARD_EVERY
+        };
+        let clock = whole || look.used && (open || reads.listed.told);
         let stale = |age: Millis, fresh: Millis| appears && age >= fresh;
         let returned = |age: Millis| look.came && age >= JUST_READ;
         let age = reads.detail.age(now);
         let idle = !self.reading && !reads.detail.waiting;
         let told = reads.detail.told;
-        let detail = idle && (told || stale(age, FRESH) || returned(age) || age >= DETAIL_EVERY);
-        let wait = if detail {
-            DETAIL_EVERY
-        } else {
-            DETAIL_EVERY - age
-        };
+        let late = clock && age >= every;
+        let detail = idle && (told || stale(age, FRESH) || open && returned(age) || late);
+        let wait = if detail { every } else { every - age };
         let mut due = Due {
             detail,
-            threads: idle && told,
+            threads: whole && idle && told,
             // Past its time and still on its way, its answer is what is waited for.
-            next: now + if wait > 0 { wait } else { DETAIL_EVERY },
+            next: now + if wait > 0 { wait } else { every },
             ..Due::default()
         };
         let Some(read) = self.detail.as_ref().filter(|_| !self.reading) else {
             return due;
         };
-        if !reads.activity.waiting {
+        if whole && !reads.activity.waiting {
             // The first one came along with the page.
             let changed = read.updated_at.clone().unwrap_or_default();
             let moved = *reads.talked.get_or_insert_with(|| changed.clone()) != changed;
@@ -164,7 +209,7 @@ impl Page {
             let again = reads.activity.told || reads.activity.missed && detail;
             due.activity = again || moved || stale(age, FRESH);
         }
-        if read.may_be_stacked() && !reads.stack.waiting {
+        if whole && read.may_be_stacked() && !reads.stack.waiting {
             let age = reads.stack.age(now);
             let again = reads.stack.told || reads.stack.missed && detail;
             due.stack = again || stale(age, FRESH);
@@ -187,14 +232,19 @@ impl Page {
 
 impl Main {
     /// Reads of the pull requests on the screen what is due. Returns when to look again.
-    pub(crate) fn pull_watch_tick(&mut self, now: Millis, look: Look) -> Option<Millis> {
+    pub(in crate::app) fn pull_watch_tick(
+        &mut self,
+        now: Millis,
+        look: Look,
+        place: Place,
+    ) -> Option<Millis> {
         self.commits.pulls.watch.now = Some(now);
-        let next = self.read_due_pulls(now, look);
+        let next = self.read_due_pulls(now, look, place);
         self.commits.pulls.watch.now = None;
         next
     }
 
-    fn read_due_pulls(&mut self, now: Millis, look: Look) -> Option<Millis> {
+    fn read_due_pulls(&mut self, now: Millis, look: Look, place: Place) -> Option<Millis> {
         let connection = self.handoff.connections;
         let pulls = &mut self.commits.pulls;
         for page in pulls.pages.values_mut() {
@@ -211,24 +261,31 @@ impl Main {
             return None;
         }
         let before = std::mem::take(&mut pulls.watch.shown);
-        if pulls.pages.is_empty() {
+        if pulls.pages.is_empty() || place == Place::Covered {
             return None;
         }
         let looked = self.of_all_panes(Self::shown_pull);
-        let mut shown: Vec<Shown> = looked.into_iter().flatten().collect();
-        shown.sort_by(|one, other| one.key.cmp(&other.key));
-        shown.dedup_by(|one, other| one.key == other.key);
-        shown.retain(|one| self.commits.pulls.pages.contains_key(&one.key));
+        let pages = looked.into_iter().flatten().map(|one| (one, Where::Page));
+        let card = (place == Place::Front)
+            .then(|| self.card_in_sight())
+            .flatten();
+        let card = card.map(|one| (one, Where::Card));
+        let mut shown: Vec<(Shown, Where)> = pages.chain(card).collect();
+        // Stable: one that is on the card too is looked after as a page.
+        shown.sort_by(|(one, _), (other, _)| one.key.cmp(&other.key));
+        shown.dedup_by(|(one, _), (other, _)| one.key == other.key);
+        shown.retain(|(one, _)| self.commits.pulls.pages.contains_key(&one.key));
         if shown.is_empty() {
             return None;
         }
         self.follow_pull_refreshes();
         let can = &self.server_config().value()["environment"]["capabilities"];
         let alone = can["pullRequestChecks"] == true;
-        self.commits.pulls.watch.shown = shown.iter().map(|one| one.key.clone()).collect();
+        let keys = shown.iter().map(|(one, at)| (one.key.clone(), *at));
+        self.commits.pulls.watch.shown = keys.collect();
         let mut next: Option<Millis> = None;
-        for one in shown {
-            let appears = !before.contains(&one.key);
+        for (one, at) in shown {
+            let appears = !before.contains(&(one.key.clone(), at));
             let Some(page) = self.commits.pulls.pages.get_mut(&one.key) else {
                 continue;
             };
@@ -237,7 +294,7 @@ impl Main {
                 continue;
             }
             let number = page.number;
-            let due = page.due(now, look, appears, alone);
+            let due = page.due(now, look, at, appears, alone);
             next = Some(next.map_or(due.next, |next| next.min(due.next)));
             if due.threads {
                 self.load_pull_threads(&one);
@@ -256,6 +313,13 @@ impl Main {
             }
         }
         next
+    }
+
+    /// The pull request on the details card, where that is drawn and has a row for it.
+    fn card_in_sight(&self) -> Option<Shown> {
+        let row = |main: &Self| main.card_drawn() && main.card_shows("branch");
+        let seen = |main: &Self| { main.card_shown() }.filter(|_| row(main));
+        self.with_pane(self.card_pane()?, seen)?
     }
 
     pub(in crate::app) fn follow_pull_refreshes(&mut self) {
@@ -326,7 +390,7 @@ impl Main {
         let Some(page) = self.read_page(&shown.key, number) else {
             return;
         };
-        page.reads.detail.ask(now);
+        page.reads.ask_detail(now);
         let mut payload = shown.payload.clone();
         payload["allowStale"] = false.into();
         self.call(Call::read(DETAIL, payload), move |main, answer| {
@@ -339,8 +403,12 @@ impl Main {
             return;
         };
         page.reads.detail.waiting = false;
-        let Ok(answer) = answer else { return };
-        let Ok(mut read) = serde_json::from_value::<Detail>(answer.clone()) else {
+        let read = answer.ok().and_then(|answer| {
+            let read = serde_json::from_value::<Detail>(answer.clone()).ok()?;
+            Some((answer, read))
+        });
+        let Some((answer, mut read)) = read else {
+            page.reads.missed_detail();
             return;
         };
         page.error = None;
@@ -378,9 +446,14 @@ impl Main {
             let Ok(checks) = serde_json::from_value::<Checks>(answer) else {
                 return;
             };
-            let Some(held) = &page.detail else { return };
+            let Some(held) = &mut page.detail else {
+                return;
+            };
             let mut read = held.clone();
             checks.put(&mut read, true);
+            // Known to be so since then, also where nothing is new.
+            read.observed_at = read.observed_at.max(checks.seen());
+            held.observed_at = read.observed_at;
             page.reads.alone = Some(checks);
             if *held == read {
                 return;
