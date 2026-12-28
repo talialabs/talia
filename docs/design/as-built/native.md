@@ -6830,7 +6830,7 @@ at its end while a pill stands there.
   drafts on disk; the limit of 100 counts all questions of a request. They are rows over the answer's
   field, never chips in its words. The answer waits until they are uploaded. They go where its words go:
   to the message when a choice is picked or the question is gone, away when it is dismissed. Those of an
-  answer that was sent wait for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
+  answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
   which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
   secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
   over their field, an approval on a card. A subagent that takes no messages has neither: its approval is

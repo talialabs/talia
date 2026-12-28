@@ -184,6 +184,11 @@ fn taken(runtime: &mut Runtime<App>) {
 
 /// The question's card is closed, with these files in its answer.
 fn close(runtime: &mut Runtime<App>, files: &[Value]) {
+    close_with(runtime, files, &[]);
+}
+
+/// The same, with these words in its answer.
+fn close_with(runtime: &mut Runtime<App>, files: &[Value], words: &[&str]) {
     with_main(runtime, |main| {
         let mut view = main.view.clone();
         let mut thread = view.thread.as_deref().expect("a thread").clone();
@@ -193,6 +198,10 @@ fn close(runtime: &mut Runtime<App>, files: &[Value]) {
                 one.status = Status::Done;
                 if let Kind::Question(asked) = &mut one.kind {
                     asked.files = files.to_vec();
+                    let given = words
+                        .iter()
+                        .map(|one| ("Which?".to_owned(), (*one).to_owned()));
+                    asked.given = given.collect();
                 }
             }
             Arc::new(one)
@@ -291,6 +300,65 @@ fn half_an_answer_is_not_taken_for_one_that_begins_with_it() {
     close(&mut runtime, &[]);
     change(&mut runtime, "limit", resolve);
     assert_eq!(main_of(&runtime).draft_words(), "20");
+}
+
+fn write(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn words_whose_answer_came_too_late_are_with_the_message() {
+    // What the closed card says, what becomes of ours, and what is in the message then.
+    let refused = |runtime: &mut Runtime<App>| refuse(runtime, "t1", "which", "It is closed.");
+    let ended = |runtime: &mut Runtime<App>| unknown(runtime, "t1", "which");
+    type Word = fn(&mut Runtime<App>);
+    let cases: [(&[&str], Word, &str); 5] = [
+        (&[], refused, "800 m"),
+        (&["800 m"], refused, "800 m"),
+        (&[], ended, "800 m"),
+        (&["800 m"], ended, ""),
+        (&[], taken, ""),
+    ];
+    for (given, word, left) in cases {
+        let mut runtime = scene("question");
+        runtime.click(ANSWER);
+        write(&mut runtime, "800 m");
+        press(&mut runtime, "answer");
+        press(&mut runtime, "choice:0");
+        press(&mut runtime, "answer");
+        assert_eq!(sent(&runtime).len(), 1);
+        change(&mut runtime, "limit", resolve);
+        close_with(&mut runtime, &[], given);
+        assert_eq!(main_of(&runtime).draft_words(), "");
+        word(&mut runtime);
+        assert_eq!(main_of(&runtime).draft_words(), left, "{given:?}");
+    }
+}
+
+#[test]
+fn words_of_a_side_chat_whose_answer_came_too_late_are_with_its_message() {
+    let mut runtime = side_scene("tools");
+    let question = [asked(&[("station", ["Fog", "Tides"])])];
+    hear(&mut runtime, &question, &waits());
+    press(&mut runtime, &format!("side-field-{ASIDE}"));
+    write(&mut runtime, "Buoys");
+    press(&mut runtime, "side-answer");
+    assert_eq!(sent(&runtime).len(), 1);
+    hear(&mut runtime, &[], &json!([]));
+    let words = |runtime: &mut Runtime<App>| {
+        with_main(runtime, |main| {
+            main.side_field(ASIDE)
+                .expect("a side chat")
+                .text
+                .to_string()
+        })
+    };
+    assert_eq!(words(&mut runtime), "");
+    refuse(&mut runtime, ASIDE, "ask", "It is closed.");
+    assert_eq!(words(&mut runtime), "Buoys");
 }
 
 #[test]

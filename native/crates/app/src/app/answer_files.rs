@@ -2,11 +2,11 @@
 //! kept as those of a message are, under a key of their own for each question, so that they have
 //! the same limits, uploads and drafts on the disk. The answer names them (`questionAttachments.ts`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use talia_native_client::answering::Attached;
 use talia_native_client::places::files::{File, Upload};
-use talia_native_client::requests::Asked;
+use talia_native_client::requests::{Answer, Asked};
 use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::thread::{Kind, Status};
 use talia_native_client::wire::Question;
@@ -14,9 +14,11 @@ use talia_native_client::wire::Question;
 use super::Main;
 use super::notices::Notice;
 
-/// What the answers to a request took along, until the server has them.
+/// The answers to a request that were sent, until the server has them: the words typed for them
+/// and what they took along.
 pub(super) struct Sent {
     thread: String,
+    typed: Vec<String>,
     by_question: BTreeMap<String, Attached>,
 }
 
@@ -196,13 +198,20 @@ impl Main {
         }
     }
 
-    /// What goes with the answers that are sent now. It stays known until they have arrived.
+    /// What goes with these answers, which are sent now. It stays known until they have arrived,
+    /// and so do their words.
     pub(super) fn take_answer_files(
         &mut self,
         thread: &str,
         request: &str,
         questions: &[String],
+        answers: &HashMap<String, Answer>,
     ) -> BTreeMap<String, Attached> {
+        let typed = questions.iter().filter_map(|id| answers.get(id));
+        let typed: Vec<String> = { typed.map(|answer| answer.custom.trim()) }
+            .filter(|typed| !typed.is_empty())
+            .map(str::to_owned)
+            .collect();
         let mut by_question = BTreeMap::new();
         for question in questions {
             let key = key(thread, request, question);
@@ -214,9 +223,10 @@ impl Main {
                 by_question.insert(question.clone(), attached);
             }
         }
-        if !by_question.is_empty() {
+        if !by_question.is_empty() || !typed.is_empty() {
             let sent = Sent {
                 thread: thread.to_owned(),
+                typed,
                 by_question: by_question.clone(),
             };
             self.sent_answer_files().insert(request.to_owned(), sent);
@@ -244,13 +254,14 @@ impl Main {
         }
     }
 
-    /// Whether the closed card has what went with the answer.
+    /// Whether the closed card has the answer: its words, and what went with it.
     fn sent_has_arrived(&self, request: &str, sent: &Sent) -> bool {
         let Some(asked) = self.closed_question(request) else {
             return false;
         };
-        let all = sent.by_question.values();
-        all.flat_map(names_of).all(|name| has_file(asked, name))
+        let mut files = sent.by_question.values().flat_map(names_of);
+        files.all(|name| has_file(asked, name)) && { sent.typed.iter() }
+            .all(|typed| self.words_arrived(request, typed))
     }
 
     /// Another connection takes the place of the one the answers went over.
@@ -302,16 +313,21 @@ impl Main {
         { pictures.chain(files) }.all(|name| has_file(asked, name))
     }
 
-    /// Files whose answer came too late go to the message.
+    /// An answer that came too late goes to the message.
     fn sent_to_message(&mut self, sent: Sent) {
         let to = self.attaching_to_answer(&key(&sent.thread, "", ""));
-        self.take_back_held(&to, ADDED);
+        if !sent.by_question.is_empty() {
+            self.take_back_held(&to, ADDED);
+        }
+        if !sent.typed.is_empty() {
+            self.put_back(&to, sent.typed.join("\n\n"));
+        }
         for attached in sent.by_question.into_values() {
             self.field.give_back(&to, attached.pictures);
             self.give_files_back(&to, attached.files);
         }
         self.notify(Notice::warning("Answer not sent").text(
-            "The question was closed before its files were there. They are with the message now.",
+            "The question was closed before the answer arrived. It is with the message now.",
         ));
     }
 
