@@ -40,7 +40,8 @@ sites that are a number, an expiry of at most 400 days. A cookie that does not s
 `browser_import_view.rs` can make. No agent tool, server message, page or `TALIA_APP_TRIAL` leads there; a test in
 `tests/it/browser_import.rs` holds the ways around that shut. Scenes and tests have no `Computer` or a made-up one. A release
 also takes options for pictures and scripts and `RUNE_INSPECT_SOCKET`, by which a program can press the buttons: such
-a start has no `Computer` either (`Start::is_by_hand`).
+a start has no `Computer` either (`Start::is_by_hand`). What the system itself lets a program press stays open: on a Mac
+after the person allowed it to control the computer, on Linux without a question (AT-SPI, a display of its own).
 
 **Tried on a Mac** by `scripts/mac-run` (`import_cookies`): a made-up Helium and Keychain item, real presses, the page
 signed in, and again after the app was killed right after the import; then a new profile with a cookie that has no
