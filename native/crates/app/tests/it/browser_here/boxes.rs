@@ -7,7 +7,7 @@ use talia_native::app::settings::Page;
 use talia_native::web_engine::tab::{Tabs, Unfit};
 use talia_native_client::{Action, Event};
 
-use super::{Lost, Said, Server, Trial, calls, on, place};
+use super::{Lost, Said, Server, Surface, Trial, calls, on, place};
 use crate::{enter, settle};
 
 const AT: &str = "https://a.example/";
@@ -177,6 +177,113 @@ fn a_tab_that_can_not_run_keeps_its_address_over_a_new_connection() {
     trial.runtime.click("browser-check-again");
     trial.is(Tabs::Run);
     assert_eq!(trial.page(0).opened.address, AT);
+}
+
+#[test]
+fn a_tab_keeps_its_address_where_the_engine_does_not_start() {
+    let mut trial = on();
+    trial.opens(Some(AT), "tab_5");
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
+    trial.tick();
+    // Another tab in front, then this one again.
+    trial.opens(None, "tab_6");
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_5".to_owned()));
+    });
+    trial.tick();
+    let before = trial.told().len();
+    trial.comes_back_to(AT);
+    assert!(trial.named("No WebKitGTK."));
+    let told = trial.told().split_off(before);
+    assert!(!told.is_empty());
+    assert!(
+        told.iter().all(|one| one["navStatus"]["url"] == AT),
+        "{told:?}"
+    );
+    // What is typed there is answered too.
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "b.example");
+    settle(&mut trial.runtime);
+    assert!(trial.named("No WebKitGTK."));
+    let main = trial.runtime.state.main().expect("main");
+    assert_eq!(*main.page.address.text, *"https://b.example/");
+}
+
+#[test]
+fn the_first_address_of_an_empty_tab_is_kept_when_the_engine_does_not_start() {
+    let mut trial = on();
+    trial.opens(None, "tab_5");
+    trial.engine.6.set(true);
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "b.example");
+    settle(&mut trial.runtime);
+    assert!(trial.named("It does not start."));
+    let main = trial.runtime.state.main().expect("main");
+    assert_eq!(*main.page.address.text, *"https://b.example/");
+}
+
+#[test]
+fn a_tab_that_loads_does_not_go_on_loading_without_an_engine() {
+    let mut trial = on();
+    trial.opens(Some(AT), "tab_5");
+    assert!(trial.named("Stop"));
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
+    trial.tick();
+    assert!(trial.named("No WebKitGTK.") && !trial.named("Stop"));
+}
+
+#[test]
+fn an_agents_tab_goes_back_to_the_server_when_the_engine_is_gone() {
+    let mut trial = on();
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_7".into()));
+    });
+    trial.tick();
+    trial.says(0, vec![place(1, AT, "A lamp")]);
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
+    trial.tick();
+    trial.tick();
+    assert!(!trial.named("No WebKitGTK."));
+    let main = trial.runtime.state.main().expect("main");
+    let live = main.page.live.as_ref();
+    assert!(live.is_some_and(|live| live.tab == "tab_7" && !live.here));
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+}
+
+/// With the server on this computer the person's new tabs are the server's too.
+#[test]
+fn a_servers_tab_that_can_not_start_goes_back_with_its_address() {
+    let mut trial = on();
+    trial.hosts();
+    trial.engine.6.set(true);
+    let asked = trial.opens(Some(AT), "tab_7");
+    assert_eq!(asked["runtime"], "server");
+    trial.tick();
+    trial.tick();
+    let main = trial.runtime.state.main().expect("main");
+    let live = main.page.live.as_ref();
+    assert!(live.is_some_and(|live| live.tab == "tab_7" && !live.here));
+    assert_eq!(*main.page.address.text, *AT);
+    assert!(!trial.named("It does not start."));
+    assert!(trial.engine.1.borrow().is_empty());
+}
+
+#[test]
+fn a_tab_keeps_its_address_on_a_computer_without_an_engine() {
+    let mut trial = on();
+    trial.asks_for(AT);
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").set_web_engine(None, None);
+    });
+    trial.names("tab_5");
+    trial.comes_back_to(AT);
+    assert!(trial.named("This computer has no web engine that talia can use."));
+    let told = trial.told();
+    assert!(!told.is_empty() && told.iter().all(|one| one["navStatus"]["url"] == AT));
 }
 
 #[test]

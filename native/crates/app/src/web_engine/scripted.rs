@@ -86,6 +86,8 @@ pub struct Scripted(
     pub Rc<Cell<bool>>,
     /// Whether its tabs run, and how often that was tried. They do unless a test says otherwise.
     pub Rc<RefCell<(Option<Tabs>, u32)>>,
+    /// It is found out only with a tab that there is no engine.
+    pub Rc<Cell<bool>>,
 );
 
 impl Scripted {
@@ -122,6 +124,9 @@ impl Engine for Scripted {
     }
 
     fn browse(&self, opened: tab::Opened) -> Result<Rc<dyn Tab>, Lost> {
+        if self.6.get() {
+            return Err(Lost::Engine("It does not start.".to_owned()));
+        }
         let tab = Browsed::new(opened);
         self.1.borrow_mut().push(Rc::clone(&tab));
         Ok(Rc::new(tab))
