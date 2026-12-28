@@ -512,7 +512,9 @@ fn a_details_card_that_is_not_drawn_asks_for_nothing() {
 fn in_a_narrow_window_the_details_card_is_read_while_it_is_open_over_it() {
     let mut runtime = card_in(crate::scene_in("pull-fix", (1100.0, 800.0), now));
     assert!(!goes_on(&mut runtime, |_| {}));
-    let press = |runtime: &mut Runtime<App>| runtime.click("details-toggle");
+    let press = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+    };
     assert!(goes_on(&mut runtime, press));
     crate::double_press::wait(&mut runtime, 2.0);
     assert!(!goes_on(&mut runtime, press));

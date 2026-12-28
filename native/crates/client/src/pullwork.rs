@@ -12,7 +12,7 @@ use crate::composer_tokens;
 use crate::quotes;
 use crate::review::{self, Record};
 use crate::thread_pulls::Snapshot;
-use crate::time::millis;
+use crate::time::{Millis, millis};
 
 /// How many findings are named.
 const FINDING_LIMIT: usize = 20;
@@ -482,14 +482,14 @@ fn checks_state(checks: &[Check]) -> Option<&'static str> {
 /// The thread's row knows more than what was read (`comparePullRequestSummaries`): a merged one is
 /// final, then the later change is, then what the server saw later, as checks go on without one.
 fn row_is_newer(said: &Snapshot, read: &Detail, changed: Millis) -> bool {
-    let time = |at: &Option<String>| at.as_deref().and_then(millis);
+    let time = |at: Option<&str>| at.and_then(millis);
     let merged = said.state == "merged";
     if merged != (read.state == "merged") {
         return merged;
     }
-    time(&said.updated_at).is_some_and(|at| match at.cmp(&changed) {
+    time(said.updated_at.as_deref()).is_some_and(|at| match at.cmp(&changed) {
         Ordering::Equal => {
-            let seen = time(&said.synced_at).zip(read.observed_at);
+            let seen = time(said.synced_at.as_deref()).zip(read.observed_at);
             seen.is_some_and(|(row, read)| row > read)
         }
         order => order == Ordering::Greater,
