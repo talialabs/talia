@@ -203,6 +203,31 @@ fn an_example_is_for_a_machine_that_takes_a_task() {
 }
 
 #[test]
+fn a_task_can_be_given_one_thread_for_all_its_runs() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["scheduledTaskThreadModes"] = true.into();
+    config["environment"]["capabilities"]["scheduledTaskSendMode"] = true.into();
+    main.set_config(&config);
+    settle(&mut runtime);
+    click(&mut runtime, "new-task");
+    assert!(runtime.find("task-form-thread-trigger").is_none());
+    click(&mut runtime, "task-form-runs-trigger");
+    click(&mut runtime, "task-form-runs-option-continue");
+    let dialog = said(&runtime);
+    assert!(
+        dialog.contains("Later runs continue that conversation."),
+        "{dialog}"
+    );
+    assert!(
+        dialog.contains("Waits for the current turn to finish"),
+        "{dialog}"
+    );
+    assert!(runtime.find("task-form-thread-trigger").is_some());
+}
+
+#[test]
 fn the_page_is_not_remade_when_the_window_behind_it_changes() {
     let mut runtime = shown();
     let main = runtime.state.main_mut().expect("the main screen");

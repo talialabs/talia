@@ -76,6 +76,65 @@ pub static TEMPLATES: [Template; 3] = [
     },
 ];
 
+/// Where the runs of a task go (`ScheduledTaskThreadMode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Runs {
+    #[default]
+    NewThread,
+    /// One thread, and its conversation goes on.
+    Continue,
+    /// One thread, where each run knows nothing of the ones before.
+    FreshSession,
+}
+
+impl Runs {
+    pub const ALL: [Self; 3] = [Self::NewThread, Self::Continue, Self::FreshSession];
+
+    #[must_use]
+    pub fn wire(self) -> &'static str {
+        match self {
+            Self::NewThread => "new_thread",
+            Self::Continue => "continue",
+            Self::FreshSession => "fresh_session",
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NewThread => "New thread each run",
+            Self::Continue => "One thread, continuing the conversation",
+            Self::FreshSession => "One thread, fresh session each run",
+        }
+    }
+
+    /// The mode of a stored task; servers before the modes leave it out, and their bound tasks
+    /// continue the conversation (`scheduledTaskThreadMode`).
+    fn of(task: &Value) -> Self {
+        let named = task["threadMode"].as_str();
+        let named = named.and_then(|named| Self::ALL.into_iter().find(|one| one.wire() == named));
+        named.unwrap_or(if task["threadId"].is_string() {
+            Self::Continue
+        } else {
+            Self::NewThread
+        })
+    }
+}
+
+/// The thread a stored task's runs go to.
+fn bound(task: &Value) -> Option<&str> {
+    let thread = task["threadId"].as_str();
+    thread.filter(|_| Runs::of(task) != Runs::NewThread)
+}
+
+fn place_of(task: &Value) -> Place {
+    match task["workspaceStrategy"]["type"].as_str() {
+        Some("worktree") => Place::Worktree,
+        Some("existing_worktree") => Place::Existing,
+        _ => Place::Checkout,
+    }
+}
+
 /// What is typed into the form.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Typed {
@@ -102,6 +161,13 @@ pub struct Form {
     pub days: [bool; 7],
     pub project: String,
     pub place: Place,
+    pub runs: Runs,
+    /// The thread the runs go to; none where the first run starts it, or each run its own.
+    pub thread: Option<String>,
+    /// "Steer or start" in place of "Queue".
+    pub steers: bool,
+    /// The server has the modes: one before them would not take the choice.
+    pub offers_runs: bool,
     pub model: Option<ModelSelection>,
     pub enabled: bool,
     pub hook: webhook::Choices,
@@ -117,6 +183,10 @@ impl Form {
             days: [false, true, true, true, true, true, false],
             project: project.to_owned(),
             place: Place::Worktree,
+            runs: Runs::NewThread,
+            thread: None,
+            steers: false,
+            offers_runs: false,
             model,
             enabled: true,
             hook: webhook::opened(&Value::Null).0,
@@ -151,6 +221,39 @@ impl Form {
             }
         }
         (form, typed)
+    }
+
+    /// Chooses where the runs go. A new thread each run lets the bound one go.
+    pub fn choose_runs(&mut self, runs: Runs) {
+        self.runs = runs;
+        if runs == Runs::NewThread {
+            self.unbind();
+        }
+    }
+
+    /// The runs no longer go to a thread; its own folder is not the place for new ones
+    /// (`unbindDraftFromThread`).
+    pub fn unbind(&mut self) {
+        if self.thread.take().is_some() && self.place == Place::Checkout {
+            self.place = Place::Worktree;
+        }
+    }
+
+    /// Another project: a thread of the one before cannot take its runs. Back in the task's own,
+    /// the saved thread and its place return (`changeDraftProject`).
+    pub fn choose_project(&mut self, project: &str) {
+        if project == self.project {
+            return;
+        }
+        project.clone_into(&mut self.project);
+        let saved = (self.task.as_ref()).filter(|task| task["projectId"] == project);
+        match saved.and_then(|task| Some((bound(task)?, place_of(task)))) {
+            Some((thread, place)) if self.runs != Runs::NewThread => {
+                self.thread = Some(thread.to_owned());
+                self.place = place;
+            }
+            _ => self.unbind(),
+        }
     }
 
     /// The form of a task the server has; none for a schedule newer than the app.
@@ -191,6 +294,9 @@ impl Form {
             }
             _ => return None,
         };
+        form.runs = Runs::of(task);
+        form.thread = bound(task).map(str::to_owned);
+        form.steers = task["sendMode"] == "auto";
         typed.title = text(&task["title"]);
         typed.prompt = text(&task["prompt"]);
         let strategy = &task["workspaceStrategy"];
@@ -269,13 +375,24 @@ impl Form {
             Some(task) => {
                 input["id"] = task["id"].clone();
                 input["requireExisting"] = true.into();
-                // A task bound to a thread of another project starts a thread of its own.
-                if task["threadId"].is_string() && task["projectId"] != self.project.as_str() {
-                    input["threadId"] = Value::Null;
-                    input["unbindThread"] = true.into();
-                }
             }
-            None => input["threadMode"] = "new_thread".into(),
+            None => input["threadMode"] = self.runs.wire().into(),
+        }
+        // Only a changed choice is sent, so that a form from before keeps what was changed
+        // elsewhere.
+        let stored = self.task.as_ref().and_then(bound);
+        if self.thread.as_deref() != stored {
+            input["threadId"] = self.thread.clone().into();
+            if self.thread.is_none() {
+                input["unbindThread"] = true.into();
+            }
+        }
+        if self.offers_runs {
+            input["threadMode"] = self.runs.wire().into();
+        }
+        let steered = (self.task.as_ref()).is_some_and(|task| task["sendMode"] == "auto");
+        if self.steers != steered {
+            input["sendMode"] = if self.steers { "auto" } else { "queue" }.into();
         }
         Ok(input)
     }
@@ -503,7 +620,7 @@ mod tests {
             assert!(input.get(left_out).is_none(), "{left_out}");
         }
         typed.base = "main".to_owned();
-        form.project = "p2".to_owned();
+        form.choose_project("p2");
         let input = form.save_in(&typed, None, None, &zone()).unwrap();
         assert_eq!(
             input["workspaceStrategy"],
@@ -563,5 +680,48 @@ mod tests {
             assert_eq!(saved["schedule"], wanted, "{}", ours.id);
             assert_eq!(saved["prompt"], ours.about);
         }
+    }
+
+    #[test]
+    fn a_thread_the_runs_go_to_is_chosen_let_go_and_sent_only_where_it_changed() {
+        let (mut form, typed) = filled();
+        form.offers_runs = true;
+        form.choose_runs(Runs::Continue);
+        form.thread = Some("t1".to_owned());
+        form.steers = true;
+        let input = form.save_in(&typed, None, None, &zone()).unwrap();
+        assert_eq!(input["threadId"], "t1");
+        assert_eq!(input["threadMode"], "continue");
+        assert_eq!(input["sendMode"], "auto");
+        form.choose_runs(Runs::NewThread);
+        let input = form.save_in(&typed, None, None, &zone()).unwrap();
+        assert_eq!(input["threadId"], Value::Null);
+        assert!(input.get("unbindThread").is_none());
+
+        let mut task = stored(json!({"type": "interval", "everyMs": 60_000}));
+        task["threadId"] = "t1".into();
+        task["threadMode"] = "fresh_session".into();
+        task["workspaceStrategy"] = json!({"type": "root"});
+        let (mut form, typed) = Form::edit_in(&task, &zone()).unwrap();
+        form.offers_runs = true;
+        assert_eq!(form.runs, Runs::FreshSession);
+        let input = form.save_in(&typed, None, None, &zone()).unwrap();
+        assert!(input.get("threadId").is_none() && input.get("sendMode").is_none());
+        let own = form.project.clone();
+        form.choose_project("elsewhere");
+        assert_eq!(
+            (form.thread.as_deref(), form.place),
+            (None, Place::Worktree)
+        );
+        let input = form.save_in(&typed, None, None, &zone()).unwrap();
+        assert_eq!(
+            (&input["threadId"], &input["unbindThread"]),
+            (&Value::Null, &json!(true))
+        );
+        form.choose_project(&own);
+        assert_eq!(
+            (form.thread.as_deref(), form.place),
+            (Some("t1"), Place::Checkout)
+        );
     }
 }

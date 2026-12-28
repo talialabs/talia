@@ -5,7 +5,7 @@ use crate::app::webhook::{Fields, Hook};
 use rune::TextEdit;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
+use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
 use talia_native_client::threads::{self as start, Refs};
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
@@ -30,6 +30,9 @@ pub enum Field {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum List {
     Project,
+    Runs,
+    Thread,
+    Delivery,
     Encoding,
     Machine,
     /// The test of the filter in this row.
@@ -203,7 +206,8 @@ impl Main {
         }
     }
 
-    fn open_task_editor(&mut self, form: Form, typed: Typed) {
+    fn open_task_editor(&mut self, mut form: Form, typed: Typed) {
+        form.offers_runs = self.task_capability("scheduledTaskThreadModes");
         self.close_choice();
         self.close_task_menu();
         self.scheduled.editor = Some(Box::new(Editor::new(form, typed)));
@@ -229,6 +233,8 @@ impl Main {
     fn give_new_task(&mut self, mut editor: Box<Editor>) {
         let project = self.new_task_project();
         editor.form.model = self.task_model(&project);
+        editor.form.unbind();
+        editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
         editor.form.project = project;
         editor.base = TextEdit::new(String::new());
         editor.path = TextEdit::new(String::new());
@@ -284,7 +290,7 @@ impl Main {
         if editor.form.project == project {
             return;
         }
-        project.clone_into(&mut editor.form.project);
+        editor.form.choose_project(project);
         editor.default_base = None;
         editor.form.model = editor.form.model.take().or(model);
         self.ask_task_refs();
@@ -294,6 +300,32 @@ impl Main {
         if let Some(editor) = self.task_editor_mut() {
             editor.open = None;
             editor.form.model = Some(model);
+        }
+    }
+
+    /// The server can do this with scheduled tasks.
+    pub(crate) fn task_capability(&self, name: &str) -> bool {
+        self.server_config().value()["environment"]["capabilities"][name] == true
+    }
+
+    pub fn choose_task_runs(&mut self, runs: Runs) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+            editor.form.choose_runs(runs);
+        }
+    }
+
+    pub fn choose_task_thread(&mut self, thread: &str) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+            editor.form.thread = Some(thread.to_owned());
+        }
+    }
+
+    pub fn choose_task_delivery(&mut self, steers: bool) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+            editor.form.steers = steers;
         }
     }
 

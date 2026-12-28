@@ -2,7 +2,7 @@
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextArea, TextInput};
-use talia_native_client::schedule_form::{Mode, Place};
+use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 
@@ -53,6 +53,12 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
                 "e.g. Check for Sentry issues",
             ),
         ))
+        .child(labelled(
+            look,
+            "Destination",
+            destination(look, main, editor, &mut layer),
+        ))
+        .children(delivery(look, main, editor, &mut layer))
         .child(labelled(look, "Prompt", prompt(look, editor)))
         .child(labelled(
             look,
@@ -323,7 +329,124 @@ pub(crate) fn task_model() -> ModelPlace {
     }
 }
 
+/// Where the runs go: each to a thread of its own, or all to one.
+fn destination(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    let form = &editor.form;
+    let modes = (Runs::ALL.iter())
+        .map(|one| SelectOption::new(one.wire(), one.label()))
+        .collect();
+    // Without the modes there is no way back to a new thread each run, so nothing is offered.
+    let mode = form.offers_runs.then(|| {
+        let picker = select(
+            editor,
+            (List::Runs, "task-form-runs", "Destination"),
+            modes,
+            Some(form.runs.wire().to_owned()),
+            |main, id| {
+                let runs = Runs::ALL.into_iter().find(|one| one.wire() == id);
+                main.choose_task_runs(runs.unwrap_or_default());
+            },
+        );
+        row().child(picker.build(&look.kit, layer))
+    });
+    let shell = &main.view.shell;
+    let thread = (form.runs != Runs::NewThread).then(|| {
+        let title = |title: &str| match title.trim() {
+            "" => "Untitled thread".to_owned(),
+            title => title.to_owned(),
+        };
+        let current = form.thread.as_deref().map(|id| {
+            let said = shell.thread(id).map(|row| title(&row.title));
+            SelectOption::new(
+                id.to_owned(),
+                said.unwrap_or_else(|| format!("Thread {id}")),
+            )
+        });
+        let mut others: Vec<_> = (shell.threads.iter())
+            .filter(|row| row.project_id == form.project && row.listed && !row.delegated)
+            .filter(|row| form.thread.as_deref() != Some(row.id.as_str()))
+            .collect();
+        others.sort_by_key(|row| std::cmp::Reverse(row.at));
+        let others =
+            (others.into_iter()).map(|row| SelectOption::new(row.id.clone(), title(&row.title)));
+        let picker = select(
+            editor,
+            (List::Thread, "task-form-thread", "Destination thread"),
+            current.into_iter().chain(others).collect(),
+            form.thread.clone(),
+            Main::choose_task_thread,
+        )
+        .placeholder("Started by the first run")
+        .max_height(288.0);
+        row().child(picker.build(&look.kit, layer))
+    });
+    let says = match (form.runs, form.thread.is_some()) {
+        (Runs::NewThread, _) => "Each run starts a new thread with the workspace and model below.",
+        (Runs::Continue, false) => {
+            "The first run starts a thread with the workspace and model below. Later runs \
+             continue that conversation."
+        }
+        (Runs::FreshSession, false) => {
+            "The first run starts a thread with the workspace and model below. Later runs post \
+             there, each in a fresh session without earlier runs' context."
+        }
+        (Runs::Continue, true) => {
+            "Each run continues this conversation, in its workspace and with its current model."
+        }
+        (Runs::FreshSession, true) => {
+            "Each run starts a fresh session in this thread, without earlier runs' context."
+        }
+    };
+    let deletes = (form.runs != Runs::NewThread)
+        .then(|| hint(look, "Deleting the thread also deletes this task."));
+    col()
+        .key("task-form-destination")
+        .gap(6.0)
+        .children(mode)
+        .children(thread)
+        .child(hint(look, says))
+        .children(deletes)
+}
+
+/// How a prompt reaches a continued thread that is at work.
+fn delivery(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> Option<El> {
+    let offered =
+        editor.form.runs == Runs::Continue && main.task_capability("scheduledTaskSendMode");
+    offered.then(|| {
+        let steers = editor.form.steers;
+        let options = vec![
+            SelectOption::new("queue", "Queue"),
+            SelectOption::new("auto", "Steer or start"),
+        ];
+        let picker = select(
+            editor,
+            (List::Delivery, "task-form-delivery", "Delivery"),
+            options,
+            Some(if steers { "auto" } else { "queue" }.to_owned()),
+            |main, id| main.choose_task_delivery(id == "auto"),
+        );
+        let says = if steers {
+            "Steers the current turn when it can take new input. Otherwise works like Queue, \
+             which starts a new turn when the thread is idle."
+        } else {
+            "Waits for the current turn to finish, then starts a new turn."
+        };
+        let all = col()
+            .gap(6.0)
+            .child(row().child(picker.build(&look.kit, layer)))
+            .child(hint(look, says));
+        labelled(look, "Delivery", all)
+    })
+}
+
 fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    // Bound runs follow the thread's own model; the task's is for new threads alone.
+    let bound = editor.form.thread.as_deref();
+    if let Some(thread) = bound.and_then(|id| main.view.shell.thread(id)) {
+        return row()
+            .key("task-form-thread-model")
+            .child(text(thread.model.clone()).font(SMALL).color(look.muted));
+    }
     let chosen = editor.form.model.as_ref();
     let buttons = controls(look, main, layer, task_model(), main.catalog(), chosen);
     row().gap(8.0).children(buttons)
