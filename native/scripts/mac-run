@@ -3,9 +3,9 @@
 # that holds the invented data of native/looks. Fails when the app does not start, ends by itself or
 # never connects. Into <folder> go pictures of its window and of the screen (light and dark, a thread
 # open and the new-thread page), every scene drawn without a window, and the logs.
-#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder|tab]
+#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder|tab|import]
 # With "finder" only what is copied there and pasted into the app: neither the scenes nor the pictures.
-# With "tab" only a browser's tab in the system's web engine.
+# With "tab" only a browser's tab in the system's web engine, with "import" of that only the import of cookies.
 #
 # It changes the machine's appearance setting: not for a Mac somebody works on (that is mac-trial).
 set -uo pipefail
@@ -383,18 +383,25 @@ nothing_chosen() { # nothing_chosen <home> <when>
   else note "ok      tab: $2 nobody has chosen where pages run"; fi
 }
 
-# A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
-# of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
-# is asked for by the machine's own address, and then as localhost, which is the server's computer for the app.
-browser_tab() {
-  local home=$dir/tab log=$out/tab.log at port x y width height room
-  mkdir -p "$home/Library/Application Support/talia desktop"
-  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
-  at=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { error "tab: this machine has no address"; return; }
+# What the trials of a browser's tab share: the words that the app said last, in $log, and a press at a place of the page,
+# whose corner is at $x and $y.
+last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
+shows() { # shows <what this proves> <pattern of a line>
+  for _ in $(seq 40); do
+    if last | grep -qE -- "$2"; then note "ok      tab: $1"; return 0; fi
+    kill -0 "$pid" 2>/dev/null || { error "tab: $1: the app has ended"; return 1; }
+    sleep 0.25
+  done
+  error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
+  return 1
+}
+touch_() { within 20 "$programs/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
+
+# The site that the tabs show, whose port goes into $port, and the program that presses.
+site_and_press() {
   python3 -u "$here/web-linux/tabs-serve.py" 0.0.0.0 > "$dir/site" 2> "$out/tab-site.log" &
   site=$!
   for _ in $(seq 40); do port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site"); [ -n "$port" ] && break; sleep 0.25; done
-  at=http://$at:$port
   cat > "$programs/press.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
@@ -409,6 +416,19 @@ for kind in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, r
   usleep(100_000)
 }
 SWIFT
+  [ -n "$port" ] && build press
+}
+
+# A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
+# of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
+# is asked for by the machine's own address, and then as localhost, which is the server's computer for the app.
+browser_tab() {
+  local home=$dir/tab log=$out/tab.log at port x y width height room
+  mkdir -p "$home/Library/Application Support/talia desktop"
+  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  at=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { error "tab: this machine has no address"; return; }
+  site_and_press || { error "tab: there is no site, or what presses was not built"; return; }
+  at=http://$at:$port
   cat > "$programs/hold.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
@@ -442,7 +462,7 @@ turn(0, 1)
 for _ in 0..<10 { turn(Double(words[3])!, 2) }
 turn(0, 4)
 SWIFT
-  for what in press hold pinch; do
+  for what in hold pinch; do
     build "$what" || { error "tab: what presses was not built"; return; }
   done
   appearance Light
@@ -457,17 +477,6 @@ SWIFT
     [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return 1; }
   }
   starts || return
-  # The words that the app said last.
-  last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
-  shows() { # shows <what this proves> <pattern of a line>
-    for _ in $(seq 40); do
-      if last | grep -qE -- "$2"; then note "ok      tab: $1"; return 0; fi
-      kill -0 "$pid" 2>/dev/null || { error "tab: $1: the app has ended"; return 1; }
-      sleep 0.25
-    done
-    error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
-    return 1
-  }
   nothing_chosen "$home" "at the first start"
   shows "a page of a site without https is there" "/ \"Home\" loading=false back=false failure=None.* seen=true" || { picture tab-failed; cat "$log"; return; }
   in_front
@@ -478,7 +487,6 @@ SWIFT
   room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
   note "        tab: window $x $y $width $height, page $room"
   x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
-  touch_() { within 20 "$programs/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
   # The round button of the address row, the third from its end.
   touch_ $((${room% *} - 89)) -25
   shows "the person records the page" "/ \"Home\" .* recorded=true"
@@ -893,16 +901,19 @@ import_cookies() {
   import_trial
   # On every way out: an app that goes on holds the server's tabs, and the next trial has none.
   if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null; fi
+  # Its tab is the server's, which the next trial has too, and that one counts the tabs.
+  within 30 node "$here/looks/close-tabs.mjs" "$dir/import-session.json" media >> "$out/summary.txt" 2>&1 || error "import: its tab was not closed: $(tail -1 "$out/summary.txt")"
 }
 
 import_trial() {
-  local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room before
+  local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room before steps=
   at_home "$dir/import-session.json" import || return
   cat > "$programs/named.swift" <<'SWIFT'
 import ApplicationServices
 import Foundation
 // named <process> <name> [press]: waits for what has this name, and presses its middle. A name with * at its end begins so.
-// The last one of that name: what lies over the rest, as the settings, a menu or a dialog, comes last.
+// The last one of that name: what lies over the rest, as the settings, a menu or a dialog, comes last. What lies under
+// the settings keeps its name too. So each press writes down what it found and where.
 let words = CommandLine.arguments
 let app = AXUIElementCreateApplication(pid_t(words[1])!)
 AXUIElementSetMessagingTimeout(app, 5)
@@ -918,27 +929,47 @@ func names(_ of: AXUIElement) -> [String] {
 func fits(_ name: String) -> Bool {
   wanted.hasSuffix("*") ? name.hasPrefix(String(wanted.dropLast())) : name == wanted
 }
+func frame(_ of: AXUIElement) -> CGRect? {
+  var at = CGPoint.zero, size = CGSize.zero
+  guard let place = value(of, kAXPositionAttribute), let room = value(of, kAXSizeAttribute) else { return nil }
+  AXValueGetValue(place as! AXValue, .cgPoint, &at)
+  AXValueGetValue(room as! AXValue, .cgSize, &size)
+  return CGRect(origin: at, size: size)
+}
+func said(_ of: CGRect?) -> String {
+  of.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "none"
+}
 var seen: [String] = []
-func find(_ from: AXUIElement) -> AXUIElement? {
-  for child in (value(from, kAXChildrenAttribute) as? [AXUIElement] ?? []).reversed() {
-    if let found = find(child) { return found }
-  }
+var found: [AXUIElement] = []
+func find(_ from: AXUIElement) {
   let own = names(from)
-  seen += own.reversed()
-  return own.contains(where: fits) ? from : nil
+  seen += own
+  if own.contains(where: fits) { found.append(from) }
+  for child in value(from, kAXChildrenAttribute) as? [AXUIElement] ?? [] { find(child) }
 }
 for _ in 0..<60 {
   seen = []
   for window in value(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
-    guard let found = find(window) else { continue }
+    found = []
+    find(window)
+    guard let last = found.last else { continue }
     if words.count > 3 {
       // It may still be moving to its place.
-      usleep(400_000)
-      var at = CGPoint.zero, size = CGSize.zero
-      guard let place = value(found, kAXPositionAttribute), let room = value(found, kAXSizeAttribute) else { continue }
-      AXValueGetValue(place as! AXValue, .cgPoint, &at)
-      AXValueGetValue(room as! AXValue, .cgSize, &size)
-      let middle = CGPoint(x: at.x + size.width / 2, y: at.y + size.height / 2)
+      var place = frame(last), rests = false
+      for _ in 0..<20 where !rests {
+        usleep(400_000)
+        let now = frame(last)
+        rests = now != nil && now == place
+        place = now
+      }
+      guard rests, let still = place else { continue }
+      let middle = CGPoint(x: still.midX, y: still.midY)
+      var there: AXUIElement?
+      AXUIElementCopyElementAtPosition(app, Float(middle.x), Float(middle.y), &there)
+      let places = found.map { said(frame($0)) }.joined(separator: "; ")
+      var hit = "nothing"
+      if let there { hit = names(there).filter { !$0.isEmpty }.joined(separator: " / ") + " at " + said(frame(there)) }
+      print("press '\(wanted)': \(found.count) of that name at \(places); pressed \(Int(middle.x)),\(Int(middle.y)), where the app says is: \(hit); window \(said(frame(window)))")
       for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
         CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .left)?.post(tap: .cghidEventTap)
         usleep(100_000)
@@ -948,7 +979,7 @@ for _ in 0..<60 {
   }
   usleep(500_000)
 }
-print("no \(wanted) in: \(seen.reversed().filter { !$0.isEmpty }.joined(separator: " | "))")
+print("no \(wanted) in: \(seen.filter { !$0.isEmpty }.joined(separator: " | "))")
 exit(1)
 SWIFT
   build named || { error "import: what finds a button was not built"; return; }
@@ -972,17 +1003,28 @@ SWIFT
     if [ -z "$pid" ] || ! said "$log" "talia: agents work in this app's browser tabs"; then error "import, $1: the server does not know the app"; tail -20 "$log"; return 1; fi
     in_front
   }
-  named() { within 90 "$programs/named" "$pid" "$@" > "$out/named.txt" 2>&1 || { error "import: $(head -c 3000 "$out/named.txt")"; picture import-failed; return 1; }; }
+  named() {
+    if within 90 "$programs/named" "$pid" "$@" > "$dir/named.txt" 2>&1; then cat "$dir/named.txt" >> "$out/import-presses.txt"; return 0; fi
+    cp "$dir/named.txt" "$out/named.txt"
+    error "import: $(head -c 3000 "$out/named.txt")"; picture import-failed; return 1
+  }
+  # The first import has a picture of each step.
+  step() { [ "$steps" != import-first ] || picture "$steps-$1"; }
   imports() { # imports <value of the cookie> <name of the picture> [<the profile it goes into> passing]
     made_up_helium "$home" "$1" "$password" ${4:+"$4"} || { error "import: there is no made-up Helium"; return 1; }
-    keys 'keystroke "," using command down'; sleep 1
-    named Browser press && named "Add profile" press && named Helium && picture "$2-menu" && named Helium press &&
-      named "Import from Helium" && named "${3:-Default, Existing profile}" press && picture "$2-choice" && named Import press &&
-      named "Imported 1 cookie"
+    steps=$2
+    echo "$2" >> "$out/import-presses.txt"
+    keys 'keystroke "," using command down'
+    # A page's name in the list has what it is set to after it. "Browser" alone is the side panel under the settings.
+    named "Close settings" && step 1-settings && named "Browser, *" press && named "Add profile" && step 2-browser &&
+      named "Add profile" press && named Helium && picture "$2-menu" && named Helium press &&
+      named "Import from Helium" && step 3-dialog && named "${3:-Default, Existing profile}" press && picture "$2-choice" &&
+      named Import press && named "Imported 1 cookie" && step 4-imported
   }
   goes_back() { # The dialog is closed, and the page asked for once more.
-    named Done press && named "Close settings" press
+    named Done press && step 5-done && named "Close settings" press
     sleep 1
+    step 6-closed
     touch_ 60 200
     keys 'keystroke "l" using command down'; sleep 1
     keys "keystroke \"http://127.0.0.1:$port/door\" & return"
@@ -1035,6 +1077,11 @@ SWIFT
 if [ "$only" = tab ]; then
   browser_tab
   agent_tab
+  import_cookies
+  server_again
+elif [ "$only" = import ]; then
+  appearance Light
+  site_and_press || error "import: there is no site, or what presses was not built"
   import_cookies
   server_again
 else

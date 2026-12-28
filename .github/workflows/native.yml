@@ -22,9 +22,9 @@ on:
         description: Only one trial (`trial` says which), with the app that this run of the workflow has built, and nothing else
         default: ""
       trial:
-        description: With `built`, the red button (close) or a browser's tab in the system's web engine (tab)
+        description: With `built`, the red button (close) a browser's tab in the system's web engine (tab), or of these only the import of cookies (import)
         type: choice
-        options: [close, tab]
+        options: [close, tab, import]
         default: close
 
 concurrency:
@@ -259,13 +259,13 @@ jobs:
           github-token: ${{ github.token }}
       - run: ditto -x -k built/talia.zip out
       - name: The red button, and the ways back to the window
-        if: ${{ inputs.trial != 'tab' }}
+        if: ${{ inputs.trial == 'close' }}
         timeout-minutes: 10
         run: native/scripts/mac-close out/talia.app pictures/closed
       - name: A browser's tab
-        if: ${{ inputs.trial == 'tab' }}
+        if: ${{ inputs.trial != 'close' }}
         timeout-minutes: 25
-        run: native/scripts/mac-run out/talia.app out/talia.app/Contents/MacOS/talia pictures tab
+        run: native/scripts/mac-run out/talia.app out/talia.app/Contents/MacOS/talia pictures ${{ inputs.trial }}
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
