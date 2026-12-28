@@ -244,7 +244,6 @@ fn archive(app: &mut App, dark: bool, open: Option<&str>) {
     if let Some(index) = index {
         main.open_archive_member(path, index, open.to_owned());
     }
-    }
 }
 
 /// The tab of a font file: the app's own Inter, or bytes that are no font.
