@@ -3521,9 +3521,11 @@ thread and the width of the list stay.
   Nothing else of the server can be named, and no session goes with it. The server's `sandbox` policy
   is left out there: it takes the origin away, and with it modules, `fetch` of the page's own data
   and storage. It protects the web app the page is a frame of; here there is none.
-- The internet is there as in a browser, over https (decided by the user on December 25, 2026), so a page can send
-  out what it reads in its folder. It gets no camera, microphone or place, downloads nothing, opens no
-  window, and what it stores is gone with it.
+- The internet is there as in a browser, over https and http (decided by the user on December 25, 2026), so a page can
+  send out what it reads in its folder, and its script can lead the preview to a website and take along what it holds. It can
+  also send requests to programs on this computer (`localhost`), whose answers it cannot read unless they allow that. The
+  same holds in T3 Code: its frame for such a file and the policy its server sends set no limit for the network. The page
+  gets no camera, microphone or place, downloads nothing, opens no window, and what it stores is gone with it.
 - A link out of the folder goes to the person's browser: a script before the page's own gives it
   `target=_blank`, and the engine then asks for a window, which it does only after a press: `vendor/wry`
   says so to it, since on a Mac pages may otherwise open windows as they like. A script
