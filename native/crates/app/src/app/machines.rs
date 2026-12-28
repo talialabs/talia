@@ -1839,10 +1839,18 @@ mod tests {
         let main = app.main_mut().expect("the main screen");
         main.open_usage_source(talia_native_client::usage_sources::Kind::Hub);
         main.open_generator_form(None);
+        let (key, label) = talia_native_client::text_generators::TASKS[0];
+        let place = crate::text_generators_view::task_model(key, label);
+        main.toggle_place(
+            &std::rc::Rc::new(place),
+            crate::app::model_picker::Part::Model,
+        );
         assert!(main.usage_sources.form.is_some() && main.generators.wizard.is_some());
+        assert!(main.settings.picking.is_some());
         app.add_machine();
         let parked = app.machines.parked("one").expect("put aside");
         assert!(parked.usage_sources.form.is_none() && parked.generators.wizard.is_none());
+        assert!(parked.settings.picking.is_none(), "the list in the form");
     }
 
     #[test]

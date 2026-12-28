@@ -118,6 +118,16 @@ fn the_page_says_who_writes_and_who_cannot() {
     assert!(!there(&runtime, "model-search"), "it closes");
     assert_eq!(main_of(&runtime).report_choice(), None);
     assert!(said(&runtime).contains("Any with usage left"), "the button");
+
+    // One that was chosen and cannot write any more is not offered, and still has its name.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_report_writer(Some(&ModelSelection {
+        instance_id: "muse".into(),
+        model: "muse-1".into(),
+        options: Vec::new(),
+    }));
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("Muse 1"));
 }
 
 #[test]

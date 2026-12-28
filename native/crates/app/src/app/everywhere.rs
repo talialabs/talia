@@ -96,7 +96,8 @@ impl Elsewhere {
 
     /// Whether the model of the page's machine is there and can do the job: of the same program,
     /// or for a text generator, which `api` is there, behind the same address
-    /// (`useScopedModelDisabledReason`).
+    /// (`useScopedModelDisabledReason`). Unlike there, a model that is hidden on that server counts,
+    /// and so does a single one that writes no text.
     pub(crate) fn can(
         &self,
         job: Job,

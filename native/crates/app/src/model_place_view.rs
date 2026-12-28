@@ -95,7 +95,10 @@ fn model(
     let entry = catalog.list.provider(&one.instance_id);
     let shown = entry.map(|_| catalog.shown(one));
     let unavailable = shown.as_ref().is_some_and(|shown| shown.unavailable);
-    let words = shown.map_or_else(|| one.model.clone(), |shown| shown.words.into_owned());
+    let words = shown.map_or_else(
+        || main.model_name(one).to_owned(),
+        |shown| shown.words.into_owned(),
+    );
     let mut said = words.clone();
     if unavailable {
         said.push_str(" (Unavailable)");
