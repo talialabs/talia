@@ -7342,3 +7342,9 @@ chats or subagents that are deleted with the thread.
 The page has the picker of a project, as the web app's: it lists the tasks of that project's copies on
 every machine that has one, and a new task starts in it. It has no picker of a folder: the tasks of all
 folders of a project are listed together, unlike the web app, where one folder can be chosen.
+
+## A keybinding's "when" menus
+
+The field's text is the condition. The menus read it, change one part and write it anew
+(`shortcuts/when.rs`); nothing else is kept, so what is typed by hand stays until a menu is used.
+They stand under the field, where the web app has a popover.
