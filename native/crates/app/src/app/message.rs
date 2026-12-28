@@ -262,6 +262,10 @@ impl Main {
         if self.is_launching_worktree(&thread) {
             return true;
         }
+        if self.awaits_row(&thread) {
+            self.notice = Some("Not sent. The thread is still loading.".into());
+            return true;
+        }
         let attached =
             !self.pictures().is_empty() || !self.files().is_empty() || self.is_awaited(&thread);
         if text.is_empty() && !attached {

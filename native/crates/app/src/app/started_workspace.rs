@@ -65,6 +65,12 @@ impl Main {
                 .is_some_and(|thread| self.started.worktree.contains(thread))
     }
 
+    /// "New worktree" is chosen for a thread whose row is not here, so nobody can say where its
+    /// message would run.
+    pub(super) fn awaits_row(&self, thread: &str) -> bool {
+        self.started.worktree.contains(thread) && self.thread_row().is_none()
+    }
+
     /// The first message of this thread is on its way with a new worktree.
     pub(super) fn is_launching_worktree(&self, thread: &str) -> bool {
         self.started.sending.contains_key(thread)
@@ -261,7 +267,7 @@ impl Main {
         for (thread, launched) in waiting {
             let why = match launched {
                 true => "The server had not confirmed it.",
-                false => "Its pictures were still on the way.",
+                false => "It had not gone out yet.",
             };
             self.started_back(&thread, why, launched);
         }
