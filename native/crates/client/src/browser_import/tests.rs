@@ -53,6 +53,7 @@ fn computer(folder: &Path, platform: Platform, secrets: Arc<MadeUp>) -> Computer
         host_name: "made-up-host".to_owned(),
         addresses: Arc::new(|| vec![[127, 0, 0, 1].into(), [127, 0, 1, 1].into()]),
         secrets,
+        asks_access: Arc::new(|| false),
         policy: Places {
             file: folder.join("policy.json"),
             profile: None,

@@ -129,9 +129,7 @@ impl Step {
                  the import is done."
             ),
             Self::Configure => format!("Choose which cookies to import for {environment}."),
-            Self::Checking(Check::Browser) => {
-                "Checking whether the browser has closed.".to_owned()
-            }
+            Self::Checking(Check::Browser) => "Checking whether the browser has closed.".to_owned(),
             Self::Checking(Check::FullDiskAccess) => "Checking Full Disk Access.".to_owned(),
             Self::Importing => "This may take a moment.".to_owned(),
             Self::Done { what, target } => match (what.imported, what.skipped) {
@@ -154,10 +152,7 @@ pub fn directory_in(source: &Source, chosen: &str) -> String {
     let profiles = source.profiles.as_deref().unwrap_or_default();
     let mut there = profiles.iter().map(|one| one.directory.as_str());
     let first = there.clone().next().unwrap_or_default();
-    there
-        .find(|one| *one == chosen)
-        .unwrap_or(first)
-        .to_owned()
+    there.find(|one| *one == chosen).unwrap_or(first).to_owned()
 }
 
 fn cookies(count: usize) -> String {

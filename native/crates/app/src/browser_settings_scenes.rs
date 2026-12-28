@@ -12,7 +12,7 @@ use crate::settings_scenes;
 use crate::web_engine::scripted::Scripted;
 use crate::web_engine::tab::{Tabs, Unfit};
 
-fn page(app: &mut App, dark: bool) {
+pub(crate) fn page(app: &mut App, dark: bool) {
     settings_scenes::page(app, dark, Page::Browser);
     if let Some(main) = app.main_mut() {
         let mut config = main.server_config().value().clone();

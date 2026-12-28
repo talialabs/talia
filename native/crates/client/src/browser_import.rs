@@ -15,6 +15,7 @@
 
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use talia_managed_policy::Places;
@@ -57,6 +58,8 @@ pub struct Computer {
     /// The numbers this computer has. Asked only for a Firefox that has a lock.
     pub addresses: Arc<dyn Fn() -> Vec<IpAddr> + Send + Sync>,
     pub secrets: Arc<dyn Secrets>,
+    /// Opens the page of System Settings where a Mac's person switches on Full Disk Access.
+    pub asks_access: Arc<dyn Fn() -> bool + Send + Sync>,
     pub policy: Places,
     pub clock: Arc<dyn Clock>,
 }
@@ -83,10 +86,23 @@ impl Computer {
             host_name: running::host_name(),
             addresses: Arc::new(running::addresses),
             secrets: Arc::new(keys::OfTheSystem),
+            asks_access: Arc::new(open_full_disk_access),
             policy: Places::default(),
             clock: Arc::new(talia_prims::SystemClock::new()),
         }
     }
+}
+
+/// `MacPermission.ts`. False when it did not open.
+fn open_full_disk_access() -> bool {
+    let mut open = Command::new("/usr/bin/open");
+    open.arg(
+        "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles",
+    );
+    open.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    cfg!(target_os = "macos") && open.status().is_ok_and(|status| status.success())
 }
 
 /// Why nothing can be imported from a browser, or was not (`BrowserImportFailureReason`).

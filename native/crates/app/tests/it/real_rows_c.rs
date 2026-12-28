@@ -309,7 +309,8 @@ fn a_browser_profile_is_made_named_cleared_and_removed_on_a_real_server() {
     until(&mut first, "the list", |runtime| {
         listed(runtime) == ["default"]
     });
-    press(&mut first, "browser-profile-new");
+    press(&mut first, "browser-profile-new-trigger");
+    press(&mut first, "browser-profile-blank");
     until(&mut first, "a second profile", |runtime| {
         listed(runtime).len() == 2
     });

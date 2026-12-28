@@ -102,7 +102,8 @@ fn taken(mut cookie: Cookie, now: f64, takes_nameless: bool) -> Option<Cookie> {
     let (name, value) = (&cookie.name, &cookie.value);
     let is_plain = |words: &str| !has_control(words) && !words.contains(';');
     let is_host = !cookie.host.is_empty()
-        && (cookie.host.bytes()).all(|byte| byte.is_ascii_alphanumeric() || b"-._:[]".contains(&byte));
+        && (cookie.host.bytes())
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-._:[]".contains(&byte));
     if !is_host
         || !is_plain(name)
         || !is_plain(value)

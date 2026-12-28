@@ -23,8 +23,9 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, Import, News, Opened, Place,
-    Profile, Question, Tab, Tabs, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, Import, News, Opened,
+    Place, Profile, Question, Tab, Tabs, Way, all_gone, failure, is_gone, mark_gone,
+    remove_profile,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -85,7 +86,12 @@ impl Browsers {
         if let Some(there) = all.get(profile).and_then(Runs_::browser) {
             return Ok(there);
         }
-        let new = Rc::new(Browser::start(profile, downloads, waker, Arc::clone(boxed))?);
+        let new = Rc::new(Browser::start(
+            profile,
+            downloads,
+            waker,
+            Arc::clone(boxed),
+        )?);
         let runs = match profile {
             Profile::Kept(..) => Runs_::On(Rc::clone(&new)),
             Profile::Incognito(_) => Runs_::WithTabs(Rc::downgrade(&new)),
@@ -391,7 +397,9 @@ impl Browser {
                 SameSite::Lax | SameSite::Unspecified => "lax",
                 SameSite::None => "none",
             };
-            let fields = [&*one.name, &one.value, &domain, &one.path, &expires, same_site];
+            let fields = [
+                &*one.name, &one.value, &domain, &one.path, &expires, same_site,
+            ];
             let flags = [flag(one.secure), flag(one.http_only)];
             self.say("cookie", number, fields.into_iter().chain(flags));
         }

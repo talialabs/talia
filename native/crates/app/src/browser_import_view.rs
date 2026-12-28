@@ -49,7 +49,8 @@ pub(crate) fn menu(look: &Look, app: &App, is_full: bool) -> Menu {
                 }),
         );
     if is_full {
-        menu = menu.item(said("You\u{2019}ve reached the profile limit").key("browser-profile-full"));
+        menu =
+            menu.item(said("You\u{2019}ve reached the profile limit").key("browser-profile-full"));
     }
     menu = menu.separator().group_label("Import from");
     if !state.adding {
@@ -95,7 +96,10 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
             col()
                 .gap(4.0)
                 .child(strong(look, title.clone()).key("browser-import-title"))
-                .child(words(look, step.about(name, &wizard.environment.1)).key("browser-import-about")),
+                .child(
+                    words(look, step.about(name, &wizard.environment.1))
+                        .key("browser-import-about"),
+                ),
         )
         .children(panel(look, app, wizard, window))
         .children(foot(look, app, wizard));
@@ -164,7 +168,10 @@ fn waits(look: &Look, words: &'static str) -> El {
 
 /// "Full Disk Access", which macOS gives only in its own settings.
 fn access(look: &Look, wizard: &Wizard, is_checked: bool) -> El {
-    let about = format!("Read {}'s cookies for this import.", wizard.source.id.name());
+    let about = format!(
+        "Read {}'s cookies for this import.",
+        wizard.source.id.name()
+    );
     let state = if wizard.is_granted {
         row()
             .key("browser-import-allowed")
@@ -209,7 +216,7 @@ fn access(look: &Look, wizard: &Wizard, is_checked: bool) -> El {
                 .child(icon(&icons::HARD_DRIVE, 24.0, look.muted))
                 .child(
                     col()
-                        .flex_1()
+                        .grow(1.0)
                         .min_w(0.0)
                         .child(text("Full Disk Access").font(SMALL_MEDIUM).color(look.text))
                         .child(text(about).font(TINY.lh(16.0)).color(look.muted).wrap()),
@@ -262,10 +269,13 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
         })
     });
     let list = |label: &'static str, tiles: Vec<El>| {
-        col()
-            .gap(8.0)
-            .child(heading(look, label))
-            .child(col().role("radiogroup").label(label).gap(8.0).children(tiles))
+        col().gap(8.0).child(heading(look, label)).child(
+            col()
+                .role("radiogroup")
+                .label(label)
+                .gap(8.0)
+                .children(tiles),
+        )
     };
     let from = list("From", from.collect());
     let into = list("Into", new.into_iter().chain(into).collect());
@@ -277,12 +287,14 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
             .child(row().justify_center().child(arrow))
             .child(into)
     } else {
+        // What the card's own room, the arrow and the gaps beside it leave.
+        let half = (WIDTH.min(window.0 - 24.0) - 42.0 - 48.0) / 2.0;
         row()
             .gap(16.0)
             .items_center()
-            .child(from.flex_1().min_w(0.0))
+            .child(from.w(half))
             .child(icon(&icons::ARROW_RIGHT, 16.0, look.muted))
-            .child(into.flex_1().min_w(0.0))
+            .child(into.w(half))
     };
     let why = wizard.error.or_else(|| in_the_way(app, wizard));
     col()
@@ -330,7 +342,7 @@ fn tile(
         .on_press(choose)
         .child(
             col()
-                .flex_1()
+                .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
                 .child(
@@ -373,7 +385,12 @@ fn foot(look: &Look, app: &App, wizard: &Wizard) -> Option<El> {
         ],
         Step::FullDiskAccess { .. } => vec![
             leave("Cancel"),
-            button("browser-import-continue", "Continue", !wizard.is_granted, checks),
+            button(
+                "browser-import-continue",
+                "Continue",
+                !wizard.is_granted,
+                checks,
+            ),
         ],
         Step::Configure => {
             let is_off = wizard.from.is_empty() || in_the_way(app, wizard).is_some();

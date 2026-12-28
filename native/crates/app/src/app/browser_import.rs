@@ -4,7 +4,6 @@
 //! What begins anything here takes a [`Press`], which only the buttons of `browser_import_view.rs`
 //! can make: nothing that a server, a page, an agent or a trial says leads to a listing or an import.
 
-use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 use rune::Waker;
@@ -24,9 +23,6 @@ use crate::web_engine::tab::{Clear, Import, Profile, Tabs};
 pub(super) const WAKE: rune::WakeKey = rune::WakeKey::new(298);
 /// How often it is looked whether macOS lets the app read Safari's file, while it is asked for.
 const LOOKS_EVERY: Millis = 1500;
-/// Where that is switched on (`MacPermission.ts`).
-const FULL_DISK_ACCESS: &str =
-    "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles";
 
 #[derive(Default)]
 pub struct State {
@@ -61,6 +57,23 @@ pub(crate) struct Wizard {
     /// The listing that the step waits for.
     waits: Option<u64>,
     looks_at: Option<Millis>,
+}
+
+impl Wizard {
+    pub(crate) fn new(source: Source, environment: (String, String), into: Target) -> Self {
+        Self {
+            step: Step::first(&source),
+            from: directory_in(&source, ""),
+            source,
+            environment,
+            into,
+            error: None,
+            is_granted: false,
+            not_opened: false,
+            waits: None,
+            looks_at: None,
+        }
+    }
 }
 
 /// The profile that the cookies go into.
@@ -99,7 +112,11 @@ pub(crate) enum Offer {
 
 impl State {
     /// Runs it on a thread of its own, which can wait for the disk and for the person.
-    fn work(&mut self, waker: Option<Waker>, work: impl FnOnce() -> Heard + Send + 'static) -> bool {
+    fn work(
+        &mut self,
+        waker: Option<Waker>,
+        work: impl FnOnce() -> Heard + Send + 'static,
+    ) -> bool {
         let (tell, _) = self.heard.get_or_insert_with(channel);
         let tell = tell.clone();
         let started = std::thread::Builder::new()
@@ -161,7 +178,9 @@ impl App {
     fn why_no_import(&self) -> Option<String> {
         let main = self.main()?;
         if !browser_settings::on_this_computer(main.device()) {
-            return Some("Cookies are imported only for pages that open on this computer".to_owned());
+            return Some(
+                "Cookies are imported only for pages that open on this computer".to_owned(),
+            );
         }
         if let Some(why) = main.why_not_here() {
             return Some(why);
@@ -190,7 +209,8 @@ impl App {
             Some(Err(words)) => Offer::Says(words.clone()),
             Some(Ok(found)) => {
                 let hidden = [Reason::NotInstalled, Reason::UnsupportedPlatform];
-                let can = |one: &&Source| !one.profiles.as_ref().is_err_and(|why| hidden.contains(why));
+                let can =
+                    |one: &&Source| !one.profiles.as_ref().is_err_and(|why| hidden.contains(why));
                 let ids: Vec<_> = found.iter().filter(can).map(|one| one.id).collect();
                 if ids.is_empty() {
                     Offer::Says("No supported browsers found".to_owned())
@@ -203,7 +223,9 @@ impl App {
 
     /// The server on this computer, with its environment.
     fn server_here(&self) -> Option<(&str, &Main)> {
-        let shown = self.main().map(|main| (main.quotes.environment.as_str(), main));
+        let shown = self
+            .main()
+            .map(|main| (main.quotes.environment.as_str(), main));
         let parked = self.machines.every_parked_by_id();
         shown
             .into_iter()
@@ -241,18 +263,7 @@ impl App {
             Some(first) if !self.can_add_profile() => Target::Existing(first.id.clone()),
             _ => Target::New,
         };
-        self.browser_import.wizard = Some(Wizard {
-            step: Step::first(&source),
-            from: directory_in(&source, ""),
-            source,
-            environment,
-            into,
-            error: None,
-            is_granted: false,
-            not_opened: false,
-            waits: None,
-            looks_at: None,
-        });
+        self.browser_import.wizard = Some(Wizard::new(source, environment, into));
     }
 
     /// The profiles that cookies can go into: those that are kept.
@@ -310,14 +321,9 @@ impl App {
     /// "Allow": the page of System Settings where the person switches it on.
     pub(crate) fn import_asks_access(&mut self, _: Press) {
         let waker = self.main().and_then(|main| main.web_engine().1);
-        let opens = || {
-            let mut open = Command::new("/usr/bin/open");
-            open.arg(FULL_DISK_ACCESS)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            Heard::Opened(open.status().is_ok_and(|status| status.success()))
-        };
+        let computer = self.browser_import.computer.clone();
+        let opens =
+            move || Heard::Opened(computer.is_some_and(|computer| (computer.asks_access)()));
         let begun = self.browser_import.work(waker, opens);
         if let Some(wizard) = &mut self.browser_import.wizard {
             wizard.not_opened = !begun;
@@ -490,10 +496,16 @@ impl App {
 
     fn import_listed(&mut self, number: u64, found: Result<Vec<Source>, String>) {
         let state = &mut self.browser_import;
-        if let Some(wizard) = state.wizard.as_mut().filter(|one| one.waits == Some(number)) {
+        if let Some(wizard) = state
+            .wizard
+            .as_mut()
+            .filter(|one| one.waits == Some(number))
+        {
             wizard.waits = None;
             let id = wizard.source.id;
-            let source = found.as_ref().map(|all| all.iter().find(|one| one.id == id));
+            let source = found
+                .as_ref()
+                .map(|all| all.iter().find(|one| one.id == id));
             match (&wizard.step, source) {
                 (Step::Checking(check), Ok(Some(source))) => {
                     wizard.step = Step::after_check(*check, source);
@@ -568,9 +580,8 @@ impl App {
 fn denied_by_server(main: &Main) -> Option<String> {
     let policy = &main.server_config().value()["managedPolicy"];
     let organization = policy["organization"].as_str()?;
-    (policy["limits"]["browserCookieImport"] == Value::Bool(false)).then(|| {
-        format!("{organization}'s policy does not allow importing browser cookies.")
-    })
+    (policy["limits"]["browserCookieImport"] == Value::Bool(false))
+        .then(|| format!("{organization}'s policy does not allow importing browser cookies."))
 }
 
 pub(crate) const NO_LONGER: &str =

@@ -17,14 +17,15 @@ use talia_native_client::browser::stand_in::{self, StandIn};
 use talia_native_client::browser_extras::Scheme;
 use talia_native_client::browser_import::SameSite;
 use wry::tab::{
-    Button, Clears, Cookie, Downloads, Lead, MenuEdit, Names, Point, Press, Rules, Said, Scripts, Store,
-    Stroke, Tab as View,
+    Button, Clears, Cookie, Downloads, Lead, MenuEdit, Names, Point, Press, Rules, Said, Scripts,
+    Store, Stroke, Tab as View,
 };
 
 use super::system::has_corners;
 use super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, Import, MOST_PIXELS, Mark, News,
-    Opened, Place, Profile, Question, Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, Import, MOST_PIXELS,
+    Mark, News, Opened, Place, Profile, Question, Tab, all_gone, failure, is_gone, mark_gone,
+    remove_profile,
 };
 use super::{Lost, Web};
 use crate::app::App;
