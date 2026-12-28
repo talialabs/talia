@@ -941,6 +941,41 @@ fn a_font_file_shows_a_sample_and_bytes_that_are_none_say_so() {
 }
 
 #[test]
+fn a_font_longer_than_the_app_reads_is_told_the_limit() {
+    let mut runtime = scene("file-font");
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
+    settle(&mut runtime);
+    let number = calls(&runtime, "assets.createUrl")[before].0;
+    let url = json!({"relativeUrl": "/api/assets/token/lamp.ttf", "expiresAt": 1});
+    answered(&mut runtime, number, url);
+    let number = last_fetch(&runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let file = Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "length limit exceeded".to_owned(),
+        });
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
+        == Some("Font previews are limited to 10 MB. Save it to open in another app.")));
+}
+
+/// The number of the last file asked for.
+fn last_fetch(runtime: &Runtime<App>) -> u64 {
+    let talia_native::app::Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scene has no server");
+    };
+    let fetched = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    fetched.expect("a file is asked for")
+}
+
+#[test]
 fn a_long_link_of_an_archive_stays_left_of_the_size() {
     let mut runtime = scene("file-archive");
     // A tar of one link, the header by hand.
@@ -964,14 +999,7 @@ fn a_long_link_of_an_archive_stays_left_of_the_size() {
     let number = calls(&runtime, "assets.createUrl")[before].0;
     let url = json!({"relativeUrl": "/api/assets/token/far.tar", "expiresAt": 1});
     answered(&mut runtime, number, url);
-    let talia_native::app::Server::Scripted(actions) = &main_of(&runtime).server else {
-        panic!("a scene has no server");
-    };
-    let fetched = actions.iter().rev().find_map(|action| match action {
-        Action::Fetch { number, .. } => Some(*number),
-        _ => None,
-    });
-    let number = fetched.expect("the archive is asked for");
+    let number = last_fetch(&runtime);
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
         let file = Ok(talia_native_client::attached::File {

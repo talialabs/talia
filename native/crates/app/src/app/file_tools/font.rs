@@ -92,6 +92,7 @@ fn drawn(bytes: Vec<u8>) -> Result<Pixels, Refused> {
         font = woff2::decode_woff2_with_limit(&font, 3 * font::MAX_BYTES)
             .map_err(|_| Refused::Damaged)?;
     }
+    let font = font::without_names(font)?;
     let options = SvgRasterOptions::new(0).font_bytes(font);
     // A font is a stranger's data: a drawer that gives up on it must not leave "Loading".
     let drawn = catch_unwind(AssertUnwindSafe(|| {
@@ -139,6 +140,12 @@ impl Main {
                 |_| None,
                 move |main, file| match file {
                     Ok(file) => main.draw_font(&key, number, file.bytes.to_vec()),
+                    // An answer longer than the app reads is told as one that did not arrive.
+                    Err(refusal) if refusal.text.contains("length limit") => {
+                        let large = Sample::default();
+                        let _ = large.set(Err(Refused::TooLarge));
+                        main.keep_font(&key, number, Got::Read(large));
+                    }
                     Err(_) => main.keep_font(&key, number, Got::Failed),
                 },
             );

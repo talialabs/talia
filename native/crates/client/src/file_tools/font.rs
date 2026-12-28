@@ -44,6 +44,26 @@ pub fn sfnt(bytes: Vec<u8>) -> Result<Vec<u8>, Refused> {
     Ok(bytes)
 }
 
+/// The unpacked font as it may go to the drawer. A font of a stranger may name the same long
+/// bytes thousands of times, and the drawer keeps every name it reads: a collection, which
+/// does that once for each of its faces, is refused, and the table of names is made empty.
+/// The sample is drawn the same without it.
+pub fn without_names(mut font: Vec<u8>) -> Result<Vec<u8>, Refused> {
+    if font.starts_with(b"ttcf") {
+        return Err(Refused::Damaged);
+    }
+    let count = usize::from(u16_at(&font, 4)?);
+    for table in 0..count {
+        let Some(record) = font.get_mut(12 + table * 16..28 + table * 16) else {
+            break;
+        };
+        if record.starts_with(b"name") {
+            record[12..].fill(0);
+        }
+    }
+    Ok(font)
+}
+
 fn u16_at(bytes: &[u8], at: usize) -> Result<u16, Refused> {
     let two = bytes.get(at..at + 2).and_then(|two| two.try_into().ok());
     two.map(u16::from_be_bytes).ok_or(Refused::Damaged)

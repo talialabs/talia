@@ -2,7 +2,7 @@ use std::io::Write;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
-use talia_native_client::file_tools::font::{MAX_BYTES, Refused, is_font, sfnt};
+use talia_native_client::file_tools::font::{MAX_BYTES, Refused, is_font, sfnt, without_names};
 
 /// A WOFF of the tables given, each with the length it says it unpacks to.
 fn woff(tables: &[(&[u8; 4], &[u8], usize)]) -> Vec<u8> {
@@ -65,4 +65,21 @@ fn a_font_is_known_by_its_ending() {
     for name in ["a.ttc", "ttf", "a.txt"] {
         assert!(!is_font(name), "{name}");
     }
+}
+
+#[test]
+fn the_drawer_gets_no_collection_and_no_names() {
+    let mut font = b"\x00\x01\x00\x00\x00\x02\x00\x20\x00\x01\x00\x00".to_vec();
+    font.extend_from_slice(b"cmap\0\0\0\x07\0\0\0\x2c\0\0\0\x04");
+    font.extend_from_slice(b"name\0\0\0\x07\0\0\0\x30\0\0\0\x04");
+    font.extend_from_slice(b"mapsName");
+    let tamed = without_names(font.clone()).expect("a font");
+    // Only the length of the table of names is nothing: it stays where it is looked for.
+    assert_eq!(&tamed[28..40], &font[28..40]);
+    assert_eq!(&tamed[40..44], &[0; 4]);
+    assert_eq!(&tamed[..28], &font[..28]);
+    assert_eq!(&tamed[44..], &font[44..]);
+    let collection = b"ttcf\x00\x01\x00\x00\x00\x00\x00\x01\x00\x00\x00\x10".to_vec();
+    assert_eq!(without_names(collection), Err(Refused::Damaged));
+    assert_eq!(without_names(b"OTTO".to_vec()), Err(Refused::Damaged));
 }
