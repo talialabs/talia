@@ -418,10 +418,10 @@ fn the_menus_change_the_when_condition_and_typed_words_stay() {
     assert_eq!(when(&runtime), "(!terminalFocus)&&lamp");
     click(&mut runtime, "when-node-1/when-not");
     assert_eq!(when(&runtime), "!terminalFocus && !lamp");
-    click(&mut runtime, "when-node-1/when-name");
+    click(&mut runtime, "when-name-1-trigger/when-name");
     choose(&mut runtime, "composerEmpty");
     assert_eq!(when(&runtime), "!terminalFocus && !composerEmpty");
-    click(&mut runtime, "when-join");
+    click(&mut runtime, "when-join-top-trigger/when-join");
     choose(&mut runtime, "or");
     assert_eq!(when(&runtime), "!terminalFocus || !composerEmpty");
     click(&mut runtime, "when-node-0/when-remove");

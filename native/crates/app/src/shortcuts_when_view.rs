@@ -97,7 +97,10 @@ fn part(
         None => "when-node".to_owned(),
     };
     let at = path.iter().map(usize::to_string).collect::<Vec<_>>();
-    let at = at.join("-");
+    let at = match at.as_slice() {
+        [] => "top".to_owned(),
+        steps => steps.join("-"),
+    };
     let remove = (!under_not).then(|| remove_button(look, node, path.clone()));
     let whole = col().key(key).gap(4.0);
     let line = row().gap(6.0).items_center().flex_wrap();
