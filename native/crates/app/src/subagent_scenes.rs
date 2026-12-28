@@ -8,8 +8,8 @@ use talia_native_client::catalog::Trait;
 use talia_native_client::shell::{Asking, Section, ThreadRow, ThreadState};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::agent::{Agent, Record, Remote, State};
-use talia_native_client::thread::{Item, Kind, RunStatus, Status};
-use talia_native_client::wire::{ModelSelection, OptionValue};
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, ThreadFold};
+use talia_native_client::wire::{ModelSelection, OptionValue, ThreadItem};
 use talia_native_client::workflows::tool::Workflow;
 use talia_native_client::{Action, Event, News};
 
@@ -524,4 +524,57 @@ pub(crate) fn work(app: &mut App, dark: bool) {
             ]})),
         });
     }
+}
+
+/// A subagent's whole thread with the longest words of how it did: "Completed in 59m 59s".
+fn took_long() -> Value {
+    let task = json!({"id": "task", "type": "user_message", "runId": "run", "ordinal": 0,
+        "status": "completed", "messageId": "message-task",
+        "text": "Measure the oil in the tank and say how many nights it lasts."});
+    let listed = json!({"position": 0, "visibility": "local", "sourceThreadId": "t",
+        "sourceItemId": "task", "item": task.clone()});
+    let turn = json!({"id": "turn", "rootNodeId": "turn", "kind": "root_turn", "runId": null,
+        "status": "completed", "startedAt": "2026-12-21T10:00:00.000Z",
+        "completedAt": "2026-12-21T10:59:59.000Z"});
+    json!({"kind": "snapshot", "snapshotSequence": 2, "projection": {
+        "runs": [], "nodes": [turn], "turnItems": [task], "visibleTurnItems": [listed],
+        "runtimeRequests": []}})
+}
+
+fn run_by_antigravity(main: &mut Main, id: &str, parent: &str) {
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == id) {
+        let row = Arc::make_mut(row);
+        row.runs_under = Some(parent.into());
+        row.provider = "antigravity".into();
+        row.selection.instance_id = "antigravity".into();
+    }
+}
+
+/// The bar of an Antigravity subagent's thread, with "Subagent work" and the longest status.
+pub(crate) fn bar_long(app: &mut App, dark: bool) {
+    child(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    run_by_antigravity(main, "t1", "t2");
+    let mut fold = ThreadFold::new("t1");
+    let told = serde_json::from_value::<ThreadItem>(took_long());
+    if told.is_ok_and(|told| fold.apply(told).is_ok()) {
+        let mut view = main.view.clone();
+        if let Some(thread) = view.thread.as_mut() {
+            Arc::make_mut(thread).alone = fold.view().alone;
+        }
+        main.show_at_once(view);
+    }
+}
+
+/// The same bar in the side panel, beside the thread it runs under.
+pub(crate) fn bar_long_beside(app: &mut App, dark: bool) {
+    beside(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    run_by_antigravity(main, "oil-thread", "t1");
+    heard(main, "oil-thread", &took_long());
 }

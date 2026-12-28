@@ -1062,6 +1062,12 @@ const FIRST: &[(&str, Scene)] = &[
         subagent_scenes::beside(app, true)
     }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
+    ("subagent-bar-long", |app| {
+        subagent_scenes::bar_long(app, false)
+    }),
+    ("subagent-bar-long-beside", |app| {
+        subagent_scenes::bar_long_beside(app, false)
+    }),
     ("subagent-work", |app| subagent_scenes::work(app, false)),
     ("subagent-work-dark", |app| subagent_scenes::work(app, true)),
     ("tool-calls", |app| tool_call_scenes::calls(app, false)),
