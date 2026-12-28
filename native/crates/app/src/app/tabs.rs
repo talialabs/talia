@@ -1481,7 +1481,8 @@ impl Main {
             index: at.tab,
         };
         if let Some(tab) = surface.strip_prefix("browser:") {
-            let url = self.browser_url(thread, tab);
+            let known = self.tab_or_held(thread, tab);
+            let url = known.map(|tab| tab.url.clone()).unwrap_or_default();
             let profile = self.browser_profile_of(thread, tab);
             let names = &mut self.tabs.companions.0.names;
             names.insert(surface.to_owned(), json!({"url": url, "profile": profile}));

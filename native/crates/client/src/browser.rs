@@ -54,6 +54,8 @@ pub struct Tab {
     pub shown: Shown,
     /// It runs in this computer's web engine.
     pub here: bool,
+    /// It did in this run of the server, or would have from its first look on.
+    pub was_here: bool,
     /// The server says where its page is and has agents work in it, wherever it runs.
     pub is_servers: bool,
     /// An app on the server's computer may draw it ([`host`]): the server's browser never had it.
@@ -78,6 +80,7 @@ impl Tab {
         Some(Self {
             id: id.to_owned(),
             here,
+            was_here: here,
             is_servers,
             for_app: is_servers && snapshot["headless"] != true && !is_of_a_file,
             url: words(&status["url"]),
@@ -197,6 +200,7 @@ impl Tabs {
                 self.places.remove(&tab.id);
             }
             tab.here = tab.for_app && (self.draws || self.places.contains_key(&tab.id));
+            tab.was_here |= tab.here;
         }
     }
 

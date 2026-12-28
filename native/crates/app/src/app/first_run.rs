@@ -1098,10 +1098,14 @@ impl App {
                 .is_none_or(|one| first_run::loopback(&one.origin))
     }
 
-    /// The same before the server on this computer has said who it is: by what it wrote down there.
+    /// The same before the server on this computer has said who it is: by what it wrote down there. Not where the app does not
+    /// look after that server, and so never comes to know its folder.
     pub(super) fn is_state_here(&self, environment_id: &str, origin: &str) -> bool {
         let state = { self.here.config.as_ref() }.map(|local| local.base_dir.join("userdata"));
-        first_run::loopback(origin) && state.is_some_and(|state| is_here(&state, environment_id))
+        first_run::loopback(origin)
+            && !self.store.local_off()
+            && first_run::wanted(&self.store)
+            && state.is_some_and(|state| is_here(&state, environment_id))
     }
 
     /// Has the servers on the window know which of them is this computer's.
@@ -1566,9 +1570,8 @@ mod review {
         assert!(said.iter().any(|one| one.1 == words), "{said:?}");
     }
 
-    /// What the server has after the first of the two folders was imported.
-    fn half_done(app: &mut App, home: &std::path::Path) {
-        let program = Local {
+    fn local(home: &std::path::Path) -> Local {
+        Local {
             program: None,
             base_dir: home.join("base"),
             home: home.to_owned(),
@@ -1576,8 +1579,30 @@ mod review {
             env: Some(Vec::new()),
             first_port: Some(0),
             first_delay: std::time::Duration::from_millis(1),
-        };
-        app.look_after(program);
+        }
+    }
+
+    /// Its folder is never known then, so no browser tab is to wait for that.
+    #[test]
+    fn a_server_that_is_switched_off_here_is_not_waited_for() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = App::new(Store::in_home(home.path()), || 0);
+        app.here.config = Some(local(home.path()));
+        let state = home.path().join("base/userdata");
+        std::fs::create_dir_all(&state).unwrap();
+        for (file, text) in [("environment-id", "here"), ("preview-app.sock", "")] {
+            std::fs::write(state.join(file), text).unwrap();
+        }
+        let origin = "http://127.0.0.1:1";
+        assert!(app.is_state_here("here", origin));
+        assert!(!app.is_state_here("here", "http://tower.example:1"));
+        app.store.set_local_off(true).unwrap();
+        assert!(!app.is_state_here("here", origin));
+    }
+
+    /// What the server has after the first of the two folders was imported.
+    fn half_done(app: &mut App, home: &std::path::Path) {
+        app.look_after(local(home));
         app.here.environment_id = Some("here".into());
         let main = app.main_mut().expect("a server is shown");
         main.set_config(&serde_json::json!({"providers": [], "settings": {}}));

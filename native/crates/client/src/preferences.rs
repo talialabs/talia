@@ -2473,6 +2473,22 @@ mod tests {
         assert_eq!(text, "{\"browserOnThisComputer\":false}");
     }
 
+    #[test]
+    fn it_is_settled_only_after_what_was_chosen_is_written() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        std::fs::create_dir_all(store.browser_folder().join("profiles")).unwrap();
+        // In the way of the first of the two writes alone.
+        let in_the_way = store.folder().join(format!("{DEVICE}.new"));
+        std::fs::create_dir(&in_the_way).unwrap();
+        assert!(store.settle_browser().is_err());
+        assert!(!store.folder().join(SETTLED).exists());
+        std::fs::remove_dir(&in_the_way).unwrap();
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), Some(json!(false)));
+        assert!(store.folder().join(SETTLED).exists());
+    }
+
     fn device(pairs: &[(&str, &str)]) -> Device {
         let mut device = Device::default();
         for (key, value) in pairs {
