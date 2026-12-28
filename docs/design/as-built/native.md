@@ -7232,3 +7232,9 @@ points on, else the list. The choice of the list is not kept over a start.
 - **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
   `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
   Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.
+
+## Scheduled tasks with none yet
+
+The page says what a task is, offers upstream's three examples (`schedule_form::TEMPLATES`, held
+against `scheduledTaskTemplates.ts` by `task_templates.mjs`), where a task may be made, and says how
+a run works. A press opens the dialog of a new task, filled in.

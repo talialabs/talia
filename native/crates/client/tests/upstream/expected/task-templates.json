@@ -1,0 +1,48 @@
+[
+ {
+  "id": "dependency-check",
+  "badge": "Daily at 02:00",
+  "title": "Nightly dependency check",
+  "description": "Update outdated dependencies and open a PR if tests pass.",
+  "schedule": {
+   "type": "fixed_time",
+   "timeOfDay": "02:00",
+   "weekdays": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ]
+  }
+ },
+ {
+  "id": "triage-issues",
+  "badge": "Weekdays at 09:30",
+  "title": "Triage new issues",
+  "description": "Label and summarize issues opened since yesterday.",
+  "schedule": {
+   "type": "fixed_time",
+   "timeOfDay": "09:30",
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  }
+ },
+ {
+  "id": "flaky-tests",
+  "badge": "Every 6 hours",
+  "title": "Watch flaky tests",
+  "description": "Rerun the flaky suite and report tests that failed twice.",
+  "schedule": {
+   "type": "interval",
+   "everyMs": 21600000
+  }
+ }
+]

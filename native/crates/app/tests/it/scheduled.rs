@@ -9,6 +9,7 @@ use talia_native::app::webhook::Hook;
 use talia_native::connect_switch_scenes;
 use talia_native::scheduled_scenes::{delivery, delivery_list, list};
 use talia_native::{SIZE, host_with};
+use talia_native_client::schedule_form::Mode;
 use talia_native_client::scheduled::Schedule;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
@@ -149,6 +150,21 @@ fn the_page_says_when_there_is_nothing_or_no_list() {
     let said = said(&runtime);
     assert!(said.contains("Could not load scheduled tasks"), "{said}");
     assert!(said.contains("The scheduler is off."), "{said}");
+}
+
+#[test]
+fn an_example_opens_as_a_new_task_that_is_filled_in() {
+    let mut runtime = shown();
+    told(&mut runtime, json!({"tasks": [], "timeZone": "Etc/UTC"}));
+    let page = said(&runtime);
+    assert!(page.contains("Start from an example"), "{page}");
+    assert!(page.contains("How a run works"), "{page}");
+
+    click(&mut runtime, "template-flaky-tests");
+    let editor = main_of(&runtime).task_editor().expect("the dialog");
+    assert_eq!(editor.form.mode, Mode::Interval);
+    let dialog = said(&runtime);
+    assert!(dialog.contains("Watch flaky tests"), "{dialog}");
 }
 
 #[test]
