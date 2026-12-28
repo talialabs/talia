@@ -1,5 +1,6 @@
 //! A file in the panel: pictures and rendered Markdown.
 
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::time::Duration;
 
 use rune::{
@@ -9,15 +10,15 @@ use serde_json::json;
 use talia_native::app::file_tools::Picture;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, close_requested, quit_requested};
-use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::file_tools::Views;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::sign_in::click;
 use crate::workflows::{answered, calls, editing, write_more};
-use crate::{FRAME, enter, enter_text, scene, settle};
+use crate::{FRAME, enter, enter_text, scene, scene_in, settle};
 
 fn main_of(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
@@ -761,4 +762,77 @@ fn a_rest_that_does_not_arrive_is_said_to_be_missing() {
         one.text.as_deref() == Some("The file is large. The rest of it could not be loaded.")
     }));
     assert!(main_of(&runtime).whole_file("logs/foghorn.log").is_none());
+}
+
+#[test]
+fn a_rest_that_did_not_arrive_is_asked_for_after_pauses_and_then_on_refresh_only() {
+    static CLOCK: AtomicI64 = AtomicI64::new(scenes::NOW);
+    let mut runtime = scene_in("file-large-broken", (1360.0, 860.0), || CLOCK.load(SeqCst));
+    let asked = |runtime: &Runtime<App>| {
+        let talia_native::app::Server::Scripted(actions) = &main_of(runtime).server else {
+            panic!("a scripted server");
+        };
+        let calls = actions.iter().filter_map(|action| match action {
+            Action::Call { number, call }
+                if call.method == "assets.createUrl"
+                    && call.payload["resource"]["path"] == "logs/foghorn.log" =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
+        calls.collect::<Vec<u64>>()
+    };
+    let pass = |runtime: &mut Runtime<App>, millis: i64| {
+        CLOCK.fetch_add(millis, SeqCst);
+        settle(runtime);
+    };
+    // The line breaks again on the last request.
+    let breaks = |runtime: &mut Runtime<App>| {
+        let number = *asked(runtime).last().expect("a request");
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Answered {
+                number,
+                answer: Err(Refusal {
+                    tag: NOT_REACHED.to_owned(),
+                    text: String::new(),
+                }),
+            });
+        });
+        settle(runtime);
+    };
+    let first = asked(&runtime).len();
+    pass(&mut runtime, 0);
+    pass(&mut runtime, 4_000);
+    assert_eq!(asked(&runtime).len(), first, "not before 5 s");
+    pass(&mut runtime, 1_000);
+    assert_eq!(asked(&runtime).len(), first + 1, "after 5 s");
+    breaks(&mut runtime);
+    pass(&mut runtime, 29_000);
+    assert_eq!(asked(&runtime).len(), first + 1, "not before 30 s");
+    pass(&mut runtime, 1_000);
+    assert_eq!(asked(&runtime).len(), first + 2, "after 30 s");
+    breaks(&mut runtime);
+    pass(&mut runtime, 3_600_000);
+    assert_eq!(
+        asked(&runtime).len(),
+        first + 2,
+        "never by itself after that"
+    );
+    // "Refresh" reads the file again, and with it asks for the rest.
+    runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
+    settle(&mut runtime);
+    let read = crate::sign_in::asked(&runtime, "projects.readFile").0;
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let answer = json!({"relativePath": "logs/foghorn.log", "contents": "0001\n",
+            "byteLength": 2_000_000, "truncated": true});
+        main.heard(Event::Answered {
+            number: read,
+            answer: Ok(answer),
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).len(), first + 3, "after Refresh");
 }

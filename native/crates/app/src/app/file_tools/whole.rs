@@ -62,8 +62,15 @@ struct Fetched {
     fresh: bool,
     /// How often in a row it did not arrive.
     broken: usize,
-    /// Not to be asked for before this.
-    wait: Option<Millis>,
+    /// Not to be asked for before this is over.
+    wait: Option<Wait>,
+}
+
+#[derive(Clone, Copy)]
+enum Wait {
+    /// So long from the next look at the clock: the answer that sets it comes without one.
+    For(Millis),
+    Until(Millis),
 }
 
 #[derive(Default)]
@@ -209,10 +216,9 @@ impl Main {
             self.keep_whole(key, number, Whole::Failed(Why::Refused));
         } else {
             self.keep_whole(key, number, Whole::Failed(Why::Broken));
-            let now = self.time();
             let held = self.file_tools.whole.files.get_mut(key);
             if let Some(held) = held.filter(|held| held.number == number) {
-                held.wait = PAUSES.get(held.broken).map(|pause| now + pause);
+                held.wait = PAUSES.get(held.broken).copied().map(Wait::For);
                 held.stale = held.wait.is_some();
                 held.broken += 1;
             }
@@ -221,18 +227,25 @@ impl Main {
 
     /// Asks again for what has waited long enough. When the next one has.
     pub(in crate::app) fn tick_whole(&mut self, now: Millis) -> Option<Millis> {
-        let mut due = false;
+        let (mut due, mut next) = (false, None);
         for held in self.file_tools.whole.files.values_mut() {
-            if held.wait.is_some_and(|at| at <= now) {
+            let at = match held.wait {
+                Some(Wait::For(pause)) => now + pause,
+                Some(Wait::Until(at)) => at,
+                None => continue,
+            };
+            if at <= now {
                 held.wait = None;
                 due = true;
+            } else {
+                held.wait = Some(Wait::Until(at));
+                next = Some(next.map_or(at, |next: Millis| next.min(at)));
             }
         }
         if due {
             self.every_pane(Self::follow_whole);
         }
-        let waits = self.file_tools.whole.files.values();
-        waits.filter_map(|held| held.wait).min()
+        next
     }
 
     /// The file was read again, so it may have changed: the whole of it is asked for anew.
