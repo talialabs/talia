@@ -215,7 +215,7 @@ fn an_agent_of_the_registry_added_from_the_welcome_goes_on_to_its_sign_in() {
     assert!(!has(&runtime, "add-chatgpt-account"));
     let answered = |runtime: &mut Runtime<App>, method: &str, body: Value| {
         let found = actions(runtime)
-            .into_iter()
+            .iter()
             .rev()
             .find_map(|action| match action {
                 Action::Call { number, call } if call.method == method => Some(*number),
