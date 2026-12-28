@@ -14,10 +14,10 @@ mod same_actions;
 use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{SelectOption, TextInput};
 use serde_json::{Value, json};
-use talia_native_client::catalog::{Catalog, MODES};
+use talia_native_client::catalog::MODES;
 use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
 use talia_native_client::project_setup::{self as rules, Defaults};
-use talia_native_client::settings;
+use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::{self, ModelSelection};
 use talia_native_parts::button::{Button, Size, Variant};
 
@@ -667,8 +667,8 @@ fn inherited(look: &Look, main: &Main, project: &str, key: &'static str, name: &
 }
 
 /// Says what keeps the provider of the saved model from running.
-fn provider_note(main: &Main, model: &ModelSelection) -> Option<String> {
-    let all = settings::providers(main.server_config());
+pub(crate) fn provider_note(config: &Config, model: &ModelSelection) -> Option<String> {
+    let all = settings::providers(config);
     match all.iter().find(|one| one.instance == model.instance_id) {
         None => Some("This provider is not available on this environment.".to_owned()),
         Some(one) if !one.enabled => Some(format!("{} is turned off.", one.name)),
@@ -738,7 +738,7 @@ pub(crate) fn project_model(project: &str) -> Place {
             "project-model",
             "Default model",
             move |main| Offer {
-                catalog: main.server_config().catalog(),
+                catalog: main.project_config(&of).catalog(),
                 chosen: main.project_defaults(&of).model,
             },
             move |main, model| {
@@ -752,19 +752,26 @@ fn model_row(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,
-    catalog: &Catalog,
+    config: &Config,
     project: &str,
     values: &Defaults,
 ) -> El {
     let note = values
         .model
         .as_ref()
-        .and_then(|model| provider_note(main, model));
+        .and_then(|model| provider_note(config, model));
     let controls = if values.model.is_some() {
         let mut place = project_model(project);
         // The options of an account that is gone or off cannot be set.
         place.options = place.options.filter(|_| note.is_none());
-        controls(look, main, layer, place, catalog, values.model.as_ref())
+        controls(
+            look,
+            main,
+            layer,
+            place,
+            &config.catalog(),
+            values.model.as_ref(),
+        )
     } else {
         vec![text("No providers available").font(SMALL).color(look.muted)]
     };
@@ -785,7 +792,7 @@ fn model_row(
 /// What new threads of the project start with, in the web app's order.
 fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El {
     let values = main.project_defaults(project);
-    let catalog = main.server_config().catalog();
+    let config = main.project_config(project);
     let row_of = |key: &'static str, name: &str| inherited(look, main, project, key, name);
     let set = |key: &'static str| {
         let project = project.to_owned();
@@ -794,7 +801,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
         }
     };
 
-    let model = model_row(look, main, layer, &catalog, project, &values);
+    let model = model_row(look, main, layer, &config, project, &values);
 
     let workspace_sign = if values.workspace == "worktree" {
         &icons::BRANCH

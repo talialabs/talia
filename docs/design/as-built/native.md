@@ -3778,13 +3778,23 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
 - The keys' mark is on a model, not on a place in the list: a favourite marked meanwhile moves the lines.
 - A text generator is in no `providers` of the server. `Main::writers` reads a list in which each that is on stands as a provider, as the web app's
   `useTextGenerationTargets` does. The rules are the client's `writers.rs`, compared with the web app's code. Their models are asked for when the
-  providers page's form or a page with such a setting (Threads, Source control, Voice, Reports) is opened, and when the server
-  is back; a list that failed only then again.
+  providers page's form or a page with such a setting (Threads, Source control, Voice, Reports) is opened, and for those
+  four pages also when the server is back; a list that failed only then again.
 - A single model may write no text (`supportsTextGeneration` on the model). It is left out wherever a text is written. Where it is the choice,
   `Catalog::writer` shows another of its account, as the web app does (the server may write with another account); the setting keeps what was chosen until a
   person picks.
-- Where the account or generator of a choice is off or gone, `writers::in_use` shows what the server uses instead: the next in line. The text model stays
-  named, as the server itself replaces that one.
+- Where the account or generator of a choice is off or gone, `writers::in_use` shows the next in line, as the server resolves it. Where none of the line can
+  do the job, the first account offered is shown, as in the web app, though the server may take another. The text model stays named, as the server itself
+  replaces that one.
+- On the page of a project, its settings and accounts are read through `Main::project_config` (`project_accounts.rs`, the web app's
+  `resolveProjectSettings`): an account that the project has off is not offered. A choice of the project's own on it does not count; what writes a text goes
+  to the next in line, and a default model for all stays named with "… is turned off." The fallback and the voice's cleanup are for all projects.
+  A new thread and a new task take the default from there too (`threads::configured_model`). A thread then moves off an account that is off (`moved`); a task
+  does not yet, and the server refuses its runs.
+  The message field's list leaves such an account out too (`Main::offered_in`); the server refuses a message on it, so a thread that is on one is shown and
+  sent on another of its program, or of any where it can be handed over (`moved`). With none that fits it stays named, and the server refuses. A send to
+  several models starts none while one's account is off.
+- The server tells of an account as on while any project has it on. So a page and a list always go by the settings, "all projects" too.
 - `Place::clear` puts a line before the models that stands for none of them ("Any with usage left").
 - No "Add provider" there, and a provider's setup only for the default, the text, the source control writer and a project's model, as in the web app.
 
@@ -7295,8 +7305,12 @@ points on, else the list. The choice of the list is not kept over a start.
 `persistComposerContextStrip`, kept on this device. When on, a started thread has a strip under the
 line of the message field: the machine where there are several, the checkout, and the branch with its
 list (`choose::context`). The line then has no branch button. `menu_under` says which button opened
-the branches' list, as the details card has a branch's row too. The checkout is words only: the web
-app's choice between checkout and new worktree for a thread without a message yet is not there.
+the branches' list, as the details card has a branch's row too. The checkout is words, but for a thread without a message yet: there it is a button,
+here and on the card, between "Current checkout" and "New worktree" (`app/started_workspace.rs`).
+The first message then makes the worktree from the thread's branch, which the branch list then only
+chooses, without a checkout. A launch takes no access or mode of a thread that is there, so those are
+set first. Not as the web app: a message held for its files is not sent once the thread is left, and
+a project of several repositories leaves them to the server.
 
 ## Scheduled tasks with none yet
 
@@ -7311,7 +7325,8 @@ follows `ScheduledTasksSettings`: a change of project, machine or destination le
 go, and `threadId`, `sendMode` are sent only where they changed. The list of threads is the kit's
 `Combobox`, newest first and searched by title. While a thread is bound the form shows its model in
 place of the picker. The question before deleting such a thread names the task that goes with it,
-which the web app's does not; it uses the list of tasks the app last heard and asks nothing new.
+which the web app's does not; it uses the list of tasks the app last heard and asks nothing new, and it does not name tasks of side
+chats or subagents that are deleted with the thread.
 
 ## Scheduled tasks of one project
 

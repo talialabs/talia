@@ -178,7 +178,7 @@ impl Main {
 }
 
 /// Whether the thread has the message of this id, as a row, in its queue, or about to start.
-fn shows(view: &ThreadView, id: &str) -> bool {
+pub(super) fn shows(view: &ThreadView, id: &str) -> bool {
     let row = { view.items.iter() }
         .any(|item| matches!(item.kind, Kind::User { .. }) && item.message.as_deref() == Some(id));
     row || view.queued.iter().any(|one| one.message == id)

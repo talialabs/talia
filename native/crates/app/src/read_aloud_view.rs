@@ -2,10 +2,13 @@
 //! an answer of the thread is read, and its part of Settings → Voice.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
-use rune_kit::{Dialog, SelectOption};
+use rune_kit::{Combobox, ComboboxOption, ComboboxState, Dialog, SelectOption};
+use talia_native_client::attached::bytes;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
@@ -305,6 +308,25 @@ fn keyed(provider: Provider) -> Option<Keyed> {
     }
 }
 
+/// The width of the lists of models and voices (`w-64`).
+const LIST: f32 = 256.0;
+
+/// What is typed finds a model or a voice by its name or by its id, as in the web app.
+fn name_or_id(option: &ComboboxOption, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    [&option.label, &option.id]
+        .iter()
+        .any(|words| words.to_lowercase().contains(&query))
+}
+
+/// The state of one of those lists on the page of `server`.
+fn reader_search(
+    server: Arc<str>,
+    voice: bool,
+) -> impl for<'a> Fn(&'a mut App) -> &'a mut ComboboxState + 'static {
+    move |app| app.reader_search(&server, voice)
+}
+
 /// "Speech provider": who reads, with the key that it needs.
 fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
     let current = main.read_aloud_settings().provider;
@@ -379,7 +401,8 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
 }
 
 /// The model and the voice, of what the provider offers.
-fn choices(look: &Look, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
+fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
+    let server: Arc<str> = app.shown_server().into();
     let current = main.read_aloud_settings();
     let mut rows = Vec::new();
     let voices = if current.provider.served() {
@@ -395,18 +418,33 @@ fn choices(look: &Look, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
             } else {
                 &one.name
             };
-            SelectOption::new(one.id.clone(), name.clone())
+            let option = ComboboxOption::new(one.id.clone(), name.clone());
+            // A model's id is shown beside a name that says something else; a voice's is not.
+            if *name == one.id {
+                option
+            } else {
+                option.detail(one.id.clone())
+            }
         });
-        let select = app_select(
-            main,
-            ("reader-model", "Read-aloud model"),
-            options.collect(),
-            model.map(|model| model.id.as_str()),
-            |app, id, _| app.choose_read_model(id),
-        );
+        let options: Vec<ComboboxOption> = options.collect();
+        let select = Combobox::new(
+            "reader-model",
+            main.reader_model_search(),
+            &options,
+            reader_search(Arc::clone(&server), false),
+        )
+        .label("Read-aloud model")
+        .filter(name_or_id)
+        .current(model.map(|model| model.id.as_str()))
+        .search_placeholder("Search speech models")
+        .search_label("Search speech models")
+        .empty_message("No speech model matches.")
+        .width(LIST)
+        .max_height(288.0)
+        .on_choose(|app: &mut App, id, _| app.choose_read_model(id))
+        .build(&look.kit, layers);
         let company = keyed(current.provider).map_or("", Keyed::name);
         let about = format!("The {company} model that reads replies aloud.");
-        let select = select.build(&look.kit, layers);
         rows.push(setting(look, "Model", &about, None, vec![select]).key("reader-model-row"));
         model.map_or_else(Vec::new, |model| {
             { model.voices.iter() }
@@ -420,15 +458,25 @@ fn choices(look: &Look, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
         return rows;
     }
     let default = [(String::new(), "Default".to_owned())];
-    let options = { default.into_iter().chain(voices) }
-        .map(|(voice, name)| SelectOption::new(voice, name))
+    let options: Vec<ComboboxOption> = { default.into_iter().chain(voices) }
+        .map(|(voice, name)| ComboboxOption::new(voice, name))
         .collect();
-    let name = ("reader-voice", "Read-aloud voice");
-    let now = Some(current.voice.as_str());
-    let select = app_select(main, name, options, now, |app, id, _| {
-        app.choose_read_voice(id);
-    });
-    let select = select.build(&look.kit, layers);
+    let select = Combobox::new(
+        "reader-voice",
+        main.reader_voice_search(),
+        &options,
+        reader_search(server, true),
+    )
+    .label("Read-aloud voice")
+    .current(Some(current.voice.as_str()))
+    .filter(name_or_id)
+    .search_placeholder("Search voices")
+    .search_label("Search voices")
+    .empty_message("No voice matches.")
+    .width(LIST)
+    .max_height(288.0)
+    .on_choose(|app: &mut App, id, _| app.choose_read_voice(id))
+    .build(&look.kit, layers);
     let about = "An empty value uses the provider’s default voice.";
     rows.push(setting(look, "Voice", about, None, vec![select]).key("reader-voice-row"));
     rows
@@ -445,14 +493,69 @@ pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
     }
     let mut rows = vec![provider_row(look, app, main, layers)];
     if main.read_aloud_settings().provider != Provider::Off {
-        rows.extend(choices(look, main, layers));
-        rows.extend(playing(look, main, layers));
+        rows.extend(choices(look, app, main, layers));
+        let mut played = Vec::from(playing(look, main, layers));
+        // Between the speed and what is read.
+        if let Some(row) = word_timing(look, main) {
+            played.insert(1, row);
+        }
+        rows.extend(played);
     }
     col()
         .key("read-aloud")
         .gap(10.0)
         .child(heading(look, "Read aloud").key("reader-heading"))
         .child(card(look, rows).key("reader-rows"))
+}
+
+/// "Word timing": the server's own model, offered where the provider reports no times.
+fn word_timing(look: &Look, main: &Main) -> Option<El> {
+    if !main.read_aloud_settings().provider.served() {
+        return None;
+    }
+    let catalog = main.read_aloud_catalog()?.as_ref().ok()?;
+    let install = catalog.word_timing_model.as_ref()?;
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let off = !connected || !main.may_write_settings();
+    let press = |key: &'static str, label: &str, off: bool, cancel: bool| {
+        Button::new(label.to_owned())
+            .variant(Variant::Outline)
+            .size(Size::Xs)
+            .disabled(off)
+            .build(look.paint())
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.change_word_timing(cancel);
+                }
+            })
+            .key(key)
+    };
+    let about = match install.state.as_str() {
+        "verifying" => "Verifying download…".to_owned(),
+        "downloading" => format!("{}% downloaded", install.percent()),
+        _ => "Follows each spoken word exactly and starts reading right at the word you pick. \
+              Without it, the highlight is estimated. The model is for non-commercial use only."
+            .to_owned(),
+    };
+    let control = if install.is_coming() {
+        press("reader-timing-cancel", "Cancel", off, true).label("Cancel word timing download")
+    } else if install.state == "installed" {
+        text("Downloaded").font(SMALL).color(look.muted)
+    } else {
+        let words = format!("Download {}", bytes(install.size));
+        let requested = main.word_timing_requested();
+        press("reader-timing-download", &words, off || requested, false).label(words)
+    };
+    let wrong = main.word_timing_error().map(|why| {
+        text(why.to_owned())
+            .key("reader-timing-error")
+            .role("alert")
+            .font(SMALL)
+            .color(look.failed)
+            .wrap()
+    });
+    let row = setting_noted(look, "Word timing", &about, wrong, None, vec![control]);
+    Some(row.key("reader-timing-row"))
 }
 
 /// How it is read, and a try of it.

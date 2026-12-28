@@ -8,6 +8,7 @@ use rune::{
 };
 use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
 use talia_native_client::file_tools::diff::{Difference, Row, Side};
+use talia_native_client::file_tools::notebook::MAX_BYTES;
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
 use talia_native_parts::button::{Button, Size, Variant};
@@ -15,7 +16,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
 use crate::app::conversation::Opened;
-use crate::app::file_tools::notebook::Whole;
+use crate::app::file_tools::whole::{Whole, Why};
 use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
@@ -190,11 +191,15 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
 
 /// A notebook too large for the read of a text file, from the whole of it.
 fn whole_notebook(look: &Look, main: &Main, path: &str) -> El {
-    let said = match main.whole_notebook(path) {
-        Some(Whole::Got(text)) => {
+    let said = match main.whole_of(path) {
+        Some(Whole::Got { text, .. }) if text.len() <= MAX_BYTES => {
             return notebook::view(look, main, path, &main.notebook_of(path, text));
         }
-        Some(Whole::Failed(why)) => *why,
+        Some(Whole::Got { .. } | Whole::Failed(Why::TooLarge)) => {
+            "This notebook is too large to preview. Save it to read it in another app."
+        }
+        Some(Whole::Failed(Why::Refused)) => "Unable to read this notebook.",
+        None if main.whole_is_lost(path) => "Unable to read this notebook.",
         None => "Loading...",
     };
     said_of_notebook(look, said)
@@ -247,6 +252,7 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
         .role("alertdialog")
         .label(title)
         .w(420.0)
+        .max_w_full()
         .padding(20.0)
         .gap(6.0)
         .radius(14.0)
@@ -280,6 +286,7 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
+            .px(16.0)
             .items_center()
             .justify_center()
             .fill(Color::BLACK.alpha(0.35))

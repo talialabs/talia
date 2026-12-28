@@ -235,7 +235,16 @@ impl Config {
         Catalog::read(&self.value)
     }
 
-    /// The same configuration with other settings: those that hold for one project.
+    /// The configuration as it holds for `project`, of which `held` are the server's settings with
+    /// what is on its way.
+    #[must_use]
+    pub fn in_project(&self, held: &Value, project: &str) -> Self {
+        Self {
+            value: crate::project_accounts::config(&self.value, held, project),
+        }
+    }
+
+    /// The same configuration with other settings.
     #[must_use]
     pub fn with_settings(&self, settings: Value) -> Self {
         let mut other = self.clone();

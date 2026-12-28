@@ -146,8 +146,9 @@ const GUIDE: &str = "reviewGuideModelSelection";
 
 /// What stands in the setting `key` for the model that was chosen there, as the server resolves it:
 /// where its account or generator is off or gone, a review guide goes to what writes for source
-/// control, and that and the voice's cleanup to what writes a text; at the end the first of
-/// `catalog`. `can`: whether a provider can do the job. (`resolveSourceControlWriterModelSelection`,
+/// control, and that and the voice's cleanup to what writes a text. Where that cannot do the job
+/// either, the first of `catalog` stands there, as in the web app; the server may take another
+/// account then. `can`: whether a provider can do the job. (`resolveSourceControlWriterModelSelection`,
 /// `resolveReviewGuideModelSelection`, `resolveSpeechPostProcessingModelSelection`.)
 ///
 /// What writes a text is chosen anew by the server itself, so that one stays what it is.

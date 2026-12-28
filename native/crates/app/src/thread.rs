@@ -120,7 +120,15 @@ fn under(
             .child(composer::view(app, main, dark, details, narrow));
     };
     let look = app.look(dark);
-    subagent::bar(look, main, row, main.thread(), app.now, Some(parent))
+    subagent::bar(
+        look,
+        main,
+        row,
+        main.thread(),
+        app.now,
+        Some(parent),
+        narrow,
+    )
 }
 
 /// The server no longer has the thread that is open.

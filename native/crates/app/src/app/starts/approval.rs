@@ -226,7 +226,7 @@ impl Main {
     fn send_asked(&mut self, asking: Asking, tx: &mut Tx) {
         // A draft that an earlier launch turned into a thread meanwhile would send the words
         // as its next message.
-        let draft = self.new_draft().is_some();
+        let draft = self.new_draft().is_some() || self.chooses_new_worktree();
         if !draft || self.written_for(&asking.thread) != asking.message {
             self.say_of(&asking.thread, approval::CHANGED.to_owned());
             return;

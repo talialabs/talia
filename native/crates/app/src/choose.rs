@@ -18,7 +18,7 @@ use crate::app::model_picker::Whose;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::left::Left as _;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::model_picker_view::may_close;
 use crate::{
     agent_sign, branch_menu_view, composer, icons, model_options_view, model_picker_view,
@@ -116,6 +116,7 @@ fn anchor(main: &Main, of: Option<&str>, menu: Menu) -> String {
         Menu::Options => "effort",
         Menu::Access => "access",
         Menu::Branch => "branch",
+        Menu::Workspace => "workspace",
     };
     let side = of.map(|of| format!("side-{of}-")).unwrap_or_default();
     pane_view::way_back(main, &format!("{side}{name}-list"))
@@ -179,6 +180,10 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
             pane_view::focus_card(main, tx, branch_menu_view::SEARCH);
         }
         Menu::Branch => pane_view::focus(main, tx, branch_menu_view::SEARCH),
+        Menu::Workspace => {
+            let key = workspace_line(main.chooses_new_worktree());
+            pane_view::focus_now(main, tx, key, ring);
+        }
     }
 }
 
@@ -367,6 +372,48 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
 }
 
 const CONTEXT_BRANCH: &str = "context-branch";
+const CONTEXT_WORKSPACE: &str = "context-workspace";
+const CARD_WORKSPACE: &str = "card-started-workspace";
+
+fn workspace_line(worktree: bool) -> &'static str {
+    if worktree {
+        "workspace:worktree"
+    } else {
+        "workspace:checkout"
+    }
+}
+
+/// The button of a started thread that can still be moved to a new worktree.
+pub(crate) fn started_workspace(look: &Look, main: &Main, card: bool) -> El {
+    let (words, sign) = if main.chooses_new_worktree() {
+        ("New worktree", &icons::FOLDER_GIT)
+    } else {
+        ("Current checkout", &icons::FOLDER)
+    };
+    // On the card it is a row as the others there, with the arrow of one that opens a list
+    // (`ThreadDetailsControl part="select"`); under the field it has none, as in the web app.
+    let (key, part) = if card {
+        let words = text(words).font(SMALL_MEDIUM).color(look.title).truncate();
+        let row = row().h(28.0).px(10.0).gap(10.0).items_center().radius(6.0);
+        let row = row
+            .hover_fill(look.hover)
+            .child(icon(sign, 16.0).color(look.muted))
+            .child(words.grow(1.0).min_w(0.0))
+            .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted));
+        (CARD_WORKSPACE, row)
+    } else {
+        let signs = vec![drawn(look, sign)];
+        (CONTEXT_WORKSPACE, part(look, signs, words))
+    };
+    let open = main.menu() == Some(Menu::Workspace);
+    let said = format!("Work in: {words}");
+    button(part, key.to_owned(), said, open).on_press(|app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.open_menu(Menu::Workspace);
+            focus_list(main, tx, false);
+        }
+    })
+}
 
 /// The strip that stays under the field of a started thread (`BranchToolbar.tsx`): the machine
 /// where there are several, the checkout, and the branch with its list.
@@ -385,7 +432,11 @@ pub(crate) fn context(
     if machine.is_none() && !repository {
         return None;
     }
+    let offers = main.offers_workspace_choice();
     let checkout = repository.then(|| {
+        if offers {
+            return started_workspace(look, main, false);
+        }
         let words = panel::checkout_words(thread);
         row()
             .key("context-checkout")
@@ -645,17 +696,35 @@ pub fn menu(
             ("Access", None)
         }
         Menu::Branch => ("Branch", Some(branch_menu_view::view(look, main, now))),
+        Menu::Workspace => {
+            let chosen = main.chooses_new_worktree();
+            for (worktree, words) in [(false, "Current checkout"), (true, "New worktree")] {
+                let key = workspace_line(worktree).to_owned();
+                let line =
+                    starts_view::line(look, main, key, words.to_owned(), Some(chosen == worktree))
+                        .child(text(words).font(SMALL).color(look.text))
+                        .on_press(move |app: &mut App, _: &mut Tx| {
+                            if let Some(main) = app.main_mut() {
+                                main.choose_started_workspace(worktree);
+                            }
+                        });
+                rows.push(line);
+            }
+            ("Work in", None)
+        }
     };
     let width = match menu {
         Menu::Model | Menu::Branch => WIDE,
         Menu::Options => EFFORT,
-        Menu::Access => ACCESS,
+        Menu::Access | Menu::Workspace => ACCESS,
     };
     let body = body.unwrap_or_else(|| scrolled(look, rows));
     // As the web app places them: above the button, at its left edge. The branches stand at the
     // composer's left edge (`BranchToolbarBranchSelector.tsx:1150`).
     let anchor = match menu {
-        Menu::Branch if main.menu_of().is_none() => pane_view::way_back(main, "written"),
+        Menu::Branch | Menu::Workspace if main.menu_of().is_none() => {
+            pane_view::way_back(main, "written")
+        }
         _ => anchor(main, main.menu_of(), menu),
     };
     let at = popover::At {
@@ -675,6 +744,11 @@ pub fn menu(
         true => CONTEXT_BRANCH.to_owned(),
         false => format!("{prefix}{}", name.to_lowercase()),
     });
+    let opener = match menu {
+        Menu::Workspace if main.keeps_context() => Some(CONTEXT_WORKSPACE.to_owned()),
+        Menu::Workspace => Some(CARD_WORKSPACE.to_owned()),
+        _ => opener,
+    };
     let panel = popover::popover::<App>(look.paint(), at, "menu")
         .key("menu")
         .label(name)
@@ -685,7 +759,7 @@ pub fn menu(
     // says it is a menu. The model picker's search keeps the keys to itself.
     let panel = match menu {
         Menu::Model => panel,
-        Menu::Options | Menu::Branch => panel.focus_group(),
+        Menu::Options | Menu::Branch | Menu::Workspace => panel.focus_group(),
         // The strip lies along, and up and down go on in it as in any menu.
         Menu::Access => panel.focus_group().focus_group_axis(FocusGroupAxis::Both),
     };

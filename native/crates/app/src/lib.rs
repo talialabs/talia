@@ -213,6 +213,7 @@ pub mod model_picker_view;
 mod model_place_scenes;
 mod model_place_view;
 mod motion_preview;
+mod native_work_view;
 pub mod navigate_scenes;
 pub mod navigate_view;
 mod navigation_entries_view;
@@ -970,6 +971,7 @@ fn over_the_panes(
     over.extend(starts_view::checkout(app, main, dark));
     over.extend(pasted_view::dialog(app, main, dark));
     over.extend(background_view::dialog(app, main, dark, window));
+    over.extend(native_work_view::dialog(app, main, dark, window));
     over
 }
 

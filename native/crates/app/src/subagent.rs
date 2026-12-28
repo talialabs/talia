@@ -10,6 +10,7 @@ use talia_native_client::thread::agent_model;
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::time::{Millis, clock};
 use talia_native_client::workflows::tool::Member;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
@@ -406,7 +407,8 @@ pub fn asks(look: &Look, main: &Main, asking: &Asking) -> El {
 }
 
 /// In place of the message field of a subagent that its provider's program runs: it takes no
-/// messages (`ProviderSubagentBar`). It says how `thread` does, once that is loaded.
+/// messages (`ProviderSubagentBar`). It says how `thread` does, once that is loaded. `compact`:
+/// there is room only for the sign of "Subagent work", and none for "Runs on its own".
 pub(crate) fn bar(
     look: &Look,
     main: &Main,
@@ -414,6 +416,7 @@ pub(crate) fn bar(
     thread: Option<&ThreadView>,
     now: Millis,
     parent: Option<&str>,
+    compact: bool,
 ) -> El {
     let selection = &row_of.selection;
     let listed = main.catalog().model(selection);
@@ -427,6 +430,9 @@ pub(crate) fn bar(
     let status = { thread }
         .and_then(|thread| thread.alone.as_ref())
         .map_or_else(|| "Starting".to_owned(), |alone| alone.words(now));
+    let driver = main.catalog().provider(&selection.instance_id);
+    let driver = driver.map_or(row_of.provider.as_str(), |it| it.driver.as_str());
+    let work = (driver == "antigravity").then(|| work_button(look, &row_of.id, compact));
     let open = parent.map(str::to_owned).map(|parent| {
         row()
             .key("open-parent")
@@ -445,6 +451,28 @@ pub(crate) fn bar(
                 }
             })
     });
+    let name = text(model)
+        .font(SMALL_MEDIUM)
+        .color(look.text)
+        .min_w(0.0)
+        .truncate();
+    let effort = effort.map(|effort| text(effort).font(SMALL).color(look.muted));
+    let status = text(status)
+        .font(SMALL)
+        .color(look.muted)
+        .font_features([(*b"tnum", 1)])
+        .min_w(0.0)
+        .truncate();
+    // With little room the status has a line of its own under the model, as in the web app.
+    let said: Vec<El> = if compact {
+        let lead = row().gap(8.0).items_center().min_w(0.0);
+        let lead = lead.child(name).children(effort);
+        let lines = col().key("said").grow(1.0).min_w(0.0);
+        vec![lines.child(lead).child(status)]
+    } else {
+        let lead = [Some(name), effort, Some(status.grow(1.0))];
+        lead.into_iter().flatten().collect()
+    };
     let foot = col().key("subagent-foot").items_center();
     foot.px(main.lane_pad()).pb(12.0).child(
         row()
@@ -460,24 +488,33 @@ pub(crate) fn bar(
             .radius(12.0)
             .border(1.0, look.line)
             .child(sign)
-            .child(
-                text(model)
-                    .font(SMALL_MEDIUM)
-                    .color(look.text)
-                    .min_w(0.0)
-                    .truncate(),
-            )
-            .children(effort.map(|effort| text(effort).font(SMALL).color(look.muted)))
-            .child(
-                text(status)
-                    .font(SMALL)
-                    .color(look.muted)
-                    .font_features([(*b"tnum", 1)])
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .truncate(),
-            )
-            .child(text("Runs on its own").font(SMALL).color(look.muted))
+            .children(said)
+            // Without the room for it, it goes, as in the web app.
+            .children((!compact).then(|| text("Runs on its own").font(SMALL).color(look.muted)))
+            .children(work)
             .children(open),
     )
+}
+
+/// Opens what the helpers of this subagent did (`NativeChildWorkDialog`).
+fn work_button(look: &Look, thread: &str, compact: bool) -> El {
+    let label = "Subagent work";
+    let button = match compact {
+        true => IconButton::new(&icons::LIST_TREE, label)
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .help(label)
+            .build(look.paint()),
+        false => Button::new(label)
+            .variant(Variant::GhostMuted)
+            .size(Size::Xs)
+            .icon(&icons::LIST_TREE)
+            .build(look.paint()),
+    };
+    let thread = thread.to_owned();
+    button.key("subagent-work").on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.open_native_work(&thread);
+        }
+    })
 }
