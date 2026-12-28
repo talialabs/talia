@@ -1502,10 +1502,10 @@ impl Main {
         for event in events {
             match event {
                 Event::Voice { number, heard } => self.voice_heard(number, heard),
-                event
-                @ (Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }) => {
-                    self.heard(event)
-                }
+                event @ (Event::Sent { .. }
+                | Event::NotSent { .. }
+                | Event::Taken { .. }
+                | Event::NotAnswered { .. }) => self.heard(event),
                 _ => {}
             }
         }

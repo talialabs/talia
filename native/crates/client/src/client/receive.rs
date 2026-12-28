@@ -334,7 +334,11 @@ impl Worker {
                 self.tell(Event::Answered { number, answer });
                 None
             }
-            Origin::Request { .. } | Origin::Switched | Origin::Other => None,
+            Origin::Request { request, .. } => {
+                self.tell(Event::Taken { request });
+                None
+            }
+            Origin::Switched | Origin::Other => None,
         }
     }
 

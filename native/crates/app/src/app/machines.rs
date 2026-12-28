@@ -1625,7 +1625,10 @@ impl Main {
                     self.connect_heard(number, heard);
                     told = true;
                 }
-                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. } => {
+                Event::Sent { .. }
+                | Event::NotSent { .. }
+                | Event::Taken { .. }
+                | Event::NotAnswered { .. } => {
                     self.returned.push(event);
                 }
                 _ => {}

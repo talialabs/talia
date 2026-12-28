@@ -8,7 +8,7 @@ use talia_native_client::answering::Attached;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::requests::Asked;
 use talia_native_client::send::{MOST_PICTURES, Picture};
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Kind, Status};
 use talia_native_client::wire::Question;
 
 use super::Main;
@@ -89,16 +89,17 @@ impl Main {
         to.to_owned()
     }
 
-    /// The question of `request` as some thread that is read here has it.
-    fn question_of(&self, request: &str) -> Option<&Asked> {
-        let open = { self.thread().into_iter() }.flat_map(|thread| &*thread.items);
-        let below = self.child_items();
-        { open.chain(below).map(|item| &item.kind) }
-            .chain(self.every_side_item())
-            .find_map(|kind| match kind {
-                Kind::Question(asked) if asked.request == request => Some(asked),
-                _ => None,
-            })
+    /// The question of `request` once its card is closed, as some thread that is read here has it.
+    /// That it does not wait any more is said before what was answered.
+    fn closed_question(&self, request: &str) -> Option<&Asked> {
+        let open = { self.thread().into_iter() }.flat_map(|thread| thread.items.iter());
+        let aside = self.side_views().flat_map(|view| view.items.iter());
+        let closed = { open.chain(self.child_items()).chain(aside) }
+            .filter(|item| item.status != Status::Running);
+        { closed.map(|item| &item.kind) }.find_map(|kind| match kind {
+            Kind::Question(asked) if asked.request == request => Some(asked),
+            _ => None,
+        })
     }
 
     /// Every place where the answers to a request have something, or something comes.
@@ -208,8 +209,11 @@ impl Main {
             return;
         };
         if !self.asks.contains_key(request) && !self.a_side_asks(request) {
-            // The question is gone too.
-            self.sent_to_message(sent);
+            // The question is gone too. The connection may have ended after the answer arrived.
+            let arrived = { self.closed_question(request) }.is_some_and(|it| !it.files.is_empty());
+            if !arrived {
+                self.sent_to_message(sent);
+            }
             return;
         }
         for (question, attached) in sent.by_question {
@@ -228,23 +232,41 @@ impl Main {
         }
     }
 
-    /// The request was answered or dismissed here, and is gone. What was dismissed with it is done
-    /// with, and what went with the answer when the answer has it: a question can end before that
-    /// arrives, and be answered elsewhere.
+    /// The request was answered or dismissed here, and is gone. What is beside it still was
+    /// dismissed with it; what went with the answer waits for the server's word.
     pub(super) fn forget_answer_files(&mut self, thread: &str, request: &str) {
         self.drop_attached(&of_request(thread, request));
-        // Where the question cannot be seen the server's word is waited for.
-        let Some(arrived) = self
-            .question_of(request)
-            .map(|asked| !asked.files.is_empty())
-        else {
-            return;
+    }
+
+    /// The server has the answers to this request, and what went with them.
+    pub(super) fn answer_taken(&mut self, request: &str) {
+        self.sent_answer_files().remove(request);
+    }
+
+    /// Whether the closed card has these words among its answers: they were sent, and the server's
+    /// word for it did not come.
+    pub(super) fn words_arrived(&self, request: &str, typed: &str) -> bool {
+        let said = self.said_to(request);
+        said.iter().any(|said| said.contains(typed.trim()))
+    }
+
+    /// The answers that the closed card of this request has.
+    pub(super) fn said_to(&self, request: &str) -> Vec<String> {
+        let asked = self.closed_question(request);
+        asked.map_or_else(Vec::new, |asked| {
+            asked.given.iter().map(|(_, said)| said.clone()).collect()
+        })
+    }
+
+    /// Whether the closed card has all that is kept under this key: an answer that arrived after
+    /// the app was quit.
+    fn has_arrived(&self, key: &str, request: &str) -> bool {
+        let Some(asked) = self.closed_question(request) else {
+            return false;
         };
-        if let Some(sent) = self.sent_answer_files().remove(request)
-            && !arrived
-        {
-            self.sent_to_message(sent);
-        }
+        let has = |name: &str| asked.files.iter().any(|file| file["name"] == name);
+        let mut pictures = self.pictures_for(key).iter();
+        pictures.all(|one| has(&one.name)) && self.files_for(key).iter().all(|one| has(&one.name))
     }
 
     /// Files whose answer came too late go to the message.
@@ -283,10 +305,15 @@ impl Main {
         for from in self.keys_from(&format!("{thread}{MARK}")) {
             let rest = from.split_once(MARK).map_or("", |(_, rest)| rest);
             let request = rest.split('\u{241f}').next().unwrap_or_default();
-            if !waits(self, request) {
-                self.take_back_held(thread, ADDED);
-                self.move_attached(&from, thread);
+            if waits(self, request) {
+                continue;
             }
+            if self.has_arrived(&from, request) {
+                self.drop_all_attached(&from);
+                continue;
+            }
+            self.take_back_held(thread, ADDED);
+            self.move_attached(&from, thread);
         }
     }
 
@@ -311,7 +338,11 @@ impl Main {
         request: &str,
         to: &str,
     ) -> bool {
-        let keys = self.answer_keys(thread, request);
+        let all = self.answer_keys(thread, request).into_iter();
+        let (arrived, keys): (Vec<_>, Vec<_>) = all.partition(|key| self.has_arrived(key, request));
+        for key in arrived {
+            self.drop_all_attached(&key);
+        }
         if !keys.is_empty() {
             self.take_back_held(to, ADDED);
         }

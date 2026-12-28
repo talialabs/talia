@@ -2,13 +2,14 @@
 //! answer, and where they are when it does not go.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native_client::answering::Attached;
 use talia_native_client::send::Picture;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Item, Kind, Status};
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::forks::side_faults::{ASIDE, asked, hear, side_scene, waits};
@@ -125,12 +126,8 @@ fn files_go_with_the_question_they_were_attached_to() {
     assert!(attached["limit"].files.is_empty());
     assert_eq!(attached["stations"].files[0].name, "log.txt");
     // Once it was answered nothing of it is left, here or in the message.
-    change(&mut runtime, "limit", |kind| {
-        resolve(kind);
-        if let Kind::Question(asked) = kind {
-            asked.files = vec![json!({"id": "upload-1"})];
-        }
-    });
+    change(&mut runtime, "limit", resolve);
+    taken(&mut runtime);
     for key in [first.as_str(), second.as_str(), "t1"] {
         assert!(names(&runtime, key).is_empty(), "{key}");
     }
@@ -163,6 +160,35 @@ fn an_answer_that_was_refused_has_its_files_again() {
     assert_eq!(sent(&runtime).len(), 2);
 }
 
+/// The server says that it has the answer.
+fn taken(runtime: &mut Runtime<App>) {
+    let event = Event::Taken {
+        request: "which".to_owned(),
+    };
+    with_main(runtime, |main| main.heard(event));
+}
+
+/// The question's card is closed, with these files in its answer.
+fn close(runtime: &mut Runtime<App>, files: &[Value]) {
+    with_main(runtime, |main| {
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        let close = |one: &Arc<Item>| {
+            let mut one = (**one).clone();
+            if one.id == "limit" {
+                one.status = Status::Done;
+                if let Kind::Question(asked) = &mut one.kind {
+                    asked.files = files.to_vec();
+                }
+            }
+            Arc::new(one)
+        };
+        thread.items = thread.items.iter().map(close).collect::<Vec<_>>().into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+}
+
 /// Answers both questions with a picture and sends them.
 fn answered_with(runtime: &mut Runtime<App>, name: &str) -> String {
     let first = beside(runtime);
@@ -178,13 +204,25 @@ fn answered_with(runtime: &mut Runtime<App>, name: &str) -> String {
 fn files_whose_answer_came_too_late_are_with_the_message() {
     let mut runtime = scene("question");
     let first = answered_with(&mut runtime, "lamp.png");
-    // Answered elsewhere, or stopped: the answer it has is without them.
+    // Answered elsewhere, or stopped. The server says of ours what became of it.
     change(&mut runtime, "limit", resolve);
+    close(&mut runtime, &[]);
+    assert!(names(&runtime, "t1").is_empty());
+    refuse(&mut runtime, "t1", "which", "It is closed.");
     assert!(names(&runtime, &first).is_empty());
     assert_eq!(names(&runtime, "t1"), ["lamp.png"]);
-    // And only once, when the server says so too.
-    refuse(&mut runtime, "t1", "which", "It is closed.");
-    assert_eq!(names(&runtime, "t1"), ["lamp.png"]);
+}
+
+#[test]
+fn files_that_arrived_before_the_connection_ended_are_not_kept() {
+    let mut runtime = scene("question");
+    let first = answered_with(&mut runtime, "lamp.png");
+    refuse(&mut runtime, "t1", "which", "The connection ended.");
+    assert_eq!(names(&runtime, &first), ["lamp.png"]);
+    close(&mut runtime, &[json!({"name": "lamp.png"})]);
+    change(&mut runtime, "limit", resolve);
+    assert!(names(&runtime, &first).is_empty());
+    assert!(names(&runtime, "t1").is_empty());
 }
 
 #[test]
@@ -204,6 +242,11 @@ fn a_quit_does_not_lose_files_that_are_on_their_way() {
     });
     change(&mut runtime, "limit", |_| {});
     assert_eq!(names(&runtime, &first), ["lamp.png"]);
+    // It had arrived all the same.
+    close(&mut runtime, &[json!({"name": "lamp.png"})]);
+    change(&mut runtime, "limit", resolve);
+    assert!(names(&runtime, &first).is_empty());
+    assert!(names(&runtime, "t1").is_empty());
 }
 
 #[test]

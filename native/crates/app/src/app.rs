@@ -2856,6 +2856,7 @@ impl Main {
                 self.record_seen(number, &seen);
                 self.every_pane(|main| main.browser_seen(number, &seen));
             }
+            Event::Taken { request } => self.answer_taken(&request),
             Event::NotAnswered {
                 thread,
                 request,

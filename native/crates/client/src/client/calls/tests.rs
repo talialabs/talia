@@ -219,6 +219,21 @@ async fn an_answer_goes_once_the_server_has_its_pictures() {
     );
 }
 
+#[tokio::test]
+async fn an_answer_that_was_taken_is_said() {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut link, _server) = link().await;
+    let press = Action::Dismiss {
+        thread: "thread".to_owned(),
+        request: "request".to_owned(),
+    };
+    assert!(worker.act(&mut link, press).await.is_ok());
+    let request = worker.commands[0].request.expect("asked");
+    assert!(worker.answered(request, Ok(None)).is_none());
+    let event = said.try_recv();
+    assert!(matches!(event, Ok(Event::Taken { request }) if request == "request"));
+}
+
 /// That a press has failed with these words.
 fn failed(event: &Event, words: &str) -> bool {
     match event {

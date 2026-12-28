@@ -112,12 +112,16 @@ impl Main {
         let mut gone = Vec::new();
         if self
             .side_chat(thread)
-            .is_some_and(|chat| chat.view.is_some())
+            .and_then(|chat| chat.view.as_ref())
+            .is_some_and(|view| view.loaded)
         {
             let of_it = self.asks.extract_if(|request, ask| {
                 ask.restored && ask.thread == thread && !pending.contains(request)
             });
-            for (_, ask) in of_it {
+            let of_it: Vec<(String, _)> = of_it.collect();
+            for (request, mut ask) in of_it {
+                ask.answers
+                    .retain(|_, answer| !self.words_arrived(&request, &answer.custom));
                 gone.push(all_typed(&ask.questions, ask.answers, None));
             }
             // The question that is shown is looked at below.
@@ -127,6 +131,8 @@ impl Main {
                     || shown.is_some_and(|ask| ask.request == request)
             });
         }
+        let shown = self.side_chat(thread).and_then(|chat| chat.ask.as_ref());
+        let said = shown.map_or_else(Vec::new, |ask| self.said_to(&ask.request));
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
@@ -149,7 +155,11 @@ impl Main {
             put(&mut chat.field, &old.kept);
             // What was typed for answers that were not sent from here is not lost.
             if !old.responding {
-                let typed = all_typed(&old.questions, old.answers, Some((old.index, typed)));
+                let has = |typed: &str| said.iter().any(|one| one.contains(typed.trim()));
+                let mut answers = old.answers;
+                answers.retain(|_, answer| !has(&answer.custom));
+                let typed = if has(&typed) { String::new() } else { typed };
+                let typed = all_typed(&old.questions, answers, Some((old.index, typed)));
                 if !typed.is_empty() {
                     put(&mut chat.field, &under(&old.kept, &typed));
                 }

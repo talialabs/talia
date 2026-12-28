@@ -661,7 +661,7 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let thread = thread.id.clone();
+        let (thread, loaded) = (thread.id.clone(), thread.loaded);
         self.settle_pill_ask();
         // Those of the side chats too: their cards are in the panel. And those of the threads
         // under this one, whose cards are among its rows.
@@ -690,6 +690,10 @@ impl Main {
                 self.asking = Some(request);
                 self.load_field();
             }
+        }
+        // What could not be read says nothing of its questions.
+        if !loaded {
+            return;
         }
         // Questions that went while they were not in the pill.
         let gone: Vec<String> = { self.asks.iter() }
@@ -752,7 +756,9 @@ impl Main {
             self.forget_answer_files(&ask.thread, request);
             return false;
         }
-        let typed = all_typed(&ask.questions, ask.answers, None);
+        let mut answers = ask.answers;
+        answers.retain(|_, answer| !self.words_arrived(request, &answer.custom));
+        let typed = all_typed(&ask.questions, answers, None);
         self.append_to_draft(&typed);
         let message = self.thread_id().unwrap_or(&ask.thread).to_owned();
         let files = self.answer_files_to_message(&ask.thread, request, &message);
