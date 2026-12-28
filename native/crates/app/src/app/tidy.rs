@@ -779,6 +779,17 @@ fn ask_delete(app: &mut App, picks: Vec<Pick>) {
         }
         format!("{}.", whose.join(", "))
     });
+    let mut tasks = Vec::new();
+    for (server, ids) in tidy::by_server(&picks) {
+        if let Some(screen) = app.server_screen(&server) {
+            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+            tasks.extend(screen.tasks_of_threads(&ids));
+        }
+    }
+    let said: Vec<String> = (whose.into_iter())
+        .chain(tidy::tasks_go_too(&tasks))
+        .collect();
+    let whose = (!said.is_empty()).then(|| said.join("\n"));
     let count = picks.len();
     let mut window = locked(&main.tidy.window);
     window.asked = picks;

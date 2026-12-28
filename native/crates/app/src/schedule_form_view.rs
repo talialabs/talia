@@ -1,8 +1,13 @@
 //! The dialog of a scheduled task, new or edited, with the fields of the web app's.
 
+use std::sync::Arc;
+
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, Select, SelectOption, TextArea, TextInput};
-use talia_native_client::schedule_form::{Mode, Place};
+use rune_kit::{
+    ButtonVariant, Combobox, ComboboxOption, ComboboxState, Select, SelectOption, TextArea,
+    TextInput,
+};
+use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 
@@ -42,35 +47,52 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .child(labelled(
-            look,
-            "Name",
-            input(
+        // Each field has a key: "Delivery" comes and goes between them.
+        .child(
+            labelled(
                 look,
-                editor,
-                Field::Title,
                 "Name",
-                "e.g. Check for Sentry issues",
-            ),
-        ))
-        .child(labelled(look, "Prompt", prompt(look, editor)))
-        .child(labelled(
-            look,
-            "Project",
-            project(look, main, editor, &mut layer),
-        ))
-        .child(labelled(
-            look,
-            "Runs on",
-            runs_on(look, app, main, editor, &mut layer),
-        ))
-        .child(workspace(look, editor))
-        .child(labelled(
-            look,
-            "Model",
-            model(look, main, editor, &mut layer),
-        ))
-        .child(schedule(look, main, editor, &mut layer, now));
+                input(
+                    look,
+                    editor,
+                    Field::Title,
+                    "Name",
+                    "e.g. Check for Sentry issues",
+                ),
+            )
+            .key("task-form-name-field"),
+        )
+        .child(
+            labelled(
+                look,
+                "Destination",
+                destination(look, app, main, editor, &mut layer),
+            )
+            .key("task-form-destination-field"),
+        )
+        .children(
+            delivery(look, main, editor, &mut layer)
+                .map(|field| field.key("task-form-delivery-field")),
+        )
+        .child(labelled(look, "Prompt", prompt(look, editor)).key("task-form-prompt-field"))
+        .child(
+            labelled(look, "Project", project(look, main, editor, &mut layer))
+                .key("task-form-project-field"),
+        )
+        .child(
+            labelled(
+                look,
+                "Runs on",
+                runs_on(look, app, main, editor, &mut layer),
+            )
+            .key("task-form-machine-field"),
+        )
+        .child(workspace(look, editor).key("task-form-workspace-field"))
+        .child(
+            labelled(look, "Model", model(look, main, editor, &mut layer))
+                .key("task-form-model-field"),
+        )
+        .child(schedule(look, main, editor, &mut layer, now).key("task-form-schedule-field"));
     let gone = main.edited_task_is_gone();
     let problem = gone
         .then_some("This scheduled task no longer exists.")
@@ -323,7 +345,153 @@ pub(crate) fn task_model() -> ModelPlace {
     }
 }
 
+/// The state of the thread list in the dialog of `server`.
+fn thread_search(
+    server: Arc<str>,
+) -> impl for<'a> Fn(&'a mut App) -> &'a mut ComboboxState + 'static {
+    move |app| app.thread_search(&server)
+}
+
+/// Where the runs go: each to a thread of its own, or all to one.
+fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    let form = &editor.form;
+    let modes = (Runs::ALL.iter())
+        .map(|one| SelectOption::new(one.wire(), one.label()))
+        .collect();
+    // Without the modes there is no way back to a new thread each run, so nothing is offered, and
+    // the list only shows.
+    let mode = form.offers_runs.then(|| {
+        let picker = select(
+            editor,
+            (List::Runs, "task-form-runs", "Destination"),
+            modes,
+            Some(form.runs.wire().to_owned()),
+            |main, id| {
+                let runs = Runs::ALL.into_iter().find(|one| one.wire() == id);
+                main.choose_task_runs(runs.unwrap_or_default());
+            },
+        );
+        row()
+            .key("task-form-mode")
+            .child(picker.build(&look.kit, layer))
+    });
+    let shell = &main.view.shell;
+    let thread = (form.runs != Runs::NewThread).then(|| {
+        let title = |title: &str| match title.trim() {
+            "" => "Untitled thread".to_owned(),
+            title => title.to_owned(),
+        };
+        let current = form.thread.as_deref().map(|id| {
+            let said = shell.thread(id).map(|row| title(&row.title));
+            ComboboxOption::new(id, said.unwrap_or_else(|| format!("Thread {id}")))
+        });
+        let mut others: Vec<_> = (shell.threads.iter())
+            .filter(|row| row.project_id == form.project && row.listed && !row.delegated)
+            .filter(|row| row.moved_to.is_none())
+            .filter(|row| form.thread.as_deref() != Some(row.id.as_str()))
+            .collect();
+        others.sort_by_key(|row| std::cmp::Reverse(row.at));
+        let others =
+            (others.into_iter()).map(|row| ComboboxOption::new(row.id.clone(), title(&row.title)));
+        let options: Vec<ComboboxOption> = current.into_iter().chain(others).collect();
+        let server: Arc<str> = app.shown_server().into();
+        let list = Combobox::new(
+            "task-form-thread",
+            &editor.thread_search,
+            &options,
+            thread_search(Arc::clone(&server)),
+        )
+        .label("Destination thread")
+        .current(form.thread.as_deref())
+        .placeholder("Started by the first run")
+        .search_placeholder("Search all threads...")
+        .search_label("Search threads")
+        .empty_message("No threads found.")
+        .fill()
+        .max_height(288.0)
+        .disabled(!form.offers_runs || editor.saving())
+        .on_choose(move |app: &mut App, id, _| {
+            if let Some(main) = app.server_mut(&server) {
+                main.choose_task_thread(id);
+            }
+        })
+        .build(&look.kit, layer);
+        col().key("task-form-thread-list").child(list)
+    });
+    let says = match (form.runs, form.thread.is_some()) {
+        (Runs::NewThread, _) => "Each run starts a new thread with the workspace and model below.",
+        (Runs::Continue, false) => {
+            "The first run starts a thread with the workspace and model below. Later runs \
+             continue that conversation."
+        }
+        (Runs::FreshSession, false) => {
+            "The first run starts a thread with the workspace and model below. Later runs post \
+             there, each in a fresh session without earlier runs' context."
+        }
+        (Runs::Continue, true) => {
+            "Each run continues this conversation, in its workspace and with its current model."
+        }
+        (Runs::FreshSession, true) => {
+            "Each run starts a fresh session in this thread, without earlier runs' context."
+        }
+    };
+    let deletes = (form.runs != Runs::NewThread).then(|| {
+        hint(look, "Deleting the thread also deletes this task.").key("task-form-deletes")
+    });
+    col()
+        .key("task-form-destination")
+        .gap(6.0)
+        .children(mode)
+        .children(thread)
+        .child(hint(look, says).key("task-form-says"))
+        .children(deletes)
+}
+
+/// How a prompt reaches a continued thread that is at work.
+fn delivery(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> Option<El> {
+    let offered =
+        editor.form.runs == Runs::Continue && main.task_capability("scheduledTaskSendMode");
+    offered.then(|| {
+        let steers = editor.form.steers;
+        let options = vec![
+            SelectOption::new("queue", "Queue"),
+            SelectOption::new("auto", "Steer or start"),
+        ];
+        let picker = select(
+            editor,
+            (List::Delivery, "task-form-delivery", "Delivery"),
+            options,
+            Some(if steers { "auto" } else { "queue" }.to_owned()),
+            |main, id| main.choose_task_delivery(id == "auto"),
+        );
+        let says = if steers {
+            "Steers the current turn when it can take new input. Otherwise works like Queue, \
+             which starts a new turn when the thread is idle."
+        } else {
+            "Waits for the current turn to finish, then starts a new turn."
+        };
+        let all = col()
+            .gap(6.0)
+            .child(row().child(picker.build(&look.kit, layer)))
+            .child(hint(look, says));
+        labelled(look, "Delivery", all)
+    })
+}
+
 fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    // Bound runs follow the thread's own model; the task's is for new threads alone.
+    if let Some(bound) = editor.form.thread.as_deref() {
+        // One that the app does not list, as an archived one, keeps its model all the same.
+        let model = main
+            .view
+            .shell
+            .thread(bound)
+            .map(|thread| thread.model.clone());
+        let model = model.unwrap_or_else(|| "The thread's own model".to_owned());
+        return row()
+            .key("task-form-thread-model")
+            .child(text(model).font(SMALL).color(look.muted));
+    }
     let chosen = editor.form.model.as_ref();
     let buttons = controls(look, main, layer, task_model(), main.catalog(), chosen);
     row().gap(8.0).children(buttons)

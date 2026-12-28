@@ -203,6 +203,35 @@ fn an_example_is_for_a_machine_that_takes_a_task() {
 }
 
 #[test]
+fn a_task_can_be_given_one_thread_for_all_its_runs() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["scheduledTaskThreadModes"] = true.into();
+    config["environment"]["capabilities"]["scheduledTaskSendMode"] = true.into();
+    main.set_config(&config);
+    settle(&mut runtime);
+    click(&mut runtime, "new-task");
+    assert!(runtime.find("task-form-thread-trigger").is_none());
+    click(&mut runtime, "task-form-runs-trigger");
+    click(&mut runtime, "task-form-runs-option-continue");
+    let dialog = said(&runtime);
+    assert!(
+        dialog.contains("Later runs continue that conversation."),
+        "{dialog}"
+    );
+    assert!(
+        dialog.contains("Waits for the current turn to finish"),
+        "{dialog}"
+    );
+    // The list of threads can be searched.
+    click(&mut runtime, "task-form-thread-trigger");
+    let searches = (runtime.elements().into_iter())
+        .any(|one| one.accessible_name.as_deref() == Some("Search threads"));
+    assert!(searches, "{}", said(&runtime));
+}
+
+#[test]
 fn the_page_is_not_remade_when_the_window_behind_it_changes() {
     let mut runtime = shown();
     let main = runtime.state.main_mut().expect("the main screen");
@@ -468,6 +497,46 @@ fn another_machine_is_followed_only_while_the_page_is_shown_and_it_is_connected(
         said(&runtime)
     );
     assert!(runtime.find("task-machine-env-tower").is_none());
+}
+
+#[test]
+fn the_thread_list_of_another_machines_task_is_searched_and_pressed() {
+    let mut runtime = two_machines();
+    let main = runtime.state.main_mut().expect("Desk");
+    let mut row = (*main.view.shell.threads[0]).clone();
+    row.id = "far-t".to_owned();
+    row.title = "Tide report".to_owned();
+    row.project_id = "far-p1".to_owned();
+    row.listed = true;
+    row.delegated = false;
+    row.moved_to = None;
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    shell.projects.retain(|project| project.id == "far-p1");
+    shell.threads = vec![std::sync::Arc::new(row)];
+    tower.view.shell = std::sync::Arc::new(shell);
+    let mut config = tower.server_config().value().clone();
+    config["environment"]["capabilities"]["scheduledTaskThreadModes"] = true.into();
+    tower.set_config(&config);
+
+    click(&mut runtime, "new-task");
+    click(&mut runtime, "task-form-machine-trigger");
+    click(&mut runtime, "task-form-machine-option-env-tower");
+    click(&mut runtime, "task-form-runs-trigger");
+    click(&mut runtime, "task-form-runs-option-continue");
+    click(&mut runtime, "task-form-thread-trigger");
+    for letter in ["q", "q"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    settle(&mut runtime);
+    let dialog = said(&runtime);
+    assert!(dialog.contains("No threads found."), "{dialog}");
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "task-form-thread-option-far-t");
+    assert!(runtime.find("task-form-thread-model").is_some());
 }
 
 #[test]

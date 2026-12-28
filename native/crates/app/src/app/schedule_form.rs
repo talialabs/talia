@@ -3,15 +3,16 @@
 use crate::app::notices::Notice;
 use crate::app::webhook::{Fields, Hook};
 use rune::TextEdit;
+use rune_kit::ComboboxState;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
+use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
 use talia_native_client::threads::{self as start, Refs};
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
 
-use super::{App, Main};
+use super::{App, Main, Screen};
 
 /// A field of the dialog that is typed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +31,8 @@ pub enum Field {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum List {
     Project,
+    Runs,
+    Delivery,
     Encoding,
     Machine,
     /// The test of the filter in this row.
@@ -46,6 +49,8 @@ pub struct Editor {
     base: TextEdit,
     path: TextEdit,
     pub(crate) hook: Fields,
+    /// The list of threads, which is searched: open or closed, and what is typed into it.
+    pub(crate) thread_search: ComboboxState,
     open: Option<List>,
     /// The default branch of the form's project, once it is asked for.
     default_base: Option<String>,
@@ -67,6 +72,7 @@ impl Editor {
             base: line(typed.base),
             path: line(typed.path),
             hook: Fields::new(typed.hook),
+            thread_search: ComboboxState::default(),
             open: None,
             default_base: None,
             saving: None,
@@ -203,7 +209,8 @@ impl Main {
         }
     }
 
-    fn open_task_editor(&mut self, form: Form, typed: Typed) {
+    fn open_task_editor(&mut self, mut form: Form, typed: Typed) {
+        form.offers_runs = self.task_capability("scheduledTaskThreadModes");
         self.close_choice();
         self.close_task_menu();
         self.scheduled.editor = Some(Box::new(Editor::new(form, typed)));
@@ -229,10 +236,16 @@ impl Main {
     fn give_new_task(&mut self, mut editor: Box<Editor>) {
         let project = self.new_task_project();
         editor.form.model = self.task_model(&project);
+        editor.form.unbind();
+        editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
+        if !editor.form.offers_runs {
+            editor.form.choose_runs(Runs::NewThread);
+        }
         editor.form.project = project;
         editor.base = TextEdit::new(String::new());
         editor.path = TextEdit::new(String::new());
         editor.default_base = None;
+        editor.thread_search = ComboboxState::default();
         editor.open = None;
         editor.error = None;
         self.scheduled.editor = Some(editor);
@@ -284,7 +297,7 @@ impl Main {
         if editor.form.project == project {
             return;
         }
-        project.clone_into(&mut editor.form.project);
+        editor.form.choose_project(project);
         editor.default_base = None;
         editor.form.model = editor.form.model.take().or(model);
         self.ask_task_refs();
@@ -294,6 +307,32 @@ impl Main {
         if let Some(editor) = self.task_editor_mut() {
             editor.open = None;
             editor.form.model = Some(model);
+        }
+    }
+
+    /// The server can do this with scheduled tasks.
+    pub(crate) fn task_capability(&self, name: &str) -> bool {
+        self.server_config().value()["environment"]["capabilities"][name] == true
+    }
+
+    pub fn choose_task_runs(&mut self, runs: Runs) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+            editor.form.choose_runs(runs);
+        }
+    }
+
+    pub fn choose_task_thread(&mut self, thread: &str) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+            editor.form.thread = Some(thread.to_owned());
+        }
+    }
+
+    pub fn choose_task_delivery(&mut self, steers: bool) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+            editor.form.steers = steers;
         }
     }
 
@@ -437,6 +476,24 @@ impl App {
                     main.scheduled.editor = Some(editor);
                 }
             }
+        }
+    }
+}
+
+impl App {
+    /// What the search of the thread list of `server`'s dialog writes. Its rows are made while the
+    /// window is laid out, after the page has given its handlers their machine, so the server is
+    /// named here.
+    pub(crate) fn thread_search(&mut self, server: &str) -> &mut ComboboxState {
+        crate::pane_view::routed();
+        let front = server == self.shown_server();
+        let main = match &mut self.screen {
+            Screen::Main(main) if front => Some(&mut **main),
+            _ => self.machines.parked_main(server),
+        };
+        match main.and_then(Main::task_editor_mut) {
+            Some(editor) => &mut editor.thread_search,
+            None => &mut self.no_search,
         }
     }
 }

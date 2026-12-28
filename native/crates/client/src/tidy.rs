@@ -424,6 +424,23 @@ pub fn delete_question(count: usize) -> (String, &'static str, &'static str) {
     }
 }
 
+/// The one more line of a deletion's question where scheduled tasks send their runs to what is
+/// deleted: the server deletes them with the thread.
+#[must_use]
+pub fn tasks_go_too(titles: &[String]) -> Option<String> {
+    let named: Vec<String> = titles.iter().map(|title| format!("\"{title}\"")).collect();
+    let which = match named.as_slice() {
+        [] => return None,
+        [one] => format!("the scheduled task {one}"),
+        [first, second] => format!("the scheduled tasks {first} and {second}"),
+        [first, second, third] => {
+            format!("the scheduled tasks {first}, {second} and {third}")
+        }
+        more => format!("{} scheduled tasks", more.len()),
+    };
+    Some(format!("This also deletes {which}."))
+}
+
 /// The titles of those that failed, to name them before what the server said.
 #[must_use]
 pub fn named(titles: &[&str], why: &str) -> String {
@@ -836,5 +853,11 @@ mod tests {
         );
         assert_eq!(delete_question(3).0, "Delete 3 threads?");
         assert_eq!(delete_question(1).2, "Delete thread");
+        let tasks = ["A".to_owned(), "B".to_owned()];
+        assert_eq!(tasks_go_too(&[]), None);
+        assert_eq!(
+            tasks_go_too(&tasks).unwrap(),
+            "This also deletes the scheduled tasks \"A\" and \"B\"."
+        );
     }
 }

@@ -7303,3 +7303,12 @@ app's choice between checkout and new worktree for a thread without a message ye
 The page says what a task is, offers upstream's three examples (`schedule_form::TEMPLATES`, held
 against `scheduledTaskTemplates.ts` by `task_templates.mjs`), where a task may be made, and says how
 a run works. A press opens the dialog of a new task, filled in.
+
+## Where a scheduled task's runs go
+
+"Destination" and "Delivery", with the web app's words and wire. The model of `schedule_form::Form`
+follows `ScheduledTasksSettings`: a change of project, machine or destination lets the bound thread
+go, and `threadId`, `sendMode` are sent only where they changed. The list of threads is the kit's
+`Combobox`, newest first and searched by title. While a thread is bound the form shows its model in
+place of the picker. The question before deleting such a thread names the task that goes with it,
+which the web app's does not; it uses the list of tasks the app last heard and asks nothing new.

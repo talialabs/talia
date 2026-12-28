@@ -361,6 +361,8 @@ pub struct App {
     pub nowhere: TextEdit,
     /// And what a calendar or a time field writes once it has gone.
     pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
+    /// And what a list with a search writes once it has gone.
+    pub(crate) no_search: rune_kit::ComboboxState,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
@@ -1024,6 +1026,7 @@ impl App {
             voice_wish: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
+            no_search: rune_kit::ComboboxState::default(),
             now: clock(),
             clock,
             window_frame: window_frame::State::new(&store),
