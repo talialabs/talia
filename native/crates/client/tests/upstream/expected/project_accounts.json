@@ -8011,7 +8011,7 @@
    "defaultModelSelection": null,
    "textGenerationModelSelection": {
     "instanceId": "codex",
-    "model": "gpt-6-sol",
+    "model": "gpt-6-luna",
     "options": [
      {
       "id": "reasoningEffort",
@@ -8027,7 +8027,7 @@
    "defaultModelSelection": null,
    "textGenerationModelSelection": {
     "instanceId": "codex",
-    "model": "gpt-6-sol",
+    "model": "gpt-6-luna",
     "options": [
      {
       "id": "reasoningEffort",
@@ -8366,7 +8366,7 @@
    "defaultModelSelection": null,
    "textGenerationModelSelection": {
     "instanceId": "codex",
-    "model": "gpt-6-sol",
+    "model": "gpt-6-luna",
     "options": [
      {
       "id": "reasoningEffort",
@@ -8382,7 +8382,7 @@
    "defaultModelSelection": null,
    "textGenerationModelSelection": {
     "instanceId": "codex",
-    "model": "gpt-6-sol",
+    "model": "gpt-6-luna",
     "options": [
      {
       "id": "reasoningEffort",

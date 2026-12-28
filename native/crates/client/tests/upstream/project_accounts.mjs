@@ -55,8 +55,9 @@ const CASES = [
   { name: "the next in line writes no text", all: { [TEXT]: on("pi", "sea/tide", high), [WRITER]: second }, own: off("spare"), providers: [codex, spare, pi([tide, buoy])] },
   { name: "the writer's account writes none", all: { [TEXT]: sol, [WRITER]: on("words", "qwen-4") }, own: off("spare"), providers: [codex, spare, { ...words, ...mute }] },
   // What a scheduled task starts with where nothing is chosen, or what is chosen cannot run.
-  { name: "a task and a hidden default", all: { [TEXT]: sol, providerModelPreferences: { codex: { hiddenModels: ["gpt-6-sol"], modelOrder: [] } } }, providers: [codex] },
-  { name: "a task and a default further down", all: { [TEXT]: sol, providerModelPreferences: { codex: { hiddenModels: ["gpt-6-sol"], modelOrder: [] } } } },
+  // The text model is one that is listed: a hidden one stays named here, as the server goes on writing with it.
+  { name: "a task and a hidden default", all: { [TEXT]: on("codex", "gpt-6-luna", high), providerModelPreferences: { codex: { hiddenModels: ["gpt-6-sol"], modelOrder: [] } } }, providers: [codex] },
+  { name: "a task and a default further down", all: { [TEXT]: on("codex", "gpt-6-luna", high), providerModelPreferences: { codex: { hiddenModels: ["gpt-6-sol"], modelOrder: [] } } } },
   { name: "a task and the person's order", all: { [TEXT]: on("words", "b"), providerModelPreferences: { words: { hiddenModels: ["c"], modelOrder: ["c", "b"] } } }, providers: [{ ...words, models: [model("a", "A"), model("b", "B"), model("c", "C")] }] },
   { name: "a task and an older model", all: { [DEFAULT]: on("codex", "old"), [TEXT]: sol }, providers: [{ ...codex, models: [model("old", "Old", { isLegacy: true, isDefault: true }), ...codex.models] }] },
   { name: "a task and an account without a sign-in", all: { [DEFAULT]: sol, [TEXT]: sol }, providers: [{ ...codex, auth: { status: "unauthenticated" } }, claude] },
