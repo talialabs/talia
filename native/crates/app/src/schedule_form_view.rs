@@ -572,7 +572,8 @@ fn gate(look: &Look, editor: &Editor) -> Option<El> {
             look,
             "A shell command that this environment's computer runs without asking before each \
              scheduled run, in the task's folder, for at most 60 seconds. The agent starts only \
-             if it ends with exit code 0. \"Run now\" does not run it.",
+             if it ends with exit code 0. \"Run now\" does not run it. Name a script by its full path: \
+             the files in that folder can change.",
         ))
     })
 }

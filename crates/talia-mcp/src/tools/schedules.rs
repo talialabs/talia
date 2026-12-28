@@ -552,6 +552,14 @@ impl ScheduleTool {
             Some(true) => json!(calling.own("id")),
             Some(false) => Value::Null,
         };
+        // Unlike upstream. A gate script runs unattended in the folder of the task's thread, or
+        // of its project: who can move it can have other files run under a name such as
+        // `./check.sh`. Only the binding moves it, and that only a person changes.
+        if !existing["gateScript"].is_null() && thread != existing["threadId"] {
+            return Err(invalid(
+                "This task has a gate script, which runs in the folder of the task's thread. Only the person can bind or unbind it, in Settings under Scheduled tasks.",
+            ));
+        }
         let workspace = if thread.is_null() != was_bound {
             existing["workspaceStrategy"].clone()
         } else {

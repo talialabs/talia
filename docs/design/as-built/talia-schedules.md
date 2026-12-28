@@ -43,6 +43,11 @@ thousands of times its request written out), a replay or coalescing key only to 
 has no key and runs). `tests/it/webhook_limits.rs` is upstream's tests of the rate limit, the full queue, one
 request sent twice at once and a held delivery across a restart.
 
+A wanted difference: an agent's `schedule_task` cannot bind or unbind a task that has a gate script (`talia-mcp`). The
+script runs unattended in the bound thread's folder, else the project's, so moving it could have the agent's own
+`./check.sh` run. It does not cover the files of the folder itself, which agents working there can change: the form says to
+name the command by its full path.
+
 ## Proof
 
 `tests/upstream/regenerate.sh` writes all five files from upstream's own code; `cargo test` needs no Node.
