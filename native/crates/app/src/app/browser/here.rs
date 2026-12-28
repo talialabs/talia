@@ -253,6 +253,8 @@ pub(crate) struct State {
     pub(super) count: u64,
     /// Why the engine does not run, once it was tried.
     gone: Option<String>,
+    /// Tabs went back to the server, whose pictures the panes are to watch.
+    has_given_back: bool,
     /// What was known of its tabs when it was looked at last.
     runs: Tabs,
     /// New tabs that wait until it is known where they open.
@@ -540,17 +542,14 @@ impl Main {
 
     /// Starts the page of a tab. What it cannot be started with is said over its place.
     pub(super) fn start_here(&mut self, key: &Key, url: &str) {
-        let (Some(engine), waker) = self.web_engine() else {
-            return;
-        };
         let known = { self.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&key.1));
         let (Some(known), Some(store)) = (known, self.kept_store()) else {
             return;
         };
-        if self.browser.here.gone.is_some() {
-            return;
-        }
-        let runs = engine.tabs() == Tabs::Run;
+        let (engine, waker) = self.web_engine();
+        // One that did not start is not asked again in this run of the app.
+        let engine = engine.filter(|_| self.browser.here.gone.is_none());
+        let runs = { engine.as_ref() }.is_some_and(|engine| engine.tabs() == Tabs::Run);
         let epoch = self.run_of_thread(&key.0);
         let is_servers = known.is_servers;
         let place = Place {
@@ -564,16 +563,18 @@ impl Main {
             ..Place::default()
         };
         // Where it does not run, that is said in its place, and the tab keeps its address.
-        if !runs {
+        let Some(running) = { engine.as_ref() }.filter(|_| runs) else {
             let page = self.browser.here.pages.entry(key.clone());
             let page = page.or_insert_with(|| Page::new(None, Place::default()));
             page.starts = Some(url.to_owned());
             page.place = place;
             page.epoch = epoch;
             page.is_servers = is_servers;
-            engine.tries_tabs(false, waker);
+            if let Some(engine) = engine {
+                engine.tries_tabs(false, waker);
+            }
             return self.is_at(key);
-        }
+        };
         let folder = store.browser_folder();
         let profile = self.profile_here(key);
         let downloads = match &self.browser.here.downloads {
@@ -586,7 +587,7 @@ impl Main {
                 self.browser.here.downloads = Some(downloads.clone());
                 // What a page made itself is gone with that page.
                 let address = if is_web(url) { url } else { BLANK };
-                engine.browse(Opened {
+                running.browse(Opened {
                     address: address.to_owned(),
                     profile,
                     downloads,
@@ -611,7 +612,13 @@ impl Main {
                 self.fit_here();
                 self.is_at(key);
             }
-            Err(Lost::Engine(why)) => self.no_engine_here(why),
+            Err(Lost::Engine(why)) => {
+                self.no_engine_here(why);
+                // Its page waits as the others do, with the address it was to have.
+                if !is_servers {
+                    self.start_here(key, url);
+                }
+            }
             Err(Lost::Page(why)) => self.page_stopped(key, why),
         }
     }
@@ -636,12 +643,46 @@ impl Main {
         }
     }
 
-    /// The engine does not run on this computer: its tabs say so, and new ones are the server's.
+    /// The engine does not run on this computer: its tabs say so and keep their addresses, those of agents go back
+    /// to the server, and new ones are the server's.
     fn no_engine_here(&mut self, why: String) {
         eprintln!("talia: no web engine for browser tabs: {why}");
         self.browser.here.gone = Some(why);
-        self.browser.here.pages.clear();
         self.browser.here.files.clear();
+        self.tend_hosting();
+        for (key, _) in self.servers_pages() {
+            self.gives_back(&key);
+        }
+        self.browser.here.has_given_back = true;
+        let keys: Vec<Key> = self.browser.here.pages.keys().cloned().collect();
+        for key in keys {
+            self.stop_page_recording(&key.0, &key.1);
+            let Some(page) = self.browser.here.pages.get_mut(&key) else {
+                continue;
+            };
+            let place = Place {
+                url: page.place.url.clone(),
+                title: page.place.title.clone(),
+                ..Place::default()
+            };
+            let mut waits = Page::new(None, place);
+            waits.starts = Some(page.place.url.clone());
+            waits.watcher = page.watcher;
+            waits.epoch = std::mem::take(&mut page.epoch);
+            waits.waits = page.waits;
+            waits.told = page.told.take();
+            waits.reporting = page.reporting;
+            waits.zoom = page.zoom;
+            waits.scheme = page.scheme.take();
+            let chooser = page.chooser.take();
+            *page = waits;
+            if let Some(chooser) = chooser {
+                let gone = json!({"type": "fileChooserClosed", "id": chooser["id"]});
+                self.says_here(&key, gone);
+            }
+            self.asks_here(&key);
+            self.is_at(&key);
+        }
     }
 
     /// The page ended by itself.
@@ -693,6 +734,7 @@ impl Main {
                 let mut page = Page::new(None, Place::default());
                 page.watcher = Some(number);
                 page.epoch = epoch;
+                page.is_servers = is_servers;
                 pages.insert(key.clone(), page);
                 self.start_here(&key, &url);
             }
@@ -986,12 +1028,20 @@ impl Main {
             return;
         };
         let number = self.page.live.as_ref().map(|live| live.number);
+        let known = { self.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&key.1));
+        let is_servers = known.is_some_and(|tab| tab.is_servers);
         let pages = &mut self.browser.here.pages;
         let page = pages.entry(key.clone());
         let page = page.or_insert_with(|| Page::new(None, Place::default()));
         page.watcher = number;
         if page.web.is_none() {
-            return self.start_here(key, &url);
+            page.is_servers = is_servers;
+            self.start_here(key, &url);
+            // It went back to the server, which is to go there.
+            if !self.is_page_here(key) {
+                self.page.waiting = Some((key.1.clone(), url));
+            }
+            return;
         }
         page.goes(url);
         // One that ended by itself was taken from the server.
@@ -1198,6 +1248,9 @@ impl Main {
     /// Hears what the pages said. Whether there is something to draw, and when to come again.
     pub(in crate::app) fn tick_here(&mut self, now: Millis) -> (bool, Option<Millis>) {
         self.browser.here.now = now;
+        if std::mem::take(&mut self.browser.here.has_given_back) {
+            self.sync_browser();
+        }
         let is_known = self.tend_engine();
         self.tend_doors();
         self.tend_hosting();

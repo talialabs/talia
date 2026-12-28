@@ -689,6 +689,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                     Some(own),
                     crate::about_view::command_row(look, app),
                     Some(server),
+                    Some(crate::about_view::welcome_row(look, main)),
                 ]
                 .into_iter()
                 .flatten()

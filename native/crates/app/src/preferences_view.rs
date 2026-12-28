@@ -94,6 +94,7 @@ fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &s
         one.page == web
             && one.section == name
             && browser_settings::offered(one.id)
+            && (one.id != preferences::FAST_CHECKOUT || main.offers_fast_checkout())
             && one.with.and_then(holds).is_none_or(|other| {
                 !matches!(main.setting_value(other), Value::Null | Value::Bool(false))
             })

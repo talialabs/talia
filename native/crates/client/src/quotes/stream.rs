@@ -315,6 +315,29 @@ impl Leaf {
     }
 }
 
+/// How much of a response a reply carries, in UTF-16 units: enough to know it by.
+const OPENING: usize = 300;
+
+/// The selector of how an answer starts (`captureAssistantMessageOpening`). One that renders no
+/// text, such as an image, is taken as written.
+#[must_use]
+pub fn opening(markdown: &str) -> Option<Selector> {
+    let read = read(markdown).text;
+    let text = if read.trim_matches(space).is_empty() {
+        markdown
+    } else {
+        &read
+    };
+    let from = text.len() - text.trim_start_matches(space).len();
+    let mut units = 0;
+    let taken = text[from..].chars().take_while(|letter| {
+        units += letter.len_utf16();
+        units <= OPENING
+    });
+    let to = from + taken.map(char::len_utf8).sum::<usize>();
+    selector(text, from, to.min(text.trim_end_matches(space).len()))
+}
+
 /// Blanks for line breaks, byte for byte: a screen shows a line break of the source as a blank.
 fn level(text: &str) -> String {
     text.replace(['\n', '\t', '\r'], " ")

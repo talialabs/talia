@@ -10,13 +10,13 @@ use rune::{
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{GONE, Kind, ThreadView};
-use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
+use crate::browse_view::TreeDrag;
 use crate::details_card_view;
 use crate::dialogs;
 use crate::group_box::{self, Lines, Places};
@@ -209,7 +209,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     };
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
-        (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread, app.now)),
+        (None, _) | (_, Above::Side) => Some(writing(app, look, main, chat, thread)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
         (Some(_), Above::Nothing) => None,
     };
@@ -225,15 +225,15 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
 }
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.
-fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> El {
+fn writing(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let before = pane_view::way_back(main, &format!("side-lists:{thread}"));
-    let list = choose::menu(look, main, now, before.clone(), false)
+    let list = choose::menu(look, main, app.now, before.clone(), false)
         .filter(|_| main.menu_of() == Some(thread));
     col()
         .key("side-writing")
         .pb(6.0)
         .child(el().key(before))
-        .child(field(look, main, chat, thread))
+        .child(field(look, main, chat, thread, app.dragging.path))
         // Before the line, whose other buttons stay over what closes a list. The line has a key, so
         // that its buttons keep their place, and the keyboard, when a list comes or goes.
         .children(list.into_iter().flatten())
@@ -563,12 +563,13 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     })
 }
 
-fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
+fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> El {
     let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
     let (typed, changed) = (thread.to_owned(), thread.to_owned());
     let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
     let secret = thread.to_owned();
+    let mentioned = thread.to_owned();
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
@@ -663,6 +664,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     } else {
         line
     };
+    let corners = mentions::corners(main.suggestions_in(Some(thread)).is_some());
     line.mx(INSET)
         .mt(6.0)
         .pl(6.0)
@@ -670,9 +672,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .py(8.0)
         .gap(8.0)
         .items_end()
-        .corners(mentions::corners(
-            main.suggestions_in(Some(thread)).is_some(),
-        ))
+        .corners(corners)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
         .on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
@@ -680,6 +680,15 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.attach_files_to(&dropped, paths);
             }
         })
+        .on_payload_drop_as(move |app: &mut App, dragged: &TreeDrag, _, _: &mut Tx| {
+            crate::pane_view::act_in(app, pane, |app| {
+                app.dragging.path = false;
+                if let Some(main) = app.main_mut() {
+                    main.drop_path(dragged, Some(&mentioned));
+                }
+            });
+        })
+        .children(carried.then(|| composer::takes_path(look, corners)))
         .flex_wrap()
         .justify_end()
         // The lists of `@` and `/` stand over it.

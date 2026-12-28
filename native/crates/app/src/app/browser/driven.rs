@@ -141,7 +141,7 @@ impl Main {
     }
 
     /// The pages of the server's tabs, and whether each is driven now.
-    fn servers_pages(&self) -> Vec<(Key, bool)> {
+    pub(super) fn servers_pages(&self) -> Vec<(Key, bool)> {
         let pages = self.browser.here.pages.iter();
         let pages = pages.filter(|(_, page)| page.is_servers);
         pages
@@ -176,7 +176,7 @@ impl Main {
     }
 
     /// The tab runs in the server's browser from here on.
-    fn gives_back(&mut self, key: &Key) {
+    pub(super) fn gives_back(&mut self, key: &Key) {
         self.takes_page(key);
         // The server's browser has another page.
         self.stop_page_recording(&key.0, &key.1);

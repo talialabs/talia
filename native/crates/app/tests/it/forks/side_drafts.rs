@@ -205,3 +205,30 @@ fn a_side_message_that_did_not_arrive_is_in_its_pane_again() {
     let words = "notes.txt · 8 B why".to_owned();
     assert_eq!(shown(&runtime, &chat), (words, 1));
 }
+
+#[test]
+fn a_file_dropped_on_the_side_field_is_mentioned_after_what_stands_there() {
+    let mut runtime = super::side_command::offered();
+    runtime.click("message");
+    enter(&mut runtime, "/side one");
+    settle(&mut runtime);
+    let (number, payload) = super::asked(&runtime);
+    answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    let chat = payload["targetThreadId"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    super::side_command::list(&mut runtime, &chat);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        if let Some(field) = main.side_field(&chat) {
+            field.insert("read ");
+        }
+        main.add_to_side_message(&chat, "src/lamp.rs");
+    });
+    let main = main_of(&runtime);
+    let kept = main.side_chat(&chat).expect("the side chat");
+    let words = talia_native::app::quotes::written(&kept.field);
+    assert_eq!(words, "read [lamp.rs](src/lamp.rs) ");
+    assert_eq!(main.draft_words(), "");
+}

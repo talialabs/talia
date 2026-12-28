@@ -43,11 +43,13 @@ impl App {
         }
     }
 
-    /// Shows the next page there is. False after the last one, and for the welcome that was
-    /// opened from the settings. What came before it is through; `land` is opened at the end.
+    /// Shows the next page there is. False after the last one, and for a welcome that was
+    /// opened from the settings: it has one page, and writes down no page to come back to. What
+    /// came before it is through; `land` is opened at the end.
     pub(super) fn welcome_goes_on(&mut self, land: Option<String>) -> bool {
         let welcome = { self.main() }.and_then(|main| main.first_run.welcome.as_ref());
-        let Some(from) = welcome.filter(|one| !one.review).map(|one| one.place) else {
+        let first = welcome.filter(|one| !one.review && !one.reopened);
+        let Some(from) = first.map(|one| one.place) else {
             return false;
         };
         let next = { [Place::OtherApp, Place::Connect].into_iter() }
@@ -221,6 +223,17 @@ mod tests {
         };
         let folder = |one: &Action| matches!(one, Action::Call { call, .. } if call.method == "projects.ensureScratch");
         main.new_draft().is_some() || actions.iter().any(folder)
+    }
+
+    #[test]
+    fn a_setup_opened_again_is_one_page_and_does_not_come_back_by_itself() {
+        let home = tempfile::tempdir().unwrap();
+        let mut again = app(home.path(), true);
+        again.open_welcome();
+        assert_eq!(shown(&again), Some((Place::Agents, false)));
+        again.start_welcome();
+        assert_eq!(shown(&again), None);
+        assert!(again.kept_page().is_none());
     }
 
     #[test]

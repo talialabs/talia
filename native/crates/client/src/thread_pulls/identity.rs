@@ -150,6 +150,58 @@ impl Identity {
             _ => return None,
         })
     }
+
+    /// The page of a commit on the repository's forge (`projectCommitUrl`); `None` where the forge
+    /// has none, or `sha` is not a whole one.
+    #[must_use]
+    pub fn commit_url(&self, sha: &str) -> Option<String> {
+        let (host, path) = self.canonical_key.split_once('/')?;
+        let whole =
+            matches!(sha.len(), 40 | 64) && sha.bytes().all(|byte| byte.is_ascii_hexdigit());
+        if !whole || host.is_empty() || path.is_empty() {
+            return None;
+        }
+        let (mut host, mut repository) = (host.to_owned(), path.to_owned());
+        let mut web = self.web_url.clone().filter(|url| !url.is_empty());
+        let route = match self.provider.as_deref()? {
+            "github" if plain_path(&repository) => "commit",
+            "gitlab" => {
+                if host == "altssh.gitlab.com" {
+                    "gitlab.com".clone_into(&mut host);
+                }
+                "-/commit"
+            }
+            "bitbucket" => "commits",
+            "forgejo" | "gitcafe" => "commit",
+            "azure-devops" => {
+                let written = format!("{host}/{repository}").to_lowercase();
+                let written = url::azure_key(&written).unwrap_or(written);
+                let (of, path) = written.split_once('/')?;
+                (host, repository) = (of.to_owned(), path.to_owned());
+                "commit"
+            }
+            "tanstack-source" => {
+                let repository = url::without_owner_mark(&repository);
+                web.get_or_insert_with(|| format!("https://{host}/@{repository}"));
+                "commit"
+            }
+            _ => return None,
+        };
+        let web = web.unwrap_or_else(|| {
+            let origin = remote_origin(&host, &self.locator.remote_url);
+            format!("{origin}/{repository}")
+        });
+        let mut address = url::web(&web)?;
+        let below = address.path().trim_end_matches('/');
+        let below = format!("{below}/{route}/{}", sha.to_ascii_lowercase());
+        address.set_path(&below);
+        address.set_query(None);
+        address.set_fragment(None);
+        // Neither can fail for an address that has a host.
+        let _ = address.set_username("");
+        let _ = address.set_password(None);
+        Some(address.into())
+    }
 }
 
 /// Two segments of the characters a GitHub name has, so that nothing in it is read as a path, a
@@ -210,4 +262,27 @@ pub(crate) fn resolve(
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod commit_tests {
+    use super::*;
+
+    #[test]
+    fn a_commit_has_the_address_that_upstream_gives_it() {
+        #[derive(Deserialize)]
+        struct Case {
+            identity: Identity,
+            sha: String,
+            url: Option<String>,
+        }
+        let cases: Vec<Case> = serde_json::from_str(include_str!(
+            "../../tests/upstream/expected/commit_url.json"
+        ))
+        .expect("the cases");
+        for case in cases {
+            let found = case.identity.commit_url(&case.sha);
+            assert_eq!(found, case.url, "{:?}", case.identity);
+        }
+    }
 }

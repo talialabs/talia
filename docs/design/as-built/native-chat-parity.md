@@ -65,3 +65,12 @@ counts as "same" where the same can be done.
 | The picture's size in pixels in the bar | `viewer_view.rs` (`bar`) | same |
 | Snapshot's accessibility text in place of the picture | none | missing |
 | Video in the viewer and in an answer, with controls | in an answer and a message its own player (`player_view.rs`), with a full window; none in the viewer | same |
+
+## Reply to a response (`client/src/reply.rs`, `app/src/app/reply.rs`)
+
+As upstream: the button under an answer, the bar over the field, the `response` record with its
+link in front of the words, the card of the sent reply. It is kept with the thread's draft and
+goes with a stashed prompt. Differs: a queued or rewound message that replied brings the link back
+as a chip among the words, not into the bar; the subagents named are those of the notices and
+messages before the answer, without a message's own `delegatedCompletion`. Answers in the side
+chat panel have no reply button.

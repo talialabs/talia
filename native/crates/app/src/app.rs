@@ -191,6 +191,7 @@ pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
+mod reply;
 pub mod report_box;
 mod rest;
 pub mod restore;
@@ -896,6 +897,8 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Under an answer that can be replied to.
+    pub reply: bool,
     /// Of a secret card: changes with what is typed into it.
     pub secret: Option<u64>,
     /// Of an MCP sign-in card.
@@ -934,6 +937,7 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.reply == other.reply
             && self.secret == other.secret
             && self.mcp == other.mcp
             && self.handoff == other.handoff

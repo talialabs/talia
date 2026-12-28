@@ -4687,8 +4687,9 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   nowhere). The git fetch interval is in the dialog of background activity.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
   settings); Devices, the whole page; SnapShots: no row, not built.
-- Labs: only workflows, MCP gateway and guest links have something here to switch.
-- About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
+- Labs: only workflows, MCP gateway, guest links and fast worktree checkout (where every server it
+  would be set on is a Mac) have something here to switch.
+- About: not drawn: update track (talia's releases have one track), mobile app,
   privacy policy (talia has no text of one).
 - Connections: local and remote environments, load balancing (78).
 
@@ -5132,6 +5133,9 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   up to 30 sessions is shown open, longer ones by folder; an open folder shows 30 rows and "Show more".
 - Settings, Projects, "Import projects and their threads" opens the welcome at the projects, which are
   then above the agents, also without a ready agent; "Back" and Escape leave it.
+- Settings, About, "Welcome page" opens the agents and projects again. It is that page alone: T3 Code's
+  card stands on it, Talia Connect is not asked (upstream's link skips its sign-in step), and no page
+  is written down to come back to after a restart. "Back" and Escape leave it.
 - Import from T3 Code (`appImport`, talia's own: the server found one on its computer): a page of the first start, after what was
   picked before is through, with "Import" and "Skip for now"; a row in Settings, Projects;
   and a card in the welcome that is opened from there. On that page "Import" is written down and begins after the last page, whose place its

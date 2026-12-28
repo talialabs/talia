@@ -236,6 +236,7 @@ mod recall;
 mod recent_searches;
 mod refused;
 mod releases;
+mod reply;
 mod report_box;
 mod report_box_kept;
 mod report_settings;

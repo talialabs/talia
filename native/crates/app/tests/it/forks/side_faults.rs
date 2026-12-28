@@ -357,6 +357,20 @@ fn a_side_chat_keeps_the_card_of_its_approval() {
     assert!(says(&runtime, "The connection broke."));
 }
 
+#[test]
+fn a_file_dropped_while_the_side_chat_asks_goes_into_the_answer() {
+    let mut runtime = side_scene("tools");
+    let one = asked(&[("station", ["Fog", "Tides"])]);
+    hear(&mut runtime, &[one], &waits());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.add_to_side_message(ASIDE, "src/lamp.rs");
+    });
+    let chat = main_of(&runtime).side_chat(ASIDE).expect("the side chat");
+    let words = talia_native::app::quotes::written(&chat.field);
+    assert_eq!(words, "[lamp.rs](src/lamp.rs) ");
+}
+
 /// The thread above the side chat is told that it asks, and what: its pill could ask the same.
 fn asks_below(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
     runtime.update(|app, _| {

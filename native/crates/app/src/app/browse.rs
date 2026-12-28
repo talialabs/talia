@@ -18,6 +18,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, places::link};
 
 use super::Main;
 use super::notices::Notice;
+use super::quotes::{put, written};
 use super::right::Surface;
 use crate::browse_view::EXPLORER_WIDTH;
 
@@ -793,12 +794,25 @@ impl Main {
             return;
         };
         self.in_message_of(&thread, |main| {
-            let draft = main.draft_words();
-            let draft = draft.trim_end();
-            let space = if draft.is_empty() { "" } else { " " };
-            let next = format!("{draft}{space}{} ", Self::mention(path));
-            main.set_draft_words(&next);
+            main.set_draft_words(&Self::mentioned_after(&main.draft_words(), path));
         });
+    }
+
+    /// The same in the field of the side chat `thread`, as it is shown: while a question waits
+    /// there, in the answer.
+    pub fn add_to_side_message(&mut self, thread: &str, path: &str) {
+        let Some(field) = self.side_field(thread) else {
+            return;
+        };
+        let next = Self::mentioned_after(&written(field), path);
+        put(field, &next);
+        self.chips_in_side(thread);
+    }
+
+    fn mentioned_after(draft: &str, path: &str) -> String {
+        let draft = draft.trim_end();
+        let space = if draft.is_empty() { "" } else { " " };
+        format!("{draft}{space}{} ", Self::mention(path))
     }
 
     /// Saves a file of the project into `folder`, as a browser's download does: as it comes, so that
