@@ -171,6 +171,7 @@ impl Main {
             self.commit_title_rename();
         }
         self.leave_background_work();
+        self.leave_native_work();
         self.leave_pill();
         let draft = self.draft_words();
         let old = self.selected.take();

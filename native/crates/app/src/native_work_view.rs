@@ -11,7 +11,10 @@ use crate::sign_in_view::{button, over_window, strong};
 pub fn dialog(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
     let open = main.native_work()?;
     let look = app.look(dark);
-    let said = |words: &str, ink| text(words.to_owned()).font(SMALL).color(ink).wrap();
+    let said = |words: &str, ink| {
+        let words = text(words.to_owned()).font(SMALL).color(ink);
+        words.wrap_anywhere().selectable(true)
+    };
     let found = match &open.found {
         Some(Err(why)) => vec![
             col()
@@ -88,7 +91,10 @@ pub fn dialog(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<
 }
 
 fn helper(look: &Look, helper: &Helper) -> El {
-    let small = |words: &str| text(words.to_owned()).font(TINY).color(look.muted);
+    let small = |words: &str| {
+        let words = text(words.to_owned()).font(TINY).color(look.muted);
+        words.selectable(true)
+    };
     let steps = match &helper.steps {
         Some(steps) => col()
             .key("steps")
@@ -106,13 +112,15 @@ fn helper(look: &Look, helper: &Helper) -> El {
         .child(
             text(helper.role.as_str())
                 .font(SMALL_MEDIUM)
-                .color(look.text),
+                .color(look.text)
+                .selectable(true),
         )
         .child(
             text(helper.prompt.as_str())
                 .font(SMALL)
                 .color(look.muted)
-                .wrap(),
+                .wrap_anywhere()
+                .selectable(true),
         )
         .children(
             helper
@@ -127,7 +135,8 @@ fn step(look: &Look, step: &Step) -> El {
         text(words.to_owned())
             .font(TINY.mono())
             .color(look.text)
-            .wrap()
+            .wrap_anywhere()
+            .selectable(true)
     };
     col()
         .key(format!("step-{}", step.index))
@@ -136,7 +145,8 @@ fn step(look: &Look, step: &Step) -> El {
         .child(
             text(step.title.as_str())
                 .font(TINY_MEDIUM)
-                .color(look.muted),
+                .color(look.muted)
+                .selectable(true),
         )
         .children((!step.calls.is_empty()).then(|| code(&step.calls)))
         .children(step.text.as_deref().map(|words| {

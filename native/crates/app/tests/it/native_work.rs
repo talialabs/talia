@@ -82,3 +82,16 @@ fn the_window_shows_each_helper_and_reads_again_on_refresh() {
         "{shown}"
     );
 }
+
+#[test]
+fn the_window_does_not_stay_over_another_thread() {
+    let mut runtime = scene("subagent-work");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread("t2");
+    settle(&mut runtime);
+    assert!(runtime.find("native-work").is_none());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread("t1");
+    settle(&mut runtime);
+    assert!(runtime.find("native-work").is_none());
+}

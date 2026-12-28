@@ -39,6 +39,13 @@ impl Main {
         self.native_work.open = None;
     }
 
+    /// The window is of a thread that is left: it does not stand over the next one.
+    pub(super) fn leave_native_work(&mut self) {
+        if self.native_work.open.is_some() {
+            self.close_native_work();
+        }
+    }
+
     /// Asks for the work of the window that is open. What it showed stays until the answer.
     pub fn ask_native_work(&mut self) {
         self.native_work.tries += 1;

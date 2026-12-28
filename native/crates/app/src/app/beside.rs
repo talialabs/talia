@@ -613,6 +613,7 @@ impl Main {
         // A server put aside is not polled: its microphone would stay open, unseen.
         self.dictation_parks();
         self.close_background_work();
+        self.close_native_work();
         // A page nobody sees holds no agent up. After the microphone, so that the words asked for
         // are not cancelled with their mark.
         let mut said = None;
@@ -708,6 +709,7 @@ impl Main {
         // It is drawn for the server with the keyboard alone.
         self.close_floating_card();
         self.close_background_work();
+        self.close_native_work();
         self.close_row_menu();
         self.close_tab_menu();
         self.put_away_what_hangs();

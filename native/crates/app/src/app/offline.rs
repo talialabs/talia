@@ -161,6 +161,7 @@ impl Main {
     pub(super) fn chose_thread(&mut self, thread: &str) {
         self.offline.picked = None;
         self.close_background_work();
+        self.close_native_work();
         self.arrived();
         self.thread_chosen(thread);
     }
