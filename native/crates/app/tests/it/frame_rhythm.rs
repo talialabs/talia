@@ -1,13 +1,13 @@
 //! Where the processor draws the window, the work of a frame does not lengthen the time to the next
 //! (`rune_host::window::cpu_first::next_frame_at`).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rune_host::window::cpu_first::{monitor_frame_interval, next_frame_at};
 
 fn frames_in_a_second(work: Duration) -> usize {
     let interval = monitor_frame_interval(None);
-    let start = rune_host::time::now();
+    let start = Instant::now();
     let (mut began, mut frames) = (start, 0);
     while began < start + Duration::from_millis(999) {
         frames += 1;
