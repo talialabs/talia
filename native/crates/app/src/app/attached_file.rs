@@ -111,7 +111,7 @@ impl Main {
 
     pub(super) fn forget_attachment(&mut self, id: &str) {
         self.file_tools.attachments.remove(id);
-        self.forget_viewed(id);
+        self.forget_viewer(id);
     }
 
     pub fn retry_attachment(&mut self, id: &str) {

@@ -88,7 +88,7 @@ pub(super) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
             let body = match member {
                 Member::Text(lines, cut) => texts(app, name, Arc::clone(lines), *cut, dark),
                 Member::Picture(image, (width, height)) => {
-                    picture(look, name, image, (*width, *height))
+                    picture(look, &drawn(name, guests), image, (*width, *height))
                 }
                 Member::Not(why) => said(look, drawn(why, guests).into_owned()),
             };

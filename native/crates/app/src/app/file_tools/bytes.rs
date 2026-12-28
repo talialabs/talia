@@ -120,7 +120,7 @@ impl Main {
     }
 
     /// Lets go of a file of a message, as its tab is closed.
-    pub(in crate::app) fn forget_viewed(&mut self, id: &str) {
+    pub(in crate::app) fn forget_viewer(&mut self, id: &str) {
         let key = attachment_key(id);
         self.file_tools.databases.keep(|one| *one != key);
         self.file_tools.archives.keep(|one| *one != key);

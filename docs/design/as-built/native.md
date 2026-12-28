@@ -4183,11 +4183,12 @@ words, files and pictures. Every one gets a worktree of its own.
 - A message's files are cards above it (name, ending and size; "Pasted text" for pasted words), each with
   "Download"; past four, the first three and "Show N more". Words that only name the files get no bubble. A card
   or a file's chip opens a tab of the right panel (`app/attached_file.rs`, `attached_view.rs`): text (the first
-  1 MB), Markdown drawn with a switch to its source, a picture, a video or a sound in its player, or "No preview
-  for this file" with "Download", with "Copy contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
+  1 MB), Markdown drawn with a switch to its source, a picture, a video or a sound in its player, an archive, a
+  database or a font in the File tab's own viewer, or "No preview for this file" with "Download", with
+  "Copy contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
   `events-files` and `events-file-open`.
 
-Left out on purpose: in the panel no drawn HTML, CSV table, PDF, archive, font or office preview, no streaming of
+Left out on purpose: in the panel no drawn HTML, CSV table, PDF or office preview, no streaming of
 texts over 1 MB, no word-wrap switch, no "Add to chat";
 chips have no tooltip (name and size, "This context is no longer available."); the terminal, page and skill
 popovers are one list under the message; "Sending…" cards of a message not yet stored are not shown; the sign-in
