@@ -2422,6 +2422,57 @@ fn a_cleanup_model_whose_provider_is_gone_gives_way_to_the_text_model() {
 }
 
 #[test]
+fn a_transcript_is_cleaned_by_a_text_generator_and_by_no_model_that_writes_none() {
+    let key = "speechPostProcessingModelSelection";
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+    let mut config = dictation_scenes::config();
+    config["settings"]["textGenerators"] = json!({"openai": {"kind": "openaiCompatible",
+        "baseUrl": "https://api.openai.com/v1", "apiKey": "", "enabled": true}});
+    let reef = json!({"instanceId": "reef", "driver": "pi", "displayName": "Reef",
+        "enabled": true, "installed": true, "status": "ready", "models": [
+            {"slug": "reef-tide", "name": "Tide", "supportsTextGeneration": false},
+            {"slug": "reef-buoy", "name": "Buoy"}]});
+    let providers = config["providers"].as_array_mut().expect("providers");
+    providers.push(reef);
+    config["settings"][key] = json!({"instanceId": "reef", "model": "reef-tide"});
+    let given = config.clone();
+    runtime.update(move |app, _| {
+        app.choose_voice_device(VoiceDevice::switch_cleanup);
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&given);
+        main.open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        talia_native::usage_scenes::session_with(main, &["settings:write"]);
+    });
+    settle(&mut runtime);
+    unfold(&mut runtime);
+    let models = json!({"models": [{"id": "wave-1", "name": "Wave"}]});
+    crate::report_box::answer(&mut runtime, "server.listTextGeneratorModels", Ok(models));
+    let says = |runtime: &Runtime<App>, words: &str| {
+        let all = runtime.elements().into_iter();
+        { all }.any(|one| one.text.as_deref() == Some(words))
+    };
+    assert!(says(&runtime, "Buoy") && !says(&runtime, "Tide"));
+    runtime.update(|_, tx| tx.scroll_center("cleanup-model-trigger".to_owned()));
+    settle(&mut runtime);
+    click(&mut runtime, "cleanup-model-trigger");
+    assert!(!says(&runtime, "Tide"));
+    crate::setting_models::take_model(&mut runtime, "openai", "wave-1");
+    let wave = json!({"instanceId": "openai", "model": "wave-1"});
+    assert_eq!(changed(&runtime).1, json!({key: wave}));
+    config["settings"][key] = wave;
+    runtime.update(move |app, _| {
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Wave"));
+}
+
+#[test]
 fn every_look_for_microphones_says_what_came_of_it() {
     let folder = tempfile::tempdir().expect("a folder");
     let host = host_with(Store::new(folder.path().to_owned()), || NOW.with(Cell::get));

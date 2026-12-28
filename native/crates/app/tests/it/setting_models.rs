@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
-use talia_native_client::Action;
+use talia_native_client::{Action, Event};
 
 use crate::modal_keys::with;
 use crate::window::{actions, main_of};
@@ -32,7 +32,11 @@ fn take(runtime: &mut Runtime<App>, key: &str) {
 
 /// Takes a model of an account from the open list, whose own rows go by the model alone.
 pub fn take_model(runtime: &mut Runtime<App>, account: &str, model: &str) {
-    take(runtime, &format!("models-tab:{account}"));
+    let tab = format!("models-tab:{account}");
+    let seen = tab.clone();
+    runtime.update(move |_, tx| tx.scroll_into_view(seen));
+    settle(runtime);
+    take(runtime, &tab);
     let short = format!("model:{model}");
     let long = format!("model:{account}:{model}");
     let key = if runtime.find(&long).is_some() {
@@ -595,4 +599,325 @@ fn a_model_picked_for_a_thread_changes_no_setting() {
         "claude-haiku-5-5"
     );
     assert!(saved(main_of(&runtime)).is_empty());
+}
+
+const LISTS: &str = "server.listTextGeneratorModels";
+/// The settings that hold what writes a text, which a text generator can do.
+const WRITERS: [(&str, &str, &str); 2] = [
+    ("settings-model", "text", "textGenerationModelSelection"),
+    (
+        "settings-writer-model",
+        "writer",
+        "sourceControlWriterModelSelection",
+    ),
+];
+
+fn api(address: &str, on: bool) -> Value {
+    json!({"kind": "openaiCompatible", "baseUrl": address, "apiKey": "", "enabled": on})
+}
+
+const OPENAI: &str = "https://api.openai.com/v1";
+
+fn change(main: &mut Main, edit: impl FnOnce(&mut Value)) {
+    let mut config = main.server_config().value().clone();
+    edit(&mut config);
+    main.set_config(&config);
+}
+
+fn change_shown(runtime: &mut Runtime<App>, edit: impl FnOnce(&mut Value) + 'static) {
+    runtime.update(|app, _| change(app.main_mut().expect("the main screen"), edit));
+    settle(runtime);
+}
+
+/// One generator that is on and one that is off.
+fn give_generators(config: &mut Value) {
+    config["settings"]["textGenerators"] =
+        json!({"openai": api(OPENAI, true), "attic": api("http://attic.test/v1", false)});
+}
+
+/// An account with a model that writes no text and one that does.
+fn give_reef(config: &mut Value) {
+    let models = config["providers"][0]["models"].as_array();
+    let options = models.expect("models")[0]["capabilities"].clone();
+    let reef = json!({"instanceId": "reef", "driver": "pi", "displayName": "Reef",
+        "enabled": true, "installed": true, "status": "ready", "models": [
+            {"slug": "reef-tide", "name": "Tide", "isDefault": true, "capabilities": options,
+                "supportsTextGeneration": false},
+            {"slug": "reef-buoy", "name": "Buoy", "capabilities": options}]});
+    let providers = config["providers"].as_array_mut().expect("providers");
+    providers.push(reef);
+}
+
+fn lists_asked(main: &Main) -> Vec<(u64, Value)> {
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scene has no server");
+    };
+    let of = |action: &Action| match action {
+        Action::Call { number, call } if call.method == LISTS => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    };
+    actions.iter().filter_map(of).collect()
+}
+
+/// The server's answer to the last question for a generator's models.
+fn give_list(main: &mut Main) {
+    let number = lists_asked(main).last().expect("a question").0;
+    let models = json!({"models": [{"id": "gpt-6-luna", "name": "GPT 6 Luna"},
+        {"id": "wave-1", "name": "Wave"}]});
+    main.heard(Event::Answered {
+        number,
+        answer: Ok(models),
+    });
+}
+
+fn give_list_shown(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| give_list(app.main_mut().expect("the main screen")));
+    settle(runtime);
+}
+
+/// The models in the open list, of the account whose tab is open.
+fn rows(runtime: &Runtime<App>) -> Vec<String> {
+    let keys = runtime.elements().into_iter().filter_map(|one| one.key);
+    let rows = keys.filter_map(|key| key.strip_prefix("model:").map(str::to_owned));
+    rows.map(|row| row.rsplit(':').next().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_text_generator_is_picked_in_each_setting_of_what_writes_a_text() {
+    for (name, place, setting) in WRITERS {
+        let mut runtime = scene(name);
+        let thread = threads_model(&runtime);
+        assert!(lists_asked(main_of(&runtime)).is_empty());
+        change_shown(&mut runtime, give_generators);
+        // Its list is asked for while the page is open, once, and not that of one that is off.
+        change_shown(&mut runtime, |config| {
+            config["settings"]["favorites"] = json!([]);
+        });
+        let asked = lists_asked(main_of(&runtime));
+        assert_eq!(asked.len(), 1, "{place}: {asked:?}");
+        assert_eq!(asked[0].1["id"], "openai", "{place}");
+        give_list_shown(&mut runtime);
+
+        let trigger = format!("{place}-model-trigger");
+        press(&mut runtime, &trigger);
+        let offered = tabs(&runtime);
+        assert!(offered.contains(&"openai".to_owned()), "{place}");
+        assert!(!offered.contains(&"attic".to_owned()), "{place}: it is off");
+        take_model(&mut runtime, "openai", "wave-1");
+        let wave = json!({"instanceId": "openai", "model": "wave-1"});
+        assert_eq!(last(&runtime), json!({setting: wave}), "{place}");
+        assert_eq!(threads_model(&runtime), thread, "{place}");
+
+        // The server has it: it is named, and has no options.
+        change_shown(&mut runtime, move |config| {
+            config["settings"][setting] = wave;
+        });
+        assert_eq!(words(&runtime, &trigger), ["Wave"], "{place}");
+        assert!(runtime.find(&format!("{place}-effort-trigger")).is_none());
+    }
+}
+
+#[test]
+fn a_text_generator_is_offered_for_nothing_but_texts() {
+    for (name, place) in [
+        ("settings-model", "default"),
+        ("settings-model", "fallback"),
+        ("settings-writer-model", "guide"),
+    ] {
+        let mut runtime = scene(name);
+        change_shown(&mut runtime, give_generators);
+        give_list_shown(&mut runtime);
+        press(&mut runtime, &format!("{place}-model-trigger"));
+        assert!(!tabs(&runtime).contains(&"openai".to_owned()), "{place}");
+    }
+}
+
+#[test]
+fn a_list_that_failed_is_asked_for_again_when_the_page_is_opened() {
+    let mut runtime = scene("settings-model");
+    change_shown(&mut runtime, |config| {
+        give_generators(config);
+        config["settings"]["textGenerationModelSelection"] =
+            json!({"instanceId": "openai", "model": "wave-1"});
+    });
+    let number = lists_asked(main_of(&runtime))[0].0;
+    crate::providers::answer(&mut runtime, number, Err("No answer."));
+    // The model in use stays, and the server is not asked over and over.
+    assert_eq!(words(&runtime, "text-model-trigger"), ["wave-1"]);
+    change_shown(&mut runtime, |config| {
+        config["settings"]["favorites"] = json!([]);
+    });
+    assert_eq!(lists_asked(main_of(&runtime)).len(), 1);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_settings(Page::SourceControl);
+    });
+    settle(&mut runtime);
+    assert_eq!(lists_asked(main_of(&runtime)).len(), 2);
+}
+
+#[test]
+fn a_model_that_writes_no_text_is_not_offered_where_one_is_written() {
+    let guide = (
+        "settings-writer-model",
+        "guide",
+        "reviewGuideModelSelection",
+    );
+    for (name, place, setting) in WRITERS.into_iter().chain([guide]) {
+        let mut runtime = scene(name);
+        change_shown(&mut runtime, move |config| {
+            give_reef(config);
+            config["settings"][setting] = json!({"instanceId": "reef", "model": "reef-tide",
+                "options": [{"id": "effort", "value": "high"}]});
+        });
+        // Another one of its account stands for it, with the options it has too.
+        let trigger = format!("{place}-model-trigger");
+        assert_eq!(words(&runtime, &trigger), ["Buoy"], "{place}");
+        let effort = format!("{place}-effort-trigger");
+        assert_eq!(words(&runtime, &effort), ["High"], "{place}");
+        press(&mut runtime, &trigger);
+        take(&mut runtime, "models-tab:reef");
+        assert_eq!(rows(&runtime), ["reef-buoy"], "{place}");
+        stroke(&mut runtime, Key::Escape);
+        assert!(
+            saved(main_of(&runtime)).is_empty(),
+            "a look changes nothing"
+        );
+        press(&mut runtime, &effort);
+        take(&mut runtime, "option:effort:Max");
+        assert_eq!(
+            last(&runtime),
+            json!({setting: {"instanceId": "reef", "model": "reef-buoy",
+                "options": [{"id": "effort", "value": "max"}]}}),
+            "{place}"
+        );
+    }
+
+    // Threads run on it as before.
+    let mut runtime = scene("settings-model");
+    change_shown(&mut runtime, |config| {
+        give_reef(config);
+        config["settings"]["defaultModelSelection"] =
+            json!({"instanceId": "reef", "model": "reef-tide"});
+    });
+    assert_eq!(words(&runtime, "default-model-trigger"), ["Tide"]);
+    press(&mut runtime, "default-model-trigger");
+    assert_eq!(rows(&runtime).len(), 2);
+}
+
+#[test]
+fn a_project_has_a_text_generator_of_its_own() {
+    for (name, place, setting) in WRITERS {
+        let mut runtime = scene(name);
+        change_shown(&mut runtime, move |config| {
+            give_generators(config);
+            give_reef(config);
+            config["settings"]["projectSettingsOverrides"]["p1"][setting] =
+                json!({"instanceId": "reef", "model": "reef-tide"});
+        });
+        give_list_shown(&mut runtime);
+        let trigger = format!("{place}-model-trigger");
+        let everywhere = words(&runtime, &trigger);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_settings_scope(Some("p1".to_owned()));
+        });
+        settle(&mut runtime);
+        assert_ne!(everywhere, ["Buoy"], "{place}");
+        assert_eq!(words(&runtime, &trigger), ["Buoy"], "{place}: its own");
+        press(&mut runtime, &trigger);
+        assert_eq!(rows(&runtime), ["reef-buoy"], "{place}");
+        take_model(&mut runtime, "openai", "wave-1");
+        let sent = last(&runtime);
+        assert_eq!(
+            sent["projectSettingsOverrides"]["p1"][setting],
+            json!({"instanceId": "openai", "model": "wave-1"}),
+            "{place}"
+        );
+        assert!(sent[setting].is_null(), "{place}: not for all: {sent}");
+    }
+}
+
+fn row_is_off(runtime: &Runtime<App>, model: &str) -> bool {
+    let row = runtime.elements().into_iter().find(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("model:") && key.ends_with(model)
+    });
+    row.unwrap_or_else(|| panic!("no {model}")).disabled
+}
+
+#[test]
+fn another_server_has_to_reach_the_same_generator_and_write_with_the_model() {
+    let mut runtime = scene("settings-model-not-everywhere");
+    stroke(&mut runtime, Key::Escape);
+    change_shown(&mut runtime, |config| {
+        give_generators(config);
+        give_reef(config);
+    });
+    give_list_shown(&mut runtime);
+    for (there, refused) in [
+        (Some(api(OPENAI, true)), false),
+        (Some(api("https://other.test/v1", true)), true),
+        (Some(api(OPENAI, false)), true),
+        (None, true),
+    ] {
+        let said = format!("{there:?}");
+        runtime.update(move |app, _| {
+            let tower = app.scripted_aside(TOWER).expect("the tower");
+            change(tower, |config| {
+                config["settings"]["textGenerators"] =
+                    there.map_or(json!({}), |api| json!({"openai": api}));
+            });
+        });
+        settle(&mut runtime);
+        press(&mut runtime, "text-model-trigger");
+        take(&mut runtime, "models-tab:openai");
+        assert_eq!(row_is_off(&runtime, "wave-1"), refused, "{said}");
+        stroke(&mut runtime, Key::Escape);
+    }
+
+    // The model writes here and not there.
+    runtime.update(|app, _| {
+        let tower = app.scripted_aside(TOWER).expect("the tower");
+        change(tower, |config| {
+            give_reef(config);
+            let providers = config["providers"].as_array_mut().expect("providers");
+            let reef = providers.last_mut().expect("the reef");
+            reef["models"][1]["supportsTextGeneration"] = false.into();
+        });
+    });
+    settle(&mut runtime);
+    for (place, refused) in [("default", false), ("text", true)] {
+        press(&mut runtime, &format!("{place}-model-trigger"));
+        take(&mut runtime, "models-tab:reef");
+        assert_eq!(row_is_off(&runtime, "reef-buoy"), refused, "{place}");
+        stroke(&mut runtime, Key::Escape);
+    }
+}
+
+#[test]
+fn a_page_about_another_machine_offers_that_ones_generators() {
+    let mut runtime = scene("settings-model-not-everywhere");
+    stroke(&mut runtime, Key::Escape);
+    runtime.update(|app, _| {
+        let tower = app.scripted_aside(TOWER).expect("the tower");
+        change(tower, give_generators);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "settings-machine-trigger");
+    take(&mut runtime, &format!("settings-machine-option-{TOWER}"));
+    assert!(lists_asked(main_of(&runtime)).is_empty(), "the shown one");
+    runtime.update(|app, _| give_list(app.scripted_aside(TOWER).expect("the tower")));
+    settle(&mut runtime);
+    press(&mut runtime, "text-model-trigger");
+    take_model(&mut runtime, "openai", "wave-1");
+    assert!(saved(main_of(&runtime)).is_empty(), "the shown one");
+    let tower = runtime.state.scripted_aside(TOWER).expect("the tower");
+    assert_eq!(
+        saved(tower),
+        [json!({"textGenerationModelSelection": {"instanceId": "openai", "model": "wave-1"}})]
+    );
 }

@@ -30,6 +30,7 @@ use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{catalog, limits, readable_error, retry, settings};
 
 use super::fault_reports::Failure as NotFiled;
+use super::model_picker::{Job, Offer};
 use super::pages::Page;
 use super::right::Surface;
 use super::{App, Main};
@@ -438,6 +439,20 @@ impl Main {
         settings::selection(&self.device().value(WRITER)[&self.machine])
     }
 
+    /// The models that may write one, with the choice as it is shown.
+    pub(crate) fn report_writers(&self) -> Offer {
+        let chosen = self.report_choice();
+        let catalog = self.writers(self.server_config(), Job::Writes, chosen.as_slice());
+        Offer::new(catalog, chosen)
+    }
+
+    /// The model that writes for the choice: another of its account where that one writes no text.
+    fn report_chosen(&self) -> Option<ModelSelection> {
+        let kept = self.report_choice()?;
+        let shown = self.report_writers().chosen;
+        Some(shown.filter(|one| !one.model.is_empty()).unwrap_or(kept))
+    }
+
     /// Keeps the choice for this server.
     pub fn choose_report_writer(&mut self, model: Option<&ModelSelection>) {
         let (machine, model) = (self.machine.clone(), model.map(catalog::selection));
@@ -467,7 +482,7 @@ impl Main {
     /// Who writes the next report. `project` is where a Claude would read.
     fn report_writer(&self, project: &str, alone: bool, now: Millis) -> Result<Writer, NoWriter> {
         let config = self.server_config().value();
-        let chosen = self.report_choice().filter(|_| !self.report_box.instead);
+        let chosen = self.report_chosen().filter(|_| !self.report_box.instead);
         let configured = start::configured_model(config, project);
         rules::writer(
             config,
@@ -493,7 +508,7 @@ impl Main {
     pub(crate) fn report_note(&self, now: Millis) -> Option<Note> {
         let writer = |chosen: bool| {
             let config = self.server_config().value();
-            let choice = self.report_choice().filter(|_| chosen);
+            let choice = self.report_chosen().filter(|_| chosen);
             let alone = !self.report_box.only_claude;
             let configured = start::configured_model(config, "");
             rules::writer(

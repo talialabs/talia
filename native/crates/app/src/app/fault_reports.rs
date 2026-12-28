@@ -70,10 +70,6 @@ impl Main {
             };
             return;
         }
-        // Who writes one is picked there, among them the generators' models.
-        if self.own_settings_page() == Some(Page::Reports) {
-            self.load_task_lists();
-        }
         let page = &self.fault_reports;
         if page.reports.is_none() && page.problem.is_none() && page.asking == 0 {
             self.read_reports();

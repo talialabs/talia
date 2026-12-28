@@ -8,7 +8,7 @@ use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TA
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
-use crate::app::model_picker::{Offer, Place};
+use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::providers::SourceAt;
 use crate::app::text_generators::{List, Task, Wizard};
 use crate::app::{App, Main};
@@ -485,14 +485,16 @@ pub(crate) fn task_model(key: &'static str, label: &'static str) -> Place {
         label,
         move |main| {
             let held = main.generator_task(key);
-            let chosen = (!held.model.is_empty()).then(|| selection(&held));
-            Offer {
-                catalog: main.writers(chosen.as_ref()),
-                chosen,
-            }
+            task_offer(main, &held)
         },
         move |main, model| main.choose_writer_model(key, &model.instance_id, &model.model),
     )
+}
+
+fn task_offer(main: &Main, held: &Task) -> Offer {
+    let chosen = (!held.model.is_empty()).then(|| selection(held));
+    let catalog = main.writers(main.server_config(), Job::Writes, chosen.as_slice());
+    Offer::new(catalog, chosen)
 }
 
 /// One text task: what it is for, its model, and the test of a generator's model.
@@ -530,8 +532,7 @@ fn task(
             .color(color)
             .wrap()
     });
-    let chosen = (!held.model.is_empty()).then(|| selection(&held));
-    let catalog = main.writers(chosen.as_ref());
+    let Offer { catalog, chosen } = task_offer(main, &held);
     let picker = controls(
         look,
         main,

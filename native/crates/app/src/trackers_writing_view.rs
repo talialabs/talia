@@ -19,6 +19,8 @@ use crate::threads_page::row_of;
 use crate::tools_view::managed;
 
 const WRITER: &str = "sourceControlWriterModelSelection";
+/// What writes every text that has no model of its own.
+const TEXT: &str = "textGenerationModelSelection";
 const GUIDE: &str = "reviewGuideModelSelection";
 
 /// The two sections, once the server's settings have come.
@@ -66,27 +68,19 @@ fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
         .child(card(look, rows))
 }
 
-/// The models that can do a job.
-pub(crate) fn able(config: &Config, job: Job) -> Catalog {
-    let cannot: Vec<&str> = config.value()["providers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|one| !job.is_for(one))
-        .filter_map(|one| one["instanceId"].as_str())
-        .collect();
-    config
-        .catalog()
-        .only(|instance| !cannot.contains(&instance))
-}
-
 impl Offer {
-    /// The models that can do a job, and the one that the setting `key` holds.
-    pub(crate) fn of(config: &Config, key: &str, job: Job) -> Self {
-        Self {
-            catalog: able(config, job),
-            chosen: settings::selection(&config.settings()[key]),
-        }
+    /// A choice among `catalog`, as it is shown: one that writes no text gives way to another of
+    /// its account.
+    pub(crate) fn new(catalog: Catalog, chosen: Option<ModelSelection>) -> Self {
+        let chosen = chosen.map(|one| catalog.writer(&one).into_owned());
+        Self { catalog, chosen }
+    }
+
+    /// The models that can do a job, and the one that the setting `key` of `config` holds.
+    pub(crate) fn of(main: &Main, config: &Config, key: &str, job: Job) -> Self {
+        let of = |key: &str| settings::selection(&config.settings()[key]);
+        let held: Vec<ModelSelection> = [of(key), of(TEXT)].into_iter().flatten().collect();
+        Self::new(main.writers(config, job, &held), of(key))
     }
 }
 
@@ -102,6 +96,8 @@ pub(crate) fn seed(catalog: &Catalog, wanted: &[&Value]) -> Option<ModelSelectio
                 .iter()
                 .any(|of| of.instance == one.instance_id)
         })
+        .map(|one| catalog.writer(&one).into_owned())
+        .filter(|one| !one.model.is_empty())
         .or_else(|| {
             let provider = catalog
                 .providers
@@ -129,7 +125,7 @@ pub(crate) struct Own {
 }
 
 /// What writes commit messages and pull requests.
-fn writer_model() -> Place {
+pub(crate) fn writer_model() -> Place {
     Place {
         options: Some("writer-effort"),
         sets_up: true,
@@ -137,16 +133,15 @@ fn writer_model() -> Place {
         ..Place::new(
             "writer-model",
             "Source control writer model",
-            |main| Offer::of(&main.scoped_config(), WRITER, Job::Writes),
+            |main| Offer::of(main, &main.scoped_config(), WRITER, Job::Writes),
             saves(WRITER),
         )
     }
 }
 
 fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
-    let catalog = able(config, Job::Writes);
-    let kept = config.settings();
-    let start = seed(&catalog, &[&kept["textGenerationModelSelection"]]);
+    let offer = Offer::of(main, config, WRITER, Job::Writes);
+    let start = seed(&offer.catalog, &[&config.settings()[TEXT]]);
     let own = Own {
         id: "source-control-writer-model",
         key: WRITER,
@@ -158,16 +153,13 @@ fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) ->
         place: writer_model(),
         locked: None,
     };
-    model_row(look, main, layer, config, &catalog, start, own)
+    model_row(look, main, layer, config, &offer, start, own)
 }
 
 fn guide_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
-    let catalog = able(config, Job::Investigates);
+    let offer = Offer::of(main, config, GUIDE, Job::Investigates);
     let kept = config.settings();
-    let start = seed(
-        &catalog,
-        &[&kept[WRITER], &kept["textGenerationModelSelection"]],
-    );
+    let start = seed(&offer.catalog, &[&kept[WRITER], &kept[TEXT]]);
     let own = Own {
         id: "review-guide-model",
         key: GUIDE,
@@ -182,13 +174,13 @@ fn guide_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> 
             ..Place::new(
                 "guide-model",
                 "Review guide model",
-                |main| Offer::of(&main.scoped_config(), GUIDE, Job::Investigates),
+                |main| Offer::of(main, &main.scoped_config(), GUIDE, Job::Investigates),
                 saves(GUIDE),
             )
         },
         locked: None,
     };
-    model_row(look, main, layer, config, &catalog, start, own)
+    model_row(look, main, layer, config, &offer, start, own)
 }
 
 pub(crate) fn model_row(
@@ -196,13 +188,12 @@ pub(crate) fn model_row(
     main: &Main,
     layer: &mut Vec<El>,
     config: &Config,
-    catalog: &Catalog,
+    Offer { catalog, chosen }: &Offer,
     start: Option<ModelSelection>,
     own: Own,
 ) -> El {
     let key = own.key;
     let stored = &config.settings()[key];
-    let current = settings::selection(stored);
     let on = !stored.is_null();
     let changed = on && own.locked.is_none();
     let back = way_back(look, main, own.id, (key, own.reset), changed, move |main| {
@@ -210,7 +201,7 @@ pub(crate) fn model_row(
     });
     let mut controls = Vec::new();
     if on {
-        controls = place_controls(look, main, layer, own.place, catalog, current.as_ref());
+        controls = place_controls(look, main, layer, own.place, catalog, chosen.as_ref());
     }
     let (toggle, on) = switch_of(look, main, key, on);
     let toggle = toggle.key(format!("own-{}", own.id)).label(own.label);

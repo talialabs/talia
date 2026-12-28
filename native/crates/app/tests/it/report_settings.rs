@@ -191,6 +191,32 @@ fn the_chosen_one_writes_from_the_words_alone_and_a_person_files_it() {
     assert_eq!(asked(&runtime, SEND).len(), 1);
 }
 
+/// The model that was chosen, or that would be taken by itself, writes no text: another one does.
+#[test]
+fn a_model_that_writes_no_text_writes_no_report() {
+    for chosen in [true, false] {
+        let mut runtime = with_codex(10);
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["providers"][1]["models"] = json!([
+            {"slug": "gpt-6-sol", "name": "GPT-6 Sol", "isDefault": true,
+                "supportsTextGeneration": false},
+            {"slug": "gpt-6-luna", "name": "GPT-6 Luna"}]);
+        if !chosen {
+            // No Claude can.
+            config["providers"][0]["enabled"] = false.into();
+            main.choose_report_writer(None);
+        }
+        main.set_config(&config);
+        settle(&mut runtime);
+        press(&mut runtime, "report-send");
+        answer(&mut runtime, LOOK, Ok(new_look()));
+        let (_, call) = asked(&runtime, WRITE).pop().expect("a writer");
+        assert_eq!(call.payload["selection"]["model"], "gpt-6-luna", "{chosen}");
+        assert_eq!(call.payload["selection"]["instanceId"], "codex");
+    }
+}
+
 #[test]
 fn what_could_not_be_written_is_in_the_box_again() {
     for refused in [

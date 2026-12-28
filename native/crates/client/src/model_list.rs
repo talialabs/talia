@@ -52,7 +52,7 @@ pub struct Entry {
     /// What it says where its setup is offered.
     pub setup: Option<String>,
     enabled: bool,
-    models: Vec<Listed>,
+    pub(crate) models: Vec<Listed>,
     /// Where its models run, with why one cannot be used now.
     backends: Vec<(String, Option<String>)>,
     /// Every name a listed or hidden model goes by.

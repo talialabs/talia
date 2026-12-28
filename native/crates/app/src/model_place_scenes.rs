@@ -7,9 +7,11 @@ use talia_native_client::text_generators::TASKS;
 
 use crate::app::model_picker::{Part, Place, Whose};
 use crate::app::settings::Page;
+use crate::app::text_generators::List;
 use crate::app::{App, Main};
 use crate::scenes::Scene;
 use crate::threads_page::default_model;
+use crate::trackers_writing_view::writer_model;
 use crate::{
     everywhere_scenes, fault_reports_scenes, fault_reports_view, project_setup_scenes,
     project_setup_view, providers_scenes, schedule_form_view, scheduled_scenes, settings_scenes,
@@ -26,6 +28,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-model-list-dark", |app| {
         threads(app, true);
         open(app, default_model(), Part::Model);
+    }),
+    ("settings-writer-generator", |app| {
+        text_generator(app, false)
+    }),
+    ("settings-writer-generator-dark", |app| {
+        text_generator(app, true);
     }),
     ("settings-model-effort", |app| {
         threads(app, false);
@@ -133,6 +141,22 @@ fn writer(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         give_main(main);
     }
+}
+
+/// The list of what writes commit messages, at a text generator that is on.
+fn text_generator(app: &mut App, dark: bool) {
+    writer(app, dark);
+    if let Some(main) = app.main_mut() {
+        let mut config = main.server_config().value().clone();
+        config["settings"]["textGenerators"] = json!({"openai": {"kind": "openaiCompatible",
+            "baseUrl": "https://api.openai.com/v1", "apiKey": "", "enabled": true}});
+        config["settings"]["sourceControlWriterModelSelection"] =
+            json!({"instanceId": "openai", "model": "gpt-6-luna"});
+        main.set_config(&config);
+        let models = List::Ready(providers_scenes::some_models());
+        main.generators.lists.insert("openai".to_owned(), models);
+    }
+    open(app, writer_model(), Part::Model);
 }
 
 /// A scene of another file, to go on from.

@@ -154,11 +154,10 @@ pub(crate) fn writer_model() -> Place {
 }
 
 fn offer(main: &Main) -> Offer {
-    let chosen = main.report_choice();
     let config = main.server_config().value();
-    let writers = main.writers(chosen.as_ref());
+    let Offer { catalog, chosen } = main.report_writers();
     Offer {
-        catalog: writers.only(|instance| report_box::way(config, instance).is_some()),
+        catalog: catalog.only(|instance| report_box::way(config, instance).is_some()),
         chosen,
     }
 }

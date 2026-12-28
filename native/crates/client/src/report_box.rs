@@ -19,6 +19,7 @@ use crate::limits;
 use crate::threads::{first_model, is_healthy, is_usable};
 use crate::time::Millis;
 use crate::wire::{ModelSelection, Project};
+use crate::writers::speaking;
 
 pub const LOOK: &str = "/api/talia/report-box/look";
 pub const CHECK: &str = "/api/talia/report-box/check";
@@ -325,7 +326,8 @@ pub fn writer(
             if is_api || way(config, id) != Some(true) || !is_healthy(one) {
                 continue;
             }
-            let Some(model) = first_model(config, |it| it["instanceId"] == *id) else {
+            let writes = json!({ "providers": [speaking(one)] });
+            let Some(model) = first_model(&writes, |_| true) else {
                 continue;
             };
             match spent(one, &model.model, now) {

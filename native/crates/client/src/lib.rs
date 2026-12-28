@@ -261,6 +261,7 @@ pub mod window_frame;
 pub mod wire;
 pub mod work;
 pub mod workflows;
+pub mod writers;
 pub mod writing;
 
 pub use client::{
