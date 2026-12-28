@@ -18,6 +18,9 @@ use super::notices::Notice;
 /// and what they took along.
 pub(super) struct Sent {
     thread: String,
+    /// The thread of the message that has it if it comes too late: for a subagent's question the
+    /// one above, where it was answered.
+    message: String,
     typed: Vec<String>,
     by_question: BTreeMap<String, Attached>,
 }
@@ -202,7 +205,7 @@ impl Main {
     /// and so do their words.
     pub(super) fn take_answer_files(
         &mut self,
-        thread: &str,
+        (thread, message): (&str, &str),
         request: &str,
         questions: &[String],
         answers: &HashMap<String, Answer>,
@@ -226,6 +229,7 @@ impl Main {
         if !by_question.is_empty() || !typed.is_empty() {
             let sent = Sent {
                 thread: thread.to_owned(),
+                message: message.to_owned(),
                 typed,
                 by_question: by_question.clone(),
             };
@@ -315,7 +319,7 @@ impl Main {
 
     /// An answer that came too late goes to the message.
     fn sent_to_message(&mut self, sent: Sent) {
-        let to = self.attaching_to_answer(&key(&sent.thread, "", ""));
+        let to = sent.message;
         if !sent.by_question.is_empty() {
             self.take_back_held(&to, ADDED);
         }

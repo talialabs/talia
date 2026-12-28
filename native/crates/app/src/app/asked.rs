@@ -518,7 +518,8 @@ impl Main {
         let Some((answers, questions, given)) = answers else {
             return;
         };
-        let attached = self.take_answer_files(&thread, &request, &questions, &given);
+        let message = self.thread_id().unwrap_or(&thread).to_owned();
+        let attached = self.take_answer_files((&thread, &message), &request, &questions, &given);
         if let Some(ask) = self.ask_mut() {
             (ask.responding, ask.dismissed, ask.sent) = (true, false, true);
             ask.error = None;

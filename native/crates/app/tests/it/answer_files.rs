@@ -12,7 +12,7 @@ use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status};
 use talia_native_client::{Action, Event, Refusal, Store};
 
-use crate::forks::side_faults::{ASIDE, asked, hear, request, side_scene, waits};
+use crate::forks::side_faults::{ASIDE, asked, hear, hear_of, request, side_scene, waits};
 use crate::many::{answer, calls};
 use crate::providers::sized;
 use crate::requests::{ANSWER, change, resolve};
@@ -336,6 +336,28 @@ fn words_whose_answer_came_too_late_are_with_the_message() {
         word(&mut runtime);
         assert_eq!(main_of(&runtime).draft_words(), left, "{given:?}");
     }
+}
+
+#[test]
+fn words_for_a_subagent_are_with_the_message_of_the_thread_they_were_written_in() {
+    let mut runtime = scene("pill-question-below");
+    runtime.click(ANSWER);
+    write(&mut runtime, "The older one");
+    press(&mut runtime, "answer");
+    assert_eq!(sent(&runtime).len(), 1);
+    // The question closes, and another thread is opened before the server's word.
+    let id = "request-oil-question";
+    let mut closed = asked(&[("gauge", ["The gauge", "The stick"])]);
+    closed["requestId"] = json!(id);
+    closed["status"] = json!("cancelled");
+    let requests = json!([request(id, "user_input", "cancelled")]);
+    hear_of(&mut runtime, "oil-thread", &[closed], &requests);
+    assert!(main_of(&runtime).ask().is_none());
+    with_main(&mut runtime, |main| main.open_thread("t4"));
+    refuse(&mut runtime, "oil-thread", id, "It is closed.");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    with_main(&mut runtime, |main| main.open_thread("t1"));
+    assert_eq!(main_of(&runtime).draft_words(), "The older one");
 }
 
 #[test]
