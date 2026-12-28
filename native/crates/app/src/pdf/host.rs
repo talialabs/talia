@@ -1,11 +1,11 @@
-//! The app's side of a PDF's worker: one process for each open document, asked one thing at a
-//! time, and killed when it takes too long or the document is closed.
+//! The app's side of the worker of a PDF or a workbook: one process for each open document, asked
+//! one thing at a time, and killed when it takes too long or the document is closed.
 //!
 //! The process protects the app against a crash, a hang and a file that wants all the memory. It
 //! is no sandbox: it runs as the person does, so a parser that a file had taken over could read
 //! what they can read and use the network.
 
-use std::io::{self, BufReader, BufWriter};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
@@ -28,7 +28,57 @@ pub enum Lost {
 }
 
 /// What a worker said, with the number of its document.
-pub type Heard = (u64, Result<Said, Lost>);
+pub type Heard<T = Pdf> = (u64, Result<<T as Talk>::Said, Lost>);
+
+/// What is said with a kind of worker.
+pub trait Talk: 'static {
+    type Ask: Send + Sync + 'static;
+    type Said: Send + 'static;
+    /// What the program is started with to be this worker.
+    const KIND: &'static str;
+    /// The variables of the app's environment that it needs.
+    const KEEP: &'static [&'static str];
+
+    /// # Errors
+    /// When the worker is gone.
+    fn send(ask: &Self::Ask, to: &mut impl Write) -> io::Result<()>;
+    /// # Errors
+    /// When the worker is gone, or says what no worker says.
+    fn receive(from: &mut impl Read) -> io::Result<Self::Said>;
+    /// Whether the answer is one to the question.
+    fn fits(ask: &Self::Ask, said: &Self::Said) -> bool;
+    fn limit(ask: &Self::Ask, patience: &Patience) -> Duration;
+}
+
+/// The worker that reads a PDF.
+pub struct Pdf;
+
+impl Talk for Pdf {
+    type Ask = Ask;
+    type Said = Said;
+    const KIND: &'static str = "--pdf-worker";
+    const KEEP: &'static [&'static str] = &[];
+
+    fn send(ask: &Ask, to: &mut impl Write) -> io::Result<()> {
+        ask.send(to)
+    }
+
+    fn receive(from: &mut impl Read) -> io::Result<Said> {
+        Said::receive(from)
+    }
+
+    fn fits(ask: &Ask, said: &Said) -> bool {
+        fits(ask, said)
+    }
+
+    fn limit(ask: &Ask, patience: &Patience) -> Duration {
+        match ask {
+            Ask::Open { .. } => patience.open,
+            Ask::Draw { .. } => patience.draw,
+            Ask::Text { .. } => patience.text,
+        }
+    }
+}
 
 /// How long the answer to each question may take, the sending of the question with it.
 #[derive(Clone, Copy, Debug)]
@@ -130,16 +180,16 @@ fn fits(ask: &Ask, said: &Said) -> bool {
 }
 
 /// Asks one thing and waits for the answer to it.
-fn put(
-    ask: Ask,
-    write: &mpsc::SyncSender<Arc<Ask>>,
-    answered: &mpsc::Receiver<Said>,
+fn put<T: Talk>(
+    ask: T::Ask,
+    write: &mpsc::SyncSender<Arc<T::Ask>>,
+    answered: &mpsc::Receiver<T::Said>,
     limit: Duration,
-) -> Result<Said, Lost> {
+) -> Result<T::Said, Lost> {
     let ask = Arc::new(ask);
     write.send(Arc::clone(&ask)).map_err(|_| Lost::Crashed)?;
     match answered.recv_timeout(limit) {
-        Ok(said) if fits(&ask, &said) => Ok(said),
+        Ok(said) if T::fits(&ask, &said) => Ok(said),
         Ok(_) | Err(RecvTimeoutError::Disconnected) => Err(Lost::Crashed),
         Err(RecvTimeoutError::Timeout) => Err(Lost::Slow),
     }
@@ -157,14 +207,14 @@ fn end(child: &Mutex<Child>) {
 }
 
 /// A running worker. Dropping it kills the process.
-pub struct Worker {
-    asks: mpsc::Sender<Ask>,
+pub struct Worker<T: Talk = Pdf> {
+    asks: mpsc::Sender<T::Ask>,
     child: Arc<Mutex<Child>>,
 }
 
-impl Worker {
-    /// Starts `program --pdf-worker`. Each answer goes to `heard` with `number`, and `waker`
-    /// wakes the window for it.
+impl<T: Talk> Worker<T> {
+    /// Starts `program` as this kind of worker. Each answer goes to `heard` with `number`, and
+    /// `waker` wakes the window for it.
     ///
     /// # Errors
     /// When the process cannot be started.
@@ -172,10 +222,10 @@ impl Worker {
         program: &Path,
         number: u64,
         patience: Patience,
-        heard: mpsc::Sender<Heard>,
+        heard: mpsc::Sender<Heard<T>>,
         waker: Option<Waker>,
     ) -> io::Result<Self> {
-        let mut child = command(program, "--pdf-worker", &[]).spawn()?;
+        let mut child = command(program, T::KIND, T::KEEP).spawn()?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::ErrorKind::BrokenPipe.into());
         };
@@ -185,7 +235,7 @@ impl Worker {
         let (answers, answered) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
             let mut output = BufReader::new(output);
-            while let Ok(said) = Said::receive(&mut output) {
+            while let Ok(said) = T::receive(&mut output) {
                 if answers.send(said).is_err() {
                     break;
                 }
@@ -193,32 +243,28 @@ impl Worker {
         });
         // Writing is a thread of its own, so that the time limit holds for a worker that does not
         // read. It ends when the worker is killed or the questions end.
-        let (write, writes) = mpsc::sync_channel::<Arc<Ask>>(1);
+        let (write, writes) = mpsc::sync_channel::<Arc<T::Ask>>(1);
         std::thread::spawn(move || {
             let mut input = BufWriter::new(input);
             while let Ok(ask) = writes.recv() {
-                if ask.send(&mut input).is_err() {
+                if T::send(&ask, &mut input).is_err() {
                     break;
                 }
             }
         });
-        let (asks, asked) = mpsc::channel::<Ask>();
+        let (asks, asked) = mpsc::channel::<T::Ask>();
         let running = Arc::clone(&child);
         std::thread::spawn(move || {
             let mut worked = false;
             while let Ok(ask) = asked.recv() {
-                let limit = match ask {
-                    Ask::Open { .. } => patience.open,
-                    Ask::Draw { .. } => patience.draw,
-                    Ask::Text { .. } => patience.text,
-                };
+                let limit = T::limit(&ask, &patience);
                 let ended = lock(&running).try_wait().is_ok_and(|at| at.is_some());
                 let said = match answered.try_recv() {
                     _ if worked && ended => Err(Lost::Gone),
                     Err(TryRecvError::Disconnected) if worked => Err(Lost::Gone),
                     // An answer to nothing.
                     Ok(_) => Err(Lost::Crashed),
-                    Err(_) => put(ask, &write, &answered, limit),
+                    Err(_) => put::<T>(ask, &write, &answered, limit),
                 };
                 worked = true;
                 let lost = said.is_err();
@@ -239,7 +285,7 @@ impl Worker {
         Ok(Self { asks, child })
     }
 
-    pub fn ask(&self, ask: Ask) {
+    pub fn ask(&self, ask: T::Ask) {
         // A worker that is gone has said so already.
         let _ = self.asks.send(ask);
     }
@@ -251,7 +297,7 @@ impl Worker {
     }
 }
 
-impl Drop for Worker {
+impl<T: Talk> Drop for Worker<T> {
     fn drop(&mut self) {
         end(&self.child);
     }

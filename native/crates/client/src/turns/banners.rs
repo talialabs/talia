@@ -326,7 +326,7 @@ impl Limited {
         });
         let snoozed = owns_snooze && !passed;
         let scheduled = recovery.is_some_and(|recovery| recovery.auto_resume);
-        let snooze = (can && (snoozed || !scheduled)).then_some(Choice {
+        let snooze = can.then_some(Choice {
             label: if snoozed {
                 "Wake now"
             } else {
@@ -533,7 +533,15 @@ mod tests {
         let line = limited.line_in(false, now, &zone);
         assert_eq!(line.title, "Resumes 12:05 PM");
         assert_eq!(line.detail, "in 2h 5m");
-        assert_eq!(line.snooze, None);
+        assert_eq!(line.resume.unwrap().label, "Cancel auto-resume");
+        // The thread can sleep until then all the same, and be woken again.
+        let snooze = line.snooze.unwrap();
+        assert_eq!((snooze.label, snooze.value), ("Snooze until reset", true));
+        limited.recovery.as_mut().unwrap().snooze = Some(true);
+        limited.snoozed_until = millis(reset);
+        let line = limited.line_in(false, now, &zone);
+        assert_eq!(line.title, "Resumes 12:05 PM");
+        assert_eq!(line.snooze.unwrap().label, "Wake now");
         assert_eq!(line.resume.unwrap().label, "Cancel auto-resume");
 
         limited.recovery = Some(Recovery {

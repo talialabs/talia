@@ -233,3 +233,81 @@ fn a_real_server_keeps_what_is_linked_and_forgets_what_is_unlinked() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_row_of_the_list_dragged_to_the_field_puts_its_chip_there() {
+    let mut runtime = scene("linked-pulls");
+    let (x, y) = runtime.find(TIDES).expect("the row");
+    let (to_x, to_y) = runtime.find("message").expect("the message field");
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x - 20.0, y);
+    runtime.pointer_move(to_x, to_y);
+    settle(&mut runtime);
+    assert!(runtime.find("takes-path").is_some());
+    runtime.pointer_up(to_x, to_y);
+    settle(&mut runtime);
+    // The panel keeps the keyboard: the field is that of the conversation beside it.
+    let panel = main_of(&runtime);
+    let words = panel.with_pane(panel.talk_pane(), talia_native::app::Main::draft_words);
+    let words = words.expect("the conversation");
+    assert!(words.starts_with("[#47]("), "{words}");
+    // What the chip points at goes with the message.
+    let panel = main_of(&runtime);
+    assert_eq!(panel.context_records(&words).len(), 1, "{words}");
+    // Apart from the chip of a question about it, which carries what was asked.
+    assert!(words.contains("pr-reference"), "{words}");
+    assert!(runtime.find("takes-path").is_none());
+}
+
+#[test]
+fn a_row_dragged_to_a_side_chats_field_puts_its_chip_in_that_one() {
+    let mut runtime = scene("linked-pulls");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["sideChats"] = json!(true);
+        main.set_config(&config);
+    });
+    runtime.click("message");
+    crate::enter(&mut runtime, "/side one");
+    settle(&mut runtime);
+    let (number, payload) = crate::forks::asked(&runtime);
+    crate::forks::answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    let child = payload["targetThreadId"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    crate::forks::side_command::list(&mut runtime, &child);
+    // The side chat stands where the list did: it goes below the conversation, so that both are
+    // seen.
+    let talk = crate::drag::tab(&runtime, "t1").0.frame;
+    let below = crate::drag::within(talk, 0.5, 1.0 - 14.0 / (talk.bottom - talk.top));
+    let chat_tab = crate::drag::on_tab(&runtime, &format!("side:{child}"));
+    crate::drag::drag(&mut runtime, chat_tab, below);
+    assert_eq!(
+        crate::drag::order(&runtime),
+        format!("t1* / side:{child}*! | pull-requests*")
+    );
+    // While a question waits, the field takes the answer: the chip is for the message.
+    let question = crate::forks::side_faults::asked(&[("colour", ["Red", "Blue"])]);
+    let waits = crate::forks::side_faults::waits();
+    crate::forks::side_faults::hear_of(&mut runtime, &child, &[question], &waits);
+    let from = runtime.find(TIDES).expect("the row");
+    let to = runtime
+        .find(&format!("side-field-{child}"))
+        .expect("its field");
+    crate::drag::drag(&mut runtime, [from.0, from.1], [to.0, to.1]);
+    let chat = main_of(&runtime).side_chat(&child).expect("the side chat");
+    assert_eq!(chat.field.text.to_string(), "");
+    crate::forks::side_faults::hear_of(&mut runtime, &child, &[], &json!([]));
+    let main = main_of(&runtime);
+    let chat = main.side_chat(&child).expect("the side chat");
+    let words = chat.field.text.to_string();
+    assert!(words.starts_with("#47"), "{words}");
+    assert_eq!(chat.field.pills().count(), 1);
+    assert_eq!(
+        main.with_pane(main.talk_pane(), talia_native::app::Main::draft_words)
+            .as_deref(),
+        Some("")
+    );
+}

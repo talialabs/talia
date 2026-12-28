@@ -13,7 +13,7 @@ compiled in without being a crate. A text that several use stands once, under al
 """
 import argparse, json, os, re, subprocess, sys
 
-FILE = re.compile(r"^(licen[cs]e|copying|copyright|notice|unlicense|third[-_]party)", re.I)
+FILE = re.compile(r"^(licen[cs]e|copying|copyright|notice|unlicense|third[-_]party|ofl\b)", re.I)
 NOT_TEXT = (".rs", ".toml", ".json", ".py", ".sh", ".c", ".h")
 SKIPPED = {"target", "tests", "benches", "examples", "testdata", "node_modules"}
 

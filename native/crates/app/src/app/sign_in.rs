@@ -385,6 +385,8 @@ impl Main {
         self.sync_sign_in();
         // The new account's dialog goes with its sign-in.
         self.codex_go_on();
+        // An agent that was added while this one was open.
+        self.open_next_sign_in();
         // "Set up all" of the welcome goes on to the next one.
         self.welcome_next_setup();
     }
@@ -542,7 +544,9 @@ impl Main {
         };
         let payload = sign_in::cancel(&id, &flow);
         self.about_sign_in(sign_in::CANCEL, payload, move |main| {
-            if close {
+            // The dialog may have been closed meanwhile, and the next agent's opened.
+            let open = main.sign_in_dialog();
+            if close && open.is_some_and(|one| one.instance == id) {
                 main.close_sign_in();
             }
         });

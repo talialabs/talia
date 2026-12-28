@@ -6,8 +6,10 @@ use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text}
 use talia_native_client::attached::bytes;
 
 use crate::app::attached_file::{Opened, Shape};
+use crate::app::file_tools::bytes::attachment_key;
 use crate::app::{App, Main};
 use crate::broadcast_view;
+use crate::file_tools_view::viewer;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::select_all::SelectAll as _;
@@ -20,9 +22,13 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
     let look = app.look(dark);
     let opened = main.opened_attachment(id);
     let player = tab_player_view::of_attachment(look, main, id, name);
+    // An archive, a book, a database, a font and a workbook are read and drawn as the File tab does
+    // it.
+    let key = attachment_key(id);
+    let player = player.or_else(|| viewer(app, main, &key, name, dark));
     let size = match opened {
         Some(Opened::Ready { bytes: file, .. }) => bytes(file.len() as u64),
-        _ => String::new(),
+        _ => main.viewed_size(&key).map(bytes).unwrap_or_default(),
     };
     let head = row()
         .key("attachment-head")
@@ -35,9 +41,10 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
         .child(text(name).font(TINY).color(look.text).truncate().min_w(0.0))
         .child(text(size).font(TINY).color(look.muted))
         .child(el().grow(1.0))
-        .children(match &player {
-            Some(_) => saves(app, look, id, name).into_iter().collect(),
-            None => buttons(app, look, id, name, opened),
+        .children(if player.is_some() {
+            saves(app, look, id, name).into_iter().collect()
+        } else {
+            buttons(app, look, id, name, opened)
         });
     let (note, body) = match (player, opened) {
         (Some(player), _) => (None, player),
@@ -126,7 +133,8 @@ fn keeps(name: &str, file: &Arc<[u8]>) -> impl Fn(&mut App) + 'static {
     }
 }
 
-/// "Save file" of what is played here, which is got anew: only parts of it are here.
+/// "Save file" of what is got anew: only parts of what is played are here, and the bytes of an
+/// archive, a book, a database or a font are its reader's.
 fn saves(app: &App, look: &Look, id: &str, name: &str) -> Option<El> {
     app.downloads.as_ref()?;
     let (id, name) = (id.to_owned(), name.to_owned());

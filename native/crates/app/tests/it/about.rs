@@ -205,46 +205,46 @@ fn the_welcome_opens_the_acp_registry() {
     assert!(!has(&runtime, "add-provider-dialog"));
 }
 
-/// The wizard of the welcome goes on to the sign-in there, and offers nothing that the welcome
-/// cannot draw.
-#[test]
-fn an_agent_of_the_registry_added_from_the_welcome_goes_on_to_its_sign_in() {
-    let mut runtime = scene("welcome");
-    press(&mut runtime, "more");
-    press(&mut runtime, "browse-registry");
-    assert!(!has(&runtime, "add-chatgpt-account"));
-    let answered = |runtime: &mut Runtime<App>, method: &str, body: Value| {
-        let found = actions(runtime)
-            .iter()
-            .rev()
-            .find_map(|action| match action {
-                Action::Call { number, call } if call.method == method => Some(*number),
-                _ => None,
-            });
-        let number = found.unwrap_or_else(|| panic!("no {method}"));
-        let main = runtime.state.main_mut().expect("the screen");
-        main.heard(Event::Answered {
-            number,
-            answer: Ok(body),
+/// The server answers the last call of `method`.
+fn answered(runtime: &mut Runtime<App>, method: &str, body: Value) {
+    let found = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == method => Some(*number),
+            _ => None,
         });
-        settle(runtime);
-    };
+    let number = found.unwrap_or_else(|| panic!("no {method}"));
+    let main = runtime.state.main_mut().expect("the screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Ok(body),
+    });
+    settle(runtime);
+}
+
+/// An agent of the registry is added in the open wizard, up to the server's answer.
+fn add_goose(runtime: &mut Runtime<App>) {
     let agent = json!({"id": "goose", "name": "Goose", "version": "1.2.0", "description": "",
         "distribution": "binary", "website": null, "repository": null, "icon": null});
     answered(
-        &mut runtime,
+        runtime,
         "server.searchAcpRegistry",
         json!({ "agents": [agent] }),
     );
-    press(&mut runtime, "registry-add-goose");
+    press(runtime, "registry-add-goose");
     answered(
-        &mut runtime,
+        runtime,
         "server.prepareAcpRegistryAgent",
         json!({"agentId": "goose", "version": "1.2.0", "distribution": "binary",
             "prepared": true}),
     );
-    press(&mut runtime, "add-instance");
-    answered(&mut runtime, "server.updateSettings", json!({}));
+    press(runtime, "add-instance");
+    answered(runtime, "server.updateSettings", json!({}));
+}
+
+/// The server lists the added agent, which is not signed in.
+fn list_goose(runtime: &mut Runtime<App>) {
     let main = runtime.state.main_mut().expect("the screen");
     let mut config = main.server_config().value().clone();
     let added = json!({"instanceId": "acpRegistry_goose", "driver": "acpRegistry",
@@ -254,6 +254,62 @@ fn an_agent_of_the_registry_added_from_the_welcome_goes_on_to_its_sign_in() {
     let all = config["providers"].as_array_mut().expect("providers");
     all.push(added);
     main.set_config(&config);
+    settle(runtime);
+}
+
+/// The wizard of the welcome goes on to the sign-in there, and offers nothing that the welcome
+/// cannot draw.
+#[test]
+fn an_agent_of_the_registry_added_from_the_welcome_goes_on_to_its_sign_in() {
+    let mut runtime = scene("welcome");
+    press(&mut runtime, "more");
+    press(&mut runtime, "browse-registry");
+    assert!(!has(&runtime, "add-chatgpt-account"));
+    add_goose(&mut runtime);
+    list_goose(&mut runtime);
+    assert!(says(&runtime, "Sign in to Goose"));
+}
+
+#[test]
+fn the_sign_in_of_an_added_agent_waits_for_the_one_that_is_open() {
+    let mut runtime = scene("welcome");
+    press(&mut runtime, "more");
+    press(&mut runtime, "browse-registry");
+    add_goose(&mut runtime);
+    let main = runtime.state.main_mut().expect("the screen");
+    main.open_sign_in("codex", false);
+    list_goose(&mut runtime);
+    assert!(says(&runtime, "Sign in to Codex"));
+    assert!(!says(&runtime, "Sign in to Goose"));
+    let main = runtime.state.main_mut().expect("the screen");
+    main.close_sign_in();
     settle(&mut runtime);
     assert!(says(&runtime, "Sign in to Goose"));
+}
+
+#[test]
+fn an_import_that_ends_leaves_the_wizard_of_the_settings_open() {
+    let mut runtime = scene("welcome");
+    let main = runtime.state.main_mut().expect("the screen");
+    main.open_settings(Page::Providers);
+    settle(&mut runtime);
+    press(&mut runtime, "add-provider");
+    runtime.update(|app, _| app.start_welcome());
+    settle(&mut runtime);
+    assert!(has(&runtime, "add-provider-dialog"));
+}
+
+#[test]
+fn closing_the_settings_over_the_welcome_opens_no_sign_in_on_it() {
+    let mut runtime = scene("welcome");
+    let main = runtime.state.main_mut().expect("the screen");
+    main.open_settings(Page::Providers);
+    settle(&mut runtime);
+    press(&mut runtime, "add-provider");
+    press(&mut runtime, "add-more");
+    add_goose(&mut runtime);
+    let main = runtime.state.main_mut().expect("the screen");
+    main.close_settings();
+    list_goose(&mut runtime);
+    assert!(!says(&runtime, "Sign in to Goose"));
 }

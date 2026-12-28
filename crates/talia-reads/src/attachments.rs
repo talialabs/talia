@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use talia_model::ThreadId;
-use talia_prims::ids::attachment_thread_segment;
+use talia_prims::ids::{MUSE_ANSWER, attachment_thread_segment, muse_answer_file};
 use talia_store::rusqlite::{Connection, params};
 
 use crate::error::Failure;
@@ -207,6 +207,22 @@ fn run_ids(
               WHERE run.run_id = item.run_id), -1) BETWEEN ?2 AND ?3",
         params![thread, from, through],
     )?);
+    // Not upstream's: an answer that was too long for Muse is in a file that
+    // no record names.
+    let answered = column(
+        conn,
+        "SELECT item.payload_json
+          FROM orchestration_v2_projection_turn_items AS item
+          WHERE item.thread_id = ?1
+            AND item.type = 'user_input_request'
+            AND json_extract(item.payload_json, '$.requestId') LIKE 'runtime-request:provider:muse:%'
+            AND COALESCE((SELECT run.ordinal FROM orchestration_v2_projection_runs AS run
+              WHERE run.run_id = item.run_id), -1) BETWEEN ?2 AND ?3",
+        params![thread, from, through],
+    )?;
+    for item in answered {
+        ids.extend(long_answers(thread, &serde_json::from_str(&item)?));
+    }
     // The run is checked first, so that other runs' large outputs are not read.
     let items = column(
         conn,
@@ -232,6 +248,22 @@ fn run_ids(
         }
     }
     Ok(ids)
+}
+
+/// The files of a question's answers that Muse did not take as they are.
+fn long_answers(thread: &str, item: &serde_json::Value) -> Vec<String> {
+    let request = item["requestId"].as_str().unwrap_or_default();
+    let answers = item["questionAnswer"]["answers"].as_object();
+    let is_long = |answer: &serde_json::Value| {
+        let one = std::slice::from_ref(answer);
+        let parts = answer.as_array().map_or(one, Vec::as_slice);
+        let typed: Vec<&str> = parts.iter().filter_map(serde_json::Value::as_str).collect();
+        talia_prims::js::utf16_len(&typed.join("\n")) > MUSE_ANSWER
+    };
+    (answers.into_iter().flatten())
+        .filter(|(_, answer)| is_long(answer))
+        .filter_map(|(question, _)| muse_answer_file(thread, request, question))
+        .collect()
 }
 
 /// `parseThreadSegmentFromAttachmentId(id) === segment`: the id is the

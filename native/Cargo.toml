@@ -30,6 +30,13 @@ png = "0.18"
 # Draws the pages of a PDF, in a process of its own (MIT or Apache-2.0; pure Rust, no system
 # library).
 hayro = "0.10"
+# Reads and draws Excel workbooks, in a process of its own (crates/sheets): the web app's engine
+# (Apache-2.0; pure Rust; its one font, Carlito, is OFL-1.1). A young library, so exactly this
+# version. Its font packs are left out: 7 MB.
+betteroffice-xlsx = { version = "=0.8.0", default-features = false, features = ["fonts", "raster"] }
+betteroffice-opc = "=0.8.0"
+# Already there for the engine.
+quick-xml = "0.41"
 # A page an agent showed is laid out, run and painted here, not by a browser (crates/page): Blitz (MIT
 # or Apache-2.0; its CSS engine is Firefox's, MPL-2.0). All of its crates are pinned to one commit,
 # because the one that runs a page's scripts is not on crates.io.
@@ -57,6 +64,8 @@ unicode-segmentation = "=1.13.3"
 regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-bool", "unicode-gencat", "unicode-perl", "unicode-script"] }
 # The QR code of a pairing link (MIT, no dependencies); the server and the CLI make theirs with it.
 qrcodegen = "1.8.0"
+# Reads the lists of an EPUB book; already there for the drawings (MIT or Apache-2.0).
+roxmltree = "0.21.3"
 # Only the tests read a QR code back (MIT or Apache-2.0, and ISC).
 rqrr = { version = "0.11", default-features = false }
 # Only the tests make certificates.
@@ -85,16 +94,16 @@ wayland-protocols = { version = "0.32.13", features = ["server"] }
 wayland-server = { version = "0.31.14", features = ["libwayland_1_23"] }
 # As the server unpacks its releases.
 tar = { version = "0.4.44", default-features = false }
+# The database viewer of the File tab, which reads a copy in memory, and the cookies of another browser.
+rusqlite = { version = "0.43.0", features = ["bundled", "functions", "hooks", "limits", "serialize"] }
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 # The session bus of Linux, for SnapShots (the portal, Niri, KDE, GNOME): already compiled for the
 # accessibility tree and the notifications.
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 base64 = "0.22.1"
-# The cookies of another browser, for `browser_import`: AES-128 in CBC, which ring has not (MIT or Apache-2.0), and SQLite
-# as the server has it (public domain; C, compiled in).
+# The cookies of another browser, for `browser_import`: AES-128 in CBC, which ring has not (MIT or Apache-2.0).
 aes = "0.8.4"
 cbc = { version = "0.1.2", features = ["alloc", "block-padding"] }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
 # The key that is agreed on with the keyring of Linux (MIT or Apache-2.0).
 num-bigint = "0.5.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
@@ -223,6 +232,8 @@ rune-host = { path = "vendor/rune-host" }
 # Long words, line numbers and unknown rests in diffs, and room under a line of the editor. Delete
 # when Rune has the repairs.
 rune-kit-core = { path = "vendor/rune-kit-core" }
+# On a Mac a video from an address starts at once. Delete when Rune has the repair.
+rune-media-av = { path = "vendor/rune-media-av" }
 
 # No window of a page's without a press, which `wry` has no word for. Delete when it has one.
 [patch.crates-io]

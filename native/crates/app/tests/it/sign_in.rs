@@ -187,6 +187,27 @@ fn an_attempt_is_cancelled_and_the_dialog_closes() {
 }
 
 #[test]
+fn a_late_answer_to_a_cancel_leaves_the_next_sign_in_open() {
+    let mut runtime = scene("sign-in");
+    click(&mut runtime, "sign-in-cancel");
+    let (number, _) = asked(&runtime, "provider.auth.cancel");
+    // The dialog is closed before the answer comes, and another agent's is opened.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let mut other = config["providers"][0].clone();
+    other["instanceId"] = "next".into();
+    let providers = config["providers"].as_array_mut().expect("providers");
+    providers.push(other);
+    main.close_sign_in();
+    main.set_config(&config);
+    main.open_sign_in("next", true);
+    settle(&mut runtime);
+    answered(&mut runtime, number, state("cancelled"));
+    let dialog = main_of(&runtime).sign_in_dialog();
+    assert!(dialog.is_some_and(|one| one.instance == "next"));
+}
+
+#[test]
 fn a_closed_dialog_is_taken_up_again_and_forgets_what_was_typed() {
     let mut runtime = scene("sign-in");
     runtime.click("sign-in-code");

@@ -99,7 +99,8 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
             labelled(look, "Model", model(look, main, editor, &mut layer))
                 .key("task-form-model-field"),
         )
-        .child(schedule(look, main, editor, &mut layer, now).key("task-form-schedule-field"));
+        .child(schedule(look, main, editor, &mut layer, now).key("task-form-schedule-field"))
+        .children(gate(look, editor).map(|field| field.key("task-form-gate-field")));
     let gone = main.edited_task_is_gone();
     let away = !matches!(main.view.connection, Connection::Connected { .. });
     let problem = away
@@ -221,6 +222,7 @@ fn field_key(field: Field) -> String {
         Field::Minutes => "task-form-minutes",
         Field::Base => "task-form-base",
         Field::Path => "task-form-path",
+        Field::Gate => "task-form-gate",
         Field::Hook(Hook::MaxAge) => "task-form-max-age",
         Field::Hook(Hook::ReplayKey) => "task-form-replay-key",
         Field::Hook(Hook::CoalesceKey) => "task-form-coalesce-key",
@@ -558,6 +560,23 @@ fn choice(
     } else {
         one.hover_fill(look.hover)
     }
+}
+
+/// The command that decides whether a timed run starts. A webhook's runs are not asked about.
+fn gate(look: &Look, editor: &Editor) -> Option<El> {
+    let shown = editor.form.offers_gate && editor.form.mode != Mode::Webhook;
+    shown.then(|| {
+        let example = "test -n \"$(git status --porcelain)\"";
+        let field = input(look, editor, Field::Gate, "Gate script", example);
+        labelled(look, "Gate script (optional)", field).child(hint(
+            look,
+            "A shell command that this environment's computer runs without asking before each \
+             scheduled run, for at most 60 seconds, in the folder of the task's thread or \
+             existing checkout, else of the project. The agent starts only if it ends with exit \
+             code 0. \"Run now\" does not run it. Name a script by its full path: agents that \
+             work in that folder can change its files, and what a command reads there.",
+        ))
+    })
 }
 
 fn workspace(look: &Look, editor: &Editor) -> El {

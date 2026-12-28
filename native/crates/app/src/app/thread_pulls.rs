@@ -7,13 +7,16 @@ use std::sync::Arc;
 use rune::{PointerPress, TextEdit};
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
+use talia_native_client::pullwork;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::thread_pulls::input::{self, Resolved};
 use talia_native_client::thread_pulls::{self, Link, Sort, url};
 
 use super::Main;
 use super::notices::Notice;
+use super::quotes::{put, written};
 use super::right::Surface;
+use crate::thread_pulls_view::PullDrag;
 
 #[derive(Default)]
 pub struct State {
@@ -325,5 +328,39 @@ impl Main {
                 main.say(None, format!("Could not unlink #{number}: {why}"));
             }
         });
+    }
+}
+
+impl Main {
+    /// A row of the list was let go on a message field: the thread's, or that of the side chat
+    /// `side`. Its chip goes to the end of what is written there.
+    pub(crate) fn drop_pull(&mut self, dragged: &PullDrag, side: Option<&str>) {
+        let record = dragged.record.clone();
+        let Some(thread) = side.or(self.thread_id()).map(str::to_owned) else {
+            return;
+        };
+        // Kept as the field's list keeps a pull request that is picked there.
+        self.keep_records(vec![serde_json::to_value(&record).unwrap_or_default()]);
+        let added = |draft: &mut TextEdit| {
+            let next = pullwork::handed(&written(draft), "", Some(&record));
+            put(draft, &next);
+        };
+        if side.is_none() {
+            self.in_message_of(&thread, |main| {
+                main.in_own_draft(added);
+                // The field may hold something else just now: then that is what is said.
+                if main.words_aside().is_some() {
+                    main.say_kept_aside();
+                }
+            });
+        } else if self.side_words_aside(&thread).is_some() {
+            // An answer goes without what a chip points at: it belongs to the message.
+            self.in_side_words(&thread, added);
+            let after = "It is in the field again after the question.";
+            self.notify(Notice::info("Added to your message").text(after));
+        } else {
+            self.in_side_words(&thread, added);
+            self.chips_in_side(&thread);
+        }
     }
 }

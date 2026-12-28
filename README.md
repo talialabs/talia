@@ -17,17 +17,20 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 
 ## How fast it is
 
-| Both apps on one Mac, 27 December 2026 | talia | T3 Code |
+<!-- benchmarks: site/benchmarks.mjs writes this -->
+| Both apps on the same Macs, 28 December 2026 | talia | T3 Code |
 | --- | ---: | ---: |
-| Memory while four agents answer | **154 MB** | 872 MB |
-| Start, until the list and a page show | **1.1 s** | 4.6 s |
-| Open a thread of 30,000 items | **0.32 s** | 0.54 s |
-| Processor at rest, after the start | **0.5 %** | 6.6 % |
-| Words found in a thread of 30,000 items | 4.7 s | **2.1 s** |
+| Memory while four agents answer | **153 MB** | 877 MB |
+| Start, until the list and a page show | **1.02 s** | 4.87 s |
+| Start, until nothing changes any more | **1.75 s** | 5.95 s |
+| Open a thread of 30,000 items | **234 ms** | 693 ms |
+| Processor at rest | **0.5 %** | 2.4 % |
+| Words found in a thread of 30,000 items | 4.36 s | **2.50 s** |
 
 T3 Code is still faster at a few things. We promise: everything in talia will become faster and smoother than in T3 Code.
 
-<sub>The middle of five rounds with invented data, on a virtual Mac of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.44 and T3 Code 0.1.19-nightly.20261227.6872. The agents are played by a script, and their own memory is not counted. [More rows, and Linux](https://talialabs.dev/t3-code). [How to repeat it](bench/apps/README.md).</sub>
+<sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.57 and T3 Code 0.1.19-nightly.20261228.6924. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
+<!-- /benchmarks -->
 
 ## What it does
 

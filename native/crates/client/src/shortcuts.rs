@@ -5,6 +5,7 @@
 
 pub mod page;
 pub mod sheet;
+pub mod when;
 
 use std::borrow::Cow;
 use std::sync::OnceLock;

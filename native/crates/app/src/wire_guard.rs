@@ -186,7 +186,7 @@ impl Asked {
             Action::Access { ask, .. } => return request(ask.path(), &Value::Null),
             Action::Upload { path, .. }
             | Action::Fetch {
-                source: Source::Path(path) | Source::Own(path),
+                source: Source::Path(path) | Source::Sized { path, .. } | Source::Own(path),
                 ..
             }
             | Action::BrowserFile {

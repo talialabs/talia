@@ -123,6 +123,11 @@ impl Links {
         self.dialog.as_ref()
     }
 
+    /// Whether a card can be answered.
+    pub(crate) fn any(&self) -> bool {
+        !self.cards.is_empty()
+    }
+
     /// This session may answer.
     #[must_use]
     pub fn allowed(&self) -> bool {

@@ -41,6 +41,9 @@ pub enum Told {
     Keys(Keys),
     /// What a `title` under the mouse says, to be shown beside the mouse; `None`: no more.
     Hint(Option<String>),
+    /// How far down the place is that was asked for, in whole CSS pixels ([`crate::Input::Find`]).
+    /// `None`: there is none of that name.
+    Found(Option<u32>),
 }
 
 /// Where a page that is a file lies, as it is told: no such host exists.
@@ -53,6 +56,20 @@ pub struct Beside {
     pub files: BTreeMap<String, Option<Bytes>>,
     /// Those are all there will be: any other is missing.
     pub is_all: bool,
+    /// The page is a chapter of a book, which lies in that folder.
+    pub chapter: Option<Chapter>,
+}
+
+/// A chapter of a book. It is read, not run: its scripts do nothing, and every link in it is told.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chapter {
+    /// Its address from the top of the book on: what it names is found from there.
+    pub address: String,
+    pub is_xml: bool,
+    /// It chooses no colours of its own and gets those of the app.
+    pub is_plain: bool,
+    /// Its pages have a size of their own, and no margins are added.
+    pub is_fixed: bool,
 }
 
 /// What a page gets for an address.

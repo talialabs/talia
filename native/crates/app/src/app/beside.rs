@@ -497,7 +497,7 @@ impl App {
             tx.wake_at_unix_key(super::one_row::PRESSED, self.time() + 40);
             // Who presses in a thread has seen it: the next key is meant for it.
             if let Some(main) = self.main_mut() {
-                main.found_keyboard();
+                main.found_keyboard(tx.clock(), tx.double_click_interval());
             }
             crate::pane_view::pressed_beside(self, tx);
         }

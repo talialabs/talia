@@ -34,7 +34,7 @@ Compared with the web app at `6deba9acf3` (`apps/web/src/speech/*`, `ReadAloudBa
 | Bare absolute paths in prose said as files; Codex citations as their labels | yes | missing |
 | Providers: Off, system voices, Grok, OpenRouter, ElevenLabs | yes | same |
 | A local model on an environment, its download | yes | missing |
-| The word-timing model | download, cancel, delete | download and cancel |
+| The word-timing model | download, cancel, delete | same; deleting asks first, which the web app does not |
 | Which environment reads | chosen | differs: the one on the window |
 | Asked before answers go to a hosted provider | in the key dialog | differs: a short dialog, no key field |
 | Managing the provider's key from this section | key button | same button, with the dictation keys' form (the key is shared) |

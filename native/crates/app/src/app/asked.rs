@@ -449,6 +449,11 @@ impl Main {
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
+        let (thread, request) = (ask.thread.clone(), self.asking.clone().unwrap_or_default());
+        let message = self.thread_id().unwrap_or(&thread).to_owned();
+        let Some(files) = self.set_answer_files_aside((&thread, &request, &id), &message) else {
+            return;
+        };
         if let Some(ask) = self.ask_mut() {
             ask.answers.insert(id, answer);
         }
@@ -459,6 +464,9 @@ impl Main {
             self.append_to_draft(&typed);
             let after = "It is in the message field now.";
             self.notify(Notice::info("Your typed text was set aside").text(after));
+        } else if files {
+            let after = "They are with the message now.";
+            self.notify(Notice::info("Your files were set aside").text(after));
         }
     }
 
@@ -477,12 +485,16 @@ impl Main {
         if ask.responding
             || self.side_answers_it(&asked.request)
             || self.dictating_answer()
-            || requests::answer_of(question, &answer).is_none()
+            || !self.answer_is_given(&ask.thread, &asked.request, question, &answer)
         {
             return;
         }
         let (thread, request) = (ask.thread.clone(), asked.request.clone());
         let last = ask.index + 1 >= asked.questions.len();
+        let one = (!last).then(|| question.id.clone());
+        if self.answer_is_held(&thread, &request, one.as_deref()) {
+            return;
+        }
         if let Some(why) = self.answer_place().and_then(|at| self.keys_block_at(&at)) {
             self.notify(Notice::error(why));
             return;
@@ -498,20 +510,53 @@ impl Main {
             self.load_field();
             return;
         }
-        let answers = { self.asks() }
-            .and_then(|(asked, ask, _)| requests::answers(&asked.questions, &ask.answers));
-        let Some(answers) = answers else {
+        let answers = self.asks().and_then(|(asked, ask, _)| {
+            let has_files = |id: &str| self.answer_has_files(&thread, &request, id);
+            let answers = requests::answers_with(&asked.questions, &ask.answers, has_files)?;
+            Some((answers, ask.questions.clone(), ask.answers.clone()))
+        });
+        let Some((answers, questions, given)) = answers else {
             return;
         };
+        let message = self.thread_id().unwrap_or(&thread).to_owned();
+        let attached = self.take_answer_files((&thread, &message), &request, &questions, &given);
         if let Some(ask) = self.ask_mut() {
-            (ask.responding, ask.dismissed) = (true, false);
+            (ask.responding, ask.dismissed, ask.sent) = (true, false, true);
             ask.error = None;
         }
         self.act(Action::Answer {
             thread,
             request,
             answers,
+            attached,
         });
+    }
+
+    /// Whether there is an answer, in words, a choice or files.
+    pub(crate) fn answer_is_given(
+        &self,
+        thread: &str,
+        request: &str,
+        question: &Question,
+        answer: &Answer,
+    ) -> bool {
+        let files = self.answer_has_files(thread, request, &question.id);
+        requests::answer_with(question, answer, files).is_some()
+    }
+
+    /// Says why the answer to `question`, or with none all of them, cannot go on yet.
+    pub(super) fn answer_is_held(
+        &mut self,
+        thread: &str,
+        request: &str,
+        question: Option<&str>,
+    ) -> bool {
+        self.renew_answer_files(thread, request);
+        let why = self.answer_waits(thread, request, question);
+        if let Some(why) = why {
+            self.notify(Notice::warning(why));
+        }
+        why.is_some()
     }
 
     pub fn previous(&mut self) {
@@ -561,7 +606,8 @@ impl Main {
             Some((request, main.current_question()?, main.answer()?))
         });
         let mut halves: Vec<_> = { self.asks.iter() }
-            .filter(|(_, ask)| !ask.responding)
+            // On its way it is known again after a quit, with its files.
+            .filter(|(request, ask)| !ask.responding || self.sent_files().contains_key(*request))
             .map(|(request, ask)| {
                 let mut answers = ask.answers.clone();
                 let field = in_fields.iter().flatten().find(|(of, ..)| of == request);
@@ -576,7 +622,10 @@ impl Main {
         halves.sort_by(|(_, one), (_, other)| one.request.cmp(&other.request));
         for (thread, half) in halves {
             let said = |(_, answer): &(String, Answer)| *answer != Answer::default();
-            if half.index > 0 || half.answers.iter().any(said) {
+            // Files alone too: without it nobody would know whose they are.
+            let files = self.answers_have_files(&thread, &half.request)
+                || self.sent_files().contains_key(&half.request);
+            if half.index > 0 || files || half.answers.iter().any(said) {
                 let one = all.entry(thread.clone()).or_insert_with(|| Unsent {
                     thread,
                     ..Unsent::default()
@@ -613,7 +662,7 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let thread = thread.id.clone();
+        let (thread, loaded) = (thread.id.clone(), thread.loaded);
         self.settle_pill_ask();
         // Those of the side chats too: their cards are in the panel. And those of the threads
         // under this one, whose cards are among its rows.
@@ -643,17 +692,25 @@ impl Main {
                 self.load_field();
             }
         }
+        // What could not be read says nothing of its questions.
+        if !loaded {
+            return;
+        }
         // Questions that went while they were not in the pill.
         let gone: Vec<String> = { self.asks.iter() }
             .filter(|(request, ask)| {
                 (ask.thread == thread || self.is_asked_here(&ask.thread))
                     && !self.may_ask(request, &ask.thread)
+                    && !self.is_undecided(request, ask.sent)
             })
             .map(|(request, _)| request.clone())
             .collect();
         for request in gone {
             self.forget_ask(&request);
         }
+        self.settle_answer_files(&thread, |main, request| {
+            main.asks.contains_key(request) || main.may_ask(request, &thread)
+        });
     }
 
     /// Whether the question waits, as far as this pane knows. What a thread under it asks is known
@@ -683,7 +740,7 @@ impl Main {
             return;
         };
         // One that was sent stays known while it waits, so that it is not sent a second time.
-        if !self.may_ask(&request, &ask.thread) {
+        if !self.may_ask(&request, &ask.thread) && !self.is_undecided(&request, ask.sent) {
             self.half_answered |= self.forget_ask(&request);
         }
     }
@@ -694,12 +751,20 @@ impl Main {
         if let Some(thread) = self.thread_id().map(str::to_owned) {
             self.keys_to_message(request, &thread);
         }
-        let Some(ask) = self.asks.remove(request).filter(|ask| !ask.responding) else {
+        let Some(ask) = self.asks.remove(request) else {
             return false;
         };
-        let typed = all_typed(&ask.questions, ask.answers, None);
+        if ask.responding {
+            self.forget_answer_files(&ask.thread, request);
+            return false;
+        }
+        let mut answers = ask.answers;
+        answers.retain(|_, answer| !self.words_arrived(request, &answer.custom));
+        let typed = all_typed(&ask.questions, answers, None);
         self.append_to_draft(&typed);
-        !typed.is_empty()
+        let message = self.thread_id().unwrap_or(&ask.thread).to_owned();
+        let files = self.answer_files_to_message(&ask.thread, request, &message);
+        files || !typed.is_empty()
     }
 }
 

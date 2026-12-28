@@ -10,6 +10,7 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::*;
+use crate::answering::Attached;
 use crate::client::outbox::Wrote;
 use crate::client::{Action, Command, Followup, Origin, View};
 use crate::connection::State;
@@ -150,7 +151,87 @@ fn presses() -> Vec<Action> {
             cwd: "/repo".to_owned(),
             branch: "other".to_owned(),
         },
+        answer_with_a_picture(),
     ]
+}
+
+fn answer_with_a_picture() -> Action {
+    let picture = crate::send::Picture::new("shot.png", vec![0x89, b'P', b'N', b'G']).unwrap();
+    let attached = Attached {
+        pictures: vec![picture],
+        files: Vec::new(),
+    };
+    Action::Answer {
+        thread: "thread".to_owned(),
+        request: "request".to_owned(),
+        answers: [("question".to_owned(), json!(""))].into_iter().collect(),
+        attached: [("question".to_owned(), attached)].into(),
+    }
+}
+
+/// What the server says to the pictures of an answer, and what it is asked next.
+async fn after_the_pictures(kept: Value) -> (Vec<(String, Value)>, Option<Event>) {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut link, mut server) = link().await;
+    let press = answer_with_a_picture();
+    assert!(worker.act(&mut link, press).await.is_ok());
+    assert_eq!(
+        arrived(&mut server).await[0].0,
+        "assets.persistChatAttachments"
+    );
+    let request = worker.commands[0].request.expect("asked");
+    let kept = serde_json::value::to_raw_value(&kept).unwrap();
+    if let Some(Followup::Answer(payload, origin)) = worker.answered(request, Ok(Some(kept))) {
+        assert!(worker.command(&mut link, payload, origin).await.is_ok());
+    }
+    (arrived(&mut server).await, said.try_recv().ok())
+}
+
+#[tokio::test]
+async fn an_answer_goes_once_the_server_has_its_pictures() {
+    let kept = json!({"attachments": [{
+        "type": "image", "id": "picture", "name": "shot.png", "mimeType": "image/png",
+        "sizeBytes": 4,
+    }]});
+    let (asked, said) = after_the_pictures(kept).await;
+    assert!(said.is_none(), "{said:?}");
+    let [(method, answer)] = asked.as_slice() else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(method, "orchestration.dispatchCommand");
+    assert_eq!(answer["type"], "runtime-request.respond");
+    assert_eq!(
+        answer["attachmentsByQuestionId"]["question"][0]["id"],
+        "picture"
+    );
+
+    let (asked, said) = after_the_pictures(json!({"attachments": []})).await;
+    assert_eq!(asked, []);
+    assert!(
+        matches!(
+            said,
+            Some(Event::NotAnswered {
+                maybe_arrived: false,
+                ..
+            })
+        ),
+        "{said:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_answer_that_was_taken_is_said() {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut link, _server) = link().await;
+    let press = Action::Dismiss {
+        thread: "thread".to_owned(),
+        request: "request".to_owned(),
+    };
+    assert!(worker.act(&mut link, press).await.is_ok());
+    let request = worker.commands[0].request.expect("asked");
+    assert!(worker.answered(request, Ok(None)).is_none());
+    let event = said.try_recv();
+    assert!(matches!(event, Ok(Event::Taken { request }) if request == "request"));
 }
 
 /// That a press has failed with these words.
@@ -412,6 +493,7 @@ async fn what_the_actions_send_is_in_the_contracts() {
             answers: [("question".to_owned(), json!("yes"))]
                 .into_iter()
                 .collect(),
+            attached: Default::default(),
         },
         Action::Dismiss {
             thread: thread(),

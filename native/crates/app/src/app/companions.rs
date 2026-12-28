@@ -662,7 +662,7 @@ impl Main {
     }
 
     /// The pane that shows this surface of a thread. There is never more than one.
-    pub(super) fn pane_showing(&self, thread: &str, surface: &str) -> Option<PaneId> {
+    pub(crate) fn pane_showing(&self, thread: &str, surface: &str) -> Option<PaneId> {
         let shows = |main: &Self| {
             let held = main.held()?;
             (held.thread == thread && held.surface.id() == surface).then(|| main.pane())

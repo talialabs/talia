@@ -10,12 +10,13 @@ the same machine, the same clock. Neither app helps or knows. In three setups, e
 | `linux-remote` | the app on Ubuntu, and the server that is released for Linux behind a network, as on another machine |
 
 ```sh
-gh workflow run bench-apps.yml -R talialabs/talia            # the newest of both, five rounds, all three setups, about two hours
-gh workflow run bench-apps.yml -R talialabs/talia -f talia=<tag> -f t3=<tag> -f rounds=5 -f only=open,scroll -f where=linux
+gh workflow run bench-apps.yml -R talialabs/talia            # the newest of both, all three setups, on three machines each with four rounds, about two hours
+gh workflow run bench-apps.yml -R talialabs/talia -f talia=<tag> -f t3=<tag> -f machines=1 -f rounds=4 -f only=open,scroll -f where=linux
 ```
 
-The tables are in the run's summary; the artifacts `bench-apps-<where>` have `results.md`, every single value (`results.ndjson`), the
-machine (`machine.json`) and pictures of every step: its end, the moment that counts as shown, and the one before it.
+The tables are in the run's summary; the artifacts `bench-apps-<where>` have `results.md`, every single value (`results.ndjson`, with
+`on` for which machine) and the machines (`machine.json`). `bench-part-<n>-<where>` is what one machine measured, with its own table
+and pictures of every step: its end, the moment that counts as shown, and the one before it.
 `run.mjs` has the steps and is the same everywhere; `mac.mjs` and `linux.mjs` know how an app is started, sized and ended,
 and `watch.swift` and `watch.cpp` press the keys and record. It presses keys for the whole system and replaces the apps'
 data in the home folder, so it starts on GitHub's machines only, and on a Mac not where there is data of either app already.
@@ -28,6 +29,14 @@ the change: a spinner or an empty page is not the end. For a start it is but for
 empty window alone is most of that change. A picture has the time at which it was on the display, so a value
 is exact to one picture of a 60 Hz display, 17 ms.
 
+- **Until nothing changes any more** counts for the start too, but for a thousandth of the screen. talia shows the list and the page
+  first as it kept them at the last time, and what its server says comes into them later (the branch, the changed files); T3 Code
+  shows nothing of them before its server answers. So quote both rows of a start: when a person can read, and when all is there.
+- **From the start to a thread's messages** is what a person does in the morning: start the app, see the list, press a thread,
+  read. `watch` knows from a picture made before the rounds how the list looks in that app, and presses the thread's key as soon as
+  four fifths of the list's text stand there, and again every 0.7 s until the thread's page stands (`presses`). An app that is slow with it can so get
+  further presses while it loads, which should change nothing, because the thread is open already; one that did not take the first loses 0.7 s. A round in which the list did not come, or nothing had to be pressed, has failed. It ends when the thread's
+  last page stands. Another thread was open when the app was quit, because talia shows the last one by itself. A person needs a moment to look and to press; that is not in it, for neither.
 - **The right thing has to be there.** At the end of a step macOS reads the window's text, and the words that belong
   there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round
   counts as failed and is left out, and the table says so.
@@ -37,6 +46,11 @@ is exact to one picture of a 60 Hz display, 17 ms.
   with the three seconds before it (75 in the step after a quiet minute, whose download the table does not show), and for the first opening of the pictures also until those in sight are whole and ten seconds later. So a picture that an app shows from its own disk is
   seen there, also after it was quit and started; what an app loads during that start itself is not in the number. The group
   is the last of a round, after what the memory is counted for, and begins from the kept home again.
+- **The first video** is the first since the home was put back, so on Linux the first that the app has ever shown. On a Mac, what the
+  system itself keeps elsewhere stays from the round before. On Linux both the system and talia then make things that stay on the
+  disk: GStreamer its list of plugins, and, where there is no graphics chip, as on GitHub's machines, the programs that draw in its
+  place. A person meets that once. The row after a quit and a start is the same video on a later start, with what was made and
+  kept on the disk; an app that keeps the file too need not load it again, as it would a new video.
 - **After a quiet minute.** An app has connections open from what it fetched a moment ago, and a thread that is opened soon after a
   start uses them. So the thread of pictures is opened for the first time once more, from the kept home, after both apps were left alone
   for 75 seconds: talia closes a connection that nobody used for a minute. Only with the server on another machine; on the same one a
@@ -45,12 +59,23 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Every picture is recorded.** Left alone, ScreenCaptureKit keeps back a small change, such as one letter, until
   something else changes. So `watch.swift` shows a dot of 4 points in the corner that changes all the time, for both apps.
 - **Letters** are typed 400 ms apart. One that is not there by then counts as 400 ms.
-- **Pauses in scrolling** count from the first to the last turn of the wheel.
+- **Scrolling** counts from the first to the last turn of the wheel. Frames a second are those that differ from the one before. A page
+  is half empty when no text stands in half the height of its middle part (`page` in `watch.swift`): what was scrolled to and had not been drawn yet. How far the
+  same wheel goes each app decides, so that is not compared.
+- **The command palette and a new thread** are timed until nothing changes any more. Until 28 December 2026 a fifth of the change was
+  allowed to be missing, and because talia darkens the whole page that was much, and its palette was still half transparent.
 - **Processor time and memory** are those of the app's programs, everything they started, and WebKit's processes that
   work for them; memory is macOS's own "footprint", which Activity Monitor shows. The stand-in for the agent is left out.
   It is looked twice a second: a program that comes and goes between two looks, a short `git`, is missed. 100 % is one core.
 - **A sent message** is timed where it stands, and not by the page around it, which changes before.
+- **At rest** is after everything else. In the half minute after the start T3 Code is still busy with it: do not quote that row as "idle".
 - **Rounds** begin from the same copy of the data, with the apps in turn first. The table has the middle one and the range.
+- **Several machines** measure the same, because GitHub's are not equally quick: T3 Code's start on a Mac took 4.6 s on one day and
+  5.1 s on the next, talia's 1.1 s and 0.95 s. Both apps are compared on each machine by itself. The last column says which is better
+  and how many times, and in brackets what the single machines say. Where they disagree, or the rounds do, it says "no clear difference",
+  and it names nobody from fewer than four rounds. A machine that did not come to the end is left out, and the table says so.
+- `TALIA_AGENT_SCOPES` is empty for both: talia would otherwise put each agent into a group of its own through systemd, which the
+  invented home of a round does not have. It changes nothing that is measured on a Mac.
 
 ### On Linux
 

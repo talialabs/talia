@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use rune::{Cx, El, Icon, ScrollSpec, Shadow, TextStyle, Tx, col, el, icon, row, text};
 use talia_native_client::background::elapsed_seconds;
 use talia_native_client::doing::{Changed, Step};
+use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::State;
 use talia_native_client::thread::panel::Line as Helper;
 use talia_native_client::time::Millis;
@@ -17,7 +18,10 @@ use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM, mixed};
 use crate::notices_over_view::{self, Said};
-use crate::{action_view, approval, ask, background_view, icons, navigate_view, task_line_view};
+use crate::{
+    action_view, approval, ask, background_view, icons, link_card, navigate_view, secret_card,
+    task_line_view,
+};
 
 /// What draws the window, for the parts of a pane that ask where they lie.
 pub(crate) type Frame<'a> = RefCell<&'a mut Cx<App>>;
@@ -149,6 +153,10 @@ fn name(main: &Main, about: About) -> String {
             Some(shown) => format!("approval:{}", shown.waits.request),
             None => "approval".to_owned(),
         },
+        About::Card => match main.pill_card() {
+            Some(item) => format!("card:{}", item.id),
+            None => "card".to_owned(),
+        },
         About::Answered => "answered".to_owned(),
         About::Notice(over) => format!("notice:{over:?}"),
         About::ForUser => "for-user".to_owned(),
@@ -165,6 +173,18 @@ const STILL_FOR: f64 = 0.5;
 pub(crate) fn is_still(main: &Main, clock: f64) -> bool {
     let since = main.pill.surface.still_since(clock);
     since.is_some_and(|since| clock - since >= STILL_FOR)
+}
+
+/// [`once_still`] for what also stands elsewhere, where nothing moves it under a hand.
+pub(crate) fn still_where(
+    in_pill: bool,
+    act: impl Fn(&mut App, &mut Tx) + Clone + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let still = once_still(act.clone());
+    move |app, tx| match in_pill {
+        true => still(app, tx),
+        false => act(app, tx),
+    }
 }
 
 /// What answers in the pill, once it has stood still for a moment.
@@ -195,6 +215,16 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
     let sign = match about {
         About::Approval => Some(icon(&icons::GUARDED, 14.0).color(look.waiting)),
         About::Asked => Some(icon(&icons::QUESTION, 14.0).color(look.working)),
+        About::Card => Some(
+            icon(
+                match main.pill_card().map(|item| &item.kind) {
+                    Some(Kind::Link(_)) => &icons::LINK,
+                    _ => &icons::KEY,
+                },
+                14.0,
+            )
+            .color(look.waiting),
+        ),
         About::ForUser => Some(icon(&icons::WARNING, 14.0).color(look.waiting)),
         About::Changed => Some(
             icon(
@@ -450,6 +480,33 @@ fn more(
             main,
             wide.min(room),
             named("question", question).into_iter().chain(others),
+            None,
+        );
+    }
+    if face.about == About::Card {
+        let card = main.pill_card().and_then(|item| {
+            let card = secret_card::above(main, item, look, true)
+                .or_else(|| link_card::above(app, main, item, look, true))?;
+            Some((item.id.as_str(), card))
+        });
+        let whose = main
+            .pill_ask()
+            .and_then(|shown| ask::whose(look, main, &shown));
+        // By its item, so that the next card is a new one: the keyboard does not pass to it.
+        let card = card.map(|(item, card)| {
+            // Keyed: the line that says which of how many it is comes and goes above it.
+            let card = col()
+                .px(12.0)
+                .py(2.0)
+                .children(whose)
+                .child(card.key("card"));
+            (format!("card:{item}"), card)
+        });
+        return opened(
+            look,
+            main,
+            WIDEST.min(room),
+            card.into_iter().chain(others),
             None,
         );
     }

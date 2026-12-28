@@ -353,12 +353,15 @@ pub mod settings_page;
 pub mod settings_scenes;
 mod settings_scope_view;
 mod setup_card;
+pub mod sheets;
+pub mod sheets_scenes;
 mod shop_list;
 mod short_list;
 mod short_list_scenes;
 mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
+mod shortcuts_when_view;
 pub mod sidebar;
 mod sight;
 pub mod sign_in_scenes;
@@ -1063,7 +1066,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // approve what nobody chose.
     // Nor when the last of them has just gone, answered here or on another device.
     // Nor from a card that is answered, in whichever pane it is.
-    let asked = main.is_asked();
+    // Nor after a secret card has gone: the rest of the secret would follow into the message.
+    let asked = main.is_asked() || main.secrets.takes_stray_keys() || main.link_cards.any();
     let just_asked = app.asked.replace(asked);
     // Nor within the settings or the usage: a control of the next page would have it unasked.
     // Nor when the usage has just gone: the message field has it next.

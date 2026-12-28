@@ -466,11 +466,11 @@ mod live {
             (info.animating || host.window_motion_moving(), !state.hidden && !host.has_trace_frames())
         }
 
-        fn after_settle(&mut self, host: &mut Host, state: &CpuFrameState, _now: Instant) {
+        fn after_settle(&mut self, host: &mut Host, state: &CpuFrameState, now: Instant) {
             let trace_frames = host.has_trace_frames();
             let Some(l) = host.win.as_mut() else { return };
             let pacing = next_cpu_pacing(state.hidden, host.idle, trace_frames);
-            if pacing == MacCpuPacing::Backoff { backoff_to_refresh(l); }
+            if pacing == MacCpuPacing::Backoff { backoff_to_refresh(l, now); }
             host.meter.set_pacing(l.pacing_state(pacing == MacCpuPacing::Backoff));
         }
     }

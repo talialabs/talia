@@ -4,7 +4,9 @@
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use talia_native_client::time::Millis;
 use talia_native_client::turns::banners::{CLEAR_GOAL, RESUME_GOAL};
+use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::feedback::Status;
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
@@ -151,6 +153,66 @@ pub(crate) fn fresh(look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends: vec![keep],
         alert: false,
+        brief: false,
+    })
+}
+
+/// What became of `/feedback` (`ComposerFeedback.tsx`).
+pub(crate) fn feedback(look: &Look, main: &Main) -> Option<Said> {
+    let one = main.feedback_notice()?;
+    let away = || {
+        dismiss(
+            look,
+            "dismiss-feedback",
+            "Dismiss feedback notice",
+            |main, _| main.dismiss_feedback(),
+        )
+    };
+    let (ink, title, more, ends) = match &one.status {
+        Status::Uploading => (
+            look.muted,
+            "Sending feedback to OpenAI...",
+            None,
+            Vec::new(),
+        ),
+        Status::Sent(id) => {
+            let copied = id.clone();
+            let copy = Button::new("Copy ID")
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
+                .key("feedback-copy")
+                .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone()));
+            let more = Some(format!("Thread ID: {id}"));
+            (
+                look.muted,
+                "Feedback sent to OpenAI",
+                more,
+                vec![copy, away()],
+            )
+        }
+        Status::Unsure => (
+            look.waiting,
+            "Not known whether the feedback reached OpenAI",
+            Some("No answer came. It may have been sent.".to_owned()),
+            vec![away()],
+        ),
+        Status::Failed(why) => (
+            look.waiting,
+            "Could not send feedback to OpenAI",
+            Some(why.clone()),
+            vec![away()],
+        ),
+    };
+    Some(Said {
+        key: "feedback-line",
+        sign: &icons::MESSAGE_SQUARE,
+        ink,
+        title: title.to_owned(),
+        more,
+        body: None,
+        ends,
+        alert: matches!(one.status, Status::Failed(_) | Status::Unsure),
         brief: false,
     })
 }

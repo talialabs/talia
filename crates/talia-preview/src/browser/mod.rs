@@ -22,6 +22,7 @@ mod snapshot;
 pub mod tab;
 mod text;
 pub mod viewer;
+mod wheel;
 mod windows;
 
 use std::collections::HashMap;

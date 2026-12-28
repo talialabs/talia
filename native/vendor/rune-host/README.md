@@ -1,10 +1,10 @@
-# rune-host, with three repairs
+# rune-host, with four repairs
 
 The crate `crates/rune-host` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
 `[patch]` there puts it in place of the crate from git.
 
-**Delete this folder and the `[patch]` when Rune has all three.** When the pinned revision
+**Delete this folder and the `[patch]` when Rune has all four.** When the pinned revision
 moves, copy the crate again.
 
 ## What differs
@@ -30,6 +30,11 @@ moves, copy the crate again.
   (`keep_frame` in `src/platform/display_link/mod.rs`, called from `gate`). Rune draws whatever has come by the time a frame is drawn, and since the
   reports are not in step with the screen, an even glide moved by nothing in one frame and twice as much in
   the next. Rune has the repair when it samples the trackpad at the frame's time.
+- `next_frame_at` in `src/window/cpu_first.rs`, used by `backoff_to_refresh` in `cpu_first/frame_host.rs` (called from
+  `linux/cpu_frame.rs` and `macos.rs`, which now give it the time the frame began): where the processor draws the
+  window and no compositor says when the next frame is due (X11 without a graphics chip), the wait of one screen
+  interval began when a frame was done. With 8 ms of work that made 25 ms from frame to frame, 40 a second instead
+  of 60. It now begins with the frame.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
 - The files that only hold tests are gone.

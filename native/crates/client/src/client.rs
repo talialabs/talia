@@ -32,7 +32,7 @@ use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
 use ways::{Came, Ways};
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -46,6 +46,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::access;
+use crate::answering::{Answering, Attached};
 use crate::attached::{Decoder, File, Source};
 use crate::browser::door::Door;
 use crate::browser::host::Host;
@@ -217,6 +218,8 @@ pub enum Action {
         thread: String,
         request: String,
         answers: Map<String, Value>,
+        /// Pictures and files, by the question's id.
+        attached: BTreeMap<String, Attached>,
     },
     /// Takes a question away without answering it.
     Dismiss {
@@ -358,6 +361,8 @@ pub enum Event {
     Failed { reason: String },
     /// The same, where there are words for what it was.
     FailedAt { title: &'static str, reason: String },
+    /// The server has taken the answer to an approval or a question, or that it was dismissed.
+    Taken { request: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
     /// text that belongs back into the message field.
     NotAnswered {
@@ -653,6 +658,8 @@ struct Command {
 
 enum Followup {
     Message(Box<Sending>),
+    /// The answer whose pictures the server has now, and what it was for.
+    Answer(Value, Origin),
     /// The thread and its new branch.
     Branch(String, String),
     /// The terminal of the action with this [`Script::tag`], and the write of its command.
@@ -694,6 +701,8 @@ enum Origin {
     },
     /// A step of sending a message.
     Message(Box<Sending>),
+    /// The pictures of an answer, which goes after them.
+    Answer(Box<Answering>),
     /// An answer to an approval or a question.
     Request {
         thread: String,
@@ -1728,14 +1737,14 @@ async fn at(time: Option<Instant>) {
     }
 }
 
-/// The command of an answer to an approval or a question.
-fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
+/// The first request of an answer to an approval or a question.
+fn answer_call(action: Action, id: &str) -> Option<(Call, Origin)> {
     let origin = |thread: String, request: String, feedback: Option<String>| Origin::Request {
         thread,
         request,
         feedback,
     };
-    Some(match action {
+    let (payload, origin) = match action {
         Action::Decide {
             thread,
             request,
@@ -1749,16 +1758,33 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
             thread,
             request,
             answers,
+            attached,
         } => {
-            let payload = commands::answer(id, &thread, &request, answers);
-            (payload, origin(thread, request, None))
+            let answering = Answering {
+                thread,
+                request,
+                answers,
+                attached,
+                id: id.to_owned(),
+            };
+            if let Some(upload) = answering.upload() {
+                // Sent once, as the answer is: the question may be another one after a break.
+                let upload = upload.within(UPLOAD_TIMEOUT);
+                return Some((upload, Origin::Answer(Box::new(answering))));
+            }
+            let payload = answering.command(None)?;
+            (payload, origin(answering.thread, answering.request, None))
         }
         Action::Dismiss { thread, request } => {
             let payload = commands::dismiss(id, &thread, &request);
             (payload, origin(thread, request, None))
         }
         _ => return None,
-    })
+    };
+    Some((
+        Call::change("orchestration.dispatchCommand", payload),
+        origin,
+    ))
 }
 
 /// What the web gave, or the refusal that stands for all that can go wrong there.
@@ -1779,6 +1805,22 @@ fn told_place(place: Result<crate::media_relay::Played, HttpError>) -> Result<Ar
         }),
         Err(error) => Err(calls::not_reached(&error.to_string())),
     }
+}
+
+/// A file by a path that was signed for this session.
+fn signed(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
+    got.map(Arc::from).map_err(|error| match error {
+        // Only the server's "no" is one; everything else can be tried again.
+        HttpError::SignInRefused | HttpError::Forbidden => Refusal {
+            tag: String::new(),
+            text: error.to_string(),
+        },
+        HttpError::Status(status) if status.is_client_error() => Refusal {
+            tag: String::new(),
+            text: status.to_string(),
+        },
+        error => calls::not_reached(&error.to_string()),
+    })
 }
 
 async fn fetch(
@@ -1825,26 +1867,8 @@ async fn fetch(
         Source::Played { path, of } => told_place(relay.open(keys, &path, &of).await)?,
         Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
         Source::App(path) => told_place(relay.app(keys, &path).await)?,
-        // The path was signed for this session.
-        Source::Path(path) => {
-            match http::file(keys, &path).await {
-                Ok(bytes) => bytes.into(),
-                // Only the server's "no" is one; everything else can be tried again.
-                Err(error @ (HttpError::SignInRefused | HttpError::Forbidden)) => {
-                    return Err(Refusal {
-                        tag: String::new(),
-                        text: error.to_string(),
-                    });
-                }
-                Err(HttpError::Status(status)) if status.is_client_error() => {
-                    return Err(Refusal {
-                        tag: String::new(),
-                        text: status.to_string(),
-                    });
-                }
-                Err(error) => return Err(calls::not_reached(&error.to_string())),
-            }
-        }
+        Source::Path(path) => signed(http::file(keys, &path).await)?,
+        Source::Sized { path, largest } => signed(http::file_up_to(keys, &path, largest).await)?,
     };
     let given = Arc::clone(&bytes);
     // Takes a while for a large photo.

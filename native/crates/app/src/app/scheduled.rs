@@ -394,8 +394,14 @@ impl App {
             let mut members = group.members.iter();
             members.any(|one| one.server == server && one.project.id == *project)
         });
+        // Only one that the page offers: it has the folders of its own machine.
+        let only = page.everywhere.remembered.chosen_checkout();
+        let only = only.filter(|of| of.server == home);
         Some(match group {
             Some(group) => (group.members.iter())
+                .filter(|one| {
+                    only.is_none_or(|of| one.server == of.server && one.project.id == of.project)
+                })
                 .map(|one| (one.server.to_owned(), one.project.id.clone()))
                 .collect(),
             // Deleted meanwhile: it has no tasks, and none can be made for it.

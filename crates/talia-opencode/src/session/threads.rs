@@ -49,6 +49,12 @@ impl Shared {
             .unwrap_or_default()
     }
 
+    /// The folder whose files the messages name. A server somebody else runs may
+    /// not share it.
+    pub(super) fn attachments(&self) -> Option<&std::path::Path> {
+        (!self.external).then_some(self.instance.host.attachments_dir.as_path())
+    }
+
     /// Writes the rules of a policy into a thread's session and the sessions
     /// below it, where they are not there yet (`applyPermissionRules`).
     pub(super) async fn apply_permissions(
@@ -79,7 +85,7 @@ impl Shared {
             )
         };
         let disabled = self.disabled_skills(app_thread.as_ref());
-        let permission = permissions::rules(policy, &disabled);
+        let permission = permissions::rules(policy, self.attachments(), &disabled);
         if permission == previous {
             return Ok(());
         }
@@ -136,7 +142,7 @@ impl Shared {
                 .await;
         }
         let disabled = self.disabled_skills(Some(&input.thread_id));
-        let permission = permissions::rules(&input.runtime_policy, &disabled);
+        let permission = permissions::rules(&input.runtime_policy, self.attachments(), &disabled);
         // OpenCode writes a title only for a session created without one.
         let body = json!({"permission": permission});
         let session = self.client.post("/session", Some(&body)).await?;

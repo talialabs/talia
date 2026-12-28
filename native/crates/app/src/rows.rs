@@ -13,9 +13,11 @@ use crate::callouts;
 use crate::html_view;
 use rune::{Anim, Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
+use talia_native_client::approval_text;
 use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
+use talia_native_client::link_request;
 use talia_native_client::quotes;
 use talia_native_client::requests::Asked;
 use talia_native_client::store::Machine;
@@ -489,6 +491,21 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             };
             ended(look, line, &end).hover_group()
         }
+        // Answered above the message field, where there is one.
+        Kind::Secret(asked)
+            if asked.open() && shown.secrets.form(&item.id).is_some() && has_above(shown) =>
+        {
+            let words = approval_text::named(&asked.label);
+            card_waits(item, &icons::KEY, "Secret needed", words, shown)
+        }
+        Kind::Link(asked)
+            if asked.state == link_request::State::Pending
+                && shown.link_cards.card(&item.id).is_some()
+                && has_above(shown) =>
+        {
+            let words = approval_text::line(&asked.reason, 120);
+            card_waits(item, &icons::LINK, "Link requested", words, shown)
+        }
         Kind::Secret(asked) => secret_card::view(item, asked, shown),
         Kind::Handoff(asked) => handoff_card::view(item, asked, shown),
         Kind::Link(asked) => link_card::view(item, asked, shown),
@@ -608,6 +625,40 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             context_handoff_view::view(look, &shown.aside.events.ends, failed)
         }
     }
+}
+
+/// The thread of this row has a place above a message field: the pill, or a side chat's field.
+fn has_above(shown: &Shown) -> bool {
+    match shown.beside {
+        None => shown.links.has_pill(),
+        Some(thread) => shown.links.writes_beside(thread),
+    }
+}
+
+/// What stands in the conversation for a card that is above the message field.
+fn card_waits(item: &Item, sign: &'static Icon, title: &str, words: String, shown: &Shown) -> El {
+    let look = shown.look;
+    let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
+    let mut line = work_line(sign, look.waiting)
+        .key("card-waits")
+        .label(format!("{title}: {words}"))
+        .child(said(title, look.text).shrink_by(0.0))
+        .child(said(&words, look.muted).min_w(0.0).truncate());
+    // Beside another thread the card stands in sight, over that side's field.
+    if shown.beside.is_none() {
+        let id = item.id.clone();
+        line = line
+            .role("button")
+            .focusable(true)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.show_ask(&id);
+                    ask::to_pill(main, tx);
+                }
+            });
+    }
+    apart(line, false)
 }
 
 /// Under a sent message, there on the pointer's arrival: what else it offers, when it was sent,

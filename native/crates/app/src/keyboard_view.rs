@@ -24,10 +24,12 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         app.pressed_control = None;
     }
+    // A key in a card may be the last one before it goes, and the next is then still meant for it.
     if tx.focused().is_some()
+        && !tx.focus_within("secret")
         && let Some(main) = app.main_mut()
     {
-        main.found_keyboard();
+        main.found_keyboard(tx.clock(), tx.double_click_interval());
     }
     if app.main().is_some_and(crate::app::Main::is_questioned) {
         return false;

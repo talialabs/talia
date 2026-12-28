@@ -134,6 +134,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::browse_scenes::ALL,
     crate::pdf_scenes::ALL,
     crate::file_tools_scenes::ALL,
+    crate::sheets_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::player_scenes::ALL,
     crate::details_card_scenes::ALL,
@@ -738,6 +739,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("queue-edit-files", turns_scenes::queue_edit_files),
     ("banners", |app| turns_scenes::banners(app, false)),
     ("banners-dark", |app| turns_scenes::banners(app, true)),
+    ("feedback", |app| turns_scenes::codex(app, false)),
+    ("feedback-said", |app| {
+        turns_scenes::codex_says(app, false, "/feedback");
+    }),
+    ("feedback-sent", |app| {
+        turns_scenes::feedback_sent(app, false)
+    }),
+    ("feedback-sent-dark", |app| {
+        turns_scenes::feedback_sent(app, true)
+    }),
     ("resume", |app| turns_scenes::resumable(app, false, false)),
     ("resume-dark", |app| {
         turns_scenes::resumable(app, true, false)
@@ -771,6 +782,7 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_request_scenes::named(app, false)
     }),
     ("link", |app| link_scenes::asked(app, false)),
+    ("link-dark", |app| link_scenes::asked(app, true)),
     ("link-dialog", |app| link_scenes::dialog(app, false)),
     ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
     ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),
@@ -1276,6 +1288,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("approval-change", approval_of_a_change),
     ("question", |app| question(app, false)),
     ("question-dark", |app| question(app, true)),
+    ("question-files", |app| question_with_files(app, false)),
+    ("question-files-dark", |app| question_with_files(app, true)),
+    ("question-files-side", |app| {
+        question_with_files_aside(app, false);
+    }),
+    ("question-files-side-dark", |app| {
+        question_with_files_aside(app, true);
+    }),
     ("long", |app| long(app, 402)),
     ("very-long", |app| long(app, 5_000)),
     ("offline", |app| {
@@ -2561,7 +2581,55 @@ fn approval_of_a_change(app: &mut App) {
     }
 }
 
+/// A question whose answer has a picture and a file that is on its way.
+fn question_with_files(app: &mut App, dark: bool) {
+    question(app, dark);
+    if let Some(files) = app.main().and_then(Main::answer_files) {
+        attach_both(app, &files);
+    }
+}
+
+/// The same in a side chat.
+fn question_with_files_aside(app: &mut App, dark: bool) {
+    const ASIDE: &str = "aside";
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    let Some(mut row) = main
+        .thread_id()
+        .and_then(|id| shell.thread(id))
+        .map(|row| (**row).clone())
+    else {
+        return;
+    };
+    row.kin.parent = Some(std::mem::replace(&mut row.id, ASIDE.to_owned()));
+    row.kin.side_chat = true;
+    "When the signal starts".clone_into(&mut row.title);
+    shell.threads.push(Arc::new(row));
+    main.show_at_once(view);
+    main.open_side_chat(ASIDE);
+    let mut side = question_thread();
+    side.id = ASIDE.into();
+    main.hold_side_view(ASIDE, side);
+    let files = main.side_files(ASIDE);
+    attach_both(app, &files);
+}
+
+fn attach_both(app: &mut App, files: &str) {
+    attach_picture_to(app, files);
+    if let Some(main) = app.main_mut() {
+        main.attach_file_to(files, "signal-log.csv", vec![b'x'; 18_432]);
+    }
+}
+
 pub(crate) fn question(app: &mut App, dark: bool) {
+    show(app, dark, question_thread());
+}
+
+fn question_thread() -> ThreadView {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),
@@ -2612,7 +2680,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         item("before", "r1", Status::Done, before),
         item("limit", "r1", Status::Running, asked),
     ];
-    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+    thread_of(items, &[("r1", RunStatus::Running)])
 }
 
 /// `turns` turns, each a question, some work and one of three answers.

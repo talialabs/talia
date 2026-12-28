@@ -10,14 +10,14 @@ use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
 use talia_native_client::file_tools::diff::{Difference, Row, Side};
 use talia_native_client::file_tools::notebook::MAX_BYTES;
 use talia_native_client::file_tools::text::for_editor;
-use talia_native_client::file_tools::{self, Form, markdown};
+use talia_native_client::file_tools::{self, Form, Viewer, markdown};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
 use crate::app::conversation::Opened;
 use crate::app::file_tools::whole::{Whole, Why};
-use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
+use crate::app::file_tools::{Disk, Editing, Key, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
@@ -30,9 +30,12 @@ use crate::{
 };
 
 mod archive;
+mod book;
 mod font;
 mod notebook;
 mod page;
+mod sheets;
+mod sqlite;
 mod table;
 
 /// The room a picture is fitted into.
@@ -116,6 +119,18 @@ fn views(
         .child(choice("view-source", "Source", source, !rendered))
 }
 
+/// The file `name` of `key` in the viewer that shows such a file: a folder and a path in it, or a
+/// file of a message (`attachment_key`).
+pub(crate) fn viewer(app: &App, main: &Main, key: &Key, name: &str, dark: bool) -> Option<El> {
+    Some(match file_tools::viewer(name)? {
+        Viewer::Archive => archive::view(app, main, key, dark),
+        Viewer::Book => book::view(app.look(dark), main, key, dark),
+        Viewer::Database => sqlite::view(app, main, key, dark),
+        Viewer::Font => font::view(app.look(dark), main, key),
+        Viewer::Workbook => sheets::view(app, main, key, dark),
+    })
+}
+
 /// What the File tab holds when it is not the listing of the file's lines.
 pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let look = app.look(dark);
@@ -123,11 +138,9 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     if talia_native_client::pdf::is_pdf(path) {
         return Some(crate::pdf_view::view(app, main, path, dark));
     }
-    if file_tools::archive::is_archive(path) {
-        return Some(archive::view(app, main, path, dark));
-    }
-    if file_tools::font::is_font(path) {
-        return Some(font::view(look, main, path));
+    let key = main.key_of(path).unwrap_or_default();
+    if let Some(viewer) = viewer(app, main, &key, path, dark) {
+        return Some(viewer);
     }
     if let Some(player) = tab_player_view::of_file(look, main, path) {
         return Some(player);

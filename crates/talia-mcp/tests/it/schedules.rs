@@ -165,15 +165,17 @@ fn said(answer: &Value) -> Value {
     json!({ "isError": answer["result"]["isError"], "text": text })
 }
 
-#[tokio::test]
-async fn schedules_are_asked_and_answered_as_upstream_does() {
-    let recorded = fixture("wire/schedule-tools.json");
+/// The recorded threads and repositories, and a service that has `stored`.
+async fn recorded_world(
+    recorded: &Value,
+    stored: Vec<Value>,
+) -> (tempfile::TempDir, World, Arc<Service>) {
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
     fs::write(directory.path().join("environment-id"), environment).unwrap();
     let store = Store::open(Options::new(StateDir::new(directory.path())));
     let service = Arc::new(Service {
-        stored: recorded["stored"].as_array().unwrap().clone(),
+        stored,
         ..Service::default()
     });
     let folders = repositories(directory.path(), &recorded["repositories"]);
@@ -193,6 +195,61 @@ async fn schedules_are_asked_and_answered_as_upstream_does() {
         };
         sink.get().write(write).await.unwrap();
     }
+    (directory, world, service)
+}
+
+#[tokio::test]
+async fn an_agent_cannot_move_the_folder_that_a_gate_script_runs_in() {
+    let recorded = fixture("wire/schedule-tools.json");
+    let mut stored = recorded["stored"].as_array().unwrap().clone();
+    for task in &mut stored {
+        task["gateScript"] = json!("./check.sh");
+    }
+    let (_directory, world, service) = recorded_world(&recorded, stored).await;
+    let (session, _lease) = world.sign_in("t-full").await;
+    *service.namespace.lock().unwrap() = session.credential_id.clone();
+    let update = async |arguments: Value| {
+        *service.expected.lock().unwrap() =
+            VecDeque::from([json!({"method": "list", "input": null, "answer": null})]);
+        let params = json!({ "name": "schedule_task", "arguments": arguments });
+        let answer = world.ask(&session, "tools/call", params).await;
+        let asked: Vec<String> = service.wrong.lock().unwrap().drain(..).collect();
+        (said(&answer).to_string(), asked)
+    };
+    for arguments in [
+        json!({"scheduledTaskId": "task:bound", "bindToCurrentThread": false}),
+        json!({"scheduledTaskId": "task:new-thread", "bindToCurrentThread": true}),
+        // Bound by its first run.
+        json!({"scheduledTaskId": "task:new-thread", "freshSession": true}),
+    ] {
+        let (answer, asked) = update(arguments).await;
+        assert!(answer.contains("has a gate script"), "{answer}");
+        assert!(asked.is_empty(), "{asked:?}");
+    }
+    // What leaves the folder where it is still goes to the service.
+    let arguments = json!({"scheduledTaskId": "task:bound", "prompt": "Look again."});
+    let (_, asked) = update(arguments).await;
+    assert!(
+        asked.iter().any(|one| one.starts_with("asked upsert")),
+        "{asked:?}"
+    );
+    // A second `create` with the first one's key saves over its task.
+    let arguments = json!({
+        "prompt": "Look.",
+        "schedule": {"type": "interval", "everyMs": 3_600_000},
+        "clientRequestId": "raised",
+        "bindToCurrentThread": true,
+    });
+    let (answer, asked) = update(arguments).await;
+    assert!(answer.contains("has a gate script"), "{answer}");
+    assert!(asked.is_empty(), "{asked:?}");
+}
+
+#[tokio::test]
+async fn schedules_are_asked_and_answered_as_upstream_does() {
+    let recorded = fixture("wire/schedule-tools.json");
+    let stored = recorded["stored"].as_array().unwrap().clone();
+    let (_directory, world, service) = recorded_world(&recorded, stored).await;
 
     let mut signed_in = HashMap::new();
     let mut wrong = Vec::new();

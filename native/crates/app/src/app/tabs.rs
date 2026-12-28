@@ -1160,9 +1160,10 @@ impl Main {
     }
 
     /// The person has gone to a field or a button, or has pressed in the thread.
-    pub(crate) fn found_keyboard(&mut self) {
+    pub(crate) fn found_keyboard(&mut self, clock: f64, wait: f64) {
         self.tabs.came = None;
         self.tabs.gone_from_front = false;
+        self.every_pane(|main| main.secrets.turned_elsewhere(clock, wait));
     }
 
     /// [`Main::rearrange`], which leaves a page that covers the thread where it is.

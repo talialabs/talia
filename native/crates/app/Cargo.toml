@@ -44,6 +44,7 @@ skrifa.workspace = true
 talia-native-client = { path = "../client" }
 talia-native-page = { path = "../page" }
 talia-native-parts = { path = "../parts" }
+talia-native-sheets = { path = "../sheets" }
 talia-native-contract = { path = "../contract", optional = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -57,7 +58,7 @@ talia-native-display.workspace = true
 rune-host.workspace = true
 
 [dev-dependencies]
-# Even trackpad steps (tests/it/even_scroll.rs).
+# Even trackpad steps (tests/it/even_scroll.rs), and the rhythm of frames (tests/it/frame_rhythm.rs).
 rune-host.workspace = true
 # The stand-in for the services of Talia Connect (tests/it/connect.rs).
 futures-util.workspace = true

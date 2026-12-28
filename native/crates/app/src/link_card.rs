@@ -7,7 +7,7 @@ use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::approval_text;
 use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, Target, destination};
 use talia_native_client::store::Machine;
-use talia_native_client::thread::Item;
+use talia_native_client::thread::{Item, Kind};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::link::{Card, Dialog};
@@ -18,6 +18,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::linking_view::{self, ANOTHER, Machines};
 use crate::look::{Look, SMALL, TITLE};
+use crate::pill_view::still_where;
 use crate::rows::Shown;
 use crate::sign_in_view::{alert, button, renamed_over_window, strong, words};
 
@@ -30,9 +31,23 @@ pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
             shown.link_cards.allowed(),
             shown.machines,
             shown.look,
+            false,
         ),
         _ => line(asked, shown.look),
     }
+}
+
+/// The card of an item that asks and can be answered, above the message field.
+pub(crate) fn above(app: &App, main: &Main, item: &Item, look: &Look, in_pill: bool) -> Option<El> {
+    let Kind::Link(asked) = &item.kind else {
+        return None;
+    };
+    let card = (main.link_cards.card(&item.id)).filter(|_| asked.state == State::Pending)?;
+    let allowed = main.link_cards.allowed();
+    let machines = &app.machines.known;
+    Some(pending(
+        &item.id, asked, card, allowed, machines, look, in_pill,
+    ))
 }
 
 fn line(asked: &Asked, look: &Look) -> El {
@@ -87,6 +102,7 @@ fn pending(
     allowed: bool,
     machines: &[Machine],
     look: &Look,
+    in_pill: bool,
 ) -> El {
     let title = approval_text::named(&title(asked, machines));
     let head = row()
@@ -126,14 +142,19 @@ fn pending(
             .key("actions")
             .gap(6.0)
             .justify_end()
-            .child(button(
-                look,
-                "decline",
-                "Decline",
-                ButtonVariant::Ghost,
-                card.busy,
-                move |main| main.decline_link(&declining),
-            ))
+            .child(
+                Button::new("Decline")
+                    .variant(Variant::Ghost)
+                    .size(Size::Xs)
+                    .disabled(card.busy)
+                    .build(look.paint())
+                    .on_press(still_where(in_pill, move |app: &mut App, _: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.decline_link(&declining);
+                        }
+                    }))
+                    .key("decline"),
+            )
             .child(
                 Button::new(review)
                     .variant(Variant::Default)

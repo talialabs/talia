@@ -12,6 +12,7 @@ pub mod activity;
 pub(crate) mod add_way;
 pub(crate) mod adding;
 pub mod alerts;
+mod answer_files;
 pub mod app_import;
 pub mod appearance;
 pub mod archive;
@@ -71,6 +72,8 @@ pub mod everywhere;
 mod families;
 pub mod fault_reports;
 pub mod favicons;
+/// `/feedback` in a Codex thread.
+pub mod feedback;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -774,6 +777,7 @@ pub struct Main {
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
     pub ways: ways::State,
+    pub(crate) feedback: feedback::State,
     recall: recall::State,
     pub glance: glance::State,
     issue_watch: issue_watch::State,
@@ -858,6 +862,8 @@ pub struct Ask {
     pub responding: bool,
     /// It was the dismissal.
     dismissed: bool,
+    /// The answer was sent, and the server did not say that it was refused: it may have arrived.
+    sent: bool,
     pub error: Option<String>,
     /// Since when the question at [`Self::index`] has been on the screen.
     pub(crate) shown: Option<f64>,
@@ -2103,6 +2109,7 @@ impl Main {
         changed |= self.browse.file.expire(now);
         changed |= self.file_pictures_arrived();
         changed |= self.hear_pdf();
+        changed |= self.hear_sheets(tx);
         self.every_pane(|main| {
             let (searched, due) = main.pdf_tick(now);
             changed |= searched;
@@ -2321,6 +2328,7 @@ impl Main {
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
+            feedback: feedback::State::default(),
             recall: recall::State::default(),
             glance: glance::State::default(),
             issue_watch: issue_watch::State::default(),
@@ -2719,6 +2727,7 @@ impl Main {
         self.every_pane(|main| {
             if !was {
                 main.file_page_reconnected();
+                main.viewers_reconnected();
             }
             main.load_shown_file();
             main.start_drawn_terminals();
@@ -2851,6 +2860,7 @@ impl Main {
                 self.record_seen(number, &seen);
                 self.every_pane(|main| main.browser_seen(number, &seen));
             }
+            Event::Taken { request } => self.answer_taken(&request),
             Event::NotAnswered {
                 thread,
                 request,
@@ -2868,11 +2878,13 @@ impl Main {
                         card.error = Some(reason.clone());
                     }
                 });
+                self.answer_files_back(&request, &reason, maybe_arrived);
                 if let Some(ask) = self.asks.get_mut(&request) {
                     ask.responding = false;
+                    ask.sent &= maybe_arrived;
                     ask.error = Some(reason.clone());
                 }
-                self.side_not_answered(&request, &reason);
+                self.side_not_answered(&request, &reason, maybe_arrived);
                 if let Some(text) = feedback {
                     self.put_back(&thread, text);
                     self.say_not_sent(&thread, &reason, maybe_arrived);

@@ -681,18 +681,17 @@ impl Main {
         self.forks.side.chats.keys().find(asks).cloned()
     }
 
-    /// A message that did not arrive goes back into the field of its side chat.
+    /// Words that did not arrive go back among the side chat's own, wherever those are.
     pub(crate) fn put_back_side(&mut self, thread: &str, text: &str) -> bool {
-        let Some(field) = self.side_field(thread) else {
-            return false;
-        };
-        let both = if field.text.is_empty() {
-            text.to_owned()
-        } else {
-            format!("{text}\n\n{}", written(field))
-        };
-        put(field, &both);
-        true
+        let there = self.side_chat(thread).is_some();
+        self.in_side_words(thread, |field| {
+            let both = match written(field).as_str() {
+                "" => text.to_owned(),
+                since => format!("{text}\n\n{since}"),
+            };
+            put(field, &both);
+        });
+        there
     }
 
     /// The side chat that is shown in this pane, or would be with the panel open.

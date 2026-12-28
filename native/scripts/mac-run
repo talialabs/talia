@@ -419,7 +419,30 @@ for down in [true, false] {
   usleep(2_000_000)
 }
 SWIFT
-  for what in press hold; do
+  # Two fingers on a trackpad: a gesture event of the kind "zoom", as the system makes them. The numbers of its fields have no
+  # names in the system's headers: 110 the kind, 113 how much larger, 132 the phase.
+  cat > "$programs/pinch.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let words = CommandLine.arguments
+let at = CGPoint(x: Double(words[1])!, y: Double(words[2])!)
+CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+usleep(300_000)
+func turn(_ by: Double, _ phase: Int64) {
+  guard let event = CGEvent(source: nil) else { return }
+  event.type = CGEventType(rawValue: 29)!
+  event.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
+  event.setIntegerValueField(CGEventField(rawValue: 132)!, value: phase)
+  event.setDoubleValueField(CGEventField(rawValue: 113)!, value: by)
+  event.location = at
+  event.post(tap: .cghidEventTap)
+  usleep(50_000)
+}
+turn(0, 1)
+for _ in 0..<10 { turn(Double(words[3])!, 2) }
+turn(0, 4)
+SWIFT
+  for what in press hold pinch; do
     build "$what" || { error "tab: what presses was not built"; return; }
   done
   appearance Light
@@ -533,6 +556,28 @@ SWIFT
   touch_ 60 25 command
   shows "⌘ and a click open another tab" "/two \"Two\" .* back=false"
   shows "which has the keyboard" "keys=true"
+  # A pinch: a page that zooms itself gets it as in Chromium, and the page as a whole stays as large as it is. One that does
+  # not is magnified by WebKit.
+  local pinched
+  for pinched in board board-frame; do
+    keys 'keystroke "l" using command down'; sleep 1
+    keys "keystroke \"$at/$pinched\" & return"
+    shows "/$pinched is there" "/$pinched \"(board|frame)\" loading=false"
+    sleep 1
+    within 20 "$programs/pinch" "$((x + 200))" "$((y + 200))" 0.05 >> "$out/capture.log" 2>&1
+    shows "a pinch zooms what is on /$pinched" '"board true true true zoomed 1\.[4-7][0-9]* page 1\.00"'
+    within 20 "$programs/pinch" "$((x + 200))" "$((y + 200))" -0.05 >> "$out/capture.log" 2>&1
+    shows "and the other way" '"board true true true zoomed (0\.[6-9]|1\.0)[0-9]* page 1\.00"'
+  done
+  picture tab-pinched
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/plain\" & return"
+  # WebKit may say already while it loads how large it is.
+  shows "a page that does not zoom is there" '/plain "plain( 1\.00 0)?" loading=false'
+  sleep 1
+  within 20 "$programs/pinch" "$((x + 200))" "$((y + 200))" 0.05 >> "$out/capture.log" 2>&1
+  shows "a pinch magnifies it" '"plain 1\.[2-9]'
+  picture tab-magnified
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/secret\" & return"
   shows "a server asks for a name" "asks=auth"

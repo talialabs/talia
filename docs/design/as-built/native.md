@@ -132,6 +132,10 @@ What `native/` does with a thread. The layout of the workspace is in
   frame when they leave. After a slow frame Rune leaves out a frame to be 8 ms nearer again: not in a glide. A
   wheel with notches, screens of another rhythm than 60 or 120 Hz, Linux, and menus in a window of their own are
   as they were. Checked by `tests/it/even_scroll.rs` without a window.
+- On Linux with X11 and no graphics chip (a virtual machine, a remote desktop) the processor draws the window, and
+  Rune waited one screen interval after each finished frame: 8 ms of work made 25 ms from frame to frame, so about
+  40 a second while scrolling. `rune-host` now counts the wait from when the frame began (`next_frame_at`,
+  `tests/it/frame_rhythm.rs`). Wayland says itself when a frame is due, and with a graphics chip the screen does.
 
 ## Keys and the menu bar
 
@@ -461,6 +465,12 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - For the panel it is a tab like the others. What its page asks and hands out is put into the words of
   the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
   and the address row are drawn by the same code.
+- A pinch is for a page what it is in Chromium: `wheel` with `ctrlKey`, `deltaY` = -100 * ln(scale). To the server's browser
+  the app sends that (`browser_view.rs`); the server keeps it from scrolling (`talia-preview/data/control_wheel.js`), and a page
+  that does nothing with it is not magnified. On a Mac's own page `vendor/wry/src/wkwebview/pinch.js` makes it of WebKit's
+  gesture events. WebKit decides with `gesturestart` whose the pinch is, so the page is asked there with a wheel of almost
+  nothing, and once the other way: one that goes a fixed step for every wheel takes a step too many. A page that stops the
+  wheel on its way without preventing it is scrolled in the server's browser. In WebKitGTK a pinch does nothing: it would scroll the page.
 - It is on for whoever has chosen nothing (`browser_settings::starts_on`), but not before macOS 14, whose WebKit keeps no
   sign-ins for a profile. Off was the default once, and then a switch that was put back left nothing in `preferences.json`.
   So the first start of a version with the new default settles it, once and before a page can run
@@ -1363,6 +1373,89 @@ draws no base: it is in the row's help and read out with the exact counts, which
   (`Main::offers_git_init`, which the action asks too).
 - The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
+
+## The database
+
+- A `.db`, `.sqlite` or `.sqlite3` file is read by the app from a copy in memory
+  (`client/src/file_tools/sqlite.rs`); the server only serves its bytes. SQLite never opens the
+  file, so a `-wal` file beside it is not read. The header of the copy says that it keeps no log:
+  from memory, one that does cannot be opened.
+- Counting is `count(*) WHERE +1`: without a condition it is one step of SQLite, which the check of
+  the time does not interrupt.
+- A `VIRTUAL` generated column is shown as `[generated]`, unlike upstream: what the file says how to
+  make can take longer than any check, and a long chain of such columns takes more stack than a
+  thread has.
+- The check of the time runs between SQLite's steps only, so no step may run what the file wrote.
+  Views are off, and every statement that names something of the file finds no virtual table
+  (`SQLITE_PREPARE_NO_VTAB`): a schema can be made so that a listed "table" is either. A name that
+  is not proper UTF-8 is never put into a statement.
+- While it loads a schema, SQLite reads `sqlite_stat1` and `sqlite_stat4` and works out what such a
+  table says its columns are made of, before anything else applies. So every function of SQLite but
+  `count`, `length`, `substr` and `typeof` is replaced by one that does nothing, and the schema is
+  loaded under a small limit of values and of program size. `LIKE` is such a function: the reader's
+  own statements cannot use it either.
+- Up to 50 MB is read unasked. A file of this computer's server, a file of a message, and one
+  whose "Load anyway" was pressed are read up to 256 MB (`Source::Sized`; other files stop at
+  64 MB). Upstream has no limit there: here the copy lies in memory, under the 512 MB that all
+  open databases share.
+- A database, an archive, a book and a font have a viewer of their own (`file_tools::viewer`), the same for
+  a file of the thread's folder and one of a message, whose key is `("", id)`: `file_tools/bytes.rs`
+  gets the bytes and says what is asked for again. One of a message stays as long as its tab.
+
+## A book
+
+- An `.epub` (`client/src/file_tools/epub.rs`, `app/file_tools/book.rs`, `file_tools_view/book.rs`)
+  is drawn a chapter at a time by the page worker, as an HTML file is where there is no web engine
+  (native-html.md): that process has no network, no files and no session, is killed when it takes too
+  long, and draws the same on a Mac and on Linux.
+- What a chapter names is asked for by the worker (`Said::Wants`) and read out of the zip, never got
+  from the server. An address is put together under a host that does not exist, so `..` ends at the
+  book's top. A file is unpacked to no more than the zip says it has, and a chapter gets 32 MB.
+- A small book can hold lists that take minutes or all memory: it is always read beside the window's
+  thread, and a list with an `<!ENTITY` or with elements more than 128 deep is not read (`roxmltree`
+  has no limit on a long text that is named over and over).
+- A panel that shows the book again begins at the top, so leaving it notes where it is to go back to
+  (`book_left`). A mark with nothing in it has no place in Blitz: `place_of` takes what follows it.
+- A chapter never runs scripts (`Chapter` in `page/src/host.rs`). Its links all get a `target`: Blitz
+  would else follow one within the page by a scroll of its own, which nobody hears of.
+- Dark: only a book that chooses no colour anywhere gets the app's; any other stands on white.
+- The place is the part of the chapter above the panel, kept by file while the app runs, so another
+  width or text size finds it again. `Input::Find` asks the page where the target of a link is.
+- A page is at most 2^20 of the screen's pixels tall; what is longer in one chapter is cut.
+- A guest's book is not drawn until its owner has let the message through: a page can hide its text.
+- Left out: a book's own narration (SMIL), sound and video, "Read aloud" of a chapter (a person has
+  agreed to have answers sent to a voice service, not books), columns and vertical writing.
+
+## Excel workbooks
+
+- A `.xlsx` file, of the project or of a message, is read and drawn by `crates/sheets`
+  (`talia-native-sheets`) on betteroffice, the engine of the web app, here as Rust crates of exactly
+  0.8.0. It is a crate of its own so that CI's kept build has it: only its own changes, or a change of
+  the lock file, compile the engine again.
+- The app has the file read in a process of its own (`talia-native --sheet-worker`, `src/sheets/`),
+  over the same host as the PDF's (`pdf/host.rs`, `Worker<T: Talk>`): one for each open workbook, one
+  question at a time, killed when it takes too long, when the tab is closed and when no pane shows it.
+  On Linux it has 3 GiB of address space at most; macOS has no such limit. It gets the variables that
+  find the fonts of the computer and nothing else of the environment. It is no sandbox.
+- `check.rs` looks at the file before the engine does, with upstream's limits: 2,048 parts, 128 MB
+  unpacked, 200 times its size, 250,000 rows, 2 million cells, 8 million places, 100 sheets, no XML
+  declarations of entities. The engine's own limits are higher.
+- A sheet is drawn as pictures of 1,024 by 512 points, two pixels to a point; only those near the view
+  are kept. The engine draws a view from its first cell on, so a picture begins 1,024 points earlier
+  and is cut: else words that run over from an earlier cell would be missing. Frozen rows and columns
+  are the same pictures again, in parts that stick; an axis on which they would fill more than 70% of
+  the view is not frozen.
+- The engine cuts words where its frozen cells end, a merged title too. It is told after reading that
+  nothing is frozen (`Op::SetFreezePane`), up to 200,000 cells: it copies them all for that. Above it the
+  title is cut.
+- Fonts: a font of the computer under its own name, or one as wide; else the engine's Carlito, which is
+  as wide as Calibri. No others are brought along.
+- Up to 50 MB is read unasked, up to 100 MB after "Load anyway"; a file of this computer or of a
+  message up to 100 MB at once.
+- In a workbook of a guest whose message waits the cells are pictures, so characters that cannot be
+  seen are not named: a line over the sheet says it.
+- Left out: the width of columns by hand, links in cells, a password, the values of cells for screen
+  readers. `.xls`, `.xlsm` and `.ods` are not opened, as upstream.
 
 ## The archive
 
@@ -3689,6 +3782,9 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
   `sign_in_view.rs`), scheduled tasks. The pages are listed in `settings_list_view.rs` (`GROUPS`).
+- A task's gate script is typed in the editor where the server runs them (`scheduledTaskGateScripts`); only the form sends
+  one, and only when it was changed. The agents' tools neither take nor change it, and cannot move where it runs
+  (`talia-schedules.md`).
 - Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
   `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
@@ -3742,7 +3838,7 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
 - For whom a page is stands over it as a sentence (`settings_scope_view.rs`, `SettingsScopeSentence.tsx`): "Applying
   settings for [project] on [machine] in [checkout]", each part a menu, with a search from seven lines on. The copies of
   one repository are one line, named with their machines where two are called the same. "in" is there when the machine has
-  several folders of the project; unlike the web app it has no "All checkouts", since a change here is made in one.
+  several folders of the project; unlike the web app it has no "All checkouts" but on Scheduled tasks, since a change here is made in one.
 - A machine that is away says "Offline" in the menu, "All environments" names those it leaves out, and a page about one
   that is away says "Reconnect ... to change its settings." in place of its rows (`away`).
 - Under a value that is not the default stands "Default: ...". "2 project overrides" opens to the projects, what each
@@ -4148,11 +4244,12 @@ words, files and pictures. Every one gets a worktree of its own.
 - A message's files are cards above it (name, ending and size; "Pasted text" for pasted words), each with
   "Download"; past four, the first three and "Show N more". Words that only name the files get no bubble. A card
   or a file's chip opens a tab of the right panel (`app/attached_file.rs`, `attached_view.rs`): text (the first
-  1 MB), Markdown drawn with a switch to its source, a picture, a video or a sound in its player, or "No preview
-  for this file" with "Download", with "Copy contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
+  1 MB), Markdown drawn with a switch to its source, a picture, a video or a sound in its player, an archive, a
+  database, a font or a workbook in the File tab's own viewer, or "No preview for this file" with "Download", with
+  "Copy contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
   `events-files` and `events-file-open`.
 
-Left out on purpose: in the panel no drawn HTML, CSV table, PDF, archive, font or office preview, no streaming of
+Left out on purpose: in the panel no drawn HTML, CSV table, PDF, Word or PowerPoint preview, no streaming of
 texts over 1 MB, no word-wrap switch, no "Add to chat";
 chips have no tooltip (name and size, "This context is no longer available."); the terminal, page and skill
 popovers are one list under the message; "Sending…" cards of a message not yet stored are not shown; the sign-in
@@ -4311,10 +4408,29 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
   read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
   recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
-  `ring-buffer-max-size` brings the first to 0.16 s, but Rune makes the player and has no word for it. Left as it is.
-- The first video after the app started takes 2 s on Linux also with the server on the same machine, each later one
-  0.15 s. GStreamer alone needs 0.1 s, and up to 0.25 s more when it has no list of its plugins yet. Where the rest
-  goes was not found.
+  `ring-buffer-max-size` (2 MiB, with `playbin` for every video from an address) was tried in the whole app and left out:
+  the short one opened in 2.6 s instead of 4.4 at 20 Mbit/s, but a long one in 4.0 instead of 2.7, a jump back in the
+  short one at 2.5 Mbit/s took 6.6 s instead of 0.2, and in 5 of 9 tries at 20 Mbit/s the picture went away at the press
+  on play. With `playbin3` a jump back sometimes stood still for 5 s.
+- The Mac's player had the picture and then waited (`toMinimizeStalls`) until 4 to 19 s of video were there. Chromium
+  starts with four decoded pictures and 0.2 s of sound, stops when nothing is left, and goes on with one picture more
+  each time, up to eight. `native/vendor/rune-media-av`, a copy of Rune's media crate, does nearly that: the waiting is
+  off, and one that ran empty goes on when a second is there. Without that second it stopped five times instead of twice
+  at 1.5 Mbit/s (a video of 1.75). With the waiting on and `playImmediately` it stopped once, but for 6 to 35 s. With
+  rare key frames (one a minute) a jump takes 4 to 5 s until its first picture, in T3 Code too, and nothing of that is
+  this wait.
+- Never start that player with nothing loaded: in 4 of 34 tries with the line or the server away for 8 s its clock then
+  ran on for 12 to 14 s without a picture. After a connection broke it asks again only when told to play or to seek, so
+  after 10 s without data the copy seeks to where the video stands. In 3 of 13 tries with the server away that seek
+  asked nothing, and it took 30 to 36 s (12 to 16 s else; 23 to 30 s before). After 45 s away it is not back within
+  40 s, as before.
+- On Linux without a graphics chip, with the server on the same machine, the first video ever takes 2.4 s, the first
+  after a later start 1.0 to 1.1 s (one to four runs each), and each one after that 0.15 s. The processor draws such a window until a video needs
+  Rune's renderer for a graphics chip, which then runs in software. The first time 1.1 s go into compiling: the
+  programs for the window's first frame (0.7 s) and for the video (0.4 s), which Mesa keeps on the disk. What stays
+  at each start is the window's first frames, drawn in software on all cores. Tried and given up (#424): `warm_gpu`
+  and GStreamer 5 s after the start. The first video ever gained only 0.4 to 0.5 s and later ones nothing, because
+  `warm_gpu` compiles neither of the two; and the app held 54 MB more. With a graphics chip nobody has measured it.
 
 ## What comes packed
 
@@ -6822,7 +6938,14 @@ at its end while a pill stands there.
 - The answer to a question has a field of its own, so the message stays a message and is sent while
   the question waits. Words typed for it go under the message when it is answered elsewhere or a choice
   is picked instead. A key pasted into it waits beside
-  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats have no pill: a question
+  it as in a message (`Place::answer`). Pictures and files beside an answer (`app/answer_files.rs`) are kept as a
+  message's are, under a key of their own for each question, with the message field's code, limits and
+  drafts on disk; the limit of 100 counts all questions of a request. They are rows over the answer's
+  field, never chips in its words. The answer waits until they are uploaded. They go where its words go:
+  to the message when a choice is picked or the question is gone, away when it is dismissed. Those of an
+  answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
+  which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
+  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
   over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
   on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
   open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
@@ -7342,3 +7465,16 @@ chats or subagents that are deleted with the thread.
 The page has the picker of a project, as the web app's: it lists the tasks of that project's copies on
 every machine that has one, and a new task starts in it. It has no picker of a folder: the tasks of all
 folders of a project are listed together, unlike the web app, where one folder can be chosen.
+
+## A keybinding's "when" menus
+
+The field's text is the condition. The menus read it, change one part and write it anew
+(`shortcuts/when.rs`); nothing else is kept, so what is typed by hand stays until a menu is used.
+They stand under the field, where the web app has a popover.
+
+## Scheduled tasks of one checkout
+
+The list is for all checkouts of the chosen project until one is picked after "in". The pick is kept
+beside the chosen project (`Remembered::checkout`) and holds only while it is that project, so a
+checkout picked on another page narrows the list too, as the web app's `checkout` parameter does.
+The folders offered are those of the shown machine; picking another machine drops the pick.

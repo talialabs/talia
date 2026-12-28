@@ -74,3 +74,13 @@ goes with a stashed prompt. Differs: a queued or rewound message that replied br
 as a chip among the words, not into the bar; the subagents named are those of the notices and
 messages before the answer, without a message's own `delegatedCompletion`. Answers in the side
 chat panel have no reply button.
+
+## `/feedback` in a Codex thread
+
+As `useComposerSend.ts`: the whole message `/feedback`, with a reason or without, calls
+`provider.uploadFeedback` where the field shows a Codex account and nothing is attached. Nothing is
+sent as a message, nothing else is sent until the answer is there, and a waiting reply stays. The
+notice in the pill says how it went and copies the thread id.
+
+The web app also writes the command and its answer into the timeline, for as long as the page is
+open. The native app does not: the notice says the same and has the id.

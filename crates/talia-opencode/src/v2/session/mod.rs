@@ -1119,6 +1119,20 @@ impl Shared {
         }
     }
 
+    /// The folder of the attachments, where it may be read without a question:
+    /// not on a server somebody else runs, which may not share it, and not
+    /// where nothing would ask before a file in it is changed.
+    async fn readable(&self) -> Option<&std::path::Path> {
+        if self.external {
+            return None;
+        }
+        let api = self.api();
+        let read = api.list("/api/permission/saved", None);
+        let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
+        let saved = read.and_then(Result::ok)?;
+        (!rules::saved_for_changes(&saved)).then_some(&*self.instance.host.attachments_dir)
+    }
+
     /// The rules of a thread's session under `policy` (`rulesFor`).
     async fn rules(
         &self,
@@ -1153,7 +1167,21 @@ impl Shared {
             .filter(|name| !user.contains(name))
             .collect();
         let disabled = tools.map_or(&[][..], |it| &it.disabled_skills);
-        rules::session_rules(policy, &paths, grants, &server, &user, &stale, disabled)
+        let attachments = if policy.runtime_mode == RuntimeMode::FullAccess {
+            None
+        } else {
+            self.readable().await
+        };
+        rules::session_rules(
+            policy,
+            attachments,
+            &paths,
+            grants,
+            &server,
+            &user,
+            &stale,
+            disabled,
+        )
     }
 
     /// `writeRules`
@@ -1555,6 +1583,8 @@ impl Shared {
                 &session.missing_tools,
             )
         });
+        // Without talia's tools there is still a person to ask.
+        let orchestration = orchestration.or_else(|| Some(talia_agent_names::ASK_ANY.to_owned()));
         let wait = available.then(|| {
             let words = format!(
                 "{BACKGROUND_WAIT} {}",

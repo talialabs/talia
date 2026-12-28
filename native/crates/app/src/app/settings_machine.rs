@@ -39,6 +39,7 @@ impl App {
             if has_picker(page) {
                 main.everywhere.alone = true;
                 main.everywhere.remembered.server.clone_from(&about);
+                main.everywhere.remembered.forget_checkout();
             }
             main.open_settings_about(page, about);
         }

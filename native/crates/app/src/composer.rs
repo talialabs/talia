@@ -1,6 +1,7 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use rune::{
@@ -31,6 +32,7 @@ use crate::field::Menu;
 use crate::look::{Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
+use crate::thread_pulls_view::PullDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, failed, icons, keys, mentions,
     palette_view, pane_view, pasted_view, queue_view, surfaces,
@@ -285,6 +287,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
             crate::pane_view::act_in(app, pane, |app| app.drop_on_message(row, pane));
         })
+        .on_payload_drop_as(move |app: &mut App, dragged: &PullDrag, _, _: &mut Tx| {
+            crate::pane_view::act_in(app, pane, |app| {
+                app.dragging.path = false;
+                if let Some(main) = app.main_mut() {
+                    main.drop_pull(dragged, None);
+                }
+            });
+        })
         .on_payload_drop_as(move |app: &mut App, dragged: &TreeDrag, _, _: &mut Tx| {
             crate::pane_view::act_in(app, pane, |app| {
                 app.dragging.path = false;
@@ -353,6 +363,7 @@ fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
+        main.secrets.moved_on();
         main.pill_typed(now);
         main.recall_typed();
         main.chips_for_links();
@@ -383,10 +394,15 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     let Some(main) = main.filter(|main| main.has_focus()) else {
         return false;
     };
+    // Never a letter of a secret: its field, in this pane or beside, may have lost the keyboard.
+    if main.secrets.takes_stray_keys() {
+        return false;
+    }
     // Beside a diff or a page it is the message of the same thread.
     let pane = main.talk_pane();
     let written = main.with_pane(pane, |main| {
-        let takes = main.is_drawn();
+        // Never a letter of a secret: its field may have lost the keyboard, or gone.
+        let takes = main.is_drawn() && !main.secrets.takes_stray_keys();
         main.thread_id().filter(|_| takes).map(str::to_owned)
     });
     let Some(thread) = written.flatten() else {
@@ -609,6 +625,17 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
 
 /// Opens the system's dialog for files that go with the message.
 pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
+    choose_files(app, tx, Main::attach_files);
+}
+
+/// The same for what is kept under `key`: a side chat's message, or the answer to a question.
+pub(crate) fn pick_files_for(app: &mut App, tx: &mut Tx, key: String) {
+    choose_files(app, tx, move |main, paths| {
+        main.attach_files_to(&key, paths)
+    });
+}
+
+fn choose_files(app: &mut App, tx: &mut Tx, attach: impl FnOnce(&mut Main, &[PathBuf]) + 'static) {
     let asked_from = app.place();
     let pane = app.main().map(Main::pane);
     dialogs::open_several(tx, FileDialogOptions::default(), move |app, paths| {
@@ -619,7 +646,7 @@ pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
         if app.place() == asked_from
             && let Some(main) = app.main_mut()
         {
-            main.attach_files(&paths);
+            attach(main, &paths);
         }
         app.leave_pane(entered);
     });

@@ -163,6 +163,13 @@ pub fn word_timing(cancel: bool) -> (&'static str, Value) {
     (path, json!({"modelId": "word-timing"}))
 }
 
+/// Deletes the word timing model from the server's disk: the path and the body to post there.
+#[must_use]
+pub fn delete_word_timing() -> (&'static str, Value) {
+    let path = "/api/voice/synthesis/local/models/remove";
+    (path, json!({"modelId": "word-timing"}))
+}
+
 /// What a provider offers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

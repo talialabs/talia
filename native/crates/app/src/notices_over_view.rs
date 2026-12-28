@@ -181,5 +181,6 @@ pub(crate) fn said(app: &App, look: &Look, main: &Main, over: Over) -> Option<Sa
         Over::Branch | Over::Switch => banners_view::branch(look, main),
         Over::Stop => banners_view::stop(look, main),
         Over::Fresh => banners_view::fresh(look, main),
+        Over::Feedback => banners_view::feedback(look, main),
     }
 }

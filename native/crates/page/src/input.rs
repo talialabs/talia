@@ -97,6 +97,8 @@ pub enum Input {
     Paste(String),
     /// Whether the page has the keyboard.
     Focus(bool),
+    /// Where the element is that an address names behind its `#` ([`crate::Told::Found`]).
+    Find(String),
 }
 
 fn button(number: u8) -> MouseEventButton {
@@ -119,8 +121,9 @@ impl Input {
         }
     }
 
-    pub(crate) fn event(self) -> UiEventData {
-        match self {
+    /// None for what is asked of the page and not done to it.
+    pub(crate) fn event(self) -> Option<UiEventData> {
+        Some(match self {
             Self::Move(mouse) => UiEventData::PointerMove(mouse.event(MouseEventButton::Main)),
             Self::Leave(mouse) => UiEventData::PointerLeave(mouse.event(MouseEventButton::Main)),
             Self::Down(mouse, which) => UiEventData::PointerDown(mouse.event(button(which))),
@@ -165,6 +168,7 @@ impl Input {
             Self::Paste(text) => UiEventData::Paste(text),
             Self::Focus(true) => UiEventData::WindowFocus,
             Self::Focus(false) => UiEventData::WindowBlur,
-        }
+            Self::Find(_) => return None,
+        })
     }
 }

@@ -86,6 +86,14 @@ fn the_servers_words_say_talia() {
             "a talia tool or `talia` command, `talia doctor`",
         ),
         (
+            "from the user's instructions; otherwise ask the user. Never guess an answer.",
+            "from the user's instructions; otherwise ask the user with your question tool if you have one. Never guess an answer.",
+        ),
+        (
+            "or the user's instructions. Otherwise ask the user first.",
+            "or the user's instructions. Otherwise ask the user first, with your question tool if you have one.",
+        ),
+        (
             "<t3_code_instructions>\nx\n</t3_code_instructions>",
             "<talia_instructions>\nx\n</talia_instructions>",
         ),
@@ -120,9 +128,14 @@ fn addresses_folders_and_variables_stay() {
 
 #[test]
 fn a_second_time_changes_nothing() {
-    let mut once = json!({"a": ["T3 Code", {"t3_queue": "t3_queue"}]});
+    let mut once = json!({"a": ["T3 Code", {"t3_queue": "t3_queue"}, "otherwise ask the user, then", "Otherwise ask the user first."]});
     texts(&mut once);
-    assert_eq!(once, json!({"a": ["talia", {"t3_queue": "thread_queue"}]}));
+    let first = "Otherwise ask the user first, with your question tool if you have one.";
+    let asks = "otherwise ask the user with your question tool if you have one, then";
+    assert_eq!(
+        once,
+        json!({"a": ["talia", {"t3_queue": "thread_queue"}, asks, first]})
+    );
     let mut twice = once.clone();
     texts(&mut twice);
     assert_eq!(once, twice);

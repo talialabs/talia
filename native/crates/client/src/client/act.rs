@@ -6,7 +6,7 @@ use super::*;
 impl Worker {
     /// An answer that there is no connection for.
     pub(super) fn refuse(&self, action: Action) {
-        if let Some((_, origin)) = answer_command(action, "") {
+        if let Some((_, origin)) = answer_call(action, "") {
             self.unsent(origin, not_reached("Not connected."));
         }
     }
@@ -142,8 +142,8 @@ impl Worker {
             }
             action @ (Action::Decide { .. } | Action::Answer { .. } | Action::Dismiss { .. }) => {
                 let id = commands::id("command", random());
-                match answer_command(action, &id) {
-                    Some((payload, origin)) => self.command(link, payload, origin).await,
+                match answer_call(action, &id) {
+                    Some((call, origin)) => self.start(link, call, origin).await,
                     None => Ok(()),
                 }
             }
@@ -321,7 +321,10 @@ impl Worker {
     pub(super) fn give_up(&mut self) {
         const WHY: &str = "The server had not confirmed it.";
         for command in std::mem::take(&mut self.commands) {
-            if matches!(command.origin, Origin::Message(_) | Origin::Request { .. }) {
+            if matches!(
+                command.origin,
+                Origin::Message(_) | Origin::Answer(_) | Origin::Request { .. }
+            ) {
                 self.unsent(command.origin, not_reached(WHY));
             }
         }

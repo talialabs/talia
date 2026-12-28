@@ -748,12 +748,13 @@ fn resolve_cpu_needs_gpu(why: NeedsGpu, scene: &Scene<'_>) -> (NeedsGpu, Option<
     super::record_needs_gpu(why, element.as_deref(), first_frame, waits_for_gpu);
 }
 
-/// Schedules a timer backoff matching `win`'s monitor refresh interval (default 60 Hz).
+/// Schedules a timer backoff matching `win`'s monitor refresh interval (default 60 Hz), counted
+/// from when the frame just drawn began (`next_frame_at`).
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-#[doc(hidden)] pub fn backoff_to_refresh(win: &mut Win) {
+#[doc(hidden)] pub fn backoff_to_refresh(win: &mut Win, started: Instant) {
     let mon = win.window.current_monitor();
     let mhz = mon.and_then(|m| m.refresh_rate_millihertz());
-    let next = crate::time::now() + super::monitor_frame_interval(mhz);
+    let next = super::next_frame_at(started, crate::time::now(), super::monitor_frame_interval(mhz));
     win.backoff_step(BackoffEvent::At(next));
 }
 

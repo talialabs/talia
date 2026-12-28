@@ -657,7 +657,9 @@ fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
         return true;
     }
     let queue = main.follow_up_queues(false);
-    let taken = main.send_then(tx, queue, Some(then));
+    let taken = main.feedback_uploading()
+        || main.feedback_command()
+        || main.send_then(tx, queue, Some(then));
     if taken {
         composer::focus(main, tx);
     }

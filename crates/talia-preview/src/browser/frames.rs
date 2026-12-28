@@ -318,6 +318,7 @@ impl Tab {
             self.tell_in(&session, domain, json!({}));
         }
         self.record_copies_apart(&session);
+        self.keep_control_wheel_apart(&session);
         self.intercept_apart(&session);
         self.follow_apart(&session);
         if let Some(identity) = chrome::identity(&self.browser.product, &self.browser.user_agent) {

@@ -6,14 +6,14 @@ use std::io::{self, Read, Write};
 use std::ops::Range;
 
 use serde_json::{Value, json};
-use talia_native_page::{Beside, Bytes, Input, Look, Scroller, Size, Told};
+use talia_native_page::{Beside, Bytes, Input, Look, Scroller, Size, TALLEST, Told};
 
 use crate::pdf::wire::{receive, send};
 
 /// How many of the screen's rows one piece of a page's picture has; the last one may have fewer.
 pub const STRIP: u32 = 512;
 /// No page is painted wider than this, in the screen's pixels, nor taller.
-const LARGEST: (u32, u32) = (8_192, 65_535);
+const LARGEST: (u32, u32) = (8_192, TALLEST);
 
 /// What the app asks. Every page has a number of its own.
 #[derive(Clone, Debug, PartialEq)]
@@ -134,7 +134,8 @@ impl Ask {
                 let long = |bytes: &Option<Bytes>| bytes.as_ref().map(Bytes::len);
                 let files = beside.files.iter();
                 let files: Vec<_> = files.map(|(name, bytes)| (name, long(bytes))).collect();
-                head["beside"] = json!({"files": files, "all": beside.is_all, "html": html.len()});
+                head["beside"] = json!({"files": files, "all": beside.is_all, "html": html.len(),
+                    "chapter": beside.chapter});
                 let bytes = beside.files.values().flatten();
                 let mut body = html.clone().into_bytes();
                 bytes.for_each(|bytes| body.extend_from_slice(bytes));
@@ -170,7 +171,12 @@ impl Ask {
                         files.insert(name, long.map(|long| rest.split_to(long)));
                     }
                     let is_all = said["all"] == true;
-                    Some(Beside { files, is_all })
+                    let chapter = part(&said["chapter"])?;
+                    Some(Beside {
+                        files,
+                        is_all,
+                        chapter,
+                    })
                 }
             };
             return Ok(Self::Open {
@@ -299,7 +305,7 @@ impl Said {
 
 #[cfg(test)]
 mod tests {
-    use talia_native_page::Mouse;
+    use talia_native_page::{Chapter, Mouse};
 
     use super::*;
 
@@ -332,6 +338,11 @@ mod tests {
                         ("c/d.png".into(), Some(Bytes::from_static(&[0, 255]))),
                     ]),
                     is_all: true,
+                    chapter: Some(Chapter {
+                        address: "text/one.xhtml".into(),
+                        is_plain: true,
+                        ..Chapter::default()
+                    }),
                 }),
             },
             Ask::Resize { page: 2, size },

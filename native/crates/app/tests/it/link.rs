@@ -12,7 +12,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::mcp_sign_in::{heard, on_screen, path, press, sent};
 use crate::server::until;
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, settle, stands};
 
 const CODE: &str = "PAIR-hush-9920";
 const UNANSWERED: &str = "Could not answer the request. Try again.";
@@ -110,6 +110,7 @@ fn another_thread_wipes_the_code_and_decline_sends_no_code() {
     assert!(!open(&runtime));
 
     let mut runtime = scene("link");
+    stands(&mut runtime);
     press(&mut runtime, "Decline");
     let calls = sent(&runtime, METHOD);
     assert_eq!(calls.len(), 1);
@@ -164,6 +165,7 @@ fn a_real_servers_link_is_declined_from_the_card_and_the_agent_goes_on() {
     });
     runtime.frame(FRAME);
     assert!(on_screen(&runtime, "Machine: the studio machine"));
+    stands(&mut runtime);
     press(&mut runtime, "Decline");
     until(&mut runtime, "the agent to hear it", |runtime| {
         cards(runtime) == [State::Declined]

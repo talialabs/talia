@@ -18,6 +18,7 @@ use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::send::Picture;
 
 use super::Main;
+use super::answer_files::is_answer_key;
 use super::notices::Notice;
 use super::quotes::{written, written_before};
 use super::turns::is_edit_key;
@@ -390,8 +391,8 @@ impl Main {
 
     fn put_link(&mut self, thread: &str, link: &str, after: &str) {
         // The edit of a queued message shows what it adds beside its words, which are no draft.
-        // Neither has the report box, which shows what is attached over its words.
-        if is_edit_key(thread) || thread == WRITING {
+        // Neither has an answer or the report box, which show what is attached over their words.
+        if is_edit_key(thread) || is_answer_key(thread) || thread == WRITING {
             return;
         }
         let mut then = String::new();

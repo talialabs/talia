@@ -913,7 +913,8 @@ impl Main {
             _ => {
                 let before = self.dictation.next;
                 self.start_dictation();
-                return self.dictation.next != before;
+                // The key is used up where it is refused: it must not reach the field.
+                return self.dictation.next != before || self.types_a_secret();
             }
         }
         true
@@ -981,6 +982,13 @@ impl Main {
         self.let_dictation_go(now);
     }
 
+    /// Whether the keyboard is in a card that asks for a secret, in any pane: in a side chat's,
+    /// the key for dictation is run for the thread's.
+    fn types_a_secret(&self) -> bool {
+        let panes = self.of_all_panes(|main| main.secrets.has_keyboard());
+        panes.into_iter().any(|has| has)
+    }
+
     fn start_dictation(&mut self) {
         if self.dictating_elsewhere() {
             return;
@@ -997,6 +1005,11 @@ impl Main {
             return;
         };
         if self.dictation.source.is_none() || (audio && !self.room_for(&thread)) {
+            return;
+        }
+        // What is said here would be written into the message.
+        if self.types_a_secret() {
+            self.notify(Notice::error("Dictation is off while a secret is typed."));
             return;
         }
         if !audio {
@@ -1299,6 +1312,19 @@ impl Main {
         }
     }
 
+    /// The keyboard has gone into a card that asks for a secret: what is said from now on is not
+    /// for the message or the answer. What was said before is written down.
+    pub(super) fn stop_dictating_for_a_secret(&mut self) {
+        let run = self.dictation.run.as_ref();
+        if run.is_some_and(|run| {
+            run.note.is_none()
+                && run.aimed.is_none()
+                && matches!(run.phase, Phase::Preparing | Phase::Recording)
+        }) {
+            self.finish_dictation();
+        }
+    }
+
     /// Closes the microphone and forgets the recording.
     pub fn cancel_dictation(&mut self) {
         let aimed = self.dictation.run.as_mut();
@@ -1502,10 +1528,10 @@ impl Main {
         for event in events {
             match event {
                 Event::Voice { number, heard } => self.voice_heard(number, heard),
-                event
-                @ (Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }) => {
-                    self.heard(event)
-                }
+                event @ (Event::Sent { .. }
+                | Event::NotSent { .. }
+                | Event::Taken { .. }
+                | Event::NotAnswered { .. }) => self.heard(event),
                 _ => {}
             }
         }
@@ -1585,7 +1611,7 @@ impl Main {
     }
 
     /// Runs in the pane whose thread the recording is of, if one shows it.
-    fn where_dictated<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> Option<T> {
+    pub(super) fn where_dictated<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> Option<T> {
         // A pull request's field is in the pane it was recorded in, while that one is there.
         let field = self.field_pane().filter(|pane| self.panes().contains(pane));
         let thread = self.dictation.thread();
@@ -1954,6 +1980,10 @@ impl Main {
             } else if self.holds_linked() {
                 // Nor are a link's words sent, which may have come while the person spoke.
                 self.notify(Notice::error(LINKED));
+            } else if self.feedback_typed() {
+                // The press came before these words did: what goes to OpenAI takes its own.
+                let why = "Press Send again.";
+                self.notify(Notice::warning("Feedback not sent").text(why));
             } else {
                 self.send_as(tx, send.queue);
                 self.waits_for_spoken_words();

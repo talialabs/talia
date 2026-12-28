@@ -54,7 +54,14 @@ pub struct State {
     held: bool,
     /// What waits for an answer.
     pub(super) asks: pill_asks::State,
+    /// What the user has to do and has been closed over. Each new one opens once, also one that
+    /// is asked for again.
+    shut: HashSet<Shut>,
 }
+
+/// A thread, a task that waits for the user, and since when it does: marked anew, it is another
+/// wait, as with "Done".
+type Shut = (Option<String>, String, Option<String>);
 
 /// What the pill is about. Another one is another pill: it does not stay open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +70,8 @@ pub enum About {
     Approval,
     /// A question waits for its answer, likewise.
     Asked,
+    /// A secret or a link is asked for, on a card with buttons of its own.
+    Card,
     /// One of them was just answered.
     Answered,
     /// Something runs that only the user can finish.
@@ -88,7 +97,7 @@ impl About {
 
     /// It waits for an answer.
     pub(crate) fn asks(self) -> bool {
-        matches!(self, Self::Approval | Self::Asked)
+        matches!(self, Self::Approval | Self::Asked | Self::Card)
     }
 }
 
@@ -116,6 +125,12 @@ impl Main {
         }
     }
 
+    /// Whether a thread that is shown beside another takes messages there.
+    pub(crate) fn writes_beside(&self, thread: &str) -> bool {
+        let row = self.view.shell.thread(thread);
+        row.is_none_or(|row| row.runs_under.is_none())
+    }
+
     fn is_connected(&self) -> bool {
         matches!(self.view.connection, Connection::Connected { .. })
     }
@@ -141,12 +156,6 @@ impl Main {
                 self.pill.turned.take_if(turn);
             }
             self.pill.ran = ran;
-        }
-        // What the user opened is not what may need them next.
-        if { self.pill.turned.as_ref() }.is_some_and(|(_, about)| *about == About::ForUser)
-            && self.background_lines().0.is_none()
-        {
-            self.pill.turned = None;
         }
         if !self.pill_tells() {
             return;
@@ -420,7 +429,29 @@ impl Main {
     }
 
     fn pill_opens(&self, about: About) -> bool {
+        if about == About::ForUser {
+            let needs = self.needs_of_user();
+            return needs
+                .iter()
+                .any(|need| !need.iter().all(|one| self.pill.shut.contains(one)));
+        }
         about.opens_itself() && !(about.asks() && self.pill.held)
+    }
+
+    /// Each thing the user has to do for what runs, by the tasks that wait for it.
+    fn needs_of_user(&self) -> Vec<Vec<Shut>> {
+        let thread = self.thread_id().map(str::to_owned);
+        let Some(line) = self.background_lines().0 else {
+            return Vec::new();
+        };
+        let marked = |id: &String| {
+            let shown = line.tasks.iter().find(|shown| shown.task.id == *id);
+            let at = shown.and_then(|shown| shown.task.needs_user_at.clone());
+            (thread.clone(), id.clone(), at)
+        };
+        { line.needs().into_iter() }
+            .map(|need| need.tasks.iter().map(marked).collect())
+            .collect()
     }
 
     /// The question in the pill while it is there to be read.
@@ -483,7 +514,18 @@ impl Main {
         if open {
             self.pill.looked = Some(self.time_noted());
         }
-        self.pill.turned = turned.then_some((thread, about));
+        if about == About::ForUser {
+            // Closed, these stay closed; one that comes later opens.
+            for need in self.needs_of_user().into_iter().flatten() {
+                match open {
+                    true => self.pill.shut.insert(need),
+                    false => self.pill.shut.remove(&need),
+                };
+            }
+            self.pill.turned = None;
+        } else {
+            self.pill.turned = turned.then_some((thread, about));
+        }
         if about == About::Asked && !self.pill_is_open(about) {
             self.finish_answer_dictation();
         }

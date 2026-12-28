@@ -3,12 +3,14 @@
 use std::sync::Arc;
 
 use serde_json::json;
+use talia_native_client::rewind::{Facts, ThreadRecord};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::{
     Continuation, Kind, Queued, RunStatus, RunTimes, Status, ThreadFold,
 };
 use talia_native_client::turns::banners::{Goal, Limited, RunStop};
 
+use crate::app::feedback::Status as Feedback;
 use crate::app::{App, Main};
 use crate::scenes::{NOW, answer, item, show, thread_of, user};
 
@@ -203,6 +205,57 @@ fn row(main: &mut Main, change: impl FnOnce(&mut ThreadRow)) {
     let shell = Arc::make_mut(&mut main.view.shell);
     if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
         change(Arc::make_mut(row));
+    }
+}
+
+/// A thread that Codex has worked in, for `/feedback`.
+pub(crate) fn codex(app: &mut App, dark: bool) {
+    codex_says(app, dark, "It now starts with the first reading.");
+}
+
+/// The same where the agent's answer is `words`.
+pub(crate) fn codex_says(app: &mut App, dark: bool, words: &str) {
+    let items = vec![
+        user("ask", "r1", "Make the fog signal start at once."),
+        answer("first-words", "r1", words),
+    ];
+    let mut thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    thread.rewind = Arc::new(Facts {
+        thread: ThreadRecord {
+            active_provider_thread_id: Some("agent-1".into()),
+            ..ThreadRecord::default()
+        },
+        ..Facts::default()
+    });
+    show(app, dark, thread);
+    let Some(main) = app.main_mut() else { return };
+    let Some((account, _)) = main.usage_account() else {
+        return;
+    };
+    let mut config = main.server_config().value().clone();
+    let codex = json!({"instanceId": account, "driver": "codex"});
+    match config["providers"].as_array_mut() {
+        Some(providers) => {
+            match providers
+                .iter_mut()
+                .find(|one| one["instanceId"] == codex["instanceId"])
+            {
+                Some(one) => one["driver"] = "codex".into(),
+                None => providers.push(codex),
+            }
+        }
+        None => config["providers"] = json!([codex]),
+    }
+    main.set_config(&config);
+}
+
+/// The notice of feedback that OpenAI has.
+pub(crate) fn feedback_sent(app: &mut App, dark: bool) {
+    codex(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.show_feedback(Feedback::Sent(
+            "0199f2c4-7b1e-7d2a-9c11-3a5e6f7b8c9d".to_owned(),
+        ));
     }
 }
 

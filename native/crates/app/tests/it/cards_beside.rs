@@ -1,15 +1,18 @@
 //! A card in the pane without the keyboard: it answers for the thread of its own pane, and what is
 //! typed into it goes nowhere else.
 
+use std::sync::Arc;
+
 use rune::{Key, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, PaneId, Server};
 use talia_native_client::Action;
+use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::forks::side_faults::{hear, item, side_scene};
 use crate::mcp_sign_in::press;
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{scene, settle, stands};
 
 /// The path of what ends like this in a pane. Parts without a name are left out of the ending.
 fn path_in(runtime: &Runtime<App>, pane: PaneId, holds: &str, end: &str) -> String {
@@ -65,6 +68,10 @@ fn a_card_beside_answers_for_its_own_thread() {
     assert!(other.secrets.form("secret-beside").is_none(), "left pane");
     assert_eq!(&*other.draft.text, "");
 
+    // One card at a time stands over the field: on to the one that asks for a link.
+    let next = path_in(&runtime, right, "pill:", "/ask-after");
+    runtime.click(&next);
+    settle(&mut runtime);
     // Its dialog is drawn for the pane with the keyboard, so opening it takes that.
     runtime
         .state
@@ -90,6 +97,57 @@ fn a_card_beside_answers_for_its_own_thread() {
     assert!(right.link_cards.dialog().is_none());
 }
 
+/// Two panes each ask for a secret: the line of each leads to the field of its own pane.
+#[test]
+fn of_two_panes_that_ask_for_a_secret_each_gets_its_own_words() {
+    let mut runtime = scene("beside-cards");
+    let left = main_of(&runtime).pane();
+    let right = main_of(&runtime).pane_of("t3").expect("the right pane");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut asked = (view.beside["t3"].thread.items.iter())
+            .find(|item| item.id == "secret-beside")
+            .map(|item| Item::clone(item))
+            .expect("the card of the right");
+        asked.id = "secret-left".to_owned();
+        if let Kind::Secret(asked) = &mut asked.kind {
+            asked.thread = "t1".to_owned();
+        }
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        let items = thread.items.iter().cloned();
+        thread.items = items.chain([Arc::new(asked)]).collect();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+
+    // The keyboard is on the left when the line of the right is pressed.
+    for (pane, words) in [(right, "for-right"), (left, "for-left")] {
+        let line = path_in(&runtime, pane, "/card-waits", "card-waits");
+        runtime.click(&line);
+        settle(&mut runtime);
+        let field = path_in(&runtime, pane, "/secret/fields/field-0/", "/input");
+        runtime.click(&field);
+        for letter in words.chars() {
+            runtime.key(Key::Text(letter.to_string()).into());
+        }
+        settle(&mut runtime);
+        let save = path_in(&runtime, pane, "/secret/", "save");
+        runtime.click(&save);
+        settle(&mut runtime);
+    }
+    assert_eq!(
+        sent(&runtime, "secrets.answerRequest"),
+        [
+            json!({"threadId": "t3", "turnItemId": "secret-beside",
+                "answer": {"type": "save", "secret": "for-right"}}),
+            json!({"threadId": "t1", "turnItemId": "secret-left",
+                "answer": {"type": "save", "secret": "for-left"}}),
+        ]
+    );
+}
+
 /// A card that waits can still be answered after a look at another server.
 #[test]
 fn every_card_that_waits_can_be_answered_after_another_server_was_shown() {
@@ -100,6 +158,8 @@ fn every_card_that_waits_can_be_answered_after_another_server_was_shown() {
         runtime
     };
     let mut runtime = back("secret");
+    // What asks over the message field hears the pointer once it stands still.
+    stands(&mut runtime);
     press(&mut runtime, "Decline");
     assert_eq!(sent(&runtime, "secrets.answerRequest").len(), 1);
 

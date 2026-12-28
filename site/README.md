@@ -23,10 +23,21 @@ The close-ups (`src/app/panes-*.webp` and so on) do not follow by themselves: `s
 
 Scrolling stays smooth on slow devices as long as what follows the scroll only slides or stretches (`translate`, `transform`): the browser then moves finished layers by itself, even while the page is busy. A `clip-path`, a size or a colour that follows the scroll is painted again at each step. Browsers without `animation-timeline` get the same movement from `page.js`. Each close-up has a `-small` one for phones and plain screens, because a picture takes 4 bytes a pixel once it is unpacked.
 
-The page needs no script to be read. Its numbers have a date: `numbers.json` for the calls, the table in `src/pages/t3-code.html`, the bars on the front page (their lengths are in `style.css`) and the table in the README of the repository for the speed, all from a run of `bench/apps`; name both versions and the rows where talia is slower. When one is counted or measured again, change it, its date and its heading.
+The page needs no script to be read. Its numbers have a date: `numbers.json` for the calls that talia answers. When they are counted again, change them and the date.
+
+Everything about speed comes from one run of `bench/apps` in `benchmarks.json`: the page of the benchmarks with each round (`src/pages/benchmarks.html`), the tables of `src/pages/t3-code.html` (`{{row mac: the row of the run = the words on the page}}`) and the bars on the front page (`src/races.html`), with their lengths, versions and dates. The table in the README of the repository comes from it too. Only whole runs count, never rows of different runs. When a number was wrong, it goes into "What we had wrong" on the page of the benchmarks.
+
+```sh
+site/refresh take [run]   # the newest whole run on main (or this one): a new branch with its numbers, everything built; needs ffmpeg
+site/refresh deploy       # after the merge: puts origin/main online and compares every page; needs a signed-in wrangler
+```
+
+A run starts every night at 05:00 UTC, and a scheduled task takes it over in the morning, merges and deploys. `take` says in which rows the better app is another than before. It refuses a run in which rows are missing; after rows were renamed or taken out on purpose, `ROWS_GONE=1 site/refresh take <run>`. The build stops when a bar of the front page is of a row in which talia is not clearly better any more, when T3 Code is no longer quicker at finding words or better at a few more rows, when talia is not better in most rows, when a Mac is not an M1, or when a row that a page shows is missing. Then the words need a person or an agent.
 
 `robots.txt` and `sitemap.xml` tell search engines about the page, and the block `application/ld+json` in `src/index.html` gives them its name. Cloudflare can put its own lines in front of `robots.txt`; look at the live file after a deploy.
 
 The style and the script are inside of each page, so the first picture needs one answer of the server; `_headers` allows them by their hash, which `build.mjs` writes. So a style or script that is changed by hand in `public/` is blocked. On the front page the sections further down are laid out at the first sign of a visitor (a movement, a scroll, a key): a new kind of section needs its rough height in `style.css`, `--tall`.
+
+`src/pages/privacy.html` and `terms.html` are about Talia Connect. What they promise has to be true of `connect/service`, `connect/page` and the companies behind them: whoever changes what is kept, for how long or by whom changes the page in the same pull request, with the date under "Changes". The person named there decides about both.
 
 The font is Archivo, under the SIL Open Font License (`src/archivo-LICENSE.txt`), cut down to what the pages use: ASCII and a few signs (© · × é – — ‘ ’ “ ” …), weight 450 to 800, width 100 to 125 %. Another letter or weight needs a new cut from the whole font: `fonttools varLib.instancer Archivo.ttf wght=450:800 wdth=100:125`, then `pyftsubset` with `--flavor=woff2 --layout-features=kern,liga,mark,mkmk,ccmp,locl,tnum,rvrn`. Leave its hinting in: without it the text runs wider.

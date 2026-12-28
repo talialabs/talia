@@ -2,7 +2,7 @@
 //! same rows, as `talia-log/tests/upstream/purge.mjs` recorded them.
 
 use anyhow::Result;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_kernel::Reads;
 use talia_model::ThreadId;
 use talia_reads::SqlReads;
@@ -11,6 +11,10 @@ use talia_store::rusqlite::types::Value as Sql;
 use talia_store::{Options, StateDir, Store};
 
 const RECORDED: &str = include_str!("../../../talia-log/tests/upstream/expected/purge.json");
+
+const INSERT: &str = "INSERT INTO orchestration_v2_projection_turn_items
+    (turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json)
+    VALUES (?1, 'thread:1', 1, 'user_input_request', 'completed', '', ?2)";
 
 #[tokio::test]
 async fn a_thread_names_the_files_upstream_finds_for_it() -> Result<()> {
@@ -48,5 +52,34 @@ async fn a_thread_names_the_files_upstream_finds_for_it() -> Result<()> {
             assert_eq!(found, expected, "{thread}, shown included: {include_shown}");
         }
     }
+    Ok(())
+}
+
+/// Muse takes 500 characters: the driver keeps a longer answer in a file, and
+/// deleting the thread has to find it.
+#[tokio::test]
+async fn a_long_answer_to_muse_is_among_the_threads_files() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(directory.path()))).await?;
+    let request = |driver: &str| format!("runtime-request:provider:{driver}:one");
+    let item = |driver: &str| {
+        let answers = json!({"long": "a".repeat(501), "short": "a".repeat(500)});
+        let answer = json!({"answers": answers, "attachmentsByQuestionId": {}});
+        json!({"requestId": request(driver), "questionAnswer": answer}).to_string()
+    };
+    let items = [("one", item("muse")), ("two", item("codex"))];
+    store
+        .write(move |tx| -> Result<(), talia_store::Error> {
+            for (id, payload) in &items {
+                tx.execute(INSERT, [id, payload.as_str()])?;
+            }
+            Ok(())
+        })
+        .await?;
+    let thread = ThreadId::new("thread:1")?;
+    let reads = SqlReads::new(store);
+    let found = reads.thread_attachment_ids(&thread, false).await?;
+    let file = talia_prims::ids::muse_answer_file("thread:1", &request("muse"), "long");
+    assert_eq!(found, Vec::from_iter(file));
     Ok(())
 }
