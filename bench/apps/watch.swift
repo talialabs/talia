@@ -6,6 +6,10 @@
 //  "dot": whether every picture is to be recorded, "look": the part of the window that is compared, else the conversation, "after": [steps], not timed}
 // A step: {"key": "cmd+3"} | {"type": "words"} | {"wait": ms} | {"scroll": points, "for": seconds} | {"launch": <app>}
 //   | {"keys": "words", "every": ms}, whose letters are timed one by one.
+//   | {"until": <picture>, "look": [part of the screen], "most": ms}: waits until the text of that part stands on the screen
+//   | {"key": "cmd+3", "unless": <picture>, "look": [part of the screen], "every": ms}: again and again until it stands there
+// These pictures are what "keep": <file> wrote at the end of an earlier task. Both only after a "launch", when the whole
+// screen is recorded; "look" is then a part of the screen too.
 // Times count from the first of "do", by the moment a frame was on the display.
 //   watch screen      the largest size up to 1920 points that the display offers
 import AppKit
@@ -121,6 +125,30 @@ final class Tape: NSObject, SCStreamOutput, SCStreamDelegate {
   }
   func stream(_ stream: SCStream, didStopWithError error: Error) { FileHandle.standardError.write(Data("the recording stopped: \(error)\n".utf8)) }
 }
+let tape = Tape()
+/// Text and signs: what differs from most of its own line, so that a marked row or another shade of the page is the same.
+func ink(_ grey: [UInt8], _ look: [Double]) -> Set<Int> {
+  let h = grey.count / W
+  let x0 = Int(Double(W) * look[0]), x1 = Int(Double(W) * (look[0] + look[2]))
+  let y0 = Int(Double(h) * look[1]), y1 = Int(Double(h) * (look[1] + look[3]))
+  var found = Set<Int>()
+  for y in y0..<y1 {
+    let line = Array(grey[(y * W + x0)..<(y * W + x1)])
+    let usual = Int(line.sorted()[line.count / 2])
+    for (i, value) in line.enumerated() where abs(Int(value) - usual) > 25 { found.insert(y * W + x0 + i) }
+  }
+  return found
+}
+/// Whether the text of a kept picture stands on the screen now: at least four fifths of it, because the times in the list go on.
+func stands(_ file: String, _ look: [Double]) throws -> () -> Bool {
+  let kept = [UInt8](try Data(contentsOf: URL(fileURLWithPath: file)))
+  let wanted = ink(kept, look)
+  guard wanted.count > 200 else { throw Failure(why: "no text in \(file)") }
+  return {
+    guard let now = tape.lock.withLock({ tape.frames.last?.grey }), now.count == kept.count else { return false }
+    return ink(now, look).intersection(wanted).count * 5 >= wanted.count * 4
+  }
+}
 func picture(_ grey: [UInt8], _ h: Int, _ file: String) {
   let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: W, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 1, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceWhite, bytesPerRow: W, bitsPerPixel: 8)!
   grey.withUnsafeBufferPointer { rep.bitmapData!.update(from: $0.baseAddress!, count: W * h) }
@@ -164,8 +192,23 @@ func letter(_ unit: UInt16) {
   }
 }
 var pressed: [UInt64] = []
+/// When the task began, when what it waited for was there, and how often the key was pressed until it did something.
+var start: UInt64 = 0, came: Double?, presses = 0
 func perform(_ step: [String: Any]) throws {
-  if let combination = step["key"] as? String { try key(combination) }
+  let look = step["look"] as? [Double] ?? [0, 0, 1, 1]
+  if let file = step["until"] as? String, let most = step["most"] as? Double {
+    let there = try stands(file, look), from = mach_absolute_time()
+    while came == nil, ms(from, mach_absolute_time()) < most { if there() { came = ms(start, mach_absolute_time()) } else { usleep(8_000) } }
+  }
+  if let combination = step["key"] as? String, let file = step["unless"] as? String, let every = step["every"] as? Double {
+    let there = try stands(file, look)
+    while !there(), ms(start, mach_absolute_time()) < seconds * 1000 - 2000 {
+      try key(combination)
+      presses += 1
+      let from = mach_absolute_time()
+      while ms(from, mach_absolute_time()) < every, !there() { usleep(8_000) }
+    }
+  } else if let combination = step["key"] as? String { try key(combination) }
   if let words = step["type"] as? String { for unit in words.utf16 { letter(unit) } }
   if let words = step["keys"] as? String { for unit in words.utf16 { pressed.append(mach_absolute_time()); letter(unit); usleep(UInt32((step["every"] as? Int ?? 150) * 1000 - 8_000)) } }
   if let pause = step["wait"] as? Int { usleep(UInt32(pause * 1000)) }
@@ -213,7 +256,6 @@ set.queueDepth = 8
 set.pixelFormat = kCVPixelFormatType_32BGRA
 set.showsCursor = false
 let filter = SCContentFilter(display: display, excludingWindows: [])
-let tape = Tape()
 let stream = SCStream(filter: filter, configuration: set, delegate: tape)
 try stream.addStreamOutput(tape, type: .screen, sampleHandlerQueue: DispatchQueue(label: "tape", qos: .userInteractive))
 // macOS leaves a small change out of the recording now and then, a single letter, until something else changes. So a dot in
@@ -243,7 +285,7 @@ try await Task.sleep(nanoseconds: 800_000_000)
 
 let before = use()
 measuring = true
-let start = mach_absolute_time()
+start = mach_absolute_time()
 let peak = UnsafeMutablePointer<Double>.allocate(capacity: 1)
 peak.pointee = before.memory
 let looks = DispatchQueue(label: "use", qos: .utility)
@@ -266,10 +308,18 @@ var out: [String: Any] = [
 ]
 let later = frames.filter { $0.at >= start }
 out["frames"] = later.count
+if let came { out["came_ms"] = round1(came) }
+if presses > 0 { out["presses"] = presses }
+if let last = frames.last, let file = given["keep"] as? String { try Data(last.grey).write(to: URL(fileURLWithPath: file)) }
+// Where the window stands, in parts of the screen.
+if launches, let place = try await ownWindow()?.frame {
+  let parts: [CGFloat] = [(place.minX - area.minX) / area.width, (place.minY - area.minY) / area.height, place.width / area.width, place.height / area.height]
+  out["place"] = parts.map { Double($0) }
+}
 if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? frames.first {
   let all = 0..<W, full = 0..<H
   // Where the conversation stands: right of the list, under the bar at the top, above the message field.
-  let look = launches || given["crop"] != nil ? [0, 0, 1, 1] : given["look"] as? [Double] ?? [0.30, 0.10, 0.66, 0.68]
+  let look: [Double] = given["look"] as? [Double] ?? (launches || given["crop"] != nil ? [0, 0, 1, 1] : [0.30, 0.10, 0.66, 0.68])
   let xs = Int(Double(W) * look[0])..<Int(Double(W) * (look[0] + look[2])), ys = Int(Double(H) * look[1])..<Int(Double(H) * (look[1] + look[3]))
   func apart(_ a: [UInt8], _ b: [UInt8], _ xs: Range<Int>, _ ys: Range<Int>) -> Double {
     var n = 0
@@ -293,6 +343,8 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     out["first_ms"] = at(begun)
     out["shown_ms"] = at(stays(nearly))
     out["still_ms"] = at(stays(0.004))
+    // The last small thing too, such as a number that comes later.
+    out["whole_ms"] = at(stays(0.001))
     // It was still changing when the recording ended: the time is not that of the end.
     if given["dot"] as? Bool == true, stays(nearly).map({ ms(start, some[$0].at) > seconds * 1000 - 500 }) ?? true { out["error"] = "not finished in \(seconds) s" }
     if steps.contains(where: { $0["scroll"] != nil }) {
@@ -300,7 +352,22 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
       let edges = [start] + later.map(\.at).filter { $0 < done } + [done]
       let gaps = zip(edges.dropFirst(), edges).map { ms($1, $0) }
       out["gap_ms"] = (gaps.max() ?? 0).rounded()
-      out["stutters"] = gaps.filter { $0 > 50 }.count
+      let stood = gaps.filter { $0 > 50 }
+      out["stutters"] = stood.count
+      out["stood_ms"] = stood.reduce(0, +).rounded()
+      out["wheel_ms"] = ms(start, done).rounded()
+      let turning = later.filter { $0.at < done }
+      out["moves"] = turning.count
+      // How long half of the page or more had nothing on it: text that had not come yet. Between the list and what stands at the right.
+      let page = [0.30, 0.10, 0.40, 0.60], top = Int(Double(H) * page[1]), bottom = Int(Double(H) * (page[1] + page[3]))
+      var bare = 0.0
+      for (i, frame) in turning.enumerated() {
+        let written = Set(ink(frame.grey, page).map { $0 / W })
+        var empty = 0, most = 0
+        for y in top..<bottom { empty = written.contains(y) ? 0 : empty + 1; most = max(most, empty) }
+        if most * 2 >= bottom - top { bare += ms(frame.at, i + 1 < turning.count ? turning[i + 1].at : done) }
+      }
+      out["bare_ms"] = bare.rounded()
     }
     out["curve"] = zip(some, left).map { [ms(start, $0.at).rounded(), ($1 * 1000).rounded() / 1000] }.enumerated().filter { $0.offset < 40 || $0.offset % 8 == 0 }.map { $0.element }
     if let folder = given["pictures"] as? String {
