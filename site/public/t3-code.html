@@ -227,7 +227,7 @@ position: sticky; top: 0; height: 100lvh; overflow: clip; isolation: isolate;
 .race b { font: 800 clamp(20px, 2.6vw, 48px)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.03em; }
 .race .us { color: var(--ink); }
 .race .us i { background: var(--pink); }
-.r1 .us { --w: 17.9%; } .r2 .us { --w: 19.4%; } .r3 .us { --w: 38.6%; } .r4 .us { --w: 26.3%; }
+.r1 .us { --w: 17.4%; } .r2 .us { --w: 21%; } .r3 .us { --w: 33.7%; } .r4 .us { --w: 21.3%; }
 .vow { display: grid; gap: 20px; }
 .vow p:first-child { font-size: clamp(21px, 2.2vw, 40px); line-height: 1.3; font-weight: 600; max-width: 27em; text-wrap: pretty; }
 .vow .note { max-width: 46em; }
@@ -328,14 +328,14 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 <section class="fast">
 <h2>Less memory. Quicker to start.</h2>
   <div class="races">
-    <div class="race r1"><h3>Memory with four agents, on a Mac</h3><p class="us"><i></i><b>156 MB</b> talia</p><p><i></i><b>872 MB</b> T3 Code</p></div>
-    <div class="race r2"><h3>Start, until you see your threads</h3><p class="us"><i></i><b>1.08 s</b> talia</p><p><i></i><b>5.55 s</b> T3 Code</p></div>
-    <div class="race r3"><h3>Opening a thread of 30,000 items</h3><p class="us"><i></i><b>269 ms</b> talia</p><p><i></i><b>696 ms</b> T3 Code</p></div>
-    <div class="race r4"><h3>Processor, when nothing happens</h3><p class="us"><i></i><b>0.7 %</b> talia</p><p><i></i><b>2.7 %</b> T3 Code</p></div>
+    <div class="race r1"><h3>Memory with four agents, on a Mac</h3><p class="us"><i></i><b>153 MB</b> talia</p><p><i></i><b>877 MB</b> T3 Code</p></div>
+    <div class="race r2"><h3>Start, until you see your threads</h3><p class="us"><i></i><b>1.02 s</b> talia</p><p><i></i><b>4.87 s</b> T3 Code</p></div>
+    <div class="race r3"><h3>Opening a thread of 30,000 items</h3><p class="us"><i></i><b>234 ms</b> talia</p><p><i></i><b>693 ms</b> T3 Code</p></div>
+    <div class="race r4"><h3>Processor, when nothing happens</h3><p class="us"><i></i><b>0.5 %</b> talia</p><p><i></i><b>2.4 %</b> T3 Code</p></div>
   </div>
 <div class="vow">
 <p>talia is faster in most of what was measured, and it needs far less memory. T3 Code still finds words in a very long thread sooner, and it is better at a few more rows below. We promise: everything in talia will become faster and smoother than in T3 Code.</p>
-<p class="note">All four on virtual M1 Macs, 28 December 2026: the middle of four rounds. <a href="/benchmarks">Every number, and how it is taken</a></p>
+<p class="note">All four on virtual M1 Macs, 28 December 2026: the middle of twelve rounds. <a href="/benchmarks">Every number, and how it is taken</a></p>
 </div>
 </section>
 <section class="part">
@@ -345,23 +345,23 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 <caption>On a Mac, app and server together</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Memory while four agents answer</th><td class="better">156 MB</td><td>872 MB</td></tr>
-<tr><th scope="row">Memory after the start</th><td class="better">91 MB</td><td>535 MB</td></tr>
-<tr><th scope="row">Start, until the list and a page show</th><td class="better">1.08 s</td><td>5.55 s</td></tr>
-<tr><th scope="row">Start, until nothing changes any more</th><td class="better">1.92 s</td><td>6.27 s</td></tr>
-<tr><th scope="row">Start with an empty disk cache</th><td class="better">2.27 s</td><td>8.35 s</td></tr>
-<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">269 ms</td><td>696 ms</td></tr>
-<tr><th scope="row">Command palette opens</th><td class="better">232 ms</td><td>1.02 s</td></tr>
-<tr><th scope="row">Changes of 60 files show</th><td class="better">337 ms</td><td>662 ms</td></tr>
-<tr><th scope="row">Terminal prints 300,000 lines</th><td class="better">452 ms</td><td>784 ms</td></tr>
-<tr><th scope="row">Processor, four agents at once</th><td class="better">18.5 %</td><td>33.9 %</td></tr>
-<tr><th scope="row">Processor at rest</th><td class="better">0.7 %</td><td>2.7 %</td></tr>
-<tr><th scope="row">From key to letter</th><td class="better">42 ms</td><td>44 ms</td></tr>
+<tr><th scope="row">Memory while four agents answer</th><td class="better">153 MB</td><td>877 MB</td></tr>
+<tr><th scope="row">Memory after the start</th><td class="better">89 MB</td><td>534 MB</td></tr>
+<tr><th scope="row">Start, until the list and a page show</th><td class="better">1.02 s</td><td>4.87 s</td></tr>
+<tr><th scope="row">Start, until nothing changes any more</th><td class="better">1.75 s</td><td>5.95 s</td></tr>
+<tr><th scope="row">Start with an empty disk cache</th><td class="better">2.22 s</td><td>8.17 s</td></tr>
+<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">234 ms</td><td>693 ms</td></tr>
+<tr><th scope="row">Command palette opens</th><td class="better">235 ms</td><td>637 ms</td></tr>
+<tr><th scope="row">Changes of 60 files show</th><td class="better">300 ms</td><td>630 ms</td></tr>
+<tr><th scope="row">Terminal prints 300,000 lines</th><td class="better">443 ms</td><td>1.03 s</td></tr>
+<tr><th scope="row">Processor, four agents at once</th><td class="better">16.8 %</td><td>36.6 %</td></tr>
+<tr><th scope="row">Processor at rest</th><td class="better">0.5 %</td><td>2.4 %</td></tr>
+<tr><th scope="row">From key to letter</th><td>43 ms</td><td>45 ms</td></tr>
 <tr><th scope="row">Download</th><td class="better">145 MB</td><td>246 MB</td></tr>
-<tr><th scope="row">Message sent, until it stands in the thread</th><td>155 ms</td><td>119 ms</td></tr>
-<tr><th scope="row">Words found in a thread of 30,000 items</th><td>4.57 s</td><td class="better">2.30 s</td></tr>
-<tr><th scope="row">Pauses over 50 ms in 5 s of scrolling it</th><td>16</td><td class="better">10</td></tr>
-<tr><th scope="row">Open a thread of 5,000 items again</th><td class="better">166 ms</td><td>223 ms</td></tr>
+<tr><th scope="row">Message sent, until it stands in the thread</th><td>127 ms</td><td>130 ms</td></tr>
+<tr><th scope="row">Words found in a thread of 30,000 items</th><td>4.36 s</td><td class="better">2.50 s</td></tr>
+<tr><th scope="row">Pauses over 50 ms in 5 s of scrolling it</th><td>17</td><td class="better">8</td></tr>
+<tr><th scope="row">Open a thread of 5,000 items again</th><td class="better">157 ms</td><td>244 ms</td></tr>
 </tbody>
 </table>
 </div>
@@ -373,16 +373,16 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 <caption>On Linux, app and server together</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Memory while four agents answer</th><td class="better">556 MB</td><td>1125 MB</td></tr>
-<tr><th scope="row">Start, until the list and a page show</th><td class="better">143 ms</td><td>3.07 s</td></tr>
-<tr><th scope="row">Start, until nothing changes any more</th><td class="better">457 ms</td><td>3.60 s</td></tr>
-<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">138 ms</td><td>307 ms</td></tr>
-<tr><th scope="row">From key to letter</th><td class="better">9 ms</td><td>15 ms</td></tr>
-<tr><th scope="row">Message sent, until it stands in the thread</th><td class="better">77 ms</td><td>137 ms</td></tr>
-<tr><th scope="row">Processor, four agents at once</th><td class="better">11.6 %</td><td>36.4 %</td></tr>
-<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.11 s</td><td class="better">1.46 s</td></tr>
-<tr><th scope="row">First picture of a video in a thread</th><td>2.87 s</td><td class="better">389 ms</td></tr>
-<tr><th scope="row">Frames a second while scrolling, more is better</th><td>36</td><td class="better">53</td></tr>
+<tr><th scope="row">Memory while four agents answer</th><td class="better">553 MB</td><td>1140 MB</td></tr>
+<tr><th scope="row">Start, until the list and a page show</th><td class="better">146 ms</td><td>2.84 s</td></tr>
+<tr><th scope="row">Start, until nothing changes any more</th><td class="better">396 ms</td><td>3.30 s</td></tr>
+<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">208 ms</td><td>418 ms</td></tr>
+<tr><th scope="row">From key to letter</th><td class="better">8 ms</td><td>14 ms</td></tr>
+<tr><th scope="row">Message sent, until it stands in the thread</th><td class="better">87 ms</td><td>131 ms</td></tr>
+<tr><th scope="row">Processor, four agents at once</th><td class="better">12.1 %</td><td>36.9 %</td></tr>
+<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.63 s</td><td class="better">2.14 s</td></tr>
+<tr><th scope="row">First picture of a video in a thread</th><td>2.81 s</td><td class="better">423 ms</td></tr>
+<tr><th scope="row">Frames a second while scrolling, more is better</th><td>35</td><td class="better">53</td></tr>
 </tbody>
 </table>
 </div>
@@ -394,15 +394,15 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 <caption>The Linux app, with its server as if on another machine</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Server memory before anybody connects</th><td class="better">108 MB</td><td>285 MB</td></tr>
-<tr><th scope="row">Server starts</th><td class="better">600 ms</td><td>1.58 s</td></tr>
-<tr><th scope="row">Start of the app</th><td class="better">179 ms</td><td>2.71 s</td></tr>
-<tr><th scope="row">Start, until nothing changes any more</th><td class="better">333 ms</td><td>2.82 s</td></tr>
-<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">207 ms</td><td>330 ms</td></tr>
-<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.20 s</td><td class="better">1.56 s</td></tr>
-<tr><th scope="row">Terminal prints 300,000 lines</th><td>1.34 s</td><td class="better">443 ms</td></tr>
-<tr><th scope="row">New thread</th><td>222 ms</td><td class="better">156 ms</td></tr>
-<tr><th scope="row">First picture of a video in a thread</th><td>3.34 s</td><td class="better">555 ms</td></tr>
+<tr><th scope="row">Server memory before anybody connects</th><td class="better">109 MB</td><td>285 MB</td></tr>
+<tr><th scope="row">Server starts</th><td class="better">571 ms</td><td>1.78 s</td></tr>
+<tr><th scope="row">Start of the app</th><td class="better">151 ms</td><td>3.04 s</td></tr>
+<tr><th scope="row">Start, until nothing changes any more</th><td class="better">326 ms</td><td>3.15 s</td></tr>
+<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">254 ms</td><td>391 ms</td></tr>
+<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.44 s</td><td class="better">1.84 s</td></tr>
+<tr><th scope="row">Terminal prints 300,000 lines</th><td>1.29 s</td><td class="better">481 ms</td></tr>
+<tr><th scope="row">New thread</th><td>228 ms</td><td class="better">187 ms</td></tr>
+<tr><th scope="row">First picture of a video in a thread</th><td>3.49 s</td><td class="better">605 ms</td></tr>
 </tbody>
 </table>
 </div>
@@ -410,7 +410,7 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 <section class="part">
 <h2>How it was measured</h2>
 <div>
-<p>A selection, measured on 28 December 2026 with talia 0.1.0-rehearsal.56 and T3 Code 0.1.19-nightly.20261228.6911 as released. Each number is the middle of all rounds, and bold is what is clearly better: on every machine, and in most rounds. Both apps get the same invented threads and the same key presses, on virtual machines of GitHub’s. A script plays the agents, and its own memory is not counted. The Linux ones have no graphics chip, and the other machine is simulated: 20 ms there and back, 100 Mbit/s, and 62 ms and 20 Mbit/s for the video. After a start talia first shows what it kept from last time, so there are two rows for it. Memory on Mac and on Linux cannot be compared with each other.</p>
+<p>A selection, measured on 28 December 2026 with talia 0.1.0-rehearsal.57 and T3 Code 0.1.19-nightly.20261228.6924 as released. Each number is the middle of all rounds, and bold is what is clearly better: on every machine, and in most rounds. Both apps get the same invented threads and the same key presses, on virtual machines of GitHub’s. A script plays the agents, and its own memory is not counted. The Linux ones have no graphics chip, and the other machine is simulated: 20 ms there and back, 100 Mbit/s, and 62 ms and 20 Mbit/s for the video. After a start talia first shows what it kept from last time, so there are two rows for it. Memory on Mac and on Linux cannot be compared with each other.</p>
 <p><a href="/benchmarks">All the numbers, every round, and how each one is taken</a></p>
 </div>
 </section>
