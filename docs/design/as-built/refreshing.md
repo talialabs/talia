@@ -4,7 +4,7 @@ T3 Code at the pin (e6cb4d2). To be gone through again with the next pin. "Shown
 time given. "Return" = the window comes to the front, 10 s at the least after the last read. T3
 Code's clocks marked * stop while the window is hidden and after 6 minutes without a key or pointer.
 The native app has the same brakes (`app/in_use.rs`). On a new connection T3 Code reads everything on
-the screen again; the native app what was lost, and the open pull request.
+the screen again; the native app what was lost, the lists on the screen, and the open pull request.
 
 | Place | T3 Code app | Native app | Server holds (both) | |
 |---|---|---|---|---|
@@ -13,9 +13,9 @@ the screen again; the native app what was lost, and the open pull request.
 | its conversation, commits | shown 60 s, and when the detail's `updatedAt` moves | same | 60 s | same |
 | its stack | shown 60 s, server's word | same | 60 s | same |
 | its diff | shown 60 s | when head or `updatedAt` of the detail moves | 60 s | same in effect |
-| Server's word (`pullRequests.subscribeRefreshes`: turn, push, change, checks run again) | followed | the open page follows it, the lists not yet | | lists **stale** |
-| List of pull requests | shown 30 s, 5 min*, return, server's word | when the page is opened | 30 s | **stale** |
-| List of issues | shown 30 s, 5 min*, return | when the page is opened | none | **stale** |
+| Server's word (`pullRequests.subscribeRefreshes`: turn, push, change, checks run again) | followed | the open page and the list follow it | | same |
+| List of pull requests | shown 30 s, 5 min*, return, server's word | same (`app/lists_watch.rs`); shown: each time the page is opened | 30 s | same |
+| List of issues | shown 30 s, 5 min*, return; the pages of "Load more" too | same; shown: each time the page is opened | none | same |
 | Linked issue: row, card, list, tab | shown 30 s | shown 30 s, and 1 min (closed 10 min) where read together | 30 s, together: none | wanted difference |
 | Pull request in the details card | detail 10 min*, checks 45/60 s*, return | when the link's snapshot changes; it first makes the server forget | as above | waste |
 | Linked pull requests in rows | server's sync: 1 min, quiet ones 5 min | same | | same |
@@ -39,7 +39,7 @@ the screen again; the native app what was lost, and the open pull request.
 
 ## GitHub's side of one hour
 
-Counted before the open page had its clocks; to be counted again when the lists have theirs.
+Counted before the open page and the lists had their clocks; to be counted again with the details card.
 
 T3 Code's own `PullRequestService` on a scripted GitHub and a clock of its own, asked at the times
 above; talia's server asks the same for the same calls (`it::answers`, `it::against_recording`).

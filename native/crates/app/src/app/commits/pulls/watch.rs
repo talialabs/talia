@@ -166,7 +166,8 @@ impl Page {
         }
         if read.may_be_stacked() && !reads.stack.waiting {
             let age = reads.stack.age(now);
-            due.stack = reads.stack.told || stale(age, FRESH);
+            let again = reads.stack.told || reads.stack.missed && detail;
+            due.stack = again || stale(age, FRESH);
         }
         // They have a clock of their own, as they change while nothing else does.
         if alone && read.state == "open" && !reads.no_checks {
@@ -257,7 +258,7 @@ impl Main {
         next
     }
 
-    fn follow_pull_refreshes(&mut self) {
+    pub(in crate::app) fn follow_pull_refreshes(&mut self) {
         if self.commits.pulls.watch.following.is_some() {
             return;
         }
@@ -267,6 +268,7 @@ impl Main {
                 for signal in signals {
                     if let Some(told) = main.commits.pulls.watch.heard.hear(signal) {
                         main.pulls_told(&told);
+                        main.pull_list_told(&told);
                     }
                 }
             }
@@ -313,6 +315,10 @@ impl Main {
 
     pub(super) fn note_stack_heard(page: &mut Page) {
         page.reads.stack.waiting = false;
+    }
+
+    pub(super) fn note_stack_missed(page: &mut Page) {
+        page.reads.stack.missed = true;
     }
 
     fn ask_detail_again(&mut self, shown: Shown, number: u64) {
@@ -401,8 +407,8 @@ impl Main {
         self.call(call, move |main, answer| {
             if let Some(page) = main.read_page(&key, number) {
                 page.reads.activity.waiting = false;
+                page.reads.activity.missed = answer.is_err();
                 if again && answer.is_err() && page.talk.is_some() {
-                    page.reads.activity.missed = true;
                     return;
                 }
                 main.heard_activity(&key, number, answer);

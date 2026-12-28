@@ -215,15 +215,24 @@ pub fn ready(app: &mut App, dark: bool) {
     scenes::tools(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.open_page(Page::Pulls);
-    answer_with(main, |involvement| {
-        let mut listing = listing(involvement);
-        for row in listing["entries"].as_array_mut().into_iter().flatten() {
-            row["stack"] = Value::Null;
-        }
-        // A host that merges.
-        listing["providers"] = pull_review_scenes::listing(involvement)["providers"].take();
-        listing
-    });
+    answer_ready(main);
+}
+
+/// The list of [`ready`].
+#[must_use]
+pub fn ready_listing(involvement: &str) -> Value {
+    let mut listing = listing(involvement);
+    for row in listing["entries"].as_array_mut().into_iter().flatten() {
+        row["stack"] = Value::Null;
+    }
+    // A host that merges.
+    listing["providers"] = pull_review_scenes::listing(involvement)["providers"].take();
+    listing
+}
+
+/// As [`answer`], with the list of [`ready`].
+pub fn answer_ready(main: &mut Main) {
+    answer_with(main, ready_listing);
 }
 
 /// The page with a stack folded into one row, or with its layers under it.

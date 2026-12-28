@@ -14,6 +14,7 @@ use talia_native_client::pull_list::{
 use talia_native_client::pull_list_rest::asks_for_settings;
 use talia_native_client::pull_need::Need;
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
+use talia_native_client::pull_refresh::Told;
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
 use talia_native_client::workflows::Pull;
@@ -117,11 +118,20 @@ struct Read {
     answered: Value,
     data: Option<Listing>,
     loading: bool,
+    /// Nobody asked for the read that is on its way: nothing says so.
+    quiet: bool,
     error: Option<String>,
     /// The error asks for a sign-in in the settings.
     signs_in: bool,
     /// When it was answered, as `pull_checks` counts.
     stamp: u64,
+}
+
+impl Read {
+    /// Somebody waits for it.
+    fn awaited(&self) -> bool {
+        self.loading && !self.quiet
+    }
 }
 
 #[derive(Default)]
@@ -263,7 +273,7 @@ impl State {
             partitions: both.as_ref().map(|(own, asked)| (&own[..], &asked[..])),
             searched: self.search.text.trim() == self.sent
                 && active.answered == active.request
-                && !active.loading,
+                && !active.awaited(),
         };
         list::groups(&self.filter, &typed, &answers)
     }
@@ -282,7 +292,31 @@ impl State {
 
     #[must_use]
     pub fn loading(&self) -> bool {
-        self.read(Which::Baseline).loading || self.read(Which::Searched).loading
+        self.read(Which::Baseline).awaited() || self.read(Which::Searched).awaited()
+    }
+
+    /// Whether an answer is on its way, for somebody or not.
+    pub(super) fn on_its_way(&self) -> bool {
+        self.reads.iter().any(|read| read.loading)
+    }
+
+    /// Whether the server's word is about a list that was read. The sizes of the rows it is about
+    /// are asked for again with the next answer.
+    pub(super) fn is_told(&mut self, told: &Told) -> bool {
+        let mut asked = { self.reads.iter() }.filter(|read| !read.request.is_null());
+        if !asked.any(|read| told.covers_list(&read.request)) {
+            return false;
+        }
+        let about = |entry: &Entry| {
+            let host = Some(entry.host.as_str());
+            let of = pulls::reference(&entry.project_id, &entry.repository, entry.number, host);
+            told.covers(&of).then(|| entry.key())
+        };
+        let resized: Vec<String> = self.listed().filter_map(|(_, row)| about(row)).collect();
+        for key in resized {
+            self.sizing.remove(&key);
+        }
+        true
     }
 
     /// Why the list could not be read.
@@ -312,6 +346,26 @@ impl State {
         self.grown = PAGE;
         self.cursors = None;
         self.before.clear();
+    }
+
+    /// The one longer page that has all the rows of the pages gone on to, where there are some:
+    /// they are read again as that, so none is left as it was.
+    fn longer_page(&self) -> Option<u64> {
+        self.cursors.as_ref()?;
+        let read = self.active().data.as_ref();
+        let rows = read.map_or(0, |data| data.entries.len() as u64);
+        Some((rows.div_ceil(PAGE).max(1) * PAGE).min(MAX_PAGE))
+    }
+
+    fn take_longer_page(&mut self, grown: u64) {
+        self.first_page();
+        self.grown = grown;
+    }
+
+    /// The list with the search that was sent.
+    fn searched(&self, limit: u64, cursors: Option<&Cursors>) -> Value {
+        let sent = (!self.sent.is_empty()).then(|| parse(&self.sent));
+        self.filter.request(sent.as_ref(), limit, cursors)
     }
 
     /// Authors and labels of the rows that were read, for the menu to offer.
@@ -359,8 +413,7 @@ impl State {
                 if self.sent.is_empty() && limit == PAGE && self.cursors.is_none() {
                     Value::Null
                 } else {
-                    let sent = (!self.sent.is_empty()).then(|| parse(&self.sent));
-                    filter.request(sent.as_ref(), limit, self.cursors.as_ref())
+                    self.searched(limit, self.cursors.as_ref())
                 }
             }
             Which::Authored | Which::Reviewing => {
@@ -551,6 +604,7 @@ impl Main {
                 read.request = Value::Null;
             }
         }
+        self.lists_watch.pulls.all_asked();
         self.sync_pulls();
         self.load_shown_pull();
     }
@@ -559,13 +613,8 @@ impl Main {
     pub fn refresh_pulls(&mut self) {
         let call = Call::change(pulls::INVALIDATE, json!({}));
         self.call(call, |main, _| {
-            // Pages gone on to are read again as one longer page, so none is left as it was.
-            if main.pulls.cursors.is_some() {
-                let read = main.pulls.active().data.as_ref();
-                let rows = read.map_or(0, |data| data.entries.len() as u64);
-                let grown = rows.div_ceil(PAGE).max(1) * PAGE;
-                main.pulls.first_page();
-                main.pulls.grown = grown.min(MAX_PAGE);
+            if let Some(grown) = main.pulls.longer_page() {
+                main.pulls.take_longer_page(grown);
             }
             main.pulls.sizes.clear();
             main.pulls.sizing.clear();
@@ -573,8 +622,23 @@ impl Main {
             for read in &mut main.pulls.reads {
                 read.request = Value::Null;
             }
+            main.lists_watch.pulls.all_asked();
             main.sync_pulls();
         });
+    }
+
+    /// Reads every list again though nobody asked for it: the server says what it holds, and what
+    /// is on the screen stays there until there is something else.
+    pub(super) fn read_pulls_again(&mut self) {
+        let longer = self.pulls.cursors.is_some();
+        for which in EVERY {
+            // The pages gone on to are what was asked for until the longer one is there.
+            if !(longer && which == Which::Searched) {
+                self.pulls.reads[which as usize].request = Value::Null;
+            }
+        }
+        self.lists_watch.pulls.all_asked();
+        self.ask_pulls(true);
     }
 
     /// What a read that got no connection keeps: the number of the connection it was lost on.
@@ -590,14 +654,31 @@ impl Main {
 
     /// Asks for each list whose request changed.
     fn sync_pulls(&mut self) {
+        self.ask_pulls(false);
+        self.follow_pull_rows();
+    }
+
+    /// `quiet`: nobody asked for it.
+    fn ask_pulls(&mut self, quiet: bool) {
         for which in EVERY {
-            let wanted = self.pulls.wanted(which);
+            let longer = { self.pulls.longer_page() }
+                .filter(|_| quiet && which == Which::Searched)
+                // A single page would be the list without a search, which is read by itself.
+                .map(|grown| grown.max(2 * PAGE));
+            let wanted = match longer {
+                Some(grown) => self.pulls.searched(grown, None),
+                None => self.pulls.wanted(which),
+            };
             let read = &mut self.pulls.reads[which as usize];
-            if read.request == wanted {
-                continue;
+            if longer.is_none() {
+                if read.request == wanted {
+                    continue;
+                }
+                read.request = wanted.clone();
             }
-            read.request = wanted.clone();
-            read.error = None;
+            if !quiet {
+                read.error = None;
+            }
             self.pulls.asked += 1;
             let number = self.pulls.asked;
             let read = &mut self.pulls.reads[which as usize];
@@ -610,6 +691,10 @@ impl Main {
                 continue;
             }
             read.loading = true;
+            read.quiet = quiet;
+            if matches!(which, Which::Baseline | Which::Searched) {
+                self.lists_watch.pulls.asked();
+            }
             let call = list::list(wanted.clone());
             self.call(call, move |main, answer| {
                 let read = &mut main.pulls.reads[which as usize];
@@ -617,6 +702,11 @@ impl Main {
                     return;
                 }
                 read.loading = false;
+                let same = quiet && (longer.is_some() || read.answered == wanted);
+                if same && answer.is_err() {
+                    // It could not be read again: it is what it was.
+                    return;
+                }
                 let signs_in = answer.as_ref().is_err_and(asks_for_settings);
                 read.signs_in = signs_in;
                 let listing = answer
@@ -624,7 +714,23 @@ impl Main {
                     .and_then(|value| {
                         serde_json::from_value::<Listing>(value).map_err(|error| error.to_string())
                     });
+                // The pages may belong to another list by now.
+                let longer = longer.filter(|_| main.pulls.cursors.is_some());
+                let read = &mut main.pulls.reads[which as usize];
                 match listing {
+                    // What a row asks may still be answered.
+                    Ok(listing) if same && read.data.as_ref() == Some(&listing) => {
+                        read.error = None;
+                        read.stamp = main.pull_checks.stamp();
+                        if let Some(grown) = longer {
+                            // A page after these may have failed: they go on from here again.
+                            read.request = wanted.clone();
+                            read.answered = wanted;
+                            main.pulls.take_longer_page(grown);
+                        }
+                        main.size_pulls();
+                        return;
+                    }
                     Ok(mut listing) => {
                         // The row that asked may say something else now.
                         main.disarm_row_merge();
@@ -632,10 +738,14 @@ impl Main {
                         if !wanted["cursors"].is_null() {
                             listing.entries = continued(&main.pulls.before, listing.entries);
                         }
+                        if let Some(grown) = longer {
+                            main.pulls.take_longer_page(grown);
+                        }
                         let stamp = main.pull_checks.stamp();
                         let read = &mut main.pulls.reads[which as usize];
                         read.stamp = stamp;
                         read.data = Some(listing);
+                        read.request = wanted.clone();
                         read.answered = wanted;
                         read.error = None;
                     }
@@ -645,7 +755,6 @@ impl Main {
                 main.size_pulls();
             });
         }
-        self.follow_pull_rows();
     }
 
     /// Asks for the sizes of the rows that came without them.

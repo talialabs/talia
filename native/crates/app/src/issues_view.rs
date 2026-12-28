@@ -1202,6 +1202,8 @@ fn more(look: &Look, main: &Main, host: &str) -> El {
     };
     let host = host.to_owned();
     let key = format!("issue-more:{host}");
+    // The rows before it come and go.
+    let place = format!("issue-more-row:{host}");
     let button = Button::new(words)
         .variant(Variant::Secondary)
         .size(Size::Micro)
@@ -1210,6 +1212,7 @@ fn more(look: &Look, main: &Main, host: &str) -> El {
         .on_press(move |app: &mut App| act(app, |main| main.more_issues(&host)))
         .key(key);
     col()
+        .key(place)
         .py(12.0)
         .gap(8.0)
         .items_center()
