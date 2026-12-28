@@ -805,11 +805,15 @@ comes_back() { # comes_back <which time>
   shows "$1: the tab is back in the app, signed in and for agents too" "^tab $now .*/door \"signed in\" loading=false .* seen=true .*driven=true"
   # The site is asked once more, so that not only the words of the page from before are there.
   site=$(grep -c '^door open$' "$dir/site")
+  # After a new sign-in the keyboard is nowhere, and without the page ⌘L opens "Linked items" in front of it.
+  touch_ 60 200
+  shows "$1: a press gives the page the keyboard" '^room .* keys=true'
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"http://127.0.0.1:$port/door\" & return"
   for _ in $(seq 40); do [ "$(grep -c '^door open$' "$dir/site")" -gt "$site" ] && break; sleep 0.25; done
   if [ "$(grep -c '^door open$' "$dir/site")" -gt "$site" ] && [ "$(grep '^door' "$dir/site" | tail -1)" = "door open" ]; then note "ok      again, $1: the site still knows who is signed in"
-  else error "again, $1: the site does not know who is signed in: $(grep '^door' "$dir/site" | tr '\n' ';')"; fi
+  else error "again, $1: the site was not asked again, or does not know who is signed in: $(grep '^door' "$dir/site" | tr '\n' ';')"; fi
+  shows "$1: and the page says so, still in front" "^tab $now .*/door \"signed in\" loading=false .* seen=true .*driven=true"
 }
 
 if [ "$only" = tab ]; then
