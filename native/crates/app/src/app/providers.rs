@@ -14,6 +14,7 @@ use talia_native_client::acp_registry::{self, Agent};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::providers::{self, Control, Driver, Field, Reference, Row, Variable};
 use talia_native_client::settings::{self, UPDATE};
+use talia_native_client::time::{Millis, age, age_changes_in, millis};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
@@ -657,6 +658,10 @@ pub struct State {
     /// Instances whose removal is unanswered: nothing is sent for them.
     removing: HashSet<String>,
     wizards: u64,
+    /// "Refresh provider status" was pressed and is not answered.
+    refreshing: bool,
+    /// When it was last answered, and what the server then said of its own last look.
+    refreshed: Option<(Millis, Option<String>)>,
     /// A new instance whose sign-in opens as soon as the server lists it.
     pub(super) sign_in_next: Option<String>,
     rows: u64,
@@ -1905,4 +1910,64 @@ impl Main {
 /// The connection went before the server answered, or there was none.
 fn broke(answer: &Result<Value, Refusal>) -> bool {
     matches!(answer, Err(refusal) if refusal.tag == NOT_REACHED)
+}
+
+impl Main {
+    /// The server's newest look at one of its providers, as it says it.
+    fn providers_looked_at(&self) -> Option<&str> {
+        let providers = self.server_config().value()["providers"].as_array()?;
+        let each = providers.iter().filter_map(|one| one["checkedAt"].as_str());
+        each.max()
+    }
+
+    /// The same, or when the person had them looked at, where the server did not move its own
+    /// (`createProviderLastCheckedAtAtom`).
+    fn providers_checked_at(&self) -> Option<Millis> {
+        let looked = self.providers_looked_at()?;
+        let server = millis(looked)?;
+        Some(match &self.providers.refreshed {
+            Some((at, then)) if then.as_deref() == Some(looked) => server.max(*at),
+            _ => server,
+        })
+    }
+
+    /// "Checked 5m ago"; none before the server has named a provider.
+    pub(crate) fn providers_checked(&self, now: Millis) -> Option<String> {
+        self.providers_looked_at()?;
+        Some(match self.providers_checked_at() {
+            None => "Checked unavailable".to_owned(),
+            Some(at) => match age(at, now).as_str() {
+                "now" => "Checked just now".to_owned(),
+                past => format!("Checked {past} ago"),
+            },
+        })
+    }
+
+    /// When that reads differently.
+    pub(crate) fn providers_checked_changes_at(&self, now: Millis) -> Option<Millis> {
+        let at = self.providers_checked_at()?;
+        Some(now + age_changes_in(at, now))
+    }
+
+    pub(crate) fn refreshing_providers(&self) -> bool {
+        self.providers.refreshing
+    }
+
+    /// "Refresh provider status": status, versions and models are asked for anew.
+    pub(crate) fn refresh_providers(&mut self, now: Millis) {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if self.providers.refreshing || !connected {
+            return;
+        }
+        self.providers.refreshing = true;
+        let payload = serde_json::json!({"refreshModels": true, "reloadSecrets": true});
+        let call = Call::read("server.refreshProviders", payload);
+        self.call(call, move |main, answer| {
+            main.providers.refreshing = false;
+            if answer.is_ok() {
+                let looked = main.providers_looked_at().map(str::to_owned);
+                main.providers.refreshed = Some((now, looked));
+            }
+        });
+    }
 }

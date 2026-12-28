@@ -111,6 +111,30 @@ fn calls_made(runtime: &Runtime<App>) -> usize {
 }
 
 #[test]
+fn the_providers_are_looked_at_again_and_the_page_says_when() {
+    let mut runtime = tall("settings-providers");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["providers"][0]["checkedAt"] = "2000-01-01T00:00:00.000Z".into();
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert!(all_said(&runtime).contains("Checked "));
+    press(&mut runtime, "providers-refresh");
+    let Some(Action::Call { number, call }) = actions(&runtime).last().cloned() else {
+        panic!("nothing was asked");
+    };
+    assert_eq!(call.method, "server.refreshProviders");
+    assert_eq!(
+        call.payload,
+        serde_json::json!({"refreshModels": true, "reloadSecrets": true})
+    );
+    assert!(all_said(&runtime).contains("Refreshing providers"));
+    // The server did not move its own time, so the page says when the person asked.
+    answer(&mut runtime, number, Ok(serde_json::json!({})));
+    assert!(all_said(&runtime).contains("Checked just now"));
+}
+
+#[test]
 fn the_wizard_adds_a_second_account() {
     let mut runtime = tall("settings-providers");
     press(&mut runtime, "add-provider");

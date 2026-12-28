@@ -1475,7 +1475,21 @@ impl App {
             .filter_map(|main| self.next_change_of(main))
             .chain(self.labels_change_at(front))
             .chain(self.left_recordings_due())
+            .chain(self.providers_checked_changes(front))
             .min()
+    }
+
+    /// When "Checked 5m ago" on the open providers page reads differently.
+    fn providers_checked_changes(&self, front: &Main) -> Option<Millis> {
+        let open = front.settings_page() == Some(settings::Page::Providers);
+        if !open || matches!(front.server, Server::Scripted(_)) {
+            return None;
+        }
+        let about = front.settings_about();
+        let subject = about.and_then(|machine| self.server_screen(machine));
+        subject
+            .unwrap_or(front)
+            .providers_checked_changes_at(self.now)
     }
 
     fn next_change_of(&self, main: &Main) -> Option<Millis> {
