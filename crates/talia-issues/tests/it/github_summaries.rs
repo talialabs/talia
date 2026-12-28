@@ -162,7 +162,7 @@ async fn two_apps_that_look_every_minute_cost_what_one_does() {
     );
     let read = async |keys: &[&str]| {
         let read = service.summaries(wanted(&json!({"keys": keys}))).await;
-        let read = read.ok().expect("an answer");
+        let read = read.expect("an answer");
         let keys = { read.as_array().unwrap().iter() }.map(|one| one["key"].clone());
         keys.collect::<Vec<_>>()
     };
