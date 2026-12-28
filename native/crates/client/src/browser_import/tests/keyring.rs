@@ -58,9 +58,13 @@ impl Interface for Service {
 
     fn call(&self, _: &CallContext<'_>, member: &str, args: &mut Decoder<'_>) -> Said {
         let it = &self.0;
+        if member == "Unlock" {
+            assert_eq!(Vec::<ObjectPath>::decode(args)?, [path(ITEM)]);
+        }
         match member {
             "OpenSession" => {
                 assert_eq!(String::decode(args)?, "plain");
+                assert_eq!(Value::decode(args)?.as_str(), Some(""));
                 let session = path("/org/freedesktop/secrets/session/1");
                 Ok(EncodedBody::encode(&(Value::Str(String::new()), session))?)
             }
@@ -89,8 +93,9 @@ impl Interface for Prompt {
         "org.freedesktop.Secret.Prompt"
     }
 
-    fn call(&self, ctx: &CallContext<'_>, member: &str, _: &mut Decoder<'_>) -> Said {
+    fn call(&self, ctx: &CallContext<'_>, member: &str, args: &mut Decoder<'_>) -> Said {
         assert_eq!(member, "Prompt");
+        assert_eq!(String::decode(args)?, "");
         if self.0.answer == Answer::Yes {
             self.0.is_locked.store(false, Ordering::SeqCst);
         }
