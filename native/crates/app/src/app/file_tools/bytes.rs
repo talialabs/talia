@@ -1,4 +1,5 @@
-//! The bytes of a file that a viewer of the File tab reads itself: an archive, a database, a font.
+//! The bytes of a file that a viewer of the File tab reads itself: an archive, a book, a database,
+//! a font.
 //! It is one of the thread's folder, or one that came with a message.
 
 use std::sync::Arc;
@@ -89,6 +90,7 @@ impl Main {
     pub(in crate::app) fn follow_viewer(&mut self, key: &Key, name: &str, changed: bool) -> bool {
         match viewer(name) {
             Some(Viewer::Archive) => self.follow_archive(key, name, changed),
+            Some(Viewer::Book) => self.follow_book(key, changed),
             Some(Viewer::Database) => self.follow_sqlite(key, changed),
             Some(Viewer::Font) => self.follow_font(key, changed),
             None => return false,
@@ -102,6 +104,7 @@ impl Main {
         { tools.databases.size(key) }
             .or_else(|| tools.archives.size(key))
             .or_else(|| tools.fonts.size(key))
+            .or_else(|| tools.books.size(key))
     }
 
     /// The server is back: what did not reach it is asked for again.
@@ -109,6 +112,7 @@ impl Main {
         self.file_tools.databases.ask_again(None);
         self.file_tools.archives.ask_again(None);
         self.file_tools.fonts.ask_again(None);
+        self.file_tools.books.ask_again(None);
     }
 
     /// A file of a message that is opened again is asked for again, if it failed.
@@ -117,6 +121,7 @@ impl Main {
         self.file_tools.databases.ask_again(Some(&key));
         self.file_tools.archives.ask_again(Some(&key));
         self.file_tools.fonts.ask_again(Some(&key));
+        self.file_tools.books.ask_again(Some(&key));
     }
 
     /// Lets go of a file of a message, as its tab is closed.
@@ -125,5 +130,6 @@ impl Main {
         self.file_tools.databases.keep(|one| *one != key);
         self.file_tools.archives.keep(|one| *one != key);
         self.file_tools.fonts.keep(|one| *one != key);
+        self.keep_books(|one| *one != key);
     }
 }

@@ -12,6 +12,7 @@ mod dictation;
 #[cfg(unix)]
 mod dock_icon;
 mod door;
+mod epub;
 mod first_run;
 mod folders;
 mod font;

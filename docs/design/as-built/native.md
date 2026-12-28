@@ -1398,9 +1398,28 @@ draws no base: it is in the row's help and read out with the exact counts, which
   whose "Load anyway" was pressed are read up to 256 MB (`Source::Sized`; other files stop at
   64 MB). Upstream has no limit there: here the copy lies in memory, under the 512 MB that all
   open databases share.
-- A database, an archive and a font have a viewer of their own (`file_tools::viewer`), the same for
+- A database, an archive, a book and a font have a viewer of their own (`file_tools::viewer`), the same for
   a file of the thread's folder and one of a message, whose key is `("", id)`: `file_tools/bytes.rs`
   gets the bytes and says what is asked for again. One of a message stays as long as its tab.
+
+## A book
+
+- An `.epub` (`client/src/file_tools/epub.rs`, `app/file_tools/book.rs`, `file_tools_view/book.rs`)
+  is drawn a chapter at a time by the page worker, as an HTML file is where there is no web engine
+  (native-html.md): that process has no network, no files and no session, is killed when it takes too
+  long, and draws the same on a Mac and on Linux.
+- What a chapter names is asked for by the worker (`Said::Wants`) and read out of the zip, never got
+  from the server. An address is put together under a host that does not exist, so `..` ends at the
+  book's top. A file is unpacked to no more than the zip says it has, and a chapter gets 32 MB.
+- A chapter never runs scripts (`Chapter` in `page/src/host.rs`). Its links all get a `target`: Blitz
+  would else follow one within the page by a scroll of its own, which nobody hears of.
+- Dark: only a book that chooses no colour anywhere gets the app's; any other stands on white.
+- The place is the part of the chapter above the panel, kept by file while the app runs, so another
+  width or text size finds it again. `Input::Find` asks the page where the target of a link is.
+- A page is at most 2^20 of the screen's pixels tall; what is longer in one chapter is cut.
+- A guest's book is not drawn until its owner has let the message through: a page can hide its text.
+- Left out: a book's own narration (SMIL), sound and video, "Read aloud" of a chapter (a person has
+  agreed to have answers sent to a voice service, not books), columns and vertical writing.
 
 ## The archive
 

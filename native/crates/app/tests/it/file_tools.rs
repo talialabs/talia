@@ -1208,7 +1208,7 @@ fn largest_of_last_fetch(runtime: &Runtime<App>) -> usize {
 }
 
 /// Answers the last request for a file with `bytes`.
-fn arrive(runtime: &mut Runtime<App>, bytes: &[u8]) {
+pub(crate) fn arrive(runtime: &mut Runtime<App>, bytes: &[u8]) {
     let number = last_fetch(runtime);
     let file = Ok(File {
         bytes: bytes.into(),
@@ -1229,14 +1229,14 @@ const SENTENCE: &str = "The fog came in from the west and the lamp was lit early
 
 /// The addresses of files that were asked for. The icons of the projects are asked for by the clock
 /// and after a lost connection, whatever is open.
-fn asked_files(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+pub(crate) fn asked_files(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     let mut asked = calls(runtime, "assets.createUrl");
     asked.retain(|(_, asked)| asked["resource"]["_tag"] != "project-favicon");
     asked
 }
 
 /// Signs the address that was asked for last.
-fn signs(runtime: &mut Runtime<App>) {
+pub(crate) fn signs(runtime: &mut Runtime<App>) {
     let (number, _) = asked_files(runtime).pop().expect("asked for");
     let url = json!({"relativeUrl": "/api/assets/token/tides.db", "expiresAt": 1});
     answered(runtime, number, url);

@@ -93,14 +93,31 @@ fn page_look(look: &Look, dark: bool) -> PageLook {
     }
 }
 
+/// How a page fills its place.
+#[derive(Clone, Copy, Debug)]
+pub enum Fit {
+    /// It is as wide as that.
+    Place,
+    /// It is laid out for a card this wide, and drawn this many percent of that.
+    Card(f32, u32),
+    /// It is drawn this many percent of its size, and laid out for less room if that is more.
+    Sized(u32),
+    /// It is laid out this wide, and drawn as wide as its place.
+    Fixed(u32),
+}
+
 /// Says how wide the page is and what it is to look like, whenever either is another.
-fn measure(look: &Look, key: &Key, dark: bool, zoomed: Option<(f32, u32)>) -> El {
+fn measure(look: &Look, key: &Key, dark: bool, fit: Fit) -> El {
     let key = key.clone();
     let look_of_page = page_look(look, dark);
     // Drawn larger the page keeps its place's width, so another zoom is another element: one that is
     // new says how wide it is.
-    let percent = zoomed.map_or(100, |(_, zoom)| zoom);
-    el().key(format!("look-{}-{dark}-{percent}", look.stamp))
+    let drawn = match fit {
+        Fit::Place => "100".to_owned(),
+        Fit::Card(_, percent) | Fit::Sized(percent) => percent.to_string(),
+        Fit::Fixed(width) => format!("of-{width}"),
+    };
+    el().key(format!("look-{}-{dark}-{drawn}", look.stamp))
         .absolute(0.0, 0.0)
         .w_full()
         .h(1.0)
@@ -110,15 +127,22 @@ fn measure(look: &Look, key: &Key, dark: bool, zoomed: Option<(f32, u32)>) -> El
             }
             let screen = tx.scale();
             #[expect(clippy::cast_precision_loss, reason = "a width and a small percentage")]
-            let size = match zoomed {
-                // Laid out for the card, and drawn `zoom` percent of that.
-                Some((card, zoom)) => Size {
+            let size = match fit {
+                Fit::Card(card, zoom) => Size {
                     width: zoomed_width(card, zoom) as f32,
                     scale: screen * zoom as f32 / 100.0,
                 },
-                None => Size {
+                Fit::Place => Size {
                     width: rect[2],
                     scale: screen,
+                },
+                Fit::Sized(percent) => Size {
+                    width: rect[2] * 100.0 / percent as f32,
+                    scale: screen * percent as f32 / 100.0,
+                },
+                Fit::Fixed(width) => Size {
+                    width: width as f32,
+                    scale: screen * rect[2] / width as f32,
                 },
             };
             let now = app.time();
@@ -212,8 +236,7 @@ fn strips(look: &Look, page: &Page, key: &Key, shown: Option<&Shown>, room: f32)
         .collect()
 }
 
-/// The page, as wide as what holds it. `room` is its height while that is not known, and `zoomed`
-/// the width of the enlarged page's card and its percentage.
+/// The page, as wide as what holds it. `room` is its height while that is not known.
 #[must_use]
 pub fn frame(
     look: &Look,
@@ -222,7 +245,7 @@ pub fn frame(
     state: &State,
     dark: bool,
     room: f32,
-    zoomed: Option<(f32, u32)>,
+    fit: Fit,
 ) -> El {
     let key: Key = (spot, page.attachment.clone());
     let shown = state.own.get(spot, &page.attachment);
@@ -294,7 +317,7 @@ pub fn frame(
             }
         })
         .children(strips(look, page, &key, shown, room))
-        .child(measure(look, &key, dark, zoomed));
+        .child(measure(look, &key, dark, fit));
     if let Some((shown, size)) = shown.and_then(|shown| Some((shown, shown.size()?)))
         && let Some((words, at)) = shown.hint()
     {

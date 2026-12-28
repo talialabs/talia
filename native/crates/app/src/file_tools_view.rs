@@ -30,6 +30,7 @@ use crate::{
 };
 
 mod archive;
+mod book;
 mod font;
 mod notebook;
 mod page;
@@ -122,6 +123,7 @@ fn views(
 pub(crate) fn viewer(app: &App, main: &Main, key: &Key, name: &str, dark: bool) -> Option<El> {
     Some(match file_tools::viewer(name)? {
         Viewer::Archive => archive::view(app, main, key, dark),
+        Viewer::Book => book::view(app.look(dark), main, key, dark),
         Viewer::Database => sqlite::view(app, main, key, dark),
         Viewer::Font => font::view(app.look(dark), main, key),
     })

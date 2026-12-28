@@ -2,6 +2,7 @@
 
 pub mod archive;
 pub mod diff;
+pub mod epub;
 pub mod font;
 pub mod markdown;
 pub mod notebook;
@@ -42,6 +43,8 @@ pub enum Form {
 pub enum Viewer {
     /// What it holds is listed.
     Archive,
+    /// An EPUB, of which a chapter is shown.
+    Book,
     /// Its tables are shown.
     Database,
     /// A sample is drawn with it.
@@ -52,6 +55,8 @@ pub enum Viewer {
 pub fn viewer(name: &str) -> Option<Viewer> {
     if archive::is_archive(name) {
         Some(Viewer::Archive)
+    } else if epub::is_book(name) {
+        Some(Viewer::Book)
     } else if sqlite::is_sqlite(name) {
         Some(Viewer::Database)
     } else if font::is_font(name) {

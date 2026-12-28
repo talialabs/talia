@@ -5,6 +5,7 @@
 //! What this cannot show as a browser would is left out, and [`Page::lacks`] says so. Nothing is
 //! ever fetched for a page: one that is a file gets those beside it from the app ([`Beside`]).
 
+mod book;
 mod canvas;
 mod damage;
 mod engine;
@@ -35,7 +36,7 @@ pub use blitz_traits::net::Bytes;
 pub use blitz_vibey_script::ConsoleMessages;
 pub use engine::Engine;
 pub use fonts::Fonts;
-pub use host::{BESIDE, Beside, Keys, Told};
+pub use host::{BESIDE, Beside, Chapter, Keys, Told};
 pub use input::{Held, Input, Mouse};
 pub use source::Look;
 
@@ -47,6 +48,9 @@ const FIRST_HEIGHT: f32 = 600.0;
 /// How long a page's scripts may still draw its first picture (`requestAnimationFrame`, short
 /// timers), in the page's own time.
 const FIRST_DRAWING: Duration = Duration::from_millis(100);
+
+/// No page is painted taller than this many of the screen's pixels: a chapter of a book may be long.
+pub const TALLEST: u32 = 1 << 20;
 
 /// What a loop may do before it is taken for endless and its script is stopped.
 const LOOPS: u64 = 20_000_000;
@@ -83,10 +87,11 @@ impl Size {
     fn physical(self, css: f32) -> u32 {
         #[expect(
             clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
             clippy::cast_sign_loss,
             reason = "clamped first"
         )]
-        let pixels = (css * self.scale).ceil().clamp(1.0, 65_535.0) as u32;
+        let pixels = (css * self.scale).ceil().clamp(1.0, TALLEST as f32) as u32;
         pixels
     }
 }
@@ -182,7 +187,11 @@ impl Page {
         size: Size,
         now: Duration,
     ) -> Result<Self, Unsupported> {
-        let base_url = beside.is_some().then(|| BESIDE.to_owned());
+        let chapter = beside.as_ref().and_then(|beside| beside.chapter.clone());
+        let base_url = beside.is_some().then(|| {
+            let address = chapter.as_ref().map_or("", |chapter| &chapter.address);
+            format!("{BESIDE}{address}")
+        });
         let host = Arc::new(Host::new(beside));
         let scheme = if look.dark {
             ColorScheme::Dark
@@ -205,8 +214,15 @@ impl Page {
             time_origin: Timestamp::from_duration(now),
             ..DocumentConfig::default()
         });
-        DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &source::fitted(html, look));
+        match &chapter {
+            Some(chapter) => book::read(&mut base, html, chapter, look),
+            None => {
+                let html = source::fitted(html, look);
+                DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &html);
+            }
+        }
         let (runs, lacks) = runs(&base);
+        let runs = runs && chapter.is_none();
         base.add_user_agent_stylesheet(UserAgentStylesheet::parse(STANDS_IN));
         if let Some(schemes) = told_schemes(&base) {
             let sheet = format!(":root{{color-scheme:{schemes}}}");
@@ -416,6 +432,11 @@ impl Page {
         if let Kind::Run(doc) = &mut self.kind {
             doc.advance_clock_to(at);
         }
+        if let Input::Find(anchor) = &input {
+            let found = self.find(anchor);
+            self.host.tell(Told::Found(found));
+            return false;
+        }
         let mouse = input.mouse();
         let is_leaving = matches!(input, Input::Leave(_));
         let focused = match input {
@@ -423,8 +444,10 @@ impl Page {
             _ => None,
         };
         self.host.redraws();
-        let event = UiEvent::new(input.event(), at);
-        self.kind.document().handle_ui_event(event);
+        if let Some(event) = input.event() {
+            let event = UiEvent::new(event, at);
+            self.kind.document().handle_ui_event(event);
+        }
         // The mouse is only held by an element while a button is down.
         if is_leaving || mouse.is_some_and(|mouse| mouse.buttons == 0) {
             let mut doc = self.document();
@@ -453,6 +476,19 @@ impl Page {
             self.find_hint();
         }
         changed
+    }
+
+    /// How far down the element is that has this name.
+    fn find(&mut self, anchor: &str) -> Option<u32> {
+        let doc = self.document();
+        let rect = doc.get_client_bounding_rect(doc.get_fragment_target(anchor)?)?;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped first"
+        )]
+        let top = rect.y.clamp(0.0, f64::from(TALLEST)) as u32;
+        Some(top)
     }
 
     /// When the page next does something by itself: a timer, or the next frame of an animation.

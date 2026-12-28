@@ -5395,6 +5395,7 @@ dependencies = [
  "regex",
  "regress",
  "ring",
+ "roxmltree",
  "rune-dbus",
  "rune-markdown",
  "rusqlite",

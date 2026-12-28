@@ -22,7 +22,7 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
     let look = app.look(dark);
     let opened = main.opened_attachment(id);
     let player = tab_player_view::of_attachment(look, main, id, name);
-    // An archive, a database and a font are read and drawn as the File tab does it.
+    // An archive, a book, a database and a font are read and drawn as the File tab does it.
     let key = attachment_key(id);
     let player = player.or_else(|| viewer(app, main, &key, name, dark));
     let size = match opened {
@@ -133,7 +133,7 @@ fn keeps(name: &str, file: &Arc<[u8]>) -> impl Fn(&mut App) + 'static {
 }
 
 /// "Save file" of what is got anew: only parts of what is played are here, and the bytes of an
-/// archive, a database or a font are its reader's.
+/// archive, a book, a database or a font are its reader's.
 fn saves(app: &App, look: &Look, id: &str, name: &str) -> Option<El> {
     app.downloads.as_ref()?;
     let (id, name) = (id.to_owned(), name.to_owned());
