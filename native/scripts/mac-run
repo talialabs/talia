@@ -862,10 +862,10 @@ comes_back() { # comes_back <which time>
 }
 
 # A made-up Helium with one cookie, enciphered as it does so: `door`, with this value, for the site of the trial.
-made_up_helium() { # made_up_helium <home> <value> <password>
+made_up_helium() { # made_up_helium <home> <value> <password> [passing], which is a cookie without an expiry
   python3 - "$@" <<'PYTHON'
 import hashlib, os, sqlite3, subprocess, sys, time
-home, value, password = sys.argv[1:]
+home, value, password = sys.argv[1:4]
 folder = os.path.join(home, "Library/Application Support/net.imput.helium/Default")
 os.makedirs(folder, exist_ok=True)
 file = os.path.join(folder, "Cookies")
@@ -874,7 +874,7 @@ key = hashlib.pbkdf2_hmac("sha1", password.encode(), b"saltysalt", 1003, 16)
 # From version 24 on the site's hash stands before the value.
 plain = hashlib.sha256(b"127.0.0.1").digest() + value.encode()
 made = subprocess.run(["openssl", "enc", "-aes-128-cbc", "-K", key.hex(), "-iv", "20" * 16], input=plain, capture_output=True, check=True).stdout
-ends = int((time.time() + 90 * 86400 + 11644473600) * 1e6)
+ends = 0 if sys.argv[4:] else int((time.time() + 90 * 86400 + 11644473600) * 1e6)
 database = sqlite3.connect(file)
 database.executescript("""create table meta (key text primary key, value);
 insert into meta values ('version', 24);
@@ -889,7 +889,7 @@ PYTHON
 # a screen reader. The browser and its password are made up, in a home and a keychain of their own. The password is one
 # that every program may have, since nobody can answer the question that macOS asks for a real one.
 import_cookies() {
-  local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room
+  local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room before
   at_home "$dir/import-session.json" import || return
   cat > "$programs/named.swift" <<'SWIFT'
 import ApplicationServices
@@ -966,11 +966,11 @@ SWIFT
     in_front
   }
   named() { within 90 "$programs/named" "$pid" "$@" > "$out/named.txt" 2>&1 || { error "import: $(head -c 3000 "$out/named.txt")"; picture import-failed; return 1; }; }
-  imports() { # imports <value of the cookie> <name of the picture>
-    made_up_helium "$home" "$1" "$password" || { error "import: there is no made-up Helium"; return 1; }
+  imports() { # imports <value of the cookie> <name of the picture> [<the profile it goes into> passing]
+    made_up_helium "$home" "$1" "$password" ${4:+"$4"} || { error "import: there is no made-up Helium"; return 1; }
     keys 'keystroke "," using command down'; sleep 1
     named Browser press && named "Add profile" press && named Helium && picture "$2-menu" && named Helium press &&
-      named "Import from Helium" && named "Default, Existing profile" press && picture "$2-choice" && named Import press &&
+      named "Import from Helium" && named "${3:-Default, Existing profile}" press && picture "$2-choice" && named Import press &&
       named "Imported 1 cookie"
   }
   goes_back() { # The dialog is closed, and the page asked for once more.
@@ -1001,6 +1001,26 @@ SWIFT
   opens again || return
   shows "import: the sign-in is there after the app has ended right after the import" '^tab .*/door "signed in" loading=false .* seen=true' || { picture import-failed; return; }
   picture import-again
+  # What a person is offered first: a new profile, which no tab has yet. The other one is signed out, so that only the
+  # new one can be signed in.
+  imports shut import-out || return
+  goes_back
+  shows "import: the usual profile is signed out again" '^tab .*/door "signed out" loading=false .* seen=true' || { picture import-failed; return; }
+  imports open import-new "New profile*" passing || return
+  picture import-new-done
+  named Done press && keys 'key code 53' || return
+  sleep 1
+  keys 'keystroke "t" using command down'
+  named "Browser in a profile*" press && named Helium press || return
+  sleep 2
+  before=$(grep -c '^door' "$dir/site")
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://127.0.0.1:$port/door\" & return"
+  for _ in $(seq 60); do [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && break; sleep 0.25; done
+  picture import-new-tab
+  if [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && [ "$(grep '^door' "$dir/site" | tail -1)" = "door open" ]; then
+    note "ok      import: a tab of the new profile is signed in, by a cookie without an expiry"
+  else error "import: a tab of the new profile is not signed in: $(grep '^door' "$dir/site" | tail -5 | tr '\n' ';')"; fi
   if grep -rqsF "$password" "$log" "$home/Library/Application Support/talia desktop" "$base"; then error "import: the made-up password is in a log or a file of talia's"
   else note "ok      import: the password is in no log and no file of talia's"; fi
   kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null

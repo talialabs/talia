@@ -43,5 +43,7 @@ also takes options for pictures and scripts and `RUNE_INSPECT_SOCKET`, by which 
 a start has no `Computer` either (`Start::is_by_hand`).
 
 **Tried on a Mac** by `scripts/mac-run` (`import_cookies`): a made-up Helium and Keychain item, real presses, the page
-signed in, and again after the app was killed right after the import. Its Keychain item asks nobody, so the
+signed in, and again after the app was killed right after the import; then a new profile with a cookie that has no
+expiry, and a tab in it. The buttons are found by their names for a screen reader and pressed with the pointer, from
+outside of the app, as it is released and started: no option and no socket. Its Keychain item asks nobody, so the
 question of macOS itself is not tried; neither is Full Disk Access for Safari.
