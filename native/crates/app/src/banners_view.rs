@@ -191,6 +191,12 @@ pub(crate) fn feedback(look: &Look, main: &Main) -> Option<Said> {
                 vec![copy, away()],
             )
         }
+        Status::Unsure => (
+            look.waiting,
+            "Not known whether the feedback reached OpenAI",
+            Some("No answer came. It may have been sent.".to_owned()),
+            vec![away()],
+        ),
         Status::Failed(why) => (
             look.waiting,
             "Could not send feedback to OpenAI",

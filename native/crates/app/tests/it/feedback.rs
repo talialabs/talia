@@ -4,12 +4,14 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::feedback::Status;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::forks::aside;
 use talia_native_client::send::Picture;
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::ways;
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{goes_on, later, scene, scene_timed, settle};
 
 /// The number and payload of each upload that was asked for.
 fn uploads(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
@@ -20,6 +22,11 @@ fn uploads(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
         _ => None,
     });
     all.collect()
+}
+
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut all = runtime.elements().into_iter().filter_map(|one| one.text);
+    all.any(|text| text == words)
 }
 
 fn status(runtime: &Runtime<App>) -> Option<Status> {
@@ -198,6 +205,104 @@ fn a_queued_message_saved_as_the_command_is_not_uploaded() {
     runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
     settle(&mut runtime);
     assert!(uploads(&runtime).is_empty());
+}
+
+#[test]
+fn a_press_that_was_on_its_way_does_not_upload_a_links_words() {
+    let mut runtime = scene_timed("feedback", goes_on);
+    runtime.state.machines.current = Some("environment".to_owned());
+    let link = "talia://threads/environment/t1?prompt=%2Ffeedback".to_owned();
+    runtime.update(move |app, tx| app.open_link(link, tx).expect("taken"));
+    runtime.update(|_, _| ());
+    runtime.click("send");
+    assert!(uploads(&runtime).is_empty());
+    later(1.0);
+    settle(&mut runtime);
+    // The same words go by a press that comes after they have stood there.
+    runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+    settle(&mut runtime);
+    assert_eq!(uploads(&runtime).len(), 1);
+}
+
+/// Writes the command and presses the keys that send and go to a new thread.
+fn send_and_new(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.replace_text("/feedback");
+        main.draft.focused = true;
+    });
+    settle(runtime);
+    let mut enter = KeyEvent::from(Key::Enter);
+    enter.mods = Mods {
+        cmd: true,
+        alt: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::NONE
+    };
+    runtime.key(enter);
+    settle(runtime);
+}
+
+#[test]
+fn an_edited_queued_message_is_not_uploaded_by_a_shortcut() {
+    // The keys do upload from a field that holds a message.
+    let mut runtime = scene("feedback");
+    send_and_new(&mut runtime);
+    assert_eq!(uploads(&runtime).len(), 1);
+
+    let config = main_of(&scene("feedback")).server_config().value().clone();
+    let mut runtime = scene("queue-edit");
+    runtime.update(move |app, _| {
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    settle(&mut runtime);
+    send_and_new(&mut runtime);
+    assert!(uploads(&runtime).is_empty());
+    assert_eq!(main_of(&runtime).draft_words(), "/feedback");
+}
+
+#[test]
+fn without_a_connection_the_words_stay() {
+    let mut runtime = scene("feedback");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").view.connection = Connection::Waiting {
+            reason: "The connection broke.".to_owned().into(),
+            failures: 2,
+        };
+    });
+    say(&mut runtime, "/feedback the lamp stays dark");
+    assert!(uploads(&runtime).is_empty());
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "/feedback the lamp stays dark"
+    );
+    assert!(shows(&runtime, "Not connected: message not sent"));
+}
+
+#[test]
+fn no_answer_is_not_told_as_a_failure() {
+    let mut runtime = scene("feedback");
+    say(&mut runtime, "/feedback");
+    let (number, _) = uploads(&runtime).remove(0);
+    ways::reply(
+        &mut runtime,
+        number,
+        Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The connection broke.".to_owned(),
+        }),
+    );
+    assert_eq!(status(&runtime), Some(Status::Unsure));
+}
+
+#[test]
+fn with_a_thread_chip_it_is_a_message() {
+    let mut runtime = scene("feedback");
+    let chip = aside::link("The other thread", "t2");
+    say(&mut runtime, &format!("/feedback see {chip}"));
+    assert!(uploads(&runtime).is_empty());
+    assert_eq!(ways::sent(&runtime).len(), 1);
 }
 
 #[test]

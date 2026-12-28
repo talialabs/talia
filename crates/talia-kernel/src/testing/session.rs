@@ -32,7 +32,12 @@ pub struct FakeSession {
     apps: Option<Arc<dyn McpApps>>,
     sign_in: Option<Arc<dyn McpSignIn>>,
     snapshot: Option<ThreadSnapshot>,
+    /// `None`: the agent takes no feedback. Else what was uploaded.
+    uploads: Option<Mutex<Vec<Upload>>>,
 }
+
+/// The conversation of an uploaded feedback, and its reason.
+type Upload = (ProviderThreadId, Option<String>);
 
 impl FakeSession {
     /// `thread` is what `ensure_thread`, `resume_thread` and `rollback_thread`
@@ -59,6 +64,7 @@ impl FakeSession {
             apps: None,
             sign_in: None,
             snapshot: None,
+            uploads: None,
         };
         (session, send, receive)
     }
@@ -95,6 +101,22 @@ impl FakeSession {
     pub fn with_snapshot(self, snapshot: ThreadSnapshot) -> Self {
         let snapshot = Some(snapshot);
         Self { snapshot, ..self }
+    }
+
+    /// The session's agent takes feedback and calls every upload "feedback-1".
+    pub fn with_feedback(self) -> Self {
+        let uploads = Some(Mutex::default());
+        Self { uploads, ..self }
+    }
+
+    pub fn uploads(&self) -> Vec<(ProviderThreadId, Option<String>)> {
+        let uploads = self.uploads.as_ref();
+        uploads.map_or_else(Vec::new, |uploads| {
+            uploads
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        })
     }
 
     /// The background tasks that are running and can be waited for.
@@ -220,6 +242,15 @@ impl SessionRuntime for FakeSession {
     }
     fn retry_restart_load(&self, _thread: &ProviderThread, run: &RunId, retry: &RunId) {
         self.note_load(format!("{run} to {retry}"));
+    }
+    async fn upload_feedback(
+        &self,
+        thread: &ProviderThread,
+        reason: Option<String>,
+    ) -> Option<Result<String, AdapterError>> {
+        let mut uploads = (self.uploads.as_ref()?.lock()).unwrap_or_else(PoisonError::into_inner);
+        uploads.push((thread.id.clone(), reason));
+        Some(Ok("feedback-1".to_owned()))
     }
     async fn close(&self) {
         self.record(Call::Close);

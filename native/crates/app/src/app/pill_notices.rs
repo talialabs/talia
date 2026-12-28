@@ -85,7 +85,7 @@ impl Main {
         let feedback = self.feedback_notice().map(|one| match one.status {
             Status::Uploading => Rank::Live,
             Status::Sent(_) => Rank::Asked,
-            Status::Failed(_) => Rank::Error,
+            Status::Failed(_) | Status::Unsure => Rank::Error,
         });
         let is = |there: bool, rank| there.then_some(rank);
         let all = [

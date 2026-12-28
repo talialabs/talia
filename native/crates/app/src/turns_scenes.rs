@@ -1,5 +1,6 @@
 //! Made-up threads for what is done with a turn (`scenes.rs`).
 
+use rune::TextEdit;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -247,6 +248,28 @@ pub(crate) fn codex_says(app: &mut App, dark: bool, words: &str) {
         None => config["providers"] = json!([codex]),
     }
     main.set_config(&config);
+}
+
+/// The "/" menu of a Codex thread, with the command's line as the server words it.
+pub(crate) fn feedback_menu(app: &mut App, dark: bool) {
+    codex(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut config = main.server_config().value().clone();
+    if let Some(providers) = config["providers"].as_array_mut() {
+        for one in providers.iter_mut().filter(|one| one["driver"] == "codex") {
+            one["slashCommands"] = serde_json::json!([{
+                "name": "feedback",
+                "description": "Send this thread and Codex logs to OpenAI",
+                "input": {"hint": "Describe the issue (optional)"},
+            }]);
+        }
+    }
+    main.set_config(&config);
+    main.draft = TextEdit::new("/");
+    main.draft.focused = true;
+    main.typed(NOW);
 }
 
 /// The notice of feedback that OpenAI has.

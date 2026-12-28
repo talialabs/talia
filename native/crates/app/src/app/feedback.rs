@@ -1,8 +1,9 @@
 //! `/feedback` in a Codex thread (`useComposerSend.ts`): the logs of the thread go to OpenAI, and
 //! a notice over the message field says how that went. Nothing is sent as a message.
 
-use talia_native_client::Call;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::feedback;
+use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
@@ -26,6 +27,8 @@ pub enum Status {
     /// The id that OpenAI knows the thread by.
     Sent(String),
     Failed(String),
+    /// The request went out and no answer came: the logs may have gone.
+    Unsure,
 }
 
 impl Main {
@@ -80,8 +83,14 @@ impl Main {
         driver == "codex"
     }
 
+    /// The words in the field are the command, and the account that would write is Codex's.
+    pub(super) fn feedback_typed(&self) -> bool {
+        feedback::command(&self.message_to_send()).is_some() && self.writes_to_codex()
+    }
+
     /// The message field is sent with `/feedback`, by a press of the person's: every caller is one.
-    /// True when nothing else is to be done with it.
+    /// True when nothing else is to be done with it. All that keeps it from going is asked here,
+    /// not by the callers.
     /// With anything attached, or to another program than Codex, it is a message as any other. A
     /// reply that waits stays for the next one.
     pub(super) fn feedback_command(&mut self) -> bool {
@@ -92,14 +101,34 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
+        // A queued message that is edited, or a field that nothing goes from: the caller has its
+        // own word for these.
+        if self.editing_queued().is_some() || self.rewinding() || self.keys_block().is_some() {
+            return false;
+        }
         let attached =
             !self.pictures().is_empty() || !self.files().is_empty() || self.is_awaited(&thread);
         if attached
             || self.several_models().is_some()
             || !self.writes_to_codex()
-            || self.message_context(&thread, &text).is_some()
+            || self
+                .with_thread_context(self.message_context(&thread, &text), &text)
+                .is_some()
         {
             return false;
+        }
+        // What a link has just put there, a thread that moved away and one without its folder:
+        // nothing happens, as for a message.
+        if self.just_moved() && self.holds_linked()
+            || self.handoff_closes_composer()
+            || self.missing_folder().is_some()
+        {
+            return true;
+        }
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            let why = "Reconnecting to the environment. Try again once it is connected.";
+            self.notify(Notice::warning("Not connected: message not sent").text(why));
+            return true;
         }
         let started = self.new_draft().is_none()
             && self
@@ -129,6 +158,9 @@ impl Main {
                         Some(id) => Status::Sent(id.to_owned()),
                         None => Status::Failed("An error occurred.".to_owned()),
                     },
+                    Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                        Status::Unsure
+                    }
                     Err(refusal) => Status::Failed(refusal.text),
                 };
                 let mut all = main.feedback.submissions.iter_mut();
@@ -138,5 +170,49 @@ impl Main {
             },
         );
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::Env;
+    use talia_native_client::Store;
+    use talia_native_client::dictation::Heard;
+
+    use crate::{dictation_scenes, scenes};
+
+    /// Return or Send while the person speaks is pressed before the words are there: they stay in
+    /// the field. Here, because the scene that can record is one of the crate's own.
+    #[test]
+    fn a_dictated_command_waits_for_its_own_press() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let host = crate::host_with(Store::new(folder.path().to_owned()), || scenes::NOW);
+        let mut runtime = host.headless_runtime(crate::SIZE, Env::new(false, 1.0));
+        dictation_scenes::ready(&mut runtime.state, false);
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            let (account, _) = main.usage_account().expect("an account");
+            let mut config = main.server_config().value().clone();
+            let providers = config["providers"].as_array_mut().expect("providers");
+            let one = providers
+                .iter_mut()
+                .find(|one| one["instanceId"] == account.as_str());
+            one.expect("the account")["driver"] = "codex".into();
+            main.set_config(&config);
+            main.draft.replace_text("/feedback");
+            main.press_dictation();
+            main.hear_microphone();
+            main.send(tx);
+            dictation_scenes::told(main, Heard::Transcript("the lamp".to_owned()));
+            main.tick_dictation(scenes::NOW, tx);
+            assert!(main.feedback_typed(), "{}", main.draft_words());
+            assert!(main.feedback_notice().is_none());
+            let said = main.notices_said();
+            assert!(
+                said.iter()
+                    .any(|(_, title, _)| title == "Feedback not sent"),
+                "the send got as far as the words"
+            );
+        });
     }
 }
