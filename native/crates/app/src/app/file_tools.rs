@@ -1,6 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
 pub(crate) mod archive;
+pub(crate) mod book;
 pub(crate) mod bytes;
 mod edit;
 pub(crate) mod font;
@@ -64,6 +65,7 @@ pub struct State {
     fonts: font::State,
     whole: whole::State,
     archives: archive::State,
+    books: book::State,
     databases: sqlite::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
@@ -251,6 +253,7 @@ impl Main {
                 .cloned()
                 .collect();
             self.file_tools.databases.keep(|key| shown.contains(key));
+            self.keep_shown_books();
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
@@ -266,7 +269,7 @@ impl Main {
             return true;
         }
         self.follow_pdf(None);
-        // Nor is an archive, a database or a font, which has a viewer of its own.
+        // Nor is an archive, a book, a database or a font, which has a viewer of its own.
         if self.follow_viewer(&key, &key.1, changed) {
             return true;
         }
@@ -490,7 +493,13 @@ impl Main {
         let archives = self.file_tools.archives.arrived();
         let fonts = self.file_tools.fonts.arrived();
         let databases = self.file_tools.databases.arrived();
-        self.file_tools.decoding.len() < before || notebooks || archives || fonts || databases
+        let books = self.books_arrived();
+        self.file_tools.decoding.len() < before
+            || notebooks
+            || archives
+            || fonts
+            || databases
+            || books
     }
 
     /// The pictures of the file `from` that are here, by their source as `words` writes it.

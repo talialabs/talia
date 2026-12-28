@@ -44,6 +44,16 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-archive-attachment-dark", |app| {
         attached_archive(app, true);
     }),
+    ("file-book", |app| book(app, false, Volume::Whole)),
+    ("file-book-dark", |app| book(app, true, Volume::Whole)),
+    ("file-book-attachment", |app| {
+        book(app, false, Volume::Attached)
+    }),
+    ("file-book-attachment-dark", |app| {
+        book(app, true, Volume::Attached)
+    }),
+    ("file-book-damaged", |app| book(app, false, Volume::Broken)),
+    ("file-book-large", |app| book(app, false, Volume::Large)),
     ("file-font", |app| font(app, false, true, false)),
     ("file-font-dark", |app| font(app, true, true, false)),
     ("file-font-damaged", |app| font(app, false, false, false)),
@@ -283,6 +293,43 @@ fn attached_archive(app: &mut App, dark: bool) {
     answer(main, "assets.createUrl", url);
     let bytes = base64::engine::general_purpose::STANDARD.decode(HARBOUR);
     fetched_bytes(main, &bytes.unwrap_or_default());
+}
+
+/// A made-up book (`tests/data/harbour_book.py`): a chapter with a picture, a long one, and a note.
+const BOOK: &[u8] = include_bytes!("../tests/data/harbour.epub");
+
+/// What the book of a scene is.
+#[derive(Clone, Copy, PartialEq)]
+enum Volume {
+    Whole,
+    Broken,
+    /// Longer than is read unasked.
+    Large,
+    /// A file of a message.
+    Attached,
+}
+
+/// The tab of a book.
+fn book(app: &mut App, dark: bool, volume: Volume) {
+    tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
+    let draws = app.draws_pages();
+    let Some(main) = app.main_mut() else { return };
+    if draws {
+        main.draw_pages_here();
+    }
+    if volume == Volume::Attached {
+        main.open_attachment("sent-lamp", "harbour-lamp.epub");
+    } else {
+        main.open_surface(Surface::File("books/harbour-lamp.epub".to_owned()));
+    }
+    let url = json!({"relativeUrl": "/api/assets/token/harbour-lamp.epub", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    match volume {
+        Volume::Whole | Volume::Attached => fetched_bytes(main, BOOK),
+        Volume::Broken => fetched_bytes(main, b"Not a book."),
+        Volume::Large => too_long(main),
+    }
 }
 
 /// A made-up database: sixty readings, and a second table of two stations.

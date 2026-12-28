@@ -57,6 +57,8 @@ unicode-segmentation = "=1.13.3"
 regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-bool", "unicode-gencat", "unicode-perl", "unicode-script"] }
 # The QR code of a pairing link (MIT, no dependencies); the server and the CLI make theirs with it.
 qrcodegen = "1.8.0"
+# Reads the lists of an EPUB book; already there for the drawings (MIT or Apache-2.0).
+roxmltree = "0.21.3"
 # Only the tests read a QR code back (MIT or Apache-2.0, and ISC).
 rqrr = { version = "0.11", default-features = false }
 # Only the tests make certificates.

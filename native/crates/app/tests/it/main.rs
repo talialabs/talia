@@ -30,6 +30,7 @@ mod attached_words;
 mod background;
 mod bare_keys;
 mod beside;
+mod book;
 mod branch_remote;
 mod broadcast;
 mod browse;

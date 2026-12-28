@@ -166,7 +166,11 @@ fn a_page_that_is_a_file_gets_what_lies_beside_it() {
         let mut engine = Engine::default();
         // The one that waits knows nothing of the file's address.
         engine.prepare();
-        let beside = Some(Beside { files, is_all });
+        let beside = Some(Beside {
+            files,
+            is_all,
+            chapter: None,
+        });
         let look = Look::default();
         Page::open_file(
             html,

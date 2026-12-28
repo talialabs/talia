@@ -1208,7 +1208,7 @@ fn largest_of_last_fetch(runtime: &Runtime<App>) -> usize {
 }
 
 /// Answers the last request for a file with `bytes`.
-fn arrive(runtime: &mut Runtime<App>, bytes: &[u8]) {
+pub(crate) fn arrive(runtime: &mut Runtime<App>, bytes: &[u8]) {
     let number = last_fetch(runtime);
     let file = Ok(File {
         bytes: bytes.into(),
@@ -1236,7 +1236,7 @@ fn asked_files(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
 }
 
 /// Signs the address that was asked for last.
-fn signs(runtime: &mut Runtime<App>) {
+pub(crate) fn signs(runtime: &mut Runtime<App>) {
     let (number, _) = asked_files(runtime).pop().expect("asked for");
     let url = json!({"relativeUrl": "/api/assets/token/tides.db", "expiresAt": 1});
     answered(runtime, number, url);

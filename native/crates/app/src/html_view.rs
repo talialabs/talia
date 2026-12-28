@@ -10,6 +10,7 @@ use crate::app::own_page::Failed;
 use crate::icons;
 use crate::live_html_view;
 use crate::look::{Look, SMALL};
+use crate::own_page_view::Fit;
 use crate::{own_page_view, page_look};
 
 /// The widest a page is drawn enlarged, as in the web app.
@@ -73,7 +74,7 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
         return col().w_full().pb(12.0).child(failed(look, page, why));
     }
     let room = own_page_view::room(look, page, state, spot);
-    let page_here = own_page_view::frame(look, page, spot, state, dark, room, None);
+    let page_here = own_page_view::frame(look, page, spot, state, dark, room, Fit::Place);
     let shown = state.own.get(spot, &page.attachment);
     let is_there = shown.is_some_and(|shown| !shown.strips.is_empty());
     let mut frame = col()
@@ -163,12 +164,12 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
     let frame = col()
         .key(if dark { "large-dark" } else { "large-light" })
         .w(drawn.min(width));
-    let zoomed = Some((width, zoom));
+    let fit = Fit::Card(width, zoom);
     let room = height.min(400.0);
     let frame = match main.html.own.failed(&page.attachment) {
         Some(why) => frame.child(failed(look, page, why)),
         None => {
-            let here = own_page_view::frame(look, page, spot, &main.html, dark, room, zoomed);
+            let here = own_page_view::frame(look, page, spot, &main.html, dark, room, fit);
             frame.child(here).children(lacks(look, page, &main.html))
         }
     };

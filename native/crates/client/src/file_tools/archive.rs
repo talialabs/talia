@@ -95,7 +95,7 @@ impl Archive {
             .iter()
             .any(|sign| bytes.starts_with(*sign));
         if lower.ends_with(".zip") || lower.ends_with(".jar") || zipped {
-            return zip(bytes);
+            return Self::zip(bytes);
         }
         if lower.ends_with(".gz") || lower.ends_with(".tgz") || bytes.starts_with(&[0x1f, 0x8b]) {
             let bytes = gunzip(&bytes)?;
@@ -134,8 +134,15 @@ impl Archive {
 
     /// The bytes of the entry at `index`.
     pub fn member(&self, index: usize) -> Result<Vec<u8>, Refused> {
+        self.member_within(index, ENTRY_MAX_BYTES)
+    }
+
+    /// [`Archive::member`] of no more than `limit` bytes. No more is unpacked than the list of
+    /// entries says that it has.
+    pub(super) fn member_within(&self, index: usize, limit: usize) -> Result<Vec<u8>, Refused> {
         let entry = self.entries.get(index).ok_or(Refused::Damaged)?;
-        if entry.size > ENTRY_MAX_BYTES as u64 {
+        let size = usize::try_from(entry.size).unwrap_or(usize::MAX);
+        if size > limit {
             return Err(Refused::EntryTooLarge);
         }
         match self.stored.get(index).copied().unwrap_or(Stored::None) {
@@ -153,13 +160,9 @@ impl Archive {
                 let held = held.ok_or(Refused::Damaged)?;
                 let all = match method {
                     // Stored, whatever length the list of entries gave.
-                    0 if held.len() > ENTRY_MAX_BYTES => return Err(Refused::EntryTooLarge),
+                    0 if held.len() > limit => return Err(Refused::EntryTooLarge),
                     0 => held.to_vec(),
-                    8 => within(
-                        DeflateDecoder::new(held),
-                        ENTRY_MAX_BYTES,
-                        Refused::EntryTooLarge,
-                    )?,
+                    8 => within(DeflateDecoder::new(held), size, Refused::Damaged)?,
                     _ => return Err(Refused::Damaged),
                 };
                 // Data that ends early must not show as a whole, shorter file.
@@ -207,6 +210,13 @@ fn dos_date(date: u16) -> Option<(u16, u8, u8)> {
     let month = u8::try_from((date >> 5) & 15).ok()?;
     let year = 1980 + (date >> 9);
     (day > 0 && (1..=12).contains(&month)).then_some((year, month, day))
+}
+
+impl Archive {
+    /// A zip, however long.
+    pub(super) fn zip(bytes: Vec<u8>) -> Result<Self, Refused> {
+        zip(bytes)
+    }
 }
 
 fn zip(bytes: Vec<u8>) -> Result<Archive, Refused> {
