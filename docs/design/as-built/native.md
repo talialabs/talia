@@ -1364,6 +1364,15 @@ draws no base: it is in the row's help and read out with the exact counts, which
 - The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
+## The database
+
+- A `.db`, `.sqlite` or `.sqlite3` file is read by the app from a copy in memory
+  (`client/src/file_tools/sqlite.rs`); the server only serves its bytes. SQLite never opens the
+  file, so a `-wal` file beside it is not read. The header of the copy says that it keeps no log:
+  from memory, one that does cannot be opened.
+- Counting is `count(*) WHERE +1`: without a condition it is one step of SQLite, which the check of
+  the time does not interrupt.
+
 ## The archive
 
 Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,

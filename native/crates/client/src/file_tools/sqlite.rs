@@ -1,0 +1,735 @@
+//! A SQLite database of the File tab (`binaryPreview.worker.ts`): its tables and fifty rows of
+//! one of them. The bytes are a copy in memory that is only read, so SQLite never sees the file
+//! itself: nothing is created beside it and nothing locks it.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use rusqlite::config::DbConfig;
+use rusqlite::limits::Limit;
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, ErrorCode, MAIN_DB};
+
+/// The largest database that is opened (`BINARY_PREVIEW_MAX_BYTES`).
+pub const MAX_BYTES: usize = 50 * 1024 * 1024;
+/// A database with more tables is not opened.
+pub const MAX_TABLES: usize = 100;
+/// The rows of a page (`SQLITE_PAGE_SIZE`).
+pub const PAGE: u64 = 50;
+/// The columns that are shown, and the letters of a cell.
+pub const MAX_COLUMNS: usize = 50;
+pub const CELL: usize = 1024;
+/// All that SQLite may hold, for every database that is open together.
+const HEAP: u64 = 512 * 1024 * 1024;
+const HEADER: &[u8] = b"SQLite format 3\0";
+
+/// How long the steps may take.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// Opening it and listing its tables.
+    pub open: Duration,
+    /// Reading one page.
+    pub page: Duration,
+    /// Counting the rows of one table, and of all of them together.
+    pub count: Duration,
+    pub counting: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            open: Duration::from_secs(30),
+            page: Duration::from_secs(15),
+            count: Duration::from_secs(5),
+            counting: Duration::from_secs(30),
+        }
+    }
+}
+
+/// Why nothing, or no page, is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Refused {
+    #[error("This database is too large to preview.")]
+    TooLarge,
+    #[error("This file is not a SQLite database.")]
+    NotSqlite,
+    #[error("The database is damaged or cannot be read.")]
+    Damaged,
+    #[error("This database has more than 100 tables.")]
+    TooManyTables,
+    #[error("This file took too long to preview. Close it and try again.")]
+    TooSlow,
+    #[error("This database needs too much memory to preview.")]
+    TooMuch,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Table {
+    pub name: String,
+    /// None until its rows are counted, and where counting them took too long.
+    pub count: Option<u64>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Page {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+    /// More rows follow these.
+    pub more: bool,
+}
+
+/// What there is to show.
+#[derive(Clone, Debug, Default)]
+pub struct View {
+    /// The file says that it has a log beside it, whose changes are not in what is read.
+    pub wal: bool,
+    /// None while it is opened.
+    pub tables: Option<Result<Arc<Vec<Table>>, Refused>>,
+    /// The table and the page of it that were asked for.
+    pub shown: (usize, u64),
+    /// None while that page is read.
+    pub page: Option<Result<Arc<Page>, Refused>>,
+}
+
+#[derive(Default)]
+struct Inner {
+    view: View,
+    wanted: bool,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Shared {
+    inner: Mutex<Inner>,
+    wake: Condvar,
+    /// Goes up with every new wish: what runs for an older one is stopped.
+    wish: AtomicU64,
+    /// Goes up with every change of what there is to show.
+    version: AtomicU64,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The wish that runs and until when it may.
+struct Watch {
+    wish: AtomicU64,
+    until: Mutex<Instant>,
+}
+
+type Waker = Box<dyn Fn() + Send>;
+
+struct Reader {
+    shared: Arc<Shared>,
+    watch: Arc<Watch>,
+    limits: Limits,
+    /// The bytes until they are opened.
+    bytes: Option<Vec<u8>>,
+    connection: Option<Connection>,
+    /// The first table that is not counted, and what counting has taken.
+    uncounted: usize,
+    counted: Duration,
+    waker: Option<Waker>,
+}
+
+fn refused(error: &rusqlite::Error) -> Refused {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, _) => match failure.code {
+            ErrorCode::OperationInterrupted => Refused::TooSlow,
+            ErrorCode::OutOfMemory | ErrorCode::TooBig => Refused::TooMuch,
+            ErrorCode::NotADatabase => Refused::NotSqlite,
+            _ => Refused::Damaged,
+        },
+        _ => Refused::Damaged,
+    }
+}
+
+fn quoted(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+fn words(value: ValueRef<'_>) -> String {
+    match value {
+        ValueRef::Null => "NULL".to_owned(),
+        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+        ValueRef::Integer(number) => number.to_string(),
+        ValueRef::Real(number) => number.to_string(),
+    }
+}
+
+/// A connection to a copy of `bytes` that can do nothing but read it, and trusts nothing in it.
+fn connect(
+    bytes: &[u8],
+    watch: &Arc<Watch>,
+    shared: &Arc<Shared>,
+) -> Result<Connection, rusqlite::Error> {
+    let mut connection = Connection::open_in_memory()?;
+    let (watch, shared) = (Arc::clone(watch), Arc::clone(shared));
+    // Stops what runs: its time is up, or something else is wished for.
+    connection.progress_handler(
+        1_000,
+        Some(move || {
+            let until = *watch.until.lock().unwrap_or_else(PoisonError::into_inner);
+            Instant::now() >= until
+                || shared.wish.load(Ordering::Acquire) != watch.wish.load(Ordering::Acquire)
+        }),
+    )?;
+    connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, 50 * 1024 * 1024)?;
+    connection.set_limit(Limit::SQLITE_LIMIT_SQL_LENGTH, 100_000)?;
+    connection.set_limit(Limit::SQLITE_LIMIT_EXPR_DEPTH, 100)?;
+    connection.set_limit(Limit::SQLITE_LIMIT_TRIGGER_DEPTH, 0)?;
+    connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
+    connection.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
+    connection.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false)?;
+    // A name that is no column is an error, not a text.
+    connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DQS_DML, false)?;
+    connection.deserialize_read_exact(MAIN_DB, bytes, bytes.len(), true)?;
+    // Not before: reading the copy in attaches it.
+    connection.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
+    // It answers with a row.
+    let heap = format!("PRAGMA hard_heap_limit={HEAP}");
+    connection.query_row(&heap, [], |_| Ok(()))?;
+    connection.execute_batch("PRAGMA cell_size_check=ON; PRAGMA query_only=ON;")?;
+    Ok(connection)
+}
+
+/// `bytes` of a database, checked, and whether it keeps a log. A copy in memory has none, so the
+/// header of ours says so.
+fn prepared(mut bytes: Vec<u8>) -> Result<(Vec<u8>, bool), Refused> {
+    if bytes.len() > MAX_BYTES {
+        return Err(Refused::TooLarge);
+    }
+    if bytes.len() < 100 || !bytes.starts_with(HEADER) {
+        return Err(Refused::NotSqlite);
+    }
+    let wal = bytes[18] == 2 || bytes[19] == 2;
+    if wal {
+        bytes[18] = 1;
+        bytes[19] = 1;
+    }
+    Ok((bytes, wal))
+}
+
+fn list(connection: &Connection) -> Result<Vec<Table>, Refused> {
+    let mut statement = connection
+        .prepare(
+            "SELECT name FROM sqlite_schema WHERE type='table' AND substr(name, 1, 7) != \
+             'sqlite_' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name LIMIT 101",
+        )
+        .map_err(|error| refused(&error))?;
+    let names = statement
+        .query_map([], |row| Ok(words(row.get_ref(0)?)))
+        .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+        .map_err(|error| refused(&error))?;
+    if names.len() > MAX_TABLES {
+        return Err(Refused::TooManyTables);
+    }
+    let table = |name| Table { name, count: None };
+    Ok(names.into_iter().map(table).collect())
+}
+
+fn columns(connection: &Connection, table: &str) -> Result<Vec<String>, rusqlite::Error> {
+    let mut statement = connection.prepare(&format!("PRAGMA table_xinfo({})", quoted(table)))?;
+    let mut rows = statement.query([])?;
+    let mut names = Vec::new();
+    while let Some(row) = rows.next()? {
+        // 1 is a hidden column of a virtual table.
+        if row.get::<_, i64>(6)? != 1 && names.len() < MAX_COLUMNS {
+            names.push(words(row.get_ref(1)?));
+        }
+    }
+    Ok(names)
+}
+
+fn read(connection: &Connection, table: &str, page: u64) -> Result<Page, rusqlite::Error> {
+    let columns = columns(connection, table)?;
+    if columns.is_empty() {
+        return Ok(Page::default());
+    }
+    let fields: Vec<String> = { columns.iter() }
+        .map(|name| {
+            let field = quoted(name);
+            format!(
+                "CASE WHEN typeof({field}) = 'blob' THEN '[blob: ' || length({field}) || CASE \
+                 length({field}) WHEN 1 THEN ' byte]' ELSE ' bytes]' END ELSE \
+                 substr(CAST({field} AS TEXT), 1, {CELL}) END"
+            )
+        })
+        .collect();
+    let mut statement = connection.prepare(&format!(
+        "SELECT {} FROM {} LIMIT {} OFFSET {}",
+        fields.join(","),
+        quoted(table),
+        PAGE + 1,
+        page.saturating_mul(PAGE),
+    ))?;
+    let mut found = statement.query([])?;
+    let mut rows = Vec::new();
+    let mut more = false;
+    while let Some(row) = found.next()? {
+        if rows.len() as u64 == PAGE {
+            more = true;
+            break;
+        }
+        let cells = (0..columns.len()).map(|at| row.get_ref(at).map(words));
+        rows.push(cells.collect::<Result<Vec<_>, _>>()?);
+    }
+    Ok(Page {
+        columns,
+        rows,
+        more,
+    })
+}
+
+impl Reader {
+    /// Lets what comes next run for `time`, until something else is wished for.
+    fn allow(&self, time: Duration) {
+        let wish = self.shared.wish.load(Ordering::Acquire);
+        self.watch.wish.store(wish, Ordering::Release);
+        let mut until = self
+            .watch
+            .until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *until = Instant::now() + time;
+    }
+
+    fn changed(&self) {
+        self.shared.version.fetch_add(1, Ordering::Release);
+        if let Some(waker) = &self.waker {
+            waker();
+        }
+    }
+
+    fn open(&mut self, bytes: Vec<u8>) {
+        self.allow(self.limits.open);
+        let opened = prepared(bytes).and_then(|(bytes, wal)| {
+            self.shared.lock().view.wal = wal;
+            let connection =
+                connect(&bytes, &self.watch, &self.shared).map_err(|error| refused(&error))?;
+            let tables = list(&connection)?;
+            self.connection = Some(connection);
+            Ok(Arc::new(tables))
+        });
+        let mut inner = self.shared.lock();
+        inner.wanted = matches!(&opened, Ok(tables) if !tables.is_empty());
+        inner.view.tables = Some(opened);
+        drop(inner);
+        self.changed();
+    }
+
+    /// The name of the table at `at`.
+    fn name(&self, at: usize) -> Option<String> {
+        match &self.shared.lock().view.tables {
+            Some(Ok(tables)) => tables.get(at).map(|table| table.name.clone()),
+            _ => None,
+        }
+    }
+
+    fn page(&mut self, (table, page): (usize, u64)) {
+        let (Some(name), Some(connection)) = (self.name(table), self.connection.as_ref()) else {
+            return;
+        };
+        self.allow(self.limits.page);
+        let read = read(connection, &name, page);
+        let mut inner = self.shared.lock();
+        // Something else was asked for meanwhile: this answers nobody.
+        if inner.view.shown != (table, page) {
+            return;
+        }
+        inner.view.page = Some(read.map(Arc::new).map_err(|error| refused(&error)));
+        drop(inner);
+        self.changed();
+    }
+
+    /// Counts the rows of the next table. False when there is none left to count.
+    fn count(&mut self) -> bool {
+        if self.counted >= self.limits.counting {
+            return false;
+        }
+        let at = self.uncounted;
+        let (Some(name), Some(connection)) = (self.name(at), self.connection.as_ref()) else {
+            return false;
+        };
+        let wish = self.shared.wish.load(Ordering::Acquire);
+        self.allow(self.limits.count.min(self.limits.counting - self.counted));
+        let started = Instant::now();
+        // With a condition the rows are walked one by one, which can be stopped.
+        let count = connection.query_row(
+            &format!("SELECT count(*) FROM {} WHERE +1", quoted(&name)),
+            [],
+            |row| row.get::<_, i64>(0),
+        );
+        self.counted += started.elapsed();
+        // Stopped for a new wish: counted again after it.
+        if count.is_err() && self.shared.wish.load(Ordering::Acquire) != wish {
+            return true;
+        }
+        self.uncounted += 1;
+        let Some(count) = count.ok().and_then(|count| u64::try_from(count).ok()) else {
+            return true;
+        };
+        let mut inner = self.shared.lock();
+        if let Some(Ok(tables)) = &mut inner.view.tables
+            && let Some(table) = Arc::make_mut(tables).get_mut(at)
+        {
+            table.count = Some(count);
+        }
+        drop(inner);
+        self.changed();
+        true
+    }
+
+    /// Does one thing that is to be done. False when there is nothing, or it was closed.
+    fn step(&mut self) -> bool {
+        if self.shared.lock().closed {
+            return false;
+        }
+        if let Some(bytes) = self.bytes.take() {
+            self.open(bytes);
+            return true;
+        }
+        let wanted = {
+            let mut inner = self.shared.lock();
+            std::mem::take(&mut inner.wanted).then_some(inner.view.shown)
+        };
+        if let Some(wanted) = wanted {
+            self.page(wanted);
+            return true;
+        }
+        self.count()
+    }
+
+    fn run(mut self) {
+        loop {
+            while self.step() {}
+            let mut inner = self.shared.lock();
+            while !inner.wanted && !inner.closed {
+                inner = { self.shared.wake.wait(inner) }.unwrap_or_else(PoisonError::into_inner);
+            }
+            if inner.closed {
+                return;
+            }
+        }
+    }
+}
+
+/// A database that is open in a tab. Dropping it stops what runs and frees what it holds.
+pub struct Database {
+    shared: Arc<Shared>,
+    /// Read where it is asked, when nothing can wake the window.
+    here: Option<Mutex<Reader>>,
+}
+
+impl Database {
+    /// Reads `bytes` beside the caller's thread and calls `waker` as things arrive; without one
+    /// all is read before this returns.
+    #[must_use]
+    pub fn open(bytes: Vec<u8>, limits: Limits, waker: Option<Waker>) -> Self {
+        let shared = Arc::new(Shared::default());
+        let aside = waker.is_some();
+        let reader = Reader {
+            shared: Arc::clone(&shared),
+            watch: Arc::new(Watch {
+                wish: AtomicU64::new(0),
+                until: Mutex::new(Instant::now() + limits.open),
+            }),
+            limits,
+            bytes: Some(bytes),
+            connection: None,
+            uncounted: 0,
+            counted: Duration::ZERO,
+            waker,
+        };
+        let here = if aside {
+            std::thread::spawn(move || reader.run());
+            None
+        } else {
+            let mut reader = reader;
+            while reader.step() {}
+            Some(Mutex::new(reader))
+        };
+        Self { shared, here }
+    }
+
+    /// Asks for the page `page` of the table at `table`.
+    pub fn show(&self, table: usize, page: u64) {
+        {
+            let mut inner = self.shared.lock();
+            inner.view.shown = (table, page);
+            inner.view.page = None;
+            inner.wanted = true;
+        }
+        self.shared.wish.fetch_add(1, Ordering::Release);
+        self.shared.version.fetch_add(1, Ordering::Release);
+        self.shared.wake.notify_all();
+        if let Some(reader) = &self.here {
+            let mut reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
+            while reader.step() {}
+        }
+    }
+
+    #[must_use]
+    pub fn view(&self) -> View {
+        self.shared.lock().view.clone()
+    }
+
+    /// Changes when [`Database::view`] does.
+    #[must_use]
+    pub fn version(&self) -> u64 {
+        self.shared.version.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        self.shared.lock().closed = true;
+        self.shared.wish.fetch_add(1, Ordering::Release);
+        self.shared.wake.notify_all();
+    }
+}
+
+#[must_use]
+pub fn is_sqlite(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, ending)| {
+        ["db", "sqlite", "sqlite3"]
+            .iter()
+            .any(|one| ending.eq_ignore_ascii_case(one))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    /// The bytes of a database that `sql` makes.
+    fn made(sql: &str) -> Vec<u8> {
+        let connection = Connection::open_in_memory().expect("a database");
+        connection.execute_batch(sql).expect("its statements");
+        connection.serialize(MAIN_DB).expect("its bytes").to_vec()
+    }
+
+    /// A table `t` of this many numbers.
+    fn numbers(count: u32) -> Vec<u8> {
+        made(&format!(
+            "CREATE TABLE t(a INTEGER, b TEXT); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL \
+             SELECT i+1 FROM n WHERE i < {count}) INSERT INTO t SELECT i, hex(zeroblob(20)) \
+             FROM n;"
+        ))
+    }
+
+    fn opened(bytes: Vec<u8>, limits: Limits) -> Database {
+        Database::open(bytes, limits, None)
+    }
+
+    fn tables(database: &Database) -> Vec<(String, Option<u64>)> {
+        let tables = database.view().tables.expect("opened").expect("tables");
+        { tables.iter() }
+            .map(|table| (table.name.clone(), table.count))
+            .collect()
+    }
+
+    fn page(database: &Database) -> Arc<Page> {
+        database.view().page.expect("asked").expect("rows")
+    }
+
+    fn refusal(bytes: Vec<u8>) -> Refused {
+        let view = opened(bytes, Limits::default()).view();
+        view.tables.expect("opened").expect_err("refused")
+    }
+
+    #[test]
+    fn a_database_shows_its_tables_and_pages_of_their_rows() {
+        let database = opened(numbers(120), Limits::default());
+        assert_eq!(tables(&database), [("t".to_owned(), Some(120))]);
+        let first = page(&database);
+        assert_eq!(first.columns, ["a", "b"]);
+        assert_eq!((first.rows.len(), first.more), (50, true));
+        assert_eq!(first.rows[0][0], "1");
+        database.show(0, 2);
+        let last = page(&database);
+        assert_eq!((last.rows.len(), last.more), (20, false));
+        assert_eq!(last.rows[0][0], "101");
+        assert!(!database.view().wal);
+    }
+
+    #[test]
+    fn a_cell_is_cut_and_bytes_and_nothing_are_named() {
+        let many: Vec<String> = (0..60).map(|at| format!("c{at}")).collect();
+        let bytes = made(&format!(
+            "CREATE TABLE \"we\"\"ird name\"(x, y, z, w); INSERT INTO \"we\"\"ird name\" VALUES \
+             (NULL, x'00ff', x'01', printf('%.*c', 5000, 'k')); CREATE TABLE wide({});",
+            many.join(",")
+        ));
+        let database = opened(bytes, Limits::default());
+        let row = &page(&database).rows[0];
+        assert_eq!(row[..3], ["NULL", "[blob: 2 bytes]", "[blob: 1 byte]"]);
+        assert_eq!(row[3].len(), CELL);
+        database.show(1, 0);
+        assert_eq!(page(&database).columns.len(), MAX_COLUMNS);
+    }
+
+    #[test]
+    fn views_triggers_and_virtual_tables_are_not_listed() {
+        let database = opened(
+            made(
+                "CREATE TABLE t(a); CREATE VIEW v AS SELECT a FROM t; CREATE TRIGGER g AFTER \
+                 INSERT ON t BEGIN SELECT 1; END; CREATE VIRTUAL TABLE f USING fts5(body);",
+            ),
+            Limits::default(),
+        );
+        let names: Vec<String> = { tables(&database).into_iter() }
+            .map(|(name, _)| name)
+            .filter(|name| !name.starts_with("f_"))
+            .collect();
+        assert_eq!(names, ["t"]);
+    }
+
+    #[test]
+    fn a_log_beside_the_file_is_said_and_its_changes_are_not_shown() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("w.db");
+        let writer = Connection::open(&path).expect("a database");
+        writer
+            .execute_batch(
+                "PRAGMA journal_mode=WAL; CREATE TABLE t(a); INSERT INTO t VALUES ('in the \
+                 file'); PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO t VALUES ('in the log');",
+            )
+            .expect("its statements");
+        let bytes = std::fs::read(&path).expect("the file");
+        assert_eq!(bytes[18..20], [2, 2]);
+        let database = opened(bytes, Limits::default());
+        assert!(database.view().wal);
+        assert_eq!(page(&database).rows, [["in the file"]]);
+        drop(writer);
+    }
+
+    #[test]
+    fn what_is_no_database_or_more_than_is_shown_is_refused() {
+        assert_eq!(refusal(b"hello".to_vec()), Refused::NotSqlite);
+        assert_eq!(refusal(vec![0; MAX_BYTES + 1]), Refused::TooLarge);
+        let many: String = (0..101)
+            .map(|at| format!("CREATE TABLE t{at}(a);"))
+            .collect();
+        assert_eq!(refusal(made(&many)), Refused::TooManyTables);
+    }
+
+    #[test]
+    fn a_file_that_is_cut_off_is_damaged() {
+        let mut torn = numbers(500);
+        torn.truncate(8192);
+        assert_eq!(refusal(torn), Refused::Damaged);
+    }
+
+    #[test]
+    fn a_table_that_counts_too_long_is_read_without_a_number() {
+        let limits = Limits {
+            count: Duration::ZERO,
+            ..Limits::default()
+        };
+        let database = opened(numbers(5_000), limits);
+        assert_eq!(tables(&database), [("t".to_owned(), None)]);
+        assert_eq!(page(&database).rows.len(), 50);
+    }
+
+    #[test]
+    fn a_page_that_reads_too_long_is_stopped() {
+        let limits = Limits {
+            page: Duration::ZERO,
+            ..Limits::default()
+        };
+        let database = opened(numbers(5_000), limits);
+        database.show(0, 90);
+        assert_eq!(database.view().page, Some(Err(Refused::TooSlow)));
+    }
+
+    #[test]
+    fn a_column_that_makes_more_than_fits_is_refused() {
+        let database = opened(
+            made(
+                "CREATE TABLE t(a, b GENERATED ALWAYS AS (zeroblob(2000000000)) VIRTUAL); \
+                 INSERT INTO t(a) VALUES (1);",
+            ),
+            Limits::default(),
+        );
+        assert_eq!(database.view().page, Some(Err(Refused::TooMuch)));
+    }
+
+    /// Where the first page of the table `t` starts.
+    fn root(bytes: &[u8]) -> (u32, usize) {
+        let mut copy = Connection::open_in_memory().expect("a database");
+        copy.deserialize_read_exact(MAIN_DB, bytes, bytes.len(), true)
+            .expect("its bytes");
+        let page: u32 = copy
+            .query_row("SELECT rootpage FROM sqlite_schema", [], |row| row.get(0))
+            .expect("a table");
+        let size = usize::from(u16::from_be_bytes([bytes[16], bytes[17]]));
+        (page, (page as usize - 1) * size)
+    }
+
+    #[test]
+    fn a_page_tree_that_leads_back_to_itself_is_damage() {
+        let mut bytes = numbers(5_000);
+        let (page_number, at) = root(&bytes);
+        // An inner page, whose last child is now itself.
+        assert_eq!(bytes[at], 5);
+        bytes[at + 8..at + 12].copy_from_slice(&page_number.to_be_bytes());
+        let database = opened(bytes, Limits::default());
+        assert_eq!(tables(&database), [("t".to_owned(), None)]);
+        database.show(0, 99);
+        assert_eq!(database.view().page, Some(Err(Refused::Damaged)));
+    }
+
+    #[test]
+    fn a_cell_that_claims_more_than_the_file_holds_is_refused() {
+        let mut bytes = made("CREATE TABLE t(a); INSERT INTO t VALUES (printf('%.*c', 100, 'k'));");
+        let (_, at) = root(&bytes);
+        assert_eq!(bytes[at], 13);
+        let cell = at + usize::from(u16::from_be_bytes([bytes[at + 8], bytes[at + 9]]));
+        // The length of the first cell.
+        bytes[cell..cell + 5].copy_from_slice(&[0xff, 0xff, 0xff, 0xff, 0x7f]);
+        let database = opened(bytes, Limits::default());
+        assert!(matches!(database.view().page, Some(Err(_))));
+    }
+
+    #[test]
+    fn it_is_read_beside_the_window_which_is_woken() {
+        let (woke, woken) = mpsc::channel();
+        let waker: Waker = Box::new(move || {
+            let _ = woke.send(());
+        });
+        let database = Database::open(numbers(60), Limits::default(), Some(waker));
+        let ready = |database: &Database| {
+            let view = database.view();
+            let counted = matches!(&view.tables, Some(Ok(tables)) if tables[0].count == Some(60));
+            counted && view.page.is_some()
+        };
+        while !ready(&database) {
+            woken.recv().expect("it goes on");
+        }
+        database.show(0, 1);
+        while database.view().page.is_none() {
+            woken.recv().expect("it goes on");
+        }
+        assert_eq!(page(&database).rows.len(), 10);
+        drop(database);
+        // The thread ends and lets go of the waker.
+        while woken.recv().is_ok() {}
+    }
+
+    #[test]
+    fn databases_are_told_by_their_ending() {
+        assert!(is_sqlite("a/b.db"));
+        assert!(is_sqlite("B.SQLite3"));
+        assert!(!is_sqlite("db"));
+        assert!(!is_sqlite("a.db.txt"));
+    }
+}

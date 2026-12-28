@@ -85,6 +85,8 @@ wayland-protocols = { version = "0.32.13", features = ["server"] }
 wayland-server = { version = "0.31.14", features = ["libwayland_1_23"] }
 # As the server unpacks its releases.
 tar = { version = "0.4.44", default-features = false }
+# The database viewer of the File tab, which reads a copy in memory.
+rusqlite = { version = "0.43.0", features = ["bundled", "hooks", "limits", "serialize"] }
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 # The session bus of Linux, for SnapShots (the portal, Niri, KDE, GNOME): already compiled for the
 # accessibility tree and the notifications.

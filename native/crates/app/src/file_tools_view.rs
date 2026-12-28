@@ -33,6 +33,7 @@ mod archive;
 mod font;
 mod notebook;
 mod page;
+mod sqlite;
 mod table;
 
 /// The room a picture is fitted into.
@@ -125,6 +126,9 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     }
     if file_tools::archive::is_archive(path) {
         return Some(archive::view(app, main, path, dark));
+    }
+    if file_tools::sqlite::is_sqlite(path) {
+        return Some(sqlite::view(app, main, path, dark));
     }
     if file_tools::font::is_font(path) {
         return Some(font::view(look, main, path));
