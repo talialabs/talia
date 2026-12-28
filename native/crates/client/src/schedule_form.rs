@@ -468,9 +468,14 @@ impl Form {
         if self.offers_runs {
             input["threadMode"] = self.runs.wire().into();
         }
-        // Empty takes it away. Also with a webhook, whose field is not shown, as the web app.
-        if self.offers_gate {
-            let script = typed.gate.trim();
+        // Only a changed one is sent, as above: an untouched field neither brings back a command
+        // that was changed elsewhere meanwhile nor takes away one. Empty takes it away.
+        let script = typed.gate.trim();
+        let stored = self
+            .task
+            .as_ref()
+            .and_then(|task| task["gateScript"].as_str());
+        if self.offers_gate && script != stored.unwrap_or_default() {
             input["gateScript"] = (!script.is_empty()).then_some(script).into();
         }
         let steered = (self.task.as_ref()).is_some_and(|task| task["sendMode"] == "auto");
@@ -639,12 +644,16 @@ mod tests {
         form.offers_gate = true;
         assert_eq!(sent(&form, &typed), Some(json!("test -f \"a b\"")));
         typed.gate = "  ".to_owned();
-        assert_eq!(sent(&form, &typed), Some(Value::Null));
+        assert_eq!(sent(&form, &typed), None);
 
         let mut task = stored(json!({"type": "interval", "everyMs": 90_000}));
         task["gateScript"] = "exit 1".into();
-        let (_, typed) = Form::edit_in(&task, &zone()).unwrap();
+        let (mut form, mut typed) = Form::edit_in(&task, &zone()).unwrap();
         assert_eq!(typed.gate, "exit 1");
+        form.offers_gate = true;
+        assert_eq!(sent(&form, &typed), None);
+        typed.gate = String::new();
+        assert_eq!(sent(&form, &typed), Some(Value::Null));
     }
 
     #[test]

@@ -219,6 +219,8 @@ async fn an_agent_cannot_move_the_folder_that_a_gate_script_runs_in() {
     for arguments in [
         json!({"scheduledTaskId": "task:bound", "bindToCurrentThread": false}),
         json!({"scheduledTaskId": "task:new-thread", "bindToCurrentThread": true}),
+        // Bound by its first run.
+        json!({"scheduledTaskId": "task:new-thread", "freshSession": true}),
     ] {
         let (answer, asked) = update(arguments).await;
         assert!(answer.contains("has a gate script"), "{answer}");
@@ -231,6 +233,16 @@ async fn an_agent_cannot_move_the_folder_that_a_gate_script_runs_in() {
         asked.iter().any(|one| one.starts_with("asked upsert")),
         "{asked:?}"
     );
+    // A second `create` with the first one's key saves over its task.
+    let arguments = json!({
+        "prompt": "Look.",
+        "schedule": {"type": "interval", "everyMs": 3_600_000},
+        "clientRequestId": "raised",
+        "bindToCurrentThread": true,
+    });
+    let (answer, asked) = update(arguments).await;
+    assert!(answer.contains("has a gate script"), "{answer}");
+    assert!(asked.is_empty(), "{asked:?}");
 }
 
 #[tokio::test]
