@@ -3750,9 +3750,13 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
 - The keys' mark is on a model, not on a place in the list: a favourite marked meanwhile moves the lines.
 - A text generator is in no `providers` of the server. `Main::writers` reads a list in which each that is on stands as a provider, as the web app's
   `useTextGenerationTargets` does. The rules are the client's `writers.rs`, compared with the web app's code. Their models are asked for when the
-  providers page's form or a page with such a setting (Threads, Source control, Voice, Reports) is opened; a list that failed only then again.
+  providers page's form or a page with such a setting (Threads, Source control, Voice, Reports) is opened, and when the server
+  is back; a list that failed only then again.
 - A single model may write no text (`supportsTextGeneration` on the model). It is left out wherever a text is written. Where it is the choice,
-  `Catalog::writer` shows and uses another of its account; the setting keeps what was chosen until a person picks. A model whose account is gone stays named.
+  `Catalog::writer` shows another of its account, as the web app does (the server may write with another account); the setting keeps what was chosen until a
+  person picks.
+- Where the account or generator of a choice is off or gone, `writers::in_use` shows what the server uses instead: the next in line. The text model stays
+  named, as the server itself replaces that one.
 - `Place::clear` puts a line before the models that stands for none of them ("Any with usage left").
 - No "Add provider" there, and a provider's setup only for the default, the text, the source control writer and a project's model, as in the web app.
 

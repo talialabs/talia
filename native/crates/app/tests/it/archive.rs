@@ -159,7 +159,7 @@ fn a_failed_load_is_said_and_an_empty_archive_shows_what_archives() {
     assert!(said(&runtime, "No database."));
 }
 
-fn connection(runtime: &mut Runtime<App>, state: Connection) {
+pub(crate) fn connection(runtime: &mut Runtime<App>, state: Connection) {
     let main = runtime.state.main_mut().expect("the main screen");
     let mut view = main.view.clone();
     view.connection = state;

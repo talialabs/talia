@@ -8,6 +8,7 @@ use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::preferences::{self, INSTRUCTIONS};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::ModelSelection;
+use talia_native_client::writers;
 
 use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::{App, Main};
@@ -80,7 +81,9 @@ impl Offer {
     pub(crate) fn of(main: &Main, config: &Config, key: &str, job: Job) -> Self {
         let of = |key: &str| settings::selection(&config.settings()[key]);
         let held: Vec<ModelSelection> = [of(key), of(TEXT)].into_iter().flatten().collect();
-        Self::new(main.writers(config, job, &held), of(key))
+        let catalog = main.writers(config, job, &held);
+        let chosen = writers::in_use(&catalog, config.value(), key, |one| job.is_for(one));
+        Self { catalog, chosen }
     }
 }
 

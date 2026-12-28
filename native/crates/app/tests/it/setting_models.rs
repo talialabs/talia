@@ -6,8 +6,10 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event};
 
+use crate::archive::connection;
 use crate::modal_keys::with;
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
@@ -757,6 +759,64 @@ fn a_list_that_failed_is_asked_for_again_when_the_page_is_opened() {
     });
     settle(&mut runtime);
     assert_eq!(lists_asked(main_of(&runtime)).len(), 2);
+
+    // The same when the server was away meanwhile.
+    let number = lists_asked(main_of(&runtime))[1].0;
+    crate::providers::answer(&mut runtime, number, Err("Not connected."));
+    let reason = "gone".into();
+    connection(
+        &mut runtime,
+        Connection::Waiting {
+            failures: 1,
+            reason,
+        },
+    );
+    assert_eq!(lists_asked(main_of(&runtime)).len(), 2);
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(lists_asked(main_of(&runtime)).len(), 3);
+}
+
+#[test]
+fn a_choice_that_is_off_gives_way_to_what_the_server_uses() {
+    const TEXT: &str = "textGenerationModelSelection";
+    const WRITER: &str = "sourceControlWriterModelSelection";
+    const GUIDE: &str = "reviewGuideModelSelection";
+    let sonnet = || json!({"instanceId": "claudeAgent", "model": "claude-sonnet-5-5"});
+    let wave = || json!({"instanceId": "openai", "model": "wave-1"});
+    let sol = || json!({"instanceId": "codex", "model": "gpt-6-sol"});
+    let qwen = || json!({"instanceId": "words", "model": "qwen-4"});
+    let gone = || json!({"instanceId": "attic-account", "model": "old"});
+    let mut runtime = scene("settings-writer-model");
+    let named = |runtime: &Runtime<App>, place: &str| {
+        words(runtime, &format!("{place}-model-trigger")).join(" ")
+    };
+    for (on, [text, writer, guide], [written, guided]) in [
+        (true, [sonnet(), wave(), gone()], ["wave-1", "Opus 5.5"]),
+        (
+            false,
+            [sonnet(), wave(), gone()],
+            ["Sonnet 5.5", "Sonnet 5.5"],
+        ),
+        (false, [sonnet(), sol(), wave()], ["Sol", "Sol"]),
+        (false, [sonnet(), gone(), sol()], ["Sonnet 5.5", "Sol"]),
+        (true, [qwen(), gone(), gone()], ["Qwen 4", "Opus 5.5"]),
+    ] {
+        let said = format!("{on} {text} {writer} {guide}");
+        change_shown(&mut runtime, move |config| {
+            config["settings"]["textGenerators"] = json!({"openai": api(OPENAI, on)});
+            config["settings"][TEXT] = text;
+            config["settings"][WRITER] = writer;
+            config["settings"][GUIDE] = guide;
+        });
+        let shown = named(&runtime, "writer");
+        assert!(shown.contains(written), "{said}: {shown}");
+        let shown = named(&runtime, "guide");
+        assert!(shown.contains(guided), "{said}: {shown}");
+    }
+    assert!(
+        saved(main_of(&runtime)).is_empty(),
+        "a look changes nothing"
+    );
 }
 
 #[test]

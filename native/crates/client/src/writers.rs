@@ -8,6 +8,7 @@ use std::borrow::Cow;
 use serde_json::{Value, json};
 
 use crate::catalog::{Catalog, Provider, chosen};
+use crate::settings::selection;
 use crate::text_generators::{Generator, Model, brand};
 use crate::thread::agent_model::resolve;
 use crate::wire::{ModelSelection, OptionValue};
@@ -139,9 +140,80 @@ impl Provider {
     }
 }
 
+const TEXT: &str = "textGenerationModelSelection";
+const WRITER: &str = "sourceControlWriterModelSelection";
+const GUIDE: &str = "reviewGuideModelSelection";
+
+/// What stands in the setting `key` for the model that was chosen there, as the server resolves it:
+/// where its account or generator is off or gone, a review guide goes to what writes for source
+/// control, and that and the voice's cleanup to what writes a text; at the end the first of
+/// `catalog`. `can`: whether a provider can do the job. (`resolveSourceControlWriterModelSelection`,
+/// `resolveReviewGuideModelSelection`, `resolveSpeechPostProcessingModelSelection`.)
+///
+/// What writes a text is chosen anew by the server itself, so that one stays what it is.
+#[must_use]
+pub fn in_use(
+    catalog: &Catalog,
+    config: &Value,
+    key: &str,
+    can: impl Fn(&Value) -> bool,
+) -> Option<ModelSelection> {
+    let settings = &config["settings"];
+    // None where it is no generator's id.
+    let generator = |id: &str| {
+        let api = settings["textGenerators"].get(id)?;
+        Some(api["enabled"] != false)
+    };
+    let runs = |id: &str| {
+        let mut providers = config["providers"].as_array().into_iter().flatten();
+        providers.any(|one| {
+            one["instanceId"] == id
+                && one["enabled"] == true
+                && one["availability"] != "unavailable"
+                && can(one)
+        })
+    };
+    let own = selection(&settings[key])?;
+    let line = match key {
+        TEXT => return Some(catalog.writer(&own).into_owned()),
+        GUIDE => &[GUIDE, WRITER][..],
+        _ => &[key][..],
+    };
+    let line = line.iter().filter_map(|&of| {
+        let one = selection(&settings[of])?;
+        let good = match generator(&one.instance_id) {
+            Some(on) => on && of != GUIDE,
+            None => runs(&one.instance_id),
+        };
+        good.then_some(one)
+    });
+    let found = { line }.next().or_else(|| selection(&settings[TEXT]));
+    let found = found.filter(|one| match generator(&one.instance_id) {
+        // No generator reads a checkout.
+        Some(on) => on && key != GUIDE,
+        None => runs(&one.instance_id),
+    });
+    match found {
+        Some(one) => Some(catalog.writer(&one).into_owned()),
+        // Where nothing can, what was chosen is still named.
+        None => Some(catalog.first_writer().unwrap_or(own)),
+    }
+}
+
 impl Catalog {
-    /// What a setting shows for the model that was chosen in it, and what is used: the same one, or
-    /// another of its account where that one writes no text. The options go along as far as the
+    /// What writes where nothing that was chosen can: the first account that is offered.
+    fn first_writer(&self) -> Option<ModelSelection> {
+        let first = self.providers.first()?;
+        Some(ModelSelection {
+            instance_id: first.instance.clone(),
+            model: first.writes(),
+            options: Vec::new(),
+        })
+    }
+
+    /// What a setting shows for the model that was chosen in it, as the web app does: the same one,
+    /// or another of its account where that one writes no text (the server may take another
+    /// account's then). The options go along as far as the
     /// other has them. A model that is only gone, or whose account is, stays what was chosen.
     #[must_use]
     pub fn writer<'a>(&self, wanted: &'a ModelSelection) -> Cow<'a, ModelSelection> {
@@ -182,7 +254,6 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::settings::selection;
     use crate::text_generators;
 
     fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {

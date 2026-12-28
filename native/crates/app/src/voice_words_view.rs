@@ -5,8 +5,7 @@ use rune_kit::{SelectOption, TextArea, TextInput};
 use talia_native_client::catalog;
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
-use talia_native_client::settings::{self, Config};
-use talia_native_client::wire::ModelSelection;
+use talia_native_client::settings::Config;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
@@ -348,40 +347,17 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     Some(model_row(look, main, layer, &config, &offer, start, own))
 }
 
-/// The configuration as the row reads it, and what the row offers. The server cleans with the text
-/// generation model while the chosen model's provider is off or gone
-/// (`resolveSpeechPostProcessingModelSelection`), and the transcript goes where that one is.
+/// The configuration as the row reads it, and what the row offers. The transcript goes where the
+/// model is that cleans, which need not be the chosen one.
 fn cleaning_with(main: &Main, key: &str) -> (Config, Offer) {
     let config = main.scoped_config();
     let offer = Offer::of(main, &config, key, Job::Writes);
-    let catalog = &offer.catalog;
-    let generators = main.generators();
-    let usable = |one: &ModelSelection| {
-        let id = one.instance_id.as_str();
-        let providers = config.value()["providers"].as_array();
-        let gone = (providers.into_iter().flatten()).any(|provider| {
-            provider["instanceId"] == id && provider["availability"] == "unavailable"
-        });
-        match generators.iter().find(|generator| generator.id == id) {
-            Some(generator) => generator.enabled(),
-            None => !gone && catalog.provider(id).is_some(),
-        }
-    };
-    let kept = config.settings();
-    if settings::selection(&kept[key]).is_none_or(|one| usable(&one)) {
-        return (config, offer);
-    }
-    let other = &kept["textGenerationModelSelection"];
-    let other = settings::selection(other)
-        .filter(|one| usable(one))
-        .or_else(|| seed(catalog, &[other]));
-    let Some(other) = other else {
+    let Some(one) = &offer.chosen else {
         return (config, offer);
     };
-    let mut shown = kept.clone();
-    shown[key] = catalog::selection(&other);
-    let config = config.with_settings(shown);
-    (config, Offer::new(offer.catalog, Some(other)))
+    let mut shown = config.settings().clone();
+    shown[key] = catalog::selection(one);
+    (config.with_settings(shown), offer)
 }
 
 /// Built-in instructions, or the person's own.

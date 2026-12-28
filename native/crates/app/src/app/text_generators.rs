@@ -183,7 +183,8 @@ impl Main {
         })
     }
 
-    /// A page was opened that may offer their models: a list that did not come is asked for again.
+    /// A page was opened that may offer their models, or the server is back: a list that did not
+    /// come is asked for again.
     pub(super) fn generators_opened(&mut self) {
         if self.offers_generators() {
             self.load_task_lists(true);
