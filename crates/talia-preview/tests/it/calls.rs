@@ -170,10 +170,7 @@ async fn a_tab_can_be_kept_from_the_app() -> anyhow::Result<()> {
         (json!({ "headless": false }), None),
         (json!({ "headless": true }), Some(&json!(true))),
         // One that a client draws is nobody else's.
-        (
-            json!({ "headless": true, "runtime": "desktop" }),
-            None,
-        ),
+        (json!({ "headless": true, "runtime": "desktop" }), None),
     ] {
         let mut payload = json!({ "threadId": "t1", "runtime": "server" });
         for (key, value) in more.as_object().into_iter().flatten() {
