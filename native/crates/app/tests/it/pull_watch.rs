@@ -476,14 +476,16 @@ fn card_detail() -> Value {
     detail
 }
 
+type Change = fn(&mut Main);
+
 #[test]
 fn a_details_card_that_is_not_drawn_asks_for_nothing() {
-    let on = |change: fn(&mut Main)| {
+    let on = |change: Change| {
         move |runtime: &mut Runtime<App>| {
             runtime.update(move |app, _| change(app.main_mut().expect("the main screen")));
         }
     };
-    let ways: [(&str, fn(&mut Main), fn(&mut Main)); 3] = [
+    let ways: [(&str, Change, Change); 3] = [
         (
             "put away",
             |main| main.hide_details(true),

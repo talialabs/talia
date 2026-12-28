@@ -26,7 +26,10 @@ pub(super) struct Held {
 }
 
 /// Without those that are not there.
-fn in_order(keys: &IndexSet<&str>, mut known: HashMap<&str, Summary>) -> Vec<Map<String, Value>> {
+fn in_order<'a>(
+    keys: &IndexSet<&'a str>,
+    mut known: HashMap<&'a str, Summary>,
+) -> Vec<Map<String, Value>> {
     let items = keys.iter().filter_map(|key| known.remove(key).flatten());
     items.collect()
 }
