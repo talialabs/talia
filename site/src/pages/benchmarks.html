@@ -26,23 +26,24 @@ name: Benchmarks
 </section>
 <section class="films">
 <h2>When is something “there”?</h2>
-<p>The test records the app’s window, presses a key, and then compares the pictures. A thing counts as shown from the first picture after which the window stays as it is at the end, but for a fifth of the change. A spinner or an empty page is not the end. Here both apps open the same thread of 600 items:</p>
+<p>The test records the app’s window, presses a key, and then compares the pictures. It looks at the part of the window that matters, such as the conversation. A thing counts as shown from the first picture after which that part stays as it is at the end, but for a fifth of the change. A spinner or an empty page is not the end. Here both apps open the same thread of 600 items:</p>
 <div class="pair">
 {{bench.example}}
 </div>
-<p class="note">The line is how much of the window still differs from the end. The dashed line is a fifth. From each app the round nearest to its middle, on a Mac, as it was recorded.</p>
+<p class="note">The line is how much of that part still differs from the end. The dashed line is a fifth of the change. From each app the round nearest to its middle, on a Mac, as it was recorded.</p>
 </section>
 <section class="part">
 <h2>The finer rules</h2>
 <div>
 <ul>
-<li><strong>The right words have to be there.</strong> At the end the window’s text is read. An error page is quick too, so a round without the expected words has failed and is left out, and the row says so.</li>
+<li><strong>The right words have to be there.</strong> Where a step has words of its own, the window’s text is read at the end. An error page is quick too, so a round without those words has failed and is left out, and the row says so. Opening the palette, a new thread, the terminal or the changed files, and scrolling, are not checked in this way.</li>
 <li><strong>A start is stricter.</strong> Only a hundredth of the screen may still change, because the empty window alone is most of a start.</li>
-<li><strong>Some things have no “nearly”.</strong> The command palette, a new thread, the terminal, and pictures in a thread count when nothing changes any more.</li>
+<li><strong>A very small change is looser.</strong> Differences under a hundredth of what is looked at don’t count. So for a short message or one line of a list, up to half of the change may still be missing.</li>
+<li><strong>Some things have no “nearly”.</strong> The command palette, a new thread, the terminal, and pictures in a thread count when nothing changes any more, which here means less than 0.4 % of what is looked at.</li>
 <li><strong>How exact it is.</strong> 17 ms on a Mac, which is one picture of a 60 Hz display, and about 10 ms on Linux.</li>
 <li><strong>Letters</strong> are typed 400 ms apart, and each is timed until it stands on the screen.</li>
 <li><strong>Scrolling</strong> is five seconds of the same wheel. How far a turn of the wheel goes, each app decides, so that is not compared.</li>
-<li><strong>Memory and processor</strong> are those of the app, its server and all that they start, looked at twice a second. The script that plays the agent is left out. On a Mac, memory is the number that Activity Monitor shows. On Linux, memory that several programs share is divided among them.</li>
+<li><strong>Memory and processor</strong> are those of the app, its server and all that they start, looked at twice a second. The script that plays the agent is left out. On a Mac, memory is the number that Activity Monitor shows. On Linux, memory that several programs share is divided among them, and that part is only read at the end of a step.</li>
 </ul>
 </div>
 </section>
@@ -61,7 +62,7 @@ name: Benchmarks
 <section class="part">
 <h2>One round</h2>
 <div>
-<p>Before the first round each app is started once to settle in. Every round then begins from the same kept copy, and the two apps take turns at going first.</p>
+<p>Before the first round each app is started and used a little, so that it can settle in. Every round then begins from the same kept copy, and the two apps take turns at going first.</p>
 <ol>
 <li>Start with an empty disk cache, rest for half a minute, quit, and start again.</li>
 <li>Open the four threads, then each of them again.</li>
@@ -69,9 +70,10 @@ name: Benchmarks
 <li>Command palette, file search, words in a thread, changed files, terminal.</li>
 <li>New thread, send a message, watch one answer, then four at once.</li>
 <li>Rest, and see what is still used.</li>
-<li>Start once more and press a thread as soon as the list is there.</li>
+<li>Start with an empty disk cache and press a thread as soon as the list is there. Then the same with a usual start.</li>
 <li>Pictures and video.</li>
 </ol>
+<p>With the server elsewhere, a round begins with half a minute of the server alone, before anybody connects.</p>
 </div>
 </section>
 <section class="part">
@@ -89,7 +91,7 @@ name: Benchmarks
 <section class="part">
 <h2>What “clearly better” means</h2>
 <div>
-<p>All three have to be true, or the row says “no clear difference”:</p>
+<p>All three have to be true, or the row says “no clear difference”. A row also has no winner when an app failed on a whole machine, or when there were fewer than four good rounds.</p>
 <ul>
 <li>The same app is better on every machine.</li>
 <li>It wins at least 8 of 10 when each of its rounds is held against each round of the other on the same machine.</li>
@@ -116,7 +118,7 @@ name: Benchmarks
 <li><strong>The Linux machines have no graphics chip.</strong> The processor draws, for both apps. On a PC with one, both need less of it, and not by the same share.</li>
 <li><strong>The other machine is simulated.</strong> App and server share the same cores there.</li>
 <li><strong>Mac and Linux count memory differently.</strong> Compare the two apps, not the two systems.</li>
-<li><strong>The apps don’t do the same everywhere.</strong> After a start talia shows the thread that was open last, and T3 Code an empty new one.</li>
+<li><strong>A start is not the same in both.</strong> talia first shows the list and the page as it kept them from last time, and what is new comes in later. T3 Code shows nothing of them before its server answers. So look at both rows of a start: when you can read, and when nothing changes any more. Also, talia shows the thread that was open last, and T3 Code an empty new one.</li>
 <li><strong>Battery and graphics chip</strong> are not measured.</li>
 <li><strong>Both apps change every day.</strong> The numbers are those of the two versions named at the top.</li>
 </ul>
@@ -125,8 +127,10 @@ name: Benchmarks
 <section class="part">
 <h2>Check it yourself</h2>
 <div>
-<p>Everything is public: <a href="https://github.com/talialabs/talia/tree/main/bench/apps">the test and its notes</a>, and <a href="{{bench.run}}">the run</a>. The numbers of this page are also in <a href="https://github.com/talialabs/talia/blob/main/site/benchmarks.json">one file</a>. In a copy of the repository on GitHub, this starts it. It takes about two hours:</p>
-<pre><code>gh workflow run bench-apps.yml -R you/talia</code></pre>
+<p>Everything is public: <a href="https://github.com/talialabs/talia/tree/main/bench/apps">the test and its notes</a>, and <a href="{{bench.run}}">the run</a>. GitHub keeps the recordings for 30 days. Every round of this page stays in <a href="https://github.com/talialabs/talia/blob/main/site/benchmarks.json">one file</a>. To run it yourself, fork the repository, turn on its workflows in the Actions tab, and start it with the same two versions. It takes about two hours:</p>
+<pre><code>gh workflow run bench-apps.yml -R you/talia \
+  -f talia=v{{bench.talia}} \
+  -f t3=v{{bench.t3}}</code></pre>
 <p>Did we get something wrong? <a href="https://github.com/talialabs/talia/issues">Tell us on GitHub</a>.</p>
 </div>
 </section>

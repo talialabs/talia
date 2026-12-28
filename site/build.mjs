@@ -79,38 +79,33 @@ for (const [where, { machines }] of Object.entries(bench.setups)) {
 const dots = ({ all, middle }) => {
   const most = Math.max(...all.flat()) || 1;
   const at = (n) => +(1 + 98 * n / most).toFixed(1);
-  const lane = (app, y) => `<path class="${app ? "u" : "t"}" d="${[...new Set(all[app].map(at))].map((x) => `M${x} ${y}h.01`).join("")}"/><path class="${app ? "u" : "t"} m" d="M${at(middle[app])} ${y - 6}v12"/>`;
+  const lane = (app, y) => `<path class="${app ? "u" : "t"}" d="${all[app].map(at).map((x) => `M${x} ${y}h.01`).join("")}"/><path class="${app ? "u" : "t"} m" d="M${at(middle[app])} ${y - 6}v12"/>`;
   return `<svg viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><path class="z" d="M1 0v36"/>${lane(1, 10)}${lane(0, 26)}</svg>`;
 };
 const verdict = (one) => (one.better ? `<b class="${one.better === "talia" ? "u" : "t"}">${one.better}</b>${one.by ? ` ${one.by}` : ""}${one.range ? `<small>${one.range}</small>` : ""}` : one.said);
 const lost = ({ failed: [t3, talia] }) => [["talia", talia], ["T3 Code", t3]].filter(([, n]) => n).map(([name, n]) => `<small>${name}: ${number(n)} round${n === 1 ? "" : "s"} failed</small>`).join("");
 const head = '<thead><tr><td></td><td></td><th scope="col">talia</th><th scope="col">T3 Code</th><th scope="col">Clearly better</th></tr></thead>';
 const count = (rows) => ["talia", "T3 Code", undefined].map((name) => rows.filter(({ better }) => better === name).length);
-names["bench.results"] = Object.entries(bench.setups).map(([where, { groups, left = [] }], i) => {
+names["bench.results"] = Object.entries(bench.setups).map(([where, { groups, sizes, left = [], lost: broken = 0 }], i) => {
   const rows = groups.flatMap((group) => group.rows);
   const [talia, t3, none] = count(rows);
   // One mark for each row, those of an app side by side
   const marks = [["u", talia], ["t", t3], ["n", none]].flatMap(([is, n]) => Array(n).fill(is)).map((is, at) => `<path class="${is}" d="M${at * 10 + 3} 0h7l-3 24h-7z"/>`).join("");
-  return `<details class="setup"${i ? "" : " open"}><summary><h2>${WHERE[where]}</h2><span class="sum"><svg viewBox="0 0 ${rows.length * 10} 24" preserveAspectRatio="none" aria-hidden="true">${marks}</svg><span><b class="u">talia is better in ${talia}</b> <b class="t">T3 Code in ${t3}</b> <span>no clear difference in ${none}</span></span></span></summary>
+  return `<details class="setup"${i ? "" : " open"}><summary><h2>${WHERE[where]}</h2><span class="sum"><svg viewBox="0 0 ${rows.length * 10} 24" preserveAspectRatio="none" aria-hidden="true">${marks}</svg><span><b class="u">talia is better in ${talia}</b> <b class="t">T3 Code in ${t3}</b> <span>no clear winner in ${none}</span></span></span></summary>
+<table class="dots"><caption>Size</caption>${head}<tbody>
+${sizes.map(([label]) => `<tr><th scope="row">${label}</th><td></td>${cells(measured(where, label))}<td></td></tr>`).join("\n")}
+</tbody></table>
 ${groups.map((group) => `<table class="dots"><caption>${group.heading}</caption>${head}<tbody>
 ${group.rows.map((one) => `<tr><th scope="row">${one.label}${lost(one)}</th><td>${dots(one)}</td>${cells(one)}<td>${verdict(one)}</td></tr>`).join("\n")}
-</tbody></table>`).join("\n")}${left.length ? `\n<p class="note">Not in the table, because one of the apps never came to the end of it: ${left.join("; ")}.</p>` : ""}
+</tbody></table>`).join("\n")}${left.length ? `\n<p class="note">Not in the tables, because no round of it was right: ${left.map(([label, who]) => `${label} (${who.join(" and ")})`).join("; ")}.</p>` : ""}${broken ? `\n<p class="note">${number(broken)[0].toUpperCase()}${number(broken).slice(1)} more machine${broken === 1 ? "" : "s"} broke down before the end and ${broken === 1 ? "is" : "are"} left out.</p>` : ""}
 </details>`;
 }).join("\n");
-// What a row says only together with the one above it
-const ALONE = {
-  "The same, again": "Thread of 20 screenshots, or with a video, opened again",
-  "Received, the video, first time": "Received for a thread with a video, first time",
-  "Received from the other machine, first time": "Received for a thread of 20 screenshots, first time",
-  "Received after ten seconds more, in which nobody scrolls": "Received for a thread of 20 screenshots, ten seconds after it stands",
-  "Received when it is opened after such a start": "Received for a thread of 20 screenshots, after the app was started again",
-};
 // Where T3 Code is better, whatever the setup, the largest first
-const slower = Object.entries(bench.setups).flatMap(([where, { groups }]) => groups.flatMap(({ heading, rows }) => rows.filter(({ better }) => better === "T3 Code").map((one) => ({ where, of: heading.replace(/ \(.*/, ""), ...one })))).sort((a, b) => parseFloat(b.by ?? 0) - parseFloat(a.by ?? 0));
-names["bench.slower"] = slower.map((one) => `<tr><th scope="row">${ALONE[one.label] ?? one.label}<small>${WHERE[one.where]}: ${one.of}</small></th>${cells(one)}<td>${one.by ?? ""}</td></tr>`).join("\n");
+const slower = Object.entries(bench.setups).flatMap(([where, { groups }]) => groups.flatMap(({ heading, rows }) => rows.filter(({ better }) => better === "T3 Code").map((one) => ({ where, of: heading.replace(/ \(.*/, ""), ...one })))).sort((a, b) => parseFloat(b.by ?? Infinity) - parseFloat(a.by ?? Infinity) || 0);
+names["bench.slower"] = slower.map((one) => `<tr><th scope="row">${one.label}<small>${WHERE[one.where]}: ${one.of}</small></th>${cells(one)}<td>${one.by ?? ""}</td></tr>`).join("\n");
 names["bench.machines"] = Object.entries(bench.setups).map(([where, { machines }]) => {
-  const [{ cores, memory_gb, system }] = machines;
-  return `<tr><th scope="row">${WHERE[where]}</th><td>${machines.length} machines, ${[...new Set(machines.map(({ chip }) => chip.replaceAll("(R)", "").replace(/ \d+-Core Processor/, "")))].join(" and ")}, ${cores} cores, ${memory_gb} GB, ${system}</td></tr>`;
+  const each = (key) => [...new Set(machines.map((one) => one[key]))].sort().join(" or ");
+  return `<tr><th scope="row">${WHERE[where]}</th><td>${machines.length} machine${machines.length === 1 ? "" : "s"}, ${[...new Set(machines.map(({ chip }) => chip.replaceAll("(R)", "").replace(/ \d+-Core Processor/, "")))].join(" and ")}, ${each("cores")} cores, ${each("memory_gb")} GB, ${each("system")}</td></tr>`;
 }).join("\n");
 // One recorded step of each app on one line of time: how much of the window still differs from its end
 const until = Math.ceil(Math.max(...Object.values(bench.example).map(({ shown }) => shown)) * 1.12 / 100) * 100;

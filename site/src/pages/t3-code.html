@@ -26,6 +26,7 @@ name: T3 Code
 {{row mac: Memory at most, four at once = Memory while four agents answer}}
 {{row mac: Memory after the start = Memory after the start}}
 {{row mac: Started again, until the list and the first page show = Start, until the list and a page show}}
+{{row mac: Started again, until nothing changes any more = Start, until nothing changes any more}}
 {{row mac: With an empty disk cache, until the list and the first page show = Start with an empty disk cache}}
 {{row mac: 30,000 items, first time = Open a thread of 30,000 items}}
 {{row mac: Command palette opens = Command palette opens}}
@@ -52,6 +53,7 @@ name: T3 Code
 <tbody>
 {{row linux: Memory at most, four at once = Memory while four agents answer}}
 {{row linux: Started again, until the list and the first page show = Start, until the list and a page show}}
+{{row linux: Started again, until nothing changes any more = Start, until nothing changes any more}}
 {{row linux: 30,000 items, first time = Open a thread of 30,000 items}}
 {{row linux: From key to letter, middle = From key to letter}}
 {{row linux: Message sent, until it stands in the thread = Message sent, until it stands in the thread}}
@@ -67,12 +69,13 @@ name: T3 Code
 <h2>With the server elsewhere</h2>
 <div>
 <table>
-<caption>The Linux app, with its server on another machine</caption>
+<caption>The Linux app, with its server as if on another machine</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
 {{row linux-remote: Memory before anybody is connected = Server memory before anybody connects}}
 {{row linux-remote: Started with an empty disk cache, until it answers = Server starts}}
 {{row linux-remote: Started again, until the list and the first page show = Start of the app}}
+{{row linux-remote: Started again, until nothing changes any more = Start, until nothing changes any more}}
 {{row linux-remote: 30,000 items, first time = Open a thread of 30,000 items}}
 {{row linux-remote: Words found in the thread of 30,000 items = Words found in a thread of 30,000 items}}
 {{row linux-remote: Terminal prints 300,000 lines = Terminal prints 300,000 lines}}
@@ -85,7 +88,7 @@ name: T3 Code
 <section class="part">
 <h2>How it was measured</h2>
 <div>
-<p>A selection, measured on {{bench.day}} with talia {{bench.talia}} and T3 Code {{bench.t3}} as released. Each number is the middle of all rounds, and bold is what is clearly better: on every machine, and in most rounds. Both apps get the same invented threads and the same key presses, on virtual machines of GitHub’s. A script plays the agents, and its own memory is not counted. Memory on Mac and on Linux cannot be compared with each other.</p>
+<p>A selection, measured on {{bench.day}} with talia {{bench.talia}} and T3 Code {{bench.t3}} as released. Each number is the middle of all rounds, and bold is what is clearly better: on every machine, and in most rounds. Both apps get the same invented threads and the same key presses, on virtual machines of GitHub’s. A script plays the agents, and its own memory is not counted. The Linux ones have no graphics chip, and the other machine is simulated: 20 ms there and back, 100 Mbit/s, and 62 ms and 20 Mbit/s for the video. After a start talia first shows what it kept from last time, so there are two rows for it. Memory on Mac and on Linux cannot be compared with each other.</p>
 <p><a href="/benchmarks">All the numbers, every round, and how each one is taken</a></p>
 </div>
 </section>
