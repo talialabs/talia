@@ -558,6 +558,55 @@ fn a_tab_that_a_restart_took_comes_back_after_a_new_sign_in() {
     }
 }
 
+/// It was asked for, and the connection was gone before the answer.
+#[test]
+fn after_a_new_sign_in_a_tab_that_could_not_be_opened_again_keeps_its_page() {
+    let mut trial = on();
+    let (number, asked) = trial.loses_the_server();
+    let page = trial.page(0);
+    let had = Rc::strong_count(&page);
+    trial.host_says(number, Seen::Open);
+    let (call, _) = trial.asks_again(asked).expect("asked for");
+    let refusal = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: String::new(),
+    };
+    trial.runtime.update(move |app, _| {
+        app.main_mut().expect("main").heard(Event::Answered {
+            number: call,
+            answer: Err(refusal),
+        });
+    });
+    let config = trial.signs_in_anew();
+    trial.has_settings(config);
+    let number = trial.hosts_not_yet();
+    trial.host_says(number, Seen::Open);
+    trial.lists_nothing("three");
+    let again = trial.asks_again(0).expect("asked for");
+    trial.names_one(again, "tab_1");
+    assert_eq!((trial.pages(), Rc::strong_count(&page)), (1, had));
+}
+
+/// An agent works unseen in a tab of another thread: nobody asks for it again after a restart.
+#[test]
+fn the_page_of_an_unseen_tab_ends_with_the_run_of_its_server() {
+    let mut trial = on();
+    trial.hosts();
+    let snapshot = json!({"tabId": "tab_7", "threadId": "another", "runtime": "server",
+        "navStatus": {"_tag": "Loading", "url": AT, "title": ""}, "automationOwner": "agent",
+        "reveal": false, "canGoBack": false, "canGoForward": false});
+    let event = json!({"type": "opened", "threadId": "another", "tabId": "tab_7", "revision": 1,
+        "serverEpoch": "one", "snapshot": snapshot});
+    trial.hears(Said::Values(vec![event]));
+    assert_eq!(trial.pages(), 1);
+    let page = trial.page(0);
+    assert!(Rc::strong_count(&page) > 2);
+    let config = trial.signs_in_anew();
+    trial.has_settings(config);
+    trial.lists_nothing("two");
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+}
+
 #[test]
 fn after_a_new_sign_in_a_tab_that_nobody_has_looked_at_comes_back_too() {
     let (mut trial, number) = has_an_unseen_tab();
@@ -607,6 +656,26 @@ fn a_new_tab_waits_until_the_servers_settings_are_there() {
         let runs = if lets { "desktop" } else { "server" };
         assert_eq!(asked.1["runtime"], runs);
     }
+}
+
+/// As with every press that needs the server: it is told, and does not happen by itself an hour later.
+#[test]
+fn a_new_tab_does_not_wait_for_ever_for_a_server_that_is_away() {
+    let mut trial = on();
+    let config = trial.signs_in_anew();
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.new_browser_tab(Some(AT.to_owned()));
+    });
+    trial.tick();
+    later(14.0);
+    trial.tick();
+    assert!(!trial.named("Unable to open browser"));
+    later(1.1);
+    trial.tick();
+    assert!(trial.named("Unable to open browser. Not sent: it took more than 15 seconds."));
+    trial.has_settings(config);
+    assert_eq!(trial.times_asked(0), 0);
 }
 
 /// The server says that its browser has it only a moment after it says that it is there.

@@ -328,6 +328,7 @@ mod tests {
         tabs.opened(&snapshot);
         assert!(tabs.run_of("f").is_empty());
         assert!(tabs.get("tab_1").is_some());
+        assert!(tabs.has_lost("tab_1@e") && !tabs.has_lost("tab_1"));
     }
 
     #[test]

@@ -192,6 +192,11 @@ impl Tabs {
         Some(self.lost.remove(at))
     }
 
+    #[must_use]
+    pub fn has_lost(&self, tab: &str) -> bool {
+        self.lost.iter().any(|one| one.id == tab)
+    }
+
     /// One that was taken out could not be opened again yet.
     pub fn stays_lost(&mut self, tab: Tab) {
         self.lost.push(tab);
@@ -247,10 +252,13 @@ impl Tabs {
     fn lose(&mut self, epoch: &str, mut tabs: Vec<Tab>) -> Vec<(String, String)> {
         let mut names = Vec::new();
         for tab in &mut tabs {
-            // The name can be a new tab's already.
-            if tab.here && self.get(&tab.id).is_none() {
+            if tab.here {
                 let name = format!("{}@{epoch}", tab.id);
-                names.push((std::mem::replace(&mut tab.id, name.clone()), name));
+                let had = std::mem::replace(&mut tab.id, name.clone());
+                // A new tab can have that already, and what goes by it.
+                if self.get(&had).is_none() {
+                    names.push((had, name));
+                }
             }
         }
         self.lost.append(&mut tabs);
