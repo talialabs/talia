@@ -92,6 +92,11 @@ if (values.end) {
   console.log(`signed out, and ${root} is deleted. The results stay in ${folder}`);
   process.exit(0);
 }
+// Claude starts the servers that such a file names, also of a folder far above the project, and nothing turns that off.
+for (let above = root; above !== dirname(above); ) {
+  above = dirname(above);
+  if (existsSync(join(above, ".mcp.json"))) refuse(`${above}/.mcp.json would be read by Claude in the trial: take a folder that is not below it`);
+}
 for (const path of [paths.home, join(paths.base, "userdata"), paths.tmp, paths.projects]) mkdirSync(path, { recursive: true });
 writeFileSync(join(paths.home, ".gitconfig"), "[user]\n\tname = Trial\n\temail = trial@localhost\n[init]\n\tdefaultBranch = main\n");
 if (values["sign-in"]) {
@@ -199,7 +204,7 @@ async function play(rpc, setup, task, time) {
   const decline = async (requestId) => {
     for (let i = 0; i < 20; i += 1) {
       const taken = await dispatch({ type: "runtime-request.respond", requestId, decision: "decline" }).then(() => true, () => false);
-      if (taken || over()) return;
+      if (taken || over() || unstopped) return;
       await delay(250);
     }
   };
@@ -227,7 +232,7 @@ async function play(rpc, setup, task, time) {
   const over = () => ["completed", "failed", "interrupted", "cancelled", "rolled_back"].includes(seen.status);
   const until = async (done, ms) => {
     const deadline = Date.now() + ms;
-    while (!done() && Date.now() < deadline) await Promise.race([new Promise((resolve) => (wake = resolve)), delay(500)]);
+    while (!done() && !unstopped && Date.now() < deadline) await Promise.race([new Promise((resolve) => (wake = resolve)), delay(500)]);
     return done();
   };
   await dispatch({
@@ -239,8 +244,15 @@ async function play(rpc, setup, task, time) {
   if (!over()) {
     if (!ended) note = "stopped: too long";
     else if (!seen.card) note = "stopped: too many tokens";
-    if (seen.run) await dispatch({ type: "run.interrupt", runId: seen.run }).catch(() => {});
-    if (!(await until(over, 20_000))) unstopped = `${id} did not stop`;
+    if (unstopped) note = "stopped: another run did not stop";
+    else {
+      if (seen.run) await dispatch({ type: "run.interrupt", runId: seen.run }).catch(() => {});
+      if (!(await until(over, 20_000)) && !unstopped) {
+        unstopped = `${id} did not stop`;
+        // It goes with the server, now: the others of its round may take minutes.
+        await server.stop();
+      }
+    }
   } else if (seen.status !== "completed" && !seen.card) note = seen.status;
   // The count of the turn comes just after its end, and Codex sends its questions with the last words.
   await delay(1500);
@@ -263,7 +275,7 @@ function report(spent, left) {
     const cell = (task) => mine.filter((one) => one.task === task).map((one) => one.note || (one.good === undefined ? `read it (${one.asked})` : `${one.good ? "good" : "BAD"} (${one.asked})`)).join(", ");
     lines.push(`| ${name} | ${cell("A")} | ${cell("C")} | ${mine.reduce((sum, one) => sum + one.tokens, 0)} |`);
   }
-  lines.push("", `${results.length} runs, ${spent} input tokens of ${most} at most.${left ? ` ${left} runs were not started: ${unstopped ?? "they could have gone over it"}.` : ""}`);
+  lines.push("", `${results.length} runs, ${spent} input tokens of ${most} at most.${unstopped ? ` ${unstopped}, which ended the trial.` : ""}${left ? ` ${left} runs were not started${unstopped ? "" : ": they could have gone over it"}.` : ""}`);
   lines.push("", "The last words of each run, to be read by a person (\"only in text\" is no more than a question mark in them):", "");
   for (const one of results) lines.push(`- **${one.setup}, ${one.task}, ${one.time}**: ${(one.questions?.join(" / ") ?? one.words).replaceAll(/\s+/g, " ").slice(-400)}`);
   return `${lines.join("\n")}\n`;

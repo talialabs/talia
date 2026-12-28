@@ -20,6 +20,7 @@ It is never part of CI. **It uses the accounts that were signed in.** What keeps
 - The agents and the server have a home, a state folder and a port of their own. No sign-in, setting or thread of the
   machine is read or copied. The agents may edit files, and every other permission they ask for is refused. Codex runs commands
   in its own sandbox without asking: they can read the disk and write to the project and `/tmp`.
+- It refuses a folder below one with a `.mcp.json`: Claude would start the servers in it.
 - `claude` and `codex` have to be the programs themselves. A script of that name that sets `CLAUDE_CONFIG_DIR` or `CODEX_HOME`
   would bring the person's own sign-in back, and `--end` would sign it out.
 - A card ends its run. So do 400,000 input tokens and five minutes.

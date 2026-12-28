@@ -47,6 +47,7 @@ export async function connect(origin, code) {
     socket.addEventListener("error", () => reject(new Error("the server refused the socket")), { once: true });
   });
   const request = (tag, payload, handlers) => {
+    if (socket.readyState !== WebSocket.OPEN) return void handlers.exit({ _tag: "Failure", cause: "the connection ended" });
     const id = String((next += 1));
     waiting.set(id, handlers);
     send({ _tag: "Request", id, tag, payload, headers: [] });
