@@ -60,9 +60,17 @@ pub struct Edit {
     pub picking: Option<TextEdit>,
     /// The list of the condition's menus that is open.
     pub list: Option<String>,
+    /// The condition that a press in the menus was refused for, while the field still says it.
+    refused: Option<String>,
 }
 
 impl Edit {
+    /// Whether the last press in the menus would have written what cannot be read back.
+    #[must_use]
+    pub fn menus_refused(&self) -> bool {
+        self.refused.as_deref() == Some(&*self.when.text)
+    }
+
     /// The condition as it would be saved, or why it cannot be.
     ///
     /// # Errors
@@ -170,6 +178,7 @@ impl Main {
             asking_when: when,
             picking: None,
             list: None,
+            refused: None,
         });
     }
 
@@ -185,19 +194,28 @@ impl Main {
             asking_when: false,
             picking: Some(TextEdit::default()),
             list: None,
+            refused: None,
         });
     }
 
     /// A press in the menus of the condition: it is read from the field, changed and written
-    /// back. A field that cannot be read is left as it is.
+    /// back, as one step that can be undone there. A field that cannot be read is left as it
+    /// is, as is one whose new words could not be read back.
     pub fn change_condition(&mut self, change: impl FnOnce(Option<When>) -> Option<When>) {
         let Some(edit) = self.binding_edit_mut() else {
             return;
         };
         edit.list = None;
-        if let Ok(node) = edit.condition() {
-            let words = page::words(change(node).as_ref());
-            edit.when.replace_text(words);
+        let Ok(node) = edit.condition() else {
+            return;
+        };
+        let next = change(node);
+        let words = page::words(next.as_ref());
+        if page::parse_when(&words) == Ok(next) {
+            edit.refused = None;
+            edit.when.replace_text_recorded(words);
+        } else {
+            edit.refused = Some(edit.when.text.to_string());
         }
     }
 

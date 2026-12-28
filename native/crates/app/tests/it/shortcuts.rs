@@ -9,6 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::usage::Metric;
 use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
+use talia_native_client::shortcuts::when::{Change, changed};
 use talia_native_client::{Action, Event, Refusal};
 use talia_native_testing::Home;
 
@@ -436,6 +437,53 @@ fn the_menus_change_the_when_condition_and_typed_words_stay() {
     assert!(says(&runtime, "Fix the expression above"));
     assert!(runtime.find("when-add-condition").is_none());
     assert_eq!(when(&runtime), "lamp &&");
+}
+
+/// Puts `text` in the condition's field, as typing it does.
+fn typed(runtime: &mut Runtime<App>, text: String) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let edit = main.binding_edit_mut().expect("the line");
+        edit.when.replace_text(text);
+    });
+    runtime.update(|_, tx| tx.scroll_into_view("when-menus"));
+    settle(runtime);
+}
+
+#[test]
+fn a_menu_press_that_could_not_be_read_back_writes_nothing() {
+    let mut runtime = scene("keybindings-when");
+    let flat = vec!["lamp"; 67].join(" && ");
+    typed(&mut runtime, flat.clone());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.change_condition(|node| node.and_then(|node| changed(node, &[0], &Change::Negate)));
+    settle(&mut runtime);
+    assert_eq!(when(&runtime), flat);
+    assert!(says(&runtime, "Too many conditions for the menus."));
+}
+
+#[test]
+fn a_menu_press_is_undone_in_the_field() {
+    let mut runtime = scene("keybindings-when");
+    typed(&mut runtime, "(lamp)&&terminalFocus".into());
+    click(&mut runtime, "when-node-1/when-not");
+    assert_eq!(when(&runtime), "lamp && !terminalFocus");
+    click(&mut runtime, "keybinding-when");
+    press(&mut runtime, letter('z'));
+    assert_eq!(when(&runtime), "(lamp)&&terminalFocus");
+}
+
+#[test]
+fn the_chosen_entry_of_a_list_writes_nothing() {
+    let mut runtime = scene("keybindings-when");
+    let text = "lamp&&(composerEmpty&&terminalFocus)";
+    typed(&mut runtime, text.into());
+    click(&mut runtime, "when-join-top-trigger/when-join");
+    choose(&mut runtime, "and");
+    assert_eq!(when(&runtime), text);
+    click(&mut runtime, "when-name-0-trigger/when-name");
+    choose(&mut runtime, "lamp");
+    assert_eq!(when(&runtime), text);
 }
 
 #[test]

@@ -67,7 +67,16 @@ pub(crate) fn menus(look: &Look, layer: &mut Vec<El>, edit: &Edit) -> El {
         .child(add("when-add-condition", "Condition", false))
         .child(add("when-add-group", "Group", true));
     let parts = node.map(|node| part(look, layer, edit, &node, Vec::new(), false));
+    let refused = edit.menus_refused().then(|| {
+        let words = "Too many conditions for the menus.";
+        text(words)
+            .role("alert")
+            .font(TINY)
+            .color(look.failed)
+            .wrap()
+    });
     all.child(above)
+        .children(refused)
         .children(parts)
         // Escape leaves the line, as in the field.
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
@@ -117,12 +126,8 @@ fn part(
                 names.insert(0, name.to_owned());
             }
             let items = names.into_iter().map(|one| {
-                let checked = one == name;
-                let path = path.clone();
                 let change = Change::Name(one.clone());
-                MenuItem::new(one)
-                    .radio(checked)
-                    .on_select(move |app: &mut App| press(app, &path, &change))
+                choice(one.clone(), one == name, path.clone(), change)
             });
             let menu = list(look, layer, edit, id, "Condition", trigger, items.collect());
             whole.child(line.child(not).child(menu).children(remove))
@@ -142,11 +147,8 @@ fn part(
                 .key("when-join")
                 .label(format!("Join with {}", join.word()));
             let items = [Join::And, Join::Or].into_iter().map(|one| {
-                let path = path.clone();
-                let change = Change::Join(one);
-                MenuItem::new(one.word())
-                    .radio(one == join)
-                    .on_select(move |app: &mut App| press(app, &path, &change))
+                let words = one.word().to_owned();
+                choice(words, one == join, path.clone(), Change::Join(one))
             });
             let menu = list(look, layer, edit, id, "Join with", trigger, items.collect());
             let add = |key: &'static str, words: &str, change: Change| {
@@ -171,6 +173,19 @@ fn part(
                 .child(col().pl(16.0).gap(4.0).children(held))
         }
     }
+}
+
+/// An entry of a list. The one that is chosen already writes nothing: the field stays as typed.
+fn choice(words: String, chosen: bool, path: Vec<usize>, change: Change) -> MenuItem {
+    MenuItem::new(words)
+        .radio(chosen)
+        .on_select(move |app: &mut App| {
+            if chosen {
+                act(app, Main::close_condition_list);
+            } else {
+                press(app, &path, &change);
+            }
+        })
 }
 
 fn not_button(look: &Look, on: bool, label: String, path: Vec<usize>) -> El {
