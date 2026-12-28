@@ -2030,6 +2030,7 @@ impl Main {
 
     /// And after it.
     fn tick(&mut self, now: Millis, still: bool, wakes: &mut Wakes, tx: &mut Tx) -> bool {
+        wakes.at(file_tools::whole::WAKE, self.tick_whole(now));
         let mut synced = false;
         self.each_pane(|main| {
             let (turned, due) = main.sync_line_tick(now);

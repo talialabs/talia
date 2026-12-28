@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use rune::WakeKey;
 use serde_json::json;
 use talia_native_client::attached::{self, Source};
+use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Key;
@@ -20,6 +22,10 @@ const SMALL: usize = 8 * 1024 * 1024;
 /// shaped as one on the window's thread, and each line is kept by itself. It is still copied.
 const LONGEST: usize = 1_000_000;
 const MOST_LINES: usize = 1_200_000;
+/// The pauses before a file that did not arrive is asked for again. After the last one it waits
+/// until it is read again: by "Refresh", or when its tab is opened anew.
+const PAUSES: [Millis; 2] = [5_000, 30_000];
+pub(crate) const WAKE: WakeKey = WakeKey::new(297);
 
 pub(crate) enum Whole {
     Got {
@@ -27,8 +33,17 @@ pub(crate) enum Whole {
         /// None where they are too long or too many to be listed.
         lines: Option<Arc<[String]>>,
     },
-    /// The server does not give it, or it is longer than the app takes.
-    Failed { too_large: bool },
+    Failed(Why),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Why {
+    /// Longer than the app takes.
+    TooLarge,
+    /// The server does not give it.
+    Refused,
+    /// It did not arrive.
+    Broken,
 }
 
 #[derive(Default)]
@@ -41,6 +56,10 @@ struct Fetched {
     stale: bool,
     /// The newest request was answered, and the file was not read again since.
     fresh: bool,
+    /// How often in a row it did not arrive.
+    broken: usize,
+    /// Not to be asked for before this.
+    wait: Option<Millis>,
 }
 
 #[derive(Default)]
@@ -107,7 +126,7 @@ impl Main {
             return;
         }
         let held = self.file_tools.whole.files.get(&key);
-        if held.is_some_and(|held| !held.stale) {
+        if held.is_some_and(|held| !held.stale || held.wait.is_some()) {
             return;
         }
         if held.is_none() && self.file_tools.whole.files.len() >= KEPT {
@@ -131,7 +150,7 @@ impl Main {
         self.call(call, move |main, answer| match answer {
             Ok(value) => {
                 let Some(address) = attached::address(&value).map(str::to_owned) else {
-                    main.keep_whole(&key, number, Whole::Failed { too_large: false });
+                    main.keep_whole(&key, number, Whole::Failed(Why::Refused));
                     return;
                 };
                 main.get_file(
@@ -166,6 +185,9 @@ impl Main {
         }
         let held = self.file_tools.whole.files.get_mut(key);
         if let Some(held) = held.filter(|held| held.number == number) {
+            if !matches!(whole, Whole::Failed(Why::Broken)) {
+                held.broken = 0;
+            }
             held.shown = Some(whole);
             held.fresh = true;
             // What is looked for is looked for in all of it.
@@ -173,19 +195,40 @@ impl Main {
         }
     }
 
-    /// Only the server's "no" is for good; after anything else it is asked again.
+    /// What did not arrive is asked for again after a pause, and not for ever: a file of this
+    /// size is not to be started again and again.
     fn without_whole(&mut self, key: &Key, number: u64, refusal: &Refusal) {
         // An answer longer than the app reads is told as one that did not arrive.
         if refusal.text.contains("length limit") {
-            self.keep_whole(key, number, Whole::Failed { too_large: true });
+            self.keep_whole(key, number, Whole::Failed(Why::TooLarge));
         } else if refusal.tag != NOT_REACHED {
-            self.keep_whole(key, number, Whole::Failed { too_large: false });
+            self.keep_whole(key, number, Whole::Failed(Why::Refused));
         } else {
+            self.keep_whole(key, number, Whole::Failed(Why::Broken));
+            let now = self.time();
             let held = self.file_tools.whole.files.get_mut(key);
             if let Some(held) = held.filter(|held| held.number == number) {
-                held.stale = true;
+                held.wait = PAUSES.get(held.broken).map(|pause| now + pause);
+                held.stale = held.wait.is_some();
+                held.broken += 1;
             }
         }
+    }
+
+    /// Asks again for what has waited long enough. When the next one has.
+    pub(in crate::app) fn tick_whole(&mut self, now: Millis) -> Option<Millis> {
+        let mut due = false;
+        for held in self.file_tools.whole.files.values_mut() {
+            if held.wait.is_some_and(|at| at <= now) {
+                held.wait = None;
+                due = true;
+            }
+        }
+        if due {
+            self.every_pane(Self::follow_whole);
+        }
+        let waits = self.file_tools.whole.files.values();
+        waits.filter_map(|held| held.wait).min()
     }
 
     /// The file was read again, so it may have changed: the whole of it is asked for anew.
@@ -193,6 +236,8 @@ impl Main {
         if let Some(held) = self.file_tools.whole.files.get_mut(key) {
             held.stale = true;
             held.fresh = false;
+            held.broken = 0;
+            held.wait = None;
         }
     }
 }

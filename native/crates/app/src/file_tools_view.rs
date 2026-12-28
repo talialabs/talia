@@ -16,7 +16,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
 use crate::app::conversation::Opened;
-use crate::app::file_tools::whole::Whole;
+use crate::app::file_tools::whole::{Whole, Why};
 use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
@@ -195,10 +195,10 @@ fn whole_notebook(look: &Look, main: &Main, path: &str) -> El {
         Some(Whole::Got { text, .. }) if text.len() <= MAX_BYTES => {
             return notebook::view(look, main, path, &main.notebook_of(path, text));
         }
-        Some(Whole::Got { .. } | Whole::Failed { too_large: true }) => {
+        Some(Whole::Got { .. } | Whole::Failed(Why::TooLarge)) => {
             "This notebook is too large to preview. Save it to read it in another app."
         }
-        Some(Whole::Failed { too_large: false }) => "Unable to read this notebook.",
+        Some(Whole::Failed(Why::Refused | Why::Broken)) => "Unable to read this notebook.",
         None => "Loading...",
     };
     said_of_notebook(look, said)

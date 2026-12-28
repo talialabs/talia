@@ -254,7 +254,7 @@ impl Main {
             } => Some(Arc::clone(text)),
             Opened::Ready { .. } if self.whole_is_fresh(path) => match self.whole_of(path)? {
                 Whole::Got { text, .. } => Some(Arc::clone(text)),
-                Whole::Failed { .. } => None,
+                Whole::Failed(_) => None,
             },
             _ => None,
         }

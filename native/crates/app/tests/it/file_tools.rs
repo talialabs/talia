@@ -753,3 +753,12 @@ fn a_line_too_long_to_list_leaves_the_beginning_and_is_still_copied() {
         one.text.as_deref() == Some("The file is large. Only its beginning is shown.")
     }));
 }
+
+#[test]
+fn a_rest_that_does_not_arrive_is_said_to_be_missing() {
+    let runtime = scene("file-large-broken");
+    assert!((runtime.elements().iter()).any(|one| {
+        one.text.as_deref() == Some("The file is large. The rest of it could not be loaded.")
+    }));
+    assert!(main_of(&runtime).whole_file("logs/foghorn.log").is_none());
+}

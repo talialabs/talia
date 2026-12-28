@@ -24,6 +24,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-large-line", |app| {
         large(app, false, &"x".repeat(1_100_000))
     }),
+    ("file-large-broken", large_broken),
     ("file-notebook", |app| notebook(app, false, &tides())),
     ("file-notebook-dark", |app| notebook(app, true, &tides())),
     ("file-table", |app| table(app, false, TABLE)),
@@ -277,6 +278,29 @@ fn large(app: &mut App, dark: bool, whole: &str) {
         json!({"relativeUrl": "/api/assets/token/foghorn.log", "expiresAt": 0}),
     );
     fetched(main, whole);
+}
+
+/// The same, where the rest does not arrive.
+fn large_broken(app: &mut App) {
+    tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    let path = "logs/foghorn.log";
+    main.open_surface(Surface::File(path.to_owned()));
+    answer(
+        main,
+        "projects.readFile",
+        json!({"relativePath": path, "contents": horns(3), "byteLength": 2_000_000,
+            "truncated": true}),
+    );
+    if let Some(number) = asked(main, "assets.createUrl") {
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: talia_native_client::NOT_REACHED.to_owned(),
+                text: String::new(),
+            }),
+        });
+    }
 }
 
 fn notebook(app: &mut App, dark: bool, contents: &str) {
