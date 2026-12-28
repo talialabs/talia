@@ -60,7 +60,7 @@ pub(crate) struct Elsewhere {
     cannot: Vec<(Job, String)>,
     /// The single models that write no text, each with its account.
     mute: Vec<(String, String)>,
-    /// The accounts that the page's project has switched off there.
+    /// The accounts that are off there for the page's project, or for all.
     off: Vec<String>,
     /// It can clone a folder, as only a Mac can.
     clones: bool,
@@ -81,7 +81,7 @@ impl Elsewhere {
                 }
             }
             mute.extend(writers::mute(one));
-            if project.is_some_and(|project| project_accounts::is_off(&held, project, one)) {
+            if project_accounts::is_off(&held, project.unwrap_or_default(), one) {
                 off.extend(one["instanceId"].as_str().map(str::to_owned));
             }
         }
@@ -96,11 +96,8 @@ impl Elsewhere {
         }
     }
 
-    /// Whether the server takes this model from another's page.
-    pub(crate) fn has(&self, instance: &str, slug: &str) -> bool {
-        if let Some(one) = self.generators.iter().find(|one| one.id == instance) {
-            return one.enabled();
-        }
+    /// Whether an account there has this model.
+    fn has(&self, instance: &str, slug: &str) -> bool {
         let provider = self.catalog.provider(instance);
         provider.is_some_and(|one| {
             let mut models = one.models.iter().chain(&one.legacy);
@@ -149,6 +146,25 @@ impl PartialEq for Elsewhere {
             && self.off == other.off
             && self.clones == other.clones
             && Arc::ptr_eq(&self.catalog, &other.catalog)
+    }
+}
+
+/// A model that is given to other servers, as the one it comes from has it.
+struct Asked {
+    model: ModelSelection,
+    job: Job,
+    driver: String,
+    api: Option<Generator>,
+}
+
+/// What the model under a key of the settings is for.
+fn job_of(key: &str) -> Job {
+    match key {
+        "textGenerationModelSelection"
+        | "sourceControlWriterModelSelection"
+        | "speechPostProcessingModelSelection" => Job::Writes,
+        "reviewGuideModelSelection" => Job::Investigates,
+        _ => Job::Agent,
     }
 }
 
@@ -236,10 +252,15 @@ impl App {
             };
             let bindings = std::mem::take(&mut main.everywhere.bindings);
             let switches = std::mem::take(&mut main.everywhere.switches);
-            for (change, project) in std::mem::take(&mut main.everywhere.outbox) {
+            let shared = std::mem::take(&mut main.everywhere.outbox);
+            let shared = shared.into_iter().map(|(change, project)| {
+                let asked = main.asked_model(&change);
+                (change, asked, project)
+            });
+            for (change, asked, project) in shared.collect::<Vec<_>>() {
                 for (to, project) in self.others_with(from, project.as_deref()) {
                     if let Some(main) = self.server_mut(&to) {
-                        main.take_shared(&change, project.as_deref());
+                        main.take_shared(&change, asked.as_ref(), project.as_deref());
                         changed = true;
                     }
                 }
@@ -470,9 +491,30 @@ impl Main {
             && self.server_config().settings().is_object()
     }
 
-    /// Makes a change here that was made on the page of another server.
-    fn take_shared(&mut self, change: &Change, project: Option<&str>) {
-        if change.model().is_some_and(|model| !self.has_model(&model)) {
+    /// The model that a change names, if it names one.
+    fn asked_model(&self, change: &Change) -> Option<Asked> {
+        let (Change::Value { key, .. }, Some(model)) = (change, change.model()) else {
+            return None;
+        };
+        let provider = self.catalog().list.provider(&model.instance_id);
+        let mut generators = self.generators().into_iter();
+        Some(Asked {
+            job: job_of(key),
+            driver: provider.map(|one| one.driver.clone()).unwrap_or_default(),
+            api: generators.find(|one| one.id == model.instance_id),
+            model,
+        })
+    }
+
+    /// Makes a change here that was made on the page of another server. `asked`: the model it
+    /// names, which has to pass here what the lists of that page ask of it.
+    fn take_shared(&mut self, change: &Change, asked: Option<&Asked>, project: Option<&str>) {
+        let lacks = |asked: &Asked| {
+            let Asked { model, job, .. } = asked;
+            let wanted = (&*model.instance_id, &*asked.driver, &*model.model);
+            !Elsewhere::of(self, project).can(*job, wanted, asked.api.as_ref())
+        };
+        if asked.is_some_and(lacks) {
             self.refuse_shared(NOT_SAVED, NO_MODEL);
             return;
         }
@@ -536,10 +578,6 @@ impl Main {
             main.sync_fields();
             main.fill_upkeep();
         });
-    }
-
-    fn has_model(&self, wanted: &ModelSelection) -> bool {
-        Elsewhere::of(self, None).has(&wanted.instance_id, &wanted.model)
     }
 
     /// The models of the servers in [`Self::settings_go_to`].

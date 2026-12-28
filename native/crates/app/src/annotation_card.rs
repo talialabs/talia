@@ -151,6 +151,7 @@ pub fn peek(look: &Look, main: &Main) -> Vec<El> {
         .focusable(true)
         .anchored_rect([x, y, 0.0, 0.0], Side::Top, Align::Start, 10.0)
         .w(WIDTH)
+        .max_w_full()
         .padding(12.0)
         .gap(6.0)
         .radius(12.0)

@@ -224,6 +224,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),
     ("git-dark", |app| git(app, true)),
+    ("unstarted", |app| unstarted(app, false)),
+    ("unstarted-dark", |app| unstarted(app, true)),
+    ("unstarted-strip", |app| unstarted_strip(app, false)),
+    ("unstarted-strip-dark", |app| unstarted_strip(app, true)),
     ("git-menu", |app| {
         git(app, false);
         if let Some(main) = app.main_mut() {
@@ -1379,6 +1383,26 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 pub(crate) fn git(app: &mut App, dark: bool) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    changed_checkout(app);
+}
+
+/// A started thread that has no message yet: it can still be moved to a new worktree.
+fn unstarted(app: &mut App, dark: bool) {
+    show(app, dark, thread_of(Vec::new(), &[]));
+    changed_checkout(app);
+}
+
+/// The same with the line that stays under the field.
+fn unstarted_strip(app: &mut App, dark: bool) {
+    unstarted(app, dark);
+    let key = talia_native_client::preferences::COMPOSER_CONTEXT;
+    if let Some(setting) = talia_native_client::preferences::setting(key) {
+        app.set_setting(setting, serde_json::json!(true));
+    }
+}
+
+/// The open thread's folder is a repository with two changed files.
+fn changed_checkout(app: &mut App) {
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
     let local = serde_json::json!({
         "isRepo": true, "refName": "feat/fog-signal", "isDefaultRef": false,

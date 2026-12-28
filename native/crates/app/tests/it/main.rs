@@ -272,6 +272,7 @@ mod split;
 mod spread;
 mod ssh;
 mod ssh_update;
+mod started_workspace;
 mod starts;
 mod still;
 mod subagent;

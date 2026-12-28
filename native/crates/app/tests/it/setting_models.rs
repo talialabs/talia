@@ -402,8 +402,7 @@ fn a_tasks_model_is_kept_by_its_form() {
     let mut runtime = scene("task-model-list");
     let thread = threads_model(&runtime);
     let model = |runtime: &Runtime<App>| {
-        let editor = main_of(runtime).task_editor().expect("the form");
-        let model = editor.form.model.clone().expect("a model");
+        let model = main_of(runtime).form_model().expect("a model");
         (model.instance_id, model.model, model.options.len())
     };
     // Escape closes the list and leaves the form.
@@ -940,6 +939,23 @@ fn another_server_has_to_reach_the_same_generator_and_write_with_the_model() {
         stroke(&mut runtime, Key::Escape);
     }
 
+    // Its server tells of the account as on, as some project there has it on.
+    runtime.update(|app, _| {
+        let tower = app.scripted_aside(TOWER).expect("the tower");
+        change(tower, |config| {
+            let settings = &mut config["settings"];
+            settings["providerInstances"]["claudeAgent"] =
+                json!({"driver": "claudeAgent", "enabled": false});
+            settings["projectSettingsOverrides"]["pier"]["providerInstances"]["claudeAgent"] =
+                json!({"enabled": true});
+        });
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "default-model-trigger");
+    take(&mut runtime, "models-tab:claudeAgent");
+    assert!(row_is_off(&runtime, "claude-sonnet-5-5"));
+    stroke(&mut runtime, Key::Escape);
+
     // The model writes here and not there.
     runtime.update(|app, _| {
         let tower = app.scripted_aside(TOWER).expect("the tower");
@@ -1138,7 +1154,11 @@ fn an_account_that_only_one_project_has_on_is_offered_there() {
         config["settings"]["providerInstances"]["claude_spare"]["enabled"] = false.into();
         switch(config, "claude_spare", true);
     });
-    look_at(&mut runtime, Some("p1"));
-    press(&mut runtime, "text-model-trigger");
-    assert!(tabs(&runtime).contains(&"claude_spare".to_owned()));
+    for (project, offered) in [(None, false), (Some("p1"), true)] {
+        look_at(&mut runtime, project);
+        press(&mut runtime, "text-model-trigger");
+        let found = tabs(&runtime).contains(&"claude_spare".to_owned());
+        assert_eq!(found, offered, "{project:?}");
+        stroke(&mut runtime, Key::Escape);
+    }
 }

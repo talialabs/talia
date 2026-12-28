@@ -1,5 +1,6 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: made-up data for its pictures.
 
+use base64::Engine as _;
 use serde_json::json;
 use talia_native_client::attached::File;
 use talia_native_client::{Action, Event, Refusal};
@@ -12,12 +13,27 @@ use crate::scenes::{Scene, tools};
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-picture", |app| picture(app, false)),
     ("file-picture-dark", |app| picture(app, true)),
+    ("file-archive", |app| archive(app, false, None)),
+    ("file-archive-dark", |app| archive(app, true, None)),
+    ("file-archive-text", |app| {
+        archive(app, false, Some("notes/tides.txt"));
+    }),
+    ("file-archive-picture", |app| {
+        archive(app, false, Some("lamp.png"))
+    }),
     ("file-binary", |app| binary(app, false)),
     ("file-binary-dark", |app| binary(app, true)),
     ("file-markdown", |app| markdown(app, false)),
     ("file-markdown-dark", |app| markdown(app, true)),
     ("file-tasks", |app| tasks(app, false)),
     ("file-tasks-dark", |app| tasks(app, true)),
+    ("file-large", |app| large(app, false, &horns(12))),
+    ("file-large-dark", |app| large(app, true, &horns(12))),
+    // One line longer than is listed.
+    ("file-large-line", |app| {
+        large(app, false, &"x".repeat(1_100_000))
+    }),
+    ("file-large-broken", large_broken),
     ("file-notebook", |app| notebook(app, false, &tides())),
     ("file-notebook-dark", |app| notebook(app, true, &tides())),
     ("file-table", |app| table(app, false, TABLE)),
@@ -106,6 +122,10 @@ fn answer(main: &mut Main, method: &str, value: serde_json::Value) {
 
 /// The file that was asked for last says this.
 fn fetched(main: &mut Main, text: &str) {
+    fetched_bytes(main, text.as_bytes());
+}
+
+fn fetched_bytes(main: &mut Main, bytes: &[u8]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -115,7 +135,7 @@ fn fetched(main: &mut Main, text: &str) {
     });
     if let Some(number) = number {
         let file = Ok(File {
-            bytes: text.as_bytes().into(),
+            bytes: bytes.into(),
             decoded: None,
         });
         main.heard(Event::Fetched { number, file });
@@ -189,6 +209,39 @@ fn picture(app: &mut App, dark: bool) {
     }
 }
 
+/// A made-up zip: a folder with a text, a picture, words and bytes that are neither.
+const HARBOUR: &str = "UEsDBBQAAAAAAABgZFwAAAAAAAAAAAAAAAAGAAAAbm90ZXMvUEsDBBQAAAAIAABgZFxhPSA2lwAAAFgHAAAPAAAAbm90ZXMvdGlkZXMudHh0ldG7DcJAEEXRnCqmAGTNvDG/jFZWsMaWsIzsRUD31HDzkx13Dxunx2if0upqpdmwvNe9beW3WZvu9Vq/ZX49a3db5p27i/FkvGf8wPiR8RPjZ8YviIczzlaDrQZbDbYabDXYarDVYKvBVsVWxVbFVsVWxVbFVsVWxVbFVsVWk60mW022mmw12Wqy1WSryVaTrSZb7cnqH1BLAwQUAAAAAAAAYGRcXpF3AOAAAADgAAAACAAAAGxhbXAucG5niVBORw0KGgoAAAANSUhEUgAAAKAAAAA8CAIAAABuCSZCAAAAp0lEQVR4nO3RAQkAIBDAwM9lNXPaxxQijIMLMNisfQib7wU8ZXCcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEXlmu6WAvsmAUAAAAASUVORK5CYIJQSwMEFAAAAAgAAGBkXMIG6qkkAAAAIgAAAAkAAAByZWFkbWUubWRTVvBILErKLy3i4grJSFXIScwtUEjKyczLLlYoKc9MTtXjAgBQSwMEFAAAAAgAAGBkXFQX5GIGAAAABAAAAAgAAABsYW1wLmJpbmP4/48RAFBLAQIUAxQAAAAAAABgZFwAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAACAAQAAAABub3Rlcy9QSwECFAMUAAAACAAAYGRcYT0gNpcAAABYBwAADwAAAAAAAAAAAAAAgAEkAAAAbm90ZXMvdGlkZXMudHh0UEsBAhQDFAAAAAAAAGBkXF6RdwDgAAAA4AAAAAgAAAAAAAAAAAAAAIAB6AAAAGxhbXAucG5nUEsBAhQDFAAAAAgAAGBkXMIG6qkkAAAAIgAAAAkAAAAAAAAAAAAAAIAB7gEAAHJlYWRtZS5tZFBLAQIUAxQAAAAIAABgZFxUF+RiBgAAAAQAAAAIAAAAAAAAAAAAAACAATkCAABsYW1wLmJpblBLBQYAAAAABQAFABQBAABlAgAAAAA=";
+
+/// The tab of an archive, at its top or at the file `open` of it.
+fn archive(app: &mut App, dark: bool, open: Option<&str>) {
+    tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
+    let Some(main) = app.main_mut() else { return };
+    let path = "data/harbour.zip";
+    main.open_surface(Surface::File(path.to_owned()));
+    let url = json!({"relativeUrl": "/api/assets/token/harbour.zip", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(HARBOUR);
+    fetched_bytes(main, &bytes.unwrap_or_default());
+    let Some(open) = open else { return };
+    // Its place in the zip, as it was made.
+    let index = [
+        "notes",
+        "notes/tides.txt",
+        "lamp.png",
+        "readme.md",
+        "lamp.bin",
+    ]
+    .iter()
+    .position(|one| *one == open);
+    if let Some((folder, _)) = open.rsplit_once('/') {
+        main.open_archive_folder(path, format!("{folder}/"));
+    }
+    if let Some(index) = index {
+        main.open_archive_member(path, index, open.to_owned());
+    }
+}
+
 /// A file that is not text.
 fn binary(app: &mut App, dark: bool) {
     tools(app, dark);
@@ -242,6 +295,57 @@ fn tasks(app: &mut App, dark: bool) {
     file(app, dark, path, TASKS);
     if let Some(main) = app.main_mut() {
         main.set_rendered(path, true);
+    }
+}
+
+/// The first `count` lines of a made-up log.
+fn horns(count: usize) -> String {
+    (1..=count)
+        .map(|at| format!("{at:04} the horn sounded\n"))
+        .collect()
+}
+
+/// A log longer than the read of a text file, of which the whole has come.
+fn large(app: &mut App, dark: bool, whole: &str) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let path = "logs/foghorn.log";
+    let beginning = horns(3);
+    main.open_surface(Surface::File(path.to_owned()));
+    answer(
+        main,
+        "projects.readFile",
+        json!({"relativePath": path, "contents": beginning, "byteLength": 2_000_000,
+            "truncated": true}),
+    );
+    answer(
+        main,
+        "assets.createUrl",
+        json!({"relativeUrl": "/api/assets/token/foghorn.log", "expiresAt": 0}),
+    );
+    fetched(main, whole);
+}
+
+/// The same, where the rest does not arrive.
+fn large_broken(app: &mut App) {
+    tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    let path = "logs/foghorn.log";
+    main.open_surface(Surface::File(path.to_owned()));
+    answer(
+        main,
+        "projects.readFile",
+        json!({"relativePath": path, "contents": horns(3), "byteLength": 2_000_000,
+            "truncated": true}),
+    );
+    if let Some(number) = asked(main, "assets.createUrl") {
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: talia_native_client::NOT_REACHED.to_owned(),
+                text: String::new(),
+            }),
+        });
     }
 }
 

@@ -282,6 +282,18 @@ impl Main {
             Files::Up if open => {
                 self.send_then(tx, held.queue, held.then);
             }
+            // Its first message makes a worktree, which is done from the thread only.
+            Files::Up
+                if { self.view.shell.thread(&thread) }
+                    .is_some_and(|row| self.waits_for_worktree(row)) =>
+            {
+                self.notify(
+                    Notice::warning("Not sent")
+                        .text("You left the thread before its files were uploaded.")
+                        .action("Open thread", move |main| main.open_thread(&thread))
+                        .action_goes(),
+                );
+            }
             Files::Up if self.view.shell.thread(&thread).is_some() => {
                 self.send_left(held);
             }

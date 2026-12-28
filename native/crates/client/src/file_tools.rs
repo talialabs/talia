@@ -1,5 +1,6 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the requests, and what their answers mean.
 
+pub mod archive;
 pub mod diff;
 pub mod markdown;
 pub mod notebook;

@@ -1530,6 +1530,7 @@ impl Main {
         self.many.take_over(old.many);
         self.credit.take_over(old.credit);
         self.unsent.take_over(old.unsent);
+        self.started = old.started;
         self.take_over_reports(old.report_box);
         self.on_its_way = old.on_its_way;
         self.issues.take_over(old.issues);
@@ -1578,6 +1579,7 @@ impl Main {
         }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();
+        self.return_started();
         self.publish_lost(old.publish.lost());
         self.return_rounds();
         self.side_take_over(side);

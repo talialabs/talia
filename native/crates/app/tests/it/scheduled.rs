@@ -540,6 +540,34 @@ fn the_thread_list_of_another_machines_task_is_searched_and_pressed() {
 }
 
 #[test]
+fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
+    let mut runtime = with_towers_task();
+    let main = runtime.state.main_mut().expect("Desk");
+    let mut row = (*main.view.shell.threads[0]).clone();
+    row.id = "far-t".to_owned();
+    // The project of the stored task.
+    row.project_id = "p1".to_owned();
+    row.listed = true;
+    row.delegated = false;
+    row.moved_to = None;
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    shell.threads = vec![std::sync::Arc::new(row)];
+    tower.view.shell = std::sync::Arc::new(shell);
+    let mut config = tower.server_config().value().clone();
+    config["environment"]["capabilities"]["scheduledTaskThreadModes"] = true.into();
+    tower.set_config(&config);
+
+    click(&mut runtime, "task-menu-backup@env-tower-trigger");
+    click(&mut runtime, "task-edit");
+    click(&mut runtime, "task-form-runs-trigger");
+    click(&mut runtime, "task-form-runs-option-continue");
+    click(&mut runtime, "task-form-thread-trigger");
+    click(&mut runtime, "task-form-thread-option-far-t");
+    assert!(runtime.find("task-form-thread-model").is_some());
+}
+
+#[test]
 fn only_a_new_task_can_be_given_to_another_machine_and_only_to_a_connected_one() {
     let mut runtime = two_machines();
     click(&mut runtime, "task-menu-triage-trigger");
@@ -873,6 +901,35 @@ fn put(runtime: &mut Runtime<App>, field: Field, words: &str) {
     settle(runtime);
 }
 
+#[test]
+fn without_a_connection_a_task_cannot_be_saved_and_escape_waits_for_a_save() {
+    let mut runtime = shown();
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.view.connection = Connection::Connecting { failures: 1 };
+    settle(&mut runtime);
+    assert_eq!(disabled(&runtime, "task-form-save"), Some(true));
+    assert!(said(&runtime).contains("Reconnect this environment before saving."));
+    // Return saves as the button does, and as little.
+    runtime.click("task-form-title");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.view.connection = Connection::Connected { failures: 0 };
+    settle(&mut runtime);
+    click(&mut runtime, "task-form-save");
+    assert_eq!(asked(&runtime).len(), 1);
+    // The dialog stays for the answer.
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("task-form").is_some());
+}
+
 fn disabled(runtime: &Runtime<App>, key: &str) -> Option<bool> {
     let found =
         { runtime.elements().into_iter() }.find(|element| element.key.as_deref() == Some(key));
@@ -886,8 +943,9 @@ fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
     let mut early = known.clone();
     early["providers"] = json!([]);
     let model = |runtime: &Runtime<App>| {
-        let editor = main_of(runtime).task_editor().expect("the form");
-        editor.form.model.clone()
+        let main = main_of(runtime);
+        assert!(main.task_editor().is_some());
+        main.form_model()
     };
     runtime.update(|app, _| app.main_mut().expect("main").set_config(&early));
     click(&mut runtime, "new-task");
@@ -895,6 +953,150 @@ fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
     runtime.update(|app, _| app.main_mut().expect("main").set_config(&known));
     settle(&mut runtime);
     assert!(model(&runtime).is_some());
+}
+
+/// The default for all is on Claude's account, which `project` has off.
+fn claude_off(runtime: &mut Runtime<App>, project: &str) {
+    let mut config = main_of(runtime).server_config().value().clone();
+    let settings = &mut config["settings"];
+    settings["defaultModelSelection"] =
+        json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"});
+    settings["projectSettingsOverrides"] =
+        json!({project: {"providerInstances": {"claudeAgent": {"enabled": false}}}});
+    runtime.update(move |app, _| app.main_mut().expect("main").set_config(&config));
+    settle(runtime);
+}
+
+/// The accounts in the list of models, which is opened and closed again.
+fn accounts(runtime: &mut Runtime<App>) -> Vec<String> {
+    click(runtime, "task-form-model-trigger");
+    let keys = runtime.elements().into_iter().filter_map(|one| one.key);
+    let tabs = keys.filter_map(|key| key.strip_prefix("models-tab:").map(str::to_owned));
+    let tabs = tabs.collect();
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(runtime);
+    tabs
+}
+
+fn saved_account(runtime: &mut Runtime<App>) -> Value {
+    click(runtime, "task-form-save");
+    let (_, method, payload) = asked(runtime).pop().expect("a save");
+    assert_eq!(method, "scheduledTasks.upsert");
+    payload["modelSelection"]["instanceId"].clone()
+}
+
+/// The server refuses every run on an account that is off for the project.
+#[test]
+fn a_new_task_starts_on_an_account_that_its_project_has_on() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p1");
+    click(&mut runtime, "new-task");
+    let accounts = accounts(&mut runtime);
+    assert!(accounts.contains(&"codex".to_owned()), "{accounts:?}");
+    assert!(!accounts.contains(&"claudeAgent".to_owned()));
+    write(&mut runtime, "task-form-title", "Count");
+    write(&mut runtime, "task-form-prompt", "Count the lamps.");
+    click(&mut runtime, "task-form-checkout");
+    assert_eq!(saved_account(&mut runtime), "codex");
+}
+
+#[test]
+fn another_project_of_a_task_that_has_the_account_off_gets_another_model() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p2");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Count");
+    write(&mut runtime, "task-form-prompt", "Count the lamps.");
+    click(&mut runtime, "task-form-checkout");
+    choose_project(&mut runtime, "p2");
+    assert!(!accounts(&mut runtime).contains(&"claudeAgent".to_owned()));
+    choose_project(&mut runtime, "p1");
+    assert!(accounts(&mut runtime).contains(&"claudeAgent".to_owned()));
+    assert_eq!(saved_account(&mut runtime), "claudeAgent");
+}
+
+fn choose_project(runtime: &mut Runtime<App>, project: &'static str) {
+    runtime.update(move |app, _| app.main_mut().expect("main").choose_task_project(project));
+    settle(runtime);
+}
+
+/// The model that a task starts with is nobody's choice: another project has its own.
+#[test]
+fn a_task_that_nobody_chose_a_model_for_starts_as_its_project_does() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p1");
+    click(&mut runtime, "new-task");
+    let account = |runtime: &Runtime<App>| {
+        let model = main_of(runtime).form_model().expect("a model");
+        model.instance_id
+    };
+    assert_eq!(account(&runtime), "codex");
+    choose_project(&mut runtime, "p2");
+    assert_eq!(account(&runtime), "claudeAgent");
+    // "Automatic" of the project's own still lets the one for all go first.
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["settings"]["defaultModelSelection"] =
+        json!({"instanceId": "codex", "model": "gpt-6-sol"});
+    config["settings"]["projectSettingsOverrides"]["p2"] = json!({"defaultModelSelection": null});
+    runtime.update(move |app, _| app.main_mut().expect("main").set_config(&config));
+    settle(&mut runtime);
+    assert_eq!(account(&runtime), "codex");
+}
+
+/// The one that is shown already is no choice.
+#[test]
+fn the_model_that_a_task_starts_with_can_be_pressed_and_stays_the_projects() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p1");
+    click(&mut runtime, "new-task");
+    let account = |runtime: &Runtime<App>| {
+        let model = main_of(runtime).form_model().expect("a model");
+        model.instance_id
+    };
+    assert_eq!(account(&runtime), "codex");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let shown = main.form_model().expect("a model");
+        main.choose_task_model(shown);
+    });
+    choose_project(&mut runtime, "p2");
+    assert_eq!(account(&runtime), "claudeAgent");
+}
+
+#[test]
+fn a_choice_outlives_a_save_that_did_not_go_through() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p2");
+    click(&mut runtime, "new-task");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut chosen = main.form_model().expect("a model");
+        chosen.model = "claude-sonnet-5-5".to_owned();
+        main.choose_task_model(chosen);
+    });
+    choose_project(&mut runtime, "p2");
+    click(&mut runtime, "task-form-save");
+    assert!(said(&runtime).contains("Add a title, prompt, project, and model."));
+    choose_project(&mut runtime, "p1");
+    let model = main_of(&runtime).form_model().expect("a model");
+    assert_eq!(model.instance_id, "claudeAgent");
+    assert_eq!(model.model, "claude-sonnet-5-5");
+}
+
+#[test]
+fn a_task_on_an_account_that_was_switched_off_since_is_saved_on_another() {
+    let mut runtime = shown();
+    let task = list()["tasks"].as_array().and_then(|all| {
+        let task = all.iter().find(|task| task["id"] == "triage")?;
+        Some(task.clone())
+    });
+    let task = task.expect("the task");
+    assert_eq!(task["modelSelection"]["instanceId"], "claudeAgent");
+    let project = task["projectId"].as_str().expect("a project").to_owned();
+    claude_off(&mut runtime, &project);
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-edit");
+    assert_eq!(saved_account(&mut runtime), "codex");
 }
 
 /// The web app's form takes no press beside it: "a stray click outside would discard the unsaved
@@ -1023,8 +1225,12 @@ fn a_save_refused_after_the_dialog_closed_is_a_notice() {
         .as_str()
         .expect("a title")
         .to_owned();
-    runtime.key(KeyEvent::from(Key::Escape));
+    // Escape waits for the answer; the dialog goes with its page.
+    runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
     settle(&mut runtime);
+    click(&mut runtime, "open-settings");
+    click(&mut runtime, "nav-scheduled");
+    told(&mut runtime, list());
     assert!(runtime.find("task-form").is_none());
     // Another dialog, which the answer is not about.
     click(&mut runtime, "new-task");
@@ -1085,8 +1291,8 @@ fn a_real_server_takes_a_new_task_and_its_edit() {
     press(&mut runtime, "task-form-checkout");
     // The server looks at its providers after it has answered.
     until(&mut runtime, "the model", |runtime| {
-        let editor = runtime.state.main().and_then(|main| main.task_editor());
-        editor.is_some_and(|editor| editor.form.model.is_some())
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.form_model().is_some())
     });
     press(&mut runtime, "task-form-save");
     until(&mut runtime, "the task", |runtime| first(runtime).is_some());
@@ -1289,4 +1495,174 @@ fn a_session_that_may_not_operate_changes_nothing() {
     main.save_task();
     settle(&mut runtime);
     assert!(asked(&runtime).is_empty());
+}
+
+#[test]
+fn the_tasks_of_the_chosen_project_are_listed_and_a_new_one_starts_in_it() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let project = main
+        .scheduled_task("dependencies")
+        .expect("listed")
+        .project
+        .clone();
+    let other = (main.view.shell.projects.iter())
+        .find(|one| one.id != project)
+        .map(|one| one.id.clone())
+        .expect("another project");
+    main.set_settings_scope(Some(other.clone()));
+    settle(&mut runtime);
+    assert!(runtime.find("task-menu-dependencies-trigger").is_none());
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    click(&mut runtime, "task-form-save");
+    let [(_, _, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(payload["projectId"], json!(other));
+}
+
+/// Tower gets a project of its own, "Buoys", beside those it has.
+fn add_buoys(runtime: &mut Runtime<App>) {
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    let mut project = (*shell.projects[0]).clone();
+    project.id = "buoys".to_owned();
+    project.title = "Buoys".to_owned();
+    project.workspace_root = "/tower/buoys".to_owned();
+    project.repository_identity = None;
+    shell.projects.push(std::sync::Arc::new(project));
+    tower.view.shell = std::sync::Arc::new(shell);
+    settle(runtime);
+}
+
+#[test]
+fn a_project_that_only_another_machine_has_can_be_chosen() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut task = list()["tasks"][1].clone();
+    task["id"] = "paint".into();
+    task["title"] = "Paint the buoys".into();
+    task["projectId"] = "buoys".into();
+    tower.set_scheduled(&json!({"timeZone": "Etc/UTC", "tasks": [task]}));
+    settle(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    let shown = said(&runtime);
+    assert!(shown.contains("Paint the buoys"), "{shown}");
+    assert!(!shown.contains("Triage new issues"), "{shown}");
+    assert!(!shown.contains("Unavailable project"), "{shown}");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    click(&mut runtime, "task-form-save");
+    let tower = calls_of(aside(&mut runtime, "env-tower"));
+    let [(_, _, payload)] = &tower[..] else {
+        panic!("one call: {tower:?}");
+    };
+    assert_eq!(payload["projectId"], json!("buoys"));
+}
+
+#[test]
+fn the_chosen_project_stays_when_a_new_task_moves_a_second_time() {
+    let mut runtime = settings();
+    talia_native::scheduled_scenes::three_machines(&mut runtime.state, false);
+    let quiet = || talia_native::app::Server::Scripted(Vec::new());
+    runtime.state.main_mut().expect("Desk").server = quiet();
+    for machine in ["env-tower", "env-mill"] {
+        let there = runtime.state.scripted_aside(machine).expect("parked");
+        there.show_on_card("automations", false);
+        there.server = quiet();
+    }
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    // Mill's other project has the id of Desk's copy, so the machine is named too.
+    click(&mut runtime, "settings-scope-option-env-desk/p1");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    for machine in ["env-tower", "env-mill"] {
+        click(&mut runtime, "task-form-machine-trigger");
+        click(&mut runtime, &format!("task-form-machine-option-{machine}"));
+    }
+    click(&mut runtime, "task-form-save");
+    let mill = calls_of(aside(&mut runtime, "env-mill"));
+    let [(_, _, payload)] = &mill[..] else {
+        panic!("one call: {mill:?}");
+    };
+    assert_eq!(payload["projectId"], json!("mill-p1"));
+}
+
+#[test]
+fn a_new_task_offers_only_the_machines_and_projects_of_the_chosen_one() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "new-task");
+    assert!(runtime.find("task-form").is_some());
+    assert!(runtime.find("task-form-machine-trigger").is_none());
+    click(&mut runtime, "task-form-project-trigger");
+    assert!(runtime.find("task-form-project-option-buoys").is_some());
+    assert!(runtime.find("task-form-project-option-far-p1").is_none());
+}
+
+#[test]
+fn the_page_leaves_the_project_that_another_page_was_set_to() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-env-tower");
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    let shown = said(&runtime);
+    assert!(shown.contains("Buoys"), "{shown}");
+}
+
+#[test]
+fn a_project_of_another_machine_does_not_follow_to_a_page_of_a_picked_one() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-env-desk");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    let shown = said(&runtime);
+    assert!(!shown.contains("Unavailable project"), "{shown}");
+    assert!(shown.contains("All projects"), "{shown}");
+}
+
+#[test]
+fn no_task_is_made_for_a_chosen_project_that_was_deleted() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let project = main.scheduled_task("dependencies").expect("listed");
+    let project = project.project.clone();
+    main.set_settings_scope(Some(project.clone()));
+    settle(&mut runtime);
+    assert_eq!(disabled(&runtime, "new-task"), Some(false));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut shell = (*main.view.shell).clone();
+    shell.projects.retain(|one| one.id != project);
+    main.view.shell = std::sync::Arc::new(shell);
+    settle(&mut runtime);
+    assert_eq!(disabled(&runtime, "new-task"), Some(true));
+    assert!(runtime.find("no-matching-tasks").is_some());
 }

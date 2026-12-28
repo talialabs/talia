@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod approval_text;
+mod archive;
 mod asked;
 mod broadcast;
 mod comment_help;

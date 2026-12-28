@@ -9,6 +9,7 @@ use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Author;
 use talia_native_client::scheduled::{self, List, Task};
+use talia_native_client::shell::groups::groups;
 use talia_native_client::thread::Kind;
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
@@ -361,6 +362,45 @@ impl App {
             }
         });
         listed.collect()
+    }
+
+    /// The projects the page is about, each with the server that has it: the copies of the one
+    /// that is chosen over the page. None while it is about all of them. The page is the screen's
+    /// with the keyboard, also while a dialog on it is given to another machine.
+    pub(crate) fn scheduled_scope(&self) -> Option<Vec<(String, String)>> {
+        let home = self.window.lender.as_deref().unwrap_or(self.fronted());
+        let page = if home == self.fronted() {
+            self.front_main()
+        } else {
+            self.machines.parked(home)
+        }?;
+        if page.settings_page() != Some(Page::Scheduled) {
+            return None;
+        }
+        let shown = page.settings_scope()?;
+        // As it was chosen: the shown machine need not have it.
+        let chosen = page.everywhere.remembered.chosen_project();
+        let (server, project) = chosen.map_or((home, shown), |of| (&of.server, &of.project));
+        let mut lists: Vec<(&str, &Main)> = self.all_screens().collect();
+        // A screen without a machine's id, as with one server alone, is not among them.
+        if !lists.iter().any(|(id, _)| *id == home) {
+            lists.push((home, page));
+        }
+        let projects = lists
+            .iter()
+            .map(|(id, main)| (*id, &main.view.shell.projects[..]));
+        let groups = groups(projects, server, &page.grouping_rules());
+        let group = groups.iter().find(|group| {
+            let mut members = group.members.iter();
+            members.any(|one| one.server == server && one.project.id == *project)
+        });
+        Some(match group {
+            Some(group) => (group.members.iter())
+                .map(|one| (one.server.to_owned(), one.project.id.clone()))
+                .collect(),
+            // Deleted meanwhile: it has no tasks, and none can be made for it.
+            None => Vec::new(),
+        })
     }
 
     /// The screen that a row of the page belongs to: what is done with a task is told to its own

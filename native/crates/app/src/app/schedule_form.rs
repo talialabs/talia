@@ -7,7 +7,8 @@ use rune_kit::ComboboxState;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
-use talia_native_client::threads::{self as start, Refs};
+use talia_native_client::spread;
+use talia_native_client::threads::Refs;
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
@@ -158,18 +159,27 @@ impl Main {
         id.is_some_and(|id| self.scheduled().is_some() && self.scheduled_task(id).is_none())
     }
 
-    /// The model a task of this project starts with.
-    fn task_model(&self, project: &str) -> Option<ModelSelection> {
-        let project = (self.view.shell.projects.iter()).find(|one| one.id == project)?;
-        let has_threads = (self.view.shell.threads.iter()).any(|row| row.project_id == project.id);
+    /// The model that the form shows and saves: what was chosen, or what its project starts with
+    /// where nobody chose or the account of that is off for the project. The server refuses every
+    /// run on such an account.
+    #[must_use]
+    pub fn form_model(&self) -> Option<ModelSelection> {
+        let form = &self.task_editor()?.form;
         let config = self.server_config().value();
-        let defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
-        defaults.model.or(defaults.first_model)
+        let chosen = form.model.as_ref();
+        { chosen.filter(|one| spread::offers(config, &form.project, &one.instance_id)) }
+            .cloned()
+            .or_else(|| schedule_form::first_choice(config, &form.project))
     }
 
     /// The project a new task starts with: the open thread's, or else the first.
     fn new_task_project(&self) -> String {
         let projects = &self.view.shell.projects;
+        // The project the page is about, where it is about one.
+        let chosen = self.settings_scope().map(str::to_owned);
+        if let Some(chosen) = chosen.filter(|id| projects.iter().any(|one| one.id == *id)) {
+            return chosen;
+        }
         let current = self.thread_row().map(|row| row.project_id.clone());
         let current = current.filter(|id| projects.iter().any(|one| one.id == *id));
         let first = self.pickable_projects().first().map(|one| one.id.clone());
@@ -178,28 +188,14 @@ impl Main {
 
     pub fn new_task(&mut self) {
         let project = self.new_task_project();
-        let (form, typed) = Form::new(&project, self.task_model(&project));
+        let (form, typed) = Form::new(&project);
         self.open_task_editor(form, typed);
     }
 
     pub fn new_task_from(&mut self, template: &schedule_form::Template) {
         let project = self.new_task_project();
-        let model = self.task_model(&project);
-        let (form, typed) = Form::from_template(&project, model, template);
+        let (form, typed) = Form::from_template(&project, template);
         self.open_task_editor(form, typed);
-    }
-
-    /// Gives a task that has no model the one its project starts with: the form can be open before
-    /// the server has looked at its providers. The web app reads it whenever it draws the form.
-    pub(super) fn aim_new_task(&mut self) {
-        let form = self.task_editor().map(|editor| &editor.form);
-        let Some(form) = form.filter(|form| form.model.is_none()) else {
-            return;
-        };
-        let model = self.task_model(&form.project);
-        if let Some(editor) = self.task_editor_mut() {
-            editor.form.model = model;
-        }
     }
 
     pub fn edit_task(&mut self, id: &str) {
@@ -222,6 +218,13 @@ impl Main {
         self.scheduled.editor = None;
     }
 
+    /// "Cancel", or Escape: not while a save is under way, whose answer the dialog is to show.
+    pub fn dismiss_task_editor(&mut self) {
+        if !self.task_editor().is_some_and(Editor::saving) {
+            self.close_task_editor();
+        }
+    }
+
     /// Takes a dialog with it that another server is to have: a new task's, which no save is
     /// under way for. A task that exists stays with its server.
     fn take_new_task(&mut self) -> Option<Box<Editor>> {
@@ -233,9 +236,9 @@ impl Main {
 
     /// The dialog that another server had. What was typed stays; what named something of that
     /// server is this one's from now on.
-    fn give_new_task(&mut self, mut editor: Box<Editor>) {
-        let project = self.new_task_project();
-        editor.form.model = self.task_model(&project);
+    fn give_new_task(&mut self, mut editor: Box<Editor>, chosen: Option<String>) {
+        let project = chosen.unwrap_or_else(|| self.new_task_project());
+        editor.form.model = None;
         editor.form.unbind();
         editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
         if !editor.form.offers_runs {
@@ -289,7 +292,6 @@ impl Main {
     }
 
     pub fn choose_task_project(&mut self, project: &str) {
-        let model = self.task_model(project);
         let Some(editor) = self.task_editor_mut() else {
             return;
         };
@@ -299,14 +301,18 @@ impl Main {
         }
         editor.form.choose_project(project);
         editor.default_base = None;
-        editor.form.model = editor.form.model.take().or(model);
         self.ask_task_refs();
     }
 
+    /// The one that is shown already is no choice: what the project starts with stays that, also
+    /// when another project is chosen.
     pub fn choose_task_model(&mut self, model: ModelSelection) {
+        let shown = self.form_model().is_some_and(|shown| shown == model);
         if let Some(editor) = self.task_editor_mut() {
             editor.open = None;
-            editor.form.model = Some(model);
+            if !shown {
+                editor.form.model = Some(model);
+            }
         }
     }
 
@@ -368,22 +374,29 @@ impl Main {
     }
 
     pub fn save_task(&mut self) {
-        if !self.may_operate() || self.edited_task_is_gone() {
+        // Return saves too, so the connection is looked at here and not only at the button.
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if !connected || !self.may_operate() || self.edited_task_is_gone() {
             return;
         }
         let live = (self.task_editor())
             .and_then(|editor| editor.form.editing())
             .and_then(|id| self.scheduled_task(id))
             .map(|task| task.raw.clone());
+        let model = self.form_model();
         let Some(editor) = self
             .task_editor_mut()
             .filter(|editor| editor.saving.is_none())
         else {
             return;
         };
+        let form = Form {
+            model,
+            ..editor.form.clone()
+        };
         let typed = editor.typed();
         let base = editor.default_base.as_deref();
-        let payload = match editor.form.save(&typed, base, live.as_ref()) {
+        let payload = match form.save(&typed, base, live.as_ref()) {
             Ok(payload) => payload,
             Err(reason) => {
                 editor.error = Some(reason);
@@ -440,11 +453,19 @@ pub(crate) struct TaskMachine {
 
 impl App {
     /// The machines of "Runs on" (`connectedEnvironments`): the one that is shown, and every
-    /// other one that is connected.
+    /// other one that is connected. With a project chosen over the page, those that have it.
     pub(crate) fn task_machines(&self, main: &Main) -> Vec<TaskMachine> {
         let shown = self.shown_server();
+        let scope = self.scheduled_scope();
+        let has = |environment: &str| {
+            let has = |all: &Vec<(String, String)>| all.iter().any(|(id, _)| id == environment);
+            scope.as_ref().is_none_or(has)
+        };
         let known = self.machines.known.iter().filter_map(|known| {
             let environment = known.environment_id.as_str();
+            if environment != shown && !has(environment) {
+                return None;
+            }
             let screen = if environment == shown {
                 main
             } else {
@@ -466,11 +487,16 @@ impl App {
         if self.fronted() == environment {
             return;
         }
+        // The project the page is about, as the other machine has it.
+        let chosen = self.scheduled_scope().and_then(|scope| {
+            let there = scope.into_iter().find(|(server, _)| server == environment);
+            there.map(|(_, project)| project)
+        });
         let Some(editor) = self.main_mut().and_then(Main::take_new_task) else {
             return;
         };
         match self.screen_of_mut(environment) {
-            Some(there) => there.give_new_task(editor),
+            Some(there) => there.give_new_task(editor, chosen),
             None => {
                 if let Some(main) = self.main_mut() {
                     main.scheduled.editor = Some(editor);

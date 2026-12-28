@@ -66,6 +66,8 @@ pub const SCOPED_PAGES: &[Page] = &[
     Page::Worktrees,
     Page::Maintenance,
     Page::Voice,
+    // Lists the tasks of the project alone.
+    Page::Scheduled,
 ];
 
 /// What a typed setting's value says in its field.
@@ -267,7 +269,8 @@ impl Main {
     pub fn scoped_config(&self) -> Config {
         match self.settings_scope() {
             Some(project) => self.project_config(project),
-            None => self.server_config().clone(),
+            // An account that only a project has on is not one for all.
+            None => self.project_config(""),
         }
     }
 

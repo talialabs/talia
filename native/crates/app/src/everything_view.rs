@@ -484,6 +484,7 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
         .role("alertdialog")
         .label(title.clone())
         .w(WIDTH)
+        .max_w_full()
         .max_h(620.0)
         .padding(20.0)
         .gap(10.0)
@@ -517,6 +518,7 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
             .h_full()
             .items_center()
             .justify_center()
+            .px(16.0)
             .fill(Color::BLACK.alpha(0.35))
             .hit()
             .child(card),

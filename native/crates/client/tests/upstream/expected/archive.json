@@ -1,0 +1,157 @@
+{
+ "entries": [
+  {
+   "path": "notes/10.txt",
+   "size": 3,
+   "modified": "2026-03-04",
+   "directory": false
+  },
+  {
+   "path": "notes/2.txt",
+   "size": 4,
+   "modified": "2026-03-04",
+   "directory": false
+  },
+  {
+   "path": "notes",
+   "size": 0,
+   "modified": "2026-01-02",
+   "directory": true
+  },
+  {
+   "path": "notes/deep/tide.log",
+   "size": 5,
+   "modified": "2026-03-04",
+   "directory": false
+  },
+  {
+   "path": "./lamp.md",
+   "size": 6,
+   "modified": "2026-03-04",
+   "directory": false
+  },
+  {
+   "path": "/lamp.md",
+   "size": 7,
+   "modified": "2026-03-04",
+   "directory": false
+  },
+  {
+   "path": "Zebra.txt",
+   "size": 1,
+   "modified": "2026-03-04",
+   "directory": false
+  },
+  {
+   "path": "apple.txt",
+   "size": 1,
+   "modified": "2026-03-04",
+   "directory": false
+  },
+  {
+   "path": "empty",
+   "size": 0,
+   "modified": "2026-01-02",
+   "directory": true
+  },
+  {
+   "path": ".",
+   "size": 0,
+   "modified": "2026-01-02",
+   "directory": true
+  },
+  {
+   "path": "wick",
+   "size": 1,
+   "modified": "2026-03-04",
+   "directory": false
+  }
+ ],
+ "folders": [
+  {
+   "at": "",
+   "rows": [
+    {
+     "path": "empty",
+     "directory": true,
+     "size": 0,
+     "modified": "2026-01-02"
+    },
+    {
+     "path": "notes",
+     "directory": true,
+     "size": 12,
+     "modified": "2026-01-02"
+    },
+    {
+     "path": "apple.txt",
+     "directory": false,
+     "size": 1,
+     "modified": "2026-03-04"
+    },
+    {
+     "path": "lamp.md",
+     "directory": false,
+     "size": 6,
+     "modified": "2026-03-04"
+    },
+    {
+     "path": "lamp.md",
+     "directory": false,
+     "size": 7,
+     "modified": "2026-03-04"
+    },
+    {
+     "path": "wick",
+     "directory": false,
+     "size": 1,
+     "modified": "2026-03-04"
+    },
+    {
+     "path": "Zebra.txt",
+     "directory": false,
+     "size": 1,
+     "modified": "2026-03-04"
+    }
+   ]
+  },
+  {
+   "at": "notes/",
+   "rows": [
+    {
+     "path": "notes/deep",
+     "directory": true,
+     "size": 5,
+     "modified": null
+    },
+    {
+     "path": "notes/2.txt",
+     "directory": false,
+     "size": 4,
+     "modified": "2026-03-04"
+    },
+    {
+     "path": "notes/10.txt",
+     "directory": false,
+     "size": 3,
+     "modified": "2026-03-04"
+    }
+   ]
+  },
+  {
+   "at": "notes/deep/",
+   "rows": [
+    {
+     "path": "notes/deep/tide.log",
+     "directory": false,
+     "size": 5,
+     "modified": "2026-03-04"
+    }
+   ]
+  },
+  {
+   "at": "empty/",
+   "rows": []
+  }
+ ]
+}

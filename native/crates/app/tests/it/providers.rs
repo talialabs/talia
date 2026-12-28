@@ -131,7 +131,7 @@ fn the_providers_are_looked_at_again_and_the_page_says_when() {
     assert!(all_said(&runtime).contains("Refreshing providers"));
     assert!(!call.asks_again());
     assert_eq!(call.waits(), std::time::Duration::from_secs(300));
-    // The server did not move its own time, so the page says when the person asked.
+    // The server did not move its own time, so the page says when the answer came.
     answer(&mut runtime, number, Ok(serde_json::json!({})));
     assert!(all_said(&runtime).contains("Checked just now"));
     press(&mut runtime, "providers-refresh");
@@ -2050,4 +2050,37 @@ fn a_typed_secret_is_kept_however_its_field_is_left() {
     }
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_add_and_remove_dialogs_stay_inside_a_narrow_window() {
+    for (name, key) in [
+        ("providers-add", "add-provider-dialog"),
+        ("providers-add-config", "add-provider-dialog"),
+        ("providers-remove", "remove-provider"),
+    ] {
+        let mut runtime = crate::scene(name);
+        runtime.set_viewport((320.0, 800.0), 1.0);
+        crate::settle(&mut runtime);
+        for element in runtime.elements() {
+            let [x, _, width, _] = element.rect;
+            let inside = element.path.contains(key) && !element.inert;
+            assert!(
+                !inside || (x >= 0.0 && x + width <= 320.0),
+                "{name}: {} at {x}, {width} wide",
+                element.path
+            );
+        }
+        assert!(runtime.find(key).is_some(), "{name}");
+    }
+    // The window that updates everything, opened from the release pill.
+    let mut runtime = crate::scene("update-server");
+    press(&mut runtime, "release");
+    runtime.set_viewport((320.0, 800.0), 1.0);
+    crate::settle(&mut runtime);
+    let card = (runtime.elements().into_iter())
+        .find(|element| element.path.ends_with("updates-card"))
+        .expect("the window");
+    let [x, _, width, _] = card.rect;
+    assert!(x >= 0.0 && x + width <= 320.0, "{width} wide at {x}");
 }

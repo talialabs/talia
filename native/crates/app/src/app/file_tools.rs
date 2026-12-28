@@ -1,10 +1,12 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
+pub(crate) mod archive;
 mod edit;
 pub(crate) mod notebook;
 mod page;
 mod quit;
 pub(super) mod table;
+pub(crate) mod whole;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -56,6 +58,8 @@ pub struct State {
     waker: Option<Waker>,
     views: Views,
     notebooks: notebook::State,
+    whole: whole::State,
+    archives: archive::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
     /// What was read of each file. It is of the file and not of a tab: two panes may show one.
@@ -222,6 +226,15 @@ impl Main {
                 self.leave_file(before);
             }
             (self.file_tools.notebooks).keep_read(|key| self.is_file_shown(key));
+            let mut whole = std::mem::take(&mut self.file_tools.whole);
+            whole.leave(|key| self.is_file_shown(key));
+            self.file_tools.whole = whole;
+            crate::browse_view::forget_painted();
+            let shown: HashSet<Key> = (self.file_tools.archives.keys())
+                .filter(|key| self.is_file_shown(key))
+                .cloned()
+                .collect();
+            self.file_tools.archives.keep(|key| shown.contains(key));
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
@@ -237,6 +250,11 @@ impl Main {
             return true;
         }
         self.follow_pdf(None);
+        // Nor is an archive, of which what it holds is listed.
+        if talia_native_client::file_tools::archive::is_archive(&key.1) {
+            self.follow_archive(&key, changed);
+            return true;
+        }
         // Nor is what a player plays, which gets it in parts.
         if self.follow_file_player(&key, changed) {
             return true;
@@ -359,7 +377,11 @@ impl Main {
     /// Reads the pictures of the Markdown file that is shown rendered, as far as they are not
     /// here.
     pub(super) fn load_markdown_pictures(&mut self) {
-        self.follow_notebook();
+        // What decodes the pictures of a shown notebook.
+        if (self.file.as_ref()).is_some_and(|key| self.renders_notebook(&key.1)) {
+            self.picture_cache();
+        }
+        self.follow_whole();
         let Some((cwd, path)) = self.file.clone() else {
             return;
         };
@@ -450,7 +472,8 @@ impl Main {
             |file| matches!(embedded.get(file), Some(Embedded::Read(image)) if !image.is_ready()),
         );
         let notebooks = self.file_tools.notebooks.pictures_arrived();
-        self.file_tools.decoding.len() < before || notebooks
+        let archives = self.file_tools.archives.arrived();
+        self.file_tools.decoding.len() < before || notebooks || archives
     }
 
     /// The pictures of the file `from` that are here, by their source as `words` writes it.

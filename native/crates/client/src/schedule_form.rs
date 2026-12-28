@@ -6,10 +6,85 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::catalog;
+use crate::project_accounts;
+use crate::settings;
+use crate::spread;
+use crate::threads::is_installed;
 use crate::webhook;
 use crate::wire::ModelSelection;
 
 pub const UPSERT: &str = "scheduledTasks.upsert";
+
+/// The model that a task of `project` starts with (`scheduledTaskDefaultModel`): the project's
+/// default, the one for all, or the first that the list of models shows, one marked as a default
+/// before the others. Each only where a task can run on it. `config`: the answer of
+/// `server.getConfig`.
+#[must_use]
+pub fn first_choice(config: &Value, project: &str) -> Option<ModelSelection> {
+    let held = &config["settings"];
+    let allowed = config["managedPolicy"]["limits"]["providers"]["allowedDrivers"].as_array();
+    let runs = |provider: &&Value| {
+        allowed.is_none_or(|drivers| drivers.contains(&provider["driver"]))
+            && spread::on(config, project, provider)
+            && is_installed(provider)
+            && provider["auth"]["status"] != "unauthenticated"
+    };
+    let providers = config["providers"].as_array()?;
+    let models = |provider: &Value| provider["models"].as_array().cloned().unwrap_or_default();
+
+    let configured = [
+        project_accounts::default_model(held, project),
+        &held["defaultModelSelection"],
+    ];
+    for chosen in configured.into_iter().filter_map(settings::selection) {
+        let mut all = providers.iter();
+        let provider = all.find(|one| one["instanceId"] == *chosen.instance_id);
+        let Some(provider) = provider.filter(runs) else {
+            continue;
+        };
+        let models = models(provider);
+        let named = |model: &&Value| model["slug"] == *chosen.model;
+        let also = |model: &&Value| {
+            let names = model["aliases"].as_array();
+            names.is_some_and(|names| names.iter().any(|name| *name == *chosen.model))
+        };
+        let model = { models.iter().find(named) }.or_else(|| models.iter().find(also));
+        let gone = model.map_or(provider["driver"] == "antigravity", |model| {
+            model["isLegacy"] == true
+        });
+        if !gone {
+            return Some(chosen);
+        }
+    }
+
+    let mut listed: Vec<(&Value, Value)> = Vec::new();
+    for provider in providers.iter().filter(runs) {
+        let id = provider["instanceId"].as_str().unwrap_or_default();
+        let kept = &held["providerModelPreferences"][id];
+        let place = |key: &str, model: &Value| {
+            let all = kept[key].as_array()?;
+            all.iter().position(|slug| *slug == model["slug"])
+        };
+        let mut models = models(provider);
+        models.retain(|model| {
+            let hidden = model["isCustom"] != true && place("hiddenModels", model).is_some();
+            model["isLegacy"] != true && !hidden
+        });
+        models.sort_by_key(|model| place("modelOrder", model).unwrap_or(usize::MAX));
+        listed.extend(
+            models
+                .into_iter()
+                .map(|model| (&provider["instanceId"], model)),
+        );
+    }
+    let default = listed.iter().find(|(_, model)| model["isDefault"] == true);
+    let (instance, model) = default.or(listed.first())?;
+    Some(ModelSelection {
+        instance_id: instance.as_str()?.to_owned(),
+        model: model["slug"].as_str()?.to_owned(),
+        options: Vec::new(),
+    })
+}
 
 /// When a task runs, of the ways the form offers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -168,6 +243,7 @@ pub struct Form {
     pub steers: bool,
     /// The server has the modes: one before them would not take the choice.
     pub offers_runs: bool,
+    /// What was chosen. None where nobody did, as the web app's.
     pub model: Option<ModelSelection>,
     pub enabled: bool,
     pub hook: webhook::Choices,
@@ -176,7 +252,7 @@ pub struct Form {
 impl Form {
     /// A new task: at nine on weekdays, in a new worktree.
     #[must_use]
-    pub fn new(project: &str, model: Option<ModelSelection>) -> (Self, Typed) {
+    pub fn new(project: &str) -> (Self, Typed) {
         let form = Self {
             task: None,
             mode: Mode::Time,
@@ -187,7 +263,7 @@ impl Form {
             thread: None,
             steers: false,
             offers_runs: false,
-            model,
+            model: None,
             enabled: true,
             hook: webhook::opened(&Value::Null).0,
         };
@@ -202,12 +278,8 @@ impl Form {
 
     /// A new task that starts as an example says.
     #[must_use]
-    pub fn from_template(
-        project: &str,
-        model: Option<ModelSelection>,
-        template: &Template,
-    ) -> (Self, Typed) {
-        let (mut form, mut typed) = Self::new(project, model);
+    pub fn from_template(project: &str, template: &Template) -> (Self, Typed) {
+        let (mut form, mut typed) = Self::new(project);
         template.title.clone_into(&mut typed.title);
         template.about.clone_into(&mut typed.prompt);
         match template.every {
@@ -265,7 +337,7 @@ impl Form {
     fn edit_in(task: &Value, here: &TimeZone) -> Option<(Self, Typed)> {
         let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
         let schedule = &task["schedule"];
-        let (mut form, mut typed) = Self::new(&text(&task["projectId"]), None);
+        let (mut form, mut typed) = Self::new(&text(&task["projectId"]));
         form.mode = match schedule["type"].as_str()? {
             "fixed_time" => {
                 // A time field shows an unpadded hour, which agents may save, as it is padded.
@@ -517,7 +589,8 @@ mod tests {
     }
 
     fn filled() -> (Form, Typed) {
-        let (form, mut typed) = Form::new("p1", Some(model()));
+        let (mut form, mut typed) = Form::new("p1");
+        form.model = Some(model());
         typed.title = " Tidy ".to_owned();
         typed.prompt = "Tidy up.".to_owned();
         (form, typed)
@@ -667,7 +740,8 @@ mod tests {
             assert_eq!(theirs["badge"], ours.badge);
             assert_eq!(theirs["title"], ours.title);
             assert_eq!(theirs["description"], ours.about);
-            let (form, typed) = Form::from_template("p1", Some(model()), ours);
+            let (mut form, typed) = Form::from_template("p1", ours);
+            form.model = Some(model());
             let saved = form.save_in(&typed, None, None, &zone()).unwrap();
             // The web app's form leaves out a list of every day, and so does this one.
             let mut wanted = theirs["schedule"].clone();

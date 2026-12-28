@@ -1,5 +1,6 @@
 //! The dialog of a scheduled task, new or edited, with the fields of the web app's.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
@@ -7,6 +8,8 @@ use rune_kit::{
     ButtonVariant, Combobox, ComboboxOption, ComboboxState, Select, SelectOption, TextArea,
     TextInput,
 };
+use talia_native_client::catalog::Catalog;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
@@ -76,8 +79,12 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         )
         .child(labelled(look, "Prompt", prompt(look, editor)).key("task-form-prompt-field"))
         .child(
-            labelled(look, "Project", project(look, main, editor, &mut layer))
-                .key("task-form-project-field"),
+            labelled(
+                look,
+                "Project",
+                project(look, app, main, editor, &mut layer),
+            )
+            .key("task-form-project-field"),
         )
         .child(
             labelled(
@@ -94,20 +101,22 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         )
         .child(schedule(look, main, editor, &mut layer, now).key("task-form-schedule-field"));
     let gone = main.edited_task_is_gone();
-    let problem = gone
-        .then_some("This scheduled task no longer exists.")
+    let away = !matches!(main.view.connection, Connection::Connected { .. });
+    let problem = away
+        .then_some("Reconnect this environment before saving.")
+        .or_else(|| gone.then_some("This scheduled task no longer exists."))
         .or_else(|| editor.error());
     let content = col()
         .gap(14.0)
         .child(text(title).role("heading").font(TITLE).color(look.title))
         .child(fields)
         .children(problem.map(|problem| alert(look, problem)))
-        .child(footer(look, editor, gone || !main.may_operate()).key("task-form-foot"));
+        .child(footer(look, editor, away || gone || !main.may_operate()).key("task-form-foot"));
     let mut all = vec![form_over_window(
         look,
         "task-form",
         560.0_f32.min(window.0 - 32.0),
-        Main::close_task_editor,
+        Main::dismiss_task_editor,
         content,
     )];
     all.append(&mut layer);
@@ -144,7 +153,7 @@ fn footer(look: &Look, editor: &Editor, gone: bool) -> El {
             "Cancel",
             ButtonVariant::Neutral,
             saving,
-            Main::close_task_editor,
+            Main::dismiss_task_editor,
         ))
         .child(button(
             look,
@@ -186,6 +195,7 @@ pub(crate) fn input(
         .label(label)
         .placeholder(placeholder)
         .width(None)
+        .read_only(editor.saving())
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.save_task();
@@ -234,6 +244,7 @@ fn prompt(look: &Look, editor: &Editor) -> El {
         .placeholder("What should the agent do each time this runs?")
         .width(None)
         .auto_grow(4, 8)
+        .read_only(editor.saving())
         .on_edit(|app: &mut App| app.field(|main| main.task_editor_mut()?.field_mut(Field::Prompt)))
         .build(&look.kit)
         .prose()
@@ -305,10 +316,16 @@ fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
     row().child(picker.build(&look.kit, layer))
 }
 
-fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    let scope = app.scheduled_scope();
+    let here = app.shown_server();
+    let of_scope = |id: &str| {
+        let has = |all: &Vec<(String, String)>| all.iter().any(|(s, p)| s == here && p == id);
+        scope.as_ref().is_none_or(has)
+    };
     // Pinned first. The chosen project stays listed after it is archived.
     let mut projects: Vec<_> = (main.view.shell.projects.iter())
-        .filter(|one| !one.archived || one.id == editor.form.project)
+        .filter(|one| one.id == editor.form.project || !one.archived && of_scope(&one.id))
         .collect();
     projects.sort_by_key(|one| !one.pinned);
     let options: Vec<SelectOption> = (projects.into_iter())
@@ -328,6 +345,15 @@ fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El
     )
 }
 
+/// The accounts that the form's project has on.
+fn offered(main: &Main) -> Cow<'_, Catalog> {
+    let project = main.task_editor().map(|editor| &editor.form.project);
+    project.map_or_else(
+        || Cow::Borrowed(main.catalog()),
+        |project| main.offered_in(project),
+    )
+}
+
 /// The model of a task and its options, which the form keeps until it is saved.
 pub(crate) fn task_model() -> ModelPlace {
     ModelPlace {
@@ -337,8 +363,8 @@ pub(crate) fn task_model() -> ModelPlace {
             "task-form-model",
             "Model",
             |main| Offer {
-                catalog: main.catalog().clone(),
-                chosen: { main.task_editor() }.and_then(|editor| editor.form.model.clone()),
+                catalog: offered(main).into_owned(),
+                chosen: main.form_model(),
             },
             Main::choose_task_model,
         )
@@ -408,6 +434,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         .search_label("Search threads")
         .empty_message("No threads found.")
         .fill()
+        .match_trigger_width()
         .max_height(288.0)
         .disabled(!form.offers_runs || editor.saving())
         .on_choose(move |app: &mut App, id, _| {
@@ -492,8 +519,8 @@ fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
             .key("task-form-thread-model")
             .child(text(model).font(SMALL).color(look.muted));
     }
-    let chosen = editor.form.model.as_ref();
-    let buttons = controls(look, main, layer, task_model(), main.catalog(), chosen);
+    let (catalog, chosen) = (offered(main), main.form_model());
+    let buttons = controls(look, main, layer, task_model(), &catalog, chosen.as_ref());
     row().gap(8.0).children(buttons)
 }
 

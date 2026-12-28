@@ -134,6 +134,7 @@ fn a_launch_works_in_the_folder_the_web_apps_would() {
                 files: Vec::new(),
                 context: None,
                 group: None,
+                reuse: false,
             };
             launch.payload("c", "Light the lamp", json!([]))["workspaceStrategy"].clone()
         });

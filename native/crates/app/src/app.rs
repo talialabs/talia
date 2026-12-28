@@ -239,6 +239,7 @@ pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
 pub mod ssh_many;
+pub(crate) mod started_workspace;
 pub mod starts;
 pub mod strip;
 pub(crate) mod sweep;
@@ -795,6 +796,7 @@ pub struct Main {
     pub outside: outside::State,
     pub updates: updates::State,
     pub starts: starts::State,
+    pub(crate) started: started_workspace::State,
     pub browse: browse::State,
     pub file_tools: file_tools::State,
     pub pdf: pdf::State,
@@ -2051,7 +2053,8 @@ impl Main {
 
     /// And after it.
     fn tick(&mut self, now: Millis, still: bool, wakes: &mut Wakes, tx: &mut Tx) -> bool {
-        let mut synced = false;
+        let (mut synced, due) = self.tick_whole(now);
+        wakes.at(file_tools::whole::WAKE, due);
         self.each_pane(|main| {
             let (turned, due) = main.sync_line_tick(now);
             synced |= turned;
@@ -2339,6 +2342,7 @@ impl Main {
             outside: outside::State::default(),
             updates: updates::State::default(),
             starts: starts::State::default(),
+            started: started_workspace::State::default(),
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
             pdf: pdf::State::default(),
@@ -2675,6 +2679,7 @@ impl Main {
             self.device_settings_reconnected();
             self.generators_opened();
             self.every_pane(Self::players_reconnected);
+            self.whole_reconnected();
             self.scan_unanswered();
             self.handoff.connections += 1;
             // What was asked before there was a connection failed, and is asked again.
