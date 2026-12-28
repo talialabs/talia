@@ -11,8 +11,8 @@ use std::collections::HashSet;
 use std::io::Cursor;
 
 use betteroffice_xlsx::{
-    CellPosition, CellRange, CellRef, ChartAnchor, PngTarget, RangeAddress, RangeTarget,
-    ReadRequest, RenderOptions, SheetId, Viewport, Workbook, XlsxSheetVisibility,
+    CellPosition, CellRef, ChartAnchor, PngTarget, RangeAddress, RangeTarget, ReadRequest,
+    RenderOptions, SheetId, Viewport, Workbook, XlsxSheetVisibility,
 };
 
 pub use check::{MAX_COLUMNS, MAX_ROWS, Refused};
