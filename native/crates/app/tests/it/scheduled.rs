@@ -1436,7 +1436,8 @@ fn the_chosen_project_stays_when_a_new_task_moves_a_second_time() {
     });
     settle(&mut runtime);
     click(&mut runtime, "settings-scope-trigger");
-    click(&mut runtime, "settings-scope-option-lighthouse");
+    // Mill's other project has the id of Desk's copy, so the machine is named too.
+    click(&mut runtime, "settings-scope-option-env-desk/p1");
     click(&mut runtime, "new-task");
     write(&mut runtime, "task-form-title", "Nightly");
     write(&mut runtime, "task-form-prompt", "Run the tests.");
