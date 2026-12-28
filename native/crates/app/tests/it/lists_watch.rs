@@ -350,8 +350,12 @@ fn the_issues_are_read_again_as_far_down_as_they_were() {
 
     // One that fails leaves all as it is.
     pass(&mut runtime, 5 * MINUTE);
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"list","detail":"Not now."}"#.to_owned(),
+    };
     change(&mut runtime, |main| {
-        issues_scenes::answer(main, ISSUES, Err(refusal()));
+        issues_scenes::answer(main, ISSUES, Err(refused));
     });
     assert_eq!(titles(&runtime), ["Lamp again", "Buoy again"]);
     assert!(main_of(&runtime).issues.error().is_none());
