@@ -65,6 +65,7 @@ export const TABLE = [
     ["Thread of 20 screenshots, first time, until those in sight are whole", "pictures-first", still, second],
     ["The same, again", "pictures-again", still, second],
     ["The same, after the app was quit and started", "pictures-restarted", still, second],
+    ["The same, first time, after the app was left alone for more than a minute", "pictures-quiet", still, second],
     ["Received from the other machine until those in sight are whole, first time", "pictures-first", receivedAt(0), tenth],
     ["Received after ten seconds more, in which nobody scrolls", "pictures-first", receivedAt(10_000), tenth],
     ["Received from the other machine, first time", "pictures-first", (r) => r.received_mb, tenth],

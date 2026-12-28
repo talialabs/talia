@@ -73,6 +73,8 @@ const MESSAGE = [0.6, 0.07, 0.2, 0.09];
 const MEDIA = [0.22, 0.08, 0.56, 0.7];
 /** A home far away, where pictures take their time. */
 const FAR_AWAY = { delay: "31ms", rate: "20mbit" };
+/** Longer than talia keeps a connection that nobody uses, which is a minute. */
+const QUIET = 75_000;
 const media = (name, seconds, { key, last }, more) => ({ group: "media", name, seconds, way: FAR_AWAY, look: MEDIA, before: [press("cmd+1"), pause(3000)], do: () => [press(key)], expect: [last], ...more });
 
 /**
@@ -106,6 +108,8 @@ const STEPS = [
   media("video-first", 15, filmed),
   media("video-again", 8, filmed),
   media("pictures-restarted", 15, pictured, { quit: true }),
+  // For the first time again, but after the app was left alone. To a server on the same machine a connection takes no time.
+  ...(at.remote ? [media("pictures-quiet", 15, pictured, { anew: true, before: [press("cmd+1"), pause(QUIET)] })] : []),
 ].filter(({ group }) => !only || only.has(group));
 
 console.log("the invented home:", JSON.stringify(makeHome(project)));
