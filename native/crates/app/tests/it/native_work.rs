@@ -3,12 +3,13 @@
 use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::rpc::Refusal;
 
 use crate::ways::reply;
 use crate::window::actions;
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
@@ -94,4 +95,19 @@ fn the_window_does_not_stay_over_another_thread() {
     main.open_thread("t1");
     settle(&mut runtime);
     assert!(runtime.find("native-work").is_none());
+}
+
+#[test]
+fn a_tight_message_area_has_the_arrow_of_open_parent_alone() {
+    for (width, words) in [(400.0, false), (1360.0, true)] {
+        let runtime = scene_in("subagent-bar-long", (width, 860.0), || scenes::NOW);
+        let all = runtime.elements();
+        let open = |one: &str| all.iter().any(|it| it.text.as_deref() == Some(one));
+        assert_eq!(open("Open parent"), words, "at {width}");
+        assert!(open("Completed in 59m 59s"), "at {width}");
+        let named = all
+            .iter()
+            .any(|it| it.accessible_name.as_deref() == Some("Open parent"));
+        assert!(named, "at {width}");
+    }
 }

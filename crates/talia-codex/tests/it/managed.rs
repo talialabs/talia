@@ -133,7 +133,7 @@ async fn the_page_reads_what_upstream_says() {
             let mut expected = expected.clone();
             match field.as_str() {
                 // Not told here, or by others.
-                "checkedAt" | "slashCommands" | "instanceId" | "driver" => continue,
+                "checkedAt" | "instanceId" | "driver" => continue,
                 "usageLimits" => expected["checkedAt"] = json!("1970-01-01T00:00:00.000Z"),
                 _ => {}
             }

@@ -347,10 +347,9 @@ async fn a_link_of_an_app_needs_no_sign_in_and_outlives_the_server() {
     server.service.answers([broken, given("tunnel-2")]);
     server.clock.advance(MINUTE).await;
     server.service.hears(1).await;
-    a_moment().await;
-    server.clock.advance(LOOK).await;
     let id = || server.files.link().unwrap().unwrap().tunnel.unwrap().id;
-    soon("another tunnel", || id() == "tunnel-2").await;
+    let another = || id() == "tunnel-2";
+    server.moves_until(LOOK, "another tunnel", another).await;
     server.stop().await;
 
     // Without the link nobody here can make another, but an app can.
@@ -371,7 +370,8 @@ async fn a_tunnel_that_does_not_open_is_said_and_tried_again() {
     server.service.answers([given("tunnel-1"), ready()]);
     let link = tokio::spawn(server.brings("user_1"));
     soon("it is lent", || server.loan().is_some()).await;
-    a_moment().await;
+    // For the program to open the tunnel.
+    soon("its start is waited for", || server.waited(40 * SECOND) > 0).await;
     server.clock.advance(39 * SECOND).await;
     a_moment().await;
     assert!(!link.is_finished());
@@ -486,10 +486,10 @@ async fn the_tunnel_is_checked_by_itself() {
     // A new name is waited for before it is used.
     let names = [false, false, true];
     server.script.names.lock().unwrap().extend(names);
-    a_moment().await;
     let unknown = || server.script.names.lock().unwrap().len();
-    server.clock.advance(3 * SECOND).await;
-    soon("a look", || unknown() == 2).await;
+    // Once the tunnel has settled.
+    let looked = || unknown() == 2;
+    server.moves_until(SECOND, "a look", looked).await;
     a_moment().await;
     server.clock.advance(SECOND).await;
     soon("another", || unknown() == 1).await;

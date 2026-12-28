@@ -65,6 +65,8 @@ pub struct Spot {
     pub under: f32,
     /// The space beside the conversation, set as the pane is drawn.
     pad: Cell<f32>,
+    /// The message area is under 320 points (`@max-[320px]/composer-surface`), set with `pad`.
+    tight: Cell<bool>,
     grab: Option<Grab>,
 }
 
@@ -386,9 +388,17 @@ impl Main {
         self.page.float.pad()
     }
 
+    /// The message area is too narrow for every word on it.
+    pub(crate) fn lane_is_tight(&self) -> bool {
+        self.page.float.tight.get()
+    }
+
     /// The conversation is drawn this wide now.
     pub(crate) fn conversation_is(&self, wide: f32) {
-        self.page.float.pad.set(lane_pad(wide));
+        let pad = lane_pad(wide);
+        self.page.float.pad.set(pad);
+        let tight = wide > 0.0 && wide - 2.0 * pad < 320.0;
+        self.page.float.tight.set(tight);
     }
 
     /// The chat was laid out.
