@@ -457,6 +457,63 @@ fn offered(runtime: &mut Runtime<App>, state: &str) {
 }
 
 #[test]
+fn the_word_timing_model_is_deleted_only_after_a_yes() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing-delete");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    main.may_write(Some(true));
+    settle(&mut runtime);
+    offered(&mut runtime, "installed");
+    click(&mut runtime, "reader-timing-delete");
+    click(&mut runtime, "reader-timing-keep");
+    assert!(posted(&runtime).is_empty());
+
+    click(&mut runtime, "reader-timing-delete");
+    click(&mut runtime, "reader-timing-remove");
+    assert_eq!(
+        posted(&runtime),
+        ["/api/voice/synthesis/local/models/remove"]
+    );
+    let number = (actions(&runtime).iter().rev())
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.is_posted() => Some(*number),
+            _ => None,
+        })
+        .expect("the removal");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Err(Refusal {
+            tag: "EnvironmentRequestInvalidError".to_owned(),
+            text: "speech_busy".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    // It is still there, which does not say that it was deleted.
+    offered(&mut runtime, "installed");
+    assert!(runtime.find("reader-timing-error").is_some());
+    offered(&mut runtime, "downloadable");
+    assert!(runtime.find("reader-timing-error").is_none());
+    assert!(runtime.find("reader-timing-download").is_some());
+}
+
+#[test]
+fn the_word_timing_model_is_not_deleted_while_something_is_read() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing-held");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    main.may_write(Some(true));
+    settle(&mut runtime);
+    offered(&mut runtime, "installed");
+    click(&mut runtime, "reader-preview");
+    let found = runtime.find("reader-timing-delete").expect("the button");
+    assert!(found.disabled);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.delete_word_timing();
+    assert!(posted(&runtime).is_empty());
+}
+
+#[test]
 fn a_lost_answer_is_not_a_failed_download_once_the_server_says_it_comes() {
     let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing-lost");
     let main = runtime.state.main_mut().expect("the main screen");

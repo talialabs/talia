@@ -496,7 +496,7 @@ pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
         rows.extend(choices(look, app, main, layers));
         let mut played = Vec::from(playing(look, main, layers));
         // Between the speed and what is read.
-        if let Some(row) = word_timing(look, main) {
+        if let Some(row) = word_timing(look, main, layers) {
             played.insert(1, row);
         }
         rows.extend(played);
@@ -509,7 +509,7 @@ pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
 }
 
 /// "Word timing": the server's own model, offered where the provider reports no times.
-fn word_timing(look: &Look, main: &Main) -> Option<El> {
+fn word_timing(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     if !main.read_aloud_settings().provider.served() {
         return None;
     }
@@ -530,17 +530,46 @@ fn word_timing(look: &Look, main: &Main) -> Option<El> {
             })
             .key(key)
     };
+    let installed = install.state == "installed";
+    let size = bytes(install.size);
+    if installed && main.word_timing_asking() {
+        deletion(look, &size, &main.environment, layers);
+    }
+    let held = installed && !main.word_timing_deletable();
     let about = match install.state.as_str() {
         "verifying" => "Verifying download…".to_owned(),
         "downloading" => format!("{}% downloaded", install.percent()),
-        _ => "Follows each spoken word exactly and starts reading right at the word you pick. \
-              Without it, the highlight is estimated. The model is for non-commercial use only."
-            .to_owned(),
+        _ => {
+            let about = "Follows each spoken word exactly and starts reading right at the word you \
+                         pick. Without it, the highlight is estimated. The model is for \
+                         non-commercial use only.";
+            if installed {
+                let used = if main.word_timing_read() {
+                    " Stop reading to delete it."
+                } else {
+                    ""
+                };
+                format!("{about} It takes {size}.{used}")
+            } else {
+                about.to_owned()
+            }
+        }
     };
     let control = if install.is_coming() {
         press("reader-timing-cancel", "Cancel", off, true).label("Cancel word timing download")
-    } else if install.state == "installed" {
-        text("Downloaded").font(SMALL).color(look.muted)
+    } else if installed {
+        Button::new("Delete")
+            .variant(Variant::Outline)
+            .size(Size::Xs)
+            .disabled(off || held)
+            .build(look.paint())
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.ask_delete_word_timing(true);
+                }
+            })
+            .key("reader-timing-delete")
+            .label("Delete the word timing model")
     } else {
         let words = format!("Download {}", bytes(install.size));
         let requested = main.word_timing_requested();
@@ -556,6 +585,46 @@ fn word_timing(look: &Look, main: &Main) -> Option<El> {
     });
     let row = setting_noted(look, "Word timing", &about, wrong, None, vec![control]);
     Some(row.key("reader-timing-row"))
+}
+
+/// Asks before the word timing model is deleted.
+fn deletion(look: &Look, size: &str, machine: &str, layers: &mut Vec<El>) {
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.ask_delete_word_timing(false);
+        }
+    };
+    let cancel = Button::new("Cancel")
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(close);
+    let yes = Button::new("Delete")
+        .variant(Variant::Destructive)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.delete_word_timing();
+            }
+        });
+    let footer = row()
+        .gap(8.0)
+        .justify_end()
+        .child(cancel.key("reader-timing-keep"))
+        .child(yes.key("reader-timing-remove"));
+    let what = format!(
+        "This frees {size} on {machine}. The highlight is then estimated. You can download the \
+         model again."
+    );
+    Dialog::new("reader-timing-question", "Delete the word timing model?")
+        .description(what)
+        .open(true)
+        .width(440.0)
+        .fit()
+        .on_close(close)
+        .footer(footer)
+        .build(&look.kit, layers);
 }
 
 /// How it is read, and a try of it.

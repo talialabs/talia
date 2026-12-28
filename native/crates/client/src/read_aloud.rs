@@ -17,8 +17,8 @@ use std::sync::Arc;
 pub(crate) use desk::Desk;
 pub use mark::{Mark, mark};
 pub use requests::{
-    Catalog, Install, Model, Provider, SPEEDS, Settings, audio_path, catalog_path, refusal, start,
-    word_timing,
+    Catalog, Install, Model, Provider, SPEEDS, Settings, audio_path, catalog_path,
+    delete_word_timing, refusal, start, word_timing,
 };
 pub use text::{Formula, Words, formulas, pieces, speech, spoken};
 pub use timing::{Level, Timings, Word, byte_at, estimate, level_at, smooth, word_at};
