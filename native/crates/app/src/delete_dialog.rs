@@ -31,7 +31,7 @@ struct Question {
     several: Option<fn(&mut App, &str)>,
 }
 
-fn question(asking: &Asking) -> Question {
+fn question(main: &Main, asking: &Asking) -> Question {
     match &asking.step {
         Step::Thread { also } => {
             // The server names only those that are not archived, and deletes them all.
@@ -50,12 +50,15 @@ fn question(asking: &Asking) -> Question {
                     )
                 }
             };
+            let tasks = main.tasks_of_threads(&[&asking.row.id]);
+            let tasks = tidy::tasks_go_too(&tasks).map(|line| format!("\n{line}"));
             Question {
                 key: "delete-thread",
                 title: "Delete thread?".to_owned(),
                 said: format!(
-                    "This deletes \"{}\" and its chat history{more}. You can't undo this.",
-                    asking.row.title
+                    "This deletes \"{}\" and its chat history{more}. You can't undo this.{}",
+                    asking.row.title,
+                    tasks.unwrap_or_default()
                 ),
                 keep: "Cancel",
                 yes: "Delete thread",
@@ -174,7 +177,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     };
     let (mounted, left) = (Arc::clone(&server), Arc::clone(&server));
     let look = &app.look(dark);
-    let question = question(asking);
+    let question = question(main, asking);
     let (no, confirm, several) = (question.no, question.confirm, question.several);
     let variant = question.variant;
     let card = col()

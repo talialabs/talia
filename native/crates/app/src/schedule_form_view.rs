@@ -1,7 +1,10 @@
 //! The dialog of a scheduled task, new or edited, with the fields of the web app's.
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, Select, SelectOption, TextArea, TextInput};
+use rune_kit::{
+    ButtonVariant, Combobox, ComboboxOption, ComboboxState, Select, SelectOption, TextArea,
+    TextInput,
+};
 use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
@@ -9,7 +12,7 @@ use talia_native_client::time::Millis;
 use crate::app::model_picker::{Offer, Place as ModelPlace};
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
-use crate::app::{App, Main};
+use crate::app::{App, Main, Screen};
 use crate::glance_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
@@ -329,6 +332,17 @@ pub(crate) fn task_model() -> ModelPlace {
     }
 }
 
+fn thread_search(app: &mut App) -> &mut ComboboxState {
+    let editor = match &mut app.screen {
+        Screen::Main(main) => main.task_editor_mut(),
+        Screen::Pairing(_) => None,
+    };
+    match editor {
+        Some(editor) => &mut editor.thread_search,
+        None => &mut app.no_search,
+    }
+}
+
 /// Where the runs go: each to a thread of its own, or all to one.
 fn destination(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
     let form = &editor.form;
@@ -357,10 +371,7 @@ fn destination(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -
         };
         let current = form.thread.as_deref().map(|id| {
             let said = shell.thread(id).map(|row| title(&row.title));
-            SelectOption::new(
-                id.to_owned(),
-                said.unwrap_or_else(|| format!("Thread {id}")),
-            )
+            ComboboxOption::new(id, said.unwrap_or_else(|| format!("Thread {id}")))
         });
         let mut others: Vec<_> = (shell.threads.iter())
             .filter(|row| row.project_id == form.project && row.listed && !row.delegated)
@@ -368,17 +379,28 @@ fn destination(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -
             .collect();
         others.sort_by_key(|row| std::cmp::Reverse(row.at));
         let others =
-            (others.into_iter()).map(|row| SelectOption::new(row.id.clone(), title(&row.title)));
-        let picker = select(
-            editor,
-            (List::Thread, "task-form-thread", "Destination thread"),
-            current.into_iter().chain(others).collect(),
-            form.thread.clone(),
-            Main::choose_task_thread,
+            (others.into_iter()).map(|row| ComboboxOption::new(row.id.clone(), title(&row.title)));
+        let options: Vec<ComboboxOption> = current.into_iter().chain(others).collect();
+        Combobox::new(
+            "task-form-thread",
+            &editor.thread_search,
+            &options,
+            thread_search,
         )
+        .label("Destination thread")
+        .current(form.thread.as_deref())
         .placeholder("Started by the first run")
-        .max_height(288.0);
-        row().child(picker.build(&look.kit, layer))
+        .search_placeholder("Search threads")
+        .search_label("Search threads")
+        .empty_message("No threads found.")
+        .fill()
+        .max_height(288.0)
+        .on_choose(|app: &mut App, id, _| {
+            if let Some(main) = app.main_mut() {
+                main.choose_task_thread(id);
+            }
+        })
+        .build(&look.kit, layer)
     });
     let says = match (form.runs, form.thread.is_some()) {
         (Runs::NewThread, _) => "Each run starts a new thread with the workspace and model below.",

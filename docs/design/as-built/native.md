@@ -7301,6 +7301,7 @@ a run works. A press opens the dialog of a new task, filled in.
 
 "Destination" and "Delivery", with the web app's words and wire. The model of `schedule_form::Form`
 follows `ScheduledTasksSettings`: a change of project, machine or destination lets the bound thread
-go, and `threadId`, `sendMode` are sent only where they changed. The web app's list of threads can
-be searched; this one cannot (the kit's select has no filter), so it is newest first and scrolls.
-While a thread is bound the form shows its model in place of the picker.
+go, and `threadId`, `sendMode` are sent only where they changed. The list of threads is the kit's
+`Combobox`, newest first and searched by title. While a thread is bound the form shows its model in
+place of the picker. The question before deleting such a thread names the task that goes with it,
+which the web app's does not; it uses the list of tasks the app last heard and asks nothing new.

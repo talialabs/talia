@@ -180,6 +180,16 @@ impl Main {
         self.scheduled()?.tasks.iter().find(|task| task.id == id)
     }
 
+    /// The tasks whose runs go to one of these threads, as far as the list was last heard: they
+    /// are deleted with it.
+    pub(crate) fn tasks_of_threads(&self, threads: &[&str]) -> Vec<String> {
+        let tasks = self.scheduled().into_iter().flat_map(|list| &list.tasks);
+        tasks
+            .filter(|task| { task.thread.as_deref() }.is_some_and(|one| threads.contains(&one)))
+            .map(|task| task.title.clone())
+            .collect()
+    }
+
     #[must_use]
     pub fn scheduled_lost(&self) -> Option<&str> {
         self.scheduled.lost.as_deref()

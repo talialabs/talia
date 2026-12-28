@@ -224,7 +224,11 @@ fn a_task_can_be_given_one_thread_for_all_its_runs() {
         dialog.contains("Waits for the current turn to finish"),
         "{dialog}"
     );
-    assert!(runtime.find("task-form-thread-trigger").is_some());
+    // The list of threads can be searched.
+    click(&mut runtime, "task-form-thread-trigger");
+    let searches = (runtime.elements().into_iter())
+        .any(|one| one.accessible_name.as_deref() == Some("Search threads"));
+    assert!(searches, "{}", said(&runtime));
 }
 
 #[test]

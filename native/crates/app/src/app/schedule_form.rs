@@ -3,6 +3,7 @@
 use crate::app::notices::Notice;
 use crate::app::webhook::{Fields, Hook};
 use rune::TextEdit;
+use rune_kit::ComboboxState;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
@@ -31,7 +32,6 @@ pub enum Field {
 pub enum List {
     Project,
     Runs,
-    Thread,
     Delivery,
     Encoding,
     Machine,
@@ -49,6 +49,8 @@ pub struct Editor {
     base: TextEdit,
     path: TextEdit,
     pub(crate) hook: Fields,
+    /// The list of threads, which is searched: open or closed, and what is typed into it.
+    pub(crate) thread_search: ComboboxState,
     open: Option<List>,
     /// The default branch of the form's project, once it is asked for.
     default_base: Option<String>,
@@ -70,6 +72,7 @@ impl Editor {
             base: line(typed.base),
             path: line(typed.path),
             hook: Fields::new(typed.hook),
+            thread_search: ComboboxState::default(),
             open: None,
             default_base: None,
             saving: None,
@@ -239,6 +242,7 @@ impl Main {
         editor.base = TextEdit::new(String::new());
         editor.path = TextEdit::new(String::new());
         editor.default_base = None;
+        editor.thread_search = ComboboxState::default();
         editor.open = None;
         editor.error = None;
         self.scheduled.editor = Some(editor);
