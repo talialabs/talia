@@ -222,6 +222,13 @@ impl Main {
         self.scheduled.editor = None;
     }
 
+    /// "Cancel", or Escape: not while a save is under way, whose answer the dialog is to show.
+    pub fn dismiss_task_editor(&mut self) {
+        if !self.task_editor().is_some_and(Editor::saving) {
+            self.close_task_editor();
+        }
+    }
+
     /// Takes a dialog with it that another server is to have: a new task's, which no save is
     /// under way for. A task that exists stays with its server.
     fn take_new_task(&mut self) -> Option<Box<Editor>> {
@@ -368,7 +375,9 @@ impl Main {
     }
 
     pub fn save_task(&mut self) {
-        if !self.may_operate() || self.edited_task_is_gone() {
+        // Return saves too, so the connection is looked at here and not only at the button.
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if !connected || !self.may_operate() || self.edited_task_is_gone() {
             return;
         }
         let live = (self.task_editor())

@@ -1086,15 +1086,12 @@ fn grid(look: &Look, featured: bool, chosen: &str) -> El {
         .iter()
         .filter(|one| one.featured == featured)
         .collect();
-    col()
-        .role("radiogroup")
-        .gap(8.0)
-        .children(options.chunks(3).map(|line| {
-            row().gap(8.0).children(
-                line.iter()
-                    .map(|one| driver_option(look, one, one.kind == chosen)),
-            )
-        }))
+    // Three to a line where the window has room for them.
+    row().role("radiogroup").flex_wrap().gap(8.0).children(
+        options
+            .into_iter()
+            .map(|one| driver_option(look, one, one.kind == chosen)),
+    )
 }
 
 /// Shown while adding a Claude or Codex account when one is signed in already.
@@ -1401,7 +1398,7 @@ fn footer(look: &Look, main: &Main) -> El {
             },
         )
     };
-    let mut row_of = row().gap(8.0).child(back).child(el().grow(1.0));
+    let mut row_of = row().gap(8.0).flex_wrap().child(back).child(el().grow(1.0));
     if step == 0 && adding.driver == "codex" {
         let wrong = main.new_id_error().is_some();
         row_of = row_of
@@ -1481,6 +1478,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .role("dialog")
         .label("Add provider")
         .w(560.0)
+        .max_w_full()
         .max_h((window.1 - 80.0).max(320.0))
         .padding(20.0)
         .gap(12.0)
@@ -1520,6 +1518,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
+            .px(16.0)
             .items_center()
             .justify_center()
             .fill(Color::BLACK.alpha(0.35))
@@ -1537,6 +1536,7 @@ fn question(look: &Look, main: &Main) -> Option<El> {
         .role("alertdialog")
         .label(asking.title.clone())
         .w(420.0)
+        .max_w_full()
         .padding(20.0)
         .gap(6.0)
         .radius(14.0)
@@ -1602,6 +1602,7 @@ fn question(look: &Look, main: &Main) -> Option<El> {
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
+            .px(16.0)
             .items_center()
             .justify_center()
             .fill(Color::BLACK.alpha(0.35))
