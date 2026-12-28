@@ -785,6 +785,7 @@ impl Main {
         // Before another tab can have its name.
         self.stop_page_recording(thread, tab);
         self.browser.here.pages.remove(&key);
+        self.browser.here.hosting.lets_go(thread, tab);
         let saving = |id: &str| {
             let mut offered = self.browser_extras.offered.iter();
             offered.any(|one| one.download.id == id && one.state == Saving::Saving)
@@ -1993,8 +1994,10 @@ impl State {
     pub(in crate::app) fn take_over(&mut self, old: State) {
         *self = old;
         self.epoch.clear();
-        // One that waited for its new tab will not hear of it.
-        self.pages.retain(|_, page| !page.waits);
+        // One that waited for its new tab will not hear of it, unless it is still to be asked for.
+        let hosting = &self.hosting;
+        let is_held = |(thread, tab): &Key| hosting.holds(thread, tab);
+        self.pages.retain(|key, page| !page.waits || is_held(key));
         for page in self.pages.values_mut() {
             page.watcher = None;
             page.told_anew();

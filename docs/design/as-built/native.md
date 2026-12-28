@@ -473,7 +473,11 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - A tab that is in the server's browser stays there with its sign-ins, also when the server starts again: the app
   asks for the new one with `headless: true`, talia's own field of `preview.open`. A server without it lets the app draw it.
 - The app starts with a tab that ran here before: its pictures are not asked for until the server knows this app, for at
-  most three seconds. The server would give the tab to its own browser, and that for good.
+  most three seconds (`waits_for_hosting`). The server would give the tab to its own browser, and that for good. The three
+  seconds count anew once the server's folder is known, after an update two seconds after the start (`Updater::proving`).
+  Where the server refuses this app, since another one has its tabs, it is one second. No wait where the local server is off.
+- A tab that a restart of that server took is opened again only when the server knows this app again (`holds_lost`), else
+  after the same time as this app's own tab (`runtime: "desktop"`): it stays here either way, but agents do not work in it then.
 - With the server on this computer new tabs are the server's own and agents work in them too: see "An agent in a
   tab on this computer". Of a server elsewhere, and before the server knows this app, it is so:
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,

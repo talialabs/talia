@@ -474,7 +474,10 @@ impl Main {
         }
         let is_gone = |surface: &Surface| match surface {
             Surface::Browser(tab) => {
-                listed && tabs.get(tab).is_none() && !self.browser.reopening.contains(tab)
+                listed
+                    && tabs.get(tab).is_none()
+                    && !self.browser.reopening.contains(tab)
+                    && !self.browser.here.hosting.holds(thread, tab)
             }
             _ => false,
         };
@@ -543,6 +546,12 @@ impl Main {
 
     /// A page lost to a restart of the server opens again, in its tab's place.
     fn reopen_lost(&mut self, thread: &str, lost: Tab) {
+        if let Some(lost) = self.holds_lost(thread, lost) {
+            self.opens_lost(thread, lost);
+        }
+    }
+
+    pub(super) fn opens_lost(&mut self, thread: &str, lost: Tab) {
         let goes = if lost.here && self.why_not_here().is_none() {
             Goes::Here
         } else if lost.is_of_servers_browser() {
@@ -565,7 +574,7 @@ impl Main {
         let url = url.filter(|url| !here || is_web(url));
         let mut call = browser::open(thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
-        if here && !(old.is_servers && self.will_draw_for_server()) {
+        if here && !(old.is_servers && self.draws_for_server()) {
             browser::here::runs(&mut call);
         }
         if goes == Goes::ToTheServersBrowser {

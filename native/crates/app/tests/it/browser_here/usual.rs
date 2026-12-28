@@ -189,6 +189,102 @@ fn a_tab_does_not_wait_for_ever_for_the_server_to_know_this_app() {
     assert!(trial.is_watched("tab_7"));
 }
 
+/// After an update the server's folder is known only when the new version has shown that it runs: the time that is
+/// left then is the whole one.
+#[test]
+fn the_wait_counts_from_when_the_servers_folder_is_known() {
+    let mut trial = on();
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").awaits_server_here();
+    });
+    trial.shows("tab_7");
+    later(2.5);
+    trial.tick();
+    let folder = trial.folder.path().to_owned();
+    trial.runtime.update(move |app, _| {
+        { app.main_mut() }
+            .expect("main")
+            .note_server_here(Some(folder));
+    });
+    trial.tick();
+    later(2.5);
+    trial.tick();
+    assert!(!trial.is_watched("tab_7"));
+    later(0.6);
+    trial.tick();
+    assert!(trial.is_watched("tab_7"));
+}
+
+#[test]
+fn where_the_server_has_another_app_a_tab_waits_only_a_moment() {
+    let mut trial = on();
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").awaits_server_here();
+    });
+    let number = trial.hosts_not_yet();
+    trial.shows("tab_7");
+    trial.host_says(number, Seen::Lost);
+    assert!(!trial.is_watched("tab_7"), "it is asked again first");
+    later(1.1);
+    trial.tick();
+    assert!(trial.is_watched("tab_7"));
+}
+
+impl Trial {
+    /// A tab of the server's runs here, and the server starts again. Its watch, which is lost with it, and how many tabs
+    /// were asked for before.
+    fn loses_the_server(&mut self) -> (u64, usize) {
+        let number = self.hosts();
+        self.opens(Some(AT), "tab_7");
+        assert_eq!(self.pages(), 1);
+        let asked = calls(&self.runtime, "preview.open").len();
+        self.host_says(number, Seen::Lost);
+        self.starts_again("two");
+        (number, asked)
+    }
+
+    fn pages(&self) -> usize {
+        self.engine.1.borrow().len()
+    }
+
+    /// The last time that the tab was asked for again.
+    fn asks_again(&self, asked: usize) -> Option<(u64, Value)> {
+        let again = calls(&self.runtime, "preview.open").split_off(asked);
+        again.into_iter().rfind(|one| one.1["url"] == AT)
+    }
+}
+
+/// Asked for before the server knows this app again, the tab would be its own browser's for good, and its page here with
+/// the sign-ins would go.
+#[test]
+fn a_lost_tab_is_opened_again_only_when_the_server_knows_this_app() {
+    let mut trial = on();
+    let (number, asked) = trial.loses_the_server();
+    let page = trial.page(0);
+    let had = Rc::strong_count(&page);
+    assert_eq!(trial.asks_again(asked), None);
+    trial.host_says(number, Seen::Open);
+    let again = trial.asks_again(asked).expect("asked for");
+    assert_ne!(again.1["runtime"], "desktop", "agents work in it again");
+    trial.names_one(again, "tab_1");
+    assert_eq!(trial.pages(), 1, "no page began anew");
+    assert_eq!(Rc::strong_count(&page), had, "it runs on");
+}
+
+#[test]
+fn a_lost_tab_stays_here_where_the_server_does_not_get_to_know_this_app() {
+    let mut trial = on();
+    let (_, asked) = trial.loses_the_server();
+    let page = trial.page(0);
+    let had = Rc::strong_count(&page);
+    later(3.1);
+    trial.tick();
+    let again = trial.asks_again(asked).expect("asked for");
+    assert_eq!(again.1["runtime"], "desktop", "as this app's own");
+    trial.names_one(again, "tab_1");
+    assert_eq!((trial.pages(), Rc::strong_count(&page)), (1, had));
+}
+
 /// The server says that its browser has it only a moment after it says that it is there.
 #[test]
 fn what_a_page_of_the_servers_browser_opens_is_not_loaded_here_as_well() {

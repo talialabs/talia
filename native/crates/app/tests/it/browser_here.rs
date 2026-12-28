@@ -828,8 +828,8 @@ fn zoom_words_and_what_is_cleared_reach_the_engine() {
 }
 
 impl Trial {
-    /// The server is on this computer and takes this app for its own.
-    fn hosts(&mut self) -> u64 {
+    /// The server is on this computer, and has not taken this app in yet.
+    fn hosts_not_yet(&mut self) -> u64 {
         let folder = self.folder.path().to_owned();
         self.runtime.update(move |app, _| {
             let main = app.main_mut().expect("main");
@@ -844,7 +844,12 @@ impl Trial {
             Action::Host { number, .. } => Some(*number),
             _ => None,
         });
-        let number = host.expect("it comes as the server's app");
+        host.expect("it comes as the server's app")
+    }
+
+    /// The server is on this computer and takes this app for its own.
+    fn hosts(&mut self) -> u64 {
+        let number = self.hosts_not_yet();
         self.host_says(number, Seen::Open);
         // The tab that the server had before comes here too; the tests look at those after it.
         let before = std::mem::take(&mut *self.engine.1.borrow_mut());
