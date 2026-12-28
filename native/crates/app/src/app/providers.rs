@@ -1971,7 +1971,9 @@ impl Main {
                     let looked = main.providers_looked_at().map(str::to_owned);
                     main.providers.refreshed = Some((clock(), looked));
                 }
-                Err(refusal) => main.notify(Notice::error(refusal.text)),
+                Err(refusal) => {
+                    main.notify(Notice::error(refusal.text));
+                }
             }
         });
     }
