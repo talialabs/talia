@@ -78,6 +78,7 @@ impl Instructions {
         ];
         if self.mcp {
             parts.push(names::WHOSE_TOOLS.to_owned());
+            parts.push(names::ASK_ANY.to_owned());
             let mut add = |text: &str| {
                 let text = offered(text, &self.missing);
                 if !text.is_empty() {

@@ -481,6 +481,11 @@ fn additional_context(
         let runtime = runtime_text(model, effort, turn.agent_feedback.as_deref());
         context.insert("talia_runtime".into(), application(&names::text(&runtime)));
         context.insert("talia_own_tools".into(), application(names::WHOSE_TOOLS));
+        let asks = match turn.runtime_policy.interaction_mode {
+            ProviderInteractionMode::Plan => names::ASK_CODEX_PLAN,
+            ProviderInteractionMode::Default => names::ASK_CODEX,
+        };
+        context.insert("talia_asking".into(), application(asks));
         if knows_old_names {
             let note = application(names::OLD_NAMES_NOTE);
             context.insert("talia_renamed_tools".into(), note);

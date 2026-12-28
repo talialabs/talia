@@ -705,8 +705,9 @@ fn upstreams(lines: Vec<String>, runs: &[Value]) -> Vec<String> {
     let own = serde_json::to_string(&format!("\n{own}\n")).unwrap();
     let own = own.trim_matches('"');
     let whose = format!(
-        "\\n\\n{}",
-        talia_agent_names::WHOSE_TOOLS.replace('"', "\\\"")
+        "\\n\\n{}\\n\\n{}",
+        talia_agent_names::WHOSE_TOOLS.replace('"', "\\\""),
+        talia_agent_names::ASK_CLAUDE
     );
     let mut kept: Vec<String> = { lines.into_iter() }
         .map(|line| line.replace(own, "").replacen(&whose, "", 1))

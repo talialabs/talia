@@ -99,7 +99,7 @@ impl Mcp {
 
     /// What goes after the runtime instructions, in the same paragraph.
     pub fn instructions(&self) -> String {
-        let mut text = format!("\n\n{}", names::WHOSE_TOOLS);
+        let mut text = format!("\n\n{}\n\n{}", names::WHOSE_TOOLS, names::ASK_CLAUDE);
         text.push_str(&offered(&TEXTS.general, &self.missing));
         for part in self.for_subagents() {
             text.push_str(&format!("\n{part}\n"));

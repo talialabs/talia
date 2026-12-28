@@ -26,8 +26,12 @@ fn a_prompt_is_wrapped_as_upstream_wraps_it() {
             missing: BTreeSet::new(),
         };
         let told = instructions.wrap("Do it");
-        // talia's own sentence, which upstream has none of.
-        let whose = format!("{}\n\n", talia_agent_names::WHOSE_TOOLS);
+        // talia's own sentences, which upstream has none of.
+        let whose = format!(
+            "{}\n\n{}\n\n",
+            talia_agent_names::WHOSE_TOOLS,
+            talia_agent_names::ASK_ANY
+        );
         assert_eq!(told.contains(&whose), instructions.mcp, "{state}");
         assert_eq!(talia_agent_names::old_name(&told), None, "{state}");
         let upstreams = talia_agent_names::text(case["text"].as_str().unwrap());

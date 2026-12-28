@@ -153,7 +153,7 @@ const unsaid = (value) => {
 };
 
 // What an agent is told: talia calls itself and its tools by its own names there (talia-agent-names), and says in one
-// sentence whose they are. Both sides are read in talia's names. Everything else, the wire and what is stored, has
+// sentence whose they are and in one when to ask the person. Both sides are read in talia's names. Everything else, the wire and what is stored, has
 // upstream's names on both sides and is compared as it is, but for two things that follow from what an agent is told:
 // the texts for agents that are stored too (SAID_TO_AGENTS), and how many bytes of texts Claude was sent.
 const TOLD = /^(?:claude|codex|agy) conversations$|^claude one-shot calls$|^(?:what|how) .* (?:asked|told|sent|given|read|wrote)\b|^the servers opencode was told of$/;
@@ -163,7 +163,8 @@ const TOOLS = new Map(
     .filter((line) => line.includes(" "))
     .map((line) => line.split(" ")),
 );
-const WHOSE = "The tools of the MCP server `talia` are talia's own,[^\n]*";
+const WHOSE =
+  "(?:The tools of the MCP server `talia` are talia's own,|When you cannot go on without a decision that only the user can make,)[^\n]*";
 const WHOSE_TOOLS = new RegExp(`\n\n${WHOSE}|\n${WHOSE}\n|${WHOSE}\n\n`, "g");
 const inTalias = (text) =>
   text
