@@ -12,7 +12,7 @@ name: Privacy
 <div>
 <ul>
 <li>No ads, no analytics, nothing sold.</li>
-<li>Your threads, files and terminals stay on your computer. We store none of them.</li>
+<li>Your threads, files and terminals are on your computer and the devices you open them on. We store none of them.</li>
 <li>We keep what is needed to sign you in and find your computers. Delete your account, and that goes too.</li>
 <li>Don’t want an account at all? talia works without one.</li>
 </ul>
@@ -28,12 +28,13 @@ name: Privacy
 <h2>What we keep, and why</h2>
 <div>
 <ul>
-<li><strong>Your account</strong> at our sign-in provider Clerk: e-mail address, name, picture, how you sign in (Google, GitHub or a code by e-mail), and your sessions with device and IP address. It is there so that you can sign in, until you delete your account.</li>
-<li><strong>Each linked computer:</strong> its name, a random id, its public key, its web address, and when it was linked. With this your devices find it. We keep it while the computer is linked, and for 30 days after.</li>
+<li><strong>Your account</strong> at our sign-in provider Clerk: e-mail address, name, picture, how you sign in (Google, GitHub or a code by e-mail), a password if you set one, and your sessions with device and IP address. It is there so that you can sign in, until you delete your account.</li>
+<li><strong>Each linked computer:</strong> its name, a random id, its public key, its web address, when it was linked, and the technical details and settings of its connection. With this your devices find it. We keep it while the computer is linked, and for 30 days after.</li>
 <li><strong>The talia app on each computer you signed in with:</strong> the computer’s name and system, the fingerprint of its key, when it was first and last used, and when you signed it out. So you can sign out a lost computer from another device. We keep it until you delete your account.</li>
-<li><strong>A computer that asks to join an account</strong> (<code>talia connect --for</code>): its name, system and version, and the country, city and network it asked from. So you see who is asking before you say yes. We keep it for up to 14 days.</li>
-<li><strong>Webhooks for a computer that is off, only if you switch that on:</strong> their whole content, to hand them over when the computer is back. We keep them for up to 24 hours.</li>
-<li><strong>Warnings and errors of the service,</strong> some with your account’s id, none with your IP address. With these we repair faults and stop misuse. We keep them for up to 7 days.</li>
+<li><strong>A computer that asks to join an account</strong> (<code>talia connect --for</code>): its name, system and version, its id and public key, the country, city and network it asked from, and a scrambled form of its IP address and of the e-mail address it asked for. So you see who is asking before you say yes. We keep it for up to 21 days.</li>
+<li><strong>Webhooks for a computer that is off, only if you switch that on:</strong> their whole content, to hand them over when the computer is back. We delete them after 24 hours at the latest. For up to 30 days after that, Cloudflare could still restore them from its safety copies. We do not do that.</li>
+<li><strong>Warnings and errors of the service,</strong> some with your account’s id, or your computer’s id and web address, none with your IP address. With these we repair faults and stop misuse. We keep them for up to 7 days.</li>
+<li><strong>Short technical notes:</strong> the fingerprint of the key a device has just used, for some minutes, so that nobody can use a copied request again. And clean-up jobs with ids, for some days at most.</li>
 </ul>
 <p>We do not sell anything, show no advertising and use no analytics.</p>
 </div>
@@ -42,14 +43,15 @@ name: Privacy
 <h2>Cookies</h2>
 <div>
 <p>Only what sign-in needs. When you open the page of Talia Connect, Clerk sets cookies that remember your sign-in, for up to a year, and Cloudflare sets short ones that keep robots out. Clerk also checks your browser and its connection to tell people from robots, and keeps a random number for that in the browser’s storage. None of this is for advertising.</p>
+<p>The page also keeps copies of the threads you open, your drafts and your settings in your own browser, so that it opens faster. We do not get them.</p>
 </div>
 </section>
 <section class="part">
 <h2>What we do not keep</h2>
 <div>
-<p>Your threads, files and terminals stay on your computer. We store none of them.</p>
-<p><strong>But you should know this:</strong> what you do with a computer over Talia Connect passes through Cloudflare. The connection is encrypted from your device to Cloudflare, and from Cloudflare to your computer. Cloudflare itself could technically read it on the way. At home or over Tailscale, talia connects directly when it can, without Cloudflare.</p>
-<p><strong>Notifications on your phone:</strong> your computer encrypts the text. Apple, Google, Mozilla or Microsoft deliver it and cannot read it. We see only which of those companies delivers it, and when.</p>
+<p>Your threads, files and terminals are on your computer and the devices you open them on. We store none of them.</p>
+<p><strong>But you should know this:</strong> what you do with a computer over Talia Connect passes through Cloudflare. The connection is encrypted from your device to Cloudflare, and from Cloudflare to your computer. Cloudflare itself could technically read it on the way. At home or over Tailscale, the talia app on a computer connects directly when it can, without Cloudflare. Our page in a browser usually goes through Cloudflare, also at home.</p>
+<p><strong>Notifications on your phone:</strong> your computer encrypts the text. Apple, Google, Mozilla or Microsoft deliver it and cannot read it. We see only which computer wants to send through which of those companies, and when it asks us for permission, some times a day. We do not see the single notifications.</p>
 </div>
 </section>
 <section class="part">
@@ -74,7 +76,8 @@ name: Privacy
 <section class="part">
 <h2>Deleting your account</h2>
 <div>
-<p>You can do it yourself, in the account settings. That also removes your computers, their web addresses and held webhooks from our service, normally within an hour. One line stays: your account’s random id and when it was deleted, so that it cannot come back by mistake.</p>
+<p>You can do it yourself, in the account settings. That also removes your computers, their web addresses and held webhooks from our service, normally within an hour.</p>
+<p>What stays: your account’s random id and when it was deleted, so that we can show that it was, and delete again what still arrives. For up to 7 days, warnings and errors that name an id. For up to 14 days, requests of computers that you had not approved. And what Cloudflare could still restore of webhooks, as said above.</p>
 </div>
 </section>
 <section class="part">
