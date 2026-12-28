@@ -546,8 +546,8 @@ fn host_in(
         app.speaker = notify.then(speaker::machine);
         app.clips = notify.then(clips::machine);
         // Only the app itself, and before it has an engine that could run a page.
-        if notify && let Err(error) = app.store.settle_browser() {
-            eprintln!("talia: where pages open could not be settled: {error}");
+        if notify {
+            app.settle_browser();
         }
         app.web_engine = notify.then(web_engine::machine).flatten();
         app.sweep_pages();

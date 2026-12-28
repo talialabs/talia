@@ -105,9 +105,12 @@ impl Trial {
             || json!({"_tag": "Idle"}),
             |url| json!({"_tag": "Loading", "url": url, "title": ""}),
         );
-        let snapshot = json!({"tabId": id, "threadId": asked["threadId"], "runtime":
+        let mut snapshot = json!({"tabId": id, "threadId": asked["threadId"], "runtime":
             asked["runtime"], "navStatus": status, "profileId": asked["profileId"],
             "canGoBack": false, "canGoForward": false});
+        if asked["headless"] == true {
+            snapshot["headless"] = json!(true);
+        }
         self.runtime.update(move |app, _| {
             let main = app.main_mut().expect("the main screen");
             main.heard(Event::Answered {

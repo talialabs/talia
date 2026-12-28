@@ -2324,7 +2324,9 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let store = Store::in_home(home.path());
         std::fs::create_dir_all(store.browser_folder().join("profiles")).unwrap();
-        store.change_device("diffLayout", |_| json!("split")).unwrap();
+        store
+            .change_device("diffLayout", |_| json!("split"))
+            .unwrap();
         store.settle_browser().unwrap();
         assert_eq!(kept(&store), Some(json!(false)));
         assert_eq!(store.device().value("diffLayout"), "split");

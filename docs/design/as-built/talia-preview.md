@@ -85,7 +85,9 @@ own is as strong here as at any other route.
 What goes over it are upstream's messages, one JSON text each: `attached`, `detached`, `shown`,
 `loadFailed` and `cdp` from the app; `cdp`, `release`, `pointer`, `viewerSize` and `turn` to it.
 
-Which tabs the app gets is upstream's choice: a `server` tab that is not `headless` is told to the
+Which tabs the app gets is upstream's choice, but for a tab that the native app opens with `headless: true`, a field
+of talia's own in `preview.open`: that one is `headless` from the start and never told to an app. Without the field
+nothing is different. Else a `server` tab that is not `headless` is told to the
 app every second until it says `attached`, at most 10 s. Then it is `headless` for good and gets the
 server's Chromium, and `preview_status` has upstream's `profileWarning`. A tab the app loses keeps
 its session, and is taken up again when the app has it back or an agent needs it.

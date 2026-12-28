@@ -166,11 +166,14 @@ async fn a_page_held_out_of_sight_is_asked_of_this_server_itself() -> anyhow::Re
 async fn a_tab_can_be_kept_from_the_app() -> anyhow::Result<()> {
     let server = Server::start(None).await?;
     for (more, headless) in [
-        (json!({}), Value::Null),
-        (json!({ "headless": false }), Value::Null),
-        (json!({ "headless": true }), json!(true)),
+        (json!({}), None),
+        (json!({ "headless": false }), None),
+        (json!({ "headless": true }), Some(&json!(true))),
         // One that a client draws is nobody else's.
-        (json!({ "headless": true, "runtime": "desktop" }), Value::Null),
+        (
+            json!({ "headless": true, "runtime": "desktop" }),
+            None,
+        ),
     ] {
         let mut payload = json!({ "threadId": "t1", "runtime": "server" });
         for (key, value) in more.as_object().into_iter().flatten() {
@@ -178,7 +181,8 @@ async fn a_tab_can_be_kept_from_the_app() -> anyhow::Result<()> {
         }
         let opened = server.call("preview.open", payload).await;
         let opened = opened.map_err(|error| anyhow::anyhow!("{error:?}"))?;
-        assert_eq!(opened["headless"], headless, "{opened}");
+        // Not even as `null`: an answer without it is the one of before.
+        assert_eq!(opened.get("headless"), headless, "{opened}");
     }
     server.stop().await
 }

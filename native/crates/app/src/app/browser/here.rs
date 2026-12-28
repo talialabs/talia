@@ -338,6 +338,13 @@ fn profiles_in(store: &Store) -> PathBuf {
 }
 
 impl App {
+    /// [`Store::settle_browser`], before this app has an engine that could run a page.
+    pub(crate) fn settle_browser(&self) {
+        if let Err(error) = self.store.settle_browser() {
+            eprintln!("talia: where pages open could not be settled: {error}");
+        }
+    }
+
     /// What could not go when its server was removed goes now.
     pub(crate) fn sweep_pages(&self) {
         if let Some(engine) = &self.web_engine {

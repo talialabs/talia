@@ -76,10 +76,8 @@ fn a_server_elsewhere_that_lets_nobody_to_its_ports_has_the_tab() {
             assert_eq!(trial.opens(Some(url), tab)["runtime"], "server");
         }
         assert_eq!(trial.engine.1.borrow().len(), 1, "the one from before");
-        // The one from before runs on.
-        let main = trial.runtime.state.main().expect("main");
-        let tabs = &main.browser.threads[main.thread_id().expect("a thread")];
-        assert!(tabs.get("tab_5").is_some_and(|tab| tab.here));
+        // Which runs on: the engine's list and this are not all that have it.
+        assert!(Rc::strong_count(&trial.page(0)) > 2);
         // Open again: the next one runs here.
         trial.configures(|config| {
             config["settings"]["enablePreviewTunnel"] = json!(true);
@@ -101,12 +99,17 @@ fn a_tab_of_the_servers_browser_stays_there_when_the_server_starts_again() {
         main.open_surface(Surface::Browser("tab_7".into()));
     });
     trial.tick();
-    assert!(trial.engine.1.borrow().is_empty());
-    let before = calls(&trial.runtime, "preview.open").len();
-    trial.starts_again("two");
-    let asked = calls(&trial.runtime, "preview.open").split_off(before);
-    let stays = |asked: &Value| asked["runtime"] == "server" && asked["headless"] == true;
-    assert!(asked.iter().any(|(_, one)| stays(one)), "{asked:?}");
+    // The server keeps no tab over that, so the app asks for it anew each time.
+    for (run, tab) in [("two", "tab_8"), ("three", "tab_9")] {
+        let before = calls(&trial.runtime, "preview.open").len();
+        trial.starts_again(run);
+        assert_eq!(calls(&trial.runtime, "preview.open").len(), before + 1);
+        let asked = trial.names(tab);
+        assert_eq!(asked["runtime"], "server");
+        assert_eq!(asked["headless"], true);
+        assert_eq!(asked["url"], AT);
+        assert!(trial.engine.1.borrow().is_empty(), "no page runs here");
+    }
 }
 
 /// A tab that the person sends to the server's browser does not come back to this app, which draws
@@ -120,7 +123,10 @@ fn a_tab_that_is_sent_to_the_servers_browser_stays_there() {
         app.main_mut().expect("main").goes_to_the_server(None);
     });
     let (_, asked) = calls(&trial.runtime, "preview.open").pop().expect("asked");
-    assert_eq!((&asked["runtime"], &asked["headless"]), (&json!("server"), &json!(true)));
+    assert_eq!(
+        (&asked["runtime"], &asked["headless"]),
+        (&json!("server"), &json!(true))
+    );
     assert_eq!(asked["url"], AT);
 }
 
@@ -130,7 +136,9 @@ fn the_switch_is_kept_and_the_arrow_forgets_it() {
     let mut trial = usual();
     let setting = talia_native_client::preferences::setting(ON_THIS_COMPUTER).expect("it is there");
     for on in [false, true] {
-        trial.runtime.update(move |app, _| app.set_setting(setting, json!(on)));
+        trial
+            .runtime
+            .update(move |app, _| app.set_setting(setting, json!(on)));
         assert_eq!(trial.keeps(ON_THIS_COMPUTER), Some(json!(on)));
     }
     trial.runtime.update(move |app, _| {

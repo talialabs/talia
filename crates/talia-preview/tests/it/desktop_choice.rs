@@ -311,6 +311,33 @@ async fn a_page_that_nobody_is_to_see_is_not_the_apps() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// talia's own: the native app keeps a tab with the server's browser, whose sign-ins it has.
+#[tokio::test]
+async fn a_tab_that_is_to_stay_with_the_server_is_not_the_apps() -> anyhow::Result<()> {
+    let world = World::start("stays", None)?;
+    let (_line, mut messages) = world.desktop.connect().expect("the only app");
+    let mut events = world.sessions.subscribe();
+    let tab = world.sessions.open(Open {
+        thread_id: "thread-1".to_owned(),
+        runtime: Some(Runtime::Server),
+        headless: true,
+        ..Open::default()
+    })?;
+    assert_eq!(tab.headless, Some(true));
+    let asked = world.ask(false, tab.tab_id);
+    world.settle().await;
+    // Longer than the app is given for a tab of its.
+    world.clock.advance(Duration::from_secs(11)).await;
+    let mut told = 0;
+    while let Ok(event) = events.try_recv() {
+        told += usize::from(matches!(event.body, EventBody::Opened { .. }));
+    }
+    assert_eq!(told, 1, "it is not told of the tab again and again");
+    assert!(messages.try_recv().is_err());
+    asked.abort();
+    Ok(())
+}
+
 fn attached(tab: &str) -> Value {
     json!({ "type": "attached", "threadId": "thread-1", "tabId": tab })
 }
