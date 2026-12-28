@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# The numbers of the newest benchmark on the site, and the site online. README.md says when.
+#   site/refresh take [run]   branch chore/site-benchmarks-<run> with the numbers of that run; exit 0 without a branch when
+#                             there is nothing new, 3 when a run is still going on
+#   site/refresh deploy       origin/main online, and every page compared with what is live
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+REPO=talialabs/talia
+
+[ -z "$(git status --porcelain)" ] || { echo "there are changes that are not committed"; exit 1; }
+git fetch -q origin main
+
+case "${1:-}" in
+  take)
+    run=${2:-}
+    if [ -z "$run" ]; then
+      # A trial of a few groups or of one setup has the same name: it lacks a table, or benchmarks.mjs refuses it.
+      IFS=$'\t' read -r run status ended < <(gh api "repos/$REPO/actions/workflows/bench-apps.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0] | [.id, .status, .conclusion // "-"] | @tsv')
+      [ "$status" = completed ] || { echo "run $run is still going on"; exit 3; }
+      [ "$ended" = success ] || { echo "run $run ended with $ended: https://github.com/$REPO/actions/runs/$run"; exit 1; }
+    fi
+    [ "$run" != "$(git show origin/main:site/benchmarks.json | jq .run)" ] || { echo "nothing new: the site has run $run"; exit 0; }
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    names=$(gh api --paginate "repos/$REPO/actions/runs/$run/artifacts" --jq '.artifacts[].name' | grep -E '^bench-(apps-(mac|linux|linux-remote)|part-[0-9]+-(mac|linux|linux-remote))$')
+    for where in mac linux linux-remote; do grep -qx "bench-apps-$where" <<<"$names" || { echo "run $run has no table for $where"; exit 1; }; done
+    xargs -P 6 -I{} gh run download "$run" -R "$REPO" -n {} -D "$folder/{}" <<<"$names"
+    git checkout -q -B "chore/site-benchmarks-$run" origin/main
+    node site/benchmarks.mjs "$folder" "$run"
+    node site/build.mjs
+    git status --short | grep -v ' site/public/' || true
+    ;;
+  deploy)
+    git checkout -q --detach origin/main
+    (cd site && npx --yes wrangler deploy 2>&1 | tail -3)
+    rm -rf site/.wrangler
+    # Cloudflare needs some moments until all of its places have the new files.
+    for _ in 1 2 3 4 5 6 7 8; do
+      other=
+      for file in site/public/*.html; do
+        page=$(basename "$file" .html)
+        [ "$page" != 404 ] || continue
+        curl -fsS "https://talialabs.dev/${page/#index/}" | cmp -s - "$file" || other+=" $page"
+      done
+      [ -n "$other" ] || { echo "live: $(git log --format=%h -1), every page as in the repository"; exit 0; }
+      sleep 8
+    done
+    echo "still different:$other"
+    exit 1
+    ;;
+  *) sed -n '2,6p' "${BASH_SOURCE[0]}"; exit 2 ;;
+esac

@@ -64,6 +64,8 @@ const race = (at, where, label, words) => {
   if (better !== "talia") throw new Error(`"${label}" is on the front page, and talia is not better in it any more`);
   return `<div class="race ${at}"><h3>${words}</h3><p class="us"><i></i><b>${talia}</b> talia</p><p><i></i><b>${t3}</b> T3 Code</p></div>`;
 };
+// The pages say in words that T3 Code is quicker at finding words in a long thread. When it is not, they need other words.
+if (measured("mac", "Words found in the thread of 30,000 items").better !== "T3 Code") throw new Error("T3 Code is not clearly quicker at finding words any more: change index.html, t3-code.html and this line");
 const races = read("races.html").trimEnd();
 names.bars = [...races.matchAll(/\{\{race (r\d) ([\w-]+): (.+?) = /g)].map(([, at, where, label]) => { const { middle: [t3, talia] } = measured(where, label); return `.${at} .us { --w: ${+(100 * talia / t3).toFixed(1)}%; }`; }).join(" ");
 const day = new Date(`${bench.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
