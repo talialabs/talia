@@ -374,11 +374,11 @@ paste_these() {
 
 # Whether pages run on this computer is not chosen in any of these runs: what is tried is what everybody has.
 nothing_chosen() { # nothing_chosen <home> <when>
-  local kept="$1/Library/Application Support/talia desktop/preferences.json"
-  for _ in $(seq 40); do grep -qs '"browserOnThisComputerSettled":true' "$kept" && break; sleep 0.25; done
-  if ! grep -qs '"browserOnThisComputerSettled":true' "$kept"; then error "tab: $2 it was not settled where pages run: $(cat "$kept" 2>&1)"
-  elif grep -q '"browserOnThisComputer":' "$kept"; then error "tab: $2 somebody has chosen where pages run: $(cat "$kept")"
-  else note "ok      tab: $2 nothing is chosen, and pages run here"; fi
+  local folder="$1/Library/Application Support/talia desktop"
+  for _ in $(seq 40); do [ -e "$folder/browser-settled" ] && break; sleep 0.25; done
+  if ! [ -e "$folder/browser-settled" ]; then error "tab: $2 it was not settled where pages run"
+  elif grep -qs '"browserOnThisComputer":' "$folder/preferences.json"; then error "tab: $2 somebody has chosen where pages run: $(cat "$folder/preferences.json")"
+  else note "ok      tab: $2 nobody has chosen where pages run"; fi
 }
 
 # A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and

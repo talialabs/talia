@@ -1357,6 +1357,9 @@ impl App {
         main.dictation.set_speaker(self.speaker.clone());
         main.set_clips(self.clips.clone(), self.waker.clone());
         main.set_web_engine(self.web_engine.clone(), self.waker.clone());
+        if self.is_state_here(&environment_id, &saved.origin) {
+            main.awaits_server_here();
+        }
         main.open_in.here = self.editors_here.clone();
         if self.is_over_ssh(&environment_id, &saved.origin) {
             main.open_in.ssh = self.ssh.target(&environment_id);

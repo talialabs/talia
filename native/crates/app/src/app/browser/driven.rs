@@ -10,11 +10,12 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 use talia_native_client::Action;
-use talia_native_client::browser::Seen;
 use talia_native_client::browser::driver::{Came, Driver, Heard, Order};
 use talia_native_client::browser::here;
 use talia_native_client::browser::host::{Host, Said};
+use talia_native_client::browser::{Seen, Tab};
 use talia_native_client::browser_settings;
+use talia_native_client::time::Millis;
 
 use super::here::{BLANK, Page, framed};
 use crate::app::Main;
@@ -27,6 +28,8 @@ pub const HOSTS: u64 = 1 << 37;
 /// A page that nobody has looked at yet is as large as one of the server's browser.
 const UNSEEN: (u32, u32) = (1280, 800);
 const LARGEST: f32 = 8000.0;
+/// After that a tab that waits for this app to be the server's is looked at as the server draws it.
+const AWAITED: Millis = 3_000;
 
 #[derive(Default)]
 pub(crate) struct Hosting {
@@ -35,6 +38,10 @@ pub(crate) struct Hosting {
     number: Option<u64>,
     /// The server takes this app for the one that draws its tabs.
     is_open: bool,
+    /// It soon will, as far as this app can see: the server's tabs that an app draws wait for that.
+    is_awaited: bool,
+    /// One waits, and until when.
+    waits: Option<Option<Millis>>,
     /// The state directory of the server on this computer.
     pub(super) state: Option<PathBuf>,
     /// The sizes that somebody elsewhere looks at tabs in.
@@ -44,6 +51,7 @@ pub(crate) struct Hosting {
 impl Hosting {
     /// Over the next connection it is said anew which pages are here.
     pub(super) fn goes_on(&mut self) {
+        self.is_awaited |= self.is_open;
         self.number = None;
         self.is_open = false;
     }
@@ -72,6 +80,48 @@ impl Main {
     /// to hear of this app.
     pub(super) fn will_draw_for_server(&self) -> bool {
         self.browser.here.hosting.host.is_some() && self.why_not_here().is_none()
+    }
+
+    /// The server is the one on this computer by its folder: this app will draw its tabs, once its web
+    /// engine is tried and the server has heard of it.
+    pub fn awaits_server_here(&mut self) {
+        self.browser.here.hosting.is_awaited = true;
+    }
+
+    /// Whether the pictures of a tab are not asked for yet. The server would draw it in its own browser
+    /// from then on for good, though its page and sign-ins were on this computer until the app ended.
+    pub(super) fn waits_for_hosting(&mut self, tab: &Tab) -> bool {
+        let waits = self.browser.here.hosting.is_awaited
+            && !self.browser.here.hosting.is_open
+            && tab.is_servers
+            && !tab.here
+            && !tab.is_of_servers_browser()
+            && browser_settings::on_this_computer(self.device())
+            && self.kept_store().is_some()
+            && self.why_not_here().is_none();
+        if waits {
+            self.browser.here.hosting.waits.get_or_insert(None);
+        }
+        waits
+    }
+
+    /// Ends that waiting after a while. When to come again.
+    pub(super) fn tend_waiting(&mut self) -> Option<Millis> {
+        let now = self.browser.here.now;
+        let hosting = &mut self.browser.here.hosting;
+        let until = *hosting.waits.as_mut()?.get_or_insert(now + AWAITED);
+        if hosting.is_open || !hosting.is_awaited {
+            hosting.waits = None;
+            return None;
+        }
+        // Or it is known meanwhile that no page runs here.
+        if now < until && self.why_not_here().is_none() {
+            return Some(until);
+        }
+        let hosting = &mut self.browser.here.hosting;
+        (hosting.is_awaited, hosting.waits) = (false, None);
+        self.sync_browser();
+        None
     }
 
     fn hosts(&self) -> bool {
@@ -167,6 +217,7 @@ impl Main {
         }
         let is_open = hosting.is_open;
         if is_open {
+            hosting.is_awaited = false;
             eprintln!("talia: agents work in this app's browser tabs");
         } else if let Some(why) = { hosting.host.as_ref() }.and_then(Host::why_not) {
             eprintln!("talia: agents do not work in this app's browser tabs now: {why}");

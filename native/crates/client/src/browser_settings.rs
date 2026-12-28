@@ -25,6 +25,7 @@ pub const AUTO_SHOW: &str = "browserAutoShowFloatingPreview";
 /// talia's own: new tabs run in this computer's web engine.
 pub const ON_THIS_COMPUTER: &str = "browserOnThisComputer";
 /// What was chosen before that was on by default is settled ([`crate::store::Store::settle_browser`]).
+/// It stands in no file under this name, but is there as long as the file of that is.
 pub const SETTLED: &str = "browserOnThisComputerSettled";
 /// Why they do not, as the person was told last.
 pub const TOLD_WHY_NOT: &str = "browserOnThisComputerTold";

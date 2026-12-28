@@ -1,5 +1,6 @@
 //! Where new tabs open for somebody who has chosen nothing.
 
+use talia_native::web_engine::tab::Tabs;
 use talia_native_client::browser_settings::{ON_THIS_COMPUTER, SETTLED, starts_on};
 
 use super::*;
@@ -96,6 +97,8 @@ fn a_tab_of_the_servers_browser_stays_there_when_the_server_starts_again() {
     trial.agents("opened", "tab_7", &headless);
     trial.runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
+        // The scene has one of its own, which would open again too.
+        main.close_surface("browser:tab-1");
         main.open_surface(Surface::Browser("tab_7".into()));
     });
     trial.tick();
@@ -110,6 +113,92 @@ fn a_tab_of_the_servers_browser_stays_there_when_the_server_starts_again() {
         assert_eq!(asked["url"], AT);
         assert!(trial.engine.1.borrow().is_empty(), "no page runs here");
     }
+}
+
+impl Trial {
+    /// Shows a tab that a person has opened at the server, whose page no browser has yet.
+    fn shows(&mut self, id: &str) {
+        self.agents(
+            "opened",
+            id,
+            &json!({"automationOwner": null, "reveal": true}),
+        );
+        let shown = Surface::Browser(id.to_owned());
+        self.runtime.update(move |app, _| {
+            app.main_mut().expect("main").open_surface(shown);
+        });
+        self.tick();
+    }
+
+    /// Whether the server is asked for pictures of the tab.
+    fn is_watched(&self, id: &str) -> bool {
+        let main = self.runtime.state.main().expect("main");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        actions.iter().any(|action| match action {
+            Action::Watch { watch, .. } => watch.path.contains(id),
+            _ => false,
+        })
+    }
+}
+
+/// The app was closed with a tab that ran here, and the server went on. Were the server asked for its
+/// pictures now, its own browser would have it for good, without the sign-ins.
+#[test]
+fn at_the_start_a_tab_waits_until_the_server_knows_this_app() {
+    let mut trial = on();
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").awaits_server_here();
+    });
+    trial.engine.5.borrow_mut().0 = Some(Tabs::Trying);
+    trial.shows("tab_7");
+    assert!(!trial.is_watched("tab_7"));
+    trial.engine.5.borrow_mut().0 = Some(Tabs::Run);
+    // It is this app's now, which begins its page.
+    trial.hosts();
+    later(10.0);
+    trial.tick();
+    assert!(!trial.is_watched("tab_7"));
+}
+
+#[test]
+fn a_tab_does_not_wait_for_ever_for_the_server_to_know_this_app() {
+    let awaits = |trial: &mut Trial| {
+        trial.runtime.update(|app, _| {
+            app.main_mut().expect("main").awaits_server_here();
+        });
+    };
+    let mut trial = on();
+    awaits(&mut trial);
+    trial.shows("tab_7");
+    assert!(!trial.is_watched("tab_7"));
+    later(3.1);
+    trial.tick();
+    assert!(trial.is_watched("tab_7"));
+    // One that the server's browser has does not wait at all.
+    let mut trial = on();
+    awaits(&mut trial);
+    let headless = json!({"headless": true, "automationOwner": null, "reveal": true});
+    trial.agents("opened", "tab_7", &headless);
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_7".into()));
+    });
+    trial.tick();
+    assert!(trial.is_watched("tab_7"));
+}
+
+/// The server says that its browser has it only a moment after it says that it is there.
+#[test]
+fn what_a_page_of_the_servers_browser_opens_is_not_loaded_here_as_well() {
+    let mut trial = on();
+    trial.hosts();
+    let person = json!({"headless": true, "automationOwner": null, "reveal": true});
+    trial.agents("opened", "tab_7", &person);
+    let popup = json!({"openerTabId": "tab_7", "automationOwner": null, "reveal": null});
+    trial.agents("opened", "tab_8", &popup);
+    assert!(trial.engine.1.borrow().is_empty());
 }
 
 /// A tab that the person sends to the server's browser does not come back to this app, which draws

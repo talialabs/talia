@@ -1270,11 +1270,12 @@ impl Main {
         let is_known = self.tend_engine();
         self.tend_doors();
         self.tend_hosting();
+        let waits = self.tend_waiting();
         if self.browser.here.pages.is_empty() {
-            return (is_known, None);
+            return (is_known, waits);
         }
         self.every_pane(Self::fit_here);
-        let (mut changed, mut due) = (self.tend_driven() || is_known, None::<Millis>);
+        let (mut changed, mut due) = (self.tend_driven() || is_known, waits);
         let mut again = |at: Millis| due = Some(due.map_or(at, |due| due.min(at)));
         if let Some(at) = self.tend_films(now) {
             again(at);

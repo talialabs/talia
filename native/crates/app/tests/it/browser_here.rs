@@ -52,7 +52,8 @@ fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
 fn on() -> Trial {
     with(|store| {
         let on = |_| json!(true);
-        store.change_device("browserOnThisComputer", on).unwrap();
+        let kept = store.change_device("browserOnThisComputer", on);
+        kept.expect("it is kept");
     })
 }
 

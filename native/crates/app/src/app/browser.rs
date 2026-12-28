@@ -762,9 +762,12 @@ impl Main {
     pub(super) fn watch_shown_tab(&mut self) {
         let wanted = self.watched_tab().and_then(|tab| {
             let thread = self.thread_id()?;
-            let is_here = self.browser.threads.get(thread)?.get(tab)?.here;
-            Some((thread.to_owned(), tab.to_owned(), is_here))
+            let known = self.browser.threads.get(thread)?.get(tab)?;
+            Some((thread.to_owned(), known.clone()))
         });
+        let wanted = wanted
+            .filter(|(_, tab)| !self.waits_for_hosting(tab))
+            .map(|(thread, tab)| (thread, tab.id, tab.here));
         let watched = self.page.live.as_ref();
         let watched = watched.map(|live| (live.thread.clone(), live.tab.clone(), live.here));
         if wanted == watched {

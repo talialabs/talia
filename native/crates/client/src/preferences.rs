@@ -1760,6 +1760,8 @@ impl Device {
 }
 
 const DEVICE: &str = "preferences.json";
+/// It is settled for whom pages open on this computer ([`Store::settle_browser`]).
+const SETTLED: &str = "browser-settled";
 
 impl Store {
     /// What was chosen on this device; nothing when the file cannot be read.
@@ -1769,7 +1771,11 @@ impl Store {
         let kept = kept
             .ok()
             .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok());
-        Device(kept.unwrap_or_default())
+        let mut kept = kept.unwrap_or_default();
+        if self.is_settled() {
+            kept.insert(browser_settings::SETTLED.to_owned(), json!(true));
+        }
+        Device(kept)
     }
 
     /// Changes one key of what was chosen, as the file has it now, and gives back all of it.
@@ -1789,18 +1795,21 @@ impl Store {
     }
 
     fn put_device(&self, device: &Device) -> io::Result<()> {
-        let text = Value::Object(device.0.clone()).to_string();
+        let mut kept = device.0.clone();
+        kept.remove(browser_settings::SETTLED);
+        let text = Value::Object(kept).to_string();
         self.put_choice(DEVICE, text.as_bytes())
     }
 
     /// New tabs run on this computer by default, but not for somebody who had that on once and
     /// switched it off when off was the default, of which only the pages' folder is left. Done once
-    /// for all time and in one write, before a page can run and make that folder.
+    /// for all time, before a page can run and make that folder. That it is done has a file of its own:
+    /// a damaged one of the choices is written anew without what stood there.
     ///
     /// # Errors
-    /// When the file cannot be read or written: it stays off, and is done at the next start.
+    /// When a file cannot be read or written: it stays off, and is done at the next start.
     pub fn settle_browser(&self) -> io::Result<()> {
-        if self.device().0.contains_key(browser_settings::SETTLED) {
+        if self.is_settled() {
             return Ok(());
         }
         let _lock = self.hold_choices()?;
@@ -1810,15 +1819,21 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Device::default(),
             Err(error) => return Err(error),
         };
-        if device.0.contains_key(browser_settings::SETTLED) {
+        // Another app that starts now may have done it.
+        if self.is_settled() {
             return Ok(());
         }
         let key = browser_settings::ON_THIS_COMPUTER;
-        if device.kept(key).is_none() && self.browser_folder().join("profiles").is_dir() {
+        if device.kept(key).is_none() && self.browser_folder().join("profiles").try_exists()? {
+            // First this: whatever ends the app now, the next start finds it chosen.
             device.set(key, json!(false));
+            self.put_device(&device)?;
         }
-        device.set(browser_settings::SETTLED, json!(true));
-        self.put_device(&device)
+        self.put_choice(SETTLED, b"")
+    }
+
+    fn is_settled(&self) -> bool {
+        self.folder().join(SETTLED).exists()
     }
 }
 
@@ -2355,18 +2370,48 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_can_not_be_read_is_not_settled_over() {
+    fn a_damaged_file_is_not_settled_over_and_takes_nothing_back() {
         let home = tempfile::tempdir().unwrap();
         let store = Store::in_home(home.path());
-        store.settle_browser().unwrap();
+        std::fs::create_dir_all(store.browser_folder().join("profiles")).unwrap();
         let file = store.folder().join(DEVICE);
-        std::fs::write(&file, "{\"diffLayout\": \"spl").unwrap();
+        let damages = || std::fs::write(&file, "{\"diffLayout\": \"spl").unwrap();
+        damages();
         assert!(store.settle_browser().is_err());
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
             "{\"diffLayout\": \"spl"
         );
         assert!(!opens_here(&store));
+
+        // Settled for one who had chosen nothing, whose pages have a folder by now: damage later, and the
+        // file that the next choice writes, do not make them one who had switched it off.
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        store.settle_browser().unwrap();
+        std::fs::create_dir_all(store.browser_folder().join("profiles")).unwrap();
+        std::fs::write(store.folder().join(DEVICE), "{\"diffLayout\": \"spl").unwrap();
+        store
+            .change_device("diffIgnoreWhitespace", |_| json!(false))
+            .unwrap();
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), None);
+        assert_eq!(opens_here(&store), browser_settings::starts_on());
+    }
+
+    #[test]
+    fn an_app_that_ends_while_it_settles_does_it_at_the_next_start() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        std::fs::create_dir_all(store.browser_folder().join("profiles")).unwrap();
+        store.settle_browser().unwrap();
+        // Between its two writes.
+        std::fs::remove_file(store.folder().join(SETTLED)).unwrap();
+        assert!(!opens_here(&store));
+        store.settle_browser().unwrap();
+        assert_eq!(kept(&store), Some(json!(false)));
+        let text = std::fs::read_to_string(store.folder().join(DEVICE)).unwrap();
+        assert_eq!(text, "{\"browserOnThisComputer\":false}");
     }
 
     fn device(pairs: &[(&str, &str)]) -> Device {

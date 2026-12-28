@@ -463,14 +463,17 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   and the address row are drawn by the same code.
 - It is on for whoever has chosen nothing (`browser_settings::starts_on`), but not before macOS 14, whose WebKit keeps no
   sign-ins for a profile. Off was the default once, and then a switch that was put back left nothing in `preferences.json`.
-  So the first start of a version with the new default settles it, once and in one write, before a page can run
+  So the first start of a version with the new default settles it, once and before a page can run
   (`Store::settle_browser`): `browser/profiles` is there and no value means that somebody had it on and switched it off, and
-  stays off. Only a browser's tab makes that folder. Until it is settled it counts as off. From then on the switch is
+  stays off. Only a browser's tab makes that folder. That it is settled says a file of its own, `browser-settled`: a damaged
+  `preferences.json` is written anew without what stood there. Until it is settled it counts as off. From then on the switch is
   always kept, also as what is the default; the row's arrow and "Restore device defaults" forget it.
 - The tabs of a server on another computer run here only where that server lets others reach its ports
   (`may_forward`), as in upstream's `previewRuntimeFor`: else all of them are in its browser, not only its `localhost`.
 - A tab that is in the server's browser stays there with its sign-ins, also when the server starts again: the app
   asks for the new one with `headless: true`, talia's own field of `preview.open`. A server without it lets the app draw it.
+- The app starts with a tab that ran here before: its pictures are not asked for until the server knows this app, for at
+  most three seconds. The server would give the tab to its own browser, and that for good.
 - With the server on this computer new tabs are the server's own and agents work in them too: see "An agent in a
   tab on this computer". Of a server elsewhere, and before the server knows this app, it is so:
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,
