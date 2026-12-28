@@ -154,8 +154,9 @@ pub(super) struct Player {
     pub(super) desired_rate: f32,
     /// Timestamp of the last positive rate command, throttling unexpected-pause retries.
     pub(super) last_resume: Option<Instant>,
-    /// talia: since when a video from an address stands because nothing of it is left.
-    pub(super) dry_since: Option<Instant>,
+    /// talia: a video from an address that stands because nothing of it is left: since when no more of
+    /// it comes, and up to which second it is there.
+    pub(super) dry: Option<(Instant, f64)>,
     /// Post-seek/resume lower bound holding `time()` during CoreMedia's future-anchored preroll.
     pub(super) playback_floor: Option<playback::PlaybackFloor>,
     /// Latest frame PTS delivered since the last seek/restart/step, used to guard recreation.
@@ -192,7 +193,7 @@ impl Player {
             last_seek_from_play: false,
             desired_rate: 0.0,
             last_resume: None,
-            dry_since: None,
+            dry: None,
             playback_floor: None,
             shown_since_seek: None,
             last_raw_item_time: None,

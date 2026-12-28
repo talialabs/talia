@@ -56,8 +56,10 @@ pub(in crate::video) const REMOTE_SEEK_TIMEOUT: Duration = Duration::from_secs(3
 /// empty. With less it stops again and again on a slow line.
 const RESERVE: f64 = 1.0;
 
-/// talia: a video that ran empty is started again after this time whatever `AVPlayer` says is there.
-const DRY_PATIENCE: Duration = Duration::from_secs(10);
+/// talia: when no more of a video that ran empty comes for this long, a seek to where it stands asks for
+/// it again: after a connection broke `AVPlayer` does not by itself. Told to play with nothing there it
+/// asks too, but then its clock sometimes runs on for many seconds without a picture.
+pub(in crate::video) const DRY_PATIENCE: Duration = Duration::from_secs(10);
 
 /// Maximum retries for a seek interrupted by AVFoundation (`finished == false`) or an exact seek
 /// whose landed `currentTime()` drifted past tolerance.
@@ -125,17 +127,15 @@ pub(in crate::video) fn resume_due(last_resume: Option<Instant>, now: Instant) -
 
 /// talia: whether a video from an address that ran empty goes on: `loaded` is the second up to which it
 /// is there without a gap.
-pub(in crate::video) fn goes_on(
-    loaded: Option<f64>,
-    current: f64,
-    duration: f64,
-    rate: f32,
-    dry: Duration,
-) -> bool {
-    let enough = loaded.is_some_and(|end| {
+pub(in crate::video) fn goes_on(loaded: Option<f64>, current: f64, duration: f64, rate: f32) -> bool {
+    loaded.is_some_and(|end| {
         end - current >= RESERVE * f64::from(rate.max(1.0)) || (duration > 0.0 && end >= duration - 0.25)
-    });
-    enough || dry >= DRY_PATIENCE
+    })
+}
+
+/// talia: `dry` with what is loaded now: its time begins anew when more came.
+pub(in crate::video) fn still_dry(dry: Option<(Instant, f64)>, loaded: f64, now: Instant) -> (Instant, f64) {
+    dry.filter(|(_, had)| loaded <= had + 0.01).unwrap_or((now, loaded))
 }
 
 /// In-flight `AVPlayer` seek sequenced through `seekToTime:toleranceBefore:toleranceAfter:completionHandler:`
