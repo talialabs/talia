@@ -157,7 +157,7 @@ pub(super) fn read(file: &Path, keys: &Keys) -> Result<Jar, Reason> {
             path: one.path,
             secure: one.secure,
             http_only: one.http_only,
-            expires: (one.expires > 0.0).then(|| one.expires - EPOCH),
+            expires: (one.expires > 0.0).then_some(one.expires - EPOCH),
             same_site: one.same_site,
         });
     }
