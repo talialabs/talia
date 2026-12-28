@@ -215,6 +215,7 @@ const HARBOUR: &str = "UEsDBBQAAAAAAABgZFwAAAAAAAAAAAAAAAAGAAAAbm90ZXMvUEsDBBQAA
 /// The tab of an archive, at its top or at the file `open` of it.
 fn archive(app: &mut App, dark: bool, open: Option<&str>) {
     tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
     let Some(main) = app.main_mut() else { return };
     let path = "data/harbour.zip";
     main.open_surface(Surface::File(path.to_owned()));
