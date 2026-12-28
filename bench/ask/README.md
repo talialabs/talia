@@ -18,13 +18,17 @@ node bench/ask/run.mjs "$F" --end            # signs out, deletes all but the re
 It is never part of CI. **It uses the accounts that were signed in.** What keeps it small and apart:
 
 - The agents and the server have a home, a state folder and a port of their own. No sign-in, setting or thread of the
-  machine is read or copied. The agents may edit files, and every other permission they ask for is refused.
+  machine is read or copied. The agents may edit files, and every other permission they ask for is refused. Codex runs commands
+  in its own sandbox without asking: they can read the disk and write to the project and `/tmp`.
+- `claude` and `codex` have to be the programs themselves. A script of that name that sets `CLAUDE_CONFIG_DIR` or `CODEX_HOME`
+  would bring the person's own sign-in back, and `--end` would sign it out.
 - A card ends its run. So do 400,000 input tokens and five minutes.
 - A run starts only if it cannot take the sum over 2,500,000 input tokens. Cached ones count in full. While a turn runs the
   count is an estimate from the size of its context, and the larger of the estimate and the provider's own number counts.
 - The small model that names a thread is not counted.
 
-`results.md` has the table and the last words of each run. "Only in text" means no card and a question mark in those words: read
-them before you believe it. Two runs of each are a hint, not a measurement.
+`results.md` has the table and the last words of each run. "Read it (only in text)" means no card and a
+question mark in those words. It may be the question, or only an offer to do more. A Codex model that has no tool for it is told
+to ask there. Two runs of each are a hint, not a measurement.
 
 Without any account, against the scripted agents of `parity/`: `--scripted --claude <program> --codex <program> --say "PARITY ASK"`.

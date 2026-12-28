@@ -6,7 +6,7 @@
 // no run that could take it over `--most` input tokens (cached ones count in full). The agents have a home of their own under
 // `trial/`: nothing of this machine's settings, sign-ins or threads is read. README.md says how the result is read.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -63,6 +63,10 @@ const env = {
   GIT_CONFIG_NOSYSTEM: "1",
   T3CODE_TELEMETRY_ENABLED: "false",
   DISABLE_AUTOUPDATER: "1",
+  // Claude looks for these in every folder above the project, whatever HOME is: the person's own would be among them.
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+  // Nor the connectors of the account.
+  ENABLE_CLAUDEAI_MCP_SERVERS: "false",
   TALIA_AGENT_SCOPES: "",
   // By which `startServer` finds what is left over.
   PARITY_SANDBOX: root,
@@ -72,8 +76,18 @@ const signedIn = { claude: () => agent("claude", ["auth", "status"]), codex: () 
 
 if (values.end) {
   if (!existsSync(root)) process.exit(0);
-  if (signedIn.claude()) agent("claude", ["auth", "logout"]);
-  if (signedIn.codex()) agent("codex", ["logout"]);
+  // What a trial that was killed hard has left: only what has this folder's mark.
+  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid)) {
+    try {
+      if (readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").includes(`PARITY_SANDBOX=${root}`)) process.kill(Number(pid), "SIGKILL");
+    } catch {
+      // Not ours to read, or gone meanwhile.
+    }
+  }
+  const still = [];
+  if (signedIn.claude() && !agent("claude", ["auth", "logout"])) still.push("Claude");
+  if (signedIn.codex() && !agent("codex", ["logout"])) still.push("Codex");
+  if (still.length > 0) refuse(`${still.join(" and ")} did not sign out, so nothing is deleted. Try again, or end the session on the provider's page and delete ${root}`);
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   console.log(`signed out, and ${root} is deleted. The results stay in ${folder}`);
   process.exit(0);
@@ -139,6 +153,8 @@ writeFileSync(
 );
 
 let server;
+/** A run that goes on although it was stopped: nothing counts it any more, so the trial ends. */
+let unstopped;
 const results = [];
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.on(signal, () => {
@@ -199,12 +215,12 @@ async function play(rpc, setup, task, time) {
       decline(payload.requestId);
     }
     if (type === "provider-turn.updated") {
-      // While it runs only the size of the context is told: each new size is one more request of the model that read all of it.
-      const size = payload.tokenUsage?.usedTokens ?? 0;
-      if (size !== seen.last) seen.guess += size;
-      seen.last = size;
-      const { inputTokens = 0, otherUsage } = payload.turnTokenUsage ?? {};
-      seen.told = Math.max(seen.told, inputTokens + (otherUsage?.inputTokens ?? 0));
+      // While it runs only what the last request read is told: each new number is one more request.
+      const read = payload.tokenUsage?.inputTokens;
+      if (read !== undefined && read !== seen.last) [seen.guess, seen.last] = [seen.guess + read, read];
+      const { inputTokens = 0, otherUsage, hasSubagents } = payload.turnTokenUsage ?? {};
+      // What subagents took is not always told.
+      seen.told = Math.max(seen.told, inputTokens + (otherUsage?.inputTokens ?? (hasSubagents ? each : 0)));
     }
     wake();
   });
@@ -224,7 +240,7 @@ async function play(rpc, setup, task, time) {
     if (!ended) note = "stopped: too long";
     else if (!seen.card) note = "stopped: too many tokens";
     if (seen.run) await dispatch({ type: "run.interrupt", runId: seen.run }).catch(() => {});
-    await until(over, 20_000);
+    if (!(await until(over, 20_000))) unstopped = `${id} did not stop`;
   } else if (seen.status !== "completed" && !seen.card) note = seen.status;
   // The count of the turn comes just after its end, and Codex sends its questions with the last words.
   await delay(1500);
@@ -232,8 +248,9 @@ async function play(rpc, setup, task, time) {
   const asked = seen.card ? "card" : seen.words.includes("?") ? "only in text" : "no";
   return {
     setup: setup.name, model: setup.model, task: task.name, time, asked, note,
-    // A run that was cut short says nothing about what it would have done.
-    good: note ? undefined : task.must ? asked === "card" : asked === "no",
+    // A run that was cut short says nothing about what it would have done. A question mark in the last words may be the question or an
+    // offer to do more, and a Codex model without the tool is told to ask there: a person has to read it.
+    good: note || asked === "only in text" ? undefined : task.must ? asked === "card" : asked === "no",
     // Not told is not nothing: a run that was stopped early may have no count.
     tokens: Math.max(seen.told, seen.guess) || each, declined: seen.declined, questions: seen.card, words: seen.words,
   };
@@ -243,10 +260,10 @@ function report(spent, left) {
   const lines = ["| | task A: must ask | task C: must not ask | input tokens |", "| --- | --- | --- | --- |"];
   for (const { name } of SETUPS) {
     const mine = results.filter((one) => one.setup === name);
-    const cell = (task) => mine.filter((one) => one.task === task).map((one) => one.note || `${one.good ? "good" : "BAD"} (${one.asked})`).join(", ");
+    const cell = (task) => mine.filter((one) => one.task === task).map((one) => one.note || (one.good === undefined ? `read it (${one.asked})` : `${one.good ? "good" : "BAD"} (${one.asked})`)).join(", ");
     lines.push(`| ${name} | ${cell("A")} | ${cell("C")} | ${mine.reduce((sum, one) => sum + one.tokens, 0)} |`);
   }
-  lines.push("", `${results.length} runs, ${spent} input tokens of ${most} at most.${left ? ` ${left} runs were not started: they could have gone over it.` : ""}`);
+  lines.push("", `${results.length} runs, ${spent} input tokens of ${most} at most.${left ? ` ${left} runs were not started: ${unstopped ?? "they could have gone over it"}.` : ""}`);
   lines.push("", "The last words of each run, to be read by a person (\"only in text\" is no more than a question mark in them):", "");
   for (const one of results) lines.push(`- **${one.setup}, ${one.task}, ${one.time}**: ${(one.questions?.join(" / ") ?? one.words).replaceAll(/\s+/g, " ").slice(-400)}`);
   return `${lines.join("\n")}\n`;
@@ -263,16 +280,15 @@ try {
     const model = await codexModel(rpc);
     for (const setup of SETUPS) if (setup.agent === "codex") setup.model = model;
   }
-  // The first round has one run of each setup: what they take is known before the rest starts.
   const queue = [];
-  for (let time = 1; time <= times; time += 1) for (const task of TASKS) queue.push(SETUPS.map((setup) => [setup, task, time]));
-  let [spent, left] = [0, 0];
-  for (const round of queue) {
-    // Each may take `each`, and a little more until it is stopped.
-    const room = Math.max(0, Math.floor((most - spent) / (each * 1.25)));
-    left += Math.max(0, round.length - room);
+  for (let time = 1; time <= times; time += 1) for (const task of TASKS) for (const setup of SETUPS) queue.push([setup, task, time]);
+  let [spent, left] = [0, queue.length];
+  while (queue.length > 0 && !unstopped) {
+    // Each may take `each`, and a little more until it is stopped. Four at a time, and fewer near the end.
+    const room = Math.min(4, Math.floor((most - spent) / (each * 1.25)));
+    if (room < 1) break;
     const played = await Promise.all(
-      round.slice(0, room).map(([setup, task, time]) =>
+      queue.splice(0, room).map(([setup, task, time]) =>
         play(rpc, setup, task, time).catch((error) => ({ setup: setup.name, task: task.name, time, asked: "no", note: `failed: ${error.message}`, tokens: each, declined: 0, words: "" })),
       ),
     );
@@ -281,6 +297,7 @@ try {
       spent += one.tokens;
       console.log(`${one.setup}, ${one.task}, ${one.time}: ${one.note || `asked: ${one.asked}`}, ${one.tokens} tokens; ${spent} so far`);
     }
+    left = queue.length;
     writeFileSync(join(folder, "results.json"), JSON.stringify(results, undefined, 2));
     writeFileSync(join(folder, "results.md"), report(spent, left));
   }
