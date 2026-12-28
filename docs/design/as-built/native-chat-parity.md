@@ -22,9 +22,9 @@ counts as "same" where the same can be done.
 | GitHub alerts (`> [!NOTE]`): a label and a colour | `app/src/callouts.rs`, "★ Insight" blocks too | same |
 | `<details>`/`<summary>`, closed until pressed | `client/src/details.rs`, `app/src/answer.rs` | same |
 | Codex inline directives (file citation as a link, follow-up as its label) | `client/src/directives.rs` | same |
-| `$skill` in an answer as a chip | plain words (chips only in sent messages) | missing |
-| Quote link (`t3-citation:`) in an answer as a citation chip | a plain link | missing |
-| Workflow run link opens the Workflows page | goes the way of a web link | missing |
+| `$skill` in an answer as a chip | a chip, for a skill the provider has (`events_view.rs`) | same |
+| Quote link (`t3-citation:`) in an answer as a citation chip | a card, as in a sent message (`quotes_view.rs`) | same |
+| Workflow run link opens the Workflows page | the page, at that run (`links_view.rs`) | same |
 | Codex artifact template card | shown as written | missing |
 | Task boxes pressed | files and pull requests only upstream | same |
 

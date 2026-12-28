@@ -123,6 +123,7 @@ pub mod missing_folder;
 pub mod model_editor;
 pub mod model_picker;
 mod moving;
+pub mod native_work;
 pub mod navigate;
 pub(crate) mod news;
 pub mod notices;
@@ -795,6 +796,7 @@ pub struct Main {
     pub pdf: pdf::State,
     pub details_card: details_card::State,
     pub publish: publish::State,
+    native_work: native_work::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
     pub browser_settings: browser_settings::State,
@@ -2322,6 +2324,7 @@ impl Main {
             pdf: pdf::State::default(),
             details_card: details_card::State::default(),
             publish: publish::State::default(),
+            native_work: native_work::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
             browser_settings: browser_settings::State::default(),

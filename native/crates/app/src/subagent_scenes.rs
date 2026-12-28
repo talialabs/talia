@@ -486,3 +486,42 @@ pub(crate) fn child(app: &mut App, dark: bool) {
         row.section = Section::Unlisted;
     }
 }
+
+/// The window "Subagent work" over the thread of an Antigravity subagent.
+pub(crate) fn work(app: &mut App, dark: bool) {
+    child(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        let row = Arc::make_mut(row);
+        row.provider = "antigravity".into();
+        row.selection.instance_id = "antigravity".into();
+    }
+    main.open_native_work("t1");
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == "orchestration.getNativeChildWork" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let step = |index: u64, kind: &str, text: &str| json!({"index": index, "type": kind, "status": "DONE", "text": text, "toolCalls": []});
+    let read = json!({"index": 2, "type": "TOOL_CALL", "status": "RUNNING", "text": null,
+        "toolCalls": [{"name": "read_file", "input": "tank/dipstick.txt"}]});
+    if let Some(number) = asked {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(json!({"children": [
+                {"conversationId": "c1", "role": "Gauger", "truncated": true,
+                 "prompt": "Read the dipstick and say what is left.",
+                 "steps": [step(1, "PLANNER_RESPONSE", "The tank holds 41 litres."), read]},
+                {"conversationId": "c2", "role": "", "truncated": false,
+                 "prompt": "Find last month's readings.", "steps": null},
+            ]})),
+        });
+    }
+}
