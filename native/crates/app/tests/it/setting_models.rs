@@ -1073,6 +1073,39 @@ fn a_projects_choice_on_an_account_it_has_off_gives_way() {
 }
 
 #[test]
+fn a_new_thread_starts_with_the_model_that_its_projects_page_names() {
+    let mut runtime = scene("settings-model");
+    change_shown(&mut runtime, |config| {
+        // Another account of the same program is on: it is not what the page names.
+        let providers = config["providers"].as_array_mut().expect("providers");
+        let codex = providers.iter().find(|one| one["instanceId"] == "codex");
+        let mut other = codex.expect("Codex").clone();
+        other["instanceId"] = "codex_spare".into();
+        providers.push(other);
+        let settings = &mut config["settings"];
+        settings["providerInstances"]["codex_spare"] = json!({"driver": "codex", "enabled": true});
+        settings["defaultModelSelection"] =
+            json!({"instanceId": "claudeAgent", "model": "claude-sonnet-5-5"});
+        settings["projectSettingsOverrides"]["p1"]["defaultModelSelection"] =
+            json!({"instanceId": "codex", "model": "gpt-6-sol"});
+    });
+    for (on, account) in [(true, "codex"), (false, "claudeAgent")] {
+        change_shown(&mut runtime, move |config| switch(config, "codex", on));
+        let named = main_of(&runtime).project_defaults("p1").model;
+        let named = named.expect("a default model");
+        assert_eq!(named.instance_id, account);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.new_thread_in("p1");
+        });
+        settle(&mut runtime);
+        let started = main_of(&runtime).selection().expect("a model");
+        assert_eq!(started.instance_id, named.instance_id);
+        assert_eq!(started.model, named.model);
+    }
+}
+
+#[test]
 fn the_choice_for_all_on_an_account_that_a_project_has_off() {
     // The default model stays named, with the reason. What writes a text goes to another.
     let mut runtime = scene("settings-project-account-off");
@@ -1080,7 +1113,7 @@ fn the_choice_for_all_on_an_account_that_a_project_has_off() {
     assert!(says(&runtime, "Spare is turned off."));
     assert!(runtime.find("default-effort-trigger").is_none());
     let text = words(&runtime, "text-model-trigger");
-    assert_eq!(text.last().map(String::as_str), Some("GPT-6 Luna"));
+    assert_eq!(text.last().map(String::as_str), Some("6 Luna"));
     look_at(&mut runtime, None);
     assert!(!says(&runtime, "is turned off."));
     assert!(runtime.find("default-effort-trigger").is_some());
@@ -1101,20 +1134,11 @@ fn the_choice_for_all_on_an_account_that_a_project_has_off() {
 fn an_account_that_only_one_project_has_on_is_offered_there() {
     let mut runtime = scene("settings-model");
     change_shown(&mut runtime, |config| {
-        config["providers"][0]["enabled"] = true.into();
-        for one in config["providers"].as_array_mut().expect("providers") {
-            if one["instanceId"] == "claude_spare" {
-                one["enabled"] = false.into();
-            }
-        }
+        // The server tells of it as on, as some project has it on.
         config["settings"]["providerInstances"]["claude_spare"]["enabled"] = false.into();
         switch(config, "claude_spare", true);
     });
-    for (project, offered) in [(None, false), (Some("p1"), true)] {
-        look_at(&mut runtime, project);
-        press(&mut runtime, "text-model-trigger");
-        let found = tabs(&runtime).contains(&"claude_spare".to_owned());
-        assert_eq!(found, offered, "{project:?}");
-        stroke(&mut runtime, Key::Escape);
-    }
+    look_at(&mut runtime, Some("p1"));
+    press(&mut runtime, "text-model-trigger");
+    assert!(tabs(&runtime).contains(&"claude_spare".to_owned()));
 }

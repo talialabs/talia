@@ -46,7 +46,8 @@ const CASES = [
   { name: "every account but a generator", all: { [TEXT]: sol, [WRITER]: second, textGenerators: { openai: api() } }, own: off("codex", "claudeAgent", "spare", "words", "pi") },
   { name: "a generator is no account", all: { [TEXT]: on("openai", "wave-1"), [WRITER]: on("openai", "wave-1"), [GUIDE]: second, textGenerators: { openai: api() } }, own: off("openai", "spare") },
   { name: "a generator that is off", all: { [TEXT]: sol, textGenerators: { openai: api({ enabled: false }) } }, own: { [TEXT]: on("openai", "wave-1"), [WRITER]: on("openai", "wave-1") } },
-  { name: "one that only this project has on", all: { [TEXT]: sol, providerInstances: { ...instances, spare: { driver: "codex", enabled: false } } }, own: { providerInstances: { spare: { enabled: true } }, [TEXT]: second }, providers: [codex, claude, { ...spare, enabled: false }] },
+  // The server tells of an account as on where any project has it on.
+  { name: "one that only this project has on", all: { [TEXT]: sol, providerInstances: { ...instances, spare: { driver: "codex", enabled: false } } }, own: { providerInstances: { spare: { enabled: true } }, [TEXT]: second }, providers: [codex, claude, spare] },
   { name: "a model of the person's own", all: { [DEFAULT]: on("claudeAgent", "mine"), [TEXT]: sol, providerInstances: { ...instances, claudeAgent: { driver: "claudeAgent", enabled: true, config: { customModels: ["mine"] } } } }, own: off("codex"), providers: [codex, { ...claude, models: [...claude.models, model("mine", "Mine", { isCustom: true })] }, spare] },
   { name: "its default model is hidden", all: { [DEFAULT]: opus, [TEXT]: sol, providerModelPreferences: { spare: { hiddenModels: ["gpt-6-sol"], modelOrder: [] } } }, own: { [DEFAULT]: second } },
   { name: "it picks a default by itself", all: { [DEFAULT]: second, [TEXT]: sol }, own: { ...off("codex"), [DEFAULT]: null } },

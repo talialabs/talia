@@ -77,8 +77,34 @@ fn takes_over(settings: &Value, project: &str, default: &Value) -> Option<Value>
     })
 }
 
-/// The settings that hold for `project`: a model of its own counts only while the project may use
-/// its account.
+/// The model that `key` holds for `project`: one of its own counts only while the project may use
+/// its account. Its own nothing is one too: a default that is picked by itself.
+fn model<'a>(held: &'a Value, project: &str, key: &str) -> &'a Value {
+    let all = &held[key];
+    let own = held["projectSettingsOverrides"][project].get(key);
+    let Some(own) = own else {
+        return all;
+    };
+    let Some(id) = own["instanceId"].as_str() else {
+        return own;
+    };
+    let may = match key {
+        TEXT | WRITER => can_write(held, project, id),
+        _ => is_on(held, project, id),
+    };
+    let model = own["model"].as_str().unwrap_or_default();
+    if !may || key == DEFAULT && is_hidden(held, id, model) {
+        return all;
+    }
+    own
+}
+
+/// The default model that holds for `project`, for its page and for its new threads.
+pub(crate) fn default_model<'a>(held: &'a Value, project: &str) -> &'a Value {
+    model(held, project, DEFAULT)
+}
+
+/// The settings that hold for `project`.
 fn settings(held: &Value, project: &str) -> Value {
     let mut all = preferences::effective(held, Some(project));
     let entry = &held["projectSettingsOverrides"][project];
@@ -86,16 +112,8 @@ fn settings(held: &Value, project: &str) -> Value {
         return all;
     }
     for key in [DEFAULT, TEXT, WRITER, GUIDE] {
-        let Some(id) = entry[key]["instanceId"].as_str() else {
-            continue;
-        };
-        let may = match key {
-            TEXT | WRITER => can_write(held, project, id),
-            _ => is_on(held, project, id),
-        };
-        let model = entry[key]["model"].as_str().unwrap_or_default();
-        if !may || key == DEFAULT && is_hidden(held, id, model) {
-            all[key] = held[key].clone();
+        if entry.get(key).is_some() {
+            all[key] = model(held, project, key).clone();
         }
     }
     let writes = all[TEXT]["instanceId"].as_str();
@@ -134,6 +152,7 @@ mod tests {
     use crate::catalog;
     use crate::settings::{Config, defaults, selection};
     use crate::text_generators::{self, Generator};
+    use crate::threads;
     use crate::wire::ModelSelection;
     use crate::writers::{self, Known};
 
@@ -159,6 +178,9 @@ mod tests {
             assert_eq!(json!(on), case["on"], "{name}");
             let default = defaults(&config).effective.map(|one| one.instance_id);
             assert_eq!(json!(default), case["default"], "{name}");
+            // A new thread starts with what the page names.
+            let started = threads::configured_model(&whole, "p");
+            assert_eq!(started, selection(&case["held"][DEFAULT]), "{name}");
 
             let all = text_generators::all(config.settings());
             let all: Vec<(Generator, Known<'_>)> = { all.into_iter() }

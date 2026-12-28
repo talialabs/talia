@@ -5709,7 +5709,7 @@
       }
      }
     ],
-    "enabled": false,
+    "enabled": true,
     "installed": true,
     "status": "ready",
     "auth": {
@@ -5794,8 +5794,14 @@
   "note": null,
   "shown": {
    "textGenerationModelSelection": {
-    "instanceId": "codex",
-    "model": "gpt-6-luna"
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
    },
    "sourceControlWriterModelSelection": null,
    "reviewGuideModelSelection": null
