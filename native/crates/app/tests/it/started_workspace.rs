@@ -3,7 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native_client::{Action, Refusal};
+use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::ways;
 use crate::window::{actions, main_of};
@@ -72,4 +72,55 @@ fn the_current_checkout_sends_as_always() {
 fn a_thread_with_a_message_has_no_choice() {
     let runtime = scene("git");
     assert!(runtime.find("card-started-workspace").is_none());
+}
+
+#[test]
+fn a_new_access_mode_is_set_before_the_worktree_is_made() {
+    let mut runtime = scene("unstarted");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_access("approval-required");
+    });
+    settle(&mut runtime);
+    choose_and_send(&mut runtime, "workspace:worktree", "Light the lamp");
+    let (number, payload) = asked(&runtime, "orchestration.dispatchCommand").expect("the mode");
+    assert_eq!(payload["type"], "thread.runtime-mode.set");
+    assert_eq!(payload["runtimeMode"], "approval-required");
+    assert!(asked(&runtime, "orchestration.launchThread").is_none());
+
+    ways::reply(&mut runtime, number, Ok(json!({"sequence": 1})));
+    let (_, payload) = asked(&runtime, "orchestration.launchThread").expect("launched");
+    assert_eq!(payload["runtimeMode"], "approval-required");
+}
+
+#[test]
+fn a_launch_without_an_answer_says_that_it_may_have_arrived() {
+    let mut runtime = scene("unstarted");
+    choose_and_send(&mut runtime, "workspace:worktree", "Light the lamp");
+    let (number, _) = asked(&runtime, "orchestration.launchThread").expect("launched");
+    // A second press while it is on its way sends nothing.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.replace_text("And the horn");
+    });
+    runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+    settle(&mut runtime);
+    assert!(ways::sent(&runtime).is_empty());
+    assert_eq!(
+        asked(&runtime, "orchestration.launchThread").map(|it| it.0),
+        Some(number)
+    );
+
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection closed.".to_owned(),
+    };
+    ways::reply(&mut runtime, number, Err(lost));
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "Light the lamp\n\nAnd the horn"
+    );
+    let said = runtime.elements().into_iter().filter_map(|one| one.text);
+    let said = said.collect::<Vec<_>>().join("\n");
+    assert!(said.contains("before you send it again"), "{said}");
 }

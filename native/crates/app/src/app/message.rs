@@ -258,6 +258,10 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
+        // Nothing goes beside the message that is making the thread's worktree.
+        if self.is_launching_worktree(&thread) {
+            return true;
+        }
         let attached =
             !self.pictures().is_empty() || !self.files().is_empty() || self.is_awaited(&thread);
         if text.is_empty() && !attached {
@@ -348,7 +352,7 @@ impl Main {
             return true;
         }
         if self.chooses_new_worktree() {
-            return self.launch_started(thread, then, tx);
+            return self.launch_started(thread, then, step, tx);
         }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
