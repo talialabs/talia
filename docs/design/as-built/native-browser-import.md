@@ -14,7 +14,9 @@ Unlike upstream:
   is left after a crash. What SQLite puts beside a WAL database while it is read is the same in both.
 - Whether a Firefox holds `.parentlock` is asked with `F_GETLK`. Upstream takes the lock for a moment through
   `python3`, and says "not running" without Python.
-- The keyring is asked over D-Bus by the app itself (`keyring.rs`), not by a helper with libsecret. The
-  password comes over the person's own bus as it is; whoever can listen there can ask the keyring itself.
+- The keyring is asked over D-Bus by the app itself (`keyring.rs`), not by a helper with libsecret. It
+  comes enciphered as libsecret asks for it, and plain only from a keyring that knows nothing else.
+- A keyring that refuses to hand the password out (`GetSecret`) ends the import. Upstream's helper takes that for
+  no password, and goes on with the cookies that need none.
 - `list` and `read` hand on one of upstream's reasons and never the error of a library, which could name a
   file.

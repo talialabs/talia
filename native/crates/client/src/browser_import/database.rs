@@ -27,7 +27,7 @@ impl From<Failed> for Reason {
 /// Opens a file for one reading. All that is asked of it is of one moment, whatever a browser that is
 /// started meanwhile writes.
 pub(super) fn open(file: &Path) -> Result<Connection, Failed> {
-    // Without `SQLITE_OPEN_URI`: a path is never read as more than a path.
+    // SQLite would read more into a name that begins with "file:". A whole path never does.
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let database = Connection::open_with_flags(file, flags)?;
     // One that is locked is not waited for, as upstream does not.

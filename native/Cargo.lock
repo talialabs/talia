@@ -5452,6 +5452,7 @@ dependencies = [
  "icu_properties",
  "jiff",
  "nix",
+ "num-bigint 0.5.1",
  "png",
  "rcgen",
  "regex",

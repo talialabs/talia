@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use cbc::cipher::block_padding::Pkcs7;
+use cbc::cipher::{BlockEncryptMut as _, KeyIvInit as _};
 use rune_dbus::{
     CallContext, Connection, DbusDecode as _, Decoder, EncodedBody, Interface, MethodError,
     ObjectPath, PollSource, Value, poll_until,
@@ -15,6 +17,7 @@ use rune_dbus::{
 
 use crate::browser_import::Reason;
 use crate::browser_import::keyring::ask;
+use crate::browser_import::keyring::session::{ALGORITHM, Half};
 
 const CALL: Duration = Duration::from_secs(10);
 const ITEM: &str = "/org/freedesktop/secrets/collection/login/1";
@@ -28,12 +31,17 @@ enum Answer {
     No,
     /// Says yes and leaves it locked.
     Lies,
+    /// Cannot ask, and stays locked.
+    Fails,
     /// Is gone before the person answers.
     Leaves,
 }
 
 struct Keyring {
     has_item: bool,
+    /// It knows no other way than "plain".
+    is_plain: bool,
+    key: Mutex<Option<[u8; 16]>>,
     is_locked: AtomicBool,
     answer: Answer,
     /// None: it refuses to hand the password out.
@@ -63,9 +71,21 @@ impl Interface for Service {
         }
         match member {
             "OpenSession" => {
-                assert_eq!(String::decode(args)?, "plain");
-                assert_eq!(Value::decode(args)?.as_str(), Some(""));
+                let (algorithm, theirs) = (String::decode(args)?, Value::decode(args)?);
                 let session = path("/org/freedesktop/secrets/session/1");
+                if algorithm == ALGORITHM {
+                    if it.is_plain {
+                        let name = "org.freedesktop.DBus.Error.NotSupported";
+                        return Err(MethodError::custom(name, "made-up"));
+                    }
+                    let half = Half::new().unwrap();
+                    let key = half.key(theirs.as_bytes().unwrap()).unwrap();
+                    *it.key.lock().unwrap() = Some(key.0);
+                    let own = Value::Bytes(half.public().to_vec());
+                    return Ok(EncodedBody::encode(&(own, session))?);
+                }
+                assert!(it.is_plain, "it is asked for less than it can");
+                assert_eq!((algorithm.as_str(), theirs.as_str()), ("plain", Some("")));
                 Ok(EncodedBody::encode(&(Value::Str(String::new()), session))?)
             }
             "SearchItems" => {
@@ -96,6 +116,9 @@ impl Interface for Prompt {
     fn call(&self, ctx: &CallContext<'_>, member: &str, args: &mut Decoder<'_>) -> Said {
         assert_eq!(member, "Prompt");
         assert_eq!(String::decode(args)?, "");
+        if self.0.answer == Answer::Fails {
+            return Err(MethodError::failed("made-up"));
+        }
         if self.0.answer == Answer::Yes {
             self.0.is_locked.store(false, Ordering::SeqCst);
         }
@@ -128,8 +151,13 @@ impl Interface for Item {
             let name = "org.freedesktop.Secret.Error.IsLocked";
             return Err(MethodError::custom(name, "made-up"));
         };
-        let none: Vec<u8> = Vec::new();
-        let secret = (session, none, secret.as_bytes().to_vec(), "text/plain");
+        let (mut iv, mut secret) = (Vec::new(), secret.as_bytes().to_vec());
+        if let Some(key) = *self.0.key.lock().unwrap() {
+            iv = vec![7; 16];
+            let cipher = cbc::Encryptor::<aes::Aes128>::new_from_slices(&key, &iv).unwrap();
+            secret = cipher.encrypt_padded_vec_mut::<Pkcs7>(&secret);
+        }
+        let secret = (session, iv, secret, "text/plain");
         Ok(EncodedBody::encode(&(secret,))?)
     }
 
@@ -232,6 +260,8 @@ fn serve(bus: &Bus, keyring: &Arc<Keyring>) -> Serving {
 fn a_password_comes_from_the_keyring_as_upstreams_helper_gets_it() {
     let keyring = |is_locked, answer, secret| Keyring {
         has_item: true,
+        is_plain: false,
+        key: Mutex::default(),
         is_locked: AtomicBool::new(is_locked),
         answer,
         secret,
@@ -249,6 +279,19 @@ fn a_password_comes_from_the_keyring_as_upstreams_helper_gets_it() {
             "unlocked unasked",
             keyring(true, Answer::Unasked, some),
             Ok("made-up \t\n"),
+        ),
+        (
+            "without a cipher",
+            Keyring {
+                is_plain: true,
+                ..keyring(false, Answer::No, some)
+            },
+            Ok("made-up \t\n"),
+        ),
+        (
+            "cannot ask",
+            keyring(true, Answer::Fails, some),
+            Err(Reason::NeedsKeychainApproval),
         ),
         (
             "refused",

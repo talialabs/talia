@@ -211,7 +211,18 @@ fn available(id: SourceId, computer: &Computer) -> Result<Installed, Reason> {
     }
     let others = roots.split_off(1);
     let root = roots.remove(0);
-    let mut profiles = profiles_in(id, computer.platform, &root);
+    let mut profiles: Vec<SourceProfile> = Vec::new();
+    for profile in profiles_in(id, computer.platform, &root) {
+        // Two entries of a Firefox can name one folder, which upstream looks at on Linux alone.
+        let whole = resolved(&root, &profile.directory);
+        if computer.platform == Platform::Mac
+            || !profiles
+                .iter()
+                .any(|one| resolved(&root, &one.directory) == whole)
+        {
+            profiles.push(profile);
+        }
+    }
     // Those of a second installation have their whole path, so that they are read from there.
     for other in others {
         for mut profile in profiles_in(id, computer.platform, &other) {

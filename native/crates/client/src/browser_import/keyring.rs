@@ -1,8 +1,7 @@
 //! The password of a Chromium in the keyring of a Linux desktop: the Secret Service, asked over the
 //! session bus as upstream's helper asks it through libsecret (`native/browser-secret/main.c`).
 //!
-//! The answer comes over the person's own bus as it is ("plain"). Who can listen there can ask the
-//! keyring itself.
+//! The answer is enciphered, unless the keyring cannot do that: the same as libsecret.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -10,6 +9,10 @@ use std::time::Duration;
 use rune_dbus::{Connection, DecodeBody, EncodeBody, Error, MatchRule, ObjectPath, Value};
 
 use super::{Reason, Secret};
+
+pub(super) mod session;
+
+use session::{ALGORITHM, Half, Key};
 
 const NAME: &str = "org.freedesktop.secrets";
 const PATH: &str = "/org/freedesktop/secrets";
@@ -93,25 +96,47 @@ impl Service<'_> {
     }
 }
 
-pub(super) fn ask(bus: &Connection, application: &str) -> Result<Secret, Reason> {
-    let opened = bus
-        .call_message_with_options(
+/// Who has the keyring, the session, and the key of what is said in it.
+fn open_session(bus: &Connection) -> Result<(String, ObjectPath, Option<Key>), Reason> {
+    let opens = |algorithm: &str, input: Value| {
+        let args = (algorithm, input);
+        let open = "OpenSession";
+        bus.call_message_with_options(
             Some(NAME),
             PATH,
             Some(SERVICE),
-            "OpenSession",
-            &("plain", Value::Str(String::new())),
+            open,
+            &args,
             CALL,
             None,
             false,
         )
-        .map_err(refusal)?;
-    let owner = opened.header.sender.clone();
-    let (_, session): (Value, ObjectPath) = opened.decode_body().map_err(refusal)?;
-    let service = Service {
-        bus,
-        owner: owner.ok_or(Reason::KeychainUnavailable)?,
     };
+    let half = Half::new().ok_or(Reason::KeychainUnavailable)?;
+    let (opened, half) = match opens(ALGORITHM, Value::Bytes(half.public().to_vec())) {
+        Err(error) if error.error_name() == Some("org.freedesktop.DBus.Error.NotSupported") => {
+            (opens("plain", Value::Str(String::new())), None)
+        }
+        opened => (opened, Some(half)),
+    };
+    let opened = opened.map_err(refusal)?;
+    let owner = opened.header.sender.clone();
+    let (theirs, session): (Value, ObjectPath) = opened.decode_body().map_err(refusal)?;
+    let key = match half {
+        Some(half) => {
+            let theirs = theirs.unwrap_variants().as_bytes();
+            let key = theirs.and_then(|theirs| half.key(theirs));
+            Some(key.ok_or(Reason::KeychainUnavailable)?)
+        }
+        None => None,
+    };
+    let owner = owner.ok_or(Reason::KeychainUnavailable)?;
+    Ok((owner, session, key))
+}
+
+pub(super) fn ask(bus: &Connection, application: &str) -> Result<Secret, Reason> {
+    let (owner, session, key) = open_session(bus)?;
+    let service = Service { bus, owner };
     // By this alone, as Chromium finds it: older entries do not name their kind.
     let attributes = HashMap::from([("application".to_owned(), application.to_owned())]);
     let (open, locked): (Vec<ObjectPath>, Vec<ObjectPath>) =
@@ -119,7 +144,8 @@ pub(super) fn ask(bus: &Connection, application: &str) -> Result<Secret, Reason>
     let item = match (open.first(), locked.first()) {
         (Some(item), _) => item,
         (None, Some(item)) => {
-            service.unlock(item)?;
+            // However that went: what counts is whether it is open then, which is asked below.
+            let _ = service.unlock(item);
             item
         }
         (None, None) => return Err(Reason::KeychainItemMissing),
@@ -130,7 +156,7 @@ pub(super) fn ask(bus: &Connection, application: &str) -> Result<Secret, Reason>
         return Err(Reason::NeedsKeychainApproval);
     }
     type Handed = (ObjectPath, Vec<u8>, Vec<u8>, String);
-    let ((_, _, secret, _),): (Handed,) = bus
+    let ((_, iv, secret, _),): (Handed,) = bus
         .call_with_options(
             Some(&service.owner),
             item.as_str(),
@@ -142,5 +168,9 @@ pub(super) fn ask(bus: &Connection, application: &str) -> Result<Secret, Reason>
             true,
         )
         .map_err(refusal)?;
+    let secret = match key {
+        Some(key) => key.open(&iv, &secret).ok_or(Reason::KeychainUnavailable)?,
+        None => secret,
+    };
     Secret::new(String::from_utf8_lossy(&secret).into_owned()).ok_or(Reason::KeychainItemMissing)
 }

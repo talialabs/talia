@@ -93,6 +93,7 @@ base64 = "0.22.1"
 # The cookies of another browser, for `browser_import`: AES-128 in CBC, which ring has not (MIT or Apache-2.0), and SQLite
 # as the server has it (public domain; C, compiled in).
 aes = "0.8.4"
+num-bigint = "0.5.1"
 cbc = { version = "0.1.2", features = ["alloc", "block-padding"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }

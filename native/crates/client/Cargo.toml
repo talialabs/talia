@@ -63,6 +63,7 @@ rustix.workspace = true
 talia-managed-policy.workspace = true
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+num-bigint.workspace = true
 rune-dbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
