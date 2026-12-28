@@ -58,6 +58,8 @@ pub struct Edit {
     pub asking_when: bool,
     /// What the commands of a new binding are searched for, while its list is open.
     pub picking: Option<TextEdit>,
+    /// The list of the condition's menus that is open.
+    pub list: Option<String>,
 }
 
 impl Edit {
@@ -167,6 +169,7 @@ impl Main {
             recording: !when,
             asking_when: when,
             picking: None,
+            list: None,
         });
     }
 
@@ -181,7 +184,33 @@ impl Main {
             recording: false,
             asking_when: false,
             picking: Some(TextEdit::default()),
+            list: None,
         });
+    }
+
+    /// A press in the menus of the condition: it is read from the field, changed and written
+    /// back. A field that cannot be read is left as it is.
+    pub fn change_condition(&mut self, change: impl FnOnce(Option<When>) -> Option<When>) {
+        let Some(edit) = self.binding_edit_mut() else {
+            return;
+        };
+        edit.list = None;
+        if let Ok(node) = edit.condition() {
+            let words = page::words(change(node).as_ref());
+            edit.when.replace_text(words);
+        }
+    }
+
+    pub fn toggle_condition_list(&mut self, id: &str) {
+        if let Some(edit) = self.binding_edit_mut() {
+            edit.list = (edit.list.as_deref() != Some(id)).then(|| id.to_owned());
+        }
+    }
+
+    pub fn close_condition_list(&mut self) {
+        if let Some(edit) = self.binding_edit_mut() {
+            edit.list = None;
+        }
     }
 
     /// Leaves the line as it was.

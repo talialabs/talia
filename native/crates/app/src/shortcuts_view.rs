@@ -12,6 +12,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::{card, heading};
+use crate::shortcuts_when_view;
 
 const SEARCH: &str = "keybinding-search";
 const WHEN: &str = "keybinding-when";
@@ -48,9 +49,10 @@ pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let mac = cfg!(target_os = "macos");
     let found = page::matching(&rows, &query, mac);
     let edit = main.binding_edit();
-    let adding = edit
-        .filter(|edit| edit.row.is_none())
-        .map(|edit| card(look, vec![new_line(look, main, edit, &rows)]).key("keybinding-adding"));
+    let adding = edit.filter(|edit| edit.row.is_none()).map(|edit| {
+        let line = new_line(look, main, layer, edit, &rows);
+        card(look, vec![line]).key("keybinding-adding")
+    });
     let mut seen: HashMap<String, usize> = HashMap::new();
     let sought = { main.marked_setting() }
         .and_then(|id| id.strip_prefix(talia_native_client::preferences::KEYBINDING));
@@ -289,7 +291,7 @@ fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row, rows: &[Row]
             .color(look.muted)
             .wrap()
     } else {
-        when_line(look, line, edit, &command)
+        when_line(look, layer, line, edit, &command)
     };
     let conflicts = match edit {
         Some(edit) => {
@@ -333,13 +335,21 @@ fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row, rows: &[Row]
 }
 
 /// "When", and the condition: pressed to change it, or its field.
-fn when_line(look: &Look, line: &Row, edit: Option<&Edit>, command: &str) -> El {
+fn when_line(
+    look: &Look,
+    layer: &mut Vec<El>,
+    line: &Row,
+    edit: Option<&Edit>,
+    command: &str,
+) -> El {
     let control = if let Some(edit) = edit.filter(|edit| edit.asking_when) {
         col()
             .key("when-field")
             .grow(1.0)
             .min_w(0.0)
+            .gap(6.0)
             .child(field(look, edit, command))
+            .child(shortcuts_when_view::menus(look, layer, edit))
     } else {
         let when = edit.map_or(line.when.as_str(), |edit| &*edit.when.text);
         let (words, color) = if when.is_empty() {
@@ -520,7 +530,7 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row) -> Option<El>
 }
 
 /// The line of a new binding: its command, then its keys and its condition.
-fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row]) -> El {
+fn new_line(look: &Look, main: &Main, layer: &mut Vec<El>, edit: &Edit, rows: &[Row]) -> El {
     let command = if edit.command.is_empty() {
         "Command".to_owned()
     } else {
@@ -587,6 +597,7 @@ fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row]) -> El {
                 .map(|search| picker(look, rows, search)),
         )
         .child(values)
+        .child(shortcuts_when_view::menus(look, layer, edit))
 }
 
 /// The commands a new binding can be for, under a search.

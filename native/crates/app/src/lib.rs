@@ -359,6 +359,7 @@ mod short_list_scenes;
 mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
+mod shortcuts_when_view;
 pub mod sidebar;
 mod sight;
 pub mod sign_in_scenes;

@@ -384,6 +384,60 @@ fn the_keybindings_are_listed_and_searched() {
     assert!(main_of(&runtime).settings_page() == Some(Page::Keybindings));
 }
 
+/// The entry of an open list, by its words.
+fn choose(runtime: &mut Runtime<App>, words: &str) {
+    let found = runtime.elements().into_iter().find(|element| {
+        element.role.starts_with("menuitem") && element.accessible_name.as_deref() == Some(words)
+    });
+    let path = found.expect("an entry").path;
+    runtime.click(&path);
+    settle(runtime);
+}
+
+fn when(runtime: &Runtime<App>) -> String {
+    let edit = main_of(runtime).binding_edit().expect("the line");
+    edit.when.text.to_string()
+}
+
+#[test]
+fn the_menus_change_the_when_condition_and_typed_words_stay() {
+    let mut runtime = scene("keybindings-when");
+    let typed = |runtime: &mut Runtime<App>, text: &'static str| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let edit = main.binding_edit_mut().expect("the line");
+            edit.when.replace_text(text);
+        });
+        settle(runtime);
+    };
+    // Showing the menus writes nothing: what was typed by hand stays as it was.
+    typed(&mut runtime, "(!terminalFocus)&&lamp");
+    runtime.update(|_, tx| tx.scroll_into_view("when-menus"));
+    settle(&mut runtime);
+    assert!(says(&runtime, "lamp"));
+    assert_eq!(when(&runtime), "(!terminalFocus)&&lamp");
+    click(&mut runtime, "when-node-1/when-not");
+    assert_eq!(when(&runtime), "!terminalFocus && !lamp");
+    click(&mut runtime, "when-node-1/when-name");
+    choose(&mut runtime, "composerEmpty");
+    assert_eq!(when(&runtime), "!terminalFocus && !composerEmpty");
+    click(&mut runtime, "when-join");
+    choose(&mut runtime, "or");
+    assert_eq!(when(&runtime), "!terminalFocus || !composerEmpty");
+    click(&mut runtime, "when-node-0/when-remove");
+    assert_eq!(when(&runtime), "!composerEmpty");
+    click(&mut runtime, "when-add-group");
+    assert_eq!(
+        when(&runtime),
+        "!composerEmpty && (terminalFocus || !terminalFocus)"
+    );
+    // What cannot be read has no menus, and is left alone.
+    typed(&mut runtime, "lamp &&");
+    assert!(says(&runtime, "Fix the expression above"));
+    assert!(runtime.find("when-add-condition").is_none());
+    assert_eq!(when(&runtime), "lamp &&");
+}
+
 #[test]
 fn a_recorded_key_does_nothing_else_and_is_saved_through_the_server() {
     let mut runtime = scene("keybindings");
