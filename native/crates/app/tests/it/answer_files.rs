@@ -13,6 +13,7 @@ use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::forks::side_faults::{ASIDE, asked, hear, side_scene, waits};
 use crate::many::{answer, calls};
+use crate::providers::sized;
 use crate::requests::{change, resolve};
 use crate::window::{actions, main_of};
 use crate::{scene, settle, stands};
@@ -124,7 +125,12 @@ fn files_go_with_the_question_they_were_attached_to() {
     assert!(attached["limit"].files.is_empty());
     assert_eq!(attached["stations"].files[0].name, "log.txt");
     // Once it was answered nothing of it is left, here or in the message.
-    change(&mut runtime, "limit", resolve);
+    change(&mut runtime, "limit", |kind| {
+        resolve(kind);
+        if let Kind::Question(asked) = kind {
+            asked.files = vec![json!({"id": "upload-1"})];
+        }
+    });
     for key in [first.as_str(), second.as_str(), "t1"] {
         assert!(names(&runtime, key).is_empty(), "{key}");
     }
@@ -155,6 +161,49 @@ fn an_answer_that_was_refused_has_its_files_again() {
     uploaded(&mut runtime, "upload-2");
     press(&mut runtime, "answer");
     assert_eq!(sent(&runtime).len(), 2);
+}
+
+/// Answers both questions with a picture and sends them.
+fn answered_with(runtime: &mut Runtime<App>, name: &str) -> String {
+    let first = beside(runtime);
+    attach_picture(runtime, &first, name);
+    press(runtime, "answer");
+    press(runtime, "choice:0");
+    press(runtime, "answer");
+    assert_eq!(sent(runtime).len(), 1);
+    first
+}
+
+#[test]
+fn files_whose_answer_came_too_late_are_with_the_message() {
+    let mut runtime = scene("question");
+    let first = answered_with(&mut runtime, "lamp.png");
+    // Answered elsewhere, or stopped: the answer it has is without them.
+    change(&mut runtime, "limit", resolve);
+    assert!(names(&runtime, &first).is_empty());
+    assert_eq!(names(&runtime, "t1"), ["lamp.png"]);
+    // And only once, when the server says so too.
+    refuse(&mut runtime, "t1", "which", "It is closed.");
+    assert_eq!(names(&runtime, "t1"), ["lamp.png"]);
+}
+
+#[test]
+fn a_quit_does_not_lose_files_that_are_on_their_way() {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    let mut runtime = scene("question");
+    with_main(&mut runtime, |main| {
+        main.keep_unsent_of(&store, "server", true);
+    });
+    let first = answered_with(&mut runtime, "lamp.png");
+    with_main(&mut runtime, Main::flush_unsent);
+    drop(runtime);
+    let mut runtime = scene("question");
+    with_main(&mut runtime, |main| {
+        main.keep_unsent_of(&store, "server", true);
+    });
+    change(&mut runtime, "limit", |_| {});
+    assert_eq!(names(&runtime, &first), ["lamp.png"]);
 }
 
 #[test]
@@ -236,15 +285,36 @@ fn a_question_of_choices_alone_takes_no_files() {
 fn the_limit_counts_the_files_of_all_answers() {
     let mut runtime = scene("question");
     let first = beside(&runtime);
+    for _ in 0..99 {
+        attach_picture(&mut runtime, &first, "lamp.png");
+    }
+    // So many leave the button in sight.
+    press(&mut runtime, "answer");
+    let second = beside(&runtime);
     for _ in 0..3 {
+        attach_picture(&mut runtime, &second, "fog.png");
+    }
+    assert_eq!(names(&runtime, &second).len(), 1);
+}
+
+#[test]
+fn many_files_leave_the_button_in_sight_in_a_low_window() {
+    let mut runtime = sized("question", (1000.0, 600.0));
+    let first = beside(&runtime);
+    for _ in 0..30 {
         attach_picture(&mut runtime, &first, "lamp.png");
     }
     press(&mut runtime, "answer");
-    let second = beside(&runtime);
-    for _ in 0..100 {
-        attach_picture(&mut runtime, &second, "fog.png");
+    assert_ne!(beside(&runtime), first);
+
+    let mut runtime = sized("question-files-side", (1000.0, 600.0));
+    let key = main_of(&runtime).side_files("aside");
+    for _ in 0..30 {
+        attach_picture(&mut runtime, &key, "lamp.png");
     }
-    assert_eq!(names(&runtime, &second).len(), 97);
+    uploaded(&mut runtime, "upload-1");
+    press(&mut runtime, "side-answer");
+    assert_ne!(main_of(&runtime).side_files("aside"), key);
 }
 
 #[test]

@@ -605,7 +605,8 @@ impl Main {
             Some((request, main.current_question()?, main.answer()?))
         });
         let mut halves: Vec<_> = { self.asks.iter() }
-            .filter(|(_, ask)| !ask.responding)
+            // With files on their way it is known again after a quit, and so are they.
+            .filter(|(request, ask)| !ask.responding || self.sent_files().contains_key(*request))
             .map(|(request, ask)| {
                 let mut answers = ask.answers.clone();
                 let field = in_fields.iter().flatten().find(|(of, ..)| of == request);
@@ -621,7 +622,8 @@ impl Main {
         for (thread, half) in halves {
             let said = |(_, answer): &(String, Answer)| *answer != Answer::default();
             // Files alone too: without it nobody would know whose they are.
-            let files = self.answers_have_files(&thread, &half.request);
+            let files = self.answers_have_files(&thread, &half.request)
+                || self.sent_files().contains_key(&half.request);
             if half.index > 0 || files || half.answers.iter().any(said) {
                 let one = all.entry(thread.clone()).or_insert_with(|| Unsent {
                     thread,
@@ -700,6 +702,9 @@ impl Main {
         for request in gone {
             self.forget_ask(&request);
         }
+        self.settle_answer_files(&thread, |main, request| {
+            main.asks.contains_key(request) || main.may_ask(request, &thread)
+        });
     }
 
     /// Whether the question waits, as far as this pane knows. What a thread under it asks is known

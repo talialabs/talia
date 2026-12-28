@@ -1241,6 +1241,10 @@ impl Main {
         &mut self.places.attached.sent
     }
 
+    pub(super) fn sent_files(&self) -> &HashMap<String, Sent> {
+        &self.places.attached.sent
+    }
+
     pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {
         &self.places.attached.files
     }

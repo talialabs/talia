@@ -76,7 +76,9 @@ impl Main {
     /// Half the answers in the side chats: thread, and what is known.
     pub(in crate::app) fn side_answers(&self) -> impl Iterator<Item = (String, Answering)> {
         self.forks.side.chats.iter().filter_map(|(thread, chat)| {
-            let ask = chat.ask.as_ref().filter(|ask| !ask.responding)?;
+            let known =
+                |ask: &&Ask| !ask.responding || self.sent_files().contains_key(&ask.request);
+            let ask = chat.ask.as_ref().filter(known)?;
             let mut answers = ask.answers.clone();
             if let Some(question) = ask.questions.get(ask.index) {
                 let answer = answers.entry(question.clone()).or_default();
@@ -108,7 +110,6 @@ impl Main {
             .collect();
         // For a question that is not there any more.
         let mut gone = Vec::new();
-        let mut gone_requests = Vec::new();
         if self
             .side_chat(thread)
             .is_some_and(|chat| chat.view.is_some())
@@ -116,13 +117,15 @@ impl Main {
             let of_it = self.asks.extract_if(|request, ask| {
                 ask.restored && ask.thread == thread && !pending.contains(request)
             });
-            for (request, ask) in of_it {
+            for (_, ask) in of_it {
                 gone.push(all_typed(&ask.questions, ask.answers, None));
-                gone_requests.push(request);
             }
-        }
-        for request in gone_requests {
-            self.answer_files_to_message(thread, &request, thread);
+            // The question that is shown is looked at below.
+            self.settle_answer_files(thread, |main, request| {
+                let shown = main.side_chat(thread).and_then(|chat| chat.ask.as_ref());
+                pending.iter().any(|one| one == request)
+                    || shown.is_some_and(|ask| ask.request == request)
+            });
         }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
@@ -384,6 +387,12 @@ impl Main {
         }
         put(&mut chat.field, &typed.unwrap_or_default());
         self.refold_side();
+    }
+
+    /// A side chat has this question over its field.
+    pub(in crate::app) fn a_side_asks(&self, request: &str) -> bool {
+        let mut asks = { self.forks.side.chats.values() }.filter_map(|chat| chat.ask.as_ref());
+        asks.any(|ask| ask.request == request)
     }
 
     /// An answer to `request` was sent from a side chat's own field.

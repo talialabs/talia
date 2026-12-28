@@ -122,6 +122,13 @@ impl Main {
         others.into_iter().any(|one| one)
     }
 
+    /// What is in the threads under this one that are read.
+    pub(super) fn child_items(&self) -> impl Iterator<Item = &Arc<Item>> {
+        let views = self.children.followed.values();
+        let views = views.filter_map(|child| child.view.as_ref());
+        views.flat_map(|view| view.items.iter())
+    }
+
     /// Whether what `thread` asks belongs to this pane: it is under its thread, and open in none.
     pub(super) fn is_asked_here(&self, thread: &str) -> bool {
         let open = self.of_all_panes(|main| main.thread_id() == Some(thread));

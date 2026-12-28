@@ -221,7 +221,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .children(ask::card(look, main, thread, app.in_field))
         .children(asked_for(app, look, main, chat, thread))
         .children(
-            attachments::view(look, main, &main.side_files(thread)).map(|strip| strip.mx(INSET)),
+            attachments::low(look, main, &main.side_files(thread)).map(|strip| strip.mx(INSET)),
         )
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))

@@ -8,6 +8,7 @@ use talia_native_client::attached;
 use talia_native_client::preferences::Return;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::pill::About;
 use crate::app::pill_asks::Shown as Asks;
@@ -537,7 +538,7 @@ fn own_answer(
     let waits = main.answer_waits(thread, &asked.request, of_one);
     let ready = given && waits.is_none() && !off && !held;
     let files = main.answer_files();
-    let strip = { files.as_ref() }.and_then(|files| attachments::view(look, main, files));
+    let strip = { files.as_ref() }.and_then(|files| attachments::low(look, main, files));
     let secrets = { place.as_ref() }.and_then(|place| pasted_view::view(look, main, place));
     let send = (takes_words || many).then(|| {
         let label = if last {
@@ -605,19 +606,19 @@ fn own_answer(
 
 /// The button for files that go with the answer.
 fn attach(look: &Look, into: String, off: bool) -> El {
-    let button = reached(row().key("answer-attach").role("button"))
-        .label("Attach files to the answer")
-        .help("Attach files to the answer")
-        .aria_disabled(off)
-        .size(32.0, 32.0)
+    const NAME: &str = "Attach files to the answer";
+    let button = IconButton::new(&icons::ATTACH, NAME)
+        .help(NAME)
+        .size(Square::Lg)
+        .icon_size(16.0)
+        .disabled(off)
+        .build(look.paint())
+        .key("answer-attach")
         .shrink_by(0.0)
-        .center()
-        .radius(16.0)
-        .child(icon(&icons::ATTACH, 16.0).color(look.muted));
+        .preserve_focus_on_press(true);
     if off {
-        return button.opacity(0.5);
+        return button;
     }
-    let button = button.hover_fill(look.hover);
     button
         .on_press(move |app: &mut App, tx: &mut Tx| composer::pick_files_for(app, tx, into.clone()))
 }

@@ -5,8 +5,10 @@
 use std::collections::BTreeMap;
 
 use talia_native_client::answering::Attached;
-use talia_native_client::places::files::Upload;
-use talia_native_client::send::MOST_PICTURES;
+use talia_native_client::places::files::{File, Upload};
+use talia_native_client::requests::Asked;
+use talia_native_client::send::{MOST_PICTURES, Picture};
+use talia_native_client::thread::Kind;
 use talia_native_client::wire::Question;
 
 use super::Main;
@@ -17,6 +19,9 @@ pub(super) struct Sent {
     thread: String,
     by_question: BTreeMap<String, Attached>,
 }
+
+const ADDED: &str =
+    "The files of an answer were added after you pressed send. Look at it, then send again.";
 
 const MARK: &str = "\u{241f}answer\u{241f}";
 
@@ -75,8 +80,25 @@ impl Main {
             self.side_asked(thread)
         }
         .is_some_and(|(asked, ask, ..)| asked.request == request && !ask.responding);
-        let to = if waits { key } else { thread };
+        if waits {
+            return key.to_owned();
+        }
+        // Where the rest of the answer went, as [`Main::forget_ask`] does it.
+        let here = self.side_chat(thread).is_none() && self.is_asked_here(thread);
+        let to = self.thread_id().filter(|_| here).unwrap_or(thread);
         to.to_owned()
+    }
+
+    /// The question of `request` as some thread that is read here has it.
+    fn question_of(&self, request: &str) -> Option<&Asked> {
+        let open = { self.thread().into_iter() }.flat_map(|thread| &*thread.items);
+        let below = self.child_items();
+        { open.chain(below).map(|item| &item.kind) }
+            .chain(self.every_side_item())
+            .find_map(|kind| match kind {
+                Kind::Question(asked) if asked.request == request => Some(asked),
+                _ => None,
+            })
     }
 
     /// Every place where the answers to a request have something, or something comes.
@@ -185,6 +207,11 @@ impl Main {
         let Some(sent) = self.sent_answer_files().remove(request) else {
             return;
         };
+        if !self.asks.contains_key(request) && !self.a_side_asks(request) {
+            // The question is gone too.
+            self.sent_to_message(sent);
+            return;
+        }
         for (question, attached) in sent.by_question {
             let key = key(&sent.thread, request, &question);
             self.field.give_back(&key, attached.pictures);
@@ -201,10 +228,66 @@ impl Main {
         }
     }
 
-    /// The request was answered or dismissed here, and is gone: its files are done with.
+    /// The request was answered or dismissed here, and is gone. What was dismissed with it is done
+    /// with, and what went with the answer when the answer has it: a question can end before that
+    /// arrives, and be answered elsewhere.
     pub(super) fn forget_answer_files(&mut self, thread: &str, request: &str) {
-        self.sent_answer_files().remove(request);
         self.drop_attached(&of_request(thread, request));
+        // Where the question cannot be seen the server's word is waited for.
+        let Some(arrived) = self
+            .question_of(request)
+            .map(|asked| !asked.files.is_empty())
+        else {
+            return;
+        };
+        if let Some(sent) = self.sent_answer_files().remove(request)
+            && !arrived
+        {
+            self.sent_to_message(sent);
+        }
+    }
+
+    /// Files whose answer came too late go to the message.
+    fn sent_to_message(&mut self, sent: Sent) {
+        let to = self.attaching_to_answer(&key(&sent.thread, "", ""));
+        self.take_back_held(&to, ADDED);
+        for attached in sent.by_question.into_values() {
+            self.field.give_back(&to, attached.pictures);
+            self.give_files_back(&to, attached.files);
+        }
+        self.notify(Notice::warning("Answer not sent").text(
+            "The question was closed before its files were there. They are with the message now.",
+        ));
+    }
+
+    /// What is on its way with answers, by the key it had: a quit does not lose it.
+    pub(super) fn answer_files_under_way(
+        &self,
+    ) -> impl Iterator<Item = (String, &[Picture], &[File])> {
+        self.sent_files().iter().flat_map(|(request, sent)| {
+            let questions = sent.by_question.iter();
+            questions.map(move |(question, attached)| {
+                let key = key(&sent.thread, request, question);
+                (key, &*attached.pictures, &*attached.files)
+            })
+        })
+    }
+
+    /// Files whose question nobody knows any more, as after a start or a new connection, go to the
+    /// thread's message. `waits`: whether a request still does.
+    pub(super) fn settle_answer_files(
+        &mut self,
+        thread: &str,
+        waits: impl Fn(&Self, &str) -> bool,
+    ) {
+        for from in self.keys_from(&format!("{thread}{MARK}")) {
+            let rest = from.split_once(MARK).map_or("", |(_, rest)| rest);
+            let request = rest.split('\u{241f}').next().unwrap_or_default();
+            if !waits(self, request) {
+                self.take_back_held(thread, ADDED);
+                self.move_attached(&from, thread);
+            }
+        }
     }
 
     /// The thread is gone, and its questions with it.
@@ -229,6 +312,9 @@ impl Main {
         to: &str,
     ) -> bool {
         let keys = self.answer_keys(thread, request);
+        if !keys.is_empty() {
+            self.take_back_held(to, ADDED);
+        }
         for key in &keys {
             self.move_attached(key, to);
         }
@@ -251,6 +337,7 @@ impl Main {
             self.notify(Notice::error("The attachment limit has been reached."));
             return None;
         }
+        self.take_back_held(to, ADDED);
         self.move_attached(&from, to);
         Some(true)
     }
