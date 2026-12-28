@@ -1317,9 +1317,8 @@ fn the_tasks_of_the_chosen_project_are_listed_and_a_new_one_starts_in_it() {
     assert_eq!(payload["projectId"], json!(other));
 }
 
-#[test]
-fn a_project_that_only_another_machine_has_can_be_chosen() {
-    let mut runtime = two_machines();
+/// Tower gets a project of its own, "Buoys", beside those it has.
+fn add_buoys(runtime: &mut Runtime<App>) {
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
     let mut shell = (*tower.view.shell).clone();
     let mut project = (*shell.projects[0]).clone();
@@ -1327,8 +1326,16 @@ fn a_project_that_only_another_machine_has_can_be_chosen() {
     project.title = "Buoys".to_owned();
     project.workspace_root = "/tower/buoys".to_owned();
     project.repository_identity = None;
-    shell.projects = vec![std::sync::Arc::new(project)];
+    shell.projects.push(std::sync::Arc::new(project));
     tower.view.shell = std::sync::Arc::new(shell);
+    settle(runtime);
+}
+
+#[test]
+fn a_project_that_only_another_machine_has_can_be_chosen() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
     let mut task = list()["tasks"][1].clone();
     task["id"] = "paint".into();
     task["title"] = "Paint the buoys".into();
@@ -1350,4 +1357,68 @@ fn a_project_that_only_another_machine_has_can_be_chosen() {
         panic!("one call: {tower:?}");
     };
     assert_eq!(payload["projectId"], json!("buoys"));
+}
+
+#[test]
+fn the_chosen_project_stays_when_a_new_task_moves_a_second_time() {
+    let mut runtime = settings();
+    talia_native::scheduled_scenes::three_machines(&mut runtime.state, false);
+    let quiet = || talia_native::app::Server::Scripted(Vec::new());
+    runtime.state.main_mut().expect("Desk").server = quiet();
+    for machine in ["env-tower", "env-mill"] {
+        let there = runtime.state.scripted_aside(machine).expect("parked");
+        there.show_on_card("automations", false);
+        there.server = quiet();
+    }
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-lighthouse");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    for machine in ["env-tower", "env-mill"] {
+        click(&mut runtime, "task-form-machine-trigger");
+        click(&mut runtime, &format!("task-form-machine-option-{machine}"));
+    }
+    click(&mut runtime, "task-form-save");
+    let mill = calls_of(aside(&mut runtime, "env-mill"));
+    let [(_, _, payload)] = &mill[..] else {
+        panic!("one call: {mill:?}");
+    };
+    assert_eq!(payload["projectId"], json!("mill-p1"));
+}
+
+#[test]
+fn a_new_task_offers_only_the_machines_and_projects_of_the_chosen_one() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "new-task");
+    assert!(runtime.find("task-form").is_some());
+    assert!(runtime.find("task-form-machine-trigger").is_none());
+    click(&mut runtime, "task-form-project-trigger");
+    assert!(runtime.find("task-form-project-option-buoys").is_some());
+    assert!(runtime.find("task-form-project-option-far-p1").is_none());
+}
+
+#[test]
+fn the_page_leaves_the_project_that_another_page_was_set_to() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-env-tower");
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    let shown = said(&runtime);
+    assert!(shown.contains("Buoys"), "{shown}");
 }

@@ -108,6 +108,32 @@ pub fn two_machines(app: &mut App, dark: bool) {
     app.machines.hold_screen("env-tower", other);
 }
 
+/// Two machines and a third, "Mill", whose copy of "Lighthouse" is not the project that its open
+/// thread is in.
+pub fn three_machines(app: &mut App, dark: bool) {
+    page(app, dark, &list());
+    let mut mill = beside_scenes::taken(app);
+    mill.environment = "Mill".into();
+    let mut shell = (*mill.view.shell).clone();
+    let first = shell.projects.iter().position(|one| one.id == "p1");
+    if let Some(at) = first {
+        let mut copy = (*shell.projects[at]).clone();
+        copy.id = "mill-p1".to_owned();
+        copy.workspace_root = "/mill/lighthouse".to_owned();
+        let other = Arc::make_mut(&mut shell.projects[at]);
+        other.title = "Other".to_owned();
+        other.workspace_root = "/mill/other".to_owned();
+        other.repository_identity = None;
+        shell.projects.push(Arc::new(copy));
+    }
+    mill.view.shell = Arc::new(shell);
+    mill.view.connection = Connection::Connected { failures: 0 };
+    mill.close_settings();
+    two_machines(app, dark);
+    (app.machines.known).push(beside_scenes::known("env-mill", "Mill"));
+    app.machines.hold_screen("env-mill", mill);
+}
+
 /// The dialog of a new task.
 pub fn new_task(app: &mut App, dark: bool) {
     page(app, dark, &list());
