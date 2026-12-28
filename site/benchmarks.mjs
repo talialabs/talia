@@ -1,7 +1,7 @@
 // Takes a run of bench/apps for the pages: every value of every round, and one recording that explains "shown".
-//   gh run download <run> -R talialabs/talia -D <folder>      # after `gh workflow run bench-apps.yml`, about two hours
-//   node site/benchmarks.mjs <folder> <run>                   # writes benchmarks.json and src/app/bench-*.webp, needs ffmpeg
-//   node site/build.mjs                                       # the bars, the tables and the page of the benchmarks
+//   node site/benchmarks.mjs <folder> <run>     # the artifacts of the run, one folder each; needs ffmpeg
+// It writes benchmarks.json, src/app/bench-*.webp and the table in the README of the repository, and says in which rows the
+// better app is another than before. `site/refresh take` does it with the newest run, and builds the pages.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,6 +29,9 @@ let about;
 for (const where of ["mac", "linux", "linux-remote"]) {
   const from = join(folder, `bench-apps-${where}`);
   const machines = [json(join(from, "machine.json"))].flat();
+  // The pages say "in most rounds" and compare machines: a trial with a single round is not for them.
+  const rounds = machines.reduce((all, one) => all + one.rounds, 0);
+  if (machines.length < 2 || rounds < 8) throw new Error(`${where}: ${machines.length} machines with ${rounds} rounds are not a whole run`);
   const [t3, talia] = APPS.map((name) => machines[0].apps.find((app) => app.name === name));
   about ??= { t3: t3.version, talia: talia.version, date: machines[0].date };
   for (const machine of machines) for (const app of machine.apps) if (app.version !== about[app.name === "talia" ? "talia" : "t3"]) throw new Error(`${where}: other versions than the first`);
@@ -64,6 +67,18 @@ for (const where of ["mac", "linux", "linux-remote"]) {
   };
 }
 
+// Which app is better, row by row, against the run before. All of this is before anything is written.
+const target = join(import.meta.dirname, "benchmarks.json");
+const winners = (all) => new Map(Object.entries(all).flatMap(([where, { groups }]) => groups.flatMap(({ heading, rows }) => rows.map((one) => [`${where}, ${heading.replace(/ \(.*/, "")}: ${one.label}`, `${one.better ?? "nobody"} (talia ${one.shown[1]}, T3 Code ${one.shown[0]})`]))));
+const before = winners(json(target).setups);
+const now = winners(setups);
+for (const [row, who] of now) if (before.get(row)?.split(" (")[0] !== who.split(" (")[0]) console.log(`CHANGED ${row}: ${before.get(row) ?? "not there"} -> ${who}`);
+// A row in which an app has no good round is named on the page. One that is not in the run at all: only some groups were measured.
+const named = new Set(Object.entries(setups).flatMap(([where, { left = [] }]) => left.map(([label]) => `${where}, ${label}`)));
+const gone = [...before.keys()].filter((row) => !now.has(row));
+for (const row of gone) console.log(`GONE ${row}`);
+if (gone.some((row) => !named.has(row)) && !process.env.ROWS_GONE) throw new Error("rows are missing, so this is not a whole run. If they were renamed or taken out on purpose: ROWS_GONE=1");
+
 // One step, in the round of all machines that is nearest to the middle of its app.
 const STEP = "open-600";
 const middles = setups.mac.groups.flatMap(({ rows }) => rows).find(({ label }) => label === "600 items, first time").middle;
@@ -82,5 +97,35 @@ for (const [i, app] of APPS.entries()) {
   for (const when of ["before", "shown"]) execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(one.part, "pictures", files(app), `r${one.round}-${STEP}-${when}.png`), "-c:v", "libwebp", "-quality", "82", join(import.meta.dirname, "src/app", `bench-${files(app).toLowerCase()}-${when}.webp`)]);
 }
 const text = JSON.stringify({ run: Number(run), ...about, setups, example }, null, 1).replace(/\[\s+([^[\]{}]*?)\s+\]/g, (_, inside) => `[${inside.replace(/\s*\n\s*/g, " ")}]`);
-writeFileSync(join(import.meta.dirname, "benchmarks.json"), `${text}\n`);
+writeFileSync(target, `${text}\n`);
+
+// The table in the README, between its two marks
+const README = join(import.meta.dirname, "../README.md");
+const FROM_EIGHT = ["eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen"];
+const day = new Date(`${about.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const { machines, groups } = setups.mac;
+const table = [
+  ["Memory at most, four at once", "Memory while four agents answer"], ["Started again, until the list and the first page show", "Start, until the list and a page show"],
+  ["Started again, until nothing changes any more", "Start, until nothing changes any more"], ["30,000 items, first time", "Open a thread of 30,000 items"],
+  ["Processor at rest, after all of it", "Processor at rest"], ["Words found in the thread of 30,000 items", "Words found in a thread of 30,000 items"],
+].map(([label, words]) => {
+  const one = groups.flatMap(({ rows }) => rows).find((row) => row.label === label);
+  if (!one) throw new Error(`mac has no row "${label}"`);
+  const cell = (i) => (one.better === APPS[i] ? `**${one.shown[i]}**` : one.shown[i]);
+  return `| ${words} | ${cell(1)} | ${cell(0)} |`;
+}).join("\n");
+const all = machines.reduce((sum, one) => sum + one.rounds, 0);
+const part = `<!-- benchmarks: site/benchmarks.mjs writes this -->
+| Both apps on the same Macs, ${day} | talia | T3 Code |
+| --- | ---: | ---: |
+${table}
+
+T3 Code is still faster at a few things. We promise: everything in talia will become faster and smoother than in T3 Code.
+
+<sub>The middle of ${FROM_EIGHT[all - 8] ?? all} rounds with invented data, on ${["two", "three", "four", "five"][machines.length - 2]} virtual Macs of GitHub’s (M1, ${machines[0].cores} cores): talia ${about.talia} and T3 Code ${about.t3}. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
+<!-- /benchmarks -->`;
+const readme = readFileSync(README, "utf8");
+const marks = /<!-- benchmarks: [\s\S]*?<!-- \/benchmarks -->/;
+if (!marks.test(readme)) throw new Error("the README has lost the marks around its table");
+writeFileSync(README, readme.replace(marks, () => part));
 console.log(`${about.talia} and ${about.t3}, ${Object.entries(setups).map(([where, { machines, groups }]) => `${where}: ${machines.length} machines, ${groups.flatMap(({ rows }) => rows).length} rows`).join("; ")}`);

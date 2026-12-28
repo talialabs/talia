@@ -1,6 +1,7 @@
 //! Pages as this crate shows them.
 
 mod acts;
+mod book;
 mod places;
 mod refused;
 

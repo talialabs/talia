@@ -1,11 +1,14 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
 pub(crate) mod archive;
+pub(crate) mod book;
+pub(crate) mod bytes;
 mod edit;
 pub(crate) mod font;
 pub(crate) mod notebook;
 mod page;
 mod quit;
+pub(crate) mod sheets;
 pub(crate) mod sqlite;
 pub(super) mod table;
 pub(crate) mod whole;
@@ -63,7 +66,9 @@ pub struct State {
     fonts: font::State,
     whole: whole::State,
     archives: archive::State,
+    books: book::State,
     databases: sqlite::State,
+    sheets: sheets::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
     /// What was read of each file. It is of the file and not of a tab: two panes may show one.
@@ -230,8 +235,9 @@ impl Main {
                 self.leave_file(before);
             }
             (self.file_tools.notebooks).keep_read(|key| self.is_file_shown(key));
+            // A file of a message stays as long as its tab does.
             let fonts: HashSet<Key> = (self.file_tools.fonts.keys())
-                .filter(|key| self.is_file_shown(key))
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
                 .cloned()
                 .collect();
             self.file_tools.fonts.keep(|key| fonts.contains(key));
@@ -240,16 +246,21 @@ impl Main {
             self.file_tools.whole = whole;
             crate::browse_view::forget_painted();
             let shown: HashSet<Key> = (self.file_tools.archives.keys())
-                .filter(|key| self.is_file_shown(key))
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
                 .cloned()
                 .collect();
             self.file_tools.archives.keep(|key| shown.contains(key));
-            // A file of a message stays as long as its tab does.
             let shown: HashSet<Key> = (self.file_tools.databases.keys())
                 .filter(|key| key.0.is_empty() || self.is_file_shown(key))
                 .cloned()
                 .collect();
             self.file_tools.databases.keep(|key| shown.contains(key));
+            self.keep_shown_books();
+            let shown: HashSet<Key> = (self.file_tools.sheets.keys())
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
+                .cloned()
+                .collect();
+            self.file_tools.sheets.keep(|key| shown.contains(key));
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
@@ -265,19 +276,8 @@ impl Main {
             return true;
         }
         self.follow_pdf(None);
-        // Nor is an archive, of which what it holds is listed.
-        if talia_native_client::file_tools::archive::is_archive(&key.1) {
-            self.follow_archive(&key, changed);
-            return true;
-        }
-        // Nor is a database, of which the tables are shown.
-        if talia_native_client::file_tools::sqlite::is_sqlite(&key.1) {
-            self.follow_sqlite(&key, changed);
-            return true;
-        }
-        // Nor is a font, of which a sample is drawn.
-        if talia_native_client::file_tools::font::is_font(&key.1) {
-            self.follow_font(&key, changed);
+        // Nor is an archive, a book, a database, a font or a workbook, which has a viewer of its own.
+        if self.follow_viewer(&key, &key.1, changed) {
             return true;
         }
         // Nor is what a player plays, which gets it in parts.
@@ -500,7 +500,13 @@ impl Main {
         let archives = self.file_tools.archives.arrived();
         let fonts = self.file_tools.fonts.arrived();
         let databases = self.file_tools.databases.arrived();
-        self.file_tools.decoding.len() < before || notebooks || archives || fonts || databases
+        let books = self.books_arrived();
+        self.file_tools.decoding.len() < before
+            || notebooks
+            || archives
+            || fonts
+            || databases
+            || books
     }
 
     /// The pictures of the file `from` that are here, by their source as `words` writes it.

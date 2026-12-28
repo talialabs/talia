@@ -19,9 +19,10 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::browser;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools;
+use talia_native_client::file_tools::epub::Book;
 use talia_native_client::time::Millis;
 use talia_native_page::{
-    BESIDE, Beside, Bytes, Held, Input, Keys, Look, Mouse, Scroller, Size, Told,
+    BESIDE, Beside, Bytes, Chapter, Held, Input, Keys, Look, Mouse, Scroller, Size, Told,
 };
 
 use super::browser::{Pressed, page_key};
@@ -175,6 +176,12 @@ impl Shown {
         self.laid.map(|size| self.points(size))
     }
 
+    /// Whether it is laid out as it was last asked for.
+    #[must_use]
+    pub fn is_laid(&self) -> bool {
+        self.number.is_some() && self.laid.is_some() && !self.is_new
+    }
+
     /// Whether the worker has it, with what the person did in it.
     #[must_use]
     pub fn is_open(&self) -> bool {
@@ -273,7 +280,10 @@ impl Shown {
 }
 
 /// The folder of a page that is a file.
+#[derive(Default)]
 struct Folder {
+    /// The book the page is a chapter of: its files are in there, and none is got elsewhere.
+    book: Option<Arc<Book>>,
     /// Where the server has the page, for a short while.
     address: String,
     beside: Beside,
@@ -283,6 +293,8 @@ struct Folder {
     /// One of them could not be got for want of a connection.
     is_lost: bool,
     rounds: u32,
+    /// How many bytes were unpacked of the book for it.
+    unpacked: usize,
     /// Which reading of the page it is: a file that comes for another one is dropped.
     turn: u64,
 }
@@ -295,8 +307,13 @@ impl Folder {
     /// The page asked for these.
     fn wants(&mut self, files: Vec<String>) {
         self.rounds += 1;
-        if self.beside.files.len() + files.len() > MOST_BESIDE || self.rounds > ROUNDS {
+        let is_many = self.beside.files.len() + files.len() > MOST_BESIDE;
+        if (is_many && self.book.is_none()) || self.rounds > ROUNDS {
             self.beside.is_all = true;
+            return;
+        }
+        if let Some(book) = self.book.clone() {
+            self.reads(&book, files);
             return;
         }
         for file in files {
@@ -311,6 +328,31 @@ impl Folder {
         let is_code = |file: &str| file.ends_with(".css") || file.ends_with(".js");
         let queue = self.queue.make_contiguous();
         queue.sort_by_key(|(file, _)| !is_code(file));
+    }
+
+    /// Takes them out of the book, the styles first, for as long as there is room for more.
+    fn reads(&mut self, book: &Book, mut files: Vec<String>) {
+        files.sort_by_key(|file| !file.ends_with(".css"));
+        for file in files {
+            if self.beside.files.len() >= MOST_BESIDE {
+                self.beside.is_all = true;
+                return;
+            }
+            self.asking += 1;
+            // Also a file of which nothing comes was unpacked.
+            self.unpacked = self.unpacked.saturating_add(book.cost(&file));
+            let is_much = self.unpacked > LARGEST_BESIDE;
+            self.beside.is_all |= is_much;
+            let bytes = if is_much {
+                None
+            } else {
+                book.file(&file).map(Bytes::from)
+            };
+            self.came(file, bytes);
+            if self.beside.is_all {
+                return;
+            }
+        }
     }
 
     /// One of them came, or cannot be had: then it is missing, as in a browser. So is what is too
@@ -570,6 +612,11 @@ impl State {
         let_go
     }
 
+    fn is_of_book(&self, name: &str) -> bool {
+        let folder = self.folders.get(name);
+        folder.is_some_and(|folder| folder.book.is_some())
+    }
+
     /// Drops what a page says, unless a spot still has use for it. It is asked for again.
     fn forget_text(&mut self, attachment: &str) {
         let mut pages = self.pages.iter();
@@ -690,6 +737,10 @@ impl Main {
     /// A strip of a page came onto the screen or left it.
     pub fn own_page_seen(&mut self, key: &Key, strip: u32, on: bool, now: Millis) {
         let own = &mut self.html.own;
+        // One that was let go says last that it has left the screen: it does not come back for that.
+        if !on && !own.pages.contains_key(key) {
+            return;
+        }
         own.clock += 1;
         let used = own.clock;
         let one = own
@@ -723,19 +774,38 @@ impl Main {
     /// Draws a file as the page it is, in the spot that has this name. `address` is where the
     /// server has it. What was painted of it before stays until it is painted anew.
     pub(super) fn show_page_of_file(&mut self, name: &str, text: String, address: String) {
+        let folder = Folder {
+            address,
+            ..Folder::default()
+        };
+        self.show_page_in(name, text, folder);
+    }
+
+    /// Draws a chapter of a book in the same way.
+    pub(super) fn show_page_of_book(
+        &mut self,
+        name: &str,
+        text: String,
+        chapter: Chapter,
+        book: Arc<Book>,
+    ) {
+        let folder = Folder {
+            book: Some(book),
+            beside: Beside {
+                chapter: Some(chapter),
+                ..Beside::default()
+            },
+            ..Folder::default()
+        };
+        self.show_page_in(name, text, folder);
+    }
+
+    fn show_page_in(&mut self, name: &str, text: String, mut folder: Folder) {
         let own = &mut self.html.own;
         own.try_again(name);
         own.lacks.remove(name);
         own.clock += 1;
-        let folder = Folder {
-            address,
-            beside: Beside::default(),
-            queue: VecDeque::new(),
-            asking: 0,
-            is_lost: false,
-            rounds: 0,
-            turn: own.clock,
-        };
+        folder.turn = own.clock;
         own.folders.insert(name.to_owned(), folder);
         self.own_text(name, Some(text));
         self.html.version += 1;
@@ -820,7 +890,8 @@ impl Main {
         let gone = pages.filter(|(spot, _)| self.pane_ref(spot.pane).is_none());
         let gone: Vec<Key> = gone.cloned().collect();
         for key in gone {
-            if key.0.place == Place::File {
+            // A book may be in another pane too, and is let go with its file.
+            if key.0.place == Place::File && !self.html.own.is_of_book(&key.1) {
                 self.drop_page_of_file(&key.1);
                 continue;
             }
@@ -1085,6 +1156,7 @@ impl Main {
                 let (_, tall) = one.points(size);
                 // The answer to an earlier width may still have been on its way.
                 let of = one.size.filter(|of| of.pixels() == size.0);
+                let is_laid_anew = one.is_new && of.is_some();
                 if let Some(of) = of.filter(|_| one.is_new) {
                     one.is_new = false;
                     // It lacked something in a version before this one.
@@ -1108,6 +1180,9 @@ impl Main {
                     own.close(&key);
                     self.lay_out_ahead(now);
                     return;
+                }
+                if is_laid_anew && own.is_of_book(&key.1) {
+                    self.chapter_laid(&key, tall);
                 }
                 self.tend_own_page(&key);
             }
@@ -1167,10 +1242,19 @@ impl Main {
             Told::Link(url) => {
                 if one.take_press(now) {
                     match url.strip_prefix(BESIDE) {
+                        Some(file) if self.html.own.is_of_book(&key.1) => {
+                            self.follow_book_link(key, file);
+                        }
                         Some(file) => self.open_linked_file(key.0.pane, file),
                         None => self.html.live.open_link(key.0, url),
                     }
                 }
+            }
+            #[expect(clippy::cast_precision_loss, reason = "far below what f32 holds")]
+            Told::Found(top) => {
+                let css = one.css_per_point();
+                let down = top.map(|top| top as f32 / css);
+                self.chapter_found(key, down);
             }
             Told::Copy(text) => {
                 if one.take_press(now) {
@@ -1265,7 +1349,7 @@ impl Main {
         (changed, next)
     }
 
-    fn tell_own_page(&mut self, key: &Key, input: Input) {
+    pub(super) fn tell_own_page(&mut self, key: &Key, input: Input) {
         let own = &self.html.own;
         if let Some(page) = own.pages.get(key).and_then(|one| one.number) {
             own.ask(Ask::Act { page, input });
@@ -1473,12 +1557,14 @@ mod tests {
     #[test]
     fn a_page_gets_no_more_files_than_there_is_room_for() {
         let mut folder = Folder {
+            book: None,
             address: "/api/assets/a.b/index.html".to_owned(),
             beside: Beside::default(),
             queue: VecDeque::new(),
             asking: 0,
             is_lost: false,
             rounds: 0,
+            unpacked: 0,
             turn: 0,
         };
         folder.wants(

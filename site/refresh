@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# The numbers of the newest benchmark on the site, and the site online. README.md says when.
+#   site/refresh take [run]   branch chore/site-benchmarks-<run> with the numbers of that run, or of the newest whole one that
+#                             is newer than the site's; without a branch: 0 nothing new, 1 refused, 3 one is still going on.
+#                             1 with the branch: the pages need other words, see README.md
+#   site/refresh deploy       origin/main online, and every page compared with what is live
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+REPO=talialabs/talia
+
+[ -z "$(git status --porcelain)" ] || { echo "there are changes that are not committed"; exit 1; }
+git fetch -q origin main
+
+case "${1:-}" in
+  take)
+    site=$(git show origin/main:site/benchmarks.json | jq .run)
+    # Every trial of some groups would pass with it.
+    [ -z "${ROWS_GONE:-}" ] || [ -n "${2:-}" ] || { echo "ROWS_GONE needs the number of the run"; exit 2; }
+    if [ -n "${2:-}" ]; then
+      runs=$(gh api "repos/$REPO/actions/runs/$2" --jq '[.id, .status, .conclusion // "-"] | @tsv')
+      [ "$2" != "$site" ] || runs=
+    else
+      # Newest first, and only what is newer than the site's. Runs by hand of one setup or of some groups are among them.
+      runs=$(gh api "repos/$REPO/actions/workflows/bench-apps.yml/runs?branch=main&per_page=30" --jq ".workflow_runs[] | select(.id > $site) | [.id, .status, .conclusion // \"-\"] | @tsv")
+    fi
+    [ -n "$runs" ] || { echo "nothing new: the site has run $site"; exit 0; }
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    going= refused=
+    while IFS=$'\t' read -r run status ended <&3; do
+      [ "$status" = completed ] || { echo "run $run is still going on"; going=1; continue; }
+      [ "$ended" = success ] || { echo "run $run ended with $ended: https://github.com/$REPO/actions/runs/$run"; refused=1; continue; }
+      # When failed jobs were started again, GitHub keeps what both attempts made under one name: the newest of each, by its id.
+      names=$(gh api --paginate "repos/$REPO/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | "\(.name) \(.id)"' |
+        { grep -E '^bench-(apps-(mac|linux|linux-remote)|part-[0-9]+-(mac|linux|linux-remote)) ' || true; } | sort -k1,1 -k2,2nr | sort -u -s -k1,1)
+      if [ "$(grep -c '^bench-apps-' <<<"$names")" != 3 ]; then echo "run $run does not have all three setups"; refused=1; continue; fi
+      mkdir "$folder/$run"
+      xargs -P 6 -L 1 bash -c 'gh api "repos/$0/actions/artifacts/$3/zip" > "$1/$2.zip" && unzip -q "$1/$2.zip" -d "$1/$2" && rm "$1/$2.zip"' "$REPO" "$folder/$run" <<<"$names"
+      # A run by hand of an older talia is newer than the site's too. A version without a word after it comes after its rehearsals.
+      its=$(jq -r '[.] | flatten | .[0].apps[] | select(.name == "talia") | .version' "$folder/$run/bench-apps-mac/machine.json" | sed '/-/!s/$/-stable/')
+      ours=$(git show origin/main:site/benchmarks.json | jq -r .talia | sed '/-/!s/$/-stable/')
+      if [ -z "${2:-}" ] && [ "$(printf '%s\n' "$its" "$ours" | sort -V | tail -1)" != "$its" ]; then echo "run $run is of an older talia, $its"; refused=1; continue; fi
+      git checkout -q -B "chore/site-benchmarks-$run" origin/main
+      if ! node site/benchmarks.mjs "$folder/$run" "$run"; then
+        echo "run $run was refused"
+        refused=1
+        git checkout -q -f --detach origin/main
+        git branch -q -D "chore/site-benchmarks-$run"
+        continue
+      fi
+      node site/build.mjs || { echo "the numbers of run $run are on the branch chore/site-benchmarks-$run, not committed: change the words that the error names, then node site/build.mjs"; exit 1; }
+      echo "took run $run"
+      git status --short | grep -v ' site/public/' || true
+      exit 0
+    done 3<<<"$runs"
+    [ -z "$going" ] || exit 3
+    [ -z "$refused" ] || exit 1
+    ;;
+  deploy)
+    git checkout -q --detach origin/main
+    (cd site && npx --yes wrangler deploy 2>&1 | tail -3)
+    rm -rf site/.wrangler
+    # Cloudflare needs some moments until all of its places have the new files.
+    for _ in 1 2 3 4 5 6 7 8; do
+      other=
+      for file in site/public/*.html; do
+        page=$(basename "$file" .html)
+        [ "$page" != 404 ] || continue
+        curl -fsS "https://talialabs.dev/${page/#index/}" | cmp -s - "$file" || other+=" $page"
+      done
+      [ -n "$other" ] || { echo "live: $(git log --format=%h -1), every page as in the repository"; exit 0; }
+      sleep 8
+    done
+    echo "still different:$other"
+    exit 1
+    ;;
+  *) sed -n '2,6p' "${BASH_SOURCE[0]}"; exit 2 ;;
+esac

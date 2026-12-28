@@ -624,58 +624,91 @@ fn the_preview_of_a_waiting_file_shows_what_is_in_it() {
     assert!(runtime.find("attachment-markdown").is_some());
 }
 
+/// Opens the file `name` that came with a message, which says the base64 `bytes`; it is a guest's
+/// that waits, or any other.
+fn open_sent(name: &'static str, bytes: &str, guests: bool) -> Runtime<App> {
+    const ADDRESS: &str = "/api/assets/t/sent";
+    crate::still::forget();
+    let mut runtime = scene("tools");
+    change(&mut runtime, move |main| {
+        let mut share = messages();
+        let list = &mut share["messages"];
+        list[2]["attachments"][0]["name"] = json!(name);
+        if !guests {
+            list[2]["status"] = json!("sent");
+        }
+        say(main, &share);
+        main.open_attachment("guest-file", name);
+    });
+    let asked = calls(&runtime, "assets.createUrl");
+    let asked =
+        { asked.into_iter() }.find(|(_, call)| call["resource"]["attachmentId"] == "guest-file");
+    let (number, _) = asked.expect("it is asked for");
+    answer(&mut runtime, number, Ok(json!({"relativeUrl": ADDRESS})));
+    let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::Sized { path, .. } | Source::Path(path),
+            ..
+        } if path == ADDRESS => Some(*number),
+        _ => None,
+    });
+    let number = number.expect("it is got");
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(bytes)
+        .expect("the file");
+    change(&mut runtime, move |main| {
+        let file = File {
+            bytes: bytes.clone().into(),
+            decoded: None,
+        };
+        main.heard(Event::Fetched {
+            number,
+            file: Ok(file),
+        });
+    });
+    runtime
+}
+
 /// The names and the cells of a database too.
 #[test]
 fn the_database_of_a_waiting_file_shows_what_is_in_it() {
-    const TIMES: &str = "/api/assets/t/times.db";
     // A table, its column and its one cell, each with a character that is not drawn.
     const DATABASE: &str = "U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAAAgAAAAIAAAAAAAAAAAAAAAEAAAAEAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAC52iQ0AAAABAbsAAbsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABDAQYXHR0BW3RhYmxlVGltZXPigItUaW1lc+KAiwJDUkVBVEUgVEFCTEUgIlRpbWVz4oCLIigiV2hlbuKAiyIgVEVYVCkNAAAAAQHvAAHvAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAQInSGlnaOKAiyB3YXRlcg==";
-    let read = |guests: bool| {
-        crate::still::forget();
-        let mut runtime = scene("tools");
-        change(&mut runtime, move |main| {
-            let mut share = messages();
-            let list = &mut share["messages"];
-            list[2]["attachments"][0]["name"] = json!("times.db");
-            if !guests {
-                list[2]["status"] = json!("sent");
-            }
-            say(main, &share);
-            main.open_attachment("guest-file", "times.db");
-        });
-        let asked = calls(&runtime, "assets.createUrl");
-        let asked = { asked.into_iter() }
-            .find(|(_, call)| call["resource"]["attachmentId"] == "guest-file");
-        let (number, _) = asked.expect("it is asked for");
-        answer(&mut runtime, number, Ok(json!({"relativeUrl": TIMES})));
-        let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
-            Action::Fetch {
-                number,
-                source: Source::Sized { path, .. },
-                ..
-            } if path == TIMES => Some(*number),
-            _ => None,
-        });
-        let number = number.expect("it is got");
-        change(&mut runtime, move |main| {
-            let bytes = base64::engine::general_purpose::STANDARD.decode(DATABASE);
-            let file = File {
-                bytes: bytes.expect("the database").into(),
-                decoded: None,
-            };
-            main.heard(Event::Fetched {
-                number,
-                file: Ok(file),
-            });
-        });
-        words(&runtime)
-    };
-    let shown = read(true);
+    let shown = words(&open_sent("times.db", DATABASE, true));
     assert!(shown.contains("TimesU+200B (1 row)"), "{shown}");
     assert!(shown.contains("WhenU+200B") && shown.contains("HighU+200B water"));
     // Any other file is as it is written.
-    let shown = read(false);
+    let shown = words(&open_sent("times.db", DATABASE, false));
     assert!(shown.contains("High\u{200B} water"), "{shown}");
+}
+
+/// A workbook is drawn as pictures, in which nothing can be named: that is said.
+#[test]
+fn the_workbook_of_a_waiting_file_says_what_it_does_not_show() {
+    let said = "Characters that cannot be seen are not marked in the cells.";
+    let lamps = talia_native::sheets_scenes::lamps();
+    let lamps = base64::engine::general_purpose::STANDARD.encode(lamps);
+    assert!(words(&open_sent("lamps.xlsx", &lamps, true)).contains(said));
+    assert!(!words(&open_sent("lamps.xlsx", &lamps, false)).contains(said));
+}
+
+/// The names in an archive and the text of a file of it too.
+#[test]
+fn the_archive_of_a_waiting_file_shows_what_is_in_it() {
+    // One text, with a character that is not drawn in its name and one in its words.
+    const ARCHIVE: &str = "UEsDBBQAAAgAAAAAZFyxYKbtDgAAAA4AAAAMAAAAVGlt4oCLZXMudHh0SGlnaOKAiyB3YXRlcgpQSwECFAMUAAAIAAAAAGRcsWCm7Q4AAAAOAAAADAAAAAAAAAAAAAAAgAEAAAAAVGlt4oCLZXMudHh0UEsFBgAAAAABAAEAOgAAADgAAAAAAA==";
+    for (guests, name, text) in [
+        (true, "TimU+200Bes.txt", "HighU+200B water"),
+        (false, "Tim\u{200B}es.txt", "High\u{200B} water"),
+    ] {
+        let mut runtime = open_sent("times.zip", ARCHIVE, guests);
+        assert!(words(&runtime).contains(name), "{}", words(&runtime));
+        runtime.click("entry:Tim\u{200B}es.txt");
+        change(&mut runtime, |_| {});
+        let shown = words(&runtime);
+        assert!(shown.contains(name) && shown.contains(text), "{shown}");
+    }
 }
 
 #[test]

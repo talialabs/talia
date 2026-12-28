@@ -38,9 +38,29 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-archive-picture", |app| {
         archive(app, false, Some("lamp.png"))
     }),
-    ("file-font", |app| font(app, false, true)),
-    ("file-font-dark", |app| font(app, true, true)),
-    ("file-font-damaged", |app| font(app, false, false)),
+    ("file-archive-attachment", |app| {
+        attached_archive(app, false);
+    }),
+    ("file-archive-attachment-dark", |app| {
+        attached_archive(app, true);
+    }),
+    ("file-book", |app| book(app, false, Volume::Whole)),
+    ("file-book-dark", |app| book(app, true, Volume::Whole)),
+    ("file-book-attachment", |app| {
+        book(app, false, Volume::Attached)
+    }),
+    ("file-book-attachment-dark", |app| {
+        book(app, true, Volume::Attached)
+    }),
+    ("file-book-damaged", |app| book(app, false, Volume::Broken)),
+    ("file-book-large", |app| book(app, false, Volume::Large)),
+    ("file-font", |app| font(app, false, true, false)),
+    ("file-font-dark", |app| font(app, true, true, false)),
+    ("file-font-damaged", |app| font(app, false, false, false)),
+    ("file-font-attachment", |app| font(app, false, true, true)),
+    ("file-font-attachment-dark", |app| {
+        font(app, true, true, true)
+    }),
     ("file-binary", |app| binary(app, false)),
     ("file-binary-dark", |app| binary(app, true)),
     ("file-markdown", |app| markdown(app, false)),
@@ -131,7 +151,7 @@ fn asked(main: &Main, method: &str) -> Option<u64> {
 }
 
 /// Answers the last request of `method` as the server would.
-fn answer(main: &mut Main, method: &str, value: serde_json::Value) {
+pub(crate) fn answer(main: &mut Main, method: &str, value: serde_json::Value) {
     if let Some(number) = asked(main, method) {
         main.heard(Event::Answered {
             number,
@@ -145,7 +165,7 @@ fn fetched(main: &mut Main, text: &str) {
     fetched_bytes(main, text.as_bytes());
 }
 
-fn fetched_bytes(main: &mut Main, bytes: &[u8]) {
+pub(crate) fn fetched_bytes(main: &mut Main, bytes: &[u8]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -239,6 +259,7 @@ fn archive(app: &mut App, dark: bool, open: Option<&str>) {
     let Some(main) = app.main_mut() else { return };
     let path = "data/harbour.zip";
     main.open_surface(Surface::File(path.to_owned()));
+    let key = main.key_of(path).unwrap_or_default();
     let url = json!({"relativeUrl": "/api/assets/token/harbour.zip", "expiresAt": 1});
     answer(main, "assets.createUrl", url);
     let bytes = base64::engine::general_purpose::STANDARD.decode(HARBOUR);
@@ -255,19 +276,68 @@ fn archive(app: &mut App, dark: bool, open: Option<&str>) {
     .iter()
     .position(|one| *one == open);
     if let Some((folder, _)) = open.rsplit_once('/') {
-        main.open_archive_folder(path, format!("{folder}/"));
+        main.open_archive_folder(&key, format!("{folder}/"));
     }
     if let Some(index) = index {
-        main.open_archive_member(path, index, open.to_owned());
+        main.open_archive_member(&key, index, open.to_owned());
+    }
+}
+
+/// The same archive as a file of a message.
+fn attached_archive(app: &mut App, dark: bool) {
+    tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
+    let Some(main) = app.main_mut() else { return };
+    main.open_attachment("sent-harbour", "harbour.zip");
+    let url = json!({"relativeUrl": "/api/assets/token/harbour.zip", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(HARBOUR);
+    fetched_bytes(main, &bytes.unwrap_or_default());
+}
+
+/// A made-up book (`tests/data/harbour_book.py`): a chapter with a picture, a long one, and a note.
+const BOOK: &[u8] = include_bytes!("../tests/data/harbour.epub");
+
+/// What the book of a scene is.
+#[derive(Clone, Copy, PartialEq)]
+enum Volume {
+    Whole,
+    Broken,
+    /// Longer than is read unasked.
+    Large,
+    /// A file of a message.
+    Attached,
+}
+
+/// The tab of a book.
+fn book(app: &mut App, dark: bool, volume: Volume) {
+    tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
+    let draws = app.draws_pages();
+    let Some(main) = app.main_mut() else { return };
+    if draws {
+        main.draw_pages_here();
+    }
+    if volume == Volume::Attached {
+        main.open_attachment("sent-lamp", "harbour-lamp.epub");
+    } else {
+        main.open_surface(Surface::File("books/harbour-lamp.epub".to_owned()));
+    }
+    let url = json!({"relativeUrl": "/api/assets/token/harbour-lamp.epub", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    match volume {
+        Volume::Whole | Volume::Attached => fetched_bytes(main, BOOK),
+        Volume::Broken => fetched_bytes(main, b"Not a book."),
+        Volume::Large => too_long(main),
     }
 }
 
 /// A made-up database: sixty readings, and a second table of two stations.
 const TIDE_LOG: &str = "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";
 
-/// What the database of a scene is.
+/// What the database or the workbook of a scene is.
 #[derive(Clone, Copy)]
-enum Sample {
+pub(crate) enum Sample {
     Whole,
     Logged,
     Broken,
@@ -305,7 +375,7 @@ fn database(app: &mut App, dark: bool, sample: Sample) {
 }
 
 /// The file that was asked for last is longer than the app reads.
-fn too_long(main: &mut Main) {
+pub(crate) fn too_long(main: &mut Main) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -322,11 +392,17 @@ fn too_long(main: &mut Main) {
     }
 }
 
-/// The tab of a font file: the app's own Inter, or bytes that are no font.
-fn font(app: &mut App, dark: bool, whole: bool) {
+/// The tab of a font file, of the project or of a message: the app's own Inter, or bytes that are
+/// no font.
+fn font(app: &mut App, dark: bool, whole: bool, attached: bool) {
     tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
     let Some(main) = app.main_mut() else { return };
-    main.open_surface(Surface::File("assets/lamp.ttf".to_owned()));
+    if attached {
+        main.open_attachment("sent-lamp", "lamp.ttf");
+    } else {
+        main.open_surface(Surface::File("assets/lamp.ttf".to_owned()));
+    }
     let url = json!({"relativeUrl": "/api/assets/token/lamp.ttf", "expiresAt": 1});
     answer(main, "assets.createUrl", url);
     let bytes: &[u8] = if whole {

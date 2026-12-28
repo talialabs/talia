@@ -17,6 +17,7 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 
 ## How fast it is
 
+<!-- benchmarks: site/benchmarks.mjs writes this -->
 | Both apps on the same Macs, 28 December 2026 | talia | T3 Code |
 | --- | ---: | ---: |
 | Memory while four agents answer | **153 MB** | 877 MB |
@@ -29,6 +30,7 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 T3 Code is still faster at a few things. We promise: everything in talia will become faster and smoother than in T3 Code.
 
 <sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.57 and T3 Code 0.1.19-nightly.20261228.6924. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
+<!-- /benchmarks -->
 
 ## What it does
 

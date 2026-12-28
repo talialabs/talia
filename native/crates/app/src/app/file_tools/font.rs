@@ -11,12 +11,10 @@ use rune_font::{
     tags,
 };
 use rune_text_fonts::fonts::woff2;
-use serde_json::json;
-use talia_native_client::Call;
-use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools::font::{self, Refused};
 
 use super::Key;
+use super::bytes::Unread;
 use crate::app::Main;
 
 /// The size of the sample in points; it is drawn at twice that.
@@ -38,11 +36,13 @@ enum Got {
     Loading,
     /// Empty while it is drawn.
     Read(Sample),
-    Failed,
+    Unread(Unread),
 }
 
 struct Held {
     number: u64,
+    /// The bytes of the file, once they are here.
+    size: Option<u64>,
     got: Got,
     /// The window is to be drawn again once the sample is.
     waiting: bool,
@@ -76,6 +76,17 @@ impl State {
     /// Lets go of the fonts that `shown` does not name.
     pub(super) fn keep(&mut self, shown: impl Fn(&Key) -> bool) {
         self.held.retain(|key, _| shown(key));
+    }
+
+    /// See [`Unread::again`]; `opened` is the file that was opened again.
+    pub(super) fn ask_again(&mut self, opened: Option<&Key>) {
+        (self.held).retain(
+            |key, held| !matches!(held.got, Got::Unread(why) if why.again(opened == Some(key))),
+        );
+    }
+
+    pub(super) fn size(&self, key: &Key) -> Option<u64> {
+        self.held.get(key)?.size
     }
 
     /// True when a sample was drawn since this was last asked.
@@ -201,50 +212,34 @@ impl Main {
     pub(super) fn follow_font(&mut self, key: &Key, changed: bool) {
         // Read again each time it is shown, and on Refresh: it may have changed since.
         if changed || !self.file_tools.fonts.held.contains_key(key) {
-            self.get_font(key.clone());
+            self.get_font(key);
         }
     }
 
-    fn get_font(&mut self, key: Key) {
+    fn get_font(&mut self, key: &Key) {
         let fonts = &mut self.file_tools.fonts;
         fonts.asked += 1;
         let number = fonts.asked;
         let held = Held {
             number,
+            size: None,
             got: Got::Loading,
             waiting: false,
         };
         fonts.held.insert(key.clone(), held);
-        let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
-            "disposition": "attachment"});
-        let call = Call::read("assets.createUrl", json!({ "resource": resource }));
-        self.call(call, move |main, answer| {
-            let address = answer
-                .as_ref()
-                .ok()
-                .and_then(|value| attached::address(value).map(str::to_owned));
-            let Some(address) = address else {
-                main.keep_font(&key, number, Got::Failed);
-                return;
-            };
-            main.get_file(
-                Source::Path(address),
-                |_| None,
-                move |main, file| match file {
-                    Ok(file) => main.draw_font(&key, number, file.bytes.to_vec()),
-                    // An answer longer than the app reads is told as one that did not arrive.
-                    Err(refusal) if refusal.text.contains("length limit") => {
-                        let large = Sample::default();
-                        let _ = large.set(Err(Refused::TooLarge));
-                        main.keep_font(&key, number, Got::Read(large));
-                    }
-                    Err(_) => main.keep_font(&key, number, Got::Failed),
-                },
-            );
+        let of = key.clone();
+        self.get_bytes(key, None, move |main, bytes| match bytes {
+            Ok(bytes) => main.draw_font(&of, number, bytes.to_vec()),
+            Err(why) => main.keep_font(&of, number, Got::Unread(why)),
         });
     }
 
     fn draw_font(&mut self, key: &Key, number: u64, bytes: Vec<u8>) {
+        let held = self.file_tools.fonts.held.get_mut(key);
+        let Some(held) = held.filter(|held| held.number == number) else {
+            return;
+        };
+        held.size = Some(bytes.len() as u64);
         let sample = Sample::default();
         let into = Arc::clone(&sample);
         match self.file_tools.waker.clone() {
@@ -269,13 +264,12 @@ impl Main {
         }
     }
 
-    pub(crate) fn font_shown(&self, path: &str) -> Shown<'_> {
-        let held = self
-            .key_of(path)
-            .and_then(|key| self.file_tools.fonts.held.get(&key));
+    pub(crate) fn font_shown(&self, key: &Key) -> Shown<'_> {
+        let held = self.file_tools.fonts.held.get(key);
         match held.map(|held| &held.got) {
             None | Some(Got::Loading) => Shown::Loading,
-            Some(Got::Failed) => Shown::Not(UNREAD.to_owned(), true),
+            Some(Got::Unread(Unread::TooLarge)) => Shown::Not(Refused::TooLarge.to_string(), false),
+            Some(Got::Unread(_)) => Shown::Not(UNREAD.to_owned(), true),
             Some(Got::Read(sample)) => match sample.get() {
                 None => Shown::Loading,
                 Some(Ok(pixels)) => Shown::Sample(pixels),
@@ -285,9 +279,7 @@ impl Main {
     }
 
     /// Reads it anew, after it could not be loaded.
-    pub(crate) fn font_again(&mut self, path: &str) {
-        if let Some(key) = self.key_of(path) {
-            self.get_font(key);
-        }
+    pub(crate) fn font_again(&mut self, key: &Key) {
+        self.get_font(key);
     }
 }

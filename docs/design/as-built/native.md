@@ -1398,6 +1398,64 @@ draws no base: it is in the row's help and read out with the exact counts, which
   whose "Load anyway" was pressed are read up to 256 MB (`Source::Sized`; other files stop at
   64 MB). Upstream has no limit there: here the copy lies in memory, under the 512 MB that all
   open databases share.
+- A database, an archive, a book and a font have a viewer of their own (`file_tools::viewer`), the same for
+  a file of the thread's folder and one of a message, whose key is `("", id)`: `file_tools/bytes.rs`
+  gets the bytes and says what is asked for again. One of a message stays as long as its tab.
+
+## A book
+
+- An `.epub` (`client/src/file_tools/epub.rs`, `app/file_tools/book.rs`, `file_tools_view/book.rs`)
+  is drawn a chapter at a time by the page worker, as an HTML file is where there is no web engine
+  (native-html.md): that process has no network, no files and no session, is killed when it takes too
+  long, and draws the same on a Mac and on Linux.
+- What a chapter names is asked for by the worker (`Said::Wants`) and read out of the zip, never got
+  from the server. An address is put together under a host that does not exist, so `..` ends at the
+  book's top. A file is unpacked to no more than the zip says it has, and a chapter gets 32 MB.
+- A small book can hold lists that take minutes or all memory: it is always read beside the window's
+  thread, and a list with an `<!ENTITY` or with elements more than 128 deep is not read (`roxmltree`
+  has no limit on a long text that is named over and over).
+- A panel that shows the book again begins at the top, so leaving it notes where it is to go back to
+  (`book_left`). A mark with nothing in it has no place in Blitz: `place_of` takes what follows it.
+- A chapter never runs scripts (`Chapter` in `page/src/host.rs`). Its links all get a `target`: Blitz
+  would else follow one within the page by a scroll of its own, which nobody hears of.
+- Dark: only a book that chooses no colour anywhere gets the app's; any other stands on white.
+- The place is the part of the chapter above the panel, kept by file while the app runs, so another
+  width or text size finds it again. `Input::Find` asks the page where the target of a link is.
+- A page is at most 2^20 of the screen's pixels tall; what is longer in one chapter is cut.
+- A guest's book is not drawn until its owner has let the message through: a page can hide its text.
+- Left out: a book's own narration (SMIL), sound and video, "Read aloud" of a chapter (a person has
+  agreed to have answers sent to a voice service, not books), columns and vertical writing.
+
+## Excel workbooks
+
+- A `.xlsx` file, of the project or of a message, is read and drawn by `crates/sheets`
+  (`talia-native-sheets`) on betteroffice, the engine of the web app, here as Rust crates of exactly
+  0.8.0. It is a crate of its own so that CI's kept build has it: only its own changes, or a change of
+  the lock file, compile the engine again.
+- The app has the file read in a process of its own (`talia-native --sheet-worker`, `src/sheets/`),
+  over the same host as the PDF's (`pdf/host.rs`, `Worker<T: Talk>`): one for each open workbook, one
+  question at a time, killed when it takes too long, when the tab is closed and when no pane shows it.
+  On Linux it has 3 GiB of address space at most; macOS has no such limit. It gets the variables that
+  find the fonts of the computer and nothing else of the environment. It is no sandbox.
+- `check.rs` looks at the file before the engine does, with upstream's limits: 2,048 parts, 128 MB
+  unpacked, 200 times its size, 250,000 rows, 2 million cells, 8 million places, 100 sheets, no XML
+  declarations of entities. The engine's own limits are higher.
+- A sheet is drawn as pictures of 1,024 by 512 points, two pixels to a point; only those near the view
+  are kept. The engine draws a view from its first cell on, so a picture begins 1,024 points earlier
+  and is cut: else words that run over from an earlier cell would be missing. Frozen rows and columns
+  are the same pictures again, in parts that stick; an axis on which they would fill more than 70% of
+  the view is not frozen.
+- The engine cuts words where its frozen cells end, a merged title too. It is told after reading that
+  nothing is frozen (`Op::SetFreezePane`), up to 200,000 cells: it copies them all for that. Above it the
+  title is cut.
+- Fonts: a font of the computer under its own name, or one as wide; else the engine's Carlito, which is
+  as wide as Calibri. No others are brought along.
+- Up to 50 MB is read unasked, up to 100 MB after "Load anyway"; a file of this computer or of a
+  message up to 100 MB at once.
+- In a workbook of a guest whose message waits the cells are pictures, so characters that cannot be
+  seen are not named: a line over the sheet says it.
+- Left out: the width of columns by hand, links in cells, a password, the values of cells for screen
+  readers. `.xls`, `.xlsm` and `.ods` are not opened, as upstream.
 
 ## The archive
 
@@ -4186,11 +4244,12 @@ words, files and pictures. Every one gets a worktree of its own.
 - A message's files are cards above it (name, ending and size; "Pasted text" for pasted words), each with
   "Download"; past four, the first three and "Show N more". Words that only name the files get no bubble. A card
   or a file's chip opens a tab of the right panel (`app/attached_file.rs`, `attached_view.rs`): text (the first
-  1 MB), Markdown drawn with a switch to its source, a picture, a video or a sound in its player, or "No preview
-  for this file" with "Download", with "Copy contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
+  1 MB), Markdown drawn with a switch to its source, a picture, a video or a sound in its player, an archive, a
+  database, a font or a workbook in the File tab's own viewer, or "No preview for this file" with "Download", with
+  "Copy contents" and "Save file". A chip whose file or picture did not come along is grey and does nothing. Scenes
   `events-files` and `events-file-open`.
 
-Left out on purpose: in the panel no drawn HTML, CSV table, PDF, archive, font or office preview, no streaming of
+Left out on purpose: in the panel no drawn HTML, CSV table, PDF, Word or PowerPoint preview, no streaming of
 texts over 1 MB, no word-wrap switch, no "Add to chat";
 chips have no tooltip (name and size, "This context is no longer available."); the terminal, page and skill
 popovers are one list under the message; "Sending…" cards of a message not yet stored are not shown; the sign-in

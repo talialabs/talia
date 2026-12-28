@@ -2,6 +2,7 @@
 
 pub mod archive;
 pub mod diff;
+pub mod epub;
 pub mod font;
 pub mod markdown;
 pub mod notebook;
@@ -35,6 +36,39 @@ pub enum Form {
     Page,
     /// Text of any other kind.
     Text,
+}
+
+/// What shows a file that is not read as text, but by a part of the app that knows its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Viewer {
+    /// What it holds is listed.
+    Archive,
+    /// An EPUB, of which a chapter is shown.
+    Book,
+    /// Its tables are shown.
+    Database,
+    /// A sample is drawn with it.
+    Font,
+    /// Its sheets are drawn.
+    Workbook,
+}
+
+#[must_use]
+pub fn viewer(name: &str) -> Option<Viewer> {
+    if archive::is_archive(name) {
+        Some(Viewer::Archive)
+    } else if epub::is_book(name) {
+        Some(Viewer::Book)
+    } else if sqlite::is_sqlite(name) {
+        Some(Viewer::Database)
+    } else if font::is_font(name) {
+        Some(Viewer::Font)
+    } else if ends_with_one_of(name, &[".xlsx"]) {
+        // The one kind of workbook that upstream opens.
+        Some(Viewer::Workbook)
+    } else {
+        None
+    }
 }
 
 const PICTURES: [&str; 14] = [

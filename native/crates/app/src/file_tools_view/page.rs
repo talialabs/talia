@@ -8,6 +8,7 @@ use crate::app::file_tools::At;
 use crate::app::html::{Place, Spot};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
+use crate::own_page_view::Fit;
 use crate::web_engine::tab::{Tabs, Unfit};
 use crate::{browser_here_view, html_view, own_page_view};
 
@@ -38,7 +39,7 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
                 heights: Vec::new(),
                 thread: String::new(),
             };
-            let drawn = own_page_view::frame(look, &page, spot, &main.html, dark, ROOM, None);
+            let drawn = own_page_view::frame(look, &page, spot, &main.html, dark, ROOM, Fit::Place);
             let room = col()
                 .key("file-page-room")
                 .w_full()

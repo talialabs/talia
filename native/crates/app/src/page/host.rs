@@ -25,7 +25,7 @@ use crate::pdf::host::command;
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What a system needs to find the person's fonts.
-const FONT_VARIABLES: [&str; 6] = [
+pub(crate) const FONT_VARIABLES: [&str; 6] = [
     "HOME",
     "FONTCONFIG_FILE",
     "FONTCONFIG_PATH",
@@ -141,7 +141,7 @@ fn length(told: &Told) -> usize {
     match told {
         Told::Cursor(words) | Told::Link(words) | Told::Copy(words) => words.len(),
         Told::Hint(words) => words.as_ref().map_or(0, String::len),
-        Told::Paste | Told::Typing(_) | Told::Keys(_) => 0,
+        Told::Paste | Told::Typing(_) | Told::Keys(_) | Told::Found(_) => 0,
     }
 }
 

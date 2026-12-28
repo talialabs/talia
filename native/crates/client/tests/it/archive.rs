@@ -7,7 +7,7 @@ use talia_native_client::file_tools::archive::{
 };
 
 /// A zip of the files given, each stored or deflated; a name that ends in `/` is a folder.
-fn zip(files: &[(&str, &[u8], bool)], locked: bool) -> Vec<u8> {
+pub(crate) fn zip(files: &[(&str, &[u8], bool)], locked: bool) -> Vec<u8> {
     let (mut all, mut central) = (Vec::new(), Vec::new());
     for &(name, content, deflate) in files {
         let packed = if deflate {

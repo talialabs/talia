@@ -2109,6 +2109,7 @@ impl Main {
         changed |= self.browse.file.expire(now);
         changed |= self.file_pictures_arrived();
         changed |= self.hear_pdf();
+        changed |= self.hear_sheets(tx);
         self.every_pane(|main| {
             let (searched, due) = main.pdf_tick(now);
             changed |= searched;
@@ -2726,7 +2727,7 @@ impl Main {
         self.every_pane(|main| {
             if !was {
                 main.file_page_reconnected();
-                main.sqlite_reconnected();
+                main.viewers_reconnected();
             }
             main.load_shown_file();
             main.start_drawn_terminals();
