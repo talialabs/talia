@@ -49,11 +49,14 @@ fn answers(stage: &Stage) -> Vec<(String, Value)> {
     all.cloned().collect()
 }
 
-/// The list of the service is asked for once more, and what came of it is drawn.
+/// The list of the service is asked for once more, and what came of it is drawn. Asked until the
+/// service hears it: while the app's own look is under way, another one is not begun.
 fn asked_again(stage: &Stage, runtime: &mut Runtime<App>) {
     let before = stage.there.count(LIST);
-    runtime.state.ask_host_requests();
-    until(runtime, "the list", |_| stage.there.count(LIST) > before);
+    until(runtime, "the list", |runtime| {
+        runtime.state.ask_host_requests();
+        stage.there.count(LIST) > before
+    });
     some_frames(runtime);
 }
 
