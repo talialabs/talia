@@ -14,6 +14,7 @@ use super::mcp_frame;
 use super::notices::Notice;
 use super::{Main, Millis, links::Followed};
 use crate::web_engine::mcp::{Opened, Said, tells};
+use crate::web_engine::tab::Tabs;
 use crate::web_engine::{Lost, Web};
 
 /// Where no app can run.
@@ -49,6 +50,10 @@ pub struct Live {
     pub(super) armed: Option<Millis>,
     /// When what runs is an MCP app: its host.
     pub app: Option<Box<mcp_frame::Run>>,
+    /// Where its document is, whether it is dark and whether it copies, while it is found out whether there is a sandbox.
+    due: Option<(String, bool, bool)>,
+    /// It was started without a sandbox: what is known of that now.
+    pub bare: Option<Tabs>,
 }
 
 impl Live {
@@ -72,6 +77,8 @@ impl Live {
             used: 0,
             armed: None,
             app,
+            due: None,
+            bare: None,
         }
     }
 }
@@ -245,8 +252,17 @@ impl Main {
         let (Some(engine), Some(live)) = (engine, self.html.live.number(number)) else {
             return;
         };
+        let tabs = engine.tabs();
+        if matches!(tabs, Tabs::Untried | Tabs::Trying) {
+            engine.tries_tabs(false, waker);
+            live.due = Some((address.to_owned(), dark, copies));
+            return;
+        }
+        // An app has no other place to run, so it runs all the same, and the person is told.
+        live.bare = matches!(&tabs, Tabs::Not(unfit) if unfit.is_boxless).then_some(tabs);
         let scheme = if dark { "dark" } else { "light" };
         live.web = Some(engine.run(Opened {
+            is_boxed: live.bare.is_none(),
             // It is drawn before it hears from its host, so it reads the first theme there.
             address: format!("{address}?t3-color-scheme={scheme}"),
             copies,
@@ -255,6 +271,29 @@ impl Main {
             waker,
         }));
         self.html.version += 1;
+    }
+
+    /// Runs what waited until it was known whether there is a sandbox, and follows that for those that have none.
+    fn tend_boxes(&mut self) {
+        let Some(engine) = self.web_engine().0 else {
+            return;
+        };
+        let tabs = engine.tabs();
+        let live = &mut self.html.live;
+        for bare in live.pages.iter_mut().filter_map(|one| one.bare.as_mut()) {
+            if *bare != tabs {
+                *bare = tabs.clone();
+                self.html.version += 1;
+            }
+        }
+        if matches!(tabs, Tabs::Untried | Tabs::Trying) {
+            return;
+        }
+        let due = live.pages.iter_mut();
+        let due = due.filter_map(|one| Some((one.number, one.due.take()?)));
+        for (number, (address, dark, copies)) in due.collect::<Vec<_>>() {
+            self.run_live(number, &address, dark, copies);
+        }
     }
 
     fn live_unloaded(&mut self, number: u64) {
@@ -287,6 +326,7 @@ impl Main {
     /// Hears the apps that run. Whether something is to be drawn anew, and when to look again.
     pub fn tick_live(&mut self, now: Millis) -> (bool, Option<Millis>) {
         let before = self.html.version;
+        self.tend_boxes();
         let mut due = None;
         let pages = self.html.live.pages.iter();
         let pages: Vec<_> = pages

@@ -8,19 +8,24 @@ use crate::app::file_tools::At;
 use crate::app::html::{Place, Spot};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
-use crate::{html_view, own_page_view};
+use crate::web_engine::tab::{Tabs, Unfit};
+use crate::{browser_here_view, html_view, own_page_view};
 
 /// How tall a page stands before it is laid out.
 const ROOM: f32 = 400.0;
 
 pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
     match main.file_page(path) {
-        Some(At::Page(name)) if main.html.own.failed(name).is_some() => said(
-            look,
-            "This file could not be drawn.",
-            None,
-            Some("Try again"),
-        ),
+        Some(At::Page(name)) if main.html.own.failed(name).is_some() => {
+            let words = "This file could not be drawn.";
+            col()
+                .key("file-page")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(said(look, words, None, Some("Try again")))
+                .children(boxless(look, main))
+        }
         Some(At::Page(name)) => {
             let spot = Spot {
                 pane: main.pane(),
@@ -49,6 +54,7 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
                 .min_h(0.0)
                 .child(room)
                 .children(lacks.map(|lacks| lacks.px(12.0).pb(8.0)))
+                .children(boxless(look, main))
         }
         Some(At::Web) => {
             let place = el()
@@ -81,6 +87,51 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
             said(look, words, None, None)
         }
     }
+}
+
+/// That the app draws the page itself on a computer whose web engine has no sandbox. Why, and what the person can do, when
+/// they want to know: it is under every page, and that takes half of a low window.
+fn boxless(look: &Look, main: &Main) -> Option<El> {
+    let tabs = main.tabs_run_here();
+    if matches!(&tabs, Tabs::Not(unfit) if !unfit.is_boxless) {
+        return None;
+    }
+    let is_open = main.tells_page();
+    let words = |unfit: &Unfit| {
+        let why = &unfit.why;
+        format!(
+            "This computer's web engine would run it only inside a sandbox, which keeps it away from \
+             your files. {why}"
+        )
+    };
+    let more = browser_here_view::boxless(look, &tabs, words)?;
+    let toggle = Button::new(if is_open { "Show less" } else { "What to do" })
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
+        .expanded(is_open)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_tells_page();
+            }
+        })
+        .key("file-page-why");
+    let words = "talia draws this page itself: no internet, and some scripts may not work.";
+    let words = text(words).font(SMALL).color(look.text);
+    let line = row()
+        .w_full()
+        .items_center()
+        .gap(8.0)
+        .child(words.shrink().min_w(0.0).wrap())
+        .child(toggle);
+    let note = col()
+        .key("file-page-boxless")
+        .role("status")
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(8.0);
+    Some(note.child(line).children(is_open.then_some(more)))
 }
 
 /// Words in the middle of the room for the page.

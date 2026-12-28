@@ -396,7 +396,7 @@ impl Main {
         };
         let gone = self.browser.here.gone.clone();
         gone.or_else(|| match engine.tabs() {
-            Tabs::Not(unfit) => Some(unfit.why),
+            Tabs::Not(unfit) => Some(unfit.of_websites()),
             _ => None,
         })
     }
@@ -469,12 +469,13 @@ impl Main {
         let Tabs::Not(unfit) = self.tabs_run_here() else {
             return;
         };
+        let why = unfit.of_websites();
         if !browser_settings::on_this_computer(self.device())
-            || self.device().value(browser_settings::TOLD_WHY_NOT) == unfit.why.as_str()
+            || self.device().value(browser_settings::TOLD_WHY_NOT) == why.as_str()
         {
             return;
         }
-        self.keep_preference(browser_settings::TOLD_WHY_NOT, unfit.why.as_str().into());
+        self.keep_preference(browser_settings::TOLD_WHY_NOT, why.as_str().into());
         let more = if unfit.command.is_some() {
             " One command in a terminal changes that."
         } else {
@@ -482,7 +483,7 @@ impl Main {
         };
         self.notify(
             Notice::warning("New tabs open in the server's browser")
-                .text(format!("{}{more}", unfit.why))
+                .text(format!("{why}{more}"))
                 .action_tx("Show", |main, tx| {
                     main.open_setting("browser-on-this-computer", tx);
                 })
@@ -544,6 +545,12 @@ impl Main {
     /// Whether the tab has a page, or had one that ended.
     pub(crate) fn runs_here(&self, tab: &Known) -> bool {
         self.watched_here().is_some_and(|((_, id), _)| id == tab.id)
+    }
+
+    /// Its page is there, whatever is known by now of new ones.
+    pub(crate) fn has_page_here(&self, tab: &Known) -> bool {
+        self.watched_here()
+            .is_some_and(|((_, id), page)| id == tab.id && page.web.is_some())
     }
 
     pub(crate) fn reload_browser(&mut self) {
@@ -785,6 +792,7 @@ impl Main {
         // Before another tab can have its name.
         self.stop_page_recording(thread, tab);
         self.browser.here.pages.remove(&key);
+        self.browser.here.hosting.lets_go(thread, tab);
         let saving = |id: &str| {
             let mut offered = self.browser_extras.offered.iter();
             offered.any(|one| one.download.id == id && one.state == Saving::Saving)
@@ -1993,8 +2001,10 @@ impl State {
     pub(in crate::app) fn take_over(&mut self, old: State) {
         *self = old;
         self.epoch.clear();
-        // One that waited for its new tab will not hear of it.
-        self.pages.retain(|_, page| !page.waits);
+        // One that waited for its new tab will not hear of it, unless it is still to be asked for.
+        let hosting = &self.hosting;
+        let is_held = |(thread, tab): &Key| hosting.holds(thread, tab);
+        self.pages.retain(|key, page| !page.waits || is_held(key));
         for page in self.pages.values_mut() {
             page.watcher = None;
             page.told_anew();

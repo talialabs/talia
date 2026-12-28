@@ -24,8 +24,8 @@ pub fn is_there() -> bool {
 pub enum Does<'a> {
     /// One page, with the script that runs before the page's own. See `main.c`.
     Page(&'a str),
-    /// The same for an MCP app.
-    App(&'a str),
+    /// The same for an MCP app, in the engine's sandbox or, where there is none, without.
+    App(&'a str, bool),
     /// A browser's tabs (`tabs.c`), whose profile is kept in this folder, or nowhere, and whose
     /// downloads come into the other one.
     Tabs(Option<&'a Path>, &'a Path),
@@ -46,18 +46,17 @@ pub fn start(way: Way, does: Does<'_>) -> io::Result<(Child, UnixStream)> {
     command.arg0("talia-web");
     match does {
         Does::Page(script) => command.arg(script),
-        Does::App(script) => command.args([script, "app"]),
+        Does::App(script, true) => command.args([script, "app"]),
+        Does::App(script, false) => command.args([script, "app", "bare"]),
         Does::Tabs(folder, downloads) => command
             .arg("tabs")
             .arg(folder.unwrap_or(Path::new("")))
             .arg(downloads),
         Does::Box => command.arg("box"),
     };
-    // The engine leaves the sandbox out where this is set: a website is not run so.
-    if matches!(does, Does::Tabs(..) | Does::Box) {
-        command.env_remove("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
-        command.env_remove("WEBKIT_FORCE_SANDBOX");
-    }
+    // The engine leaves the sandbox out where this is set: nothing is run so unasked.
+    command.env_remove("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
+    command.env_remove("WEBKIT_FORCE_SANDBOX");
     command
         .env("WAYLAND_SOCKET", "0")
         .env("GDK_BACKEND", "wayland")

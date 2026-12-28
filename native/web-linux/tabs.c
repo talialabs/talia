@@ -1407,6 +1407,14 @@ static void told(char *line) {
   g_strfreev(words);
 }
 
+static WebKitWebView *first;
+
+static void begins(void) {
+  gtk_widget_destroy(GTK_WIDGET(first));
+  g_clear_object(&first);
+  listen(told);
+}
+
 int tabs(int count, char **words) {
   if (count < 4) return 2;
   const char *folder = words[2];
@@ -1437,7 +1445,7 @@ int tabs(int count, char **words) {
   webkit_web_context_register_uri_scheme(context, TELLS, named, NULL, NULL);
   webkit_security_manager_register_uri_scheme_as_secure(
       webkit_web_context_get_security_manager(context), TELLS);
-  /* Without one no tab: the app has found out before that there is one (box.c). */
+  /* Without one no tab (box.c). */
   webkit_web_context_set_sandbox_enabled(context, TRUE);
   g_signal_connect(context, "download-started", G_CALLBACK(downloads_it), NULL);
 
@@ -1455,7 +1463,9 @@ int tabs(int count, char **words) {
       "enable-smooth-scrolling", FALSE, "enable-fullscreen", FALSE, NULL);
   is_guarded = lets_workers(FALSE);
 
-  listen(told);
+  /* What the engine does about it is the same for all pages of this program. */
+  first = g_object_ref_sink(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, NULL));
+  needs_box(first, begins);
   gtk_main();
   /* So that what is written down is whole. */
   end_downloads(0);

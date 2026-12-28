@@ -28,8 +28,12 @@ pub const HOSTS: u64 = 1 << 37;
 /// A page that nobody has looked at yet is as large as one of the server's browser.
 const UNSEEN: (u32, u32) = (1280, 800);
 const LARGEST: f32 = 8000.0;
-/// After that a tab that waits for this app to be the server's is looked at as the server draws it.
+/// After that a tab that waits for this app to be the server's waits no more. It counts anew once the server's folder is
+/// known, which after an update is some time after the start.
 const AWAITED: Millis = 3_000;
+/// The same once the server did not take this app: another one can have its tabs. But the server may only not have seen yet
+/// that this app's connection before is over, so it is asked again a few times.
+const REFUSED: Millis = 1_000;
 
 #[derive(Default)]
 pub(crate) struct Hosting {
@@ -40,15 +44,46 @@ pub(crate) struct Hosting {
     is_open: bool,
     /// It soon will, as far as this app can see: the server's tabs that an app draws wait for that.
     is_awaited: bool,
-    /// One waits, and until when.
-    waits: Option<Option<Millis>>,
+    /// The server did not take this app when it last asked. That is told once, maybe long before a tab waits.
+    is_refused: bool,
+    /// One waits.
+    waits: Option<Waits>,
+    /// Those of this app that a restart of the server took, with their threads: opened now, the server would have
+    /// them in its own browser from then on.
+    held: Vec<(String, Tab)>,
     /// The state directory of the server on this computer.
     pub(super) state: Option<PathBuf>,
     /// The sizes that somebody elsewhere looks at tabs in.
     sizes: HashMap<Key, (u32, u32)>,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Waits {
+    /// Known with the next look.
+    until: Option<Millis>,
+    /// The server's folder was known then.
+    knows: bool,
+    /// Not for long any more, since the server refused this app.
+    is_short: bool,
+}
+
 impl Hosting {
+    /// Such a tab keeps its place, and its page.
+    pub(super) fn holds(&self, thread: &str, tab: &str) -> bool {
+        self.held(thread, tab).is_some()
+    }
+
+    pub(super) fn held(&self, thread: &str, tab: &str) -> Option<&Tab> {
+        let mut held = self.held.iter();
+        let found = held.find(|(of, one)| of == thread && one.id == tab);
+        found.map(|(_, one)| one)
+    }
+
+    /// The person closed it.
+    pub(super) fn lets_go(&mut self, thread: &str, tab: &str) {
+        self.held.retain(|(of, one)| of != thread || one.id != tab);
+    }
+
     /// Over the next connection it is said anew which pages are here.
     pub(super) fn goes_on(&mut self) {
         self.is_awaited |= self.is_open;
@@ -76,10 +111,29 @@ impl Main {
         self.browser.here.hosting.is_open && self.why_not_here().is_none()
     }
 
-    /// A page of this app's becomes a tab of the server's, for which the server may only now begin
-    /// to hear of this app.
-    pub(super) fn will_draw_for_server(&self) -> bool {
-        self.browser.here.hosting.host.is_some() && self.why_not_here().is_none()
+    /// Keeps a tab of the server's that is to be opened again until the server knows this app over the new connection, also
+    /// one whose page nobody has looked at yet. Gives it back where that is not to be waited for.
+    pub(super) fn holds_lost(&mut self, thread: &str, mut lost: Tab) -> Option<Tab> {
+        let is_ours = lost.is_servers && lost.was_here && !lost.is_of_servers_browser();
+        let runs = self.why_not_here().is_none();
+        let hosting = &mut self.browser.here.hosting;
+        if !(is_ours && runs) || hosting.host.is_none() || hosting.is_open {
+            return Some(lost);
+        }
+        // It did not count as that since the connection was lost, if it had no page.
+        lost.here = true;
+        hosting.is_awaited = true;
+        hosting.waits.get_or_insert_default();
+        hosting.held.push((thread.to_owned(), lost));
+        None
+    }
+
+    /// Opens those, as the server's where that knows this app by now and else as this app's own: they stay here with their
+    /// sign-ins either way.
+    fn opens_held(&mut self) {
+        for (thread, lost) in std::mem::take(&mut self.browser.here.hosting.held) {
+            self.opens_lost(&thread, lost);
+        }
     }
 
     /// The server is the one on this computer by its folder: this app will draw its tabs, once its web
@@ -100,7 +154,7 @@ impl Main {
             && self.kept_store().is_some()
             && self.why_not_here().is_none();
         if waits {
-            self.browser.here.hosting.waits.get_or_insert(None);
+            self.browser.here.hosting.waits.get_or_insert_default();
         }
         waits
     }
@@ -109,7 +163,20 @@ impl Main {
     pub(super) fn tend_waiting(&mut self) -> Option<Millis> {
         let now = self.browser.here.now;
         let hosting = &mut self.browser.here.hosting;
-        let until = *hosting.waits.as_mut()?.get_or_insert(now + AWAITED);
+        let (knows, is_refused) = (hosting.state.is_some(), hosting.is_refused);
+        let waits = hosting.waits.as_mut()?;
+        if waits.until.is_none() || knows && !waits.knows {
+            *waits = Waits {
+                until: Some(now + AWAITED),
+                knows,
+                is_short: false,
+            };
+        }
+        if is_refused && !waits.is_short {
+            waits.is_short = true;
+            waits.until = waits.until.map(|until| until.min(now + REFUSED));
+        }
+        let until = waits.until?;
         if hosting.is_open || !hosting.is_awaited {
             hosting.waits = None;
             return None;
@@ -120,6 +187,7 @@ impl Main {
         }
         let hosting = &mut self.browser.here.hosting;
         (hosting.is_awaited, hosting.waits) = (false, None);
+        self.opens_held();
         self.sync_browser();
         None
     }
@@ -128,10 +196,15 @@ impl Main {
         browser_settings::on_this_computer(self.device())
             && self.browser.here.with_server
             && self.browser.here.hosting.state.is_some()
-            // Not before that is known: the server would wait for this app with every tab.
-            && self.tabs_run_here() == Tabs::Run
+            && self.has_tried_tabs()
             && self.why_not_here().is_none()
             && self.kept_store().is_some()
+    }
+
+    /// Not before that is known: the server would wait for this app with every tab. But where a sandbox failed after a trial
+    /// that found one, that is tried anew, and the server's tabs that run go on meanwhile.
+    fn has_tried_tabs(&self) -> bool {
+        self.browser.here.hosting.host.is_some() || self.tabs_run_here() == Tabs::Run
     }
 
     /// For a trial: whether an agent's page comes here, and why not.
@@ -188,6 +261,9 @@ impl Main {
         for (key, _) in self.servers_pages() {
             self.gives_back(&key);
         }
+        for (thread, lost) in old.held {
+            self.opens_lost(&thread, lost);
+        }
     }
 
     /// The pages of the server's tabs, and whether each is driven now.
@@ -211,7 +287,13 @@ impl Main {
         if hosting.number != Some(number) {
             return;
         }
-        hosting.is_open = matches!(seen, Seen::Open);
+        let was_open = std::mem::replace(&mut hosting.is_open, matches!(seen, Seen::Open));
+        match seen {
+            Seen::Open => (hosting.is_refused, hosting.waits) = (false, None),
+            // The end of a connection is no refusal.
+            Seen::Lost => hosting.is_refused = !was_open,
+            _ => {}
+        }
         if matches!(seen, Seen::Over { .. }) {
             hosting.number = None;
         }
@@ -223,6 +305,9 @@ impl Main {
             eprintln!("talia: agents do not work in this app's browser tabs now: {why}");
         }
         self.draws_tabs(is_open);
+        if is_open {
+            self.opens_held();
+        }
         self.sync_browser();
     }
 

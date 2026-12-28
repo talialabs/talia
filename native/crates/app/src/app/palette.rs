@@ -1587,7 +1587,8 @@ impl Main {
         })
         .collect();
         settings.extend(environment_offers(around.machines));
-        settings.extend(setting_offers(&settings, self.offers_fast_checkout()));
+        let clones = self.offers_fast_checkout();
+        settings.extend(setting_offers(&settings, clones, around.command));
         let threads = self.candidates(over);
         let open = self.thread_in_front();
         // This server's own search, and with more servers theirs.
@@ -1854,14 +1855,16 @@ impl Main {
 }
 
 /// Every setting the app has, as a row of its own (`CommandPaletteSettingsItems`); not one that
-/// `pages` lists already, and not the switch for Macs where `clones` says it is not there.
-fn setting_offers(pages: &[Offer], clones: bool) -> Vec<Offer> {
+/// `pages` lists already, and not the switch for Macs where `clones` says it is not there, nor
+/// the row of the command where `command` says so.
+fn setting_offers(pages: &[Offer], clones: bool, command: bool) -> Vec<Offer> {
     let built = preferences::BUILT.iter();
     built
         .filter_map(|id| preferences::item(id))
         .filter(|item| page_of(&item.page).is_some())
         .filter(|item| preferences::fits(item))
         .filter(|item| clones || item.id != preferences::FAST_CHECKOUT)
+        .filter(|item| command || item.id != preferences::COMMAND_ROW)
         .filter(|item| !pages.iter().any(|page| page.entry.title == item.title))
         .map(|item| {
             let page = preferences::page_name(&item.page);
@@ -2083,7 +2086,7 @@ impl App {
                 && self.snapshot_device().on(super::snapshot_settings::ENABLED),
             updates: { self.updater.update() }
                 .is_some_and(|update| update.action() != Update::None),
-            command: cfg!(unix) && self.about.computer.is_some(),
+            command: self.offers_command(),
             groups: &groups,
         };
         main.listed_over(over.as_ref(), self.appearance(), now, around)

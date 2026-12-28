@@ -294,6 +294,15 @@ impl Main {
         self.ask_app_call(number, app);
     }
 
+    /// Ends an app and starts it anew.
+    pub fn run_app_again(&mut self, spot: Spot, app: &Shown) {
+        let running = self.html.live.get(spot, &app.app.attachment);
+        if let Some(number) = running.map(|live| live.number) {
+            self.close_live(number);
+        }
+        self.run_app(spot, app, true);
+    }
+
     /// The tool call the app belongs to and the definition of its tool.
     fn ask_app_call(&mut self, number: u64, app: &Shown) {
         let payload = json!({ "threadId": app.thread, "itemId": app.item });

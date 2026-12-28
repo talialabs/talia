@@ -6,6 +6,7 @@ use talia_native_client::{Action, Event, Refusal};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main, Server};
+use crate::browser_settings_scenes::without_sandbox;
 use crate::scenes::{Scene, tools};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -24,6 +25,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-page", |app| page(app, false, Drawn::Page)),
     ("file-page-dark", |app| page(app, true, Drawn::Page)),
     ("file-page-failed", |app| page(app, false, Drawn::Refused)),
+    ("file-page-no-sandbox", |app| boxless(app, false)),
+    ("file-page-no-sandbox-dark", |app| boxless(app, true)),
     ("file-page-source", |app| page(app, false, Drawn::Source)),
     ("file-conflict", |app| conflict(app, false)),
     ("file-conflict-dark", |app| conflict(app, true)),
@@ -127,6 +130,17 @@ enum Drawn {
     Page,
     Refused,
     Source,
+}
+
+/// The page on a computer whose web engine has no sandbox for it.
+fn boxless(app: &mut App, dark: bool) {
+    page(app, dark, Drawn::Page);
+    if let Some(main) = app.main_mut() {
+        main.set_web_engine(Some(without_sandbox()), None);
+        if dark {
+            main.toggle_tells_page();
+        }
+    }
 }
 
 /// The tab of an HTML file.

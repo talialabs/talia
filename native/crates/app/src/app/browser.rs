@@ -272,9 +272,16 @@ impl Main {
         tab.map(|tab| tab.url.clone()).unwrap_or_default()
     }
 
+    /// Also one that waits to be opened again.
+    pub(super) fn tab_or_held(&self, thread: &str, tab: &str) -> Option<&Tab> {
+        let known = self.browser.threads.get(thread);
+        let known = known.and_then(|tabs| tabs.get(tab));
+        known.or_else(|| self.browser.here.hosting.held(thread, tab))
+    }
+
     /// The id of the profile a tab is in.
     pub(super) fn browser_profile_of(&self, thread: &str, tab: &str) -> Option<String> {
-        let shown = &self.browser.threads.get(thread)?.get(tab)?.shown;
+        let shown = &self.tab_or_held(thread, tab)?.shown;
         let built_in = shown.profile.map(str::to_lowercase);
         shown.made_profile.clone().or(built_in)
     }
@@ -474,7 +481,10 @@ impl Main {
         }
         let is_gone = |surface: &Surface| match surface {
             Surface::Browser(tab) => {
-                listed && tabs.get(tab).is_none() && !self.browser.reopening.contains(tab)
+                listed
+                    && tabs.get(tab).is_none()
+                    && !self.browser.reopening.contains(tab)
+                    && !self.browser.here.hosting.holds(thread, tab)
             }
             _ => false,
         };
@@ -543,6 +553,12 @@ impl Main {
 
     /// A page lost to a restart of the server opens again, in its tab's place.
     fn reopen_lost(&mut self, thread: &str, lost: Tab) {
+        if let Some(lost) = self.holds_lost(thread, lost) {
+            self.opens_lost(thread, lost);
+        }
+    }
+
+    pub(super) fn opens_lost(&mut self, thread: &str, lost: Tab) {
         let goes = if lost.here && self.why_not_here().is_none() {
             Goes::Here
         } else if lost.is_of_servers_browser() {
@@ -565,7 +581,7 @@ impl Main {
         let url = url.filter(|url| !here || is_web(url));
         let mut call = browser::open(thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
-        if here && !(old.is_servers && self.will_draw_for_server()) {
+        if here && !(old.is_servers && self.draws_for_server()) {
             browser::here::runs(&mut call);
         }
         if goes == Goes::ToTheServersBrowser {
@@ -599,9 +615,9 @@ impl Main {
                 }
                 // Its page runs on: the next connection asks again.
                 Err(refusal) if here && !is_there && refusal.tag == NOT_REACHED => {
-                    if let Some(tabs) = main.browser.threads.get_mut(&thread) {
-                        tabs.stays_lost(old);
-                    }
+                    // The thread may not have been listed yet since a new sign-in.
+                    let tabs = main.browser.threads.entry(thread.clone()).or_default();
+                    tabs.stays_lost(old);
                 }
                 Err(refusal) => {
                     if !is_there {
