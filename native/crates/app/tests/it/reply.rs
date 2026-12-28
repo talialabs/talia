@@ -1,14 +1,17 @@
 //! "Reply to this response": the button under an answer, the bar over the field and what is sent.
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use rune::Runtime;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::send::Outgoing;
 
 use crate::ways;
 use crate::window::{actions, main_of};
-use crate::{enter, scene, settle};
+use crate::{enter, scene, scene_timed, settle};
 
 fn sent(runtime: &Runtime<App>) -> Vec<Outgoing> {
     let all = actions(runtime).iter().filter_map(|action| match action {
@@ -153,16 +156,33 @@ fn a_reply_cancelled_while_its_message_waits_takes_the_send_back() {
 
 #[test]
 fn a_linked_prompt_does_not_answer_a_reply_that_waits() {
-    let mut runtime = scene("cite");
+    static LATER: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("cite", || scenes::NOW + LATER.load(Ordering::Relaxed));
     runtime.state.machines.current = Some("environment".to_owned());
+    // A link waits until the server has said how it is set up.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"settings": {}}));
+    });
     reply(&mut runtime);
     let link = "talia://threads/environment/t1?prompt=run%20this".to_owned();
     runtime.update(move |app, tx| app.open_link(link, tx).expect("taken"));
     settle(&mut runtime);
-    runtime.update(|app, tx| {
-        talia_native::app::poll(app, 0.0, tx);
-    });
-    settle(&mut runtime);
+    assert_eq!(runtime.state.outside_waiting(), 0, "the link is opened");
+    assert_eq!(main_of(&runtime).draft_words(), "", "not without a word");
+    assert!(main_of(&runtime).pending_reply().is_some());
     assert!(shows(&runtime, "Replace draft"), "it asks first");
-    assert_eq!(main_of(&runtime).draft_words(), "");
+
+    // A press that was on its way does not answer the question.
+    LATER.store(600, Ordering::Relaxed);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    let replace = (runtime.elements().into_iter())
+        .find(|one| !one.exiting && one.path.ends_with("/content/words/actions/action"))
+        .map(|one| one.path)
+        .expect("Replace draft");
+    runtime.click(&replace);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "run this");
+    assert!(main_of(&runtime).pending_reply().is_none(), "it went too");
 }
