@@ -90,6 +90,7 @@ for (const slug of slugs) for (const [width, colorScheme] of [[360, "light"], [3
   const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme, reducedMotion: "reduce" });
   page.on("console", (m) => m.type() === "error" && complain(`${slug} ${width}: ${m.text()}`));
   await page.goto(`${url}/${slug}`);
+  await page.evaluate(() => { for (const one of document.querySelectorAll("details")) one.open = true; });
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 0) complain(`${slug} ${width}: scrolls sideways by ${wide}px`);
   const missing = await page.evaluate(async () => {

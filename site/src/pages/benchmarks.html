@@ -1,0 +1,136 @@
+title: talia benchmarks: every number, and how it is measured
+description: talia and T3 Code on the same machines, with the same threads and the same keys: all rounds of the last run, where talia is slower, and how each number is taken.
+name: Benchmarks
+<section class="hero">
+<h1>Every number, and how it is taken</h1>
+<div>
+<p class="lead">We make talia, and we made this test too. So here is all of it: each round of the last run, the rows that talia loses, and what the numbers cannot tell you.</p>
+<p class="note">talia {{bench.talia}} and <a href="https://t3.codes">T3 Code</a> {{bench.t3}}, both as released, {{bench.day}}. <a href="{{bench.run}}">The run on GitHub</a></p>
+</div>
+</section>
+<section class="results">
+<p class="key"><span><svg viewBox="0 0 34 14" aria-hidden="true"><circle class="u" cx="6" cy="7" r="4.5"/><circle class="t" cx="20" cy="7" r="4.5"/></svg> One round of talia, one of T3 Code</span><span><svg viewBox="0 0 10 14" aria-hidden="true"><path class="k" d="M5 0v14"/></svg> The middle one</span><span>Further left is less, and less is better where nothing else is said. 100 % is one processor core.</span></p>
+{{bench.results}}
+</section>
+<section class="part">
+<h2>Where T3 Code is better</h2>
+<div>
+<table class="slower">
+<caption>Every row that it clearly wins, the largest difference first</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th><th scope="col">Times</th></tr></thead>
+<tbody>
+{{bench.slower}}
+</tbody>
+</table>
+</div>
+</section>
+<section class="films">
+<h2>When is something “there”?</h2>
+<p>The test records the app’s window, presses a key, and then compares the pictures. It looks at the part of the window that matters, such as the conversation. A thing counts as shown from the first picture after which that part stays as it is at the end, but for a fifth of the change. A spinner or an empty page is not the end. Here both apps open the same thread of 600 items:</p>
+<div class="pair">
+{{bench.example}}
+</div>
+<p class="note">The line is how much of that part still differs from the end. The dashed line is a fifth of the change. From each app the round nearest to its middle, on a Mac, as it was recorded.</p>
+</section>
+<section class="part">
+<h2>The finer rules</h2>
+<div>
+<ul>
+<li><strong>The right words have to be there.</strong> Where a step has words of its own, the window’s text is read at the end. An error page is quick too, so a round without those words has failed and is left out, and the row says so. Opening the palette, a new thread or the changed files, scrolling, and opening the terminal on a Mac are not checked in this way.</li>
+<li><strong>A start is stricter.</strong> Only a hundredth of the screen may still change, because the empty window alone is most of a start. The row “until nothing changes any more” of a start allows only a thousandth.</li>
+<li><strong>A very small change is looser.</strong> Differences under a hundredth of what is looked at don’t count. So for a short message or one line of a list, up to half of the change may still be missing.</li>
+<li><strong>Some things have no “nearly”.</strong> The command palette, a new thread, the terminal, and pictures in a thread count when nothing changes any more, which here means less than 0.4 % of what is looked at.</li>
+<li><strong>How exact it is.</strong> 17 ms on a Mac, which is one picture of a 60 Hz display, and about 10 ms on Linux.</li>
+<li><strong>Letters</strong> are typed 400 ms apart, and each is timed until it stands on the screen.</li>
+<li><strong>Scrolling</strong> is five seconds of the same wheel. How far a turn of the wheel goes, each app decides, so that is not compared.</li>
+<li><strong>Memory and processor</strong> are those of the app, its server and all that they start, looked at twice a second. The script that plays the agent is left out. On a Mac, memory is the number that Activity Monitor shows. On Linux, memory that several programs share is divided among them, and that part is only read at the end of a step.</li>
+</ul>
+</div>
+</section>
+<section class="part">
+<h2>Both get the same</h2>
+<div>
+<p>Both apps read a copy of the same invented home, and the same keys are pressed for both. Nothing in either app knows of the test.</p>
+<ul>
+<li>Threads of 31, 600, 5,000 and 30,000 items, and 150 more in the list. The steps and the lengths of the texts are in the proportions of real long threads. The words come from a list.</li>
+<li>A project of 10,000 files, 60 of them changed.</li>
+<li>A thread with twenty screenshots, and one with a video of 4 MB.</li>
+<li>An agent that is played by a script. It answers at the same speed in both apps, and nothing is sent to a real one.</li>
+</ul>
+</div>
+</section>
+<section class="part">
+<h2>One round</h2>
+<div>
+<p>Before the first round each app is started and used a little, so that it can settle in. Every round then begins from the same kept copy, and the two apps take turns at going first.</p>
+<ol>
+<li>Start with an empty disk cache, rest for half a minute, quit, and start again.</li>
+<li>Open the four threads, then each of them again.</li>
+<li>Scroll and type in the longest one.</li>
+<li>Command palette, file search, words in a thread, changed files, terminal.</li>
+<li>New thread, send a message, watch one answer, then four at once.</li>
+<li>Rest, and see what is still used.</li>
+<li>Start with an empty disk cache and press a thread as soon as the list is there. Then the same with a usual start.</li>
+<li>Pictures and video.</li>
+</ol>
+<p>With the server elsewhere, a round begins with half a minute of the server alone, before anybody connects.</p>
+</div>
+</section>
+<section class="part">
+<h2>The machines</h2>
+<div>
+<p>GitHub’s virtual machines, new for each run. They are not equally quick, so several measure the same, and the apps are only compared on the same machine.</p>
+<table class="machines">
+<tbody>
+{{bench.machines}}
+</tbody>
+</table>
+<p>“With the server elsewhere” is the Linux app with its server behind a network of 20 ms there and back and 100 Mbit/s. For pictures and video it is 62 ms and 20 Mbit/s.</p>
+</div>
+</section>
+<section class="part">
+<h2>What “clearly better” means</h2>
+<div>
+<p>All three have to be true, or the row says “no clear difference”, or “the same”:</p>
+<ul>
+<li>The same app is better on every machine.</li>
+<li>It wins at least 8 of 10 when each of its rounds is held against each round of the other on the same machine.</li>
+<li>The difference is at least 5 %.</li>
+</ul>
+<p>“4×” is then the middle of what the machines say, and the small numbers below it are the lowest and the highest. A row also has no winner when an app failed on a whole machine, when there were fewer than four good rounds, or when both numbers would be written the same.</p>
+</div>
+</section>
+<section class="part">
+<h2>What we had wrong</h2>
+<div>
+<ul>
+<li><strong>Processor at rest.</strong> We wrote 0.5 % against 6.6 %. That was the half minute after the start, while T3 Code was still busy with it. At real rest it was 0.7 % against 2.5 %. Corrected on 28 December 2026.</li>
+<li><strong>Command palette.</strong> A fifth of the change was allowed to be missing, and talia’s palette was still half transparent then. Now it counts when nothing changes any more.</li>
+<li><strong>Pictures.</strong> The two pictures in sight had very different sizes, and that decided who was quicker, not the apps. Now they are about the same size.</li>
+</ul>
+</div>
+</section>
+<section class="part">
+<h2>What the numbers don’t say</h2>
+<div>
+<ul>
+<li><strong>Your computer is not one of these.</strong> A real Mac is quicker than a virtual one with three cores, and scrolling may differ most.</li>
+<li><strong>The Linux machines have no graphics chip.</strong> The processor draws, for both apps. On a PC with one, both need less of it, and not by the same share.</li>
+<li><strong>The other machine is simulated.</strong> App and server share the same cores there.</li>
+<li><strong>Mac and Linux count memory differently.</strong> Compare the two apps, not the two systems.</li>
+<li><strong>A start is not the same in both.</strong> talia first shows the list and the page as it kept them from last time, and what is new comes in later. T3 Code shows nothing of them before its server answers. So look at both rows of a start: when you can read, and when nothing changes any more. Also, talia shows the thread that was open last, and T3 Code an empty new one.</li>
+<li><strong>Battery and graphics chip</strong> are not measured.</li>
+<li><strong>Both apps change every day.</strong> The numbers are those of the two versions named at the top.</li>
+</ul>
+</div>
+</section>
+<section class="part">
+<h2>Check it yourself</h2>
+<div>
+<p>Everything is public: <a href="https://github.com/talialabs/talia/tree/main/bench/apps">the test and its notes</a>, and <a href="{{bench.run}}">the run</a>. GitHub keeps the recordings for 30 days. Every round of this page stays in <a href="https://github.com/talialabs/talia/blob/main/site/benchmarks.json">one file</a>. To run it yourself, fork the repository, turn on its workflows in the Actions tab, and start it with the same two versions. It takes about two hours:</p>
+<pre><code>gh workflow run bench-apps.yml -R you/talia \
+  -f talia=v{{bench.talia}} \
+  -f t3=v{{bench.t3}}</code></pre>
+<p>Did we get something wrong? <a href="https://github.com/talialabs/talia/issues">Tell us on GitHub</a>.</p>
+</div>
+</section>
