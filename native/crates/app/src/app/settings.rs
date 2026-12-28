@@ -419,6 +419,7 @@ impl Main {
         } else {
             self.ask_voice_again();
             self.confirm_reader(None);
+            self.close_reader_lists();
             self.ask_reader_catalog();
         }
         self.sync_providers();

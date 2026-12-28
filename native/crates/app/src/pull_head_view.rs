@@ -401,6 +401,7 @@ pub(crate) fn review(look: &Look, main: &Main) -> Option<El> {
         .surface("dialog")
         .label(term)
         .w(420.0)
+        .max_w_full()
         .padding(10.0)
         .gap(8.0)
         .radius(12.0)

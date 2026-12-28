@@ -361,6 +361,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .label("Edit citation comment")
         .anchored_rect([x, y, UNDER_SAVE, 0.0], Side::Top, Align::End, -22.0)
         .w(WIDTH)
+        .max_w_full()
         .padding(10.0)
         .gap(8.0)
         .radius(12.0)

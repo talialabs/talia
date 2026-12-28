@@ -9,6 +9,7 @@ use rune_kit::{
     TextInput,
 };
 use talia_native_client::catalog::Catalog;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
@@ -96,20 +97,22 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         )
         .child(schedule(look, main, editor, &mut layer, now).key("task-form-schedule-field"));
     let gone = main.edited_task_is_gone();
-    let problem = gone
-        .then_some("This scheduled task no longer exists.")
+    let away = !matches!(main.view.connection, Connection::Connected { .. });
+    let problem = away
+        .then_some("Reconnect this environment before saving.")
+        .or_else(|| gone.then_some("This scheduled task no longer exists."))
         .or_else(|| editor.error());
     let content = col()
         .gap(14.0)
         .child(text(title).role("heading").font(TITLE).color(look.title))
         .child(fields)
         .children(problem.map(|problem| alert(look, problem)))
-        .child(footer(look, editor, gone || !main.may_operate()).key("task-form-foot"));
+        .child(footer(look, editor, away || gone || !main.may_operate()).key("task-form-foot"));
     let mut all = vec![form_over_window(
         look,
         "task-form",
         560.0_f32.min(window.0 - 32.0),
-        Main::close_task_editor,
+        Main::dismiss_task_editor,
         content,
     )];
     all.append(&mut layer);
@@ -146,7 +149,7 @@ fn footer(look: &Look, editor: &Editor, gone: bool) -> El {
             "Cancel",
             ButtonVariant::Neutral,
             saving,
-            Main::close_task_editor,
+            Main::dismiss_task_editor,
         ))
         .child(button(
             look,
@@ -419,6 +422,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         .search_label("Search threads")
         .empty_message("No threads found.")
         .fill()
+        .match_trigger_width()
         .max_height(288.0)
         .disabled(!form.offers_runs || editor.saving())
         .on_choose(move |app: &mut App, id, _| {

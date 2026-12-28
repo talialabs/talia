@@ -901,6 +901,35 @@ fn put(runtime: &mut Runtime<App>, field: Field, words: &str) {
     settle(runtime);
 }
 
+#[test]
+fn without_a_connection_a_task_cannot_be_saved_and_escape_waits_for_a_save() {
+    let mut runtime = shown();
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.view.connection = Connection::Connecting { failures: 1 };
+    settle(&mut runtime);
+    assert_eq!(disabled(&runtime, "task-form-save"), Some(true));
+    assert!(said(&runtime).contains("Reconnect this environment before saving."));
+    // Return saves as the button does, and as little.
+    runtime.click("task-form-title");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.view.connection = Connection::Connected { failures: 0 };
+    settle(&mut runtime);
+    click(&mut runtime, "task-form-save");
+    assert_eq!(asked(&runtime).len(), 1);
+    // The dialog stays for the answer.
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("task-form").is_some());
+}
+
 fn disabled(runtime: &Runtime<App>, key: &str) -> Option<bool> {
     let found =
         { runtime.elements().into_iter() }.find(|element| element.key.as_deref() == Some(key));
@@ -1176,8 +1205,12 @@ fn a_save_refused_after_the_dialog_closed_is_a_notice() {
         .as_str()
         .expect("a title")
         .to_owned();
-    runtime.key(KeyEvent::from(Key::Escape));
+    // Escape waits for the answer; the dialog goes with its page.
+    runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
     settle(&mut runtime);
+    click(&mut runtime, "open-settings");
+    click(&mut runtime, "nav-scheduled");
+    told(&mut runtime, list());
     assert!(runtime.find("task-form").is_none());
     // Another dialog, which the answer is not about.
     click(&mut runtime, "new-task");
