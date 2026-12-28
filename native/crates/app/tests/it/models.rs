@@ -543,16 +543,12 @@ fn an_account_that_the_threads_project_has_off_is_not_in_the_list() {
 fn an_account_that_only_the_threads_project_has_on_is_in_the_list() {
     let mut runtime = listed("model-favourites");
     let mut config = main_of(&runtime).server_config().value().clone();
-    for one in config["providers"].as_array_mut().expect("providers") {
-        if one["instanceId"] == "codex" {
-            one["enabled"] = json!(false);
-        }
-    }
+    // The server tells of it as on while any project has it on.
     config["settings"]["providerInstances"]["codex"] = json!({"driver": "codex", "enabled": false});
     runtime.update(move |app, _| {
         app.main_mut().expect("the main screen").set_config(&config);
     });
-    settle(&mut runtime);
+    switch(&mut runtime, Some("another-project"), "codex", true);
     assert!(!tabs(&runtime).contains(&"codex".to_owned()));
     switch(&mut runtime, None, "codex", true);
     assert!(tabs(&runtime).contains(&"codex".to_owned()));

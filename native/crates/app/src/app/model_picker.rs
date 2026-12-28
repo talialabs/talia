@@ -13,6 +13,7 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::model_list::{self, Entry, Line};
+use talia_native_client::project_accounts;
 use talia_native_client::text_generators::Generator;
 use talia_native_client::wire::ModelSelection;
 
@@ -289,11 +290,10 @@ impl Open<'_> {
 
 impl Main {
     /// The accounts that a thread of this project can run on. The server refuses a message that is
-    /// sent on one that the project has switched off.
+    /// sent on one that is off for the project.
     fn offered_in(&self, project: &str) -> Cow<'_, Catalog> {
-        let held = self.held_settings();
-        let switched = &held["projectSettingsOverrides"][project]["providerInstances"];
-        if switched.as_object().is_none_or(serde_json::Map::is_empty) {
+        let whole = self.server_config().value();
+        if project_accounts::as_told(whole, &self.held_settings(), project) {
             return Cow::Borrowed(self.catalog());
         }
         Cow::Owned(self.project_config(project).catalog())
