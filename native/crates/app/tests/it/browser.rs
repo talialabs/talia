@@ -6,7 +6,7 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
-use rune::{Env, Key, KeyEvent, PointerButton, Runtime};
+use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, PointerButton, Runtime, WheelEvent};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server, poll};
 use talia_native::{SIZE, host_with, scenes};
@@ -290,6 +290,65 @@ fn a_closed_tab_is_closed_on_the_server() {
         .iter()
         .any(|action| matches!(action, Action::Unwatch { .. }));
     assert!(unwatched);
+}
+
+/// As Chromium tells a page: `deltaY` is a hundred times the logarithm, and Control is held.
+#[test]
+fn a_pinch_is_one_wheel_with_control_for_the_page() {
+    let mut runtime = scene("browser");
+    let (x, y) = runtime.find("browser-page").expect("the page");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    let mut heard = 0;
+    let mut wheel = |runtime: &mut Runtime<App>| {
+        settle(runtime);
+        let all: Vec<Value> = { told(runtime).into_iter() }
+            .filter(|message| message["type"] == "wheel")
+            .collect();
+        let new = all[heard..].to_vec();
+        heard = all.len();
+        new
+    };
+    for scale in [1.05_f32, 0.9] {
+        runtime.magnify_event(MagnifyEvent::new(scale - 1.0).at(x, y));
+        let sent = wheel(&mut runtime);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["modifiers"], 2);
+        assert_eq!(sent[0]["deltaX"].as_f64(), Some(0.0));
+        let by = sent[0]["deltaY"].as_f64().expect("a number");
+        let chromiums = -100.0 * f64::from(scale).ln();
+        assert!((by - chromiums).abs() < 0.01, "{by} {chromiums}");
+        assert!(sent[0]["x"].as_f64() > Some(0.0) && sent[0]["y"].as_f64() > Some(0.0));
+    }
+    // Its beginning and its end move nothing.
+    runtime.magnify_event(MagnifyEvent::new(0.0).at(x, y));
+    assert_eq!(wheel(&mut runtime), Vec::<Value>::new());
+
+    // The wheel with Control: off a Mac Rune makes a pinch of it, a notch or so many points.
+    for (points, ticks, by) in [(120.0, Some(1.0), -120.0), (-30.0, None, 30.0)] {
+        assert!(runtime.pinch_wheel(x, y, points, ticks));
+        let sent = wheel(&mut runtime);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["modifiers"], 2);
+        let went = sent[0]["deltaY"].as_f64().expect("a number");
+        assert!((went - by).abs() < 0.01, "{went}");
+    }
+    // On a Mac it comes as it is, and with Command everywhere.
+    let ctrl = Mods {
+        ctrl: true,
+        ..Mods::default()
+    };
+    let logo = Mods {
+        logo: true,
+        ..Mods::default()
+    };
+    for (mods, bits) in [(ctrl, 2), (logo, 4)] {
+        runtime.wheel_event(WheelEvent::new(0.0, 12.0).at(x, y).mods(mods));
+        let sent = wheel(&mut runtime);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["modifiers"], bits);
+        assert_eq!(sent[0]["deltaY"].as_f64(), Some(-12.0));
+    }
 }
 
 #[test]

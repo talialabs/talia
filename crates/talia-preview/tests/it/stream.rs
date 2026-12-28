@@ -812,3 +812,44 @@ async fn a_service_worker_may_set_a_badge() -> anyhow::Result<()> {
     server.until(|tab| title(tab) == "badged").await?;
     server.stop().await
 }
+
+/// A pinch comes as the wheel with Control. A board zooms itself by it, and a page that does nothing
+/// with it stays where it is.
+#[tokio::test]
+async fn the_wheel_with_control_is_the_pages_and_scrolls_nothing() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}board")).await?;
+    server.until(|tab| title(tab) == "board").await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    let wheel = |by: i32, modifiers: u32| json!({ "type": "wheel", "x": 100, "y": 80, "deltaX": 0, "deltaY": by, "modifiers": modifiers });
+    for (by, modifiers, seen) in [
+        (-5, 2, "zoom true -5 100 80"),
+        (-7, 4, "zoom false -7 100 80"),
+        (9, 0, "pan false 9 100 80"),
+    ] {
+        viewer.send(wheel(by, modifiers)).await?;
+        server.until(|tab| title(tab) == seen).await?;
+    }
+
+    viewer
+        .send(json!({ "type": "navigate", "url": format!("{site}tall") }))
+        .await?;
+    server.until(|tab| title(tab) == "tall").await?;
+    // The page's own listeners find it as nobody's.
+    for (by, seen) in [(60, "wheel 1 false"), (61, "wheel 2 false")] {
+        viewer.send(wheel(by, 2)).await?;
+        server.until(|tab| title(tab) == seen).await?;
+    }
+    // As far as the wheel alone went, and no further.
+    viewer.send(wheel(62, 0)).await?;
+    server.until(|tab| title(tab) == "scrolled 62").await?;
+    server.stop().await
+}

@@ -147,6 +147,9 @@ pub(crate) fn modifiers(message: &Value) -> u64 {
         .unwrap_or(0)
 }
 
+/// Control among the [`modifiers`].
+const CONTROL: u64 = 2;
+
 type Merge = fn(&Value, Value) -> Value;
 
 /// The key under which input may be merged while it waits, as upstream merges
@@ -877,6 +880,9 @@ impl Viewer {
                 // The offered options sit where the select was; a scroll moves
                 // it away from them.
                 self.withdraw_select_menu(tab);
+                if modifiers(message) & CONTROL != 0 {
+                    tab.control_wheel_scrolls_nothing().await;
+                }
                 self.call(
                     tab,
                     "Input.dispatchMouseEvent",

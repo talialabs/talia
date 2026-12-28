@@ -213,6 +213,8 @@ pub struct Tab {
     /// upstream's capture lock does.
     pub(crate) capture: tokio::sync::Mutex<()>,
     pub(crate) copying: Copying,
+    /// Whether the wheel with Control is kept from scrolling the page.
+    pub(super) keeps_control_wheel: AtomicBool,
     /// What the page downloaded.
     pub(crate) kept: Kept,
     pub(super) choosers: Choosers,
@@ -430,6 +432,7 @@ impl Tab {
             recording: Mutex::default(),
             capture: tokio::sync::Mutex::default(),
             copying: Copying::default(),
+            keeps_control_wheel: AtomicBool::new(false),
             kept: Kept::default(),
             choosers: Choosers::default(),
             paused: Paused::default(),
