@@ -11,8 +11,9 @@ use talia_native::app::file_tools::Picture;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, close_requested, quit_requested};
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools::Views;
-use talia_native_client::{Action, Connection, Event, NOT_REACHED, Refusal, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
