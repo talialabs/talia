@@ -493,6 +493,49 @@ fn a_branch_of_the_checkout_around_a_project_in_a_subfolder_takes_the_thread_the
     assert_eq!(moved["branch"], "main");
 }
 
+/// Settings › Appearance › Composer context: the branch stays under the field beside the details
+/// card, and the list of the button that was pressed is the only one.
+#[test]
+fn the_branch_stays_under_the_field_when_asked_for() {
+    let mut runtime = scene("tools");
+    let lists = |runtime: &Runtime<App>| {
+        let elements = runtime.elements().into_iter();
+        elements
+            .filter(|one| one.key.as_deref() == Some("ref-search"))
+            .count()
+    };
+    assert!(runtime.find("context-branch").is_none());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_preference("persistComposerContextStrip", json!(true));
+    settle(&mut runtime);
+    assert!(runtime.find("context-checkout").is_some());
+
+    let left = |runtime: &Runtime<App>, key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        let found = elements.find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect[0]
+    };
+    let card = left(&runtime, "branch");
+    runtime.click("context-branch");
+    settle(&mut runtime);
+    assert_eq!(lists(&runtime), 1);
+    assert!(left(&runtime, "ref-search") < card - 100.0, "by the field");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(lists(&runtime), 0);
+
+    // The card's own row still opens its list in the card, and one press under the field
+    // brings the list there.
+    runtime.click("branch");
+    settle(&mut runtime);
+    assert_eq!(lists(&runtime), 1);
+    assert!(left(&runtime, "ref-search") > card - 100.0, "in the card");
+    runtime.click("context-branch");
+    settle(&mut runtime);
+    assert_eq!(lists(&runtime), 1);
+    assert!(left(&runtime, "ref-search") < card - 100.0, "by the field");
+}
+
 #[test]
 fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
     let mut runtime = scene("tools");

@@ -204,7 +204,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let notice = { main.notice.as_deref() }.map(|notice| failed::notice(look, main, notice));
     // The card has the branches' list while it is there, beside the conversation or over it.
     let on_card = (details || main.card_floats()) && main.card_shows("branch");
-    let elsewhere = on_card && main.menu() == Some(Menu::Branch);
+    let elsewhere = on_card && main.menu() == Some(Menu::Branch) && !main.menu_under;
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.
     let over = pane_view::way_back(main, "written");
@@ -295,9 +295,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .child(written)
         .child(
-            choose::line(look, main, None, details, narrow)
+            // The strip below has the branch where it stays.
+            choose::line(look, main, None, details || main.keeps_context(), narrow)
                 .children(crate::ways_view::badge(look, main)),
         )
+        .children(choose::context(look, app, main, details, narrow))
         // Keys that were pasted wait under the field.
         .children(
             main.thread_id()

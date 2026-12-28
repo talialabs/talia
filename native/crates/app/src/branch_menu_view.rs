@@ -18,7 +18,7 @@ pub(crate) const SEARCH: &str = "ref-search";
 
 /// The open list is that of the thread details card, over the window.
 pub(crate) fn on_card(main: &Main) -> bool {
-    main.card_floats() && main.card_shows("branch") && main.menu_of().is_none()
+    main.card_floats() && main.card_shows("branch") && main.menu_of().is_none() && !main.menu_under
 }
 
 /// The refs of the list in their groups: what the folder has, or what the server found for the
