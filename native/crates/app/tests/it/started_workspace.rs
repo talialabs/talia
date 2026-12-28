@@ -171,14 +171,16 @@ fn a_message_waits_while_its_threads_row_is_not_there() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
-        let mut shell = (*view.shell).clone();
-        shell.threads.retain(|row| row.id != "t1");
-        view.shell = Arc::new(shell);
+        // The list has not come yet, as on a new connection. (A thread that leaves a list that
+        // is there is left by the app.)
+        view.shell = Arc::default();
         main.show_at_once(view);
         main.draft.replace_text("Light the lamp");
     });
     runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
     settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    assert!(main_of(&runtime).thread_row().is_none());
     assert!(ways::sent(&runtime).is_empty());
     assert!(asked(&runtime, "orchestration.launchThread").is_none());
     assert_eq!(main_of(&runtime).draft_words(), "Light the lamp");
