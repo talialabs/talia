@@ -185,7 +185,7 @@ enum Reader {
 
 /// An Office file that is read in the app itself.
 enum Office {
-    Slides(Deck),
+    Slides(Box<Deck>),
     Document(Box<Document>),
 }
 
@@ -985,7 +985,8 @@ impl Main {
                 Ok((said, Office::Document(Box::new(document))))
             })
         } else {
-            slides::open(&doc.file).map(|deck| (slides::opened(&deck), Office::Slides(deck)))
+            slides::open(&doc.file)
+                .map(|deck| (slides::opened(&deck), Office::Slides(Box::new(deck))))
         };
         let said = match read {
             Ok((said, office)) => {

@@ -170,37 +170,126 @@ pub(crate) fn presentation(bytes: &[u8]) -> Result<(), Refused> {
     Ok(())
 }
 
-/// Gives a shorter file when this one is too long to be laid out.
-pub(crate) fn document(bytes: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
+/// What the engine is to read in place of a document.
+pub(crate) struct Instead {
+    pub file: Vec<u8>,
+    /// The end of the text is left out: it was too long.
+    pub is_cut: bool,
+}
+
+/// Gives another file when this one is too long to be laid out, or is written in signs that are not
+/// what they seem.
+pub(crate) fn document(bytes: &[u8]) -> Result<Option<Instead>, Refused> {
     let mut parts = parts(bytes, DOCUMENT)?;
-    // The engine reads the text wherever this one says that it is.
-    let main = parts.iter().find(|(path, _)| path == "_rels/.rels");
-    if let Some((_, relations)) = main {
-        is_at_its_place(relations)?;
-    }
+    let (mut is_other, mut is_cut) = (false, false);
     let mut tags = 0;
-    let mut shorter = None;
-    for (path, part) in &parts {
-        if path == DOCUMENT {
-            shorter = shortened(part)?;
-        } else if is_xml(path) && !is_utf16(part) {
-            if part.len() > MAX_XML {
-                return Err(Refused::TooMuchMarkup);
+    for (path, part) in &mut parts {
+        let is_text = path == DOCUMENT;
+        let is_xml = is_text || is_xml(path);
+        if !is_xml && !begins_as_xml(part) {
+            continue;
+        }
+        if !is_text && part.len() > MAX_XML {
+            // A drawing or a page of the web may be larger; the engine takes neither for text.
+            if !is_xml && is_foreign(part) {
+                continue;
             }
+            return Err(Refused::TooMuchMarkup);
+        }
+        if let Some(plain) = in_utf8(part) {
+            *part = plain;
+            is_other = true;
+        }
+        if is_text {
+            if let Some(shorter) = shortened(part)? {
+                *part = shorter;
+                is_cut = true;
+            }
+        } else if is_xml || !is_foreign(part) {
+            // What a part is for is said elsewhere, not by its name.
             count(part, &mut tags)?;
         }
-    }
-    let Some(shorter) = shorter else {
-        return Ok(None);
-    };
-    for (path, part) in &mut parts {
-        if path == DOCUMENT {
-            part.clone_from(&shorter);
+        // The engine reads the text wherever this one says that it is.
+        if path == "_rels/.rels" {
+            is_at_its_place(part)?;
         }
     }
-    ooxml_opc::rezip_parts(&parts)
-        .map(Some)
-        .map_err(|_| Refused::Damaged)
+    if !is_other && !is_cut {
+        return Ok(None);
+    }
+    let file = ooxml_opc::rezip_parts(&parts).map_err(|_| Refused::Damaged)?;
+    Ok(Some(Instead { file, is_cut }))
+}
+
+/// The marks that say how a text is written.
+const MARKS: [&[u8]; 3] = [b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff"];
+
+/// The part without the marks before it.
+fn unmarked(mut part: &[u8]) -> &[u8] {
+    while let Some(rest) = MARKS.iter().find_map(|mark| part.strip_prefix(*mark)) {
+        part = rest;
+    }
+    part
+}
+
+fn begins_as_xml(part: &[u8]) -> bool {
+    let first =
+        { unmarked(part).iter() }.find(|byte| !matches!(byte, 0 | b' ' | b'\t' | b'\r' | b'\n'));
+    first == Some(&b'<')
+}
+
+/// A drawing, or a page of the web. Both may have what is refused elsewhere.
+fn is_foreign(part: &[u8]) -> bool {
+    let mut reader = Reader::from_reader(unmarked(part));
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(tag) | Event::Empty(tag)) => {
+                let name = tag.local_name().as_ref().to_ascii_lowercase();
+                return name == b"svg" || name == b"html";
+            }
+            // What cannot be read here cannot be read by the engine.
+            Ok(Event::Eof) | Err(_) => return true,
+            Ok(_) => {}
+        }
+    }
+}
+
+/// The part in UTF-8, where it is or says that it is something else: the engine would read it in
+/// another way than it is looked at here. None when it stays as it is.
+fn in_utf8(part: &[u8]) -> Option<Vec<u8>> {
+    let is_little = part.starts_with(b"\xff\xfe") || part.starts_with(b"<\0");
+    let is_big = part.starts_with(b"\xfe\xff") || part.starts_with(b"\0<");
+    let text = if is_little || is_big {
+        let units = part.as_chunks::<2>().0.iter().map(|two| {
+            if is_little {
+                u16::from_le_bytes(*two)
+            } else {
+                u16::from_be_bytes(*two)
+            }
+        });
+        let text = char::decode_utf16(units).map(|one| one.unwrap_or(char::REPLACEMENT_CHARACTER));
+        Some(text.collect::<String>().into_bytes())
+    } else {
+        None
+    };
+    let had = text.as_deref().unwrap_or(part);
+    let rest = unmarked(had);
+    let head = { rest.starts_with(b"<?xml") }
+        .then(|| rest.windows(2).position(|two| two == b"?>"))
+        .flatten()
+        .map_or(0, |end| end + 2);
+    let said = String::from_utf8_lossy(&rest[..head]).to_ascii_lowercase();
+    let is_said_right = !said.contains("encoding") || {
+        ["\"utf-8\"", "'utf-8'", "\"us-ascii\"", "'us-ascii'"].iter()
+    }
+    .any(|name| said.contains(name));
+    let from = if text.is_some() || !is_said_right {
+        head
+    } else {
+        0
+    };
+    let is_same = text.is_none() && from == 0 && rest.len() == part.len();
+    (!is_same).then(|| rest[from..].to_vec())
 }
 
 /// Refuses a document whose text is elsewhere than where it is looked for.
@@ -231,19 +320,16 @@ fn is_at_its_place(relations: &[u8]) -> Result<(), Refused> {
     }
 }
 
-/// The engine does not read such a part, which stands in some files for data beside the text.
-fn is_utf16(part: &[u8]) -> bool {
-    { [[0xff, 0xfe], [0xfe, 0xff], [b'<', 0], [0, b'<']].iter() }
-        .any(|start| part.starts_with(start))
-}
-
 /// Goes through what stands beside the text of a document: its styles, lists and notes.
 fn count(part: &[u8], tags: &mut usize) -> Result<(), Refused> {
     let mut reader = Reader::from_reader(part);
     reader.config_mut().check_end_names = false;
     let mut depth = 0_usize;
     loop {
+        let before = place(&reader);
         match reader.read_event().map_err(|_| Refused::Damaged)? {
+            // It could change how the rest is read.
+            Event::Decl(_) if before > 0 => return Err(Refused::Damaged),
             Event::Start(_) => {
                 depth += 1;
                 *tags += 1;
@@ -301,24 +387,35 @@ impl Body {
 /// The text of a document as far as it is shown, with the page that the first text left out is
 /// for; None when all of it is.
 fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
-    // The reader leaves this mark out when it counts.
-    let part = part.strip_prefix(b"\xef\xbb\xbf").unwrap_or(part);
     let mut reader = Reader::from_reader(part);
     reader.config_mut().check_end_names = false;
     let mut depth = 0_usize;
     let mut body: Option<Body> = None;
     let mut names: Vec<Vec<u8>> = Vec::new();
-    let mut is_over = false;
+    let (mut is_over, mut has_empty) = (false, false);
+    // Tags before the text.
+    let mut others = 0_usize;
     // Where the page is said that is read, and how deep.
     let mut section: Option<(usize, usize)> = None;
     loop {
         let before = place(&reader);
         let event = reader.read_event().map_err(|_| Refused::Damaged)?;
         let at = place(&reader);
+        if body.is_none() {
+            others += usize::from(matches!(event, Event::Start(_) | Event::Empty(_)));
+            if others > MAX_ELEMENT_TAGS || depth > MAX_DEPTH {
+                return Err(Refused::TooMuchMarkup);
+            }
+        }
         match event {
+            Event::Decl(_) if before > 0 => return Err(Refused::Damaged),
             Event::Start(tag) => {
                 depth += 1;
                 let name = tag.local_name();
+                // Which of two the engine takes is its own matter.
+                if depth == 2 && name.as_ref() == b"body" && (has_empty || body.is_some()) {
+                    return Err(Refused::Damaged);
+                }
                 if depth <= 2 && body.is_none() {
                     names.truncate(depth - 1);
                     names.push(tag.name().as_ref().to_vec());
@@ -345,8 +442,11 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
             }
             Event::Empty(tag) => {
                 let is_body = depth == 1 && tag.local_name().as_ref() == b"body";
-                if is_body && body.is_none() {
-                    return Ok(None);
+                if is_body {
+                    if has_empty || body.is_some() {
+                        return Err(Refused::Damaged);
+                    }
+                    has_empty = true;
                 }
                 if let Some(body) = body.as_mut().filter(|_| section.is_none())
                     && tag.local_name().as_ref() == b"sectPr"
@@ -388,6 +488,9 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
             }
             Event::DocType(_) => return Err(Refused::Declarations),
             Event::Eof => {
+                if has_empty {
+                    return Ok(None);
+                }
                 let body = body.ok_or(Refused::NoBody)?;
                 return Ok(is_over.then(|| cut(part, &body, &names)));
             }

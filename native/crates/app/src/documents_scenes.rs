@@ -106,7 +106,7 @@ pub fn harbour() -> Vec<u8> {
     .concat();
     let edge =
         |side: &str| format!(r#"<w:{side} w:val="single" w:sz="4" w:space="0" w:color="8EAADB"/>"#);
-    let edges = ["top", "left", "bottom", "right", "insideH", "insideV"].map(|side| edge(side));
+    let edges = ["top", "left", "bottom", "right", "insideH", "insideV"].map(edge);
     let table = format!(
         r#"<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>{}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>{rows}</w:tbl>"#,
         edges.concat()

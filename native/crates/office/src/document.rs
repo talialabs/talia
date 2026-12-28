@@ -41,17 +41,17 @@ impl Document {
     /// # Errors
     /// When the file is no document, is locked, or is over a limit.
     pub fn open(bytes: &[u8]) -> Result<Self, Refused> {
-        let shorter = check::document(bytes)?;
+        let instead = check::document(bytes)?;
         let options = OpenOptions {
             font_source: fonts::of_documents(),
             ..OpenOptions::default()
         };
-        let bytes = shorter.as_deref().unwrap_or(bytes);
+        let bytes = instead.as_ref().map_or(bytes, |instead| &instead.file);
         let document = betteroffice_docx::Document::open_with_options(bytes, &options)
             .map_err(|_| Refused::Damaged)?;
         Ok(Self {
             document,
-            is_cut: shorter.is_some(),
+            is_cut: instead.is_some_and(|instead| instead.is_cut),
         })
     }
 

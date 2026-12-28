@@ -297,10 +297,109 @@ fn a_document_whose_text_is_elsewhere_is_refused() {
     parts[1].1 = parts[1]
         .1
         .replace("word/document.xml", "/word/document.xml");
+    let strict = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
+    let usual = format!("{RELATIONS}/officeDocument");
+    let mut others = parts.clone();
+    others[1].1 = parts[1].1.replace(&usual, strict);
+    assert!(Document::open(&file(&others)).is_ok());
+    let coded = usual.replace("Document", "&#68;ocument");
+    others[1].1 = parts[1]
+        .1
+        .replace(&usual, &coded)
+        .replace("/word/document.xml", "a.bin");
+    assert_eq!(refused(&file(&others)), Refused::Elsewhere);
     // Data beside the text, in UTF-16.
     let data = format!("<\0a\0>\0{}", "<\0b\0/\0>\0".repeat(200));
     parts.push(("customXml/item1.xml".to_owned(), data));
     assert!(Document::open(&file(&parts)).is_ok());
+}
+
+/// The engine reads a part as its first line says: what is looked at is what it gets.
+#[test]
+fn a_part_in_other_signs_than_it_seems_is_looked_at_all_the_same() {
+    let wide =
+        |words: &str| -> Vec<u8> { words.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    let bytes_of = |parts: Vec<(String, Vec<u8>)>| ooxml_opc::rezip_parts(&parts).expect("a file");
+    let raw = |body: &str| -> Vec<(String, Vec<u8>)> {
+        { parts(body).into_iter() }
+            .map(|(path, words)| (path, words.into_bytes()))
+            .collect()
+    };
+    // A document that is wholly in UTF-16 is read.
+    let mut good = raw(&plain("The lamp"));
+    let text = String::from_utf8(good[2].1.clone()).expect("words");
+    good[2].1 = [b"\xff\xfe".to_vec(), wide(&text)].concat();
+    let document = Document::open(&bytes_of(good)).expect("it opens");
+    assert!(!document.is_cut());
+    assert_eq!(words(&lines(&document, 0)), "The lamp\n");
+
+    // The mark of UTF-16 before what is none.
+    let deep = format!("{}{}", "<x>".repeat(100), "</x>".repeat(100));
+    let mut false_mark = raw(&plain("The lamp"));
+    let part = format!(r#"<?xml version="1.0" encoding="utf-8"?>{deep}"#);
+    false_mark.push((
+        "word/styles.xml".to_owned(),
+        [b"\xff\xfe", part.as_bytes()].concat(),
+    ));
+    // It has no tags for the engine either.
+    let shown = Document::open(&bytes_of(false_mark));
+    assert!(shown.is_ok() || shown.is_err_and(|why| why == Refused::Damaged));
+
+    // A place that is hidden by what the first line says is not gone to.
+    let mut hidden = raw(&plain("The lamp"));
+    let part = [
+        br#"<?xml version="1.0" encoding="utf-16le"?><"#.to_vec(),
+        wide("Relationships"),
+        b"><".to_vec(),
+        wide("Relationship"),
+        b" ".to_vec(),
+        wide("Id"),
+        b"=\"".to_vec(),
+        wide("r1"),
+        b"\" ".to_vec(),
+        wide("Type"),
+        b"=\"".to_vec(),
+        wide(&format!("{RELATIONS}/officeDocument")),
+        b"\" ".to_vec(),
+        wide("Target"),
+        b"=\"".to_vec(),
+        wide("word/other.bin"),
+        b"\"/></".to_vec(),
+        wide("Relationships"),
+        b">".to_vec(),
+    ];
+    hidden[1].1 = part.concat();
+    let other = String::from_utf8(hidden[2].1.clone()).expect("words");
+    let other = other.replace("The lamp", "Another");
+    hidden.push(("word/other.bin".to_owned(), other.into_bytes()));
+    if let Ok(shown) = Document::open(&bytes_of(hidden)) {
+        assert_eq!(words(&lines(&shown, 0)), "The lamp\n");
+    }
+}
+
+#[test]
+fn a_second_body_and_a_part_under_another_name_are_no_way_around() {
+    let whole = |text: &str| {
+        let mut parts = parts("");
+        parts[2].1 =
+            format!(r#"<w:document xmlns:w="{WORDS}" xmlns:a="urn:a">{text}</w:document>"#);
+        refused(&file(&parts))
+    };
+    let body = format!("<w:body>{}</w:body>", plain("The lamp"));
+    for other in ["<a:body/>", "<a:body></a:body>"] {
+        assert_eq!(whole(&format!("{other}{body}")), Refused::Damaged);
+        assert_eq!(whole(&format!("{body}{other}")), Refused::Damaged);
+    }
+    assert_eq!(
+        whole(&format!(
+            "{body}<?xml version=\"1.0\" encoding=\"utf-16\"?>"
+        )),
+        Refused::Damaged
+    );
+    let mut parts = parts(&plain("The lamp"));
+    let deep = format!("<w:hdr>{}{}</w:hdr>", "<x>".repeat(100), "</x>".repeat(100));
+    parts.push(("word/header1.bin".to_owned(), deep));
+    assert_eq!(refused(&file(&parts)), Refused::TooDeep);
 }
 
 /// Only pages around the one that is asked for are held.

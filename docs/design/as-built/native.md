@@ -1494,7 +1494,8 @@ draws no base: it is in the row's help and read out with the exact counts, which
   `with_render_layout` is not promised to stay (`doc(hidden)`): look at it when the version changes.
 - `check.rs` has upstream's limits (`WORD_LIMITS`) for the text and what stands beside it. A document
   that is too long is cut before the engine gets it, after the last whole paragraph or table, and a line
-  over the pages says so. Of more than 1,000 pages the first are shown; upstream shows none.
+  over the pages says so. A part that is not UTF-8, or says so, is written anew in UTF-8 before it is
+  looked at: the engine reads a part as its first line says. Of more than 1,000 pages the first are shown; upstream shows none.
 - The words of a page are its header, text, notes and footer. A paragraph that goes on in the next line
   is one line when it is copied, a gap without a space is a tab, and each cell is a line of its own.
 - All pages are as wide as each other in the view, also one that lies across, as those of a PDF.
