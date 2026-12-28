@@ -87,7 +87,8 @@ impl Linked {
     pub async fn app_links(&self) {
         self.service.answers([given("tunnel-1"), ready()]);
         let answer = self.brings("user_1").await;
-        assert_eq!(answer.status, 200, "{answer:?}");
+        // With what was asked: a request that failed and was made again takes the next answer.
+        assert_eq!(answer.status, 200, "{answer:?} {:?}", self.service.got());
         *self.program.lock().unwrap() = runs(4);
         self.tunnel_is(State::Connected).await;
         self.says("open").await;
