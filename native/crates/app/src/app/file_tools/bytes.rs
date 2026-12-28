@@ -1,5 +1,5 @@
 //! The bytes of a file that a viewer of the File tab reads itself: an archive, a book, a database,
-//! a font, a workbook. It is one of the thread's folder, or one that came with a message.
+//! a font, a workbook, a presentation. It is one of the thread's folder, or one that came with a message.
 
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use crate::app::Main;
 
 /// Why there are no bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Unread {
+pub(in crate::app) enum Unread {
     /// Longer than was asked for.
     TooLarge,
     /// The server was not reached: asked again once it is.
@@ -36,7 +36,7 @@ pub(crate) fn attachment_key(id: &str) -> Key {
 
 impl Main {
     /// Gets the file of `key`, of no more than `largest` bytes where that is said.
-    pub(super) fn get_bytes(
+    pub(in crate::app) fn get_bytes(
         &mut self,
         key: &Key,
         largest: Option<usize>,
@@ -93,6 +93,8 @@ impl Main {
             Some(Viewer::Database) => self.follow_sqlite(key, changed),
             Some(Viewer::Font) => self.follow_font(key, changed),
             Some(Viewer::Workbook) => self.follow_sheets(key, changed),
+            // The pane follows it, as it does a PDF.
+            Some(Viewer::Slides) => {}
             None => return false,
         }
         true
@@ -106,6 +108,7 @@ impl Main {
             .or_else(|| tools.fonts.size(key))
             .or_else(|| tools.books.size(key))
             .or_else(|| tools.sheets.size(key))
+            .or_else(|| self.slides_size(key))
     }
 
     /// The server is back: what did not reach it is asked for again.
@@ -115,6 +118,7 @@ impl Main {
         self.file_tools.fonts.ask_again(None);
         self.file_tools.books.ask_again(None);
         self.file_tools.sheets.ask_again(None);
+        self.slides_reconnected();
     }
 
     /// A file of a message that is opened again is asked for again, if it failed.
@@ -125,6 +129,7 @@ impl Main {
         self.file_tools.fonts.ask_again(Some(&key));
         self.file_tools.books.ask_again(Some(&key));
         self.file_tools.sheets.ask_again(Some(&key));
+        self.slides_opened_again(&key);
     }
 
     /// Lets go of a file of a message, as its tab is closed.

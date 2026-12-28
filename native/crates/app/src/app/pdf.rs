@@ -1,4 +1,5 @@
-//! The PDF the file view shows: its worker, its pages, what is searched for and what is marked.
+//! The PDF or the presentation the file view shows: its worker, its pages or slides, what is searched
+//! for and what is marked.
 //! A worker is asked one thing at a time, so what is asked next is chosen when the last answer is
 //! in, from what is on the screen then.
 
@@ -7,16 +8,23 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
 
-use rune::{Pixels, TextEdit, WakeKey, Waker};
+use rune::{Pixels, ScrollSource, TextEdit, WakeKey, Waker};
 use talia_native_client::Refusal;
+use talia_native_client::approval_text;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools;
+use talia_native_client::first_run::loopback;
 use talia_native_client::pdf;
 use talia_native_client::time::Millis;
+use talia_native_office::Refused;
+use talia_native_office::slides::{Deck, Slide};
 
-use crate::app::{Main, Pane};
+use crate::app::file_tools::bytes::Unread;
+use crate::app::file_tools::sheets::largest;
+use crate::app::{Main, Pane, Server, pull_sharing};
 use crate::pdf::host::{self, Heard, Lost, Patience, Stamp, Worker};
 use crate::pdf::wire::{Ask, Run, Said};
+use crate::slides::{self, Slides};
 
 /// The pixels of a page to one of the window.
 const DENSITY: f32 = 2.0;
@@ -32,18 +40,84 @@ const MOST_LOST: u32 = 8;
 /// A file, as the file view knows it: the thread's folder and the path.
 type Key = (String, String);
 
+/// What kind of file a document is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Pdf,
+    Slides,
+}
+
+/// What a person reads about a document of one kind.
+pub(crate) struct Words {
+    pub loading: &'static str,
+    unread: &'static str,
+    slow_to_load: &'static str,
+    slow_to_show: &'static str,
+    changed: &'static str,
+    pub too_large: &'static str,
+    /// Its parts, one and more of them.
+    pub parts: [&'static str; 2],
+    pub part: &'static str,
+    pub previous: &'static str,
+    pub next: &'static str,
+    pub find: &'static str,
+    pub unsearchable: &'static str,
+    pub undrawn: &'static str,
+}
+
+impl Kind {
+    pub(crate) const fn words(self) -> &'static Words {
+        match self {
+            Self::Pdf => &Words {
+                loading: "Loading PDF\u{2026}",
+                unread: "Unable to open PDF.",
+                slow_to_load: "This PDF took too long to load. Try again.",
+                slow_to_show: "This PDF took too long to show.",
+                changed: "The app was changed on disk. Restart it to show PDFs.",
+                too_large: "This PDF is too large to show here. Save it to read it in another app.",
+                parts: ["page", "pages"],
+                part: "Page",
+                previous: "Previous page",
+                next: "Next page",
+                find: "Find in PDF",
+                unsearchable: "This PDF has too much text to search. Save it to search in another \
+                               app.",
+                undrawn: "This PDF page could not render.",
+            },
+            Self::Slides => &Words {
+                loading: "Loading...",
+                unread: "This presentation could not be loaded.",
+                slow_to_load: "This presentation took too long to load.",
+                slow_to_show: "This presentation took too long to show.",
+                changed: "The app was changed on disk. Restart it to show presentations.",
+                too_large: "This presentation is too large to preview.",
+                parts: ["slide", "slides"],
+                part: "Slide",
+                previous: "Previous slide",
+                next: "Next slide",
+                find: "Find in slides",
+                unsearchable: "This presentation has too much text to search. Save it to search in \
+                               another app.",
+                undrawn: "This slide could not be drawn.",
+            },
+        }
+    }
+}
+
 pub struct State {
     /// The program that is the worker; None: this one.
     pub program: Option<PathBuf>,
     pub patience: Patience,
     /// Zoom and place of the documents left behind.
-    places: HashMap<Key, (Option<f64>, f32)>,
+    places: HashMap<Key, Place>,
     heard: (mpsc::Sender<Heard>, mpsc::Receiver<Heard>),
     /// Told apart from the documents before it.
     number: u64,
     waker: Option<Waker>,
     /// This program's file when the app began.
     began: Stamp,
+    /// The presentations that are read though they are large, as a person asked for.
+    large: HashSet<Key>,
 }
 
 impl Default for State {
@@ -56,6 +130,45 @@ impl Default for State {
             number: 0,
             waker: None,
             began: host::own_stamp(),
+            large: HashSet::new(),
+        }
+    }
+}
+
+/// How a document was left: its zoom, how far it was scrolled, and which slide that was.
+type Place = (Option<f64>, f32, Held);
+
+/// The place of the view among the slides. The words under them take another height when their width
+/// changes, which moves the slides after them: this stays.
+#[derive(Clone, Copy, Debug, Default)]
+struct Held {
+    slide: usize,
+    /// How far into the slide the top of the view is, in widths of the slide, and how far beyond it.
+    within: f64,
+    beyond: f64,
+    /// It was gone to. Near the end a slide does not come to the top, and is the current one all the
+    /// same.
+    is_chosen: bool,
+}
+
+/// The process that reads a document.
+enum Reader {
+    Pdf(Worker),
+    Slides(Worker<Slides>),
+}
+
+impl Reader {
+    fn ask(&self, ask: Ask) {
+        match self {
+            Self::Pdf(worker) => worker.ask(ask),
+            Self::Slides(worker) => worker.ask(ask),
+        }
+    }
+
+    fn id(&self) -> u32 {
+        match self {
+            Self::Pdf(worker) => worker.id(),
+            Self::Slides(worker) => worker.id(),
         }
     }
 }
@@ -63,29 +176,37 @@ impl Default for State {
 /// The document a pane shows, with the worker that reads it.
 pub(super) struct Doc {
     key: Key,
+    kind: Kind,
     number: u64,
     /// The file and its password, for a worker started in a lost one's place.
     file: Arc<Vec<u8>>,
     password: String,
-    worker: Option<Worker>,
+    worker: Option<Reader>,
+    /// A scene has no worker for a presentation.
+    deck: Option<Deck>,
     status: Status,
     /// What was asked and is not answered.
     waiting: Option<Asked>,
     /// How many workers it has lost.
     lost: u32,
+    /// The server was not reached for it: it is asked for again once it is.
+    is_unreached: bool,
 }
 
 impl Doc {
-    fn new(key: Key, number: u64) -> Self {
+    fn new(key: Key, kind: Kind, number: u64) -> Self {
         Self {
             key,
+            kind,
             number,
             file: Arc::default(),
             password: String::new(),
             worker: None,
+            deck: None,
             status: Status::Loading,
             waiting: None,
             lost: 0,
+            is_unreached: false,
         }
     }
 }
@@ -111,6 +232,11 @@ pub enum Status {
         why: &'static str,
         again: bool,
     },
+    /// With `anyway` only until a person asks for it all the same.
+    TooLarge {
+        anyway: bool,
+    },
+    Refused(Refused),
 }
 
 pub struct Page {
@@ -166,9 +292,46 @@ pub struct Open {
     pub find: Option<Find>,
     /// From where the drag began to where it is.
     pub marked: Option<(Spot, Spot)>,
+    /// What else there is about each slide; empty for a PDF.
+    pub slides: Vec<Slide>,
+    /// How much room the words under each slide take, once they are laid out.
+    below: Vec<f64>,
+    held: Held,
+    /// How far the view said last that it is scrolled.
+    seen: f32,
+    /// The app told it to scroll elsewhere, and it has not said yet that it did.
+    is_sent: bool,
 }
 
 impl Open {
+    /// A document as it was left, or at its top.
+    fn new(sizes: Vec<(f32, f32)>, total: usize, place: Option<Place>, slides: Vec<Slide>) -> Self {
+        let ratios = (sizes.iter())
+            .map(|(width, height)| f64::from(*height) / f64::from(*width))
+            .collect();
+        let (zoom, top, held) = place.unwrap_or_default();
+        Self {
+            sizes,
+            ratios,
+            total,
+            zoom,
+            view: (0.0, 0.0),
+            top,
+            pages: HashMap::new(),
+            failed: HashSet::new(),
+            unread: HashSet::new(),
+            texts: HashMap::new(),
+            read: 0,
+            find: None,
+            marked: None,
+            below: vec![0.0; slides.len()],
+            slides,
+            held,
+            seen: 0.0,
+            is_sent: false,
+        }
+    }
+
     /// The scale the pages are shown with and the width of each, which the first page's decides.
     #[must_use]
     pub fn width(&self) -> (f64, f64) {
@@ -178,13 +341,79 @@ impl Open {
 
     #[must_use]
     pub fn offsets(&self) -> Vec<f64> {
-        pdf::page_offsets(&self.ratios, self.width().1)
+        pdf::page_offsets(&self.ratios, &self.below, self.width().1)
     }
 
     /// The page at the top, counted from 0.
     #[must_use]
     pub fn current(&self) -> usize {
-        pdf::current_page(&self.offsets(), f64::from(self.top))
+        let offsets = self.offsets();
+        if self.kind() == Kind::Slides {
+            if self.held.is_chosen {
+                return self.held.slide;
+            }
+            let end = furthest(&offsets, self.view.1);
+            if end > 0.0 && f64::from(self.top) >= end - 1.0 {
+                return self.sizes.len().saturating_sub(1);
+            }
+        }
+        pdf::current_page(&offsets, f64::from(self.top))
+    }
+
+    #[must_use]
+    pub(crate) fn kind(&self) -> Kind {
+        if self.slides.is_empty() {
+            Kind::Pdf
+        } else {
+            Kind::Slides
+        }
+    }
+
+    /// Whether a whole slide is seen at once, across and down.
+    pub(crate) fn fits(&self) -> [bool; 2] {
+        let (_, width) = self.width();
+        let high = width * self.ratios.iter().copied().fold(0.0, f64::max);
+        let gaps = 2.0 * pdf::PAGE_GAP - 1.0;
+        [
+            width + gaps <= f64::from(self.view.0),
+            high + gaps <= f64::from(self.view.1),
+        ]
+    }
+
+    /// The slides were scrolled to `top` by hand.
+    fn hold(&mut self, top: f32) {
+        // A scroll to the side.
+        if (top - self.top).abs() <= 0.5 {
+            return;
+        }
+        self.top = top;
+        let offsets = self.offsets();
+        let width = self.width().1;
+        let slide = pdf::current_page(&offsets, f64::from(top));
+        let into = f64::from(top) - (offsets[slide] - pdf::PAGE_GAP);
+        let within = into.min(width * self.ratios[slide]);
+        self.held = Held {
+            slide,
+            within: within / width,
+            beyond: into - within,
+            is_chosen: false,
+        };
+    }
+
+    /// Goes to where the place is with the widths and heights of now, and gives how far that is.
+    fn go_to_held(&mut self) -> f32 {
+        let offsets = self.offsets();
+        let held = self.held;
+        let slide = held.slide.min(self.sizes.len().saturating_sub(1));
+        let mut top = offsets[slide] - pdf::PAGE_GAP + held.within * self.width().1 + held.beyond;
+        if self.view.1 > 0.0 {
+            top = top.min(furthest(&offsets, self.view.1));
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
+        let top = top.max(0.0) as f32;
+        self.top = top;
+        self.is_sent = (top - self.seen).abs() > 0.5;
+        top
     }
 
     pub(crate) fn shown(&self) -> std::ops::Range<usize> {
@@ -356,6 +585,12 @@ impl Open {
     }
 }
 
+/// How far a view so high can be scrolled.
+fn furthest(offsets: &[f64], height: f32) -> f64 {
+    let end = offsets.last().copied().unwrap_or_default();
+    (end - f64::from(height)).max(0.0)
+}
+
 /// What is read and pressed in the pane's own document.
 impl Pane {
     fn pdf_open_mut(&mut self) -> Option<&mut Open> {
@@ -392,12 +627,42 @@ impl Main {
         }
     }
 
+    pub(crate) fn pdf_shown(&self) -> Option<&Open> {
+        self.pdf_open(&self.doc.as_ref()?.key.1)
+    }
+
     /// The words marked in the shown document.
     pub(crate) fn pdf_marked_words(&self) -> Option<String> {
         match &self.doc.as_ref()?.status {
-            Status::Open(open) => open.marked_words(),
+            Status::Open(open) => {
+                let words = open.marked_words()?;
+                // In what a person decides about, nothing stays unseen.
+                Some(if self.judges_shown_slides() {
+                    approval_text::named(&words)
+                } else {
+                    words
+                })
+            }
             _ => None,
         }
+    }
+
+    /// The presentation is of a guest whose message waits: a person decides about what they see.
+    pub(crate) fn judges_shown_slides(&self) -> bool {
+        let doc = self.doc.as_ref().filter(|doc| doc.kind == Kind::Slides);
+        doc.is_some_and(|doc| self.judges_file(&doc.key))
+    }
+
+    /// The kind of the shown document.
+    pub(crate) fn pdf_kind(&self) -> Kind {
+        self.doc.as_ref().map_or(Kind::Pdf, |doc| doc.kind)
+    }
+
+    /// How large the shown presentation is, once it is open.
+    pub(in crate::app) fn slides_size(&self, key: &Key) -> Option<u64> {
+        let doc = self.doc.as_ref()?;
+        let is_open = doc.kind == Kind::Slides && matches!(doc.status, Status::Open(_));
+        (is_open && doc.key == *key).then_some(doc.file.len() as u64)
     }
 
     pub(crate) fn set_pdf_waker(&mut self, waker: Option<Waker>) {
@@ -418,28 +683,32 @@ impl Main {
         Some(doc.worker.as_ref()?.id())
     }
 
-    /// Which program reads PDFs and how long it may take, for tests.
+    /// Which program reads PDFs and presentations and how long it may take, for tests.
     pub fn set_pdf_program(&mut self, program: PathBuf, patience: Patience) {
         self.pdf.program = Some(program);
         self.pdf.patience = patience;
     }
 
-    /// Keeps up with what the file view shows: None when it shows no PDF. The one left is closed,
-    /// and its worker ends.
-    pub(super) fn follow_pdf(&mut self, key: Option<&Key>) {
-        if self.doc.as_ref().map(|doc| &doc.key) == key {
+    /// Keeps up with what the file view shows: None when it shows neither a PDF nor a presentation.
+    /// The one left is closed, and its worker ends.
+    pub(super) fn follow_pdf(&mut self, shown: Option<(&Key, Kind)>) {
+        if self.doc.as_ref().map(|doc| (&doc.key, doc.kind)) == shown {
             return;
         }
         self.close_pdf();
-        let Some(key) = key else {
+        let Some((key, kind)) = shown else {
             return;
         };
+        if kind == Kind::Slides {
+            self.get_slides(key);
+            return;
+        }
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
         self.pdf.number += 1;
         let number = self.pdf.number;
-        self.doc = Some(Doc::new(key.clone(), number));
+        self.doc = Some(Doc::new(key.clone(), kind, number));
         let call = pdf::address(&thread, &file_tools::absolute(&key.0, &key.1));
         self.call(call, move |main, answer| {
             let address = answer
@@ -448,7 +717,7 @@ impl Main {
                 .and_then(|value| attached::address(value).map(str::to_owned));
             main.in_pdf(number, |main| {
                 let Some(address) = address else {
-                    main.pdf_failed(number, "Unable to open PDF.");
+                    main.pdf_failed(number, Kind::Pdf.words().unread);
                     return;
                 };
                 main.get_file(
@@ -462,6 +731,70 @@ impl Main {
                     },
                 );
             });
+        });
+    }
+
+    fn get_slides(&mut self, key: &Key) {
+        self.pdf.number += 1;
+        let number = self.pdf.number;
+        self.doc = Some(Doc::new(key.clone(), Kind::Slides, number));
+        // As for a workbook: a file of a message and one of this computer's have no limit to ask
+        // about.
+        let near = key.0.is_empty() || loopback(pull_sharing::address(self));
+        let is_large = near || self.pdf.large.contains(key);
+        let most = largest(is_large);
+        self.get_bytes(key, Some(most), move |main, bytes| {
+            main.in_pdf(number, |main| {
+                let status = match bytes {
+                    Ok(bytes) if bytes.is_empty() => Status::Refused(Refused::Damaged),
+                    Ok(bytes) if bytes.len() <= most => {
+                        if let Some(doc) = main.doc_of(number) {
+                            doc.file = Arc::new(bytes.to_vec());
+                            main.pdf_start(number);
+                            main.pdf_next();
+                        }
+                        return;
+                    }
+                    Ok(_) | Err(Unread::TooLarge) => Status::TooLarge { anyway: !is_large },
+                    Err(why) => {
+                        main.pdf_failed(number, Kind::Slides.words().unread);
+                        if let Some(doc) = main.doc_of(number) {
+                            doc.is_unreached = why == Unread::Lost;
+                        }
+                        return;
+                    }
+                };
+                if let Some(doc) = main.doc_of(number) {
+                    doc.status = status;
+                }
+            });
+        });
+    }
+
+    /// Reads a presentation that is over the limit all the same.
+    pub(crate) fn slides_anyway(&mut self) {
+        if let Some(doc) = &self.doc {
+            self.pdf.large.insert(doc.key.clone());
+            self.pdf_retry();
+        }
+    }
+
+    /// The server is back: a presentation that this pane did not get is asked for again.
+    pub(in crate::app) fn slides_reconnected(&mut self) {
+        if self.doc.as_ref().is_some_and(|doc| doc.is_unreached) {
+            self.pdf_retry();
+        }
+    }
+
+    /// A file of a message is opened again: one that failed is read again when it is shown.
+    pub(in crate::app) fn slides_opened_again(&mut self, key: &Key) {
+        self.every_pane(|main| {
+            let failed = |doc: &mut Doc| {
+                doc.kind == Kind::Slides
+                    && doc.key == *key
+                    && matches!(doc.status, Status::Failed { .. })
+            };
+            main.doc.take_if(failed);
         });
     }
 
@@ -489,7 +822,7 @@ impl Main {
         let Status::Open(open) = &doc.status else {
             return;
         };
-        let (key, place) = (doc.key.clone(), (open.zoom, open.top));
+        let (key, place) = (doc.key.clone(), (open.zoom, open.top, open.held));
         if self.pdf.places.len() >= KEPT {
             self.pdf.places.clear();
         }
@@ -499,7 +832,7 @@ impl Main {
     /// Loads the shown document from the start, after it failed.
     pub(crate) fn pdf_retry(&mut self) {
         if let Some(doc) = self.doc.take() {
-            self.follow_pdf(Some(&doc.key));
+            self.follow_pdf(Some((&doc.key, doc.kind)));
         }
     }
 
@@ -519,21 +852,21 @@ impl Main {
         if let Some(doc) = self.doc_of(number) {
             doc.status = Status::Failed { why, again };
             doc.worker = None;
+            doc.deck = None;
             doc.file = Arc::default();
             doc.waiting = None;
         }
     }
 
     fn pdf_too_large(&mut self, number: u64) {
-        let why = "This PDF is too large to show here. Save it to read it in another app.";
-        self.pdf_give_up(number, why, false);
+        self.pdf_give_up(number, Kind::Pdf.words().too_large, false);
     }
 
     fn pdf_unreached(&mut self, number: u64, refusal: &Refusal) {
         if refusal.text.contains("length limit") {
             self.pdf_too_large(number);
         } else {
-            self.pdf_failed(number, "Unable to open PDF.");
+            self.pdf_failed(number, Kind::Pdf.words().unread);
         }
     }
 
@@ -550,15 +883,33 @@ impl Main {
 
     /// Starts a worker for the document and has it open the file.
     fn pdf_start(&mut self, number: u64) {
+        let Some(kind) = self.doc_of(number).map(|doc| doc.kind) else {
+            return;
+        };
+        let words = kind.words();
         let program = match &self.pdf.program {
             Some(program) => Ok(program.clone()),
-            None => host::this_program(self.pdf.began),
+            None if kind == Kind::Slides && matches!(self.server, Server::Scripted(_)) => {
+                self.read_slides_here(number);
+                return;
+            }
+            None => host::this_program(self.pdf.began).map_err(|why| match kind {
+                Kind::Pdf => why,
+                Kind::Slides => words.changed,
+            }),
         };
         let (patience, heard) = (self.pdf.patience, self.pdf.heard.0.clone());
         let waker = self.pdf.waker.clone();
         let started = program.and_then(|program| {
-            Worker::start(&program, number, patience, heard, waker)
-                .map_err(|_| "Unable to open PDF.")
+            match kind {
+                Kind::Pdf => {
+                    Worker::start(&program, number, patience, heard, waker).map(Reader::Pdf)
+                }
+                Kind::Slides => {
+                    Worker::start(&program, number, patience, heard, waker).map(Reader::Slides)
+                }
+            }
+            .map_err(|_| words.unread)
         });
         let worker = match started {
             Ok(worker) => worker,
@@ -576,6 +927,22 @@ impl Main {
         });
         doc.worker = Some(worker);
         doc.waiting = Some(Asked::Open);
+    }
+
+    /// A scene has no worker: the presentation is read in the app.
+    fn read_slides_here(&mut self, number: u64) {
+        let Some(doc) = self.doc_of(number) else {
+            return;
+        };
+        let said = match slides::open(&doc.file) {
+            Ok(deck) => {
+                let said = slides::opened(&deck);
+                doc.deck = Some(deck);
+                said
+            }
+            Err(why) => Said::Refused(why),
+        };
+        self.pdf_said(number, said);
     }
 
     /// Takes what the worker said. True when there is something new to draw.
@@ -621,10 +988,11 @@ impl Main {
                 }
             }
         }
+        let words = doc.kind.words();
         let why = match (lost, &doc.status) {
-            (Lost::Slow, Status::Open(_)) => "This PDF took too long to show.",
-            (Lost::Slow, _) => "This PDF took too long to load. Try again.",
-            _ => "Unable to open PDF.",
+            (Lost::Slow, Status::Open(_)) => words.slow_to_show,
+            (Lost::Slow, _) => words.slow_to_load,
+            _ => words.unread,
         };
         self.pdf_failed(number, why);
     }
@@ -637,10 +1005,10 @@ impl Main {
         doc.waiting = None;
         match said {
             // A worker in a lost one's place: what was read stays.
-            Said::Pages { .. } if matches!(doc.status, Status::Open(_)) => {}
+            Said::Pages { .. } | Said::Slides { .. } if matches!(doc.status, Status::Open(_)) => {}
             Said::Pages { sizes, total } => {
                 if sizes.is_empty() {
-                    self.pdf_failed(number, "Unable to open PDF.");
+                    self.pdf_failed(number, Kind::Pdf.words().unread);
                     return;
                 }
                 let sizes: Vec<(f32, f32)> = sizes
@@ -650,25 +1018,18 @@ impl Main {
                         (width.clamp(1.0, 20_000.0), height.clamp(1.0, 20_000.0))
                     })
                     .collect();
-                let ratios = (sizes.iter())
-                    .map(|(width, height)| f64::from(*height) / f64::from(*width))
-                    .collect();
-                let (zoom, top) = place.unwrap_or((None, 0.0));
-                doc.status = Status::Open(Box::new(Open {
-                    sizes,
-                    ratios,
-                    total,
-                    zoom,
-                    view: (0.0, 0.0),
-                    top,
-                    pages: HashMap::new(),
-                    failed: HashSet::new(),
-                    unread: HashSet::new(),
-                    texts: HashMap::new(),
-                    read: 0,
-                    find: None,
-                    marked: None,
-                }));
+                doc.status = Status::Open(Box::new(Open::new(sizes, total, place, Vec::new())));
+            }
+            Said::Slides { size, slides } => {
+                let [width, height] = size.map(|side| side.clamp(1.0, 20_000.0));
+                let sizes = vec![(width, height); slides.len()];
+                let total = sizes.len();
+                doc.status = Status::Open(Box::new(Open::new(sizes, total, place, slides)));
+            }
+            Said::Refused(why) => {
+                doc.status = Status::Refused(why);
+                doc.worker = None;
+                doc.file = Arc::default();
             }
             Said::Locked => {
                 let wrong = matches!(&doc.status, Status::Locked { sent: true, .. });
@@ -678,7 +1039,7 @@ impl Main {
                     sent: false,
                 };
             }
-            Said::Broken => self.pdf_failed(number, "Unable to open PDF."),
+            Said::Broken => self.pdf_failed(number, Kind::Pdf.words().unread),
             Said::Drawn {
                 page,
                 scale,
@@ -716,18 +1077,27 @@ impl Main {
 
     /// Asks the worker for the next thing, when nothing is out.
     pub(crate) fn pdf_next(&mut self) {
-        let Some(doc) = self.doc.as_mut() else {
-            return;
-        };
+        while let Some((number, said)) = self.pdf_ask() {
+            self.pdf_said(number, said);
+        }
+    }
+
+    /// The answer, where the document is read in the app.
+    fn pdf_ask(&mut self) -> Option<(u64, Said)> {
+        let doc = self.doc.as_mut()?;
         let Status::Open(open) = &mut doc.status else {
-            return;
+            return None;
         };
         // Looks through what is here even while a question is out.
         let unread = open.scan();
-        if doc.waiting.is_some() {
-            return;
+        if doc.waiting.is_some() || (doc.worker.is_none() && doc.deck.is_none()) {
+            return None;
         }
-        if let (Some(worker), Some(ask)) = (&doc.worker, open.next(unread)) {
+        let ask = open.next(unread)?;
+        if let Some(deck) = &doc.deck {
+            return Some((doc.number, slides::answer(deck, &ask)?));
+        }
+        if let Some(worker) = &doc.worker {
             doc.waiting = Some(match ask {
                 Ask::Open { .. } => Asked::Open,
                 Ask::Draw { page, .. } => Asked::Draw(page),
@@ -735,11 +1105,60 @@ impl Main {
             });
             worker.ask(ask);
         }
+        None
     }
 
-    /// The view was laid out or scrolled: `top` is how far.
-    pub(crate) fn pdf_viewed(&mut self, width: f32, height: f32, top: f32) -> Option<f32> {
+    /// The words under a slide were laid out. When they take another room than before, gives where to
+    /// scroll to, so that the view stays where it is.
+    pub(crate) fn slide_below(&mut self, slide: usize, height: f32) -> Option<f32> {
         let open = self.pdf_open_mut()?;
+        let below = open.below.get_mut(slide)?;
+        let height = f64::from(height);
+        if (*below - height).abs() <= 0.5 {
+            return None;
+        }
+        *below = height;
+        let top = open.go_to_held();
+        self.pdf_next();
+        Some(top)
+    }
+
+    /// Nothing is marked on the pages any more.
+    pub(crate) fn pdf_unmark(&mut self) {
+        if let Some(open) = self.pdf_open_mut() {
+            open.marked = None;
+        }
+    }
+
+    /// The view was laid out or scrolled, by what `source` says: `top` is how far.
+    pub(crate) fn pdf_viewed(
+        &mut self,
+        width: f32,
+        height: f32,
+        top: f32,
+        source: ScrollSource,
+    ) -> Option<f32> {
+        let open = self.pdf_open_mut()?;
+        if open.kind() == Kind::Slides {
+            open.view = (width, height);
+            let mut go = None;
+            open.seen = top;
+            let is_ours = std::mem::take(&mut open.is_sent);
+            // A screen reader's scroll is told as one of the app.
+            let is_by_hand = match source {
+                ScrollSource::None => false,
+                ScrollSource::Programmatic => !is_ours,
+                _ => true,
+            };
+            if is_by_hand {
+                open.hold(top);
+            } else {
+                go = Some(open.go_to_held()).filter(|to| (to - top).abs() > 0.5);
+            }
+            open.forget();
+            self.pdf_next();
+            return go;
+        }
         let first = open.view.0 <= 0.0;
         let resized = !first && (open.view.0 - width).abs() > 0.5;
         let before = open.width().1;
@@ -769,9 +1188,12 @@ impl Main {
         let (scale, before) = open.width();
         open.zoom = larger.map(|larger| pdf::step_zoom(scale, larger));
         let after = open.width().1;
-        let top = pdf::resized_scroll_top(&open.ratios, f64::from(open.top), before, after);
         #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
-        let top = top as f32;
+        let top = if open.kind() == Kind::Slides {
+            open.go_to_held()
+        } else {
+            pdf::resized_scroll_top(&open.ratios, f64::from(open.top), before, after) as f32
+        };
         open.top = top;
         open.forget();
         self.pdf_next();
@@ -783,7 +1205,16 @@ impl Main {
         let open = self.pdf_open_mut()?;
         let page = page.min(open.sizes.len().saturating_sub(1));
         #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
-        let top = pdf::page_scroll_top(&open.offsets(), page) as f32;
+        let top = if open.kind() == Kind::Slides {
+            open.held = Held {
+                slide: page,
+                is_chosen: true,
+                ..Held::default()
+            };
+            open.go_to_held()
+        } else {
+            pdf::page_scroll_top(&open.offsets(), page) as f32
+        };
         open.top = top;
         open.forget();
         self.pdf_next();
@@ -927,7 +1358,7 @@ impl Main {
         };
         self.pdf.number += 1;
         let number = self.pdf.number;
-        self.doc = Some(Doc::new((cwd, path.to_owned()), number));
+        self.doc = Some(Doc::new((cwd, path.to_owned()), Kind::Pdf, number));
         let pdf = match worker::open(Arc::new(bytes), "") {
             Ok(pdf) => pdf,
             Err(said) => {

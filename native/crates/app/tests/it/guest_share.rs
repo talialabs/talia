@@ -693,6 +693,29 @@ fn the_workbook_of_a_waiting_file_says_what_it_does_not_show() {
     assert!(!words(&open_sent("lamps.xlsx", &lamps, false)).contains(said));
 }
 
+/// Slides are pictures too; their notes are words, in which it is named.
+#[test]
+fn the_presentation_of_a_waiting_file_says_what_it_does_not_show() {
+    use talia_native::slides_scenes::{Made, made};
+    let said = "Characters that cannot be seen are not marked in the slides.";
+    let slides = made(&[Made {
+        shapes: String::new(),
+        is_hidden: false,
+        notes: "High\u{200B} water",
+    }]);
+    let slides = base64::engine::general_purpose::STANDARD.encode(slides);
+    let shown = words(&open_sent("harbour.pptx", &slides, true));
+    assert!(
+        shown.contains(said) && shown.contains("HighU+200B water"),
+        "{shown}"
+    );
+    let shown = words(&open_sent("harbour.pptx", &slides, false));
+    assert!(
+        !shown.contains(said) && shown.contains("High\u{200B} water"),
+        "{shown}"
+    );
+}
+
 /// The names in an archive and the text of a file of it too.
 #[test]
 fn the_archive_of_a_waiting_file_shows_what_is_in_it() {

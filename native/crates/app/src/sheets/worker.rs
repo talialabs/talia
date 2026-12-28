@@ -7,7 +7,8 @@ use std::io::{self, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc;
 
-use talia_native_sheets::{Book, Refused};
+use talia_native_office::Refused;
+use talia_native_office::sheets::Book;
 
 use super::wire::{Ask, DENSITY, Said, TILE, Tile};
 use crate::pdf::worker::limit_memory;
@@ -17,13 +18,22 @@ const MOST_MEMORY: u64 = 3 * 1024 * 1024 * 1024;
 /// Formulas are gone through by functions that call themselves.
 const STACK: usize = 32 * 1024 * 1024;
 
-/// Answers until the input ends, and then ends the process: also in the middle of a picture.
+/// Answers until the input ends, and then ends the process.
 pub fn run() -> std::process::ExitCode {
+    process(Ask::receive, serve)
+}
+
+/// What a process does that reads an Office file: it has `serve` answer the questions that `receive`
+/// reads until the input ends, and then ends itself, also in the middle of a picture.
+pub(crate) fn process<A: Send + 'static>(
+    receive: fn(&mut io::StdinLock<'static>) -> io::Result<A>,
+    serve: fn(&mpsc::Receiver<A>, &mut io::BufWriter<io::StdoutLock<'static>>) -> io::Result<()>,
+) -> std::process::ExitCode {
     limit_memory(MOST_MEMORY);
     let (asks, asked) = mpsc::channel();
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
-        while let Ok(ask) = Ask::receive(&mut input) {
+        while let Ok(ask) = receive(&mut input) {
             if asks.send(ask).is_err() {
                 break;
             }

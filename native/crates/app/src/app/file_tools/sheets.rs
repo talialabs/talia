@@ -11,7 +11,8 @@ use std::sync::mpsc;
 use rune::{Pixels, Tx};
 use talia_native_client::approval_text;
 use talia_native_client::first_run::loopback;
-use talia_native_sheets::{Book, Cells, Layout, Refused};
+use talia_native_office::Refused;
+use talia_native_office::sheets::{Book, Cells, Layout};
 
 use super::Key;
 use super::bytes::{Unread, attachment_key};
@@ -438,7 +439,8 @@ impl Held {
     }
 }
 
-const fn largest(large: bool) -> usize {
+/// How much of a file is read.
+pub(in crate::app) const fn largest(large: bool) -> usize {
     if large { LARGE_BYTES } else { MAX_BYTES }
 }
 

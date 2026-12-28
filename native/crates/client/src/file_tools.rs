@@ -49,6 +49,8 @@ pub enum Viewer {
     Database,
     /// A sample is drawn with it.
     Font,
+    /// Its slides are drawn.
+    Slides,
     /// Its sheets are drawn.
     Workbook,
 }
@@ -66,6 +68,9 @@ pub fn viewer(name: &str) -> Option<Viewer> {
     } else if ends_with_one_of(name, &[".xlsx"]) {
         // The one kind of workbook that upstream opens.
         Some(Viewer::Workbook)
+    } else if ends_with_one_of(name, &[".pptx"]) {
+        // The one kind of presentation that upstream's own viewer opens.
+        Some(Viewer::Slides)
     } else {
         None
     }
@@ -264,6 +269,14 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_presentation_is_shown_as_slides_and_its_older_kinds_are_not() {
+        assert_eq!(viewer("docs/Harbour.PPTX"), Some(Viewer::Slides));
+        for other in ["harbour.ppt", "harbour.pptm", "harbour.odp", "pptx"] {
+            assert_eq!(viewer(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn a_write_names_what_was_read_and_a_new_file_names_nothing() {

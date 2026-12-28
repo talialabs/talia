@@ -107,7 +107,7 @@ pub fn lamps() -> Vec<u8> {
         r#"<workbook xmlns="{NAMES}" xmlns:r="{RELATIONS}"><sheets><sheet name="Lamps" sheetId="1" r:id="r1"/><sheet name="Oil" sheetId="2" r:id="r2"/></sheets></workbook>"#
     );
     let styles = format!(r#"<styleSheet xmlns="{NAMES}">{STYLES}</styleSheet>"#);
-    talia_native_sheets::made(&[
+    talia_native_office::made(&[
         ("[Content_Types].xml", &types),
         ("_rels/.rels", &package),
         ("xl/workbook.xml", &book),

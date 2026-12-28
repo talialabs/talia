@@ -148,7 +148,7 @@ class Trial:
 
     def app_runs(self):
         """The app itself, not the one that watches over an update nor one that reads a page."""
-        helpers = {b"--finish-update", b"--pdf-worker", b"--sheet-worker", b"--page-worker", b"--release-version"}
+        helpers = {b"--finish-update", b"--pdf-worker", b"--sheet-worker", b"--slide-worker", b"--page-worker", b"--release-version"}
         return [one for one, program, given in self.processes() if program == str(self.app) and not helpers & set(given)]
 
     def has_window(self):

@@ -367,6 +367,8 @@ mod sight;
 pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
+pub mod slides;
+pub mod slides_scenes;
 mod small_menu_view;
 mod snapshot_linux_view;
 mod snapshot_settings_scenes;

@@ -1,5 +1,6 @@
-//! The fonts a workbook is drawn in: the computer's own where it has the one that is named or one
-//! as wide, else the one that the engine brings, which is as wide as Excel's usual Calibri.
+//! The fonts a file is drawn in: the computer's own where it has the one that is named or one as
+//! wide, else the one that the engine brings: for a workbook one as wide as Excel's usual Calibri,
+//! for slides another, which it sets as wide as the font that is named.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -163,14 +164,20 @@ impl FontProvider for Own {
         None
     }
 
-    /// A font without a byte, which the engine leaves out: then it uses the one that it brings.
+    /// For a workbook a font without a byte, which the engine leaves out: then it uses the one that it
+    /// brings. For slides it wants a whole one.
     fn resolve_last_resort(
         &self,
         _: &str,
         bold: bool,
         italic: bool,
-        _: LastResortOffice,
+        office: LastResortOffice,
     ) -> FontFaceHandle {
+        if office == LastResortOffice::PowerPoint {
+            return FontFaceHandle::new(base_latin::FAMILY, bold, italic, move || {
+                Ok(base_latin::face(bold, italic).to_vec())
+            });
+        }
         FontFaceHandle::new("Carlito", bold, italic, || Ok(Vec::new()))
     }
 }

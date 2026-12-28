@@ -128,6 +128,7 @@ pub(crate) fn viewer(app: &App, main: &Main, key: &Key, name: &str, dark: bool) 
         Viewer::Database => sqlite::view(app, main, key, dark),
         Viewer::Font => font::view(app.look(dark), main, key),
         Viewer::Workbook => sheets::view(app, main, key, dark),
+        Viewer::Slides => crate::pdf_view::view(app, main, &key.1, name, dark),
     })
 }
 
@@ -136,7 +137,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let editing = main.editing(path);
     if talia_native_client::pdf::is_pdf(path) {
-        return Some(crate::pdf_view::view(app, main, path, dark));
+        return Some(crate::pdf_view::view(app, main, path, path, dark));
     }
     let key = main.key_of(path).unwrap_or_default();
     if let Some(viewer) = viewer(app, main, &key, path, dark) {

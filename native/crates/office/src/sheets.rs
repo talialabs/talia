@@ -1,21 +1,14 @@
-//! Excel workbooks for the File tab: what is in one, and its sheets as pictures. The engine is the
-//! web app's own (betteroffice), here as Rust. A workbook is a file anyone may have made: the app
-//! has it read in a process of its own.
+//! An Excel workbook: what is in it, and its sheets as pictures.
 //!
 //! Places are in points of the sheet at its full size, counted from the top left corner of A1.
-
-mod check;
-mod fonts;
-
-use std::collections::HashSet;
-use std::io::Cursor;
 
 use betteroffice_xlsx::{
     CalculationOptions, CellPosition, CellRef, ChartAnchor, Op, PngTarget, RangeAddress,
     RangeTarget, ReadRequest, RenderOptions, SheetId, Viewport, Workbook, XlsxSheetVisibility,
 };
 
-pub use check::{MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, Refused};
+pub use crate::check::{MAX_COLUMNS, MAX_ROWS, MAX_SHEETS};
+use crate::{Picture, Refused, check, cut, fonts};
 
 /// The most cells whose words are given at once.
 pub const MAX_WORDS: u64 = 200_000;
@@ -55,14 +48,6 @@ pub struct Layout {
     pub is_cut: bool,
 }
 
-/// Pixels, four bytes each.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Picture {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
-}
-
 struct Sheet {
     id: SheetId,
     /// What the engine calls it.
@@ -84,7 +69,7 @@ impl Book {
     /// # Errors
     /// When the file is no workbook, is locked, or is over a limit.
     pub fn open(bytes: &[u8]) -> Result<Self, Refused> {
-        let cells = check::file(bytes)?;
+        let cells = check::workbook(bytes)?;
         fonts::install();
         let mut workbook = Workbook::open_for_read(bytes).map_err(|_| Refused::Damaged)?;
         let catalog = workbook.read_cells(&ReadRequest::default());
@@ -345,36 +330,4 @@ fn quoted(words: &str) -> String {
     } else {
         words.to_owned()
     }
-}
-
-/// The part of a PNG picture that begins at `from` and is `size` large.
-fn cut(file: &[u8], from: [usize; 2], size: [usize; 2]) -> Option<Picture> {
-    let mut reader = png::Decoder::new(Cursor::new(file)).read_info().ok()?;
-    let mut all = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut all).ok()?;
-    if (info.color_type, info.bit_depth) != (png::ColorType::Rgba, png::BitDepth::Eight) {
-        return None;
-    }
-    let line = info.line_size;
-    let mut rgba = Vec::with_capacity(size[0] * size[1] * 4);
-    for row in all.chunks(line).skip(from[1]).take(size[1]) {
-        rgba.extend_from_slice(row.get(from[0] * 4..(from[0] + size[0]) * 4)?);
-    }
-    (!rgba.is_empty() && rgba.len() == size[0] * size[1] * 4).then_some(Picture {
-        width: u32::try_from(size[0]).ok()?,
-        height: u32::try_from(size[1]).ok()?,
-        rgba,
-    })
-}
-
-/// A file of these parts, by their paths: for tests and pictures of the app, so that no workbook of
-/// anyone has to be kept.
-#[must_use]
-pub fn made(parts: &[(&str, &str)]) -> Vec<u8> {
-    let mut seen = HashSet::new();
-    let parts: Vec<(String, Vec<u8>)> = { parts.iter() }
-        .filter(|(path, _)| seen.insert(*path))
-        .map(|(path, words)| ((*path).to_owned(), words.as_bytes().to_vec()))
-        .collect();
-    ooxml_opc::rezip_parts(&parts).unwrap_or_default()
 }

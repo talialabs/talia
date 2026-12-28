@@ -1,4 +1,4 @@
-//! The app's side of the worker of a PDF or a workbook: one process for each open document, asked
+//! The app's side of the worker of a PDF, a workbook or a presentation: one process for each open document, asked
 //! one thing at a time, and killed when it takes too long or the document is closed.
 //!
 //! The process protects the app against a crash, a hang and a file that wants all the memory. It

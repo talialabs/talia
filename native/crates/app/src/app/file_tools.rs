@@ -21,7 +21,7 @@ use std::sync::Arc;
 use rune::{Image, ImageCache, Pixels, Waker};
 use talia_native_client::attached::{self, Decoded, File, Source};
 use talia_native_client::file_tools::diff::Difference;
-use talia_native_client::file_tools::{self, Form, Views, markdown};
+use talia_native_client::file_tools::{self, Form, Viewer, Views, markdown};
 use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
@@ -29,6 +29,7 @@ use super::Main;
 use super::conversation::{Opened, decode};
 use super::moving;
 use super::notices::Notice;
+use super::pdf::Kind;
 use super::right::Surface;
 
 pub use edit::{Disk, Editing, Room};
@@ -199,6 +200,10 @@ fn drawing(file: &[u8]) -> Option<Decoded> {
     })
 }
 
+fn has_slides(name: &str) -> bool {
+    file_tools::viewer(name) == Some(Viewer::Slides)
+}
+
 impl Main {
     /// Some pane shows this file.
     pub(super) fn is_file_shown(&self, key: &Key) -> bool {
@@ -267,12 +272,28 @@ impl Main {
             }
         }
         let Some(key) = key else {
-            self.follow_pdf(None);
+            // The slides of a file of a message.
+            let slides = match self.surface() {
+                Some(Surface::Attachment { id, name }) if has_slides(name) => {
+                    Some(bytes::attachment_key(id))
+                }
+                _ => None,
+            };
+            self.follow_pdf(slides.as_ref().map(|key| (key, Kind::Slides)));
             return false;
         };
         // A PDF is not read as text either: a process of its own gets its bytes.
         if talia_native_client::pdf::is_pdf(&key.1) {
-            self.follow_pdf(Some(&key));
+            self.follow_pdf(Some((&key, Kind::Pdf)));
+            return true;
+        }
+        // Nor is a presentation, whose slides are shown as pages. It is read again each time it is
+        // shown, and on Refresh: it may have changed since.
+        if has_slides(&key.1) {
+            if changed {
+                self.follow_pdf(None);
+            }
+            self.follow_pdf(Some((&key, Kind::Slides)));
             return true;
         }
         self.follow_pdf(None);

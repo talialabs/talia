@@ -8,8 +8,8 @@ use rune::{
     Color, El, Key as Pressed, KeyEvent, Phase, ScrollPos, SurfaceFit, Tx, col, el, hex, row, text,
 };
 use talia_native_client::file_tools::table::column_label;
+use talia_native_office::sheets::{Cells, Layout};
 use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_sheets::{Cells, Layout};
 
 use crate::app::file_tools::Key;
 use crate::app::file_tools::sheets::{Drawn, HEAD, Shown, cells_in, numbers, parts, tiles_in};
