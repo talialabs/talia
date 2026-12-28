@@ -34,6 +34,11 @@ agent is `parity/fake-muse`; scenarios 66 to 68.
   host: it is ended here and Muse takes the new turn after it. Upstream refuses
   the new turn with `previous_turn_active`; a turn Muse goes on with by itself is
   still refused so.
+- Not as upstream, on purpose: Muse takes 500 typed characters for an answer.
+  Upstream refuses a longer one. Here it goes into a text file among the
+  thread's attachments, and the answer names its path. No record names the
+  file: `thread_attachment_ids` works its id out again, so that it goes with the
+  thread.
 
 ## How it is built
 

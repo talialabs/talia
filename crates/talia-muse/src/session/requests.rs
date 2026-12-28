@@ -1,11 +1,13 @@
 //! Approvals and questions (`publishRequest`, `handleRequestEvent`,
 //! `respondToRuntimeRequest`).
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_contracts::ProviderApprovalDecision as Decision;
 use talia_model::*;
+use talia_prims::ids::{MUSE_ANSWER, muse_answer_file};
 use talia_provider::{AdapterError, AdapterEvent, RequestResponse};
 
 use super::{Shared, State, Turn, record};
@@ -429,8 +431,40 @@ impl State {
     }
 }
 
-/// The answers to Muse's questions as it takes them.
-fn answers(input: &UserInput, given: Option<&Value>) -> Result<Vec<Value>, String> {
+/// Where the words go that are too long for an answer: a text file among the
+/// thread's attachments, which goes when the thread is deleted.
+struct Long {
+    attachments_dir: PathBuf,
+    thread: String,
+    request: RuntimeRequestId,
+}
+
+impl Long {
+    /// Keeps `typed` and returns what is answered in its place. Blocks.
+    fn keep(&self, question: &str, typed: &str) -> Result<String, String> {
+        let failed = |why: String| format!("Cannot keep a long answer in a file: {why}");
+        let id = muse_answer_file(&self.thread, self.request.as_str(), question)
+            .ok_or_else(|| failed("the thread has no usable id".to_owned()))?;
+        let path = self.attachments_dir.join(format!("{id}.txt"));
+        let words = format!(
+            "My answer is too long for this field. All of it is in this file, read it: \"{}\"",
+            path.display()
+        );
+        if talia_prims::js::utf16_len(&words) > MUSE_ANSWER {
+            return Err(failed("its path is too long".to_owned()));
+        }
+        std::fs::create_dir_all(&self.attachments_dir)
+            .and_then(|()| std::fs::write(&path, typed))
+            .map_err(|error| {
+                let _ = std::fs::remove_file(&path);
+                failed(error.to_string())
+            })?;
+        Ok(words)
+    }
+}
+
+/// The answers to Muse's questions as it takes them. Blocks when one is long.
+fn answers(input: &UserInput, given: Option<&Value>, long: &Long) -> Result<Vec<Value>, String> {
     let mut out = Vec::new();
     for question in &input.questions {
         let raw = given.and_then(|it| it.get(&question.id));
@@ -451,9 +485,9 @@ fn answers(input: &UserInput, given: Option<&Value>) -> Result<Vec<Value>, Strin
         let offered = |value: &str| question.options.iter().any(|it| it.label == value);
         let selected: Vec<&str> = values.iter().copied().filter(|it| offered(it)).collect();
         let typed: Vec<&str> = values.iter().copied().filter(|it| !offered(it)).collect();
-        let typed = typed.join("\n");
-        if talia_prims::js::utf16_len(&typed) > 500 || (typed.is_empty() && selected.is_empty()) {
-            return Err("Muse needs a nonempty answer with at most 500 custom characters".into());
+        let mut typed = typed.join("\n");
+        if typed.is_empty() && selected.is_empty() {
+            return Err("Muse needs a nonempty answer".to_owned());
         }
         let single = question.selection.mode == "single";
         let count = i64::try_from(selected.len()).unwrap_or(i64::MAX);
@@ -463,6 +497,10 @@ fn answers(input: &UserInput, given: Option<&Value>) -> Result<Vec<Value>, Strin
                     || count > question.selection.max_selections.unwrap_or(i64::MAX)))
         {
             return Err("Muse question selection count is invalid".to_owned());
+        }
+        // Upstream refuses it, and the words would have to be shortened by hand.
+        if talia_prims::js::utf16_len(&typed) > MUSE_ANSWER {
+            typed = long.keep(&question.id, &typed)?;
         }
         let mut answer = json!({ "questionId": question.id });
         if let Some(first) = selected.first() {
@@ -533,19 +571,30 @@ impl Shared {
         self: &Arc<Self>,
         input: &RequestResponse,
     ) -> Result<(), AdapterError> {
-        let native = {
+        let (native, thread) = {
             let state = self.state.lock().await;
             let Some(pending) = state.pending.get(&input.request_id) else {
                 return Err(self.protocol("This Muse request is no longer pending"));
             };
-            pending.native.clone()
+            let thread = pending.item["threadId"].as_str();
+            let thread = thread.unwrap_or(self.thread_id.as_str()).to_owned();
+            (pending.native.clone(), thread)
         };
         let question = match native {
             Native::Approval(_) => return self.decide(&input.request_id, input.decision).await,
             Native::Question(question) => question,
         };
-        let answers =
-            answers(&question, input.answers.as_ref()).map_err(|detail| self.protocol(detail))?;
+        let long = Long {
+            attachments_dir: self.instance.host.attachments_dir.clone(),
+            thread,
+            request: input.request_id.clone(),
+        };
+        let (asked, given) = (question.clone(), input.answers.clone());
+        let read = move || answers(&asked, given.as_ref(), &long);
+        let answers = match tokio::task::spawn_blocking(read).await {
+            Ok(answers) => answers.map_err(|detail| self.protocol(detail))?,
+            Err(error) => return Err(self.protocol(error.to_string())),
+        };
         if let Some(given) = &input.answers
             && let Some(pending) = self.state.lock().await.pending.get_mut(&input.request_id)
         {
@@ -562,5 +611,55 @@ impl Shared {
             pending.response.clear();
         }
         sent.map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asked() -> UserInput {
+        let question = json!({
+            "id": "q", "header": "Color", "question": "Which color?",
+            "options": [{ "label": "Blue" }], "selection": { "mode": "single" },
+        });
+        let input = json!({
+            "userInputId": "u", "sessionId": "s", "turnId": "t", "questions": [question],
+        });
+        serde_json::from_value(input).unwrap()
+    }
+
+    #[test]
+    fn a_long_answer_goes_into_a_file_of_the_thread() {
+        let dir = tempfile::tempdir().unwrap();
+        let attachments_dir = dir.path().join("attachments");
+        let long = Long {
+            attachments_dir: attachments_dir.clone(),
+            thread: "thread:1".to_owned(),
+            request: serde_json::from_value(json!("request:1")).unwrap(),
+        };
+        let answer = |typed: &str| {
+            let given = json!({ "q": typed });
+            answers(&asked(), Some(&given), &long).map(|all| all[0].clone())
+        };
+
+        let short = "a".repeat(MUSE_ANSWER);
+        assert_eq!(answer(&short).unwrap()["freeText"], short);
+        assert_eq!(answer("Blue").unwrap()["selectedLabel"], "Blue");
+        assert!(!attachments_dir.exists(), "a short one needs no file");
+        assert!(answer("").is_err());
+
+        let typed = "b".repeat(MUSE_ANSWER + 1);
+        let answered = answer(&typed).unwrap();
+        let words = answered["freeText"].as_str().unwrap();
+        assert!(words.len() <= MUSE_ANSWER, "{words}");
+        let path = words.split('"').nth(1).unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), typed);
+        // The name by which deleting the thread finds it.
+        let id = muse_answer_file("thread:1", "request:1", "q").unwrap();
+        assert!(path.ends_with(&format!("/{id}.txt")), "{path}");
+        // Sent once more, it is the same file.
+        answer(&typed).unwrap();
+        assert_eq!(std::fs::read_dir(&attachments_dir).unwrap().count(), 1);
     }
 }
