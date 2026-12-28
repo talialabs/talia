@@ -82,8 +82,22 @@ struct Timing {
     /// The download was asked for, and the server answers when it ends.
     requested: bool,
     error: Option<String>,
+    /// The error is of a stop that was refused, which a running download does not disprove.
+    error_of_cancel: bool,
     /// When the server is asked next how far it is.
     due: Option<Millis>,
+}
+
+impl Timing {
+    /// An answer is lost while the server goes on downloading: what it says of the model since
+    /// then is what holds.
+    fn heard(&mut self, answer: Option<&Result<Catalog, String>>) {
+        let model = answer.and_then(|answer| answer.as_ref().ok()?.word_timing_model.as_ref());
+        let Some(model) = model else { return };
+        if model.state == "installed" || model.is_coming() && !self.error_of_cancel {
+            self.error = None;
+        }
+    }
 }
 
 /// How often it is asked while a download runs.
@@ -348,7 +362,11 @@ impl Main {
         self.read_aloud.timing.error = None;
         self.read_aloud.timing.requested |= !cancel;
         let (path, body) = word_timing(cancel);
-        let call = Call::change(path, body).within(DOWNLOAD);
+        let mut call = Call::change(path, body);
+        // A stop is answered at once; a download only when it ends.
+        if !cancel {
+            call = call.within(DOWNLOAD);
+        }
         self.call(call, move |main, answer| {
             if !cancel {
                 main.read_aloud.timing.requested = false;
@@ -370,6 +388,7 @@ impl Main {
                         .to_owned()
                 };
                 main.read_aloud.timing.error = Some(said);
+                main.read_aloud.timing.error_of_cancel = cancel;
             }
             main.ask_reader_catalog_again();
         });
@@ -813,8 +832,12 @@ impl Main {
                 if let Some(asked) = &mut self.read_aloud.catalog
                     && asked.number == number
                 {
-                    asked.answer = Some(answer);
                     asked.asking = false;
+                    // A look that failed leaves what was said before.
+                    if answer.is_ok() || !matches!(asked.answer, Some(Ok(_))) {
+                        asked.answer = Some(answer);
+                    }
+                    self.read_aloud.timing.heard(asked.answer.as_ref());
                 }
             }
             Heard::Formulas(words) => {

@@ -541,7 +541,7 @@ fn the_thread_list_of_another_machines_task_is_searched_and_pressed() {
 
 #[test]
 fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
-    let mut runtime = two_machines();
+    let mut runtime = with_towers_task();
     let main = runtime.state.main_mut().expect("Desk");
     let mut row = (*main.view.shell.threads[0]).clone();
     row.id = "far-t".to_owned();

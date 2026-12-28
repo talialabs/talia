@@ -9,7 +9,7 @@ use talia_native::read_aloud_scenes::{self, Told, asked, recorded, timed, worded
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::read_aloud::{Ask, Catalog, Heard, Provider};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::dictation::pick;
 use crate::settle;
@@ -372,6 +372,7 @@ fn the_word_timing_model_is_downloaded_and_its_download_stopped() {
     let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Voice);
+    main.may_write(Some(true));
     settle(&mut runtime);
     offered(&mut runtime, "downloadable");
     click(&mut runtime, "reader-timing-download");
@@ -421,4 +422,33 @@ fn offered(runtime: &mut Runtime<App>, state: &str) {
     main.heard(Event::ReadAloud { number, heard });
     settle(runtime);
     woken(runtime);
+}
+
+#[test]
+fn a_lost_answer_is_not_a_failed_download_once_the_server_says_it_comes() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing-lost");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    main.may_write(Some(true));
+    settle(&mut runtime);
+    offered(&mut runtime, "downloadable");
+    click(&mut runtime, "reader-timing-download");
+    let number = (actions(&runtime).iter().rev())
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.is_posted() => Some(*number),
+            _ => None,
+        })
+        .expect("the download");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The connection broke.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("reader-timing-error").is_some());
+    offered(&mut runtime, "downloading");
+    assert!(runtime.find("reader-timing-error").is_none());
 }

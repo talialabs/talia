@@ -7,6 +7,7 @@ use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
 use rune_kit::{Dialog, SelectOption};
 use talia_native_client::attached::bytes;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
@@ -468,7 +469,8 @@ fn word_timing(look: &Look, main: &Main) -> Option<El> {
     }
     let catalog = main.read_aloud_catalog()?.as_ref().ok()?;
     let install = catalog.word_timing_model.as_ref()?;
-    let off = !main.may_write_settings();
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let off = !connected || !main.may_write_settings();
     let press = |key: &'static str, label: &str, off: bool, cancel: bool| {
         Button::new(label.to_owned())
             .variant(Variant::Outline)
