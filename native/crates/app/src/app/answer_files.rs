@@ -231,11 +231,7 @@ impl Main {
         };
         if !self.asks.contains_key(request) && !self.a_side_asks(request) {
             // The question is gone too.
-            let mut names = sent.by_question.values().flat_map(names_of);
-            let card = self.closed_question(request);
-            let arrived =
-                maybe_arrived && card.is_some_and(|asked| names.all(|name| has_file(asked, name)));
-            if !arrived {
+            if !(maybe_arrived && self.sent_has_arrived(request, &sent)) {
                 self.sent_to_message(sent);
             }
             return;
@@ -246,6 +242,15 @@ impl Main {
             self.give_files_back(&key, attached.files);
             self.mark_gone_files(&key, why);
         }
+    }
+
+    /// Whether the closed card has what went with the answer.
+    fn sent_has_arrived(&self, request: &str, sent: &Sent) -> bool {
+        let Some(asked) = self.closed_question(request) else {
+            return false;
+        };
+        let all = sent.by_question.values();
+        all.flat_map(names_of).all(|name| has_file(asked, name))
     }
 
     /// Another connection takes the place of the one the answers went over.
