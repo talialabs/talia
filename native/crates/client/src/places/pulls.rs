@@ -13,6 +13,7 @@ use crate::forks::aside;
 use crate::pull_list::{self, Entry, LIST, Listing};
 use crate::pull_query::holds_words;
 use crate::pullwork::{self, Subject};
+use crate::review::Record;
 use crate::thread_pulls::{self, Link, identity::Identity, url};
 use crate::time::millis;
 
@@ -310,11 +311,23 @@ fn once<'a>(entries: impl Iterator<Item = &'a Entry>) -> Vec<Entry> {
     kept
 }
 
+/// The record that names a pull request and carries no instructions.
+#[must_use]
+pub fn reference(subject: &Subject<'_>, state: Value) -> Record {
+    let mut record = pullwork::context_record(subject);
+    record.context_id =
+        aside::scoped_id("review-comment", &format!("pr-reference:{}", subject.url));
+    if let Some(pull) = &mut record.pull_request {
+        pull["state"] = state;
+    }
+    record
+}
+
 /// The chip of a chosen pull request: the link that stands in the words and the record that goes
 /// with them. Its id is apart from that of a "Fix", which carries instructions.
 #[must_use]
 pub fn chip(entry: &Entry) -> (String, Value) {
-    let mut record = pullwork::context_record(&Subject {
+    let subject = Subject {
         number: entry.number,
         title: &entry.title,
         url: &entry.url,
@@ -322,11 +335,8 @@ pub fn chip(entry: &Entry) -> (String, Value) {
         base: &entry.base_branch,
         draft: entry.is_draft,
         checks: &[],
-    });
-    record.context_id = aside::scoped_id("review-comment", &format!("pr-reference:{}", entry.url));
-    if let Some(pull) = &mut record.pull_request {
-        pull["state"] = json!(entry.state);
-    }
+    };
+    let record = reference(&subject, json!(entry.state));
     let link = record.link();
     (link, serde_json::to_value(record).unwrap_or_default())
 }

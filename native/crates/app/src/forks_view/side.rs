@@ -698,7 +698,6 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
                 }
             });
         })
-        .children(carried.then(|| composer::takes_path(look, corners)))
         .flex_wrap()
         .justify_end()
         // The lists of `@` and `/` stand over it.
@@ -723,6 +722,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
                 .child(attach(look, thread))
                 .child(button),
         )
+        // Last: the field keeps its place in the tree while a row is carried.
+        .children(carried.then(|| composer::takes_path(look, corners)))
 }
 
 fn attach(look: &Look, thread: &str) -> El {

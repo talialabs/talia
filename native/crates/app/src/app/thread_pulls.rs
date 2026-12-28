@@ -339,23 +339,28 @@ impl Main {
         let Some(thread) = side.or(self.thread_id()).map(str::to_owned) else {
             return;
         };
-        if side.is_some() {
-            let Some(field) = self.side_field(&thread) else {
-                return;
-            };
-            let next = pullwork::handed(&written(field), "", Some(&record));
-            put(field, &next);
-            self.chips_in_side(&thread);
-        } else {
+        // Kept as the field's list keeps a pull request that is picked there.
+        self.keep_records(vec![serde_json::to_value(&record).unwrap_or_default()]);
+        let added = |draft: &mut TextEdit| {
+            let next = pullwork::handed(&written(draft), "", Some(&record));
+            put(draft, &next);
+        };
+        if side.is_none() {
             self.in_message_of(&thread, |main| {
-                let words = pullwork::handed(&main.own_draft_words(), "", Some(&record));
-                main.in_own_draft(|draft| put(draft, &words));
+                main.in_own_draft(added);
                 // The field may hold something else just now: then that is what is said.
                 if main.words_aside().is_some() {
                     main.say_kept_aside();
                 }
             });
+        } else if self.side_words_aside(&thread).is_some() {
+            // An answer goes without what a chip points at: it belongs to the message.
+            self.in_side_words(&thread, added);
+            let after = "It is in the field again after the question.";
+            self.notify(Notice::info("Added to your message").text(after));
+        } else {
+            self.in_side_words(&thread, added);
+            self.chips_in_side(&thread);
         }
-        self.keep_line_comment(&thread, record);
     }
 }

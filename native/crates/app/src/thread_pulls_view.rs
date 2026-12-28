@@ -9,8 +9,10 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuItem, TextInput};
+use serde_json::json;
 use talia_native_client::issues;
-use talia_native_client::pullwork::{self, Subject};
+use talia_native_client::places;
+use talia_native_client::pullwork::Subject;
 use talia_native_client::review::Record;
 use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
@@ -432,10 +434,7 @@ impl PullDrag {
             draft: said.is_draft,
             checks: &[],
         };
-        let mut record = pullwork::context_record(&subject);
-        if let Some(pull) = record.pull_request.as_mut() {
-            pull["state"] = said.state.clone().into();
-        }
+        let record = places::pulls::reference(&subject, json!(said.state));
         Self {
             record,
             name: format!("#{} {}", link.number, said.title),
@@ -470,7 +469,13 @@ fn carried(look: &Look, name: &str) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .child(icon(&icons::PULL_REQUEST, 14.0).color(look.muted))
-        .child(text(name.to_owned()).font(SMALL).truncate().min_w(0.0))
+        .child(
+            text(name.to_owned())
+                .font(SMALL)
+                .color(look.text)
+                .truncate()
+                .min_w(0.0),
+        )
 }
 
 /// Whether the links are of more than one repository.
