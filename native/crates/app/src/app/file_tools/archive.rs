@@ -154,11 +154,11 @@ impl Main {
     pub(super) fn follow_archive(&mut self, key: &Key) {
         self.picture_cache();
         if !self.file_tools.archives.held.contains_key(key) {
-            self.read_archive(key.clone());
+            self.get_archive(key.clone());
         }
     }
 
-    fn read_archive(&mut self, key: Key) {
+    fn get_archive(&mut self, key: Key) {
         let archives = &mut self.file_tools.archives;
         archives.asked += 1;
         let number = archives.asked;
@@ -246,7 +246,7 @@ impl Main {
     /// Reads it anew, after it could not be loaded.
     pub(crate) fn archive_again(&mut self, path: &str) {
         if let Some(key) = self.key_of(path) {
-            self.read_archive(key);
+            self.get_archive(key);
         }
     }
 

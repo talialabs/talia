@@ -315,6 +315,7 @@ fn picture(look: &Look, name: &str, image: &rune::image::Image, natural: (u32, u
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())
-        .p(16.0)
+        .px(16.0)
+        .py(16.0)
         .child(room)
 }
