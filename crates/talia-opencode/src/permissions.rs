@@ -277,7 +277,10 @@ mod tests {
     fn the_attachments_are_read_without_a_question() {
         let folder = "/state/attachments";
         let read = rule("external_directory", "/state/attachments/*", "allow");
-        assert_eq!(added(&policy("approval-required"), folder), [read.clone()]);
+        assert_eq!(
+            added(&policy("approval-required"), folder),
+            std::slice::from_ref(&read)
+        );
         // Changing one is still asked for.
         assert_eq!(
             added(&policy("auto-accept-edits"), folder),
