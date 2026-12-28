@@ -1,6 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
 mod edit;
+pub(crate) mod notebook;
 mod page;
 mod quit;
 pub(super) mod table;
@@ -54,6 +55,7 @@ pub struct State {
     /// Tells the window that a page asks for something.
     waker: Option<Waker>,
     views: Views,
+    notebooks: notebook::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
     /// What was read of each file. It is of the file and not of a tab: two panes may show one.
@@ -219,6 +221,7 @@ impl Main {
             if let Some(before) = before.as_ref().filter(|one| !self.is_file_shown(one)) {
                 self.leave_file(before);
             }
+            (self.file_tools.notebooks).keep_read(|key| self.is_file_shown(key));
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
@@ -356,6 +359,7 @@ impl Main {
     /// Reads the pictures of the Markdown file that is shown rendered, as far as they are not
     /// here.
     pub(super) fn load_markdown_pictures(&mut self) {
+        self.follow_notebook();
         let Some((cwd, path)) = self.file.clone() else {
             return;
         };
@@ -445,7 +449,8 @@ impl Main {
         self.file_tools.decoding.retain(
             |file| matches!(embedded.get(file), Some(Embedded::Read(image)) if !image.is_ready()),
         );
-        self.file_tools.decoding.len() < before
+        let notebooks = self.file_tools.notebooks.pictures_arrived();
+        self.file_tools.decoding.len() < before || notebooks
     }
 
     /// The pictures of the file `from` that are here, by their source as `words` writes it.
@@ -529,6 +534,7 @@ impl Main {
             Form::Markdown => self.file_tools.views.markdown,
             Form::Table => self.file_tools.views.table,
             Form::Page => self.file_tools.views.page,
+            Form::Notebook => self.file_tools.views.notebook,
             Form::Picture | Form::Text => false,
         };
         let line = self.opened_line(path);
@@ -545,6 +551,7 @@ impl Main {
             Form::Markdown => views.markdown = rendered,
             Form::Table => views.table = rendered,
             Form::Page => views.page = rendered,
+            Form::Notebook => views.notebook = rendered,
             Form::Picture | Form::Text => return,
         }
         let line = self.opened_line(path).filter(|_| rendered);

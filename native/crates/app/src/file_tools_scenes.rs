@@ -18,6 +18,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-markdown-dark", |app| markdown(app, true)),
     ("file-tasks", |app| tasks(app, false)),
     ("file-tasks-dark", |app| tasks(app, true)),
+    ("file-notebook", |app| notebook(app, false, &tides())),
+    ("file-notebook-dark", |app| notebook(app, true, &tides())),
     ("file-table", |app| table(app, false, TABLE)),
     ("file-table-dark", |app| table(app, true, TABLE)),
     ("file-table-wide", |app| table(app, false, &wide())),
@@ -241,6 +243,32 @@ fn tasks(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.set_rendered(path, true);
     }
+}
+
+fn notebook(app: &mut App, dark: bool, contents: &str) {
+    file(app, dark, "notes/tides.ipynb", contents);
+}
+
+/// A blue picture of 160 by 60, and the head of one of 30000 by 30000.
+const WATER: &str = "iVBORw0KGgoAAAANSUhEUgAAAKAAAAA8CAIAAABuCSZCAAAAp0lEQVR4nO3RAQkAIBDAwM9lNXPaxxQijIMLMNisfQib7wU8ZXCcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEXlmu6WAvsmAUAAAAASUVORK5CYII=";
+const VAST: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAdTAAAHUwCAIAAADpRW/tAAAACElEQVR4nAMAAAAAAUgGidIAAAAASUVORK5CYII=";
+
+/// A made-up notebook: words, code with what it printed and failed with, and enough cells to have
+/// more than are shown at first.
+fn tides() -> String {
+    let mut cells = vec![
+        json!({"cell_type": "markdown", "source": ["# Tides\n", "High water at **four**, says tide@example.com in [the tables](https://example.com/tides)."]}),
+        json!({"cell_type": "code", "source": "print(height, \"192.0.2.7\")", "outputs": [
+            {"output_type": "stream", "name": "stdout", "text": "4.2 m, sent to out@example.com\n"},
+            {"output_type": "error", "ename": "ValueError", "evalue": "no tide at 198.51.100.4", "traceback": []},
+            {"output_type": "display_data", "data": {"image/png": WATER}},
+            {"output_type": "display_data", "data": {"image/png": VAST}},
+        ]}),
+    ];
+    cells.extend((0..20).map(|at| json!({"cell_type": "code", "source": format!("row = {at}")})));
+    json!({"nbformat": 4, "metadata": {"language_info": {"name": "python"}}, "cells": cells})
+        .to_string()
 }
 
 /// Something typed, and a file that an agent wrote meanwhile.

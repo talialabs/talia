@@ -96,6 +96,27 @@ fn a_comment_between_the_lines_of_a_file_is_painted_over() {
 }
 
 #[test]
+fn a_notebook_is_painted_over_in_its_cells_and_outputs() {
+    let mut runtime = scene("file-notebook");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        main.keep_preference("broadcastMode", json!(true));
+    });
+    settle(&mut runtime);
+    let marks = painted(&runtime);
+    // A Markdown cell, a code cell, a text output and an error.
+    for words in [
+        "tide@example.com",
+        "192.0.2.7",
+        "out@example.com",
+        "198.51.100.4",
+    ] {
+        let found = |(path, said): &(String, String)| path.contains("notebook") && said == words;
+        assert!(marks.iter().any(found), "{words} is not masked: {marks:#?}");
+    }
+}
+
+#[test]
 fn the_switch_takes_hold_of_what_is_already_drawn() {
     let mut runtime = scene("broadcast-off");
     let switch = |runtime: &mut Runtime<App>, on: bool| {

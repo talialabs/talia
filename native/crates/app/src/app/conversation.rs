@@ -721,6 +721,7 @@ impl Main {
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
         self.file_tools.files.insert(key.clone(), opened);
+        self.forget_whole_notebook(&key);
         self.file_read_again(&key);
         self.every_pane(Self::load_markdown_pictures);
         self.file_read(&key, answer);

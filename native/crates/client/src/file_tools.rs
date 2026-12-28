@@ -2,6 +2,7 @@
 
 pub mod diff;
 pub mod markdown;
+pub mod notebook;
 pub mod save;
 pub mod table;
 pub mod text;
@@ -25,6 +26,8 @@ pub enum Form {
     Markdown,
     /// CSV and TSV: source, or a table ([`table`]).
     Table,
+    /// A Jupyter notebook: source, or its cells ([`notebook`]).
+    Notebook,
     /// HTML: source, or the page as the server's browser draws it.
     Page,
     /// Text of any other kind.
@@ -49,6 +52,8 @@ pub fn form(path: &str) -> Form {
         Form::Markdown
     } else if table::delimiter(path).is_some() {
         Form::Table
+    } else if notebook::is_notebook(path) {
+        Form::Notebook
     } else if ends_with_one_of(path, &[".html", ".htm"]) {
         Form::Page
     } else {
@@ -172,6 +177,8 @@ pub struct Views {
     pub table: bool,
     /// HTML is shown as the page it is.
     pub page: bool,
+    /// A notebook is shown as its cells.
+    pub notebook: bool,
 }
 
 impl Default for Views {
@@ -180,6 +187,7 @@ impl Default for Views {
             markdown: false,
             table: true,
             page: true,
+            notebook: true,
         }
     }
 }
@@ -198,6 +206,7 @@ impl Store {
             markdown: value["renderMarkdown"].as_bool().unwrap_or_default(),
             table: value["renderTable"].as_bool().unwrap_or(true),
             page: value["renderBrowserFile"].as_bool().unwrap_or(true),
+            notebook: value["renderNotebook"].as_bool().unwrap_or(true),
         }
     }
 
@@ -209,6 +218,7 @@ impl Store {
             "renderMarkdown": views.markdown,
             "renderTable": views.table,
             "renderBrowserFile": views.page,
+            "renderNotebook": views.notebook,
         });
         self.put_choice(VIEWS, talia_json::stringify(&value).as_bytes())
     }
@@ -325,6 +335,7 @@ mod tests {
                 markdown: true,
                 table: false,
                 page: false,
+                notebook: false,
             })
             .expect("written");
         let read = Store::new(folder.path()).file_views();

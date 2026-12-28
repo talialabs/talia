@@ -23,6 +23,7 @@ mod kept_thread;
 mod keys;
 mod mcp_frame;
 mod merged;
+mod notebook;
 mod order;
 mod packed;
 mod pull_sharing;
