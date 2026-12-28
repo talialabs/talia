@@ -89,7 +89,7 @@ mkdir -p "$dir/web"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
 mkdir -p "$dir/agents"
-LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" "$dir/again-session.json" "$dir/import-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" "$dir/again-session.json" "$dir/import-session.json" "$dir/close-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
 world=$!
 exec 9> "$dir/hold"
 for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
@@ -894,19 +894,20 @@ PYTHON
 }
 
 # The cookies of another browser are imported by the buttons that a person presses, which are found by their names for
-# a screen reader. The browser and its password are made up, in a home and a keychain of their own. The password is one
-# that every program may have, since nobody can answer the question that macOS asks for a real one.
+# a screen reader. The browser and its password are made up, in a home and a keychain of their own. macOS asks whether
+# talia may have the password: first the answer is "Deny", then "Always Allow", after which it must not ask again.
 import_cookies() {
   pid=
   import_trial
   # On every way out: an app that goes on holds the server's tabs, and the next trial has none.
   if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null; fi
-  # Its tab is the server's, which the next trial has too, and that one counts the tabs.
-  within 30 node "$here/looks/close-tabs.mjs" "$dir/import-session.json" media >> "$out/summary.txt" 2>&1 || error "import: its tab was not closed: $(tail -1 "$out/summary.txt")"
+  # Its tab is the server's, which the next trial has too, and that one counts the tabs. The app has ended the session
+  # that it was given, so this has one of its own.
+  within 30 node "$here/looks/close-tabs.mjs" "$dir/close-session.json" media >> "$out/summary.txt" 2>&1 || error "import: its tab was not closed: $(tail -1 "$out/summary.txt")"
 }
 
 import_trial() {
-  local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room before steps=
+  local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room before steps= way
   at_home "$dir/import-session.json" import || return
   cat > "$programs/named.swift" <<'SWIFT'
 import ApplicationServices
@@ -982,7 +983,20 @@ for _ in 0..<60 {
 print("no \(wanted) in: \(seen.filter { !$0.isEmpty }.joined(separator: " | "))")
 exit(1)
 SWIFT
-  build named || { error "import: what finds a button was not built"; return; }
+  # The window in which macOS asks for a password: its place and size.
+  cat > "$programs/question.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+for window in windows where window["kCGWindowOwnerName"] as? String == "SecurityAgent" {
+  guard let bounds = window["kCGWindowBounds"] as? NSDictionary, let place = CGRect(dictionaryRepresentation: bounds as CFDictionary), place.width > 200, place.height > 100 else { continue }
+  print(Int(place.minX), Int(place.minY), Int(place.width), Int(place.height))
+  exit(0)
+}
+if CommandLine.arguments.count > 1 { print("windows of:", windows.map { $0["kCGWindowOwnerName"] as? String ?? "?" }.joined(separator: ", ")) }
+exit(1)
+SWIFT
+  build named && build question || { error "import: what finds a button or the question was not built"; return; }
   chain=$home/Library/Keychains/login.keychain-db
   mkdir -p "$home/Library/Keychains" "$home/Library/Preferences"
   {
@@ -1010,7 +1024,7 @@ SWIFT
   }
   # The first import has a picture of each step.
   step() { [ "$steps" != import-first ] || picture "$steps-$1"; }
-  imports() { # imports <value of the cookie> <name of the picture> [<the profile it goes into> passing]
+  chooses() { # chooses <value of the cookie> <name of the picture> [<the profile it goes into> passing]: as far as "Import"
     made_up_helium "$home" "$1" "$password" ${4:+"$4"} || { error "import: there is no made-up Helium"; return 1; }
     steps=$2
     echo "$2" >> "$out/import-presses.txt"
@@ -1019,10 +1033,57 @@ SWIFT
     named "Close settings" && step 1-settings && named "Browser, *" press && named "Add profile" && step 2-browser &&
       named "Add profile" press && named Helium && picture "$2-menu" && named Helium press &&
       named "Import from Helium" && step 3-dialog && named "${3:-Default, Existing profile}" press && picture "$2-choice" &&
-      named Import press && named "Imported 1 cookie" && step 4-imported
+      named Import press
   }
-  goes_back() { # The dialog is closed, and the page asked for once more.
-    named Done press && step 5-done && named "Close settings" press
+  imports() { # As chooses. macOS has its answer by now.
+    chooses "$@" || return 1
+    if named "Imported 1 cookie"; then step 4-imported; return 0; fi
+    ! question > /dev/null || error "import, $2: macOS asks for the password again"
+    return 1
+  }
+  question() { within 20 "$programs/question" "$@"; }
+  asked() {
+    for _ in $(seq 40); do question > /dev/null && return 0; sleep 0.5; done
+    error "import: macOS did not ask for the password: $(question why)"; picture import-failed; return 1
+  }
+  # Answers as a person does, with the pointer and the keys. Fails if the question stays. The places are those of macOS 15.
+  answers() { # answers <deny|allow>
+    local left top wide high tries
+    for tries in 1 2 3; do
+      read -r left top wide high < <(question)
+      [ -n "$high" ] || return 0
+      echo "question, $1, $tries: at $left,$top ${wide}x$high" >> "$out/import-presses.txt"
+      if [ "$1" = allow ]; then
+        within 20 "$programs/press" $((left + 290)) $((top + 101))
+        keys 'keystroke "a" using command down'
+        keys 'keystroke "made-up"'
+        sleep 1
+        picture "import-question-$1-$tries"
+        within 20 "$programs/press" $((left + 145)) $((top + high - 30))
+      else
+        within 20 "$programs/press" $((left + 283)) $((top + high - 30))
+      fi
+      # It is over when none comes after it either.
+      for _ in $(seq 10); do sleep 1; question > /dev/null || { sleep 2; question > /dev/null || return 0; }; done
+    done
+    ! question > /dev/null
+  }
+  # If macOS takes no made-up presses there: what "Always Allow" writes down is written by its own tool, for this one
+  # password in the made-up keychain.
+  allows_without_question() {
+    local signed team
+    picture import-question-stays
+    kill -9 "$pid"
+    sleep 2
+    signed=$(codesign -dvvv "$app" 2>&1)
+    team=$(sed -n 's/^TeamIdentifier=//p' <<< "$signed")
+    if [ -n "$team" ] && [ "$team" != "not set" ]; then team=teamid:$team; else team=cdhash:$(sed -n 's/^CDHash=//p' <<< "$signed"); fi
+    HOME=$home within 20 security set-generic-password-partition-list -S "apple-tool:,apple:,$team" -a Helium -s "Helium Storage Key" \
+      -k made-up "$chain" >> "$out/capture.log" 2>&1 || { error "import: the made-up keychain did not take who may read: $(tail -2 "$out/capture.log")"; return 1; }
+    opens without-question
+  }
+  goes_back() { # goes_back [<button>]: the dialog is closed, and the page asked for once more.
+    named "${1:-Done}" press && step 5-done && named "Close settings" press
     sleep 1
     step 6-closed
     touch_ 60 200
@@ -1034,7 +1095,32 @@ SWIFT
   read -r _ x y width height < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
   room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
   x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
-  imports open import-first || return
+  way=
+  chooses open import-refused && asked || return
+  picture import-question
+  if answers deny; then
+    in_front
+    named "Couldn’t import from Helium" || return
+    picture import-refused
+    before=$(grep -c '^door' "$dir/site")
+    goes_back Close
+    for _ in $(seq 60); do [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && break; sleep 0.25; done
+    if [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && [ "$(grep '^door' "$dir/site" | tail -1)" != "door open" ]; then
+      note "ok      import: after \"Deny\" the app says so, and nothing was written"
+    else error "import: after \"Deny\" the page was not asked again, or is signed in: $(grep '^door' "$dir/site" | tail -5 | tr '\n' ';')"; fi
+    chooses open import-first && asked || return
+    # If the window took the presses and not the keys, it is gone too, and the app was refused.
+    if answers allow && in_front && within 40 "$programs/named" "$pid" "Imported 1 cookie" >> "$out/capture.log" 2>&1; then
+      way="\"Always Allow\" was pressed in macOS's own question"
+      step 4-imported
+    fi
+  else warn "import: \"Deny\" could not be pressed, so a refusal was not tried"; fi
+  if [ -z "$way" ]; then
+    allows_without_question || return
+    imports open import-first || return
+    way="macOS took no made-up answer to its question, so its tool wrote down that this app may read the password"
+  fi
+  note "        import: $way"
   picture import-done
   goes_back
   shows "import: the page knows the sign-in that was imported" '^tab .*/door "signed in" loading=false .* seen=true' || { picture import-failed; return; }
@@ -1057,6 +1143,7 @@ SWIFT
   shows "import: the usual profile is signed out again" '^tab .*/door "signed out" loading=false .* seen=true' || { picture import-failed; return; }
   imports open import-new "New profile, Created for these cookies" passing || return
   picture import-new-done
+  note "ok      import: macOS did not ask again, in four more imports and after a restart of the app"
   named Done press && named "Close settings" press || return
   sleep 1
   keys 'keystroke "t" using command down'

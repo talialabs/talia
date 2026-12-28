@@ -46,5 +46,7 @@ after the person allowed it to control the computer, on Linux without a question
 **Tried on a Mac** by `scripts/mac-run` (`import_cookies`): a made-up Helium and Keychain item, real presses, the page
 signed in, and again after the app was killed right after the import; then a new profile with a cookie that has no
 expiry, and a tab in it. The buttons are found by their names for a screen reader and pressed with the pointer, from
-outside of the app, as it is released and started: no option and no socket. Its Keychain item asks nobody, so the
-question of macOS itself is not tried; neither is Full Disk Access for Safari.
+outside of the app, as it is released and started: no option and no socket. macOS asks whether talia may have the
+password; the trial answers "Deny", which writes nothing, and then "Always Allow", after which it is not asked again.
+If macOS takes no made-up answer there, `security` writes down the permission, and `summary.txt` says so. Not tried:
+Full Disk Access for Safari.
