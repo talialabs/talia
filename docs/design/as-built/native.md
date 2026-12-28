@@ -3742,7 +3742,7 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
 - For whom a page is stands over it as a sentence (`settings_scope_view.rs`, `SettingsScopeSentence.tsx`): "Applying
   settings for [project] on [machine] in [checkout]", each part a menu, with a search from seven lines on. The copies of
   one repository are one line, named with their machines where two are called the same. "in" is there when the machine has
-  several folders of the project; unlike the web app it has no "All checkouts", since a change here is made in one.
+  several folders of the project; unlike the web app it has no "All checkouts" but on Scheduled tasks, since a change here is made in one.
 - A machine that is away says "Offline" in the menu, "All environments" names those it leaves out, and a page about one
   that is away says "Reconnect ... to change its settings." in place of its rows (`away`).
 - Under a value that is not the default stands "Default: ...". "2 project overrides" opens to the projects, what each
@@ -7348,3 +7348,10 @@ folders of a project are listed together, unlike the web app, where one folder c
 The field's text is the condition. The menus read it, change one part and write it anew
 (`shortcuts/when.rs`); nothing else is kept, so what is typed by hand stays until a menu is used.
 They stand under the field, where the web app has a popover.
+
+## Scheduled tasks of one checkout
+
+The list is for all checkouts of the chosen project until one is picked after "in". The pick is kept
+beside the chosen project (`Remembered::checkout`) and holds only while it is that project, so a
+checkout picked on another page narrows the list too, as the web app's `checkout` parameter does.
+The folders offered are those of the shown machine; picking another machine drops the pick.

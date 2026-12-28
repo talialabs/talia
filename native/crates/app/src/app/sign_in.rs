@@ -544,7 +544,9 @@ impl Main {
         };
         let payload = sign_in::cancel(&id, &flow);
         self.about_sign_in(sign_in::CANCEL, payload, move |main| {
-            if close {
+            // The dialog may have been closed meanwhile, and the next agent's opened.
+            let open = main.sign_in_dialog();
+            if close && open.is_some_and(|one| one.instance == id) {
                 main.close_sign_in();
             }
         });

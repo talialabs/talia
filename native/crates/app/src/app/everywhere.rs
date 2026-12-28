@@ -216,6 +216,7 @@ impl App {
         if let Some(main) = self.main_mut() {
             main.everywhere.alone = false;
             main.everywhere.remembered.server = None;
+            main.everywhere.remembered.forget_checkout();
             main.open_settings(page);
         }
         self.tend_page_machine();
