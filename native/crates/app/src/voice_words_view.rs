@@ -350,7 +350,9 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
 /// The configuration as the row reads it, and what the row offers. The transcript goes where the
 /// model is that cleans, which need not be the chosen one.
 fn cleaning_with(main: &Main, key: &str) -> (Config, Offer) {
-    let config = main.scoped_config();
+    // It is one for all projects, so an account that this one has off still cleans.
+    let config = main.server_config();
+    let config = config.with_settings(main.scoped_config().settings().clone());
     let offer = Offer::of(main, &config, key, Job::Writes);
     let Some(one) = &offer.chosen else {
         return (config, offer);
