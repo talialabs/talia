@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use rune::image::{Image, ImageCache, ImageLimits};
+use rune::ImageCache;
+use rune::image::{Image, ImageLimits};
 use serde_json::json;
 use talia_native_client::Call;
 use talia_native_client::attached::{self, Source};

@@ -4,7 +4,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{El, ScrollSpec, col, el, icon, row, text};
+use rune::{El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
 use talia_native_client::attached;
 use talia_native_client::file_tools::archive::{Row, rows};
 use talia_native_parts::button::{Button, Size, Variant};
@@ -153,19 +153,19 @@ fn columns(look: &Look, name: El, size: String, date: String) -> El {
         .px(12.0)
         .gap(8.0)
         .items_center()
-        .child(row().grow(1.0).min_w(0.0).gap(6.0).items_center().child(name))
+        .child(
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(6.0)
+                .items_center()
+                .child(name),
+        )
         .child(cell(size, SIZE))
         .child(cell(date, DATE))
 }
 
-fn list(
-    app: &App,
-    main: &Main,
-    path: &str,
-    folder: &str,
-    listed: Rc<Vec<Row>>,
-    dark: bool,
-) -> El {
+fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, dark: bool) -> El {
     let look = app.look(dark);
     let titles = columns(
         look,
@@ -227,11 +227,16 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
         |(year, month, day)| format!("{year}-{month:02}-{day:02}"),
     );
     let size = attached::bytes(entry.size);
-    let shown = columns(look, row().gap(6.0).min_w(0.0).child(sign).child(words), size, date)
-        .role("listitem")
-        .focusable(true)
-        .label(said)
-        .hover_fill(look.hover);
+    let shown = columns(
+        look,
+        row().gap(6.0).min_w(0.0).child(sign).child(words),
+        size,
+        date,
+    )
+    .role("listitem")
+    .focusable(true)
+    .label(said)
+    .hover_fill(look.hover);
     let (of, path, index) = (of.to_owned(), entry.path.clone(), entry.entry);
     shown.on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {
@@ -298,18 +303,18 @@ fn picture(look: &Look, name: &str, image: &rune::image::Image, natural: (u32, u
         return said(look, "This picture could not be shown.".to_owned());
     }
     #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-    let (width, height) = (natural.0 as f32, natural.1 as f32);
+    let (width, height) = (natural.0.max(1) as f32, natural.1.max(1) as f32);
+    let room = el()
+        .role("img")
+        .label(name)
+        .size(width, height)
+        .max_w_full()
+        .pixels_fit(image.pixels(), SurfaceFit::Fit);
     col()
         .key(format!("archive-picture:{name}"))
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())
         .p(16.0)
-        .child(
-            rune::image(image.clone())
-                .label(name)
-                .w(width)
-                .max_w_full()
-                .aspect_ratio(width / height.max(1.0)),
-        )
+        .child(room)
 }
