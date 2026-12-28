@@ -132,6 +132,10 @@ What `native/` does with a thread. The layout of the workspace is in
   frame when they leave. After a slow frame Rune leaves out a frame to be 8 ms nearer again: not in a glide. A
   wheel with notches, screens of another rhythm than 60 or 120 Hz, Linux, and menus in a window of their own are
   as they were. Checked by `tests/it/even_scroll.rs` without a window.
+- On Linux with X11 and no graphics chip (a virtual machine, a remote desktop) the processor draws the window, and
+  Rune waited one screen interval after each finished frame: 8 ms of work made 25 ms from frame to frame, so about
+  40 a second while scrolling. `rune-host` now counts the wait from when the frame began (`next_frame_at`,
+  `tests/it/frame_rhythm.rs`). Wayland says itself when a frame is due, and with a graphics chip the screen does.
 
 ## Keys and the menu bar
 

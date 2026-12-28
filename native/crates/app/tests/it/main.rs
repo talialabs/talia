@@ -105,6 +105,7 @@ mod focus;
 mod folders;
 mod forges;
 mod forks;
+mod frame_rhythm;
 mod glance;
 mod gone;
 mod guest_share;

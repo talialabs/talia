@@ -414,16 +414,16 @@ impl CpuFrameBackend for LinuxCpuFrame {
         (info.animating || FrameMove::moving(&host.frame_move), true)
     }
 
-    fn after_settle(&mut self, host: &mut Host, state: &CpuFrameState, _now: Instant) {
+    fn after_settle(&mut self, host: &mut Host, state: &CpuFrameState, now: Instant) {
         let Some(l) = host.win.as_mut() else { return };
         // Motion's next frame: a Wayland compositor says when (its frame callback holds winit's
         // redraw until then) once we ask for the redraw, if this frame sent it anything; otherwise
-        // the display's refresh interval from now, as nothing else paces a CPU frame.
+        // the display's refresh interval from this frame's beginning, as nothing else paces a CPU frame.
         let paced = state.presented && l.native.mode.cpu().is_some_and(|cpu| cpu.frames.paced());
         match next_cpu_frame(host.idle, paced) {
             NextCpuFrame::Idle => {}
             NextCpuFrame::RequestRedraw => l.request_redraw(),
-            NextCpuFrame::Backoff => backoff_to_refresh(l),
+            NextCpuFrame::Backoff => backoff_to_refresh(l, now),
         }
         host.meter.set_pacing(l.pacing_state(!host.idle));
     }
