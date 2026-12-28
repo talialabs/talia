@@ -1,6 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
 pub(crate) mod archive;
+pub(crate) mod bytes;
 mod edit;
 pub(crate) mod font;
 pub(crate) mod notebook;
@@ -230,8 +231,9 @@ impl Main {
                 self.leave_file(before);
             }
             (self.file_tools.notebooks).keep_read(|key| self.is_file_shown(key));
+            // A file of a message stays as long as its tab does.
             let fonts: HashSet<Key> = (self.file_tools.fonts.keys())
-                .filter(|key| self.is_file_shown(key))
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
                 .cloned()
                 .collect();
             self.file_tools.fonts.keep(|key| fonts.contains(key));
@@ -240,11 +242,10 @@ impl Main {
             self.file_tools.whole = whole;
             crate::browse_view::forget_painted();
             let shown: HashSet<Key> = (self.file_tools.archives.keys())
-                .filter(|key| self.is_file_shown(key))
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
                 .cloned()
                 .collect();
             self.file_tools.archives.keep(|key| shown.contains(key));
-            // A file of a message stays as long as its tab does.
             let shown: HashSet<Key> = (self.file_tools.databases.keys())
                 .filter(|key| key.0.is_empty() || self.is_file_shown(key))
                 .cloned()
@@ -265,19 +266,8 @@ impl Main {
             return true;
         }
         self.follow_pdf(None);
-        // Nor is an archive, of which what it holds is listed.
-        if talia_native_client::file_tools::archive::is_archive(&key.1) {
-            self.follow_archive(&key, changed);
-            return true;
-        }
-        // Nor is a database, of which the tables are shown.
-        if talia_native_client::file_tools::sqlite::is_sqlite(&key.1) {
-            self.follow_sqlite(&key, changed);
-            return true;
-        }
-        // Nor is a font, of which a sample is drawn.
-        if talia_native_client::file_tools::font::is_font(&key.1) {
-            self.follow_font(&key, changed);
+        // Nor is an archive, a database or a font, which has a viewer of its own.
+        if self.follow_viewer(&key, &key.1, changed) {
             return true;
         }
         // Nor is what a player plays, which gets it in parts.

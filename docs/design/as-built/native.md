@@ -1392,6 +1392,9 @@ draws no base: it is in the row's help and read out with the exact counts, which
   whose "Load anyway" was pressed are read up to 256 MB (`Source::Sized`; other files stop at
   64 MB). Upstream has no limit there: here the copy lies in memory, under the 512 MB that all
   open databases share.
+- A database, an archive and a font have a viewer of their own (`file_tools::viewer`), the same for
+  a file of the thread's folder and one of a message, whose key is `("", id)`: `file_tools/bytes.rs`
+  gets the bytes and says what is asked for again. One of a message stays as long as its tab.
 
 ## The archive
 

@@ -174,7 +174,7 @@ impl Editing {
 }
 
 impl Main {
-    pub(super) fn key_of(&self, path: &str) -> Option<Key> {
+    pub(crate) fn key_of(&self, path: &str) -> Option<Key> {
         let cwd = self.thread_row()?.cwd.clone();
         Some((cwd, path.to_owned()))
     }

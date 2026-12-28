@@ -37,6 +37,30 @@ pub enum Form {
     Text,
 }
 
+/// What shows a file that is not read as text, but by a part of the app that knows its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Viewer {
+    /// What it holds is listed.
+    Archive,
+    /// Its tables are shown.
+    Database,
+    /// A sample is drawn with it.
+    Font,
+}
+
+#[must_use]
+pub fn viewer(name: &str) -> Option<Viewer> {
+    if archive::is_archive(name) {
+        Some(Viewer::Archive)
+    } else if sqlite::is_sqlite(name) {
+        Some(Viewer::Database)
+    } else if font::is_font(name) {
+        Some(Viewer::Font)
+    } else {
+        None
+    }
+}
+
 const PICTURES: [&str; 14] = [
     ".apng", ".avif", ".bmp", ".gif", ".ico", ".heic", ".heif", ".jfif", ".jpeg", ".jpg", ".png",
     ".svg", ".tif", ".tiff",

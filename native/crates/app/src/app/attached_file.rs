@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::file_tools::sqlite::is_sqlite;
 use talia_native_client::{NOT_REACHED, Refusal, approval_text};
 
 use crate::app::Main;
 use crate::app::conversation::{Picture, large};
+use crate::app::file_tools::bytes::attachment_key;
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 
@@ -84,7 +84,7 @@ impl Main {
         if let Some(Opened::Failed(_)) = self.file_tools.attachments.get(id) {
             self.file_tools.attachments.remove(id);
         }
-        self.retry_failed_sqlite(id);
+        self.viewer_opened_again(id);
         let surface = Surface::Attachment {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -111,7 +111,7 @@ impl Main {
 
     pub(super) fn forget_attachment(&mut self, id: &str) {
         self.file_tools.attachments.remove(id);
-        self.forget_sqlite(id);
+        self.forget_viewed(id);
     }
 
     pub fn retry_attachment(&mut self, id: &str) {
@@ -121,8 +121,8 @@ impl Main {
 
     /// Gets the file of the tab that is shown, if it is not here.
     pub(super) fn load_attachment(&mut self, id: String, name: String) {
-        if is_sqlite(&name) {
-            return self.follow_sqlite(&(String::new(), id), false);
+        if self.follow_viewer(&attachment_key(&id), &name, false) {
+            return;
         }
         if self.follow_attached_player(&id, &name) || self.file_tools.attachments.contains_key(&id)
         {

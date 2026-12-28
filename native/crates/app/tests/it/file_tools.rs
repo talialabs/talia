@@ -1270,14 +1270,15 @@ fn a_database_of_a_message_shows_its_table() {
     assert!(runtime.find("attachment-save").is_some());
 }
 
-#[test]
-fn a_database_of_a_message_that_did_not_reach_the_server_is_asked_for_again() {
+/// The file `name` of a message is opened, does not reach the server, is opened again by its card,
+/// does not reach it again, and is asked for once more when the server is back.
+fn lost_and_asked_for_again(name: &'static str, said: &str) -> Runtime<App> {
     let mut runtime = scene("file-database-attachment");
     let asked = |runtime: &Runtime<App>| calls(runtime, "assets.createUrl").len();
     let open = |runtime: &mut Runtime<App>| {
         runtime.update(|app, _| {
             let main = app.main_mut().expect("the main screen");
-            main.open_attachment("sent-log", "log.db");
+            main.open_attachment("sent-later", name);
         });
         settle(runtime);
     };
@@ -1296,14 +1297,14 @@ fn a_database_of_a_message_that_did_not_reach_the_server_is_asked_for_again() {
                 });
         });
         settle(runtime);
-        assert!(reads(runtime, "This database could not be loaded."));
+        assert!(reads(runtime, said), "{name}");
     };
     open(&mut runtime);
     loses(&mut runtime);
     // Its card, pressed again.
     let before = asked(&runtime);
     open(&mut runtime);
-    assert_eq!(asked(&runtime), before + 1);
+    assert_eq!(asked(&runtime), before + 1, "{name}");
     loses(&mut runtime);
     // And the server's return.
     for connection in [
@@ -1318,8 +1319,54 @@ fn a_database_of_a_message_that_did_not_reach_the_server_is_asked_for_again() {
         });
         settle(&mut runtime);
     }
+    assert_eq!(asked(&runtime), before + 2, "{name}");
+    runtime
+}
+
+#[test]
+fn a_file_of_a_message_that_did_not_reach_the_server_is_asked_for_again() {
+    let mut runtime = lost_and_asked_for_again("log.db", "This database could not be loaded.");
     signs(&mut runtime);
     assert_eq!(largest_of_last_fetch(&runtime), LARGE_BYTES);
+    lost_and_asked_for_again("log.tgz", "This archive could not be loaded.");
+    let said = "The font could not be loaded. Save it to open in another app.";
+    lost_and_asked_for_again("log.woff2", said);
+}
+
+#[test]
+fn an_archive_of_a_message_lists_its_folders_and_opens_a_file_of_them() {
+    let mut runtime = scene("file-archive-attachment");
+    assert!(reads(&runtime, "harbour.zip"));
+    assert!(runtime.find("attachment-save").is_some());
+    runtime.click("entry:notes");
+    settle(&mut runtime);
+    runtime.click("entry:tides.txt");
+    settle(&mut runtime);
+    let line = "0001 high water at four, says tide@example.com";
+    assert!(says(&runtime, line));
+    // It stays as it is while another tab is shown, and is not asked for again.
+    let asked = calls(&runtime, "assets.createUrl").len();
+    for name in ["notes/tides.md", ""] {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            if name.is_empty() {
+                main.open_attachment("sent-harbour", "harbour.zip");
+            } else {
+                main.open_surface(Surface::File(name.to_owned()));
+            }
+        });
+        settle(&mut runtime);
+    }
+    assert!(says(&runtime, line));
+    assert_eq!(calls(&runtime, "assets.createUrl").len(), asked);
+}
+
+#[test]
+fn a_font_of_a_message_shows_a_sample() {
+    let runtime = scene("file-font-attachment");
+    assert!(says(&runtime, "Font preview"));
+    assert!(reads(&runtime, "lamp.ttf"));
+    assert!(runtime.find("attachment-save").is_some());
 }
 
 #[test]

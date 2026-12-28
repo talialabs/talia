@@ -1,14 +1,16 @@
 //! An archive in the File tab (the folder view of `BinaryViewer.tsx`): what a folder of it
 //! holds, and one file of it.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, col, el, icon, row, text};
-use talia_native_client::attached;
 use talia_native_client::file_tools::archive::Row;
+use talia_native_client::{approval_text, attached};
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::file_tools::Key;
 use crate::app::file_tools::archive::{Member, Shown};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
@@ -24,12 +26,12 @@ const DATE: f32 = 72.0;
 const DRAWN: usize = 2_000;
 const LETTER: f32 = 7.0;
 
-pub(super) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
+pub(super) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
     let look = app.look(dark);
-    match main.archive_shown(path) {
+    match main.archive_shown(key) {
         Shown::Loading => said(look, "Loading...".to_owned()),
         Shown::Failed(why) => {
-            let of = path.to_owned();
+            let of = key.clone();
             let again = Button::new("Try again")
                 .variant(Variant::Outline)
                 .size(Size::Xs)
@@ -47,12 +49,12 @@ pub(super) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
             folder,
             rows,
             member: None,
-            ..
+            guests,
         } => {
             let listed = Rc::clone(rows);
             let heading = match folder.trim_end_matches('/') {
-                "" => "Archive contents",
-                folder => folder,
+                "" => Cow::Borrowed("Archive contents"),
+                folder => drawn(folder, guests),
             };
             let count = match listed.len() {
                 1 => "1 entry".to_owned(),
@@ -62,29 +64,45 @@ pub(super) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
                 let above = folder.trim_end_matches('/').rsplit_once('/');
                 above.map_or_else(String::new, |(above, _)| format!("{above}/"))
             });
-            let head = head(look, path, heading, up, Some(count));
+            let head = head(look, key, &heading, up, Some(count));
             let body = if listed.is_empty() {
                 said(look, "This folder is empty.".to_owned())
             } else {
-                list(app, main, path, folder, listed, dark)
+                list(app, main, key, (folder, guests), listed, dark)
             };
             whole(head, body)
         }
         Shown::Open {
             folder,
             member: Some((name, member)),
+            guests,
             ..
         } => {
-            let head = head(look, path, name, Some(folder.to_owned()), None);
+            let head = head(
+                look,
+                key,
+                &drawn(name, guests),
+                Some(folder.to_owned()),
+                None,
+            );
             let body = match member {
                 Member::Text(lines, cut) => texts(app, name, Arc::clone(lines), *cut, dark),
                 Member::Picture(image, (width, height)) => {
                     picture(look, name, image, (*width, *height))
                 }
-                Member::Not(why) => said(look, why.to_string()),
+                Member::Not(why) => said(look, drawn(why, guests).into_owned()),
             };
             whole(head, body)
         }
+    }
+}
+
+/// The words as they are, or a guest's with the name of each character that a screen would not draw.
+fn drawn(words: &str, guests: bool) -> Cow<'_, str> {
+    if guests {
+        Cow::Owned(approval_text::named(words))
+    } else {
+        Cow::Borrowed(words)
     }
 }
 
@@ -107,7 +125,7 @@ fn said(look: &Look, words: String) -> El {
 }
 
 /// The way back, what is open and how much it holds. `up` is the folder that back leads to.
-fn head(look: &Look, path: &str, words: &str, up: Option<String>, count: Option<String>) -> El {
+fn head(look: &Look, key: &Key, words: &str, up: Option<String>, count: Option<String>) -> El {
     let back = Button::new("Back")
         .variant(Variant::Ghost)
         .size(Size::Xs)
@@ -116,10 +134,10 @@ fn head(look: &Look, path: &str, words: &str, up: Option<String>, count: Option<
         .key("archive-back");
     let back = match up {
         Some(up) => {
-            let path = path.to_owned();
+            let key = key.clone();
             back.on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_archive_folder(&path, up.clone());
+                    main.open_archive_folder(&key, up.clone());
                 }
             })
         }
@@ -167,7 +185,15 @@ fn columns(look: &Look, name: impl IntoIterator<Item = El>, size: String, date: 
         .child(cell(date, DATE))
 }
 
-fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, dark: bool) -> El {
+/// The rows of `folder`, whose names are a guest's with `guests`.
+fn list(
+    app: &App,
+    main: &Main,
+    key: &Key,
+    (folder, guests): (&str, bool),
+    listed: Rc<Vec<Row>>,
+    dark: bool,
+) -> El {
     let look = app.look(dark);
     let titles = columns(
         look,
@@ -175,7 +201,7 @@ fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, 
         "Size".to_owned(),
         "Modified".to_owned(),
     );
-    let (of, under) = (path.to_owned(), folder.len());
+    let (of, under) = (key.clone(), folder.len());
     let count = listed.len();
     let lines = col()
         .key("archive-rows")
@@ -187,7 +213,7 @@ fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, 
             ROW,
             |_: &App, index| index.to_string().into(),
             broadcast_view::rows(move |app: &App, index| {
-                line(app.look(dark), &of, under, &listed[index])
+                line(app.look(dark), &of, (under, guests), &listed[index])
             }),
         );
     col()
@@ -198,7 +224,7 @@ fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, 
         .child(
             col()
                 // Each folder starts at its top.
-                .key(format!("archive-list:{:?}:{folder}", main.pane()))
+                .key(format!("archive-list:{:?}:{}:{folder}", main.pane(), key.1))
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
@@ -206,7 +232,7 @@ fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, 
         )
 }
 
-fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
+fn line(look: &Look, of: &Key, (under, guests): (usize, bool), entry: &Row) -> El {
     let full = entry.path.as_str();
     let name = full.get(under..).unwrap_or(full);
     let sign = if entry.directory {
@@ -219,6 +245,7 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
         Some(to) => format!("{name} → {to}"),
         None => name.to_owned(),
     };
+    let said = drawn(&said, guests).into_owned();
     let words = text(said.clone())
         .key(format!("entry:{name}"))
         .font(SMALL)
@@ -237,7 +264,7 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
         .focusable(true)
         .label(said)
         .hover_fill(look.hover);
-    let (of, path, index) = (of.to_owned(), entry.path.clone(), entry.entry);
+    let (of, path, index) = (of.clone(), entry.path.clone(), entry.entry);
     shown.on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {
             match index {
