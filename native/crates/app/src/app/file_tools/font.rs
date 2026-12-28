@@ -105,8 +105,9 @@ fn drawn(bytes: Vec<u8>) -> Result<Pixels, Refused> {
 
 impl Main {
     /// Reads the font that is shown, as far as it is not here.
-    pub(super) fn follow_font(&mut self, key: &Key) {
-        if !self.file_tools.fonts.held.contains_key(key) {
+    pub(super) fn follow_font(&mut self, key: &Key, changed: bool) {
+        // Read again each time it is shown, and on Refresh: it may have changed since.
+        if changed || !self.file_tools.fonts.held.contains_key(key) {
             self.get_font(key.clone());
         }
     }

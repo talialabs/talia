@@ -264,7 +264,7 @@ impl Main {
         }
         // Nor is a font, of which a sample is drawn.
         if talia_native_client::file_tools::font::is_font(&key.1) {
-            self.follow_font(&key);
+            self.follow_font(&key, changed);
             return true;
         }
         // Nor is what a player plays, which gets it in parts.
