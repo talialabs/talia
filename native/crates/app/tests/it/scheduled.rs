@@ -1043,6 +1043,26 @@ fn a_task_that_nobody_chose_a_model_for_starts_as_its_project_does() {
     assert_eq!(account(&runtime), "codex");
 }
 
+/// The one that is shown already is no choice.
+#[test]
+fn the_model_that_a_task_starts_with_can_be_pressed_and_stays_the_projects() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p1");
+    click(&mut runtime, "new-task");
+    let account = |runtime: &Runtime<App>| {
+        let model = main_of(runtime).form_model().expect("a model");
+        model.instance_id
+    };
+    assert_eq!(account(&runtime), "codex");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let shown = main.form_model().expect("a model");
+        main.choose_task_model(shown);
+    });
+    choose_project(&mut runtime, "p2");
+    assert_eq!(account(&runtime), "claudeAgent");
+}
+
 #[test]
 fn a_choice_outlives_a_save_that_did_not_go_through() {
     let mut runtime = shown();

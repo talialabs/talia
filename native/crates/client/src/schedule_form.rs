@@ -6,10 +6,85 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::catalog;
+use crate::project_accounts;
+use crate::settings;
+use crate::spread;
+use crate::threads::is_installed;
 use crate::webhook;
 use crate::wire::ModelSelection;
 
 pub const UPSERT: &str = "scheduledTasks.upsert";
+
+/// The model that a task of `project` starts with (`scheduledTaskDefaultModel`): the project's
+/// default, the one for all, or the first that the list of models shows, one marked as a default
+/// before the others. Each only where a task can run on it. `config`: the answer of
+/// `server.getConfig`.
+#[must_use]
+pub fn first_choice(config: &Value, project: &str) -> Option<ModelSelection> {
+    let held = &config["settings"];
+    let allowed = config["managedPolicy"]["limits"]["providers"]["allowedDrivers"].as_array();
+    let runs = |provider: &&Value| {
+        allowed.is_none_or(|drivers| drivers.contains(&provider["driver"]))
+            && spread::on(config, project, provider)
+            && is_installed(provider)
+            && provider["auth"]["status"] != "unauthenticated"
+    };
+    let providers = config["providers"].as_array()?;
+    let models = |provider: &Value| provider["models"].as_array().cloned().unwrap_or_default();
+
+    let configured = [
+        project_accounts::default_model(held, project),
+        &held["defaultModelSelection"],
+    ];
+    for chosen in configured.into_iter().filter_map(settings::selection) {
+        let mut all = providers.iter();
+        let provider = all.find(|one| one["instanceId"] == *chosen.instance_id);
+        let Some(provider) = provider.filter(runs) else {
+            continue;
+        };
+        let models = models(provider);
+        let named = |model: &&Value| model["slug"] == *chosen.model;
+        let also = |model: &&Value| {
+            let names = model["aliases"].as_array();
+            names.is_some_and(|names| names.iter().any(|name| *name == *chosen.model))
+        };
+        let model = { models.iter().find(named) }.or_else(|| models.iter().find(also));
+        let gone = model.map_or(provider["driver"] == "antigravity", |model| {
+            model["isLegacy"] == true
+        });
+        if !gone {
+            return Some(chosen);
+        }
+    }
+
+    let mut listed: Vec<(&Value, Value)> = Vec::new();
+    for provider in providers.iter().filter(runs) {
+        let id = provider["instanceId"].as_str().unwrap_or_default();
+        let kept = &held["providerModelPreferences"][id];
+        let place = |key: &str, model: &Value| {
+            let all = kept[key].as_array()?;
+            all.iter().position(|slug| *slug == model["slug"])
+        };
+        let mut models = models(provider);
+        models.retain(|model| {
+            let hidden = model["isCustom"] != true && place("hiddenModels", model).is_some();
+            model["isLegacy"] != true && !hidden
+        });
+        models.sort_by_key(|model| place("modelOrder", model).unwrap_or(usize::MAX));
+        listed.extend(
+            models
+                .into_iter()
+                .map(|model| (&provider["instanceId"], model)),
+        );
+    }
+    let default = listed.iter().find(|(_, model)| model["isDefault"] == true);
+    let (instance, model) = default.or(listed.first())?;
+    Some(ModelSelection {
+        instance_id: instance.as_str()?.to_owned(),
+        model: model["slug"].as_str()?.to_owned(),
+        options: Vec::new(),
+    })
+}
 
 /// When a task runs, of the ways the form offers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

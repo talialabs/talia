@@ -164,6 +164,7 @@ pub fn is_off(held: &Value, project: &str, provider: &Value) -> bool {
 mod tests {
     use super::*;
     use crate::catalog;
+    use crate::schedule_form;
     use crate::settings::{Config, defaults, selection};
     use crate::text_generators::{self, Generator};
     use crate::threads;
@@ -195,6 +196,12 @@ mod tests {
             // A new thread starts with what the page names.
             let started = threads::configured_model(&whole, "p");
             assert_eq!(started, selection(&case["held"][DEFAULT]), "{name}");
+
+            let mut of_task = whole.clone();
+            of_task["managedPolicy"] = case["policy"].clone();
+            let of_task = schedule_form::first_choice(&of_task, "p");
+            let of_task = of_task.as_ref().map_or(Value::Null, catalog::selection);
+            assert_eq!(of_task, case["task"], "{name}: a scheduled task");
 
             let all = text_generators::all(config.settings());
             let all: Vec<(Generator, Known<'_>)> = { all.into_iter() }

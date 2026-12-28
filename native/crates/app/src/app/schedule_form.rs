@@ -7,9 +7,8 @@ use rune_kit::ComboboxState;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
-use talia_native_client::settings;
 use talia_native_client::spread;
-use talia_native_client::threads::{self as start, Refs};
+use talia_native_client::threads::Refs;
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
@@ -160,21 +159,6 @@ impl Main {
         id.is_some_and(|id| self.scheduled().is_some() && self.scheduled_task(id).is_none())
     }
 
-    /// The model a task of this project starts with, one whose account the project has on: the
-    /// project's default, the one for all, or the first (`scheduledTaskDefaultModel`).
-    fn task_model(&self, project: &str) -> Option<ModelSelection> {
-        let project = (self.view.shell.projects.iter()).find(|one| one.id == project)?;
-        let has_threads = (self.view.shell.threads.iter()).any(|row| row.project_id == project.id);
-        let config = self.server_config().value();
-        let defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
-        let for_all = settings::selection(&config["settings"]["defaultModelSelection"]);
-        let models = [defaults.model, for_all, defaults.first_model];
-        models
-            .into_iter()
-            .flatten()
-            .find(|one| spread::offers(config, &project.id, &one.instance_id))
-    }
-
     /// The model that the form shows and saves: what was chosen, or what its project starts with
     /// where nobody chose or the account of that is off for the project. The server refuses every
     /// run on such an account.
@@ -185,7 +169,7 @@ impl Main {
         let chosen = form.model.as_ref();
         { chosen.filter(|one| spread::offers(config, &form.project, &one.instance_id)) }
             .cloned()
-            .or_else(|| self.task_model(&form.project))
+            .or_else(|| schedule_form::first_choice(config, &form.project))
     }
 
     /// The project a new task starts with: the open thread's, or else the first.
@@ -315,10 +299,15 @@ impl Main {
         self.ask_task_refs();
     }
 
+    /// The one that is shown already is no choice: what the project starts with stays that, also
+    /// when another project is chosen.
     pub fn choose_task_model(&mut self, model: ModelSelection) {
+        let shown = self.form_model().is_some_and(|shown| shown == model);
         if let Some(editor) = self.task_editor_mut() {
             editor.open = None;
-            editor.form.model = Some(model);
+            if !shown {
+                editor.form.model = Some(model);
+            }
         }
     }
 
