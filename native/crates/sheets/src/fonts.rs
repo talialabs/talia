@@ -80,8 +80,16 @@ pub(crate) fn install() {
 
 impl Found {
     fn face(&mut self, family: &FamilyInfo, bold: bool, italic: bool) -> Option<FontFaceHandle> {
-        let weight = if bold { FontWeight::BOLD } else { FontWeight::NORMAL };
-        let style = if italic { FontStyle::Italic } else { FontStyle::Normal };
+        let weight = if bold {
+            FontWeight::BOLD
+        } else {
+            FontWeight::NORMAL
+        };
+        let style = if italic {
+            FontStyle::Italic
+        } else {
+            FontStyle::Normal
+        };
         let font = family.match_font(FontWidth::NORMAL, style, weight, false)?;
         let file = font.load(Some(&mut self.files))?;
         let bytes: Arc<[u8]> = alone(file.as_ref(), font.index())?.into();
@@ -139,7 +147,9 @@ impl FontProvider for Own {
             let ids: Vec<_> = collection
                 .fallback_families(Script::from_bytes(*tag))
                 .collect();
-            { ids.into_iter() }.filter_map(|id| collection.family(id)).collect()
+            { ids.into_iter() }
+                .filter_map(|id| collection.family(id))
+                .collect()
         })
     }
 

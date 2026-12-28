@@ -42,7 +42,9 @@ pub enum Refused {
     Declarations,
     #[error("This workbook exceeds the preview limit: 250,000 rows.")]
     TooManyRows,
-    #[error("This workbook exceeds the preview limit: 2 million cells or 8 million grid positions.")]
+    #[error(
+        "This workbook exceeds the preview limit: 2 million cells or 8 million grid positions."
+    )]
     TooManyCells,
     #[error("This workbook has invalid or too many sheets.")]
     NoSheets,
@@ -70,7 +72,11 @@ pub(crate) fn file(bytes: &[u8]) -> Result<(), Refused> {
             .flat_map(u16::to_le_bytes)
             .collect();
         let locked = bytes.windows(name.len()).any(|part| part == name);
-        return Err(if locked { Refused::Locked } else { Refused::Other });
+        return Err(if locked {
+            Refused::Locked
+        } else {
+            Refused::Other
+        });
     }
     let most = (bytes.len() as u64 * MAX_RATIO).clamp(ALWAYS, MAX_UNPACKED);
     let parts = ooxml_opc::unzip_parts_with_limits(bytes, most).map_err(|why| {

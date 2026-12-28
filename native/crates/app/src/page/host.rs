@@ -25,7 +25,7 @@ use crate::pdf::host::command;
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What a system needs to find the person's fonts.
-const FONT_VARIABLES: [&str; 6] = [
+pub(crate) const FONT_VARIABLES: [&str; 6] = [
     "HOME",
     "FONTCONFIG_FILE",
     "FONTCONFIG_PATH",

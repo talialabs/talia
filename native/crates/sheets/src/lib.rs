@@ -115,7 +115,9 @@ impl Book {
     /// The names of the sheets that are not hidden.
     #[must_use]
     pub fn names(&self) -> Vec<String> {
-        { self.sheets.iter() }.map(|sheet| sheet.name.clone()).collect()
+        { self.sheets.iter() }
+            .map(|sheet| sheet.name.clone())
+            .collect()
     }
 
     /// The sheet that was open when the file was saved.
@@ -155,7 +157,10 @@ impl Book {
 
     /// Where the top left corner of a cell is.
     fn corner(&self, id: SheetId, row: u32, column: u32) -> Option<[f32; 2]> {
-        let rect = self.workbook.cell_rect(id, CellRef::new(row, column)).ok()?;
+        let rect = self
+            .workbook
+            .cell_rect(id, CellRef::new(row, column))
+            .ok()?;
         Some([rect.x, rect.y])
     }
 
@@ -169,7 +174,14 @@ impl Book {
         let info = self.workbook.sheet_info_for(id).ok()?;
         let merged = { self.workbook.sheet(id).ok()?.merges.iter() }
             .take(MAX_MERGED)
-            .map(|range| [range.start.row, range.start.col, range.end.row, range.end.col])
+            .map(|range| {
+                [
+                    range.start.row,
+                    range.start.col,
+                    range.end.row,
+                    range.end.col,
+                ]
+            })
             .collect();
         Some(Layout {
             columns: (0..=columns)
@@ -188,14 +200,24 @@ impl Book {
     /// A part of a sheet, `scale` pixels to a point: where it begins to the right and down, how
     /// wide and how high it is. A part that is too much for the engine comes with fewer pixels.
     #[must_use]
-    pub fn draw(&self, sheet: usize, [x, y, width, height]: [u32; 4], scale: f32) -> Option<Picture> {
+    pub fn draw(
+        &self,
+        sheet: usize,
+        [x, y, width, height]: [u32; 4],
+        scale: f32,
+    ) -> Option<Picture> {
         let id = self.sheets.get(sheet)?.id;
         let info = self.workbook.sheet_info_for(id).ok()?;
         let frozen = self.corner(id, info.frozen_rows, info.frozen_cols)?;
-        let tries = [(REACH, scale), ([0.0; 2], scale), ([0.0; 2], 1.0), ([0.0; 2], 0.5)];
-        tries.into_iter().find_map(|(reach, scale)| {
-            self.part(id, frozen, [x, y, width, height], reach, scale)
-        })
+        let tries = [
+            (REACH, scale),
+            ([0.0; 2], scale),
+            ([0.0; 2], 1.0),
+            ([0.0; 2], 0.5),
+        ];
+        tries
+            .into_iter()
+            .find_map(|(reach, scale)| self.part(id, frozen, [x, y, width, height], reach, scale))
     }
 
     #[expect(
@@ -214,9 +236,8 @@ impl Book {
     ) -> Option<Picture> {
         // A view of the engine is the frozen cells and, after them, those it is scrolled to. In
         // whole points, so that what is cut out begins with a whole pixel.
-        let scrolled = |from: u32, frozen: f32, reach: f32| {
-            (from as f32 - frozen - reach).max(0.0).floor()
-        };
+        let scrolled =
+            |from: u32, frozen: f32, reach: f32| (from as f32 - frozen - reach).max(0.0).floor();
         let left = scrolled(x, frozen[0], reach[0]);
         let top = scrolled(y, frozen[1], reach[1]);
         let before = [x as f32 - left, y as f32 - top];
@@ -260,7 +281,10 @@ impl Book {
             let last = row.saturating_add(at_once - 1).min(bottom);
             let range = RangeAddress::RowCol {
                 start: CellPosition { row, col: left },
-                end: CellPosition { row: last, col: right },
+                end: CellPosition {
+                    row: last,
+                    col: right,
+                },
             };
             let request = ReadRequest {
                 ranges: vec![RangeTarget {

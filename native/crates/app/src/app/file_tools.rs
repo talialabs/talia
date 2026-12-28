@@ -8,6 +8,7 @@ pub(crate) mod font;
 pub(crate) mod notebook;
 mod page;
 mod quit;
+pub(crate) mod sheets;
 pub(crate) mod sqlite;
 pub(super) mod table;
 pub(crate) mod whole;
@@ -67,6 +68,7 @@ pub struct State {
     archives: archive::State,
     books: book::State,
     databases: sqlite::State,
+    sheets: sheets::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
     /// What was read of each file. It is of the file and not of a tab: two panes may show one.
@@ -254,6 +256,11 @@ impl Main {
                 .collect();
             self.file_tools.databases.keep(|key| shown.contains(key));
             self.keep_shown_books();
+            let shown: HashSet<Key> = (self.file_tools.sheets.keys())
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
+                .cloned()
+                .collect();
+            self.file_tools.sheets.keep(|key| shown.contains(key));
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
@@ -269,7 +276,7 @@ impl Main {
             return true;
         }
         self.follow_pdf(None);
-        // Nor is an archive, a book, a database or a font, which has a viewer of its own.
+        // Nor is an archive, a book, a database, a font or a workbook, which has a viewer of its own.
         if self.follow_viewer(&key, &key.1, changed) {
             return true;
         }

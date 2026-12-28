@@ -34,6 +34,7 @@ mod book;
 mod font;
 mod notebook;
 mod page;
+mod sheets;
 mod sqlite;
 mod table;
 
@@ -126,6 +127,7 @@ pub(crate) fn viewer(app: &App, main: &Main, key: &Key, name: &str, dark: bool) 
         Viewer::Book => book::view(app.look(dark), main, key, dark),
         Viewer::Database => sqlite::view(app, main, key, dark),
         Viewer::Font => font::view(app.look(dark), main, key),
+        Viewer::Workbook => sheets::view(app, main, key, dark),
     })
 }
 

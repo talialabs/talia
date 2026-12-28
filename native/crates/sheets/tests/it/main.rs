@@ -170,7 +170,10 @@ fn a_file_that_is_no_workbook_or_too_much_is_refused() {
     let sheet = |words: &str| refused(&book(&[("One", false, words)]));
     assert_eq!(refused(b"PK\x03\x04 nothing"), Refused::Damaged);
     assert_eq!(refused(b""), Refused::Damaged);
-    assert_eq!(refused(&made(&[("word/document.xml", "<a/>")])), Refused::Other);
+    assert_eq!(
+        refused(&made(&[("word/document.xml", "<a/>")])),
+        Refused::Other
+    );
     let old = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0];
     assert_eq!(refused(&old), Refused::Other);
     let mut locked = old.to_vec();
@@ -179,7 +182,8 @@ fn a_file_that_is_no_workbook_or_too_much_is_refused() {
 
     let far = r#"<sheetData><row r="250001"><c r="A250001"><v>1</v></c></row></sheetData>"#;
     assert_eq!(sheet(far), Refused::TooManyRows);
-    let wide = r#"<sheetData><row r="1"><c r="XFD1"/></row><row r="600"><c r="A600"/></row></sheetData>"#;
+    let wide =
+        r#"<sheetData><row r="1"><c r="XFD1"/></row><row r="600"><c r="A600"/></row></sheetData>"#;
     assert_eq!(sheet(wide), Refused::TooManyCells);
     let deep = format!("<sheetData/>{}{}", "<x>".repeat(70), "</x>".repeat(70));
     assert_eq!(sheet(&deep), Refused::TooLarge);
@@ -197,7 +201,8 @@ fn a_file_that_is_no_workbook_or_too_much_is_refused() {
 
 #[test]
 fn of_a_wide_sheet_the_first_columns_are_shown() {
-    let sheet = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="AMK1"><v>2</v></c></row></sheetData>"#;
+    let sheet =
+        r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="AMK1"><v>2</v></c></row></sheetData>"#;
     let book = Book::open(&book(&[("Wide", false, sheet)])).expect("it opens");
     let layout = book.layout(0).expect("the sheet");
     assert_eq!((layout.columns.len(), layout.is_cut), (1_025, true));

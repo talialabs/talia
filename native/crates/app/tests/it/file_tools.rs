@@ -1242,7 +1242,7 @@ pub(crate) fn signs(runtime: &mut Runtime<App>) {
     answered(runtime, number, url);
 }
 
-fn asks_again(runtime: &mut Runtime<App>) {
+pub(crate) fn asks_again(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
     settle(runtime);
     signs(runtime);

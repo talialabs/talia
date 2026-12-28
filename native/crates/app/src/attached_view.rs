@@ -22,7 +22,8 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
     let look = app.look(dark);
     let opened = main.opened_attachment(id);
     let player = tab_player_view::of_attachment(look, main, id, name);
-    // An archive, a book, a database and a font are read and drawn as the File tab does it.
+    // An archive, a book, a database, a font and a workbook are read and drawn as the File tab does
+    // it.
     let key = attachment_key(id);
     let player = player.or_else(|| viewer(app, main, &key, name, dark));
     let size = match opened {

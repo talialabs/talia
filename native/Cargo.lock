@@ -5686,6 +5686,7 @@ dependencies = [
  "talia-native-display",
  "talia-native-page",
  "talia-native-parts",
+ "talia-native-sheets",
  "talia-native-testing",
  "tempfile",
  "tokio",

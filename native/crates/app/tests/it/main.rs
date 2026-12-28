@@ -263,6 +263,7 @@ mod server_themes;
 mod setting_models;
 mod settings;
 mod settings_chat;
+mod sheets;
 mod shelves;
 mod short_drag;
 mod short_list;

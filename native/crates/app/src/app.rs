@@ -2109,6 +2109,7 @@ impl Main {
         changed |= self.browse.file.expire(now);
         changed |= self.file_pictures_arrived();
         changed |= self.hear_pdf();
+        changed |= self.hear_sheets(tx);
         self.every_pane(|main| {
             let (searched, due) = main.pdf_tick(now);
             changed |= searched;
