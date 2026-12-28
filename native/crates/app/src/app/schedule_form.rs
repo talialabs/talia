@@ -12,7 +12,7 @@ use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
 
-use super::{App, Main};
+use super::{App, Main, Screen};
 
 /// A field of the dialog that is typed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,6 +238,9 @@ impl Main {
         editor.form.model = self.task_model(&project);
         editor.form.unbind();
         editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
+        if !editor.form.offers_runs {
+            editor.form.choose_runs(Runs::NewThread);
+        }
         editor.form.project = project;
         editor.base = TextEdit::new(String::new());
         editor.path = TextEdit::new(String::new());
@@ -473,6 +476,24 @@ impl App {
                     main.scheduled.editor = Some(editor);
                 }
             }
+        }
+    }
+}
+
+impl App {
+    /// What the search of the thread list of `server`'s dialog writes. Its rows are made while the
+    /// window is laid out, after the page has given its handlers their machine, so the server is
+    /// named here.
+    pub(crate) fn thread_search(&mut self, server: &str) -> &mut ComboboxState {
+        crate::pane_view::routed();
+        let front = server == self.shown_server();
+        let main = match &mut self.screen {
+            Screen::Main(main) if front => Some(&mut **main),
+            _ => self.machines.parked_main(server),
+        };
+        match main.and_then(Main::task_editor_mut) {
+            Some(editor) => &mut editor.thread_search,
+            None => &mut self.no_search,
         }
     }
 }

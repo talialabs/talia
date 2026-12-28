@@ -500,6 +500,46 @@ fn another_machine_is_followed_only_while_the_page_is_shown_and_it_is_connected(
 }
 
 #[test]
+fn the_thread_list_of_another_machines_task_is_searched_and_pressed() {
+    let mut runtime = two_machines();
+    let main = runtime.state.main_mut().expect("Desk");
+    let mut row = (*main.view.shell.threads[0]).clone();
+    row.id = "far-t".to_owned();
+    row.title = "Tide report".to_owned();
+    row.project_id = "far-p1".to_owned();
+    row.listed = true;
+    row.delegated = false;
+    row.moved_to = None;
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    shell.projects.retain(|project| project.id == "far-p1");
+    shell.threads = vec![std::sync::Arc::new(row)];
+    tower.view.shell = std::sync::Arc::new(shell);
+    let mut config = tower.server_config().value().clone();
+    config["environment"]["capabilities"]["scheduledTaskThreadModes"] = true.into();
+    tower.set_config(&config);
+
+    click(&mut runtime, "new-task");
+    click(&mut runtime, "task-form-machine-trigger");
+    click(&mut runtime, "task-form-machine-option-env-tower");
+    click(&mut runtime, "task-form-runs-trigger");
+    click(&mut runtime, "task-form-runs-option-continue");
+    click(&mut runtime, "task-form-thread-trigger");
+    for letter in ["q", "q"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    settle(&mut runtime);
+    let dialog = said(&runtime);
+    assert!(dialog.contains("No threads found."), "{dialog}");
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "task-form-thread-option-far-t");
+    assert!(runtime.find("task-form-thread-model").is_some());
+}
+
+#[test]
 fn only_a_new_task_can_be_given_to_another_machine_and_only_to_a_connected_one() {
     let mut runtime = two_machines();
     click(&mut runtime, "task-menu-triage-trigger");

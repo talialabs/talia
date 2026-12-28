@@ -1,5 +1,7 @@
 //! The dialog of a scheduled task, new or edited, with the fields of the web app's.
 
+use std::sync::Arc;
+
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{
     ButtonVariant, Combobox, ComboboxOption, ComboboxState, Select, SelectOption, TextArea,
@@ -12,7 +14,7 @@ use talia_native_client::time::Millis;
 use crate::app::model_picker::{Offer, Place as ModelPlace};
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::glance_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
@@ -59,7 +61,7 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         .child(labelled(
             look,
             "Destination",
-            destination(look, main, editor, &mut layer),
+            destination(look, app, main, editor, &mut layer),
         ))
         .children(delivery(look, main, editor, &mut layer))
         .child(labelled(look, "Prompt", prompt(look, editor)))
@@ -332,24 +334,21 @@ pub(crate) fn task_model() -> ModelPlace {
     }
 }
 
-fn thread_search(app: &mut App) -> &mut ComboboxState {
-    let editor = match &mut app.screen {
-        Screen::Main(main) => main.task_editor_mut(),
-        Screen::Pairing(_) => None,
-    };
-    match editor {
-        Some(editor) => &mut editor.thread_search,
-        None => &mut app.no_search,
-    }
+/// The state of the thread list in the dialog of `server`.
+fn thread_search(
+    server: Arc<str>,
+) -> impl for<'a> Fn(&'a mut App) -> &'a mut ComboboxState + 'static {
+    move |app| app.thread_search(&server)
 }
 
 /// Where the runs go: each to a thread of its own, or all to one.
-fn destination(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
     let form = &editor.form;
     let modes = (Runs::ALL.iter())
         .map(|one| SelectOption::new(one.wire(), one.label()))
         .collect();
-    // Without the modes there is no way back to a new thread each run, so nothing is offered.
+    // Without the modes there is no way back to a new thread each run, so nothing is offered, and
+    // the list only shows.
     let mode = form.offers_runs.then(|| {
         let picker = select(
             editor,
@@ -375,28 +374,31 @@ fn destination(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -
         });
         let mut others: Vec<_> = (shell.threads.iter())
             .filter(|row| row.project_id == form.project && row.listed && !row.delegated)
+            .filter(|row| row.moved_to.is_none())
             .filter(|row| form.thread.as_deref() != Some(row.id.as_str()))
             .collect();
         others.sort_by_key(|row| std::cmp::Reverse(row.at));
         let others =
             (others.into_iter()).map(|row| ComboboxOption::new(row.id.clone(), title(&row.title)));
         let options: Vec<ComboboxOption> = current.into_iter().chain(others).collect();
+        let server: Arc<str> = app.shown_server().into();
         Combobox::new(
             "task-form-thread",
             &editor.thread_search,
             &options,
-            thread_search,
+            thread_search(Arc::clone(&server)),
         )
         .label("Destination thread")
         .current(form.thread.as_deref())
         .placeholder("Started by the first run")
-        .search_placeholder("Search threads")
+        .search_placeholder("Search all threads...")
         .search_label("Search threads")
         .empty_message("No threads found.")
         .fill()
         .max_height(288.0)
-        .on_choose(|app: &mut App, id, _| {
-            if let Some(main) = app.main_mut() {
+        .disabled(!form.offers_runs || editor.saving())
+        .on_choose(move |app: &mut App, id, _| {
+            if let Some(main) = app.server_mut(&server) {
                 main.choose_task_thread(id);
             }
         })
@@ -463,11 +465,17 @@ fn delivery(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> O
 
 fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
     // Bound runs follow the thread's own model; the task's is for new threads alone.
-    let bound = editor.form.thread.as_deref();
-    if let Some(thread) = bound.and_then(|id| main.view.shell.thread(id)) {
+    if let Some(bound) = editor.form.thread.as_deref() {
+        // One that the app does not list, as an archived one, keeps its model all the same.
+        let model = main
+            .view
+            .shell
+            .thread(bound)
+            .map(|thread| thread.model.clone());
+        let model = model.unwrap_or_else(|| "The thread's own model".to_owned());
         return row()
             .key("task-form-thread-model")
-            .child(text(thread.model.clone()).font(SMALL).color(look.muted));
+            .child(text(model).font(SMALL).color(look.muted));
     }
     let chosen = editor.form.model.as_ref();
     let buttons = controls(look, main, layer, task_model(), main.catalog(), chosen);
