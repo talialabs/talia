@@ -322,6 +322,7 @@ pub(crate) fn listing(
     let rows = col()
         .key("lines")
         .role("list")
+        .label("Lines of the file")
         .w_full()
         .pb(12.0)
         .one_selection("lines")
@@ -357,6 +358,7 @@ pub(crate) fn listing(
                     place = place.fill(marks(look, dark).1);
                 }
                 let line = row()
+                    .role("listitem")
                     .min_h(high)
                     .pr(8.0)
                     .gap(5.0)
