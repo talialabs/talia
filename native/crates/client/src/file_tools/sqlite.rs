@@ -20,6 +20,8 @@ pub const PAGE: u64 = 50;
 /// The columns that are shown, and the letters of a cell.
 pub const MAX_COLUMNS: usize = 50;
 pub const CELL: usize = 1024;
+/// Stands for the value of a column that the file says how to make (`VIRTUAL`).
+pub const GENERATED: &str = "[generated]";
 /// All that SQLite may hold, for every database that is open together.
 const HEAP: u64 = 512 * 1024 * 1024;
 const HEADER: &[u8] = b"SQLite format 3\0";
@@ -113,6 +115,17 @@ impl Shared {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Asks for a page. The number goes up under the lock, so that it is read with what it is of.
+    fn ask(&self, table: usize, page: u64) {
+        let mut inner = self.lock();
+        inner.view.shown = (table, page);
+        inner.view.page = None;
+        inner.wanted = true;
+        self.wish.fetch_add(1, Ordering::Release);
+        self.version.fetch_add(1, Ordering::Release);
+        self.wake.notify_all();
+    }
 }
 
 /// The wish that runs and until when it may.
@@ -130,6 +143,8 @@ struct Reader {
     /// The bytes until they are opened.
     bytes: Option<Vec<u8>>,
     connection: Option<Connection>,
+    /// The table and page to show once it is open, where that table is still there.
+    place: Option<(String, u64)>,
     /// The first table that is not counted, and what counting has taken.
     uncounted: usize,
     counted: Duration,
@@ -160,6 +175,18 @@ fn words(value: ValueRef<'_>) -> String {
         }
         ValueRef::Integer(number) => number.to_string(),
         ValueRef::Real(number) => number.to_string(),
+    }
+}
+
+/// The words of a cell. SQLite counts a letter with all the bytes that trail it as one, so what
+/// is not proper text is cut by its bytes too.
+fn cell(value: ValueRef<'_>) -> String {
+    match value {
+        ValueRef::Text(bytes) => {
+            let bytes = &bytes[..bytes.len().min(CELL * 4)];
+            String::from_utf8_lossy(bytes).chars().take(CELL).collect()
+        }
+        other => words(other),
     }
 }
 
@@ -234,14 +261,16 @@ fn list(connection: &Connection) -> Result<Vec<Table>, Refused> {
     Ok(names.into_iter().map(table).collect())
 }
 
-fn columns(connection: &Connection, table: &str) -> Result<Vec<String>, rusqlite::Error> {
+/// The columns of a table, and for each whether SQLite would work its value out as it is read.
+fn columns(connection: &Connection, table: &str) -> Result<Vec<(String, bool)>, rusqlite::Error> {
     let mut statement = connection.prepare(&format!("PRAGMA table_xinfo({})", quoted(table)))?;
     let mut rows = statement.query([])?;
     let mut names = Vec::new();
     while let Some(row) = rows.next()? {
-        // 1 is a hidden column of a virtual table.
-        if row.get::<_, i64>(6)? != 1 && names.len() < MAX_COLUMNS {
-            names.push(words(row.get_ref(1)?));
+        // 1 is a hidden column of a virtual table, 2 one that is made as it is read.
+        let kind = row.get::<_, i64>(6)?;
+        if kind != 1 && names.len() < MAX_COLUMNS {
+            names.push((words(row.get_ref(1)?), kind == 2));
         }
     }
     Ok(names)
@@ -253,7 +282,11 @@ fn read(connection: &Connection, table: &str, page: u64) -> Result<Page, rusqlit
         return Ok(Page::default());
     }
     let fields: Vec<String> = { columns.iter() }
-        .map(|name| {
+        .map(|(name, made)| {
+            // What the file says how to make can take for ever, or more stack than there is.
+            if *made {
+                return format!("'{GENERATED}'");
+            }
             let field = quoted(name);
             format!(
                 "CASE WHEN typeof({field}) = 'blob' THEN '[blob: ' || length({field}) || CASE \
@@ -277,20 +310,19 @@ fn read(connection: &Connection, table: &str, page: u64) -> Result<Page, rusqlit
             more = true;
             break;
         }
-        let cells = (0..columns.len()).map(|at| row.get_ref(at).map(words));
+        let cells = (0..columns.len()).map(|at| row.get_ref(at).map(cell));
         rows.push(cells.collect::<Result<Vec<_>, _>>()?);
     }
     Ok(Page {
-        columns,
+        columns: columns.into_iter().map(|(name, _)| name).collect(),
         rows,
         more,
     })
 }
 
 impl Reader {
-    /// Lets what comes next run for `time`, until something else is wished for.
-    fn allow(&self, time: Duration) {
-        let wish = self.shared.wish.load(Ordering::Acquire);
+    /// Lets what comes next run for `time`, until something else than `wish` is wished for.
+    fn allow(&self, wish: u64, time: Duration) {
         self.watch.wish.store(wish, Ordering::Release);
         let mut until = self
             .watch
@@ -307,8 +339,8 @@ impl Reader {
         }
     }
 
-    fn open(&mut self, bytes: Vec<u8>) {
-        self.allow(self.limits.open);
+    fn open(&mut self, bytes: Vec<u8>, wish: u64) {
+        self.allow(wish, self.limits.open);
         let opened = prepared(bytes).and_then(|(bytes, wal)| {
             self.shared.lock().view.wal = wal;
             let connection =
@@ -317,8 +349,14 @@ impl Reader {
             self.connection = Some(connection);
             Ok(Arc::new(tables))
         });
+        let place = self.place.take();
         let mut inner = self.shared.lock();
         inner.wanted = matches!(&opened, Ok(tables) if !tables.is_empty());
+        if let (Ok(tables), Some((name, page))) = (&opened, place)
+            && let Some(at) = tables.iter().position(|table| table.name == name)
+        {
+            inner.view.shown = (at, page);
+        }
         inner.view.tables = Some(opened);
         drop(inner);
         self.changed();
@@ -332,15 +370,15 @@ impl Reader {
         }
     }
 
-    fn page(&mut self, (table, page): (usize, u64)) {
+    fn page(&mut self, (table, page): (usize, u64), wish: u64) {
         let (Some(name), Some(connection)) = (self.name(table), self.connection.as_ref()) else {
             return;
         };
-        self.allow(self.limits.page);
+        self.allow(wish, self.limits.page);
         let read = read(connection, &name, page);
         let mut inner = self.shared.lock();
         // Something else was asked for meanwhile: this answers nobody.
-        if inner.view.shown != (table, page) {
+        if self.shared.wish.load(Ordering::Acquire) != wish {
             return;
         }
         inner.view.page = Some(read.map(Arc::new).map_err(|error| refused(&error)));
@@ -349,7 +387,7 @@ impl Reader {
     }
 
     /// Counts the rows of the next table. False when there is none left to count.
-    fn count(&mut self) -> bool {
+    fn count(&mut self, wish: u64) -> bool {
         if self.counted >= self.limits.counting {
             return false;
         }
@@ -357,8 +395,10 @@ impl Reader {
         let (Some(name), Some(connection)) = (self.name(at), self.connection.as_ref()) else {
             return false;
         };
-        let wish = self.shared.wish.load(Ordering::Acquire);
-        self.allow(self.limits.count.min(self.limits.counting - self.counted));
+        self.allow(
+            wish,
+            self.limits.count.min(self.limits.counting - self.counted),
+        );
         let started = Instant::now();
         // With a condition the rows are walked one by one, which can be stopped.
         let count = connection.query_row(
@@ -386,24 +426,36 @@ impl Reader {
         true
     }
 
+    /// What is wished for now: its number, and the page that was asked for. None once closed.
+    fn take(&mut self) -> Option<(u64, Option<(usize, u64)>)> {
+        let mut inner = self.shared.lock();
+        if inner.closed {
+            return None;
+        }
+        let wanted = std::mem::take(&mut inner.wanted).then_some(inner.view.shown);
+        Some((self.shared.wish.load(Ordering::Acquire), wanted))
+    }
+
+    /// Does what [`Reader::take`] gave. False when there was nothing to do.
+    fn act(&mut self, wish: u64, wanted: Option<(usize, u64)>) -> bool {
+        if let Some(wanted) = wanted {
+            self.page(wanted, wish);
+            return true;
+        }
+        self.count(wish)
+    }
+
     /// Does one thing that is to be done. False when there is nothing, or it was closed.
     fn step(&mut self) -> bool {
-        if self.shared.lock().closed {
-            return false;
-        }
         if let Some(bytes) = self.bytes.take() {
-            self.open(bytes);
+            let wish = self.shared.wish.load(Ordering::Acquire);
+            self.open(bytes, wish);
             return true;
         }
-        let wanted = {
-            let mut inner = self.shared.lock();
-            std::mem::take(&mut inner.wanted).then_some(inner.view.shown)
-        };
-        if let Some(wanted) = wanted {
-            self.page(wanted);
-            return true;
+        match self.take() {
+            Some((wish, wanted)) => self.act(wish, wanted),
+            None => false,
         }
-        self.count()
     }
 
     fn run(mut self) {
@@ -431,7 +483,12 @@ impl Database {
     /// Reads `bytes` beside the caller's thread and calls `waker` as things arrive; without one
     /// all is read before this returns.
     #[must_use]
-    pub fn open(bytes: Vec<u8>, limits: Limits, waker: Option<Waker>) -> Self {
+    pub fn open(
+        bytes: Vec<u8>,
+        limits: Limits,
+        waker: Option<Waker>,
+        place: Option<(String, u64)>,
+    ) -> Self {
         let shared = Arc::new(Shared::default());
         let aside = waker.is_some();
         let reader = Reader {
@@ -443,6 +500,7 @@ impl Database {
             limits,
             bytes: Some(bytes),
             connection: None,
+            place,
             uncounted: 0,
             counted: Duration::ZERO,
             waker,
@@ -460,15 +518,7 @@ impl Database {
 
     /// Asks for the page `page` of the table at `table`.
     pub fn show(&self, table: usize, page: u64) {
-        {
-            let mut inner = self.shared.lock();
-            inner.view.shown = (table, page);
-            inner.view.page = None;
-            inner.wanted = true;
-        }
-        self.shared.wish.fetch_add(1, Ordering::Release);
-        self.shared.version.fetch_add(1, Ordering::Release);
-        self.shared.wake.notify_all();
+        self.shared.ask(table, page);
         if let Some(reader) = &self.here {
             let mut reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
             while reader.step() {}
@@ -480,6 +530,17 @@ impl Database {
         self.shared.lock().view.clone()
     }
 
+    /// The name of the table that is shown, and the page: what to show again after a new read.
+    #[must_use]
+    pub fn place(&self) -> Option<(String, u64)> {
+        let inner = self.shared.lock();
+        let (at, page) = inner.view.shown;
+        match &inner.view.tables {
+            Some(Ok(tables)) => tables.get(at).map(|table| (table.name.clone(), page)),
+            _ => None,
+        }
+    }
+
     /// Changes when [`Database::view`] does.
     #[must_use]
     pub fn version(&self) -> u64 {
@@ -489,8 +550,10 @@ impl Database {
 
 impl Drop for Database {
     fn drop(&mut self) {
-        self.shared.lock().closed = true;
+        let mut inner = self.shared.lock();
+        inner.closed = true;
         self.shared.wish.fetch_add(1, Ordering::Release);
+        drop(inner);
         self.shared.wake.notify_all();
     }
 }
@@ -527,7 +590,7 @@ mod tests {
     }
 
     fn opened(bytes: Vec<u8>, limits: Limits) -> Database {
-        Database::open(bytes, limits, None)
+        Database::open(bytes, limits, None, None)
     }
 
     fn tables(database: &Database) -> Vec<(String, Option<u64>)> {
@@ -652,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn a_column_that_makes_more_than_fits_is_refused() {
+    fn a_column_that_the_file_says_how_to_make_is_not_made() {
         // Added after the row, so that making the file does not make the value.
         let database = opened(
             made(
@@ -661,7 +724,35 @@ mod tests {
             ),
             Limits::default(),
         );
-        assert_eq!(database.view().page, Some(Err(Refused::TooMuch)));
+        assert_eq!(page(&database).rows, [["1", GENERATED]]);
+    }
+
+    /// Each column is made of the one before it: SQLite goes as deep as the chain is long.
+    #[test]
+    fn a_long_chain_of_made_columns_does_not_take_the_stack() {
+        let chain: String = (1..400)
+            .map(|at| format!(",c{at} AS (c{}{})", at - 1, "+1".repeat(40)))
+            .collect();
+        let sql = format!("CREATE TABLE t(c0{chain}); INSERT INTO t(c0) VALUES (1);");
+        let maker = std::thread::Builder::new().stack_size(64 * 1024 * 1024);
+        let bytes = maker.spawn(move || made(&sql)).expect("a thread");
+        let bytes = bytes.join().expect("its bytes");
+        let database = opened(bytes, Limits::default());
+        let row = &page(&database).rows[0];
+        assert_eq!(row[..2], ["1", GENERATED]);
+    }
+
+    #[test]
+    fn a_cell_of_bytes_that_only_trail_is_cut_by_bytes() {
+        let database = opened(
+            made(
+                "CREATE TABLE t(a); INSERT INTO t VALUES (CAST(x'C0' || \
+                 CAST(replace(hex(zeroblob(50000)), '00', x'80') AS BLOB) AS TEXT));",
+            ),
+            Limits::default(),
+        );
+        let cell = &page(&database).rows[0][0];
+        assert_eq!(cell.chars().count(), CELL);
     }
 
     /// Where the first page of the table `t` starts.
@@ -684,7 +775,8 @@ mod tests {
         assert_eq!(bytes[at], 5);
         bytes[at + 8..at + 12].copy_from_slice(&page_number.to_be_bytes());
         let database = opened(bytes, Limits::default());
-        // SQLite goes no deeper than twenty pages: the rows come round that often, and no more.
+        // SQLite goes no deeper than twenty pages, so this one loop brings the rows round that
+        // often. A tree of many loops is stopped by the time instead.
         // A page of them is shown meanwhile, and neither the count nor a far page runs on.
         assert_eq!(tables(&database), [("t".to_owned(), None)]);
         assert_eq!(page(&database).rows.len(), 50);
@@ -723,6 +815,47 @@ mod tests {
     }
 
     #[test]
+    fn what_was_read_for_an_older_wish_is_not_kept() {
+        let shared = Arc::new(Shared::default());
+        let mut reader = Reader {
+            shared: Arc::clone(&shared),
+            watch: Arc::new(Watch {
+                wish: AtomicU64::new(0),
+                until: Mutex::new(Instant::now()),
+            }),
+            limits: Limits::default(),
+            bytes: Some(numbers(5_000)),
+            connection: None,
+            place: None,
+            uncounted: 0,
+            counted: Duration::ZERO,
+            waker: None,
+        };
+        assert!(reader.step());
+        let (wish, wanted) = reader.take().expect("open");
+        // The same page is asked for again while the first read runs.
+        shared.ask(0, 0);
+        assert!(reader.act(wish, wanted));
+        assert_eq!(shared.lock().view.page, None);
+        assert!(reader.step());
+        assert!(matches!(shared.lock().view.page, Some(Ok(_))));
+    }
+
+    #[test]
+    fn a_new_read_shows_the_table_and_page_of_before() {
+        let sql = "CREATE TABLE b(x); CREATE TABLE d(x); INSERT INTO d VALUES (7);";
+        let first = opened(made(sql), Limits::default());
+        first.show(1, 0);
+        let place = first.place();
+        assert_eq!(place, Some(("d".to_owned(), 0)));
+        // A table came before it meanwhile.
+        let bytes = made(&format!("CREATE TABLE a(x); {sql}"));
+        let again = Database::open(bytes, Limits::default(), None, place);
+        assert_eq!(again.view().shown, (2, 0));
+        assert_eq!(page(&again).rows, [["7"]]);
+    }
+
+    #[test]
     fn closing_it_stops_what_runs() {
         let database = opened(numbers(60), Limits::default());
         let shared = Arc::clone(&database.shared);
@@ -737,7 +870,7 @@ mod tests {
         let waker: Waker = Box::new(move || {
             let _ = woke.send(());
         });
-        let database = Database::open(numbers(60), Limits::default(), Some(waker));
+        let database = Database::open(numbers(60), Limits::default(), Some(waker), None);
         let ready = |database: &Database| {
             let view = database.view();
             let counted = matches!(&view.tables, Some(Ok(tables)) if tables[0].count == Some(60));

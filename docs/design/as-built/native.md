@@ -1372,6 +1372,10 @@ draws no base: it is in the row's help and read out with the exact counts, which
   from memory, one that does cannot be opened.
 - Counting is `count(*) WHERE +1`: without a condition it is one step of SQLite, which the check of
   the time does not interrupt.
+- A `VIRTUAL` generated column is shown as `[generated]`, unlike upstream: what the file says how to
+  make can take longer than any check, and a long chain of such columns takes more stack than a
+  thread has.
+- The check of the time runs between SQLite's steps only, so no step may run what the file wrote.
 
 ## The archive
 

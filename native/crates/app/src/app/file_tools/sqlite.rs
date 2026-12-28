@@ -8,7 +8,7 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools::sqlite::{Database, Limits, Refused, View};
 
 use super::Key;
-use crate::app::Main;
+use crate::app::{Main, PaneId};
 
 const UNREAD: &str = "This database could not be loaded.";
 
@@ -24,8 +24,10 @@ struct Held {
     got: Got,
     /// The version of what it shows that was drawn.
     seen: u64,
-    /// The list of the tables is open.
-    picking: bool,
+    /// The pane in which the list of the tables is open.
+    picking: Option<PaneId>,
+    /// The table and page that were shown before this read.
+    place: Option<(String, u64)>,
 }
 
 /// What the view draws.
@@ -80,11 +82,17 @@ impl Main {
         let databases = &mut self.file_tools.databases;
         databases.asked += 1;
         let number = databases.asked;
+        // What was shown is shown again, also in another pane that has the file.
+        let place = databases.held.get(&key).and_then(|held| match &held.got {
+            Got::Read(database) => database.place(),
+            _ => held.place.clone(),
+        });
         let held = Held {
             number,
             got: Got::Loading,
             seen: 0,
-            picking: false,
+            picking: None,
+            place,
         };
         databases.held.insert(key.clone(), held);
         let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
@@ -122,7 +130,8 @@ impl Main {
         }
         let waker = self.file_tools.waker.clone();
         let waker = waker.map(|waker| Box::new(move || waker()) as Box<dyn Fn() + Send>);
-        let database = Database::open(bytes, Limits::default(), waker);
+        let place = held.and_then(|held| held.place.clone());
+        let database = Database::open(bytes, Limits::default(), waker, place);
         self.keep_sqlite(key, number, Got::Read(Box::new(database)));
     }
 
@@ -152,7 +161,7 @@ impl Main {
             Got::Refused(refused) => Shown::Refused(*refused),
             Got::Read(database) => Shown::Open {
                 view: database.view(),
-                picking: held.picking,
+                picking: held.picking == Some(self.pane()),
             },
         }
     }
@@ -165,14 +174,19 @@ impl Main {
     }
 
     pub(crate) fn pick_sqlite_tables(&mut self, path: &str, open: bool) {
+        let pane = self.pane();
         if let Some(held) = self.held_sqlite(path) {
-            held.picking = open;
+            if open {
+                held.picking = Some(pane);
+            } else if held.picking == Some(pane) {
+                held.picking = None;
+            }
         }
     }
 
     pub(crate) fn show_sqlite(&mut self, path: &str, table: usize, page: u64) {
         if let Some(held) = self.held_sqlite(path) {
-            held.picking = false;
+            held.picking = None;
             if let Got::Read(database) = &held.got {
                 database.show(table, page);
             }
