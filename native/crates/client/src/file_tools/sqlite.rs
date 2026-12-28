@@ -653,10 +653,11 @@ mod tests {
 
     #[test]
     fn a_column_that_makes_more_than_fits_is_refused() {
+        // Added after the row, so that making the file does not make the value.
         let database = opened(
             made(
-                "CREATE TABLE t(a, b GENERATED ALWAYS AS (zeroblob(2000000000)) VIRTUAL); \
-                 INSERT INTO t(a) VALUES (1);",
+                "CREATE TABLE t(a); INSERT INTO t VALUES (1); ALTER TABLE t ADD COLUMN b \
+                 GENERATED ALWAYS AS (zeroblob(2000000000)) VIRTUAL;",
             ),
             Limits::default(),
         );
@@ -676,15 +677,18 @@ mod tests {
     }
 
     #[test]
-    fn a_page_tree_that_leads_back_to_itself_is_damage() {
+    fn a_page_tree_that_leads_back_to_itself_ends_as_damage() {
         let mut bytes = numbers(5_000);
         let (page_number, at) = root(&bytes);
         // An inner page, whose last child is now itself.
         assert_eq!(bytes[at], 5);
         bytes[at + 8..at + 12].copy_from_slice(&page_number.to_be_bytes());
         let database = opened(bytes, Limits::default());
+        // SQLite goes no deeper than twenty pages: the rows come round that often, and no more.
+        // A page of them is shown meanwhile, and neither the count nor a far page runs on.
         assert_eq!(tables(&database), [("t".to_owned(), None)]);
-        database.show(0, 99);
+        assert_eq!(page(&database).rows.len(), 50);
+        database.show(0, 1_000_000);
         assert_eq!(database.view().page, Some(Err(Refused::Damaged)));
     }
 
@@ -698,6 +702,33 @@ mod tests {
         bytes[cell..cell + 5].copy_from_slice(&[0xff, 0xff, 0xff, 0xff, 0x7f]);
         let database = opened(bytes, Limits::default());
         assert!(matches!(database.view().page, Some(Err(_))));
+    }
+
+    #[test]
+    fn what_runs_for_an_older_wish_is_stopped() {
+        let watch = Arc::new(Watch {
+            wish: AtomicU64::new(0),
+            until: Mutex::new(Instant::now() + Duration::from_secs(3600)),
+        });
+        let shared = Arc::new(Shared::default());
+        let connection = connect(&numbers(5_000), &watch, &shared).expect("opened");
+        let count = || {
+            let sql = "SELECT count(*) FROM t WHERE +1";
+            connection.query_row(sql, [], |row| row.get::<_, i64>(0))
+        };
+        assert_eq!(count().expect("counted"), 5_000);
+        // Another table is chosen.
+        shared.wish.fetch_add(1, Ordering::Release);
+        assert_eq!(refused(&count().expect_err("stopped")), Refused::TooSlow);
+    }
+
+    #[test]
+    fn closing_it_stops_what_runs() {
+        let database = opened(numbers(60), Limits::default());
+        let shared = Arc::clone(&database.shared);
+        drop(database);
+        assert!(shared.lock().closed);
+        assert_eq!(shared.wish.load(Ordering::Acquire), 1);
     }
 
     #[test]

@@ -3,15 +3,15 @@
 
 use std::sync::Arc;
 
-use rune::{El, col, el, icon, row, text};
+use rune::{El, col, el, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::file_tools::sqlite::{PAGE, Page, Table, View};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::file_tools::sqlite::Shown;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, TINY};
 use crate::{icons, pane_view};
 
 /// The widths of a column, and how wide a letter is taken to be.
@@ -93,11 +93,16 @@ fn opened(look: &Look, main: &Main, path: &str, view: &View, picking: bool) -> E
         }
         Some(Ok(read)) => rows(look, main, at, page, read),
     };
+    // Where the list of the tables is drawn when it is open.
+    let mut layer = Vec::new();
+    let head = head(
+        look, main, path, tables, table, view, read, picking, &mut layer,
+    );
     col()
         .key("sqlite")
         .grow(1.0)
         .min_h(0.0)
-        .child(head(look, main, path, tables, table, view, read, picking))
+        .child(head)
         .child(
             col()
                 .key("sqlite-note")
@@ -108,6 +113,7 @@ fn opened(look: &Look, main: &Main, path: &str, view: &View, picking: bool) -> E
         )
         .child(el().key("sqlite-line").h(1.0).fill(look.line))
         .child(body)
+        .children(layer)
 }
 
 /// The list of the tables, and the way to the other pages.
@@ -121,27 +127,15 @@ fn head(
     view: &View,
     read: Option<&Arc<Page>>,
     picking: bool,
+    layer: &mut Vec<El>,
 ) -> El {
     let (at, page) = view.shown;
-    let trigger = row()
-        .h(26.0)
-        .px(8.0)
-        .gap(5.0)
-        .radius(7.0)
-        .min_w(0.0)
-        .items_center()
-        .role("button")
-        .focusable(true)
-        .label("Table")
-        .hover_fill(look.hover)
-        .child(
-            text(named(table))
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .truncate()
-                .min_w(0.0),
-        )
-        .child(icon(&icons::CHEVRON_DOWN, 13.0).color(look.muted));
+    let trigger = Button::new(named(table))
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .trailing(&icons::CHEVRON_DOWN)
+        .build(look.paint())
+        .label("Table");
     let (toggled, closed) = (path.to_owned(), path.to_owned());
     let mut menu = Menu::new(pane_view::way_back(main, "sqlite-tables"))
         .label("Table")
@@ -184,22 +178,16 @@ fn head(
     let turn =
         |key: &'static str, name: &'static str, sign: &'static rune::Icon, on: bool, to: u64| {
             let of = path.to_owned();
-            let one = el()
+            IconButton::new(sign, name)
+                .size(Square::Xs)
+                .unavailable(!on)
+                .build(look.paint())
                 .key(key)
-                .role("button")
-                .label(name)
-                .focusable(true)
-                .aria_disabled(!on)
-                .size(26.0, 26.0)
-                .radius(7.0)
-                .center()
-                .child(icon(sign, 13.0).color(if on { look.text } else { look.muted }));
-            let one = if on { one.hover_fill(look.hover) } else { one };
-            one.on_press(move |app: &mut App| {
-                if on && let Some(main) = app.main_mut() {
-                    main.show_sqlite(&of, at, to);
-                }
-            })
+                .on_press(move |app: &mut App| {
+                    if on && let Some(main) = app.main_mut() {
+                        main.show_sqlite(&of, at, to);
+                    }
+                })
         };
     let more = read.is_some_and(|read| read.more);
     row()
@@ -212,7 +200,7 @@ fn head(
             row()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(menu.build(&look.kit, &mut Vec::new())),
+                .child(menu.build(&look.kit, layer)),
         )
         .child(turn(
             "sqlite-before",

@@ -255,6 +255,7 @@ const TIDE_LOG: &str = "U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAAAgAAAAcAAAAAAAAAAAAA
 /// The tab of a database.
 fn database(app: &mut App, dark: bool, whole: bool) {
     tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
     let Some(main) = app.main_mut() else { return };
     main.open_surface(Surface::File("data/tides.db".to_owned()));
     let url = json!({"relativeUrl": "/api/assets/token/tides.db", "expiresAt": 1});
@@ -290,7 +291,7 @@ fn binary(app: &mut App, dark: bool) {
     let Some(main) = app.main_mut() else { return };
     main.set_config(&json!({"availableEditors": ["zed", "file-manager"],
         "shellRevealInFileManager": true, "settings": {}}));
-    main.open_surface(Surface::File("data/lamp.db".to_owned()));
+    main.open_surface(Surface::File("data/lamp.bin".to_owned()));
     if let Some(number) = asked(main, "projects.readFile") {
         let refusal = Refusal {
             tag: talia_native_client::file_link::BINARY.to_owned(),
