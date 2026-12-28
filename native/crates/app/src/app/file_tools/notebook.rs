@@ -108,10 +108,11 @@ impl Read {
             .filter_map(|(bytes, picture)| Some((bytes, picture.image.get()?)))
             .collect();
         for (bytes, picture) in self.shown() {
-            if let Some((_, image)) = held.iter().find(|(held, _)| *held == bytes) {
-                if picture.image.set((*image).clone()).is_ok() && !image.is_ready() {
-                    self.waiting.borrow_mut().push((*image).clone());
-                }
+            if let Some((_, image)) = held.iter().find(|(held, _)| *held == bytes)
+                && picture.image.set((*image).clone()).is_ok()
+                && !image.is_ready()
+            {
+                self.waiting.borrow_mut().push((*image).clone());
             }
         }
     }
