@@ -373,7 +373,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Diffs => preferences_view::diffs(look, app, main, layer),
         Page::Keybindings => shortcuts_view::page(look, main, layer),
         Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
-        Page::Browser => browser_settings_view::page(look, main, layer),
+        Page::Browser => browser_settings_view::page(look, app, main, layer),
         Page::Tools => tools_view::tools(look, app, main, layer),
         Page::Projects => project_setup_view::page(look, app, main, layer),
         Page::SourceControl => trackers_view::page(look, main, layer),
@@ -447,6 +447,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                 // Its page, and the results of a search, have the switch that opens it.
                 (shown == Page::SnapShots || searching)
                     .then(|| crate::snapshot_settings_view::dialog(look, app, window))
+                    .flatten(),
+            )
+            .chain(
+                (shown == Page::Browser || searching)
+                    .then(|| crate::browser_import_view::dialog(look, app, window))
                     .flatten(),
             )
             .chain(scheduled_view::dialogs(look, app, main, window))

@@ -68,6 +68,12 @@ pub fn default_id(device: &Device) -> String {
         .unwrap_or_else(|| DEFAULT_ID.to_owned())
 }
 
+/// Whether the person has made as many as there can be.
+#[must_use]
+pub fn is_full(device: &Device) -> bool {
+    made(device).len() >= COUNT_MAX
+}
+
 /// The list with one more profile named after `name`, numbered when that is taken. None at the
 /// most there can be.
 #[must_use]

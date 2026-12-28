@@ -101,6 +101,17 @@ pub trait Engine {
     }
     /// Throws away what a profile keeps, also where none of its tabs runs.
     fn clear(&self, _profile: &tab::Profile, _what: tab::Clear) {}
+    /// Whether a profile lasts longer than the app runs.
+    fn keeps_profiles(&self) -> bool {
+        true
+    }
+    /// Whether a cookie can have no name.
+    fn takes_nameless(&self) -> bool {
+        true
+    }
+    /// Puts cookies into a profile that is kept, also where none of its tabs runs, and answers once
+    /// they are on the disk. An answer that is dropped says that the profile could not be opened.
+    fn import(&self, _import: tab::Import) {}
     /// Throws away all that is kept of the profiles in this folder, which is one server's
     /// ([`tab::Profile::folder_of`]), and the folder.
     ///
@@ -235,6 +246,18 @@ mod system {
 
         fn clear(&self, profile: &tab::Profile, what: tab::Clear) {
             self.browsers.clear(profile, what);
+        }
+
+        fn keeps_profiles(&self) -> bool {
+            wry::tab::Store::is_kept()
+        }
+
+        fn takes_nameless(&self) -> bool {
+            false
+        }
+
+        fn import(&self, import: tab::Import) {
+            self.browsers.import(import);
         }
 
         fn forget(&self, server: &std::path::Path) -> std::io::Result<()> {

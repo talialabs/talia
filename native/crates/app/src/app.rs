@@ -28,6 +28,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_float;
+pub mod browser_import;
 pub mod browser_mark;
 pub mod browser_record;
 pub mod browser_settings;
@@ -462,6 +463,8 @@ pub struct App {
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
+    /// Cookies of another browser, for one of the profiles.
+    pub browser_import: browser_import::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
     /// The keys that open the rows, while their modifiers are held.
@@ -1068,6 +1071,7 @@ impl App {
             scratch: Vec::new(),
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
+            browser_import: Default::default(),
             notices: alerts::Device::default(),
             jump_keys: shortcuts::JumpKeys::default(),
             here: first_run::Here::default(),
@@ -1850,6 +1854,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.relay_sought(tx);
     changed |= app.go_on_from_parted(tx);
     changed |= app.settle_profile_deletions();
+    changed |= app.tend_import(app.time());
+    if let Some(due) = app.import_due() {
+        tx.wake_at_unix_key(browser_import::WAKE, due);
+    }
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
     app.follow_bindings();

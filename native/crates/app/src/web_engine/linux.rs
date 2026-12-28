@@ -26,7 +26,7 @@ use talia_native_display::program::Does;
 use talia_native_display::{Button, Heard, Held, Press, Screen, Size, Tell, program};
 
 use super::mcp::{Heard as Words, Opened, Said, script};
-use super::tab::{Clear, Opened as OpenedTab, Profile, Tab, Tabs, Unfit};
+use super::tab::{Clear, Import, Opened as OpenedTab, Profile, Tab, Tabs, Unfit};
 use super::{Engine, KEY, LEAVES, Lost, Web, folder, is_web};
 use crate::app::App;
 
@@ -119,6 +119,12 @@ impl Engine for System {
 
     fn clear(&self, profile: &Profile, what: Clear) {
         self.browsers.clear(profile, what);
+    }
+
+    fn import(&self, import: Import) {
+        if self.tabs() == Tabs::Run {
+            self.browsers.import(import, &self.boxed);
+        }
     }
 
     fn forget(&self, server: &Path) -> io::Result<()> {

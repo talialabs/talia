@@ -3,9 +3,9 @@
 # that holds the invented data of native/looks. Fails when the app does not start, ends by itself or
 # never connects. Into <folder> go pictures of its window and of the screen (light and dark, a thread
 # open and the new-thread page), every scene drawn without a window, and the logs.
-#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder|tab]
+#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder|tab|import]
 # With "finder" only what is copied there and pasted into the app: neither the scenes nor the pictures.
-# With "tab" only a browser's tab in the system's web engine.
+# With "tab" only a browser's tab in the system's web engine, with "import" of that only the import of cookies.
 #
 # It changes the machine's appearance setting: not for a Mac somebody works on (that is mac-trial).
 set -uo pipefail
@@ -89,7 +89,7 @@ mkdir -p "$dir/web"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
 mkdir -p "$dir/agents"
-LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" "$dir/again-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" "$dir/again-session.json" "$dir/import-session.json" "$dir/close-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
 world=$!
 exec 9> "$dir/hold"
 for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
@@ -383,18 +383,25 @@ nothing_chosen() { # nothing_chosen <home> <when>
   else note "ok      tab: $2 nobody has chosen where pages run"; fi
 }
 
-# A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
-# of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
-# is asked for by the machine's own address, and then as localhost, which is the server's computer for the app.
-browser_tab() {
-  local home=$dir/tab log=$out/tab.log at port x y width height room
-  mkdir -p "$home/Library/Application Support/talia desktop"
-  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
-  at=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { error "tab: this machine has no address"; return; }
+# What the trials of a browser's tab share: the words that the app said last, in $log, and a press at a place of the page,
+# whose corner is at $x and $y.
+last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
+shows() { # shows <what this proves> <pattern of a line>
+  for _ in $(seq 40); do
+    if last | grep -qE -- "$2"; then note "ok      tab: $1"; return 0; fi
+    kill -0 "$pid" 2>/dev/null || { error "tab: $1: the app has ended"; return 1; }
+    sleep 0.25
+  done
+  error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
+  return 1
+}
+touch_() { within 20 "$programs/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
+
+# The site that the tabs show, whose port goes into $port, and the program that presses.
+site_and_press() {
   python3 -u "$here/web-linux/tabs-serve.py" 0.0.0.0 > "$dir/site" 2> "$out/tab-site.log" &
   site=$!
   for _ in $(seq 40); do port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site"); [ -n "$port" ] && break; sleep 0.25; done
-  at=http://$at:$port
   cat > "$programs/press.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
@@ -409,6 +416,19 @@ for kind in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, r
   usleep(100_000)
 }
 SWIFT
+  [ -n "$port" ] && build press
+}
+
+# A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
+# of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
+# is asked for by the machine's own address, and then as localhost, which is the server's computer for the app.
+browser_tab() {
+  local home=$dir/tab log=$out/tab.log at port x y width height room
+  mkdir -p "$home/Library/Application Support/talia desktop"
+  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  at=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { error "tab: this machine has no address"; return; }
+  site_and_press || { error "tab: there is no site, or what presses was not built"; return; }
+  at=http://$at:$port
   cat > "$programs/hold.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
@@ -442,7 +462,7 @@ turn(0, 1)
 for _ in 0..<10 { turn(Double(words[3])!, 2) }
 turn(0, 4)
 SWIFT
-  for what in press hold pinch; do
+  for what in hold pinch; do
     build "$what" || { error "tab: what presses was not built"; return; }
   done
   appearance Light
@@ -457,17 +477,6 @@ SWIFT
     [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return 1; }
   }
   starts || return
-  # The words that the app said last.
-  last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
-  shows() { # shows <what this proves> <pattern of a line>
-    for _ in $(seq 40); do
-      if last | grep -qE -- "$2"; then note "ok      tab: $1"; return 0; fi
-      kill -0 "$pid" 2>/dev/null || { error "tab: $1: the app has ended"; return 1; }
-      sleep 0.25
-    done
-    error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
-    return 1
-  }
   nothing_chosen "$home" "at the first start"
   shows "a page of a site without https is there" "/ \"Home\" loading=false back=false failure=None.* seen=true" || { picture tab-failed; cat "$log"; return; }
   in_front
@@ -478,7 +487,6 @@ SWIFT
   room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
   note "        tab: window $x $y $width $height, page $room"
   x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
-  touch_() { within 20 "$programs/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
   # The round button of the address row, the third from its end.
   touch_ $((${room% *} - 89)) -25
   shows "the person records the page" "/ \"Home\" .* recorded=true"
@@ -861,9 +869,307 @@ comes_back() { # comes_back <which time>
   shows "$1: and the page says so, still in front" "^tab $now .*/door \"signed in\" loading=false .* seen=true .*driven=true"
 }
 
+# A made-up Helium with one cookie, enciphered as it does so: `door`, with this value, for the site of the trial.
+made_up_helium() { # made_up_helium <home> <value> <password> [passing], which is a cookie without an expiry
+  python3 - "$@" <<'PYTHON'
+import hashlib, os, sqlite3, subprocess, sys, time
+home, value, password = sys.argv[1:4]
+folder = os.path.join(home, "Library/Application Support/net.imput.helium/Default")
+os.makedirs(folder, exist_ok=True)
+file = os.path.join(folder, "Cookies")
+if os.path.exists(file): os.remove(file)
+key = hashlib.pbkdf2_hmac("sha1", password.encode(), b"saltysalt", 1003, 16)
+# From version 24 on the site's hash stands before the value.
+plain = hashlib.sha256(b"127.0.0.1").digest() + value.encode()
+made = subprocess.run(["openssl", "enc", "-aes-128-cbc", "-K", key.hex(), "-iv", "20" * 16], input=plain, capture_output=True, check=True).stdout
+ends = 0 if sys.argv[4:] else int((time.time() + 90 * 86400 + 11644473600) * 1e6)
+database = sqlite3.connect(file)
+database.executescript("""create table meta (key text primary key, value);
+insert into meta values ('version', 24);
+create table cookies (host_key text, name text, value text, encrypted_value blob, path text, expires_utc integer,
+  is_secure integer, is_httponly integer, samesite integer, top_frame_site_key text);""")
+database.execute("insert into cookies values ('127.0.0.1', 'door', '', ?, '/', ?, 0, 1, 1, '')", (b"v10" + made, ends))
+database.commit()
+PYTHON
+}
+
+# The cookies of another browser are imported by the buttons that a person presses, which are found by their names for
+# a screen reader. The browser and its password are made up, in a home and a keychain of their own. macOS asks whether
+# talia may have the password: first the answer is "Deny", then "Always Allow", after which it must not ask again.
+import_cookies() {
+  pid=
+  import_trial
+  # On every way out: an app that goes on holds the server's tabs, and the next trial has none.
+  if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null; fi
+  # Its tab is the server's, which the next trial has too, and that one counts the tabs. The app has ended the session
+  # that it was given, so this has one of its own.
+  within 30 node "$here/looks/close-tabs.mjs" "$dir/close-session.json" media >> "$out/summary.txt" 2>&1 || error "import: its tab was not closed: $(tail -1 "$out/summary.txt")"
+}
+
+import_trial() {
+  local home log=$out/import.log port base password="made-up lamp oil" chain x y width height room before steps= way
+  at_home "$dir/import-session.json" import || return
+  cat > "$programs/named.swift" <<'SWIFT'
+import ApplicationServices
+import Foundation
+// named <process> <name> [press]: waits for what has this name, and presses its middle. A name with * at its end begins so.
+// The last one of that name: what lies over the rest, as the settings, a menu or a dialog, comes last. What lies under
+// the settings keeps its name too. So each press writes down what it found and where.
+let words = CommandLine.arguments
+let app = AXUIElementCreateApplication(pid_t(words[1])!)
+AXUIElementSetMessagingTimeout(app, 5)
+AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+let wanted = words[2]
+func value(_ of: AXUIElement, _ name: String) -> CFTypeRef? {
+  var found: CFTypeRef?
+  return AXUIElementCopyAttributeValue(of, name as CFString, &found) == .success ? found : nil
+}
+func names(_ of: AXUIElement) -> [String] {
+  [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap { value(of, $0) as? String }
+}
+func fits(_ name: String) -> Bool {
+  wanted.hasSuffix("*") ? name.hasPrefix(String(wanted.dropLast())) : name == wanted
+}
+func frame(_ of: AXUIElement) -> CGRect? {
+  var at = CGPoint.zero, size = CGSize.zero
+  guard let place = value(of, kAXPositionAttribute), let room = value(of, kAXSizeAttribute) else { return nil }
+  AXValueGetValue(place as! AXValue, .cgPoint, &at)
+  AXValueGetValue(room as! AXValue, .cgSize, &size)
+  return CGRect(origin: at, size: size)
+}
+func said(_ of: CGRect?) -> String {
+  of.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "none"
+}
+var seen: [String] = []
+var found: [AXUIElement] = []
+func find(_ from: AXUIElement) {
+  let own = names(from)
+  seen += own
+  if own.contains(where: fits) { found.append(from) }
+  for child in value(from, kAXChildrenAttribute) as? [AXUIElement] ?? [] { find(child) }
+}
+for _ in 0..<60 {
+  seen = []
+  for window in value(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
+    found = []
+    find(window)
+    guard let last = found.last else { continue }
+    if words.count > 3 {
+      // It may still be moving to its place.
+      var place = frame(last), rests = false
+      for _ in 0..<20 where !rests {
+        usleep(400_000)
+        let now = frame(last)
+        rests = now != nil && now == place
+        place = now
+      }
+      guard rests, let still = place else { continue }
+      let middle = CGPoint(x: still.midX, y: still.midY)
+      var there: AXUIElement?
+      AXUIElementCopyElementAtPosition(app, Float(middle.x), Float(middle.y), &there)
+      let places = found.map { said(frame($0)) }.joined(separator: "; ")
+      var hit = "nothing"
+      if let there { hit = names(there).filter { !$0.isEmpty }.joined(separator: " / ") + " at " + said(frame(there)) }
+      print("press '\(wanted)': \(found.count) of that name at \(places); pressed \(Int(middle.x)),\(Int(middle.y)), where the app says is: \(hit); window \(said(frame(window)))")
+      for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+        CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(100_000)
+      }
+    }
+    exit(0)
+  }
+  usleep(500_000)
+}
+print("no \(wanted) in: \(seen.filter { !$0.isEmpty }.joined(separator: " | "))")
+exit(1)
+SWIFT
+  # The window in which macOS asks for a password: its place and size.
+  cat > "$programs/question.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+for window in windows where window["kCGWindowOwnerName"] as? String == "SecurityAgent" {
+  guard let bounds = window["kCGWindowBounds"] as? NSDictionary, let place = CGRect(dictionaryRepresentation: bounds as CFDictionary), place.width > 200, place.height > 100 else { continue }
+  print(Int(place.minX), Int(place.minY), Int(place.width), Int(place.height))
+  exit(0)
+}
+if CommandLine.arguments.count > 1 { print("windows of:", windows.map { $0["kCGWindowOwnerName"] as? String ?? "?" }.joined(separator: ", ")) }
+exit(1)
+SWIFT
+  build named && build question || { error "import: what finds a button or the question was not built"; return; }
+  chain=$home/Library/Keychains/login.keychain-db
+  mkdir -p "$home/Library/Keychains" "$home/Library/Preferences"
+  {
+    HOME=$home within 20 security create-keychain -p made-up "$chain" &&
+      HOME=$home within 20 security list-keychains -d user -s "$chain" &&
+      HOME=$home within 20 security default-keychain -d user -s "$chain" &&
+      HOME=$home within 20 security set-keychain-settings "$chain" &&
+      HOME=$home within 20 security unlock-keychain -p made-up "$chain" &&
+      HOME=$home within 20 security add-generic-password -A -s "Helium Storage Key" -a Helium -w "$password" "$chain"
+  } >> "$out/capture.log" 2>&1 || { error "import: there is no made-up keychain: $(tail -2 "$out/capture.log")"; return; }
+  port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site")
+  opens() { # opens <which time>
+    : > "$log"
+    within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=own-tab --env "TALIA_APP_TRIAL_TAB=http://127.0.0.1:$port/door" \
+      --stdout "$dir/import.out" --stderr "$log" || { error "import, $1: the app could not be opened"; return 1; }
+    pid=
+    for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+    if [ -z "$pid" ] || ! said "$log" "talia: agents work in this app's browser tabs"; then error "import, $1: the server does not know the app"; tail -20 "$log"; return 1; fi
+    in_front
+  }
+  named() {
+    if within 90 "$programs/named" "$pid" "$@" > "$dir/named.txt" 2>&1; then cat "$dir/named.txt" >> "$out/import-presses.txt"; return 0; fi
+    cp "$dir/named.txt" "$out/named.txt"
+    error "import: $(head -c 3000 "$out/named.txt")"; picture import-failed; return 1
+  }
+  # The first import has a picture of each step.
+  step() { [ "$steps" != import-first ] || picture "$steps-$1"; }
+  chooses() { # chooses <value of the cookie> <name of the picture> [<the profile it goes into> passing]: as far as "Import"
+    made_up_helium "$home" "$1" "$password" ${4:+"$4"} || { error "import: there is no made-up Helium"; return 1; }
+    steps=$2
+    echo "$2" >> "$out/import-presses.txt"
+    keys 'keystroke "," using command down'
+    # A page's name in the list has what it is set to after it. "Browser" alone is the side panel under the settings.
+    named "Close settings" && step 1-settings && named "Browser, *" press && named "Add profile" && step 2-browser &&
+      named "Add profile" press && named Helium && picture "$2-menu" && named Helium press &&
+      named "Import from Helium" && step 3-dialog && named "${3:-Default, Existing profile}" press && picture "$2-choice" &&
+      named Import press
+  }
+  imports() { # As chooses. macOS has its answer by now.
+    chooses "$@" || return 1
+    if named "Imported 1 cookie"; then step 4-imported; return 0; fi
+    ! question > /dev/null || error "import, $2: macOS asks for the password again"
+    return 1
+  }
+  question() { within 20 "$programs/question" "$@"; }
+  asked() {
+    for _ in $(seq 40); do question > /dev/null && return 0; sleep 0.5; done
+    error "import: macOS did not ask for the password: $(question why)"; picture import-failed; return 1
+  }
+  # Answers as a person does, with the pointer and the keys. Fails if the question stays. The places are those of macOS 15.
+  answers() { # answers <deny|allow>
+    local left top wide high tries
+    for tries in 1 2 3; do
+      read -r left top wide high < <(question)
+      [ -n "$high" ] || return 0
+      echo "question, $1, $tries: at $left,$top ${wide}x$high" >> "$out/import-presses.txt"
+      if [ "$1" = allow ]; then
+        within 20 "$programs/press" $((left + 290)) $((top + 101))
+        keys 'keystroke "a" using command down'
+        keys 'keystroke "made-up"'
+        sleep 1
+        picture "import-question-$1-$tries"
+        within 20 "$programs/press" $((left + 145)) $((top + high - 30))
+      else
+        within 20 "$programs/press" $((left + 283)) $((top + high - 30))
+      fi
+      # It is over when none comes after it either.
+      for _ in $(seq 10); do sleep 1; question > /dev/null || { sleep 2; question > /dev/null || return 0; }; done
+    done
+    ! question > /dev/null
+  }
+  # If macOS takes no made-up presses there: what "Always Allow" writes down is written by its own tool, for this one
+  # password in the made-up keychain.
+  allows_without_question() {
+    local signed team
+    picture import-question-stays
+    kill -9 "$pid"
+    sleep 2
+    signed=$(codesign -dvvv "$app" 2>&1)
+    team=$(sed -n 's/^TeamIdentifier=//p' <<< "$signed")
+    if [ -n "$team" ] && [ "$team" != "not set" ]; then team=teamid:$team; else team=cdhash:$(sed -n 's/^CDHash=//p' <<< "$signed"); fi
+    HOME=$home within 20 security set-generic-password-partition-list -S "apple-tool:,apple:,$team" -a Helium -s "Helium Storage Key" \
+      -k made-up "$chain" >> "$out/capture.log" 2>&1 || { error "import: the made-up keychain did not take who may read: $(tail -2 "$out/capture.log")"; return 1; }
+    opens without-question
+  }
+  goes_back() { # goes_back [<button>]: the dialog is closed, and the page asked for once more.
+    named "${1:-Done}" press && step 5-done && named "Close settings" press
+    sleep 1
+    step 6-closed
+    touch_ 60 200
+    keys 'keystroke "l" using command down'; sleep 1
+    keys "keystroke \"http://127.0.0.1:$port/door\" & return"
+  }
+  opens first || return
+  shows "import: nobody is signed in before" '^tab .*/door "signed out" loading=false .* seen=true' || { picture import-failed; return; }
+  read -r _ x y width height < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
+  x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
+  way=
+  chooses open import-refused && asked || return
+  picture import-question
+  if answers deny; then
+    in_front
+    named "Couldn’t import from Helium" || return
+    picture import-refused
+    before=$(grep -c '^door' "$dir/site")
+    goes_back Close
+    for _ in $(seq 60); do [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && break; sleep 0.25; done
+    if [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && [ "$(grep '^door' "$dir/site" | tail -1)" != "door open" ]; then
+      note "ok      import: after \"Deny\" the app says so, and nothing was written"
+    else error "import: after \"Deny\" the page was not asked again, or is signed in: $(grep '^door' "$dir/site" | tail -5 | tr '\n' ';')"; fi
+    chooses open import-first && asked || return
+    # If the window took the presses and not the keys, it is gone too, and the app was refused.
+    if answers allow && in_front && within 40 "$programs/named" "$pid" "Imported 1 cookie" >> "$out/capture.log" 2>&1; then
+      way="\"Always Allow\" was pressed in macOS's own question"
+      step 4-imported
+    fi
+  else warn "import: \"Deny\" could not be pressed, so a refusal was not tried"; fi
+  if [ -z "$way" ]; then
+    allows_without_question || return
+    imports open import-first || return
+    way="macOS took no made-up answer to its question, so its tool wrote down that this app may read the password"
+  fi
+  note "        import: $way"
+  picture import-done
+  goes_back
+  shows "import: the page knows the sign-in that was imported" '^tab .*/door "signed in" loading=false .* seen=true' || { picture import-failed; return; }
+  picture import-signed-in
+  # Another value, so that what is there after the next one is that one's.
+  imports shut import-second || return
+  goes_back
+  shows "import: a later import takes its place" '^tab .*/door "signed out" loading=false .* seen=true' || { picture import-failed; return; }
+  imports open import-third || return
+  # At once, and without a word to it.
+  kill -9 "$pid"
+  sleep 1
+  opens again || return
+  shows "import: the sign-in is there after the app has ended right after the import" '^tab .*/door "signed in" loading=false .* seen=true' || { picture import-failed; return; }
+  picture import-again
+  # What a person is offered first: a new profile, which no tab has yet. The other one is signed out, so that only the
+  # new one can be signed in.
+  imports shut import-out || return
+  goes_back
+  shows "import: the usual profile is signed out again" '^tab .*/door "signed out" loading=false .* seen=true' || { picture import-failed; return; }
+  imports open import-new "New profile, Created for these cookies" passing || return
+  picture import-new-done
+  note "ok      import: macOS did not ask again, in four more imports and after a restart of the app"
+  named Done press && named "Close settings" press || return
+  sleep 1
+  keys 'keystroke "t" using command down'
+  named "Browser in a profile*" press && named Helium press || return
+  sleep 2
+  before=$(grep -c '^door' "$dir/site")
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://127.0.0.1:$port/door\" & return"
+  for _ in $(seq 60); do [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && break; sleep 0.25; done
+  picture import-new-tab
+  if [ "$(grep -c '^door' "$dir/site")" -gt "$before" ] && [ "$(grep '^door' "$dir/site" | tail -1)" = "door open" ]; then
+    note "ok      import: a tab of the new profile is signed in, by a cookie without an expiry"
+  else error "import: a tab of the new profile is not signed in: $(grep '^door' "$dir/site" | tail -5 | tr '\n' ';')"; fi
+  if grep -rqsF "$password" "$log" "$home/Library/Application Support/talia desktop" "$base"; then error "import: the made-up password is in a log or a file of talia's"
+  else note "ok      import: the password is in no log and no file of talia's"; fi
+}
+
 if [ "$only" = tab ]; then
   browser_tab
   agent_tab
+  import_cookies
+  server_again
+elif [ "$only" = import ]; then
+  appearance Light
+  site_and_press || error "import: there is no site, or what presses was not built"
+  import_cookies
   server_again
 else
   paste_from_finder
@@ -884,6 +1190,7 @@ if [ -z "$only" ]; then
   look web-page Light web-page
   # An app of an MCP server in the answer: it says itself what it can do.
   look mcp-app Light mcp-app
+  import_cookies
   server_again
 fi
 

@@ -143,6 +143,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::task_line_scenes::ALL,
     crate::pill_scenes::ALL,
     crate::preferences_scenes::ALL,
+    crate::browser_import_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
     crate::codex_setup_scenes::ALL,

@@ -174,11 +174,15 @@ struct Installed {
 
 /// `listSources`.
 pub(super) fn list(computer: &Computer) -> Vec<Source> {
-    let source = |id| Source {
+    let source = |id| one(computer, id);
+    SourceId::ALL.into_iter().map(source).collect()
+}
+
+pub(super) fn one(computer: &Computer, id: SourceId) -> Source {
+    Source {
         id,
         profiles: available(id, computer).map(|installed| installed.profiles),
-    };
-    SourceId::ALL.into_iter().map(source).collect()
+    }
 }
 
 /// The reading half of `importCookies`: it is looked again whether the browser is there and closed, and

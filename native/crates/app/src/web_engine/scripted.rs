@@ -75,7 +75,7 @@ impl Browsed {
 }
 
 /// All that were run, the oldest first: pages, and browser's tabs.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Scripted(
     pub Rc<RefCell<Vec<Rc<Page>>>>,
     pub Rc<RefCell<Vec<Rc<Browsed>>>>,
@@ -89,6 +89,8 @@ pub struct Scripted(
     pub Rc<RefCell<(Option<Tabs>, u32)>>,
     /// It is found out only with a tab that there is no engine.
     pub Rc<Cell<bool>>,
+    /// The cookies that were brought from other browsers, which a test answers for.
+    pub Rc<RefCell<Vec<tab::Import>>>,
 );
 
 impl Scripted {
@@ -140,6 +142,10 @@ impl Engine for Scripted {
 
     fn clear(&self, profile: &Profile, what: Clear) {
         self.2.borrow_mut().push((profile.clone(), what));
+    }
+
+    fn import(&self, import: tab::Import) {
+        self.7.borrow_mut().push(import);
     }
 
     fn forget(&self, server: &Path) -> io::Result<()> {

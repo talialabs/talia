@@ -22,9 +22,9 @@ on:
         description: Only one trial (`trial` says which), with the app that this run of the workflow has built, and nothing else
         default: ""
       trial:
-        description: With `built`, the red button (close) or a browser's tab in the system's web engine (tab)
+        description: With `built`, the red button (close) a browser's tab in the system's web engine (tab), or of these only the import of cookies (import)
         type: choice
-        options: [close, tab]
+        options: [close, tab, import]
         default: close
 
 concurrency:
@@ -175,7 +175,7 @@ jobs:
     if: ${{ inputs.mac != 'false' && !inputs.named && !inputs.built }}
     runs-on: macos-15
     # The server inside the app alone took 43 minutes here as it is released. All the building took 78 (Dec 26), and
-    # the trials below may take 55.
+    # the trials below may take 65.
     timeout-minutes: 135
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -218,7 +218,7 @@ jobs:
       - name: The app with a server
         if: ${{ !cancelled() }}
         # A step that hangs must not take the pictures with it.
-        timeout-minutes: 35
+        timeout-minutes: 45
         run: native/scripts/mac-run out/talia.app target/debug/talia pictures
       - name: The red button, and the ways back to the window
         if: ${{ !cancelled() }}
@@ -242,7 +242,7 @@ jobs:
   trial:
     if: ${{ inputs.built }}
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 32
     permissions:
       contents: read
       actions: read
@@ -259,13 +259,13 @@ jobs:
           github-token: ${{ github.token }}
       - run: ditto -x -k built/talia.zip out
       - name: The red button, and the ways back to the window
-        if: ${{ inputs.trial != 'tab' }}
+        if: ${{ inputs.trial == 'close' }}
         timeout-minutes: 10
         run: native/scripts/mac-close out/talia.app pictures/closed
       - name: A browser's tab
-        if: ${{ inputs.trial == 'tab' }}
-        timeout-minutes: 15
-        run: native/scripts/mac-run out/talia.app out/talia.app/Contents/MacOS/talia pictures tab
+        if: ${{ inputs.trial != 'close' }}
+        timeout-minutes: 25
+        run: native/scripts/mac-run out/talia.app out/talia.app/Contents/MacOS/talia pictures ${{ inputs.trial }}
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

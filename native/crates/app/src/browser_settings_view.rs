@@ -3,7 +3,7 @@
 use rune::{Color, El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
-use talia_native_client::browser_settings::profiles::{self, COUNT_MAX, INCOGNITO_ID, Profile};
+use talia_native_client::browser_settings::profiles::{self, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
@@ -11,6 +11,7 @@ use crate::app::browser_settings::Field;
 use crate::app::browser_settings_profiles::Named;
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
+use crate::browser_import_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, section, way_back};
@@ -18,10 +19,10 @@ use crate::settings_page::setting_noted;
 
 const SIZE: &str = "browser-default-viewport";
 
-pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let agents = section(look, main, layer, "browser", "Agents", Vec::new());
     let size = size(look, main, layer);
-    let profiles = profiles(look, main);
+    let profiles = profiles(look, app, main, layer);
     question(look, main, layer);
     let defaults = section(
         look,
@@ -205,25 +206,13 @@ fn small(
 }
 
 /// The list of profiles: the default one is marked, and each can be chosen, cleared or removed.
-fn profiles(look: &Look, main: &Main) -> El {
+fn profiles(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let device = main.device();
     let default = profiles::default_id(device);
     let all = profiles::all(device);
-    let full = device
-        .value(profiles::PROFILES)
-        .as_array()
-        .is_some_and(|made| made.len() >= COUNT_MAX);
-    let add = Button::new("New profile")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .disabled(full)
-        .build(look.paint())
-        .on_press(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.new_profile();
-            }
-        })
-        .key("browser-profile-new");
+    let full = profiles::is_full(device);
+    let importing = app.browser_import.is_importing();
+    let add = browser_import_view::menu(look, app, full).build(&look.kit, layer);
     let head = setting_noted(
         look,
         "Browser profiles",
@@ -239,7 +228,7 @@ fn profiles(look: &Look, main: &Main) -> El {
     let listed = all
         .into_iter()
         .filter(|one| one.id != INCOGNITO_ID)
-        .map(|one| profile(look, main, &one, one.id == default));
+        .map(|one| profile(look, main, &one, one.id == default, importing));
     let list = col()
         .key("browser-profile-list")
         .px(16.0)
@@ -288,7 +277,7 @@ fn name_field(look: &Look, edit: &TextEdit, one: &Profile) -> El {
         })
 }
 
-fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
+fn profile(look: &Look, main: &Main, one: &Profile, default: bool, importing: bool) -> El {
     let id = one.id.clone();
     let name = match main.profile_name_field(&one.id) {
         Some(edit) => name_field(look, edit, one),
@@ -302,7 +291,7 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
             .font(TINY)
             .color(look.muted)
     });
-    let off = !main.clears_profiles() || main.removing_profile(&id);
+    let off = importing || !main.clears_profiles() || main.removing_profile(&id);
     let (chosen, cleared, removed) = (id.clone(), id.clone(), id.clone());
     let choose = (!default).then(|| {
         small(
@@ -310,7 +299,7 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
             format!("browser-profile-choose:{id}"),
             "Set as default",
             format!("Set {} as default", one.name),
-            false,
+            importing,
             move |app| {
                 if let Some(main) = app.main_mut() {
                     main.make_default_profile(&chosen);

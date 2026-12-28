@@ -2,7 +2,7 @@
 //! upstream's `apps/desktop/src/preview/BrowserImport`, without its parts for Windows.
 //!
 //! These are sign-ins, so:
-//! - [`read`] asks the administrator's policy first, and one that cannot be used forbids.
+//! - [`list_now`] and [`read_now`] ask the administrator's policy first, and one that cannot be used forbids.
 //! - Only a profile that a listing made at that moment has is read, never a path that was handed in.
 //! - The source is opened to be read and nothing is written: upstream reads from a copy in a
 //!   temporary folder, here it is one read transaction, so that nothing has to be deleted.
@@ -11,10 +11,11 @@
 //!   files, and [`Cookie`] and the keys do not show what they hold.
 //!
 //! Everything here blocks, on the disk and for as long as the person needs for the system's question,
-//! except [`read`] and [`list`], which leave that to a thread of tokio's.
+//! so it is for a thread of its own.
 
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use talia_managed_policy::Places;
@@ -29,9 +30,12 @@ mod keys;
 mod running;
 mod safari;
 mod sources;
+pub mod wizard;
+mod writable;
 
 pub use keys::{Secret, Secrets};
 pub use sources::SourceId;
+pub use writable::{Count, Imported, Writable};
 
 /// The two systems the app is for. Both are compiled everywhere, so that both are tested everywhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +58,8 @@ pub struct Computer {
     /// The numbers this computer has. Asked only for a Firefox that has a lock.
     pub addresses: Arc<dyn Fn() -> Vec<IpAddr> + Send + Sync>,
     pub secrets: Arc<dyn Secrets>,
+    /// Opens the page of System Settings where a Mac's person switches on Full Disk Access.
+    pub asks_access: Arc<dyn Fn() -> bool + Send + Sync>,
     pub policy: Places,
     pub clock: Arc<dyn Clock>,
 }
@@ -80,10 +86,23 @@ impl Computer {
             host_name: running::host_name(),
             addresses: Arc::new(running::addresses),
             secrets: Arc::new(keys::OfTheSystem),
+            asks_access: Arc::new(open_full_disk_access),
             policy: Places::default(),
             clock: Arc::new(talia_prims::SystemClock::new()),
         }
     }
+}
+
+/// `MacPermission.ts`. False when it did not open.
+fn open_full_disk_access() -> bool {
+    let mut open = Command::new("/usr/bin/open");
+    open.arg(
+        "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles",
+    );
+    open.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    cfg!(target_os = "macos") && open.status().is_ok_and(|status| status.success())
 }
 
 /// Why nothing can be imported from a browser, or was not (`BrowserImportFailureReason`).
@@ -164,7 +183,7 @@ impl Refused {
 /// A profile of another browser.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceProfile {
-    /// Its folder, in that of the browser or with its whole path. What [`read`] is told.
+    /// Its folder, in that of the browser or with its whole path. What [`read_now`] is told.
     pub directory: String,
     pub name: String,
     /// None where they cannot be counted, as in Safari.
@@ -238,15 +257,18 @@ impl std::fmt::Debug for Jar {
     }
 }
 
-/// Every browser that upstream knows, in its order (`listSources`).
-pub async fn list(computer: Computer) -> Vec<Source> {
-    let listed = tokio::task::spawn_blocking(move || sources::list(&computer));
+/// Every browser that upstream knows, in its order (`listSources`), or `only` one of them.
+async fn list(computer: Computer, only: Option<SourceId>) -> Vec<Source> {
+    let listed = tokio::task::spawn_blocking(move || match only {
+        Some(id) => vec![sources::one(&computer, id)],
+        None => sources::list(&computer),
+    });
     listed.await.unwrap_or_default()
 }
 
 /// Why the administrator's policy forbids to import (`checkBrowserImportPolicy`), in words for the
 /// person; None where it does not.
-pub async fn forbidden(computer: &Computer) -> Option<String> {
+async fn forbidden(computer: &Computer) -> Option<String> {
     match talia_managed_policy::read(&computer.policy, &*computer.clock).await {
         Ok(policy) => { policy.filter(|policy| !policy.browser_cookie_import) }.map(|policy| {
             format!(
@@ -263,13 +285,38 @@ pub async fn forbidden(computer: &Computer) -> Option<String> {
 
 /// The cookies of a profile that [`list`] gave (the first half of `importCookies`). On a Mac and with
 /// a keyring the system may ask the person, which has no time limit.
-pub async fn read(computer: Computer, source: SourceId, directory: String) -> Result<Jar, Refused> {
+async fn read(computer: Computer, source: SourceId, directory: String) -> Result<Jar, Refused> {
     if let Some(words) = forbidden(&computer).await {
         return Err(Refused::Policy(words));
     }
     let read = tokio::task::spawn_blocking(move || sources::read(&computer, source, &directory));
     // It ends in a panic alone, whose own words are not for here.
     Ok(read.await.unwrap_or(Err(Reason::ReadFailed))?)
+}
+
+/// Waits for it on this thread, which has no tokio of its own.
+fn wait_for<T>(work: impl Future<Output = T>) -> Option<T> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    runtime.ok().map(|runtime| runtime.block_on(work))
+}
+
+/// The browsers, or `only` one of them, for a thread of the app's; or why the administrator's policy
+/// forbids it. Then nothing is looked at.
+pub fn list_now(computer: Computer, only: Option<SourceId>) -> Result<Vec<Source>, String> {
+    let listed = wait_for(async {
+        match forbidden(&computer).await {
+            Some(words) => Err(words),
+            None => Ok(list(computer, only).await),
+        }
+    });
+    listed.unwrap_or_else(|| Ok(Vec::new()))
+}
+
+/// The cookies of a profile that [`list_now`] gave, for a thread of the app's.
+pub fn read_now(computer: Computer, source: SourceId, directory: String) -> Result<Jar, Refused> {
+    wait_for(read(computer, source, directory)).unwrap_or(Err(Reason::ReadFailed.into()))
 }
 
 #[cfg(test)]

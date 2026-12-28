@@ -1550,6 +1550,8 @@ fn opened(app: &mut App, request: Request, tx: &mut Tx) {
 #[derive(Debug)]
 pub struct Start {
     request: Request,
+    /// Started for pictures or by a script.
+    is_tooling: bool,
     #[cfg(unix)]
     primary: Option<Primary>,
 }
@@ -1585,7 +1587,7 @@ pub fn claim(installed: Option<&Installed>) -> Result<Start, ExitCode> {
     let mut request = match parsed {
         Arguments::Ask(request) => request,
         // Pictures and scripts run by themselves.
-        Arguments::Alone => return Ok(Start::alone(Request::default())),
+        Arguments::Alone => return Ok(Start::of_tooling()),
         Arguments::Refused(why) => {
             eprintln!("talia: {why}");
             return Err(ExitCode::from(2));
@@ -1632,6 +1634,7 @@ pub fn claim_in(
             }
             Claimed::Runs(Start {
                 request,
+                is_tooling: false,
                 primary: Some(primary),
             })
         }
@@ -1687,9 +1690,26 @@ impl Start {
     fn alone(request: Request) -> Self {
         Self {
             request,
+            is_tooling: false,
             #[cfg(unix)]
             primary: None,
         }
+    }
+
+    /// A start with an option for pictures or scripts.
+    #[must_use]
+    pub fn of_tooling() -> Self {
+        Self {
+            is_tooling: true,
+            ..Self::alone(Request::default())
+        }
+    }
+
+    /// Whether what is pressed in it is pressed by a person: not where an option, or the socket that
+    /// Rune takes from `RUNE_INSPECT_SOCKET`, lets a program show a scene or press the buttons.
+    #[must_use]
+    pub fn is_by_hand(&self, inspected: Option<&OsStr>) -> bool {
+        !self.is_tooling && inspected.is_none_or(OsStr::is_empty)
     }
 
     /// Runs the app until it is quit. `installed`: where it lies, when a release has it so.
@@ -1707,6 +1727,12 @@ impl Start {
         let is_alone = true;
         let found = updater::Found::at_start(installed, is_alone, &Store::in_home(&crate::home()));
         let host = crate::host();
+        // The sign-ins of other browsers are for a person alone: no other start can look at them.
+        if self.is_by_hand(std::env::var_os("RUNE_INSPECT_SOCKET").as_deref()) {
+            let computer = talia_native_client::browser_import::Computer::this();
+            host.handle()
+                .update(|app, _| app.browser_import.computer = Some(computer));
+        }
         first(host.handle());
         if updater::turned_off() {
             host.handle().update(|app, _| app.turn_updates_off());

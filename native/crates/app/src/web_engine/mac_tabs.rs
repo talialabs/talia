@@ -15,15 +15,17 @@ use talia_native_client::browser::driver::{self, MacEdit, Order};
 use talia_native_client::browser::rules;
 use talia_native_client::browser::stand_in::{self, StandIn};
 use talia_native_client::browser_extras::Scheme;
+use talia_native_client::browser_import::SameSite;
 use wry::tab::{
-    Button, Clears, Downloads, Lead, MenuEdit, Names, Point, Press, Rules, Said, Scripts, Store,
-    Stroke, Tab as View,
+    Button, Clears, Cookie, Downloads, Lead, MenuEdit, Names, Point, Press, Rules, Said, Scripts,
+    Store, Stroke, Tab as View,
 };
 
 use super::system::has_corners;
 use super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, MOST_PIXELS, Mark, News,
-    Opened, Place, Profile, Question, Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, Import, MOST_PIXELS,
+    Mark, News, Opened, Place, Profile, Question, Tab, all_gone, failure, is_gone, mark_gone,
+    remove_profile,
 };
 use super::{Lost, Web};
 use crate::app::App;
@@ -92,39 +94,50 @@ impl Names for There {
     }
 }
 
+/// The store of a profile, and its folder. None before macOS 14.
+fn kept(folder: &Path, number: u128) -> io::Result<Option<Store>> {
+    // Its server was removed and is there again.
+    let was_gone = is_gone(folder);
+    if was_gone {
+        remove_profile(folder)?;
+    }
+    std::fs::create_dir_all(folder)?;
+    let store = Store::kept(number.to_be_bytes());
+    Ok(store.inspect(|store| {
+        if was_gone {
+            store.clear(Clears::All);
+        }
+    }))
+}
+
 fn not_started() -> Lost {
     Lost::Engine("macOS did not start its web engine.".to_owned())
 }
 
 impl Browsers {
-    fn has(&self, opened: &Opened) -> Result<(Has, StandIn), Lost> {
+    /// The store of a profile, which stays until the app ends: with it goes what is only in memory.
+    fn has(
+        &self,
+        profile: &Profile,
+        downloads: &Path,
+        with_server: bool,
+    ) -> Result<(Has, StandIn), Lost> {
         let failed = |error: io::Error| Lost::Engine(error.to_string());
         let mut stores = self.stores.borrow_mut();
-        if let Some((keeps, names)) = stores.get(&opened.profile)
+        if let Some((keeps, names)) = stores.get(profile)
             && let Some(there) = keeps.has()
         {
-            there.0.is_here(opened.with_server);
+            there.0.is_here(with_server);
             return Ok((there, names.clone()));
         }
-        let store = match &opened.profile {
-            Profile::Kept(folder, number) => {
-                // Its server was removed and is there again.
-                let was_gone = is_gone(folder);
-                if was_gone {
-                    remove_profile(folder).map_err(failed)?;
-                }
-                std::fs::create_dir_all(folder).map_err(failed)?;
-                // Before macOS 14 a profile is kept only as long as the app runs.
-                let store = Store::kept(number.to_be_bytes()).or_else(Store::passing);
-                store.inspect(|store| {
-                    if was_gone {
-                        store.clear(Clears::All);
-                    }
-                })
-            }
+        let store = match profile {
+            // Before macOS 14 a profile is kept only as long as the app runs.
+            Profile::Kept(folder, number) => kept(folder, *number)
+                .map_err(failed)?
+                .or_else(Store::passing),
             Profile::Incognito(_) => Store::passing(),
         };
-        let names = match &opened.profile {
+        let names = match profile {
             Profile::Kept(_, number) => StandIn::new(*number),
             Profile::Incognito(_) => StandIn::passing(),
         };
@@ -134,21 +147,22 @@ impl Browsers {
             here: rules::server_here(),
             elsewhere: rules::server_elsewhere(),
         };
-        let store = Rc::new(store.of_another(there, rules, opened.with_server));
+        let store = Rc::new(store.of_another(there, rules, with_server));
         let number = self.count.replace(self.count.get() + 1);
-        let downloads = opened.downloads.join(number.to_string());
+        let downloads = downloads.join(number.to_string());
         std::fs::create_dir_all(&downloads).map_err(failed)?;
         let has = (store, Downloads::new(&downloads));
-        let keeps = match &opened.profile {
+        let keeps = match profile {
             Profile::Kept(..) => Keeps::On(has.clone()),
             Profile::Incognito(_) => Keeps::WithTabs(Rc::downgrade(&has.0), Rc::downgrade(&has.1)),
         };
-        stores.insert(opened.profile.clone(), (keeps, names.clone()));
+        stores.insert(profile.clone(), (keeps, names.clone()));
         Ok((has, names))
     }
 
     pub(super) fn open(&self, opened: &Opened) -> Result<Rc<dyn Tab>, Lost> {
-        let ((store, downloads), names) = self.has(opened)?;
+        let ((store, downloads), names) =
+            self.has(&opened.profile, &opened.downloads, opened.with_server)?;
         let waker = opened.waker.clone();
         let wakes: Rc<dyn Fn()> = Rc::new(move || {
             if let Some(waker) = &waker {
@@ -186,6 +200,38 @@ impl Browsers {
         if let Some(store) = there {
             store.clear(what);
         }
+    }
+
+    pub(super) fn import(&self, import: Import) {
+        // Only the server on this computer has cookies imported.
+        let has = self.has(&import.profile, &import.downloads, true);
+        let Ok(((store, _), _)) = has else {
+            return;
+        };
+        let cookies = import.cookies.iter().map(|one| Cookie {
+            name: &one.name,
+            value: &one.value,
+            host: &one.host,
+            is_for_domain: one.is_for_domain,
+            path: &one.path,
+            is_secure: one.secure,
+            is_http_only: one.http_only,
+            expires: one.expires,
+            same_site: match one.same_site {
+                SameSite::Strict => Some("strict"),
+                SameSite::Lax => Some("lax"),
+                // WebKit has no word for it: without one it is that.
+                SameSite::None | SameSite::Unspecified => None,
+            },
+        });
+        let (done, waker) = (import.done, import.waker);
+        store.import(cookies, move |refused| {
+            if done.send(refused).is_ok()
+                && let Some(waker) = &waker
+            {
+                waker();
+            }
+        });
     }
 
     pub(super) fn forget(&self, server: &Path) -> io::Result<()> {

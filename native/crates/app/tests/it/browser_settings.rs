@@ -33,6 +33,12 @@ fn choose(runtime: &mut Runtime<App>, id: &str, option: usize) {
     press(runtime, &format!("set-{id}-option-{option}"));
 }
 
+/// "Add profile", "Blank profile".
+fn blank_profile(runtime: &mut Runtime<App>) {
+    press(runtime, "browser-profile-new-trigger");
+    press(runtime, "browser-profile-blank");
+}
+
 fn type_over(runtime: &mut Runtime<App>, key: &str, words: &str) {
     press(runtime, key);
     let all = Mods {
@@ -263,7 +269,7 @@ fn lost() -> Refusal {
 #[test]
 fn a_profile_is_made_named_chosen_and_used() {
     let mut runtime = scene("settings-browser");
-    press(&mut runtime, "browser-profile-new");
+    blank_profile(&mut runtime);
     type_over(&mut runtime, "browser-profile-name:profile-1", "Work");
     press(&mut runtime, "browser-profile-choose:profile-1");
     let tab = open_tab(&mut runtime);
@@ -280,7 +286,7 @@ fn every_button_of_a_profile_stays_on_a_narrow_page() {
     for width in [700.0, SIZE.0] {
         let size = (width, 1100.0);
         let mut runtime = crate::scene_in("settings-browser", size, || scenes::NOW);
-        press(&mut runtime, "browser-profile-new");
+        blank_profile(&mut runtime);
         let all = runtime.elements();
         let rect = |key: &str| {
             let one = (all.iter()).filter(|one| !one.exiting);
@@ -303,7 +309,7 @@ fn every_button_of_a_profile_stays_on_a_narrow_page() {
 #[test]
 fn a_profile_is_removed_only_once_the_server_has_deleted_its_data() {
     let (_home, mut runtime) = alone();
-    press(&mut runtime, "browser-profile-new");
+    blank_profile(&mut runtime);
     // The press that opened the question, pressed again, answers nothing.
     runtime.click("browser-profile-remove:profile-1");
     runtime.frame(crate::FRAME);
@@ -365,7 +371,7 @@ fn clearing_a_profile_says_when_it_is_done_and_keeps_it() {
 #[test]
 fn the_default_goes_back_when_its_profile_is_removed() {
     let mut runtime = scene("settings-browser");
-    press(&mut runtime, "browser-profile-new");
+    blank_profile(&mut runtime);
     press(&mut runtime, "browser-profile-choose:profile-1");
     confirm(&mut runtime, "browser-profile-remove:profile-1");
     answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
@@ -405,7 +411,7 @@ fn far_clears(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
 #[test]
 fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
     let (_home, mut runtime) = two_servers();
-    press(&mut runtime, "browser-profile-new");
+    blank_profile(&mut runtime);
     press(&mut runtime, "browser-profile-remove:profile-1");
     assert_eq!(
         text_of(&runtime, "browser-profile-also").as_deref(),
@@ -526,7 +532,7 @@ fn what_another_running_app_kept_is_not_written_over() {
     settle(&mut runtime);
     let theirs = json!([{"id": "theirs", "name": "Theirs", "kind": "persistent"}]);
     { Store::in_home(home.path()).change_device(PROFILES, |_| theirs) }.expect("written");
-    press(&mut runtime, "browser-profile-new");
+    blank_profile(&mut runtime);
     let kept = store.device().value(PROFILES);
     let names: Vec<&Value> = kept.as_array().into_iter().flatten().collect();
     assert_eq!(names.len(), 2, "{kept}");
@@ -562,7 +568,7 @@ fn with_auto_show_off_the_page_floats_only_when_asked_to() {
 #[test]
 fn a_report_the_server_does_not_take_is_said() {
     let mut runtime = scene("settings-browser");
-    press(&mut runtime, "browser-profile-new");
+    blank_profile(&mut runtime);
     let refused = Refusal {
         // No error of its own: the server died on it.
         tag: String::new(),

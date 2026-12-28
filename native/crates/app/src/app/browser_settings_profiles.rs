@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use rune::TextEdit;
 use serde_json::Value;
+use talia_native_client::browser_import::Reason;
 use talia_native_client::browser_settings::profiles::{self, DEFAULT, PROFILES};
 use talia_native_client::client::NOT_REACHED;
 use talia_native_client::connection::State as Connection;
@@ -177,13 +178,38 @@ impl Main {
         self.change_profiles(|device| profiles::created(device, &id, "New profile"));
     }
 
-    /// Changes the list of profiles as the file has it now.
-    fn change_profiles(&mut self, change: impl FnOnce(&Device) -> Option<Value>) {
+    /// Lists a profile that cookies were imported into, and gives its name.
+    ///
+    /// # Errors
+    /// When there are too many by now, or the list cannot be kept. Then it is as it was.
+    pub(super) fn adds_imported(&mut self, id: &str, name: &str) -> Result<String, Reason> {
+        let before = self.device().value(PROFILES);
+        let mut is_full = false;
+        let kept = self.change_profiles(|device| {
+            let list = profiles::created(device, id, name);
+            is_full = list.is_none();
+            list
+        });
+        if is_full {
+            return Err(Reason::ProfileLimitReached);
+        }
+        if !kept {
+            self.set_unkept(PROFILES, before);
+            return Err(Reason::ProfileNotSaved);
+        }
+        self.sync_profile_names();
+        let all = profiles::all(self.device());
+        let made = all.into_iter().find(|one| one.id == id);
+        made.map(|one| one.name).ok_or(Reason::ProfileNotSaved)
+    }
+
+    /// Changes the list of profiles as the file has it now. False when that could not be kept.
+    fn change_profiles(&mut self, change: impl FnOnce(&Device) -> Option<Value>) -> bool {
         self.change_preference(PROFILES, |kept| {
             let mut device = Device::default();
             device.set(PROFILES, kept.clone());
             change(&device).unwrap_or(kept)
-        });
+        })
     }
 
     pub fn make_default_profile(&mut self, id: &str) {
@@ -285,6 +311,10 @@ impl App {
     }
 
     pub fn ask_about_profile(&mut self, id: &str, remove: bool) {
+        // Cookies may be on their way into it.
+        if self.browser_import.is_importing() {
+            return;
+        }
         let others = self.other_servers();
         if let Some(main) = self.main_mut() {
             main.ask_about_profile(id, remove, others);
@@ -293,6 +323,9 @@ impl App {
 
     /// The question was answered with yes: every server that is reached deletes the data.
     pub fn clear_profile_confirmed(&mut self, clock: f64) {
+        if self.browser_import.is_importing() {
+            return;
+        }
         let others = self.other_servers();
         let known: Vec<String> = { self.machines.known.iter() }
             .map(|one| one.environment_id.clone())

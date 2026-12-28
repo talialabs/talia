@@ -58,6 +58,9 @@ talia-native-display.workspace = true
 rune-host.workspace = true
 
 [dev-dependencies]
+# A made-up browser whose cookies are imported (tests/it/browser_import.rs).
+rusqlite.workspace = true
+talia-managed-policy.workspace = true
 # Even trackpad steps (tests/it/even_scroll.rs), and the rhythm of frames (tests/it/frame_rhythm.rs).
 rune-host.workspace = true
 # The stand-in for the services of Talia Connect (tests/it/connect.rs).

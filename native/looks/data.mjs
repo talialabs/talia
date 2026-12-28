@@ -42,7 +42,7 @@ function makeClock(path) {
 }
 
 /** One socket: `call` for an answer, `first` for the first item of a stream. */
-async function connect(origin, token) {
+export async function connect(origin, token) {
   const url = `${origin.replace(/^http/, "ws")}/ws?orchestrationProtocol=2`;
   const socket = new WebSocket(url, { headers: { authorization: `Bearer ${token}` } });
   const waiting = new Map();
