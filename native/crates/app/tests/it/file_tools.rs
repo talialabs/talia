@@ -964,7 +964,7 @@ fn a_long_link_of_an_archive_stays_left_of_the_size() {
     let number = calls(&runtime, "assets.createUrl")[before].0;
     let url = json!({"relativeUrl": "/api/assets/token/far.tar", "expiresAt": 1});
     answered(&mut runtime, number, url);
-    let Server::Scripted(actions) = &main_of(&runtime).server else {
+    let talia_native::app::Server::Scripted(actions) = &main_of(&runtime).server else {
         panic!("a scene has no server");
     };
     let fetched = actions.iter().rev().find_map(|action| match action {
