@@ -1339,7 +1339,10 @@ static void add_cookie(guint number, char **words, guint count) {
   }
   guint at = import->count++;
   SoupCookie *cookie = count < 8 ? NULL : soup_cookie_new(words[0], words[1], words[2], words[3], -1);
-  if (!cookie) {
+  /* libsoup drops one for a whole public suffix, such as github.io, and does not say so. */
+  const char *domain = cookie ? soup_cookie_get_domain(cookie) : NULL;
+  if (!domain || (!g_hostname_is_ip_address(domain) && soup_tld_domain_is_public_suffix(domain))) {
+    g_clear_pointer(&cookie, soup_cookie_free);
     not_added(import, at);
     return;
   }

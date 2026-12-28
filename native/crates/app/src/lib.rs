@@ -557,9 +557,6 @@ fn host_in(
             app.settle_browser();
         }
         app.web_engine = notify.then(web_engine::machine).flatten();
-        // Only the app itself: a picture or a test never looks at the browsers of this computer.
-        app.browser_import.computer =
-            notify.then(talia_native_client::browser_import::Computer::this);
         app.sweep_pages();
         app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.

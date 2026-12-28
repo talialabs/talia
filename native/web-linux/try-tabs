@@ -93,11 +93,13 @@ cat >"$work/steps" <<END
 > cookie 7 brought from%20there 127.0.0.1 / $hour lax 0 1
 > cookie 7 elsewhere x other.test / $hour lax 0 0
 > cookie 7 passing x 127.0.0.1 /  lax 0 0
+> cookie 7 suffix x github.io / $hour lax 1 0
 > cookies 7
-until imported|7|
+until imported|7|3
 END
 run "$work/import" "$work/steps"
-heard 'imported\|7\|'
+# libsoup would drop the last one and say that it is in.
+heard 'imported\|7\|3'
 never 'brought|there'
 cat >"$work/steps" <<'END'
 > here 0 1

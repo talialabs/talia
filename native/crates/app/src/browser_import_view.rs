@@ -412,5 +412,7 @@ fn foot(look: &Look, app: &App, wizard: &Wizard) -> Option<El> {
             )
             .collect(),
     };
-    Some(row().gap(8.0).justify_end().children(buttons))
+    // What stands above it comes and goes.
+    let foot = row().key("browser-import-foot").gap(8.0);
+    Some(foot.justify_end().children(buttons))
 }

@@ -115,23 +115,29 @@ fn not_started() -> Lost {
 }
 
 impl Browsers {
-    fn has(&self, opened: &Opened) -> Result<(Has, StandIn), Lost> {
+    /// The store of a profile, which stays until the app ends: with it goes what is only in memory.
+    fn has(
+        &self,
+        profile: &Profile,
+        downloads: &Path,
+        with_server: bool,
+    ) -> Result<(Has, StandIn), Lost> {
         let failed = |error: io::Error| Lost::Engine(error.to_string());
         let mut stores = self.stores.borrow_mut();
-        if let Some((keeps, names)) = stores.get(&opened.profile)
+        if let Some((keeps, names)) = stores.get(profile)
             && let Some(there) = keeps.has()
         {
-            there.0.is_here(opened.with_server);
+            there.0.is_here(with_server);
             return Ok((there, names.clone()));
         }
-        let store = match &opened.profile {
+        let store = match profile {
             // Before macOS 14 a profile is kept only as long as the app runs.
             Profile::Kept(folder, number) => kept(folder, *number)
                 .map_err(failed)?
                 .or_else(Store::passing),
             Profile::Incognito(_) => Store::passing(),
         };
-        let names = match &opened.profile {
+        let names = match profile {
             Profile::Kept(_, number) => StandIn::new(*number),
             Profile::Incognito(_) => StandIn::passing(),
         };
@@ -141,21 +147,22 @@ impl Browsers {
             here: rules::server_here(),
             elsewhere: rules::server_elsewhere(),
         };
-        let store = Rc::new(store.of_another(there, rules, opened.with_server));
+        let store = Rc::new(store.of_another(there, rules, with_server));
         let number = self.count.replace(self.count.get() + 1);
-        let downloads = opened.downloads.join(number.to_string());
+        let downloads = downloads.join(number.to_string());
         std::fs::create_dir_all(&downloads).map_err(failed)?;
         let has = (store, Downloads::new(&downloads));
-        let keeps = match &opened.profile {
+        let keeps = match profile {
             Profile::Kept(..) => Keeps::On(has.clone()),
             Profile::Incognito(_) => Keeps::WithTabs(Rc::downgrade(&has.0), Rc::downgrade(&has.1)),
         };
-        stores.insert(opened.profile.clone(), (keeps, names.clone()));
+        stores.insert(profile.clone(), (keeps, names.clone()));
         Ok((has, names))
     }
 
     pub(super) fn open(&self, opened: &Opened) -> Result<Rc<dyn Tab>, Lost> {
-        let ((store, downloads), names) = self.has(opened)?;
+        let ((store, downloads), names) =
+            self.has(&opened.profile, &opened.downloads, opened.with_server)?;
         let waker = opened.waker.clone();
         let wakes: Rc<dyn Fn()> = Rc::new(move || {
             if let Some(waker) = &waker {
@@ -196,17 +203,9 @@ impl Browsers {
     }
 
     pub(super) fn import(&self, import: Import) {
-        let Profile::Kept(folder, number) = &import.profile else {
-            return;
-        };
-        let there = { self.stores.borrow().get(&import.profile) }
-            .and_then(|(keeps, _)| keeps.has())
-            .map(|(store, _)| store);
-        let store = there.or_else(|| {
-            let kept = kept(folder, *number).ok().flatten();
-            kept.map(Rc::new)
-        });
-        let Some(store) = store else {
+        // Only the server on this computer has cookies imported.
+        let has = self.has(&import.profile, &import.downloads, true);
+        let Ok(((store, _), _)) = has else {
             return;
         };
         let cookies = import.cookies.iter().map(|one| Cookie {
@@ -226,10 +225,7 @@ impl Browsers {
             },
         });
         let (done, waker) = (import.done, import.waker);
-        // It lasts until they are in it, whether or not a tab has it.
-        let held = Rc::clone(&store);
         store.import(cookies, move |refused| {
-            let _ = &held;
             if done.send(refused).is_ok()
                 && let Some(waker) = &waker
             {

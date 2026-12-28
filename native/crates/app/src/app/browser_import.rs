@@ -95,7 +95,8 @@ struct Work {
 }
 
 enum Heard {
-    Listed(u64, Result<Vec<Source>, String>),
+    /// The number, whether every browser was looked at, and what was found.
+    Listed(u64, bool, Result<Vec<Source>, String>),
     Read(Result<Jar, Refused>),
     /// Whether System Settings opened.
     Opened(bool),
@@ -131,14 +132,15 @@ impl State {
         started.is_ok()
     }
 
-    /// Looks for browsers, and gives the number of the listing.
-    fn looks(&mut self, waker: Option<Waker>) -> u64 {
+    /// Looks for browsers, or at one alone, and gives the number of the listing.
+    fn looks(&mut self, waker: Option<Waker>, only: Option<SourceId>) -> u64 {
         self.listed += 1;
         let number = self.listed;
         let computer = self.computer.clone();
         let list = move || {
-            let found = computer.map_or_else(|| Ok(Vec::new()), list_now);
-            Heard::Listed(number, found)
+            let found =
+                computer.map_or_else(|| Ok(Vec::new()), |computer| list_now(computer, only));
+            Heard::Listed(number, only.is_none(), found)
         };
         if !self.work(waker, list) && self.found.is_none() {
             self.found = Some(Ok(Vec::new()));
@@ -167,7 +169,7 @@ impl App {
         if let Some(engine) = engine {
             engine.tries_tabs(false, waker.clone());
         }
-        self.browser_import.looks(waker);
+        self.browser_import.looks(waker, None);
     }
 
     pub(crate) fn close_add_profile(&mut self) {
@@ -270,7 +272,8 @@ impl App {
     pub(crate) fn import_targets(&self) -> Vec<profiles::Profile> {
         let all = self.main().map(|main| profiles::all(main.device()));
         let mut all = all.unwrap_or_default();
-        all.retain(|one| one.id != profiles::INCOGNITO_ID);
+        let goes = |id: &str| self.main().is_some_and(|main| main.removing_profile(id));
+        all.retain(|one| one.id != profiles::INCOGNITO_ID && !goes(&one.id));
         all
     }
 
@@ -311,7 +314,7 @@ impl App {
             _ => return,
         };
         let waker = self.main().and_then(|main| main.web_engine().1);
-        let number = self.browser_import.looks(waker);
+        let number = self.browser_import.looks(waker, None);
         if let Some(wizard) = &mut self.browser_import.wizard {
             wizard.step = Step::Checking(check);
             wizard.waits = Some(number);
@@ -444,8 +447,10 @@ impl App {
     }
 
     fn drop_imported(&self, environment: &str, id: &str) {
-        let main = self.main();
-        if let Some((main, engine)) = main.and_then(|main| Some((main, main.web_engine().0?))) {
+        // Whichever server is shown by now: they have one engine.
+        let parked = self.machines.every_parked_by_id().map(|(_, main)| main);
+        let mut all = self.main().into_iter().chain(parked);
+        if let Some((main, engine)) = all.find_map(|main| Some((main, main.web_engine().0?))) {
             let profile: Profile = main.profile_named(environment, id);
             engine.clear(&profile, Clear::All);
         }
@@ -457,7 +462,9 @@ impl App {
         while let Some(heard) = self.import_heard() {
             changed = true;
             match heard {
-                Heard::Listed(number, found) => self.import_listed(number, found),
+                Heard::Listed(number, is_whole, found) => {
+                    self.import_listed(number, is_whole, found);
+                }
                 Heard::Read(Ok(jar)) => self.import_writes(jar),
                 Heard::Read(Err(refused)) => self.import_ends(Err(refused)),
                 Heard::Opened(is_open) => {
@@ -494,7 +501,7 @@ impl App {
         heard.try_recv().ok()
     }
 
-    fn import_listed(&mut self, number: u64, found: Result<Vec<Source>, String>) {
+    fn import_listed(&mut self, number: u64, is_whole: bool, found: Result<Vec<Source>, String>) {
         let state = &mut self.browser_import;
         if let Some(wizard) = state
             .wizard
@@ -524,7 +531,7 @@ impl App {
                 _ => {}
             }
         }
-        if number == state.listed {
+        if is_whole && number == state.listed {
             state.found = Some(found);
         }
     }
@@ -532,6 +539,7 @@ impl App {
     /// While Full Disk Access is asked for: whether it is there by now.
     fn import_looks(&mut self, now: Millis) {
         let waker = self.main().and_then(|main| main.web_engine().1);
+        let is_unseen = self.unseen;
         let state = &mut self.browser_import;
         let Some(wizard) = &mut state.wizard else {
             return;
@@ -541,11 +549,12 @@ impl App {
             return;
         }
         // Also while System Settings is in front: this window can be seen beside it.
-        if wizard.waits.is_some() || wizard.looks_at.is_some_and(|at| now < at) {
+        if is_unseen || wizard.waits.is_some() || wizard.looks_at.is_some_and(|at| now < at) {
             return;
         }
         wizard.looks_at = Some(now + LOOKS_EVERY);
-        let number = state.looks(waker);
+        let only = Some(wizard.source.id);
+        let number = state.looks(waker, only);
         if let Some(wizard) = &mut state.wizard {
             wizard.waits = Some(number);
         }
@@ -554,7 +563,9 @@ impl App {
     /// When it is to be looked again.
     pub(super) fn import_due(&self) -> Option<Millis> {
         let wizard = self.browser_import.wizard.as_ref()?;
-        wizard.looks_at.filter(|_| wizard.waits.is_none())
+        wizard
+            .looks_at
+            .filter(|_| wizard.waits.is_none() && !self.unseen)
     }
 
     /// The page was left: nothing goes on that nobody sees, but for an import.

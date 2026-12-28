@@ -1,6 +1,7 @@
 //! Cookies of another browser for a profile of the browser here, by the buttons that a person presses.
 //! The other browser is a made-up one in a folder that is thrown away.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,6 +11,7 @@ use std::time::Instant;
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_managed_policy::Places;
+use talia_native::app::outside::{Claimed, Start, claim_in};
 use talia_native::app::{App, poll};
 use talia_native::web_engine::scripted::Scripted;
 use talia_native::web_engine::tab::{Clear, Import, Tabs};
@@ -17,6 +19,7 @@ use talia_native_client::Store;
 use talia_native_client::browser_import::{Computer, Platform, Reason, Secret, Secrets};
 use talia_native_client::browser_settings::ON_THIS_COMPUTER;
 use talia_native_client::browser_settings::profiles::PROFILES;
+use talia_native_client::outside::Request;
 use talia_native_testing::PATIENCE;
 
 use crate::window::main_of;
@@ -114,6 +117,8 @@ fn trial_in(scene: &str, secrets: MadeUp) -> Trial {
         main.load_preferences(store);
         main.set_web_engine(Some(Rc::new(mine)), None);
         main.note_server_here(Some(state));
+        // As the app has it once it is connected.
+        main.quotes.environment = "env-here".into();
     });
     settle(&mut runtime);
     Trial {
@@ -507,10 +512,24 @@ fn only_a_press_of_the_person_leads_to_the_browsers_of_this_computer() {
         [
             "app/browser_import.rs: list_now",
             "app/browser_import.rs: read_now",
+            "app/outside.rs: Computer::this",
             "browser_import_view.rs: Press(())",
-            "lib.rs: Computer::this",
         ]
     );
+}
+
+/// A program could press the buttons there, or have the dialog shown as a scene.
+#[test]
+fn an_app_that_a_program_can_drive_has_no_computer() {
+    assert!(!Start::of_tooling().is_by_hand(None));
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("own"));
+    let Claimed::Runs(start) = claim_in(&store, Request::default(), None, false) else {
+        panic!("no other app runs");
+    };
+    assert!(start.is_by_hand(None));
+    assert!(start.is_by_hand(Some(OsStr::new(""))));
+    assert!(!start.is_by_hand(Some(OsStr::new("/run/inspect"))));
 }
 
 #[test]
