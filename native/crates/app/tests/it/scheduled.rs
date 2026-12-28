@@ -886,8 +886,9 @@ fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
     let mut early = known.clone();
     early["providers"] = json!([]);
     let model = |runtime: &Runtime<App>| {
-        let editor = main_of(runtime).task_editor().expect("the form");
-        editor.form.model.clone()
+        let main = main_of(runtime);
+        assert!(main.task_editor().is_some());
+        main.form_model()
     };
     runtime.update(|app, _| app.main_mut().expect("main").set_config(&early));
     click(&mut runtime, "new-task");
@@ -950,16 +951,59 @@ fn another_project_of_a_task_that_has_the_account_off_gets_another_model() {
     write(&mut runtime, "task-form-title", "Count");
     write(&mut runtime, "task-form-prompt", "Count the lamps.");
     click(&mut runtime, "task-form-checkout");
-    let choose = |runtime: &mut Runtime<App>, project: &'static str| {
-        runtime.update(move |app, _| app.main_mut().expect("main").choose_task_project(project));
-        settle(runtime);
-    };
-    choose(&mut runtime, "p2");
+    choose_project(&mut runtime, "p2");
     assert!(!accounts(&mut runtime).contains(&"claudeAgent".to_owned()));
-    // Back again, what was chosen first holds.
-    choose(&mut runtime, "p1");
+    choose_project(&mut runtime, "p1");
     assert!(accounts(&mut runtime).contains(&"claudeAgent".to_owned()));
     assert_eq!(saved_account(&mut runtime), "claudeAgent");
+}
+
+fn choose_project(runtime: &mut Runtime<App>, project: &'static str) {
+    runtime.update(move |app, _| app.main_mut().expect("main").choose_task_project(project));
+    settle(runtime);
+}
+
+/// The model that a task starts with is nobody's choice: another project has its own.
+#[test]
+fn a_task_that_nobody_chose_a_model_for_starts_as_its_project_does() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p1");
+    click(&mut runtime, "new-task");
+    let account = |runtime: &Runtime<App>| {
+        let model = main_of(runtime).form_model().expect("a model");
+        model.instance_id
+    };
+    assert_eq!(account(&runtime), "codex");
+    choose_project(&mut runtime, "p2");
+    assert_eq!(account(&runtime), "claudeAgent");
+    // "Automatic" of the project's own still lets the one for all go first.
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["settings"]["defaultModelSelection"] =
+        json!({"instanceId": "codex", "model": "gpt-6-sol"});
+    config["settings"]["projectSettingsOverrides"]["p2"] = json!({"defaultModelSelection": null});
+    runtime.update(move |app, _| app.main_mut().expect("main").set_config(&config));
+    settle(&mut runtime);
+    assert_eq!(account(&runtime), "codex");
+}
+
+#[test]
+fn a_choice_outlives_a_save_that_did_not_go_through() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p2");
+    click(&mut runtime, "new-task");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut chosen = main.form_model().expect("a model");
+        chosen.model = "claude-sonnet-5-5".to_owned();
+        main.choose_task_model(chosen);
+    });
+    choose_project(&mut runtime, "p2");
+    click(&mut runtime, "task-form-save");
+    assert!(said(&runtime).contains("Add a title, prompt, project, and model."));
+    choose_project(&mut runtime, "p1");
+    let model = main_of(&runtime).form_model().expect("a model");
+    assert_eq!(model.instance_id, "claudeAgent");
+    assert_eq!(model.model, "claude-sonnet-5-5");
 }
 
 #[test]
@@ -1166,8 +1210,8 @@ fn a_real_server_takes_a_new_task_and_its_edit() {
     press(&mut runtime, "task-form-checkout");
     // The server looks at its providers after it has answered.
     until(&mut runtime, "the model", |runtime| {
-        let editor = runtime.state.main().and_then(|main| main.task_editor());
-        editor.is_some_and(|editor| editor.form.model.is_some())
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.form_model().is_some())
     });
     press(&mut runtime, "task-form-save");
     until(&mut runtime, "the task", |runtime| first(runtime).is_some());

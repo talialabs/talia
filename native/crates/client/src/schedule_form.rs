@@ -168,6 +168,7 @@ pub struct Form {
     pub steers: bool,
     /// The server has the modes: one before them would not take the choice.
     pub offers_runs: bool,
+    /// What was chosen. None where nobody did, as the web app's.
     pub model: Option<ModelSelection>,
     pub enabled: bool,
     pub hook: webhook::Choices,
@@ -176,7 +177,7 @@ pub struct Form {
 impl Form {
     /// A new task: at nine on weekdays, in a new worktree.
     #[must_use]
-    pub fn new(project: &str, model: Option<ModelSelection>) -> (Self, Typed) {
+    pub fn new(project: &str) -> (Self, Typed) {
         let form = Self {
             task: None,
             mode: Mode::Time,
@@ -187,7 +188,7 @@ impl Form {
             thread: None,
             steers: false,
             offers_runs: false,
-            model,
+            model: None,
             enabled: true,
             hook: webhook::opened(&Value::Null).0,
         };
@@ -202,12 +203,8 @@ impl Form {
 
     /// A new task that starts as an example says.
     #[must_use]
-    pub fn from_template(
-        project: &str,
-        model: Option<ModelSelection>,
-        template: &Template,
-    ) -> (Self, Typed) {
-        let (mut form, mut typed) = Self::new(project, model);
+    pub fn from_template(project: &str, template: &Template) -> (Self, Typed) {
+        let (mut form, mut typed) = Self::new(project);
         template.title.clone_into(&mut typed.title);
         template.about.clone_into(&mut typed.prompt);
         match template.every {
@@ -517,7 +514,8 @@ mod tests {
     }
 
     fn filled() -> (Form, Typed) {
-        let (form, mut typed) = Form::new("p1", Some(model()));
+        let (mut form, mut typed) = Form::new("p1");
+        form.model = Some(model());
         typed.title = " Tidy ".to_owned();
         typed.prompt = "Tidy up.".to_owned();
         (form, typed)
@@ -667,7 +665,8 @@ mod tests {
             assert_eq!(theirs["badge"], ours.badge);
             assert_eq!(theirs["title"], ours.title);
             assert_eq!(theirs["description"], ours.about);
-            let (form, typed) = Form::from_template("p1", Some(model()), ours);
+            let (mut form, typed) = Form::from_template("p1", ours);
+            form.model = Some(model());
             let saved = form.save_in(&typed, None, None, &zone()).unwrap();
             // The web app's form leaves out a list of every day, and so does this one.
             let mut wanted = theirs["schedule"].clone();
