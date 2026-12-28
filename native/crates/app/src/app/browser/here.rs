@@ -56,6 +56,8 @@ const LATER: Millis = 250;
 const SOON_LOOKS: u32 = 20;
 /// So many tabs of one server's threads run, for a page that opens one after another.
 const MOST_PAGES: usize = 60;
+/// How long a new tab waits for the server's settings: as long as what a press asks for is held back without a connection.
+const SETTINGS_AWAITED: Millis = 15_000;
 
 type Key = (String, String);
 /// Opens a tab.
@@ -260,6 +262,8 @@ pub(crate) struct State {
     runs: Tabs,
     /// New tabs that wait until it is known where they open.
     opens: Vec<Opens>,
+    /// How long they wait for the server's settings.
+    opens_by: Option<Millis>,
     /// When the pages were heard last.
     pub(super) now: Millis,
     pub(super) downloads: Option<PathBuf>,
@@ -415,11 +419,21 @@ impl Main {
         }
     }
 
+    /// Whether it depends on the server's settings if new tabs run here, and they have not come yet.
+    pub(super) fn waits_for_settings(&self) -> bool {
+        browser_settings::on_this_computer(self.device())
+            && !self.browser.here.with_server
+            && self.server_config().value().is_null()
+            && self.why_not_here().is_none()
+            && self.kept_store().is_some()
+    }
+
     /// Keeps a new tab until it is known whether it runs here, which takes a moment after the app has
-    /// started. Gives it back where that is known, or not asked for.
+    /// started or signed in. Gives it back where that is known, or not asked for.
     pub(super) fn waits_for_engine(&mut self, opens: Opens) -> Option<Opens> {
-        let is_known = !matches!(self.tabs_run_here(), Tabs::Untried | Tabs::Trying);
-        if is_known || !self.opens_here() {
+        let is_tried = !matches!(self.tabs_run_here(), Tabs::Untried | Tabs::Trying);
+        let waits = self.waits_for_settings() || !is_tried && self.opens_here();
+        if !waits {
             return Some(opens);
         }
         self.browser.opening += 1;
@@ -456,6 +470,14 @@ impl Main {
         for (key, url) in starts.collect::<Vec<_>>() {
             self.start_here(&key, &url);
         }
+        if self.waits_for_settings() {
+            let until = self.browser.here.now + SETTINGS_AWAITED;
+            let until = *self.browser.here.opens_by.get_or_insert(until);
+            if self.browser.here.now < until {
+                return is_new;
+            }
+        }
+        self.browser.here.opens_by = None;
         for opens in std::mem::take(&mut self.browser.here.opens) {
             self.browser.opening = self.browser.opening.saturating_sub(1);
             opens(self);
@@ -862,12 +884,18 @@ impl Main {
             }
             self.put_surface(thread, &Surface::Browser(key.1), &was, false);
         }
-        // What is left has no place any more, as after the screen was made anew.
-        let threads = &self.browser.threads;
+        // What is left has no place any more. A page of another thread that has one goes on until that thread is listed; one
+        // that only an agent worked in has none.
+        let is_laid_out = self.layout().is_some();
+        let has_place = |(of, tab): &Key| {
+            let mut surfaces = self.surfaces_of(of).into_iter();
+            surfaces.any(|one| matches!(one, Surface::Browser(id) if id == *tab))
+        };
         let lost: Vec<Key> = { self.browser.here.pages.iter() }
             .filter(|(_, page)| !page.waits && page.epoch != epoch)
-            .filter(|((of, _), _)| of == thread || threads.get(of).is_none())
-            .map(|(key, _)| key.clone())
+            .map(|(key, _)| key)
+            .filter(|key| key.0 == thread || is_laid_out && !has_place(key))
+            .cloned()
             .collect();
         for key in lost {
             self.ends_here(&key.0, &key.1);
@@ -1278,7 +1306,8 @@ impl Main {
         let is_known = self.tend_engine();
         self.tend_doors();
         self.tend_hosting();
-        let waits = self.tend_waiting();
+        let waits = self.tend_waiting().into_iter();
+        let waits = waits.chain(self.browser.here.opens_by).min();
         if self.browser.here.pages.is_empty() {
             return (is_known, waits);
         }
@@ -1914,16 +1943,20 @@ impl Main {
                 let (is_seen, waits) = (seen.contains(&Some(key.clone())), page.chooser.is_some());
                 format!(
                     "tab {} {} {:?} loading={} back={} failure={failure:?} asks={asks} files={waits} \
-                     seen={is_seen} recorded={}\n",
+                     seen={is_seen} recorded={} driven={}\n",
                     key.1,
                     at.url,
                     at.title,
                     at.loading,
                     at.back,
-                    page.is_recorded()
+                    page.is_recorded(),
+                    page.driver.is_some()
                 )
             })
             .collect();
+        // As the server lists them, wherever their pages are.
+        let listed = { self.browser.threads.values() }.flat_map(|tabs| tabs.all());
+        lines.extend(listed.map(|tab| format!("listed {} here={}\n", tab.id, tab.here)));
         lines.sort();
         lines.push(self.hosting_in_words());
         for doorway in self.browser.here.doors.values() {
@@ -1997,14 +2030,20 @@ impl Main {
 }
 
 impl State {
+    /// How many new tabs wait until it is known where they open.
+    pub(super) fn waiting(&self) -> u32 {
+        u32::try_from(self.opens.len()).unwrap_or(u32::MAX)
+    }
+
     /// Those of the screen this one takes the place of: they run on.
-    pub(in crate::app) fn take_over(&mut self, old: State) {
+    pub(super) fn take_over(&mut self, old: State, is_lost: impl Fn(&Key) -> bool) {
         *self = old;
         self.epoch.clear();
         // One that waited for its new tab will not hear of it, unless it is still to be asked for.
         let hosting = &self.hosting;
         let is_held = |(thread, tab): &Key| hosting.holds(thread, tab);
-        self.pages.retain(|key, page| !page.waits || is_held(key));
+        self.pages
+            .retain(|key, page| !page.waits || is_held(key) || is_lost(key));
         for page in self.pages.values_mut() {
             page.watcher = None;
             page.told_anew();

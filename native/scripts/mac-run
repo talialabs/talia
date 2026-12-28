@@ -51,6 +51,7 @@ stop() {
   pkill -f "$program" 2>/dev/null
   exec 9>&-
   [ -n "$site" ] && kill "$site" 2>/dev/null
+  [ -z "$own_server" ] || kill "$own_server" 2>/dev/null
   # Its input may never end: any process started here can still hold the pipe open. So it is told to
   # stop, and nothing waits for it without an end.
   if [ -n "$world" ]; then
@@ -59,9 +60,10 @@ stop() {
     kill -9 "$world" 2>/dev/null
   fi
   rm -rf "$dir"
-  [ -z "$agents_home" ] || rm -rf "$agents_home"
+  for home in ${homes[@]+"${homes[@]}"}; do rm -rf "$home"; done
 }
-agents_home=
+homes=()
+own_server=
 trap stop EXIT
 site=
 
@@ -87,7 +89,7 @@ mkdir -p "$dir/web"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
 mkdir -p "$dir/agents"
-LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" "$dir/again-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
 world=$!
 exec 9> "$dir/hold"
 for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
@@ -627,20 +629,25 @@ SWIFT
   kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
-# An agent in such a tab, by the server's own tools (looks/agent.mjs): over the conversation, beside it, and
-# where nobody sees it, while a person writes a message.
-agent_tab() {
-  local home log=$out/agent.log port base written
+# A folder in $home for an app that takes the server for the one of this computer, and the server's in $base.
+at_home() { # at_home <session> <what this is for>
   # The app reaches the server's socket through this folder, and a Mac takes no way there of more than 103 letters.
-  home=$(mktemp -d /tmp/talia.XXXXXX) || { error "agent: no folder"; return; }
-  agents_home=$home
+  home=$(mktemp -d /tmp/talia.XXXXXX) || { error "$2: no folder"; return 1; }
+  homes+=("$home")
   mkdir -p "$home/Library/Application Support/talia desktop"
   # Its own: for a server of this computer the app makes itself another one and ends this.
-  cp "$dir/agent-session.json" "$home/Library/Application Support/talia desktop/session.json"
+  cp "$1" "$home/Library/Application Support/talia desktop/session.json"
   # So the server is the one of this computer for the app, which finds it by what it wrote down there.
   base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' "$dir/world")
   ln -s "$base" "$home/.talia"
   sed 's/.*"environmentId":"\([^"]*\)".*/{"environmentId":"\1"}/' "$dir/session.json" > "$home/Library/Application Support/talia desktop/local-server.json"
+}
+
+# An agent in such a tab, by the server's own tools (looks/agent.mjs): over the conversation, beside it, and
+# where nobody sees it, while a person writes a message.
+agent_tab() {
+  local home log=$out/agent.log port base written
+  at_home "$dir/agent-session.json" agent || return
   port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site")
   [ -s "$dir/agents/buoys.json" ] || { error "agent: no agent says how it reaches its tools"; return; }
   : > "$log"
@@ -723,9 +730,96 @@ agent_tab() {
   kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
+# The server on this computer ends while somebody is signed in on a page, and the app starts it again: the tab comes back
+# in the app with its sign-in, once, and agents can work in it. Comes last, since the server is the app's own from then on.
+# Twice: the first server is not the app's, which starts its own at another port and signs in anew. That one, ended too,
+# comes back where it was, for the same sign-in, as it is for a person every day.
+server_again() {
+  local home log=$out/again.log port base was now record x y width height room tabs taken site before
+  at_home "$dir/again-session.json" again || return
+  record=$base/userdata/server-runtime.json
+  takes() { grep -cF "agents work in this app's browser tabs" "$log"; }
+  runs() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$record" "${1:-pid}" 2>/dev/null; }
+  # The threads are told of once for every sign-in.
+  signs_in() { grep -cF "talia: connected" "$log"; }
+  port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site")
+  : > "$log"
+  within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=own-tab --env "TALIA_APP_TRIAL_TAB=http://127.0.0.1:$port/door" \
+    --stdout "$dir/again.out" --stderr "$log" || { error "again: the app could not be opened"; return; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  if [ -z "$pid" ] || ! said "$log" "talia: agents work in this app's browser tabs"; then error "again: the server does not know the app"; tail -20 "$log"; return; fi
+  shows "a tab of the server's runs in the app" '^tab .*/door "signed out" loading=false .* seen=true .*driven=true' || { picture again-failed; return; }
+  in_front
+  sleep 2
+  read -r _ x y width height < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
+  x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
+  touch_ 60 25
+  shows "a person signs in there" '^tab .*/door "signed in" loading=false .*driven=true' || { picture again-failed; return; }
+  picture again-before
+  before="$(runs port) $(signs_in)"
+  comes_back first || return
+  if [ "$(runs port)" = "${before% *}" ] || [ "$(signs_in)" = "${before#* }" ]; then error "again, first: the app has not signed in anew, which is what this round is for: port and sign-ins were $before, are $(runs port) $(signs_in)"; fi
+  before="$(runs port) $(signs_in)"
+  comes_back second || return
+  if [ "$(runs port) $(signs_in)" = "$before" ]; then note "ok      again, second: the app's own server is where it was, for the same sign-in"
+  else error "again, second: port and sign-ins were $before, are $(runs port) $(signs_in)"; fi
+  kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
+}
+
+# The server ends, and all of it is there again.
+comes_back() { # comes_back <which time>
+  was=$(last | sed -n 's/^tab \([^ ]*\) .*/\1/p')
+  now=$(runs)
+  [ -n "$now" ] || { error "again, $1: the server's process is not known"; return 1; }
+  note "        again, $1: the server $now ends"
+  # The app has said it before, more than once: it signs in anew at its start.
+  taken=$(takes)
+  kill "$now"
+  own_server=
+  for _ in $(seq 180); do
+    own_server=$(runs)
+    [ "$own_server" != "$now" ] || own_server=
+    [ -n "$own_server" ] && [ "$(takes)" -gt "$taken" ] && break
+    kill -0 "$pid" 2>/dev/null || { error "again, $1: the app has ended"; tail -20 "$log"; return 1; }
+    sleep 0.5
+  done
+  if [ -z "$own_server" ]; then error "again, $1: the app did not start the server again"; tail -20 "$log"; picture "again-failed-$1"; return 1; fi
+  if [ "$(takes)" -le "$taken" ]; then error "again, $1: the new server does not know the app"; tail -20 "$log"; picture "again-failed-$1"; return 1; fi
+  # The page runs on meanwhile under the name it had: only another name says that the new server has the tab.
+  for _ in $(seq 40); do
+    now=$(last | sed -n 's/^tab \([^ ]*\) .*/\1/p')
+    [ -n "$now" ] && [ "${now%@*}" != "$was" ] && break
+    sleep 0.25
+  done
+  # Longer than a tab waits for the server: a second one would be there by then.
+  sleep 5
+  picture "again-after-$1"
+  now=$(last | sed -n 's/^tab \([^ ]*\) .*/\1/p')
+  tabs=$(last | grep '^listed ' | tr '\n' ';')
+  if [ -n "$now" ] && [ "${now%@*}" != "$was" ] && [ "$tabs" = "listed $now here=true;" ]; then note "ok      again, $1: it is one tab, and the new server's: $was, then $now"
+  else error "again, $1: not one tab of the new server's: $was, then $(echo $now), listed: $tabs"; fi
+  shows "$1: the new server takes the app for the one that draws its tabs" '^host open=true'
+  # One of the app's own would be there as well, and not be driven.
+  shows "$1: the tab is back in the app, signed in and for agents too" "^tab $now .*/door \"signed in\" loading=false .* seen=true .*driven=true"
+  # The site is asked once more, so that not only the words of the page from before are there.
+  site=$(grep -c '^door open$' "$dir/site")
+  # After a new sign-in the keyboard is nowhere, and without the page ⌘L opens "Linked items" in front of it.
+  touch_ 60 200
+  shows "$1: a press gives the page the keyboard" '^room .* keys=true'
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://127.0.0.1:$port/door\" & return"
+  for _ in $(seq 40); do [ "$(grep -c '^door open$' "$dir/site")" -gt "$site" ] && break; sleep 0.25; done
+  if [ "$(grep -c '^door open$' "$dir/site")" -gt "$site" ] && [ "$(grep '^door' "$dir/site" | tail -1)" = "door open" ]; then note "ok      again, $1: the site still knows who is signed in"
+  else error "again, $1: the site was not asked again, or does not know who is signed in: $(grep '^door' "$dir/site" | tr '\n' ';')"; fi
+  shows "$1: and the page says so, still in front" "^tab $now .*/door \"signed in\" loading=false .* seen=true .*driven=true"
+}
+
 if [ "$only" = tab ]; then
   browser_tab
   agent_tab
+  server_again
 else
   paste_from_finder
 fi
@@ -745,6 +839,7 @@ if [ -z "$only" ]; then
   look web-page Light web-page
   # An app of an MCP server in the answer: it says itself what it can do.
   look mcp-app Light mcp-app
+  server_again
 fi
 
 # What macOS wrote down if the app crashed.

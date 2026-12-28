@@ -95,8 +95,11 @@ its session, and is taken up again when the app has it back or an agent needs it
 
 Differs from upstream, because the app is not there from start to end:
 
-- With no app connected nothing is waited for. The warning is still given if one was connected since
-  the server started: the agent then lacks the sign-ins of the app's tabs all the same.
+- With no app connected the server takes a tab at once, unless one left less than three seconds ago:
+  an app that signs in anew, as at its first start, is gone for a moment, and a tab opened just then
+  would be the server's for good. With such an app a tab waits 13 s at most. The warning is still
+  given if one was connected since the server started: the agent then lacks the sign-ins of the
+  app's tabs all the same.
 - An app that leaves loses all its tabs at once. One app at a time; a second one gets 409.
 - A tab closed while the app is waited for starts no browser.
 - A viewer's size is taken back when the last viewer leaves, not already when it lets go. While

@@ -338,6 +338,57 @@ async fn a_tab_that_is_to_stay_with_the_server_is_not_the_apps() -> anyhow::Resu
     Ok(())
 }
 
+/// The app signs in anew: its connection ends, and the next one is there a
+/// moment later. The tab that it was just told of is not the server's for that.
+#[tokio::test]
+async fn an_app_that_leaves_for_a_moment_still_gets_the_tab() -> anyhow::Result<()> {
+    for is_opened_first in [true, false] {
+        let world = World::start("a moment", None)?;
+        let (line, _messages) = world.desktop.connect().expect("the only app");
+        let opened = is_opened_first.then(|| world.open()).transpose()?;
+        world.settle().await;
+        drop(line);
+        world.settle().await;
+        let tab = opened.map_or_else(|| world.open(), Ok)?;
+        world.clock.advance(Duration::from_millis(2900)).await;
+        let is_headless = || {
+            let session = world.sessions.get("thread-1", &tab);
+            session.and_then(|session| session.headless)
+        };
+        assert_eq!(is_headless(), None, "opened first: {is_opened_first}");
+
+        let (line, _told) = be_the_app(&world.desktop);
+        assert!(line.hear(&attached(&tab).to_string()));
+        let is_there = || world.server.existing("thread-1", &tab).is_some();
+        until("the server drives the app's page", is_there).await?;
+        assert_eq!(is_headless(), None);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_app_that_stays_away_leaves_the_tab_to_the_server() -> anyhow::Result<()> {
+    let world = World::start("away", None)?;
+    let (line, _messages) = world.desktop.connect().expect("the only app");
+    let first = world.open()?;
+    world.settle().await;
+    drop(line);
+    world.settle().await;
+    let is_the_servers = |tab: &str| {
+        let session = world.sessions.get("thread-1", tab);
+        session.is_none_or(|session| session.headless == Some(true))
+    };
+    assert!(!is_the_servers(&first));
+    world.clock.advance(Duration::from_secs(3)).await;
+    until("the server takes it", || is_the_servers(&first)).await?;
+    // From then on nothing is waited for.
+    let next = world.open()?;
+    until("the server takes the next at once", || {
+        is_the_servers(&next)
+    })
+    .await
+}
+
 fn attached(tab: &str) -> Value {
     json!({ "type": "attached", "threadId": "thread-1", "tabId": tab })
 }

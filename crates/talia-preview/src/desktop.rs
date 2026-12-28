@@ -99,6 +99,10 @@ struct State {
     app: Option<App>,
     /// Whether one was here since the server started.
     seen: bool,
+    /// When the last one left, while there is none.
+    left: Option<Duration>,
+    /// Who waits for one to come back.
+    returns: Vec<oneshot::Sender<()>>,
     numbers: u64,
     attached: HashSet<Key>,
     /// A tab without a report counts as shown, so that none is taken for
@@ -185,6 +189,11 @@ impl Desktop {
         let (outbox, messages) = mpsc::unbounded_channel();
         state.app = Some(App { number, outbox });
         state.seen = true;
+        state.left = None;
+        for told in std::mem::take(&mut state.returns) {
+            // Who waited may have given up.
+            let _ = told.send(());
+        }
         let line = Line {
             desktop: Arc::clone(self),
             number,
@@ -196,6 +205,30 @@ impl Desktop {
     #[must_use]
     pub fn available(&self) -> bool {
         self.lock().app.is_some()
+    }
+
+    /// Whether the app is here, or comes back within `limit` of its leaving:
+    /// one that signs in anew is gone for a moment.
+    pub async fn await_app(&self, limit: Duration) -> bool {
+        let (told, rest) = {
+            let mut state = self.lock();
+            if state.app.is_some() {
+                return true;
+            }
+            let Some(left) = state.left else {
+                return false;
+            };
+            let gone = self.clock.monotonic().saturating_sub(left);
+            let rest = limit.saturating_sub(gone);
+            if rest.is_zero() {
+                return false;
+            }
+            state.returns.retain(|told| !told.is_closed());
+            let (told, answer) = oneshot::channel();
+            state.returns.push(told);
+            (answer, rest)
+        };
+        matches!(timeout(&*self.clock, rest, told).await, Some(Ok(())))
     }
 
     /// Whether a tab the app does not draw is one it could have drawn: it is
@@ -377,6 +410,7 @@ impl Desktop {
             return;
         }
         state.app = None;
+        state.left = Some(self.clock.monotonic());
         // Who waits hears that nobody comes.
         state.waiting.clear();
         let attached: Vec<Key> = state.attached.drain().collect();

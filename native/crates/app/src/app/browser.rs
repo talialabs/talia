@@ -18,7 +18,7 @@ use talia_native_client::browser::{
 };
 use talia_native_client::browser_record::Tap;
 use talia_native_client::browser_settings;
-use talia_native_client::client::Action;
+use talia_native_client::client::{Action, NOT_SENT_LATE};
 use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, News, Refusal, STALLED};
 
@@ -190,6 +190,23 @@ pub struct State {
     half: HashMap<(String, String), Half>,
     /// The pages that run in this computer's web engine.
     pub(crate) here: here::State,
+}
+
+impl State {
+    /// What the screen that this one takes the place of knew: a restart of the server is often the reason for that, and its
+    /// tabs are lost with it only now.
+    pub(super) fn take_over(&mut self, old: Self) {
+        let threads = old.threads.into_iter();
+        self.threads = threads
+            .map(|(thread, tabs)| (thread, Tabs::signed_in_anew(tabs)))
+            .collect();
+        self.here.take_over(old.here, |(thread, tab)| {
+            let tabs = self.threads.get(thread);
+            tabs.is_some_and(|tabs| tabs.has_lost(tab))
+        });
+        self.opening = self.here.waiting();
+        self.records.take_over(old.records);
+    }
 }
 
 /// Words for a page's question that was not answered when the page was left: a prompt's answer
@@ -543,8 +560,7 @@ impl Main {
 
     /// A new tab at the page another one shows, in its profile.
     pub(crate) fn duplicate_browser_tab(&mut self, thread: &str, tab: &str) {
-        let tabs = self.browser.threads.get(thread);
-        let Some(tab) = tabs.and_then(|tabs| tabs.get(tab)) else {
+        let Some(tab) = self.tab_or_held(thread, tab) else {
             return;
         };
         let (url, profile) = at_its_page(tab);
@@ -695,6 +711,15 @@ impl Main {
         failed: fn(&Refusal) -> Notice,
         launcher: Option<String>,
     ) {
+        // It waited for them long enough. Without them it would be in the server's browser, and that for good.
+        if self.waits_for_settings() {
+            let late = Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: NOT_SENT_LATE.to_owned(),
+            };
+            self.notify(failed(&late));
+            return;
+        }
         self.tells_why_not_here();
         self.browser.opening += 1;
         let mut call = browser::open(&thread, url.as_deref());

@@ -159,6 +159,9 @@ struct Adopted {
 /// often it is told of it meanwhile.
 const ATTACH_LIMIT: Duration = Duration::from_secs(10);
 const ANNOUNCE_EVERY: Duration = Duration::from_secs(1);
+/// How long an app that left may take to come back before its tabs are drawn
+/// here: with a new sign-in it leaves and comes at once.
+const RETURN_LIMIT: Duration = Duration::from_secs(3);
 /// How long the app has to show the page of a tab it took.
 const PAGE_LIMIT: Duration = Duration::from_secs(15);
 
@@ -780,7 +783,7 @@ impl ServerBrowser {
         if is_hidden || snapshot.headless == Some(true) {
             return false;
         }
-        if !self.desktop.available() {
+        if !self.desktop.await_app(RETURN_LIMIT).await {
             if self.desktop.expected() {
                 tracing::info!(
                     "a browser tab opens in the server's own browser: the app is not here"
@@ -800,9 +803,20 @@ impl ServerBrowser {
             }
             std::future::pending::<()>().await;
         };
+        // Else the tab would be in the server's own browser for good because
+        // of a moment without the app.
+        let waiting = async {
+            while !self.desktop.await_attached(key, ATTACH_LIMIT).await {
+                if !self.desktop.await_app(RETURN_LIMIT).await {
+                    return false;
+                }
+            }
+            true
+        };
         tokio::select! {
             biased;
-            attached = self.desktop.await_attached(key, ATTACH_LIMIT) => {
+            attached = timeout(&*self.clock, ATTACH_LIMIT, waiting) => {
+                let attached = attached == Some(true);
                 if !attached {
                     tracing::info!("a browser tab opens in the server's own browser: the app did not take it");
                 }
