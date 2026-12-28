@@ -165,8 +165,13 @@ fn words_from_right_to_left_are_in_the_order_they_are_read() {
     let document = document(&paragraph("<w:bidi/>", "<w:rtl/>", hebrew));
     let lines = lines(&document, 0);
     assert_eq!(words(&lines), format!("{hebrew}\n"));
-    let xs = &lines[0].xs;
-    assert!(xs[0] > xs[4] && xs.iter().rev().is_sorted(), "{xs:?}");
+    for line in &lines {
+        let letters = line.text.trim_end_matches('\n').chars().count();
+        assert_eq!(line.xs.len(), letters + 1, "{line:?}");
+        assert!(line.xs.iter().rev().is_sorted(), "{line:?}");
+    }
+    let [first, last] = [lines.first(), lines.last()].map(|line| line.expect("a line"));
+    assert!(first.xs[0] > last.xs[last.xs.len() - 1], "{lines:?}");
 }
 
 /// A font that no computer has.

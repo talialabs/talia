@@ -356,12 +356,13 @@ fn push(piece: &Piece<'_>, before: Option<&Piece<'_>>, into: &mut Vec<Line>) {
         return;
     }
     let text = { piece.text.chars() }.map(|one| if one.is_control() { ' ' } else { one });
-    let is_straight = |piece: &Piece<'_>| !piece.is_leftward && piece.rotation == 0.0;
+    // Each letter may be a piece of its own, where a font of the computer is used.
+    let is_joined = |before: &Piece<'_>| {
+        before.is_leftward == piece.is_leftward && before.rotation == 0.0 && piece.rotation == 0.0
+    };
     let is_apart = before.is_some_and(|before| before.is_apart_from(piece));
     match (before, into.last_mut()) {
-        (Some(before), Some(line))
-            if is_straight(before) && is_straight(piece) && !line.text.ends_with('\n') =>
-        {
+        (Some(before), Some(line)) if is_joined(before) && !line.text.ends_with('\n') => {
             // The room between them is a sign of its own.
             if is_apart {
                 line.text.push('\t');
@@ -403,5 +404,52 @@ mod tests {
         let xs = clusters("\u{5d0}\u{5d1}", signs.into_iter(), true);
         assert_eq!(xs, [20.0, 14.0, 10.0]);
         assert_eq!(clusters("", std::iter::empty(), false), [0.0]);
+        // One sign for all, or places that are not in the text: each letter has one all the same.
+        let xs = clusters("lamp", [(0, 10.0, 8.0)].into_iter(), false);
+        assert_eq!(xs, [10.0, 12.0, 14.0, 16.0, 18.0]);
+        let signs = [(2, 10.0, 4.0), (90, 14.0, 6.0)];
+        assert_eq!(clusters("lamp", signs.into_iter(), false).len(), 5);
+    }
+
+    /// As the engine gives them where no font that it knows has the letters.
+    #[test]
+    fn letters_that_are_drawn_one_by_one_are_one_line() {
+        let drawn = |letters: &str, places: [f64; 4], rtl: bool| {
+            let letters: Vec<Primitive> = { letters.chars().zip(places).enumerate() }
+                .map(|(at, (letter, x))| {
+                    let one = serde_json::json!({
+                        "kind": "text", "text": letter, "x": x, "baselineY": 40, "width": 5,
+                        "font": "16px Arial", "color": "#000000", "rtl": rtl,
+                        "docStart": at, "docEnd": at + 1,
+                    });
+                    serde_json::from_value(one).expect("a piece")
+                })
+                .collect();
+            let mut lines = Vec::new();
+            read(&letters, &mut lines);
+            lines
+        };
+        let hebrew = "\u{5e9}\u{5dc}\u{5d5}\u{5dd}";
+        for (letters, places, rtl, xs) in [
+            (
+                "lamp",
+                [10.0, 15.0, 20.0, 25.0],
+                false,
+                [10.0, 15.0, 20.0, 25.0, 30.0],
+            ),
+            (
+                hebrew,
+                [25.0, 20.0, 15.0, 10.0],
+                true,
+                [30.0, 25.0, 20.0, 15.0, 10.0],
+            ),
+        ] {
+            let lines = drawn(letters, places, rtl);
+            let [line] = lines.as_slice() else {
+                panic!("{lines:?}");
+            };
+            assert_eq!(line.text, format!("{letters}\n"));
+            assert_eq!(line.xs, xs);
+        }
     }
 }
