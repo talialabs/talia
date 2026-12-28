@@ -25,6 +25,7 @@ pub enum Field {
     Minutes,
     Base,
     Path,
+    Gate,
     Hook(Hook),
 }
 
@@ -49,6 +50,7 @@ pub struct Editor {
     minutes: TextEdit,
     base: TextEdit,
     path: TextEdit,
+    gate: TextEdit,
     pub(crate) hook: Fields,
     /// The list of threads, which is searched: open or closed, and what is typed into it.
     pub(crate) thread_search: ComboboxState,
@@ -72,6 +74,7 @@ impl Editor {
             minutes: line(typed.minutes),
             base: line(typed.base),
             path: line(typed.path),
+            gate: line(typed.gate),
             hook: Fields::new(typed.hook),
             thread_search: ComboboxState::default(),
             open: None,
@@ -91,6 +94,7 @@ impl Editor {
             Field::Minutes => &self.minutes,
             Field::Base => &self.base,
             Field::Path => &self.path,
+            Field::Gate => &self.gate,
             Field::Hook(hook) => return self.hook.field(hook),
         })
     }
@@ -104,6 +108,7 @@ impl Editor {
             Field::Minutes => &mut self.minutes,
             Field::Base => &mut self.base,
             Field::Path => &mut self.path,
+            Field::Gate => &mut self.gate,
             Field::Hook(hook) => return self.hook.field_mut(hook),
         })
     }
@@ -137,6 +142,7 @@ impl Editor {
             minutes: self.minutes.text.to_string(),
             base: self.base.text.to_string(),
             path: self.path.text.to_string(),
+            gate: self.gate.text.to_string(),
             hook: self.hook.typed(),
         }
     }
@@ -207,6 +213,7 @@ impl Main {
 
     fn open_task_editor(&mut self, mut form: Form, typed: Typed) {
         form.offers_runs = self.task_capability("scheduledTaskThreadModes");
+        form.offers_gate = self.task_capability("scheduledTaskGateScripts");
         self.close_choice();
         self.close_task_menu();
         self.scheduled.editor = Some(Box::new(Editor::new(form, typed)));
@@ -241,6 +248,7 @@ impl Main {
         editor.form.model = None;
         editor.form.unbind();
         editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
+        editor.form.offers_gate = self.task_capability("scheduledTaskGateScripts");
         if !editor.form.offers_runs {
             editor.form.choose_runs(Runs::NewThread);
         }

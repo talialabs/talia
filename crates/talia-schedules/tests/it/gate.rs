@@ -83,6 +83,37 @@ async fn a_script_that_does_not_end_is_stopped() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn what_a_stopped_script_started_ends_with_it() {
+    let folder = TempDir::new().expect("a folder");
+    let bench = Bench::new("UTC", START).await;
+    let script = "sleep 1000 & echo $! > child.tmp && mv child.tmp child; wait";
+    save(&bench, &worktree(&folder), script).await;
+
+    bench.clock.advance(HOUR).await;
+    let mut runs = bench.schedules.tick().await.expect("a tick");
+    let run = runs.remove(0);
+    let child = loop {
+        if let Ok(written) = std::fs::read_to_string(folder.path().join("child")) {
+            break written.trim().to_owned();
+        }
+        tokio::task::yield_now().await;
+    };
+    while !run.is_finished() {
+        bench.clock.advance(Duration::from_secs(60)).await;
+        tokio::task::yield_now().await;
+    }
+    // Gone, or dead and waiting to be collected.
+    let lives = || {
+        let stat = std::fs::read_to_string(format!("/proc/{child}/stat"));
+        stat.is_ok_and(|stat| !stat.contains(") Z "))
+    };
+    while lives() {
+        tokio::task::yield_now().await;
+    }
+}
+
 #[tokio::test]
 async fn a_script_needs_a_folder() {
     let bench = Bench::new("UTC", START).await;
