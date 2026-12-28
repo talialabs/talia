@@ -694,6 +694,12 @@ fn a_notebook_is_shown_as_its_cells_and_its_source_on_request() {
     let mut runtime = scene("file-notebook");
     assert!(says(&runtime, "Cell 1"));
     assert!(says(&runtime, "Cell 20"));
+    // The picture of an output is there, and one too large to decode is said to be.
+    assert!(says(&runtime, "Cell 2 output"));
+    assert!(
+        (runtime.elements().iter())
+            .any(|one| one.text.as_deref() == Some("This picture cannot be shown."))
+    );
     assert!(!says(&runtime, "Cell 21"));
     // The button stands below the last of them.
     let (x, y) = runtime

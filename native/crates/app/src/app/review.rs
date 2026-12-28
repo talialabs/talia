@@ -153,6 +153,7 @@ impl Main {
                     && !self.renders_markdown(path)
                     && !self.renders_page(path)
                     && !self.renders_table(path)
+                    && !self.renders_notebook(path)
             }
             Surface::Diff => {
                 let end = writing.excerpt.end;

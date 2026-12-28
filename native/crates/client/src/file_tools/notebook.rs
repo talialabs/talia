@@ -6,7 +6,8 @@
 //! drawing only colours, `\r` and backspaces are followed.
 
 use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
+use base64::engine::DecodePaddingMode;
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
 use serde_json::Value;
 
 /// A larger notebook is not read (`officePreviewByteLimit`).
@@ -18,6 +19,11 @@ const MAX_OUTPUTS: usize = 100;
 /// Counted as JavaScript counts a string's length.
 const MAX_TEXT: usize = 256_000;
 const MAX_IMAGE_TEXT: usize = 4 * 1024 * 1024;
+/// With or without its padding, as the web app takes it.
+const BASE64: GeneralPurpose = GeneralPurpose::new(
+    &base64::alphabet::STANDARD,
+    GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notebook {
@@ -186,7 +192,7 @@ fn output(record: &Value) -> Result<Output, Refused> {
         if !data[mime].is_null() {
             let mut base64 = within(&data[mime], MAX_IMAGE_TEXT)?;
             base64.retain(|c| !c.is_whitespace());
-            if let Ok(bytes) = STANDARD.decode(&base64)
+            if let Ok(bytes) = BASE64.decode(&base64)
                 && !bytes.is_empty()
             {
                 return Ok(Output::Image(bytes));

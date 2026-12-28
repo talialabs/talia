@@ -7,10 +7,12 @@ use talia_native_client::file_tools::notebook::{Cell, Kind, Output};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::Main;
-use crate::app::file_tools::notebook::Read;
+use crate::app::file_tools::notebook::{Drawn, Read};
 use crate::look::{Look, SMALL, TINY};
 use crate::{code_blocks_view, tables};
 
+/// The tallest the source of a cell stands before it scrolls.
+const SOURCE: f32 = 360.0;
 /// The most an output's picture takes (`max-h-96`, and the width of the page).
 const PICTURE: (f32, f32) = (640.0, 384.0);
 
@@ -116,23 +118,31 @@ fn cell(
         ),
         _ if cell.source.trim().is_empty() => None,
         _ => {
-            let language = if cell.kind == Kind::Code {
+            // As the language of a fence these two draw something other than the source.
+            let drawn = matches!(language, "mermaid" | "diff");
+            let language = if cell.kind == Kind::Code && !drawn {
                 language
             } else {
                 ""
             };
             let block = fenced(&cell.source, language);
-            Some(col().px(8.0).child(code(look, main, &key, &block)))
+            let source = col()
+                .key(format!("{key}:scroll"))
+                .max_h(SOURCE)
+                .scroll(ScrollSpec::default())
+                .px(8.0)
+                .child(code(look, main, &key, &block));
+            Some(source)
         }
     };
     let outputs = cell.outputs.iter().enumerate().map(|(index, output)| {
         let one = match output {
-            Output::Text(words) => text(words.clone())
+            Output::Text(words) => text(words.strip_suffix('\n').unwrap_or(words).to_owned())
                 .font(TINY.mono())
                 .color(look.text)
                 .selectable(true)
                 .wrap(),
-            Output::Image(_) => picture(look, read, at, index, number),
+            Output::Image(_) => picture(look, main, read, at, index, number),
             Output::Html => text("HTML output is not shown. Source has it as it was saved.")
                 .font(TINY)
                 .color(look.muted)
@@ -159,21 +169,28 @@ fn cell(
         .children(outputs)
 }
 
-fn picture(look: &Look, read: &Read, cell: usize, output: usize, number: usize) -> El {
-    let Some(pixels) = read.picture(cell, output) else {
-        return text("This picture cannot be shown.")
-            .font(TINY)
-            .color(look.muted);
+fn picture(look: &Look, main: &Main, read: &Read, cell: usize, output: usize, number: usize) -> El {
+    let (image, (width, height)) = match main.notebook_picture(read, cell, output) {
+        Drawn::Ready(image, size) => (Some(image), size),
+        Drawn::Waiting(size) => (None, size),
+        Drawn::Not => {
+            return text("This picture cannot be shown.")
+                .font(TINY)
+                .color(look.muted);
+        }
     };
-    let (width, height) = pixels.size();
     #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
     let (width, height) = (width.max(1) as f32, height.max(1) as f32);
     let scale = (PICTURE.0 / width).min(PICTURE.1 / height).min(1.0);
-    el().role("img")
+    let room = el()
+        .role("img")
         .label(format!("Cell {number} output"))
         .size(width * scale, height * scale)
-        .max_w_full()
-        .pixels_fit(pixels, SurfaceFit::Fit)
+        .max_w_full();
+    match image {
+        Some(image) => room.pixels_fit(image.pixels(), SurfaceFit::Fit),
+        None => room,
+    }
 }
 
 /// A Markdown cell: nothing is fetched for it, and a press on a link does nothing.

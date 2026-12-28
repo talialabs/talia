@@ -235,6 +235,11 @@ fn notebook(app: &mut App, dark: bool, contents: &str) {
     file(app, dark, "notes/tides.ipynb", contents);
 }
 
+/// A blue picture of 160 by 60, and the head of one of 30000 by 30000.
+const WATER: &str = "iVBORw0KGgoAAAANSUhEUgAAAKAAAAA8CAIAAABuCSZCAAAAp0lEQVR4nO3RAQkAIBDAwM9lNXPaxxQijIMLMNisfQib7wU8ZXCcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEXlmu6WAvsmAUAAAAASUVORK5CYII=";
+const VAST: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAdTAAAHUwCAIAAADpRW/tAAAACElEQVR4nAMAAAAAAUgGidIAAAAASUVORK5CYII=";
+
 /// A made-up notebook: words, code with what it printed and failed with, and enough cells to have
 /// more than are shown at first.
 fn tides() -> String {
@@ -243,6 +248,8 @@ fn tides() -> String {
         json!({"cell_type": "code", "source": "print(height)", "outputs": [
             {"output_type": "stream", "name": "stdout", "text": "4.2 m\n"},
             {"output_type": "error", "ename": "ValueError", "evalue": "no tide", "traceback": []},
+            {"output_type": "display_data", "data": {"image/png": WATER}},
+            {"output_type": "display_data", "data": {"image/png": VAST}},
         ]}),
     ];
     cells.extend((0..20).map(|at| json!({"cell_type": "code", "source": format!("row = {at}")})));

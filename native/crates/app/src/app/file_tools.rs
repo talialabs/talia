@@ -356,7 +356,7 @@ impl Main {
     /// Reads the pictures of the Markdown file that is shown rendered, as far as they are not
     /// here.
     pub(super) fn load_markdown_pictures(&mut self) {
-        self.load_whole_notebook();
+        self.follow_notebook();
         let Some((cwd, path)) = self.file.clone() else {
             return;
         };
@@ -446,7 +446,8 @@ impl Main {
         self.file_tools.decoding.retain(
             |file| matches!(embedded.get(file), Some(Embedded::Read(image)) if !image.is_ready()),
         );
-        self.file_tools.decoding.len() < before
+        let notebooks = self.file_tools.notebooks.pictures_arrived();
+        self.file_tools.decoding.len() < before || notebooks
     }
 
     /// The pictures of the file `from` that are here, by their source as `words` writes it.

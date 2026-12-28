@@ -1,86 +1,148 @@
 //! A notebook of the File tab: what was read of it, and the whole file of one too large for the
 //! read of a text file.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::Pixels;
+use rune::image::{Image, ImageLimits};
 use serde_json::json;
-use talia_native_client::Call;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools::notebook::{self, Output, Refused, STEP};
 use talia_native_client::file_tools::{self, Form};
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Key;
 use crate::app::Main;
 use crate::app::conversation::Opened;
 
-/// Whole files that are kept at once.
+/// Parsed notebooks and whole files that are kept at once, beside those a pane shows.
 const KEPT: usize = 4;
 const UNREAD: &str = "Unable to read this notebook.";
 const TOO_LARGE: &str = "This notebook is too large to preview. Save it to read it in another app.";
+/// The longer side an output's picture is decoded to, in points, and the pixels of a point.
+const SIDE: f32 = 640.0;
+const DENSITY: f32 = 2.0;
+/// A picture with more pixels of its own is not decoded (`previewImageSize`).
+const MOST_PIXELS: u64 = 16_777_216;
+/// The pixels of all pictures of one notebook together, once decoded: what comes after is not.
+const ALL_PIXELS: u64 = 40_000_000;
+
+/// The picture of an output.
+struct Picture {
+    /// Its own width and height.
+    size: (u32, u32),
+    /// Decoded beside the window's thread, from when it is first drawn.
+    image: OnceCell<Image>,
+}
+
+/// What is drawn for a picture.
+pub(crate) enum Drawn {
+    Ready(Image, (u32, u32)),
+    Waiting((u32, u32)),
+    Not,
+}
 
 /// A notebook as it is shown.
 pub(crate) struct Read {
     pub(crate) book: Result<notebook::Notebook, Refused>,
-    /// The pictures of its outputs, by cell and output: decoded when first drawn.
-    pub(crate) pictures: Vec<Vec<OnceCell<Option<Pixels>>>>,
+    /// By cell and output; none for what is no picture or is not shown.
+    pictures: Vec<Vec<Option<Picture>>>,
+    /// Those that are being decoded.
+    waiting: RefCell<Vec<Image>>,
+}
+
+/// The pixels a picture takes once it is decoded; none when it is not to be decoded.
+fn cost((width, height): (u32, u32)) -> Option<u64> {
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MOST_PIXELS {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "sizes of pictures"
+    )]
+    let decoded = {
+        let scale = (SIDE * DENSITY / width.max(height) as f32).min(1.0);
+        (f64::from(width) * f64::from(height) * f64::from(scale * scale)) as u64
+    };
+    Some(decoded)
 }
 
 impl Read {
     fn of(text: &str) -> Self {
         let book = notebook::read(text);
-        let pictures = book.as_ref().map_or_else(
-            |_| Vec::new(),
-            |book| {
-                let cells = book.cells.iter();
-                cells
-                    .map(|cell| cell.outputs.iter().map(|_| OnceCell::new()).collect())
-                    .collect()
-            },
-        );
-        Self { book, pictures }
+        let mut left = ALL_PIXELS;
+        let mut picture = |output: &Output| {
+            let Output::Image(bytes) = output else {
+                return None;
+            };
+            // A drawing that says what to draw is not one of these.
+            let info = rune::image::probe_raster(bytes, ImageLimits::new()).ok()?;
+            let [width, height] = info.encoded_size;
+            left = left.checked_sub(cost((width, height))?)?;
+            Some(Picture {
+                size: (width, height),
+                image: OnceCell::new(),
+            })
+        };
+        let cells = book.as_ref().map_or(&[][..], |book| &book.cells[..]);
+        let pictures = cells
+            .iter()
+            .map(|cell| cell.outputs.iter().map(&mut picture).collect())
+            .collect();
+        Self {
+            book,
+            pictures,
+            waiting: RefCell::default(),
+        }
     }
 
-    /// The pixels of a picture among the outputs; none for one that cannot be decoded.
-    pub(crate) fn picture(&self, cell: usize, output: usize) -> Option<&Pixels> {
-        let found = self
-            .book
-            .as_ref()
-            .ok()?
-            .cells
-            .get(cell)?
-            .outputs
-            .get(output)?;
-        let Output::Image(bytes) = found else {
-            return None;
-        };
-        let held = self.pictures.get(cell)?.get(output)?;
-        let decode = || {
-            let decoded = super::whole(bytes)?;
-            let (width, height) = decoded.size;
-            Some(Pixels::from_rgba(width, height, decoded.rgba))
-        };
-        held.get_or_init(decode).as_ref()
+    /// True when a picture was decoded since this was last asked.
+    fn arrived(&self) -> bool {
+        let mut waiting = self.waiting.borrow_mut();
+        let before = waiting.len();
+        waiting.retain(|image| !image.is_ready());
+        waiting.len() < before
     }
 }
 
 /// The whole of a file that the read of a text file cuts.
+#[derive(Clone)]
 pub(crate) enum Whole {
-    Loading,
     Got(Arc<str>),
     Failed(&'static str),
 }
 
 #[derive(Default)]
+struct Fetched {
+    /// What came last: it stays while the file is got again.
+    shown: Option<Whole>,
+    /// The newest request, whose answer alone counts.
+    number: u64,
+    /// The file is to be got again.
+    stale: bool,
+}
+
+#[derive(Default)]
 pub(super) struct State {
-    /// The text last read, and what was found in it.
-    read: std::cell::RefCell<Option<(Arc<str>, Rc<Read>)>>,
-    whole: HashMap<Key, Whole>,
+    /// The text last read of each file, and what was found in it.
+    read: RefCell<HashMap<Key, (Box<str>, Rc<Read>)>>,
+    whole: HashMap<Key, Fetched>,
+    asked: u64,
     /// The cells shown of each, past the first.
     more: HashMap<Key, usize>,
+}
+
+impl State {
+    /// True when a picture of a notebook was decoded since this was last asked.
+    pub(super) fn pictures_arrived(&self) -> bool {
+        let read = self.read.borrow();
+        read.values()
+            .fold(false, |any, (_, read)| read.arrived() || any)
+    }
 }
 
 impl Main {
@@ -90,21 +152,57 @@ impl Main {
         file_tools::form(path) == Form::Notebook && self.renders(path)
     }
 
-    /// What `text` holds, read once.
-    pub(crate) fn notebook_of(&self, text: &str) -> Rc<Read> {
+    /// What `text`, the text of the file `path`, holds: read once.
+    pub(crate) fn notebook_of(&self, path: &str, text: &str) -> Rc<Read> {
+        let Some(key) = self.key_of(path) else {
+            return Rc::new(Read::of(text));
+        };
         let mut held = self.file_tools.notebooks.read.borrow_mut();
-        match &*held {
-            Some((of, read)) if &**of == text => Rc::clone(read),
-            _ => {
-                let read = Rc::new(Read::of(text));
-                *held = Some((text.into(), Rc::clone(&read)));
-                read
+        if let Some((of, read)) = held.get(&key)
+            && &**of == text
+        {
+            return Rc::clone(read);
+        }
+        if held.len() >= KEPT {
+            held.retain(|key, _| self.is_file_shown(key));
+        }
+        let read = Rc::new(Read::of(text));
+        held.insert(key, (text.into(), Rc::clone(&read)));
+        read
+    }
+
+    /// The picture of an output, decoded beside the window's thread.
+    pub(crate) fn notebook_picture(&self, read: &Read, cell: usize, output: usize) -> Drawn {
+        let held = read.pictures.get(cell).and_then(|cell| cell.get(output));
+        let Some(Some(picture)) = held else {
+            return Drawn::Not;
+        };
+        let found = read.book.as_ref().ok().and_then(|book| {
+            match book.cells.get(cell)?.outputs.get(output)? {
+                Output::Image(bytes) => Some(bytes),
+                _ => None,
             }
+        });
+        let (Some(bytes), Some(cache)) = (found, self.file_tools.cache.as_ref()) else {
+            return Drawn::Waiting(picture.size);
+        };
+        let image = picture.image.get_or_init(|| {
+            let limits = ImageLimits::new().with_first_frame_only(true);
+            let image =
+                cache.load_scaled_with_limits(Arc::<[u8]>::from(&bytes[..]), SIDE, DENSITY, limits);
+            read.waiting.borrow_mut().push(image.clone());
+            image
+        });
+        match (image.is_ready(), image.size()) {
+            (false, _) => Drawn::Waiting(picture.size),
+            (true, Some(_)) => Drawn::Ready(image.clone(), picture.size),
+            (true, None) => Drawn::Not,
         }
     }
 
     pub(crate) fn whole_notebook(&self, path: &str) -> Option<&Whole> {
-        self.file_tools.notebooks.whole.get(&self.key_of(path)?)
+        let key = self.key_of(path)?;
+        self.file_tools.notebooks.whole.get(&key)?.shown.as_ref()
     }
 
     #[must_use]
@@ -119,11 +217,16 @@ impl Main {
         }
     }
 
-    /// Gets the whole of the shown notebook, when the read of its text was cut.
-    pub(super) fn load_whole_notebook(&mut self) {
+    /// What the shown notebook needs: what decodes its pictures, and the whole of its file when
+    /// the read of its text was cut.
+    pub(super) fn follow_notebook(&mut self) {
         let Some(key) = self.file.clone() else {
             return;
         };
+        if !self.renders_notebook(&key.1) {
+            return;
+        }
+        self.picture_cache();
         let cut = matches!(
             self.file_tools.files.get(&key),
             Some(Opened::Ready {
@@ -131,55 +234,83 @@ impl Main {
                 ..
             })
         );
-        if !cut || !self.renders_notebook(&key.1) {
+        let notebooks = &self.file_tools.notebooks;
+        let held = notebooks.whole.get(&key);
+        if !cut || held.is_some_and(|held| !held.stale) {
             return;
         }
-        let kept = &mut self.file_tools.notebooks.whole;
-        if kept.contains_key(&key) {
-            return;
+        if held.is_none() && notebooks.whole.len() >= KEPT {
+            let shown: Vec<Key> = (notebooks.whole.keys())
+                .filter(|key| self.is_file_shown(key))
+                .cloned()
+                .collect();
+            let kept = &mut self.file_tools.notebooks.whole;
+            kept.retain(|key, _| shown.contains(key));
         }
-        if kept.len() >= KEPT {
-            kept.clear();
-        }
-        kept.insert(key.clone(), Whole::Loading);
+        let notebooks = &mut self.file_tools.notebooks;
+        notebooks.asked += 1;
+        let number = notebooks.asked;
+        let held = notebooks.whole.entry(key.clone()).or_default();
+        held.number = number;
+        held.stale = false;
         let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
-        self.call(call, move |main, answer| {
-            let address = answer
-                .as_ref()
-                .ok()
-                .and_then(|value| attached::address(value).map(str::to_owned));
-            let Some(address) = address else {
-                main.keep_notebook(key, Whole::Failed(UNREAD));
-                return;
-            };
-            main.get_file(
-                Source::Path(address),
-                |_| None,
-                move |main, file| {
-                    let whole = match file {
-                        Ok(file) if file.bytes.len() > notebook::MAX_BYTES => {
-                            Whole::Failed(TOO_LARGE)
+        self.call(call, move |main, answer| match answer {
+            Ok(value) => {
+                let Some(address) = attached::address(&value).map(str::to_owned) else {
+                    main.keep_notebook(&key, number, Whole::Failed(UNREAD));
+                    return;
+                };
+                main.get_file(
+                    Source::Path(address),
+                    |_| None,
+                    move |main, file| match file {
+                        Ok(file) => {
+                            let whole = if file.bytes.len() > notebook::MAX_BYTES {
+                                Whole::Failed(TOO_LARGE)
+                            } else {
+                                match std::str::from_utf8(&file.bytes) {
+                                    Ok(text) => Whole::Got(text.into()),
+                                    Err(_) => Whole::Failed(UNREAD),
+                                }
+                            };
+                            main.keep_notebook(&key, number, whole);
                         }
-                        Ok(file) => match std::str::from_utf8(&file.bytes) {
-                            Ok(text) => Whole::Got(text.into()),
-                            Err(_) => Whole::Failed(UNREAD),
-                        },
-                        Err(_) => Whole::Failed(UNREAD),
-                    };
-                    main.keep_notebook(key, whole);
-                },
-            );
+                        Err(refusal) => main.without_notebook(&key, number, &refusal),
+                    },
+                );
+            }
+            Err(refusal) => main.without_notebook(&key, number, &refusal),
         });
     }
 
-    fn keep_notebook(&mut self, key: Key, whole: Whole) {
-        self.file_tools.notebooks.whole.insert(key, whole);
+    fn keep_notebook(&mut self, key: &Key, number: u64, whole: Whole) {
+        let held = self.file_tools.notebooks.whole.get_mut(key);
+        if let Some(held) = held.filter(|held| held.number == number) {
+            held.shown = Some(whole);
+        }
+    }
+
+    /// Only the server's "no" is for good; after anything else it is asked again.
+    fn without_notebook(&mut self, key: &Key, number: u64, refusal: &Refusal) {
+        // An answer longer than the app reads is told as one that did not arrive.
+        if refusal.text.contains("length limit") {
+            self.keep_notebook(key, number, Whole::Failed(TOO_LARGE));
+        } else if refusal.tag != NOT_REACHED {
+            self.keep_notebook(key, number, Whole::Failed(UNREAD));
+        } else {
+            let held = self.file_tools.notebooks.whole.get_mut(key);
+            if let Some(held) = held.filter(|held| held.number == number) {
+                held.stale = true;
+            }
+        }
     }
 
     /// The file was read again, so it may have changed: the whole of it is asked for anew.
     pub(in crate::app) fn forget_whole_notebook(&mut self, key: &Key) {
-        self.file_tools.notebooks.whole.remove(key);
+        if let Some(held) = self.file_tools.notebooks.whole.get_mut(key) {
+            held.stale = true;
+        }
     }
 }

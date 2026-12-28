@@ -162,7 +162,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
         }
         Form::Notebook if main.renders_notebook(path) => {
             if let Some(editing) = editing {
-                let read = main.notebook_of(&editing.edit.text);
+                let read = main.notebook_of(path, &editing.edit.text);
                 let book = notebook::view(look, main, path, &read);
                 return Some(asked(look, main, path, editing, book));
             }
@@ -171,7 +171,12 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
                     text,
                     truncated: false,
                     ..
-                } => Some(notebook::view(look, main, path, &main.notebook_of(text))),
+                } => Some(notebook::view(
+                    look,
+                    main,
+                    path,
+                    &main.notebook_of(path, text),
+                )),
                 Opened::Ready { .. } => Some(whole_notebook(look, main, path)),
                 _ => None,
             }
@@ -186,9 +191,11 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
 /// A notebook too large for the read of a text file, from the whole of it.
 fn whole_notebook(look: &Look, main: &Main, path: &str) -> El {
     let said = match main.whole_notebook(path) {
-        Some(Whole::Got(text)) => return notebook::view(look, main, path, &main.notebook_of(text)),
+        Some(Whole::Got(text)) => {
+            return notebook::view(look, main, path, &main.notebook_of(path, text));
+        }
         Some(Whole::Failed(why)) => *why,
-        Some(Whole::Loading) | None => "Loading...",
+        None => "Loading...",
     };
     said_of_notebook(look, said)
 }
