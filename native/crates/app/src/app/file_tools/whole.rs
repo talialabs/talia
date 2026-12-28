@@ -19,9 +19,9 @@ const KEPT: usize = 4;
 /// A file this small stays when its tab is left, so that it is there on the way back.
 const SMALL: usize = 8 * 1024 * 1024;
 /// A larger file is not listed, only copied: what lists it runs on the window's thread and took
-/// about 20 to 25 ms of it for each megabyte (0.4 s more for 20 MB than for a small file, 1.6 s
-/// more for 60 MB), and it is not to stand for more than about 200 ms.
-const SHOWN: usize = 8_000_000;
+/// about 25 to 35 ms of it for each megabyte (0.2 to 0.3 s more for 7.9 MB than for a small
+/// file, 0.4 s for 20 MB, 1.6 s for 60 MB), and it is not to stand for more than about 200 ms.
+const SHOWN: usize = 6_000_000;
 /// A file with a longer line, or with more lines (`RENDERED_MAX_LINES`), is not listed: a row is
 /// shaped as one on the window's thread, and each line is kept by itself. It is still copied.
 const LONGEST: usize = 1_000_000;
