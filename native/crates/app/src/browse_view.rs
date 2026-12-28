@@ -377,6 +377,8 @@ fn draggable(line: El, dragged: TreeDrag, pane: PaneId, dark: bool) -> El {
 
 /// What T3 Code's drag image is drawn with (`FileTreeView`).
 const CARRIED_OPACITY: f32 = 0.85;
+/// A longer name is cut off.
+const CARRIED_WIDEST: f32 = 280.0;
 
 /// The row on the pointer: on a ground of its own, so that no words under it show through.
 fn carried(look: &Look, path: &str, folder: bool) -> El {
@@ -387,7 +389,7 @@ fn carried(look: &Look, path: &str, folder: bool) -> El {
     };
     let name = path.rsplit('/').next().unwrap_or(path);
     row()
-        .key("carried-path")
+        .max_w(CARRIED_WIDEST)
         .h(ROW)
         .px(8.0)
         .gap(6.0)
@@ -397,7 +399,13 @@ fn carried(look: &Look, path: &str, folder: bool) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .child(sign)
-        .child(text(name.to_owned()).font(SMALL).color(look.text))
+        .child(
+            text(name.to_owned())
+                .font(SMALL)
+                .color(look.text)
+                .truncate()
+                .min_w(0.0),
+        )
 }
 
 /// The tree with its field, for a tab `"Files"` and beside or in place of an open file.

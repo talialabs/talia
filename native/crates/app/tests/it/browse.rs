@@ -473,8 +473,10 @@ fn a_row_of_the_tree_dragged_to_the_field_is_mentioned_there() {
         settle(runtime);
         // The field shows that it takes it.
         assert!(runtime.find("takes-path").is_some());
-        // The row is carried on a ground of its own.
-        assert!(runtime.find("carried-path").is_some());
+        // What is carried is the card, not a copy of the row: that would be as wide as the row.
+        let card = runtime.app_drag_preview_rect().expect("the carried card");
+        let row = runtime.active_app_drag().expect("a drag").source_size();
+        assert!(card[2] < row[0], "{card:?} in {row:?}");
         runtime.pointer_up(to_x, to_y);
         settle(runtime);
     };
