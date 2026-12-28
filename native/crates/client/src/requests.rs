@@ -396,18 +396,6 @@ pub fn answers_with(
     Some(answers)
 }
 
-/// The line under the choices.
-#[must_use]
-pub fn hint(question: &Question, answer: &Answer) -> &'static str {
-    if answer_of(question, answer).is_some() {
-        "Your answer is ready to submit."
-    } else if question.multi_select == Some(true) {
-        "Select one or more options."
-    } else {
-        "Select one option."
-    }
-}
-
 /// The files of all answers of a `questionAnswer`.
 pub(crate) fn files(payload: &Value) -> Vec<Value> {
     let by_question = payload["attachmentsByQuestionId"].as_object();

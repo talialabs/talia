@@ -53,12 +53,14 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
     });
     let place = Place::side(thread);
     let (saving, blocked) = (main.is_saving_at(&place), main.keys_block_at(&place));
-    let unanswered = requests::answer_of(question, &answer).is_none();
+    let unanswered = !main.answer_is_given(thread, &asked.request, question, &answer);
+    let of_one = (ask.index + 1 < total).then_some(question.id.as_str());
+    let waits = main.answer_waits(thread, &asked.request, of_one);
     let button = |label: &str, key: &str, what: fn(&mut Main, &str), variant: Variant| {
         let thread = thread.to_owned();
         // While a key waits in the field, the answer does not go and the field stays.
         let held = match key {
-            "side-answer" => blocked.is_some() || unanswered,
+            "side-answer" => blocked.is_some() || unanswered || waits.is_some(),
             "side-previous" => saving,
             _ => false,
         };
@@ -78,6 +80,10 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
             .preserve_focus_on_press(
                 key == "side-previous" || key == "side-answer" && ask.index + 1 < total,
             );
+        let button = match waits.filter(|_| key == "side-answer") {
+            Some(why) => button.help(why),
+            None => button,
+        };
         keys::comes(button, format!("{name}:{key}"))
     };
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;

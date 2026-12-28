@@ -1585,6 +1585,7 @@ impl Main {
         // What was on its way comes back from the closed connection as not arrived.
         self.decided = old.decided;
         self.asks = old.asks;
+        self.all_answer_files_back();
         for ask in self.asks.values_mut() {
             ask.responding = false;
         }

@@ -6822,7 +6822,12 @@ at its end while a pill stands there.
 - The answer to a question has a field of its own, so the message stays a message and is sent while
   the question waits. Words typed for it go under the message when it is answered elsewhere or a choice
   is picked instead. A key pasted into it waits beside
-  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats have no pill: a question
+  it as in a message (`Place::answer`). Pictures and files beside an answer (`app/answer_files.rs`) are kept as a
+  message's are, under a key of their own for each question, with the message field's code, limits and
+  drafts on disk; the limit of 100 counts all questions of a request. They are rows over the answer's
+  field, never chips in its words. The answer waits until they are uploaded. They go where its words go:
+  to the message when a choice is picked or the question is gone, away when it is dismissed. None for a question of choices alone, a
+  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
   over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
   on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
   open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).

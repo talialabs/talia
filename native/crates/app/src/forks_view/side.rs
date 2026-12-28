@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
-    ScrollSpec, Tx, col, el, icon, memo, row, text,
+    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el,
+    icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -18,7 +18,6 @@ use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
 use crate::browse_view::TreeDrag;
 use crate::details_card_view;
-use crate::dialogs;
 use crate::group_box::{self, Lines, Places};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
@@ -221,7 +220,9 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread, app.in_field))
         .children(asked_for(app, look, main, chat, thread))
-        .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
+        .children(
+            attachments::view(look, main, &main.side_files(thread)).map(|strip| strip.mx(INSET)),
+        )
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
         .children(under)
@@ -601,8 +602,10 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
     let (typed, changed) = (thread.to_owned(), thread.to_owned());
-    let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
-    let secret = thread.to_owned();
+    let (pasted, secret) = (thread.to_owned(), thread.to_owned());
+    // A question's answer has files of its own, beside those of the message.
+    let files = main.side_files(thread);
+    let (pictured, copied, dropped) = (files.clone(), files.clone(), files.clone());
     let mentioned = thread.to_owned();
     let given = thread.to_owned();
     let label = match main.side_is_agent(thread) {
@@ -631,7 +634,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             app.main_mut()
                 .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
-                || composer::paste(app, event, &pasted)
+                || composer::paste(app, event, &pictured)
                 || crate::writing_view::side_key(app, &pasted, event, tx)
         })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
@@ -656,8 +659,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
                 let Some(main) = app.main_mut() else {
                     return false;
                 };
-                if crate::writing_view::files_of(main, content, &secret)
-                    || crate::writing_view::picture_of(main, content, &secret)
+                if crate::writing_view::files_of(main, content, &copied)
+                    || crate::writing_view::picture_of(main, content, &copied)
                 {
                     return true;
                 }
@@ -753,15 +756,16 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
             row()
                 .gap(8.0)
                 .items_end()
-                .child(attach(look, thread))
+                .child(attach(look, &files))
                 .child(button),
         )
         // Last: the field keeps its place in the tree while a row is carried.
         .children(carried.then(|| composer::takes_path(look, corners)))
 }
 
-fn attach(look: &Look, thread: &str) -> El {
-    let thread = thread.to_owned();
+/// `into`: where the files go.
+fn attach(look: &Look, into: &str) -> El {
+    let into = into.to_owned();
     el().key("side-attach")
         .role("button")
         .focusable(true)
@@ -771,22 +775,7 @@ fn attach(look: &Look, thread: &str) -> El {
         .center()
         .child(icon(&icons::ATTACH, 16.0).color(look.muted))
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            let asked_from = app.place();
-            let pane = app.main().map(Main::pane);
-            let thread = thread.clone();
-            let options = FileDialogOptions::default();
-            dialogs::open_several(tx, options, move |app, paths| {
-                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                    return;
-                };
-                // The files were chosen for the side chat the button was pressed on.
-                if app.place() == asked_from
-                    && let Some(main) = app.main_mut()
-                {
-                    main.attach_files_to(&thread, &paths);
-                }
-                app.leave_pane(entered);
-            });
+            composer::pick_files_for(app, tx, into.clone());
         })
 }
 
@@ -805,10 +794,11 @@ pub fn composer_key(main: &Main) -> String {
 
 /// Send, or stop while something runs and nothing is written.
 fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
-    let attached = !main.pictures_for(thread).is_empty() || !main.files_for(thread).is_empty();
+    let files = main.side_files(thread);
+    let attached = !main.pictures_for(&files).is_empty() || !main.files_for(&files).is_empty();
     let written = !chat.field.text.trim().is_empty() || attached;
     let stops = !written && main.side_running(thread);
-    let open = !main.side_deleting(thread) && main.files_ready_of(thread);
+    let open = !main.side_deleting(thread) && main.files_ready_of(&files);
     let blocked = main.keys_block_at(&Place::side(thread));
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let can = stops || open && written && connected && blocked.is_none();

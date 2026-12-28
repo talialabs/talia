@@ -31,6 +31,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::adding::Then;
+use super::answer_files::Sent;
 use super::attached_words;
 use super::conversation::decode;
 use super::moving;
@@ -116,6 +117,8 @@ struct Attaching {
     /// Small forms of the attached pictures, by their bytes.
     thumbnails: Vec<Thumbnail>,
     tags: u64,
+    /// What went with answers that the server has not taken yet, by request.
+    sent: HashMap<String, Sent>,
 }
 
 impl Attaching {
@@ -1045,7 +1048,8 @@ impl Main {
     pub(crate) fn room_for(&mut self, thread: &str) -> bool {
         let pictures = self.pictures_for(thread).len() + self.pictures_coming(thread);
         let files = self.files_for(thread).len() + self.files_coming(thread);
-        let room = pictures + files + self.kept_by_edit(thread) < MOST_PICTURES;
+        let others = self.kept_by_edit(thread) + self.beside_in_answer(thread);
+        let room = pictures + files + others < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -1231,6 +1235,10 @@ impl Main {
     pub fn files_ready_of(&self, thread: &str) -> bool {
         let mut files = self.files_for(thread).iter();
         !self.is_awaited(thread) && files.all(|file| matches!(file.upload, Upload::Done(_)))
+    }
+
+    pub(super) fn sent_answer_files(&mut self) -> &mut HashMap<String, Sent> {
+        &mut self.places.attached.sent
     }
 
     pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {

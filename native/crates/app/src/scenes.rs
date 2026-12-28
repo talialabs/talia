@@ -1293,6 +1293,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("approval-change", approval_of_a_change),
     ("question", |app| question(app, false)),
     ("question-dark", |app| question(app, true)),
+    ("question-files", |app| question_with_files(app, false)),
+    ("question-files-dark", |app| question_with_files(app, true)),
     ("long", |app| long(app, 402)),
     ("very-long", |app| long(app, 5_000)),
     ("offline", |app| {
@@ -2575,6 +2577,18 @@ fn approval_of_a_change(app: &mut App) {
     give(app, &[("change", printed(diff, Vec::new()))]);
     if let Some(main) = app.main_mut() {
         main.review("edit");
+    }
+}
+
+/// A question whose answer has a picture and a file that is on its way.
+fn question_with_files(app: &mut App, dark: bool) {
+    question(app, dark);
+    let Some(files) = app.main().and_then(Main::answer_files) else {
+        return;
+    };
+    attach_picture_to(app, &files);
+    if let Some(main) = app.main_mut() {
+        main.attach_file_to(&files, "signal-log.csv", vec![b'x'; 18_432]);
     }
 }
 

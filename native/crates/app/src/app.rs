@@ -12,6 +12,7 @@ pub mod activity;
 pub(crate) mod add_way;
 pub(crate) mod adding;
 pub mod alerts;
+mod answer_files;
 pub mod app_import;
 pub mod appearance;
 pub mod archive;
@@ -2872,6 +2873,7 @@ impl Main {
                         card.error = Some(reason.clone());
                     }
                 });
+                self.answer_files_back(&request, &reason);
                 if let Some(ask) = self.asks.get_mut(&request) {
                     ask.responding = false;
                     ask.error = Some(reason.clone());

@@ -154,7 +154,7 @@ impl Main {
     pub(super) fn attaching_to(&self, thread: &str) -> String {
         match self.turns.edits.contains_key(thread) {
             true => edit_key(thread),
-            false => thread.to_owned(),
+            false => self.attaching_to_answer(thread),
         }
     }
 
@@ -212,27 +212,35 @@ impl Main {
 
     /// What the edit of `thread` added goes with the edit that is thrown away.
     fn drop_edit_files(&mut self, thread: &str) {
-        let key = edit_key(thread);
-        self.forget_coming(&key);
-        self.forget_foreign(&key);
-        self.field.take(&key);
-        let files = self.take_files(&key);
+        self.drop_all_attached(&edit_key(thread));
+    }
+
+    /// All that is kept under this key goes.
+    pub(super) fn drop_all_attached(&mut self, key: &str) {
+        self.forget_coming(key);
+        self.forget_foreign(key);
+        self.field.take(key);
+        let files = self.take_files(key);
         self.release_uploads(&files);
     }
 
     /// What was added to an edit that cannot be saved any more goes to the thread's own message.
     fn keep_edit_files(&mut self, thread: &str) {
-        let key = edit_key(thread);
-        let pictures = self.field.take(&key);
+        self.move_attached(&edit_key(thread), thread);
+    }
+
+    /// All that is kept under `key` goes to the message of `thread`.
+    pub(super) fn move_attached(&mut self, key: &str, thread: &str) {
+        let pictures = self.field.take(key);
         self.field.give_back(thread, pictures);
-        let files = self.take_files(&key);
+        let files = self.take_files(key);
         self.give_files_back(thread, files);
         // What is not here yet follows.
-        self.move_coming(&key, thread);
-        self.move_viewed(&key, thread);
-        self.move_foreign(&key, thread);
+        self.move_coming(key, thread);
+        self.move_viewed(key, thread);
+        self.move_foreign(key, thread);
         let waiting = self.unsent.uploads.iter_mut();
-        for (of, _) in waiting.filter(|(of, _)| *of == key) {
+        for (of, _) in waiting.filter(|(of, _)| of == key) {
             thread.clone_into(of);
         }
     }
@@ -243,12 +251,12 @@ impl Main {
         self.edit_files().is_some_and(|key| self.adding_to(&key))
     }
 
-    fn adding_to(&self, key: &str) -> bool {
+    pub(super) fn adding_to(&self, key: &str) -> bool {
         self.pictures_coming(key) > 0 || self.files_coming(key) > 0 || !self.files_ready_of(key)
     }
 
     /// The message of `key` holds a file or a picture, or one is on its way to it.
-    fn has_attached(&self, key: &str) -> bool {
+    pub(super) fn has_attached(&self, key: &str) -> bool {
         !self.pictures_for(key).is_empty()
             || !self.files_for(key).is_empty()
             || self.pictures_coming(key) > 0

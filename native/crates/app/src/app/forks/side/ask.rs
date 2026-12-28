@@ -108,6 +108,7 @@ impl Main {
             .collect();
         // For a question that is not there any more.
         let mut gone = Vec::new();
+        let mut gone_requests = Vec::new();
         if self
             .side_chat(thread)
             .is_some_and(|chat| chat.view.is_some())
@@ -115,7 +116,13 @@ impl Main {
             let of_it = self.asks.extract_if(|request, ask| {
                 ask.restored && ask.thread == thread && !pending.contains(request)
             });
-            gone.extend(of_it.map(|(_, ask)| all_typed(&ask.questions, ask.answers, None)));
+            for (request, ask) in of_it {
+                gone.push(all_typed(&ask.questions, ask.answers, None));
+                gone_requests.push(request);
+            }
+        }
+        for request in gone_requests {
+            self.answer_files_to_message(thread, &request, thread);
         }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
@@ -132,7 +139,9 @@ impl Main {
         if chat.ask.as_ref().map(|ask| &ask.request) == waits.as_ref().map(|(request, _)| request) {
             return;
         }
+        let mut left = None;
         if let Some(old) = chat.ask.take() {
+            left = Some((old.request.clone(), old.responding));
             let typed = written(&chat.field);
             put(&mut chat.field, &old.kept);
             // What was typed for answers that were not sent from here is not lost.
@@ -168,6 +177,13 @@ impl Main {
                 shown: None,
             }
         });
+        match left {
+            Some((request, true)) => self.forget_answer_files(thread, &request),
+            Some((request, false)) => {
+                self.answer_files_to_message(thread, &request, thread);
+            }
+            None => {}
+        }
     }
 
     pub(in crate::app) fn side_ask_mut(&mut self, thread: &str) -> Option<&mut Ask> {
@@ -180,7 +196,10 @@ impl Main {
         if self.has_side_keys(thread) {
             return false;
         }
-        let attached = !self.pictures_for(thread).is_empty() || !self.files_for(thread).is_empty();
+        let side = self.side_chat(thread);
+        let ask = side.and_then(|chat| chat.ask.as_ref());
+        let attached = self.has_attached(thread)
+            || ask.is_some_and(|ask| self.answers_have_files(thread, &ask.request));
         !attached
             && self.side_chat(thread).is_none_or(|chat| {
                 written(&chat.field).trim().is_empty() && chat.ask.as_ref().is_none_or(Ask::untyped)
@@ -242,6 +261,10 @@ impl Main {
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
+        let request = ask.request.clone();
+        let Some(files) = self.set_answer_files_aside((thread, &request, &id), thread) else {
+            return;
+        };
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
@@ -253,6 +276,9 @@ impl Main {
             if !typed.is_empty() {
                 ask.kept = under(&ask.kept, &typed);
                 self.say_set_aside();
+            } else if files {
+                let after = "They will be back in the field once the question is answered.";
+                self.notify(Notice::info("Your files were set aside").text(after));
             }
         }
     }
@@ -277,7 +303,7 @@ impl Main {
         };
         if ask.responding
             || self.pill_answers_it(&asked.request)
-            || requests::answer_of(question, &answer).is_none()
+            || !self.answer_is_given(thread, &asked.request, question, &answer)
         {
             return;
         }
@@ -289,11 +315,21 @@ impl Main {
         let next = ask.index + 1;
         let last = next >= asked.questions.len();
         let mut given = ask.answers.clone();
+        let of_one = (!last).then(|| id.clone());
         given.insert(id, answer);
-        let answers = last.then(|| requests::answers(&asked.questions, &given));
+        let has_files = |id: &str| self.answer_has_files(thread, &request, id);
+        let answers = last.then(|| requests::answers_with(&asked.questions, &given, has_files));
+        let questions = ask.questions.clone();
         let typed = (asked.questions.get(next))
             .and_then(|question| given.get(&question.id))
             .map(|answer| answer.custom.clone());
+        if self.answer_is_held(thread, &request, of_one.as_deref()) {
+            return;
+        }
+        let attached = match &answers {
+            Some(Some(_)) => self.take_answer_files(thread, &request, &questions),
+            _ => Default::default(),
+        };
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
@@ -314,7 +350,7 @@ impl Main {
                     thread,
                     request,
                     answers,
-                    attached: Default::default(),
+                    attached,
                 });
                 self.refold_side();
             }

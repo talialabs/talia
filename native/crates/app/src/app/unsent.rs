@@ -470,6 +470,7 @@ impl Main {
         self.forget_keys(thread);
         self.field.forget(thread);
         self.forget_gone(thread);
+        self.forget_answer_files_of(thread);
         self.field.take(thread);
         let files = self.take_files(thread);
         self.release_uploads(&files);
