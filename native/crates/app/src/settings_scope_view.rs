@@ -519,7 +519,8 @@ pub(crate) fn sentence(
         return None;
     }
     let everywhere = shared && !main.everywhere.alone;
-    let checkouts = projects && !app.settings_checkouts().is_empty();
+    // The tasks are listed for all folders of a project.
+    let checkouts = projects && page != Page::Scheduled && !app.settings_checkouts().is_empty();
     let word = |words: &'static str| text(words).font(SMALL).color(look.muted);
     let mut said = Vec::new();
     let mut group = |key: &str, words: &'static str, menu: El| {

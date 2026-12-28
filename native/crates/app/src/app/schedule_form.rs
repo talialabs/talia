@@ -191,6 +191,11 @@ impl Main {
     /// The project a new task starts with: the open thread's, or else the first.
     fn new_task_project(&self) -> String {
         let projects = &self.view.shell.projects;
+        // The project the page is about, where it is about one.
+        let chosen = self.settings_scope().map(str::to_owned);
+        if let Some(chosen) = chosen.filter(|id| projects.iter().any(|one| one.id == *id)) {
+            return chosen;
+        }
         let current = self.thread_row().map(|row| row.project_id.clone());
         let current = current.filter(|id| projects.iter().any(|one| one.id == *id));
         let first = self.pickable_projects().first().map(|one| one.id.clone());
@@ -247,8 +252,8 @@ impl Main {
 
     /// The dialog that another server had. What was typed stays; what named something of that
     /// server is this one's from now on.
-    fn give_new_task(&mut self, mut editor: Box<Editor>) {
-        let project = self.new_task_project();
+    fn give_new_task(&mut self, mut editor: Box<Editor>, chosen: Option<String>) {
+        let project = chosen.unwrap_or_else(|| self.new_task_project());
         editor.form.model = None;
         editor.form.unbind();
         editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
@@ -459,11 +464,19 @@ pub(crate) struct TaskMachine {
 
 impl App {
     /// The machines of "Runs on" (`connectedEnvironments`): the one that is shown, and every
-    /// other one that is connected.
+    /// other one that is connected. With a project chosen over the page, those that have it.
     pub(crate) fn task_machines(&self, main: &Main) -> Vec<TaskMachine> {
         let shown = self.shown_server();
+        let scope = self.scheduled_scope();
+        let has = |environment: &str| {
+            let has = |all: &Vec<(String, String)>| all.iter().any(|(id, _)| id == environment);
+            scope.as_ref().is_none_or(has)
+        };
         let known = self.machines.known.iter().filter_map(|known| {
             let environment = known.environment_id.as_str();
+            if environment != shown && !has(environment) {
+                return None;
+            }
             let screen = if environment == shown {
                 main
             } else {
@@ -485,11 +498,16 @@ impl App {
         if self.fronted() == environment {
             return;
         }
+        // The project the page is about, as the other machine has it.
+        let chosen = self.scheduled_scope().and_then(|scope| {
+            let there = scope.into_iter().find(|(server, _)| server == environment);
+            there.map(|(_, project)| project)
+        });
         let Some(editor) = self.main_mut().and_then(Main::take_new_task) else {
             return;
         };
         match self.screen_of_mut(environment) {
-            Some(there) => there.give_new_task(editor),
+            Some(there) => there.give_new_task(editor, chosen),
             None => {
                 if let Some(main) = self.main_mut() {
                     main.scheduled.editor = Some(editor);

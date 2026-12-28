@@ -1476,3 +1476,155 @@ fn a_session_that_may_not_operate_changes_nothing() {
     settle(&mut runtime);
     assert!(asked(&runtime).is_empty());
 }
+
+#[test]
+fn the_tasks_of_the_chosen_project_are_listed_and_a_new_one_starts_in_it() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let project = main
+        .scheduled_task("dependencies")
+        .expect("listed")
+        .project
+        .clone();
+    let other = (main.view.shell.projects.iter())
+        .find(|one| one.id != project)
+        .map(|one| one.id.clone())
+        .expect("another project");
+    main.set_settings_scope(Some(other.clone()));
+    settle(&mut runtime);
+    assert!(runtime.find("task-menu-dependencies-trigger").is_none());
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    click(&mut runtime, "task-form-save");
+    let [(_, _, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(payload["projectId"], json!(other));
+}
+
+/// Tower gets a project of its own, "Buoys", beside those it has.
+fn add_buoys(runtime: &mut Runtime<App>) {
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    let mut project = (*shell.projects[0]).clone();
+    project.id = "buoys".to_owned();
+    project.title = "Buoys".to_owned();
+    project.workspace_root = "/tower/buoys".to_owned();
+    project.repository_identity = None;
+    shell.projects.push(std::sync::Arc::new(project));
+    tower.view.shell = std::sync::Arc::new(shell);
+    settle(runtime);
+}
+
+#[test]
+fn a_project_that_only_another_machine_has_can_be_chosen() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut task = list()["tasks"][1].clone();
+    task["id"] = "paint".into();
+    task["title"] = "Paint the buoys".into();
+    task["projectId"] = "buoys".into();
+    tower.set_scheduled(&json!({"timeZone": "Etc/UTC", "tasks": [task]}));
+    settle(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    let shown = said(&runtime);
+    assert!(shown.contains("Paint the buoys"), "{shown}");
+    assert!(!shown.contains("Triage new issues"), "{shown}");
+    assert!(!shown.contains("Unavailable project"), "{shown}");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    click(&mut runtime, "task-form-save");
+    let tower = calls_of(aside(&mut runtime, "env-tower"));
+    let [(_, _, payload)] = &tower[..] else {
+        panic!("one call: {tower:?}");
+    };
+    assert_eq!(payload["projectId"], json!("buoys"));
+}
+
+#[test]
+fn the_chosen_project_stays_when_a_new_task_moves_a_second_time() {
+    let mut runtime = settings();
+    talia_native::scheduled_scenes::three_machines(&mut runtime.state, false);
+    let quiet = || talia_native::app::Server::Scripted(Vec::new());
+    runtime.state.main_mut().expect("Desk").server = quiet();
+    for machine in ["env-tower", "env-mill"] {
+        let there = runtime.state.scripted_aside(machine).expect("parked");
+        there.show_on_card("automations", false);
+        there.server = quiet();
+    }
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    // Mill's other project has the id of Desk's copy, so the machine is named too.
+    click(&mut runtime, "settings-scope-option-env-desk/p1");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    for machine in ["env-tower", "env-mill"] {
+        click(&mut runtime, "task-form-machine-trigger");
+        click(&mut runtime, &format!("task-form-machine-option-{machine}"));
+    }
+    click(&mut runtime, "task-form-save");
+    let mill = calls_of(aside(&mut runtime, "env-mill"));
+    let [(_, _, payload)] = &mill[..] else {
+        panic!("one call: {mill:?}");
+    };
+    assert_eq!(payload["projectId"], json!("mill-p1"));
+}
+
+#[test]
+fn a_new_task_offers_only_the_machines_and_projects_of_the_chosen_one() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "new-task");
+    assert!(runtime.find("task-form").is_some());
+    assert!(runtime.find("task-form-machine-trigger").is_none());
+    click(&mut runtime, "task-form-project-trigger");
+    assert!(runtime.find("task-form-project-option-buoys").is_some());
+    assert!(runtime.find("task-form-project-option-far-p1").is_none());
+}
+
+#[test]
+fn the_page_leaves_the_project_that_another_page_was_set_to() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-env-tower");
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    let shown = said(&runtime);
+    assert!(shown.contains("Buoys"), "{shown}");
+}
+
+#[test]
+fn a_project_of_another_machine_does_not_follow_to_a_page_of_a_picked_one() {
+    let mut runtime = two_machines();
+    add_buoys(&mut runtime);
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-env-desk");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    let shown = said(&runtime);
+    assert!(!shown.contains("Unavailable project"), "{shown}");
+    assert!(shown.contains("All projects"), "{shown}");
+}

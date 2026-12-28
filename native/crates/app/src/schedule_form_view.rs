@@ -79,8 +79,12 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         )
         .child(labelled(look, "Prompt", prompt(look, editor)).key("task-form-prompt-field"))
         .child(
-            labelled(look, "Project", project(look, main, editor, &mut layer))
-                .key("task-form-project-field"),
+            labelled(
+                look,
+                "Project",
+                project(look, app, main, editor, &mut layer),
+            )
+            .key("task-form-project-field"),
         )
         .child(
             labelled(
@@ -191,6 +195,7 @@ pub(crate) fn input(
         .label(label)
         .placeholder(placeholder)
         .width(None)
+        .read_only(editor.saving())
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.save_task();
@@ -239,6 +244,7 @@ fn prompt(look: &Look, editor: &Editor) -> El {
         .placeholder("What should the agent do each time this runs?")
         .width(None)
         .auto_grow(4, 8)
+        .read_only(editor.saving())
         .on_edit(|app: &mut App| app.field(|main| main.task_editor_mut()?.field_mut(Field::Prompt)))
         .build(&look.kit)
         .prose()
@@ -310,10 +316,16 @@ fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
     row().child(picker.build(&look.kit, layer))
 }
 
-fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    let scope = app.scheduled_scope();
+    let here = app.shown_server();
+    let of_scope = |id: &str| {
+        let has = |all: &Vec<(String, String)>| all.iter().any(|(s, p)| s == here && p == id);
+        scope.as_ref().is_none_or(has)
+    };
     // Pinned first. The chosen project stays listed after it is archived.
     let mut projects: Vec<_> = (main.view.shell.projects.iter())
-        .filter(|one| !one.archived || one.id == editor.form.project)
+        .filter(|one| one.id == editor.form.project || !one.archived && of_scope(&one.id))
         .collect();
     projects.sort_by_key(|one| !one.pinned);
     let options: Vec<SelectOption> = (projects.into_iter())

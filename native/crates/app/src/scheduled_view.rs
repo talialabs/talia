@@ -24,17 +24,26 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
     let machines = app.listed_machines(main);
     // Where a new task goes, as the web app: the shown machine where it takes one, else the first
     // listed that does, with None inside for the shown one; none where no machine takes a task.
-    let other = (machines.iter()).find(|one| one.screen.is_some_and(takes_tasks));
-    let there = match takes_tasks(main) {
+    let scope = app.scheduled_scope();
+    let shown = app.shown_server();
+    let scope = Scope {
+        projects: scope.as_deref(),
+        shown,
+    };
+    let other = (machines.iter())
+        .find(|one| one.screen.is_some_and(takes_tasks) && scope.has_machine(one.elsewhere));
+    let there = match takes_tasks(main) && scope.has_machine(None) {
         true => Some(None),
         false => other.map(|one| one.elsewhere.map(str::to_owned)),
     };
     let content = match main.scheduled() {
-        _ if !machines.is_empty() => every_list(look, &machines, there.as_ref(), layer, now),
+        _ if !machines.is_empty() => every_list(look, &machines, scope, there.as_ref(), layer, now),
         Some(list) if list.tasks.is_empty() => nothing(look, there.as_ref()),
+        Some(list) if !list.tasks.iter().any(|task| scope.has(None, task)) => none_match(look),
         Some(list) => {
             let zone = list.zone.as_deref();
-            let rows = (list.tasks.iter().enumerate()).map(|(index, task)| {
+            let tasks = list.tasks.iter().filter(|task| scope.has(None, task));
+            let rows = tasks.enumerate().map(|(index, task)| {
                 let one = task_row(look, main, layer, task, zone, now, None);
                 if index == 0 {
                     one
@@ -99,11 +108,42 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
         .child(content)
 }
 
+/// What the page is about: all tasks, or those of one project's copies.
+#[derive(Clone, Copy)]
+struct Scope<'a> {
+    projects: Option<&'a [(String, String)]>,
+    shown: &'a str,
+}
+
+impl Scope<'_> {
+    fn has_machine(self, elsewhere: Option<&str>) -> bool {
+        let machine = elsewhere.unwrap_or(self.shown);
+        let has = |all: &[(String, String)]| all.iter().any(|(server, _)| server == machine);
+        self.projects.is_none_or(has)
+    }
+
+    fn has(self, elsewhere: Option<&str>, task: &Task) -> bool {
+        let machine = elsewhere.unwrap_or(self.shown);
+        let has = |all: &[(String, String)]| {
+            let mut all = all.iter();
+            all.any(|(server, project)| server == machine && *project == task.project)
+        };
+        self.projects.is_none_or(has)
+    }
+}
+
+/// There are tasks, and none of them is of the chosen project.
+fn none_match(look: &Look) -> El {
+    let about = "No tasks match this environment and project selection.";
+    notice(look, "No scheduled tasks", about).key("no-matching-tasks")
+}
+
 /// Each machine's tasks under its name and state, and after them a line for the machines that
 /// have none to show.
 fn every_list(
     look: &Look,
     machines: &[Listed],
+    scope: Scope,
     there: Option<&Option<String>>,
     layer: &mut Vec<El>,
     now: Millis,
@@ -113,7 +153,12 @@ fn every_list(
     let mut groups = Vec::new();
     // Some machine's tasks are on the page.
     let mut listed = false;
-    for machine in machines {
+    // Some machine has tasks of other projects.
+    let mut hidden = false;
+    for machine in machines
+        .iter()
+        .filter(|one| scope.has_machine(one.elsewhere))
+    {
         let label = machine.label.clone();
         let screen = (machine.screen)
             .filter(|screen| matches!(screen.view.connection, Connection::Connected { .. }));
@@ -128,12 +173,17 @@ fn every_list(
         let lost = (screen.scheduled().and(screen.scheduled_lost()))
             .map(|reason| said(&format!("Could not load scheduled tasks: {reason}")));
         let problem = screen.scheduled_problem().map(said);
+        let elsewhere = machine.elsewhere;
+        let of_scope = |task: &&Task| scope.has(elsewhere, task);
+        hidden |= screen
+            .scheduled()
+            .is_some_and(|list| !list.tasks.iter().all(|task| of_scope(&task)));
         match (screen.scheduled(), screen.scheduled_lost()) {
-            (Some(list), _) if !list.tasks.is_empty() => {
+            (Some(list), _) if list.tasks.iter().any(|task| of_scope(&task)) => {
                 let zone = list.zone.as_deref();
-                let elsewhere = machine.elsewhere;
                 let head = machine_row(look, screen, elsewhere, &label);
                 let rows: Vec<El> = (list.tasks.iter())
+                    .filter(of_scope)
                     .map(|task| {
                         task_row(look, screen, layer, task, zone, now, elsewhere)
                             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
@@ -163,6 +213,7 @@ fn every_list(
     }
     let instead = match (listed, loading.is_empty()) {
         (false, false) => Some(notice(look, "Loading scheduled tasks…", "").role("status")),
+        (false, true) if hidden => Some(none_match(look)),
         (false, true) if !none.is_empty() => Some(nothing(look, there)),
         _ => None,
     };

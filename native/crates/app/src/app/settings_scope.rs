@@ -47,8 +47,21 @@ pub(crate) struct Remembered {
     /// The project as it was chosen, which another server may stand in for.
     project: Option<Of>,
     /// The server whose page was last given the project, and what it is there. Once that page says
-    /// something else, another was chosen on it.
-    given: Option<(String, Option<String>)>,
+    /// something else, another was chosen on it. The flag is [`lists_every_machine`] of that page:
+    /// on a page of the other kind the chosen project is looked at anew.
+    given: Option<(String, Option<String>, bool)>,
+}
+
+impl Remembered {
+    /// The project as it was chosen, and on which server.
+    pub(super) fn chosen_project(&self) -> Option<&Of> {
+        self.project.as_ref()
+    }
+}
+
+/// Whether a page lists what every machine has, whichever was picked on another page.
+fn lists_every_machine(main: &Main) -> bool {
+    main.settings_page() == Some(Page::Scheduled)
 }
 
 /// Whether the head of a page has the picker of a server.
@@ -151,14 +164,17 @@ impl App {
         let subject = main.settings_about().unwrap_or(&front).to_owned();
         let remembered = &main.everywhere.remembered;
         let given = remembered.given.as_ref();
-        let given = given.filter(|(server, _)| *server == subject);
+        // A page of every machine may have been given what a picked one does not have.
+        let every = lists_every_machine(main);
+        let given = given.filter(|(server, _, of_every)| *server == subject && *of_every == every);
         let says = { self.server_screen(&subject) }
             .and_then(Main::kept_scope)
             .map(str::to_owned);
         let (project, stays) = match (given, &remembered.project) {
-            (Some((_, given)), _) => (says.clone(), *given == says),
+            (Some((_, given, _)), _) => (says.clone(), *given == says),
             (None, Some(of)) if scoped => {
-                let there = self.project_on(of, &subject, main.everywhere.alone);
+                let picked = main.everywhere.alone && !every;
+                let there = self.project_on(of, &subject, picked);
                 let stays = there.is_some();
                 (there, stays)
             }
@@ -180,7 +196,7 @@ impl App {
             remembered.given = None;
             return changed;
         }
-        remembered.given = Some((subject.clone(), project.clone()));
+        remembered.given = Some((subject.clone(), project.clone(), every));
         if !stays {
             remembered.project = project.map(|project| Of {
                 server: subject.clone(),
@@ -232,7 +248,7 @@ impl App {
     /// first the shown one.
     fn scope_servers(&self, main: &Main) -> Vec<(String, &Main)> {
         let front = self.fronted();
-        let everywhere = !main.everywhere.alone;
+        let everywhere = !main.everywhere.alone || lists_every_machine(main);
         let first = if everywhere {
             front
         } else {
@@ -318,8 +334,15 @@ impl App {
                     (true, false) => format!("Archived · {place}"),
                     (false, _) => place,
                 };
+                // On a page of every machine the chosen one may be another's alone.
+                let chosen = (main.everywhere.remembered.project.as_ref())
+                    .filter(|_| shows.is_some() && lists_every_machine(main));
                 let current = group.members.iter().any(|one| {
-                    one.server == subject && shows.is_some_and(|shown| one.project.id == shown)
+                    let here =
+                        one.server == subject && shows.is_some_and(|shown| one.project.id == shown);
+                    let there = chosen
+                        .is_some_and(|of| one.server == of.server && one.project.id == of.project);
+                    here || there
                 });
                 let stands = self.stands_for_copies(group);
                 Offered {
