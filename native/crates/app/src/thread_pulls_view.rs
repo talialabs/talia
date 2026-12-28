@@ -11,7 +11,7 @@ use rune::{
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::issues;
 use talia_native_client::pullwork::{self, Subject};
-use talia_native_client::quotes::Record;
+use talia_native_client::review::Record;
 use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
 use talia_native_client::time::Millis;
