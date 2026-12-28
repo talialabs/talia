@@ -1,0 +1,2587 @@
+{
+ "run": 52275028786,
+ "t3": "0.1.19-nightly.20261228.6911",
+ "talia": "0.1.0-rehearsal.56",
+ "date": "2026-12-28",
+ "setups": {
+  "mac": {
+   "machines": [
+    {
+     "chip": "Apple M1 (Virtual)",
+     "cores": 3,
+     "memory_gb": 7,
+     "system": "macOS 15.8.3",
+     "rounds": 2
+    },
+    {
+     "chip": "Apple M1 (Virtual)",
+     "cores": 3,
+     "memory_gb": 7,
+     "system": "macOS 15.8.3",
+     "rounds": 2
+    }
+   ],
+   "sizes": [
+    ["Download", 246, 145],
+    ["Installed", 609, 395]
+   ],
+   "groups": [
+    {
+     "heading": "Start",
+     "rows": [
+      {
+       "label": "With an empty disk cache, until the list and the first page show",
+       "shown": ["8.35 s", "2.27 s"],
+       "middle": [8351, 2271],
+       "all": [
+        [9051, 7468, 11020, 7650],
+        [2606, 2154, 2388, 2144]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.8×",
+       "range": "3.5× to 4.1×"
+      },
+      {
+       "label": "Started again, until the list and the first page show",
+       "shown": ["5.55 s", "1.08 s"],
+       "middle": [5553, 1077],
+       "all": [
+        [6499, 3845, 8867, 4608],
+        [1160, 937.4, 992.6, 1203]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.5×",
+       "range": "4.9× to 6.1×"
+      },
+      {
+       "label": "With an empty disk cache, until nothing changes any more",
+       "shown": ["9.66 s", "4.34 s"],
+       "middle": [9659, 4341],
+       "all": [
+        [10730, 8335, 13080, 8584],
+        [4656, 3737, 4305, 4377]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.4×",
+       "range": "2.3× to 2.5×"
+      },
+      {
+       "label": "Started again, until nothing changes any more",
+       "shown": ["6.27 s", "1.92 s"],
+       "middle": [6270, 1915],
+       "all": [
+        [7482, 5029, 10170, 5058],
+        [1410, 1787, 2043, 2103]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.8×",
+       "range": "3.7× to 3.9×"
+      },
+      {
+       "label": "Processor time of a start (first 10 s)",
+       "shown": ["10.50 s", "3.34 s"],
+       "middle": [10500, 3342],
+       "all": [
+        [12250, 8447, 14340, 8744],
+        [3168, 3013, 3515, 3727]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.3×",
+       "range": "3.2× to 3.3×"
+      }
+     ]
+    },
+    {
+     "heading": "From the start of the app to the messages of a thread that you press in the list",
+     "rows": [
+      {
+       "label": "With an empty disk cache, never opened before: the list is there",
+       "shown": ["7.27 s", "2.34 s"],
+       "middle": [7274, 2337],
+       "all": [
+        [7559, 5692, 8825, 6989],
+        [2405, 2070, 2424, 2269]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.2×",
+       "range": "3.0× to 3.4×"
+      },
+      {
+       "label": "With an empty disk cache, never opened before: its messages are there",
+       "shown": ["9.11 s", "4.35 s"],
+       "middle": [9107, 4355],
+       "all": [
+        [9225, 7292, 11120, 8989],
+        [4655, 3387, 4207, 4502]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.2×",
+       "range": "2.1× to 2.3×"
+      },
+      {
+       "label": "Started again, opened before: the list is there",
+       "shown": ["4.90 s", "955 ms"],
+       "middle": [4902, 955.2],
+       "all": [
+        [5613, 3044, 6565, 4192],
+        [742.2, 974.1, 936.2, 1016]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.3×",
+       "range": "5.0× to 5.5×"
+      },
+      {
+       "label": "Started again, opened before: its messages are there",
+       "shown": ["6.29 s", "1.21 s"],
+       "middle": [6286, 1205],
+       "all": [
+        [7180, 4194, 8065, 5392],
+        [1042, 1258, 1153, 1266]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.3×",
+       "range": "4.9× to 5.6×"
+      }
+     ]
+    },
+    {
+     "heading": "Opening a thread",
+     "rows": [
+      {
+       "label": "31 items, first time",
+       "shown": ["871 ms", "341 ms"],
+       "middle": [870.5, 341.3],
+       "all": [
+        [946.5, 686.8, 1183, 794.6],
+        [333.6, 343.4, 376.4, 339.1]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.6×",
+       "range": "2.4× to 2.8×"
+      },
+      {
+       "label": "600 items, first time",
+       "shown": ["747 ms", "306 ms"],
+       "middle": [746.6, 306],
+       "all": [
+        [812, 681.3, 1124, 500.9],
+        [302, 289.6, 355.2, 310]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.5×",
+       "range": "2.4× to 2.5×"
+      },
+      {
+       "label": "5,000 items, first time",
+       "shown": ["555 ms", "332 ms"],
+       "middle": [554.9, 332.1],
+       "all": [
+        [605.1, 504.7, 1139, 387.3],
+        [308.8, 286.7, 355.4, 373.6]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×",
+       "range": "1.9× to 2.1×"
+      },
+      {
+       "label": "30,000 items, first time",
+       "shown": ["696 ms", "269 ms"],
+       "middle": [695.6, 268.6],
+       "all": [
+        [688.8, 499.5, 1144, 702.4],
+        [253.1, 252.8, 313.3, 284.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.7×",
+       "range": "2.3× to 3.1×"
+      },
+      {
+       "label": "31 items, again",
+       "shown": ["297 ms", "162 ms"],
+       "middle": [297.2, 161.8],
+       "all": [
+        [232.7, 210, 460.4, 361.7],
+        [160.4, 157.3, 163.1, 172.7]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.9×",
+       "range": "1.4× to 2.4×"
+      },
+      {
+       "label": "600 items, again",
+       "shown": ["197 ms", "169 ms"],
+       "middle": [196.9, 168.6],
+       "all": [
+        [190.9, 188.6, 510.6, 203],
+        [165.8, 158.8, 189.4, 171.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.6×",
+       "range": "1.2× to 2.0×"
+      },
+      {
+       "label": "5,000 items, again",
+       "shown": ["223 ms", "166 ms"],
+       "middle": [223.3, 165.8],
+       "all": [
+        [205.5, 154.3, 316.6, 241.1],
+        [156.5, 124, 187.1, 175.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.4×",
+       "range": "1.3× to 1.5×"
+      },
+      {
+       "label": "30,000 items, again",
+       "shown": ["252 ms", "177 ms"],
+       "middle": [252.3, 177.2],
+       "all": [
+        [285.2, 162.5, 360, 219.4],
+        [133.5, 170.6, 225.3, 183.8]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Processor time, 30,000 items, first time",
+       "shown": ["1.93 s", "329 ms"],
+       "middle": [1932, 328.5],
+       "all": [
+        [1924, 1539, 2457, 1940],
+        [268, 294, 426, 363]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.9×",
+       "range": "5.6× to 6.2×"
+      }
+     ]
+    },
+    {
+     "heading": "Scrolling 5 s in 30,000 items",
+     "rows": [
+      {
+       "label": "From the first turn of the wheel until the page moves",
+       "shown": ["57 ms", "54 ms"],
+       "middle": [57, 54.05],
+       "all": [
+        [65.9, 48.1, 85.5, 41.9],
+        [53.7, 43, 68.1, 54.4]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Frames a second (more is better)",
+       "more": true,
+       "shown": ["43", "36"],
+       "middle": [43.27, 35.91],
+       "all": [
+        [39.55, 48.17, 24.5, 46.99],
+        [33.78, 37.87, 33.94, 38.49]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Pauses longer than 50 ms",
+       "shown": ["10", "16"],
+       "middle": [9.5, 15.5],
+       "all": [
+        [8, 11, 10, 9],
+        [19, 13, 13, 18]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.7×",
+       "range": "1.6× to 1.7×"
+      },
+      {
+       "label": "All these pauses together",
+       "shown": ["1.10 s", "1.24 s"],
+       "middle": [1100, 1237],
+       "all": [
+        [1466, 733, 2252, 600],
+        [1604, 883, 1285, 1188]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Longest pause",
+       "shown": ["392 ms", "242 ms"],
+       "middle": [392, 241.5],
+       "all": [
+        [717, 67, 1117, 67],
+        [400, 83, 483, 67]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Half of the page or more was empty for",
+       "shown": ["9 ms", "0 ms"],
+       "middle": [8.5, 0],
+       "all": [
+        [17, 0, 667, 0],
+        [0, 0, 0, 0]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Processor time",
+       "shown": ["3.10 s", "2.01 s"],
+       "middle": [3096, 2008],
+       "all": [
+        [2817, 2479, 4691, 3374],
+        [1999, 2017, 2125, 1944]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.7×",
+       "range": "1.3× to 2.0×"
+      }
+     ]
+    },
+    {
+     "heading": "Typing in the thread of 30,000 items",
+     "rows": [
+      {
+       "label": "From key to letter, middle",
+       "shown": ["44 ms", "42 ms"],
+       "middle": [43.95, 41.95],
+       "all": [
+        [42.2, 44, 46.4, 43.9],
+        [42, 42.2, 41.9, 41.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.1×",
+       "range": "1.0× to 1.1×"
+      },
+      {
+       "label": "From key to letter, slowest but one of 25",
+       "shown": ["58 ms", "56 ms"],
+       "middle": [58.3, 55.9],
+       "all": [
+        [51.8, 61.9, 58.8, 57.8],
+        [55.2, 56.6, 59.4, 48.5]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      }
+     ]
+    },
+    {
+     "heading": "Everyday steps",
+     "rows": [
+      {
+       "label": "Command palette opens",
+       "shown": ["1.02 s", "232 ms"],
+       "middle": [1017, 231.9],
+       "all": [
+        [1417, 522.5, 1533, 616.3],
+        [217.1, 224.3, 240.7, 239.5]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.4×",
+       "range": "4.4× to 4.5×"
+      },
+      {
+       "label": "Command palette finds a thread",
+       "shown": ["228 ms", "137 ms"],
+       "middle": [227.9, 137.3],
+       "all": [
+        [233.5, 222.4, 332.9, 185.6],
+        [106.5, 136.7, 173.1, 138]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.7× to 1.9×"
+      },
+      {
+       "label": "File found among 10,000",
+       "shown": ["474 ms", "353 ms"],
+       "middle": [474.4, 352.5],
+       "all": [
+        [404.9, 397.3, 687.5, 543.9],
+        [384.2, 320.8, 387.5, 317.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.4×",
+       "range": "1.1× to 1.7×"
+      },
+      {
+       "label": "Words found in the thread of 30,000 items",
+       "shown": ["2.30 s", "4.57 s"],
+       "middle": [2304, 4572],
+       "all": [
+        [2243, 2364, 3014, 1822],
+        [4750, 3227, 4921, 4394]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.8×",
+       "range": "1.7× to 1.9×"
+      },
+      {
+       "label": "Changes of 60 files show",
+       "shown": ["662 ms", "337 ms"],
+       "middle": [662.3, 337.1],
+       "all": [
+        [683.7, 483.3, 821, 640.8],
+        [379, 287.5, 400.3, 295.1]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.9×",
+       "range": "1.8× to 2.1×"
+      },
+      {
+       "label": "Terminal opens, until it can be typed in",
+       "shown": ["384 ms", "246 ms"],
+       "middle": [384.3, 245.8],
+       "all": [
+        [452.5, 308.5, 761.9, 316.1],
+        [256.7, 206.2, 321, 234.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.6× to 1.9×"
+      },
+      {
+       "label": "Terminal prints 300,000 lines",
+       "shown": ["784 ms", "452 ms"],
+       "middle": [783.9, 452.3],
+       "all": [
+        [838.7, 698.9, 1231, 729],
+        [432.1, 476, 472.4, 385.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×",
+       "range": "1.7× to 2.3×"
+      },
+      {
+       "label": "New thread",
+       "shown": ["260 ms", "217 ms"],
+       "middle": [259.7, 217.4],
+       "all": [
+        [280.9, 238.5, 417, 219],
+        [221, 213.9, 229.5, 206.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.3×",
+       "range": "1.2× to 1.5×"
+      },
+      {
+       "label": "Message sent, until it stands in the thread",
+       "shown": ["119 ms", "155 ms"],
+       "middle": [119.4, 155.4],
+       "all": [
+        [121.1, 109.5, 239.7, 117.8],
+        [171.3, 126.4, 185.5, 139.4]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      }
+     ]
+    },
+    {
+     "heading": "Pictures and a video (a server on another machine is 62 ms away there and back, at 20 Mbit/s)",
+     "rows": [
+      {
+       "label": "Thread of 20 screenshots, first time, until those in sight are whole",
+       "shown": ["1.09 s", "323 ms"],
+       "middle": [1088, 322.5],
+       "all": [
+        [1391, 676.7, 1881, 786.2],
+        [308, 269.9, 349.6, 337]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.7×",
+       "range": "3.6× to 3.9×"
+      },
+      {
+       "label": "The same, again",
+       "shown": ["283 ms", "268 ms"],
+       "middle": [282.6, 268.2],
+       "all": [
+        [272, 202.7, 293.1, 305.8],
+        [286.3, 250.1, 339, 237.1]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "The same, after the app was quit and started",
+       "shown": ["663 ms", "270 ms"],
+       "middle": [662.7, 270.3],
+       "all": [
+        [793.1, 580.9, 577.1, 744.5],
+        [273.7, 219.3, 275.2, 266.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.6×",
+       "range": "2.4× to 2.8×"
+      },
+      {
+       "label": "Thread with a video, first time, until its first picture stands",
+       "shown": ["1.69 s", "816 ms"],
+       "middle": [1686, 816.3],
+       "all": [
+        [1902, 750.9, 2322, 1470],
+        [1238, 622.3, 985.8, 646.7]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.9×",
+       "range": "1.4× to 2.3×"
+      },
+      {
+       "label": "The same, again",
+       "shown": ["382 ms", "284 ms"],
+       "middle": [381.5, 284.4],
+       "all": [
+        [312.9, 342, 443.2, 421],
+        [399.8, 285.5, 283.2, 281.5]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      }
+     ]
+    },
+    {
+     "heading": "While agents answer",
+     "rows": [
+      {
+       "label": "Processor, one answer streams",
+       "shown": ["19.5 %", "10.8 %"],
+       "middle": [19.46, 10.78],
+       "all": [
+        [16.88, 21.24, 17.67, 21.31],
+        [9.827, 10.68, 10.89, 11.01]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.8× to 1.9×"
+      },
+      {
+       "label": "Memory at most, one answer",
+       "shown": ["774 MB", "156 MB"],
+       "middle": [773.5, 155.5],
+       "all": [
+        [770, 770, 796, 777],
+        [154, 149, 157, 157]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.0×",
+       "range": "5.0× to 5.1×"
+      },
+      {
+       "label": "Processor, four at once",
+       "shown": ["33.9 %", "18.5 %"],
+       "middle": [33.89, 18.48],
+       "all": [
+        [27.27, 33.29, 35.46, 34.5],
+        [17.36, 18.71, 19.01, 18.26]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.7× to 1.9×"
+      },
+      {
+       "label": "Memory at most, four at once",
+       "shown": ["872 MB", "156 MB"],
+       "middle": [872, 156],
+       "all": [
+        [865, 879, 861, 882],
+        [156, 150, 158, 156]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.6×",
+       "range": "5.6× to 5.7×"
+      }
+     ]
+    },
+    {
+     "heading": "Memory and rest",
+     "rows": [
+      {
+       "label": "Memory after the start",
+       "shown": ["535 MB", "91 MB"],
+       "middle": [534.5, 90.5],
+       "all": [
+        [532, 537, 537, 529],
+        [93, 86, 94, 88]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.9×",
+       "range": "5.9× to 6.0×"
+      },
+      {
+       "label": "Memory at most while the thread of 30,000 items opens",
+       "shown": ["645 MB", "113 MB"],
+       "middle": [644.5, 113],
+       "all": [
+        [644, 645, 627, 652],
+        [111, 110, 116, 115]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.7×",
+       "range": "5.5× to 5.8×"
+      },
+      {
+       "label": "Memory at rest after all of it",
+       "shown": ["708 MB", "133 MB"],
+       "middle": [707.5, 132.5],
+       "all": [
+        [709, 706, 715, 701],
+        [132, 126, 135, 133]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.4×",
+       "range": "5.3× to 5.5×"
+      },
+      {
+       "label": "Processor at rest, after all of it",
+       "shown": ["2.7 %", "0.7 %"],
+       "middle": [2.72, 0.7149],
+       "all": [
+        [3.339, 2.033, 3.297, 2.142],
+        [0.588, 0.6279, 0.802, 0.9468]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.8×",
+       "range": "3.1× to 4.4×"
+      },
+      {
+       "label": "Processor in the half minute after the start, while an app may still be busy with it",
+       "shown": ["6.4 %", "0.6 %"],
+       "middle": [6.379, 0.5546],
+       "all": [
+        [5.987, 5.934, 9.967, 6.771],
+        [0.3947, 0.5232, 0.6502, 0.5861]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "13.3×",
+       "range": "13.0× to 13.5×"
+      },
+      {
+       "label": "Times it wakes the processor, a second, at rest",
+       "shown": ["83", "26"],
+       "middle": [83.2, 25.63],
+       "all": [
+        [85.13, 81.66, 77.92, 84.74],
+        [24.88, 25.48, 26.37, 25.78]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.2×",
+       "range": "3.1× to 3.3×"
+      }
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "machines": [
+    {
+     "chip": "AMD EPYC 7763 64-Core Processor",
+     "cores": 4,
+     "memory_gb": 16,
+     "system": "Ubuntu 24.04.5 LTS",
+     "rounds": 2
+    },
+    {
+     "chip": "Intel(R) Xeon(R) 6975P-C",
+     "cores": 4,
+     "memory_gb": 15,
+     "system": "Ubuntu 24.04.5 LTS",
+     "rounds": 2
+    }
+   ],
+   "sizes": [
+    ["Download", 228, 154],
+    ["Installed", 703, 432]
+   ],
+   "groups": [
+    {
+     "heading": "Start",
+     "rows": [
+      {
+       "label": "With an empty disk cache, until the list and the first page show",
+       "shown": ["3.84 s", "465 ms"],
+       "middle": [3841, 465.3],
+       "all": [
+        [4457, 4410, 3213, 3271],
+        [528.7, 517, 413.5, 410.6]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "8.2×",
+       "range": "7.9× to 8.5×"
+      },
+      {
+       "label": "Started again, until the list and the first page show",
+       "shown": ["3.07 s", "143 ms"],
+       "middle": [3072, 143.2],
+       "all": [
+        [3570, 3612, 2573, 2531],
+        [154.2, 158.4, 132.2, 123.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "21.5×",
+       "range": "19.9× to 23.0×"
+      },
+      {
+       "label": "With an empty disk cache, until nothing changes any more",
+       "shown": ["4.43 s", "1.04 s"],
+       "middle": [4431, 1035],
+       "all": [
+        [5069, 5076, 3631, 3793],
+        [1070, 1087, 985, 1001]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.2×",
+       "range": "3.7× to 4.7×"
+      },
+      {
+       "label": "Started again, until nothing changes any more",
+       "shown": ["3.60 s", "457 ms"],
+       "middle": [3598, 457.3],
+       "all": [
+        [4162, 4242, 3034, 2911],
+        [576.8, 591.6, 337.7, 335.5]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "8.0×",
+       "range": "7.2× to 8.8×"
+      },
+      {
+       "label": "Processor time of a start (first 10 s)",
+       "shown": ["7.88 s", "675 ms"],
+       "middle": [7875, 675],
+       "all": [
+        [9150, 9140, 6610, 6500],
+        [780, 830, 560, 570]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "11.5×",
+       "range": "11.4× to 11.6×"
+      }
+     ]
+    },
+    {
+     "heading": "From the start of the app to the messages of a thread that you press in the list",
+     "rows": [
+      {
+       "label": "With an empty disk cache, never opened before: the list is there",
+       "shown": ["3.88 s", "404 ms"],
+       "middle": [3877, 403.7],
+       "all": [
+        [4451, 4532, 3278, 3302],
+        [431.8, 447.2, 357.5, 375.6]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "9.6×",
+       "range": "9.0× to 10.2×"
+      },
+      {
+       "label": "With an empty disk cache, never opened before: its messages are there",
+       "shown": ["4.99 s", "1.27 s"],
+       "middle": [4987, 1266],
+       "all": [
+        [5746, 5747, 4207, 4228],
+        [1355, 1375, 1155, 1178]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.9×",
+       "range": "3.6× to 4.2×"
+      },
+      {
+       "label": "Started again, opened before: the list is there",
+       "shown": ["3.08 s", "146 ms"],
+       "middle": [3080, 146.1],
+       "all": [
+        [3653, 3601, 2558, 2555],
+        [163.7, 162.8, 124.4, 129.4]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "21.2×",
+       "range": "20.1× to 22.2×"
+      },
+      {
+       "label": "Started again, opened before: its messages are there",
+       "shown": ["3.52 s", "236 ms"],
+       "middle": [3515, 236],
+       "all": [
+        [4176, 4096, 2910, 2934],
+        [246.3, 253.2, 199.4, 225.7]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "15.2×",
+       "range": "13.7× to 16.6×"
+      }
+     ]
+    },
+    {
+     "heading": "Opening a thread",
+     "rows": [
+      {
+       "label": "31 items, first time",
+       "shown": ["341 ms", "77 ms"],
+       "middle": [340.6, 77.45],
+       "all": [
+        [403.9, 389.1, 288, 292.2],
+        [82.5, 82.6, 71.8, 72.4]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.4×",
+       "range": "4.0× to 4.8×"
+      },
+      {
+       "label": "600 items, first time",
+       "shown": ["433 ms", "158 ms"],
+       "middle": [433, 157.9],
+       "all": [
+        [520.1, 484.7, 368.1, 381.4],
+        [193.7, 167.9, 147.8, 121.1]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.8×"
+      },
+      {
+       "label": "5,000 items, first time",
+       "shown": ["355 ms", "139 ms"],
+       "middle": [354.9, 138.8],
+       "all": [
+        [416.1, 441.6, 293.7, 276.7],
+        [167.4, 159.2, 117.2, 118.4]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.5×",
+       "range": "2.4× to 2.6×"
+      },
+      {
+       "label": "30,000 items, first time",
+       "shown": ["307 ms", "138 ms"],
+       "middle": [307.1, 137.8],
+       "all": [
+        [360.8, 342.7, 261.3, 271.6],
+        [155.8, 158.6, 114.5, 119.7]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.3×",
+       "range": "2.2× to 2.3×"
+      },
+      {
+       "label": "31 items, again",
+       "shown": ["142 ms", "73 ms"],
+       "middle": [142, 72.8],
+       "all": [
+        [164.4, 173, 119.6, 118.5],
+        [77.3, 80.3, 68.3, 67.6]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.9×",
+       "range": "1.8× to 2.1×"
+      },
+      {
+       "label": "600 items, again",
+       "shown": ["150 ms", "64 ms"],
+       "middle": [149.7, 63.8],
+       "all": [
+        [173.1, 166.6, 132.8, 127.2],
+        [72.3, 68.2, 59.4, 53.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.4×",
+       "range": "2.3× to 2.4×"
+      },
+      {
+       "label": "5,000 items, again",
+       "shown": ["116 ms", "68 ms"],
+       "middle": [115.9, 67.55],
+       "all": [
+        [134.2, 128.7, 103.2, 95.7],
+        [75.6, 74.8, 60.3, 57]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.7×"
+      },
+      {
+       "label": "30,000 items, again",
+       "shown": ["110 ms", "55 ms"],
+       "middle": [109.6, 55.25],
+       "all": [
+        [129, 123.7, 93.4, 95.5],
+        [42.8, 38.3, 67.7, 67.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.3×",
+       "range": "1.4× to 3.1×"
+      },
+      {
+       "label": "Processor time, 30,000 items, first time",
+       "shown": ["1.10 s", "195 ms"],
+       "middle": [1105, 195],
+       "all": [
+        [1260, 1220, 960, 990],
+        [230, 220, 160, 170]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.7×",
+       "range": "5.5× to 5.9×"
+      }
+     ]
+    },
+    {
+     "heading": "Scrolling 5 s in 30,000 items",
+     "rows": [
+      {
+       "label": "From the first turn of the wheel until the page moves",
+       "shown": ["38 ms", "32 ms"],
+       "middle": [37.8, 31.5],
+       "all": [
+        [35.5, 50.4, 40.1, 31.8],
+        [30.4, 31.5, 31.5, 32.5]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.3×",
+       "range": "1.1× to 1.4×"
+      },
+      {
+       "label": "Frames a second (more is better)",
+       "more": true,
+       "shown": ["53", "36"],
+       "middle": [52.92, 35.94],
+       "all": [
+        [46.53, 46.53, 59.5, 59.31],
+        [34.94, 34.94, 36.94, 37.74]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.5×",
+       "range": "1.3× to 1.6×"
+      },
+      {
+       "label": "Pauses longer than 50 ms",
+       "shown": ["1", "0"],
+       "middle": [0.5, 0],
+       "all": [
+        [1, 3, 0, 0],
+        [0, 0, 0, 0]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "All these pauses together",
+       "shown": ["37 ms", "0 ms"],
+       "middle": [37, 0],
+       "all": [
+        [74, 256, 0, 0],
+        [0, 0, 0, 0]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Longest pause",
+       "shown": ["57 ms", "48 ms"],
+       "middle": [57, 47.5],
+       "all": [
+        [74, 147, 40, 32],
+        [46, 49, 49, 43]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Half of the page or more was empty for",
+       "shown": ["79 ms", "0 ms"],
+       "middle": [78.5, 0],
+       "all": [
+        [212, 83, 74, 45],
+        [0, 0, 0, 0]
+       ],
+       "failed": [0, 0],
+       "better": "talia"
+      },
+      {
+       "label": "Processor time",
+       "shown": ["9.19 s", "2.75 s"],
+       "middle": [9185, 2755],
+       "all": [
+        [10540, 9980, 8350, 8390],
+        [2960, 2910, 2600, 2400]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.4×",
+       "range": "3.3× to 3.5×"
+      }
+     ]
+    },
+    {
+     "heading": "Typing in the thread of 30,000 items",
+     "rows": [
+      {
+       "label": "From key to letter, middle",
+       "shown": ["15 ms", "9 ms"],
+       "middle": [15.25, 9],
+       "all": [
+        [15.5, 16.1, 14.9, 15],
+        [8.8, 8.8, 9.2, 9.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.7×",
+       "range": "1.6× to 1.8×"
+      },
+      {
+       "label": "From key to letter, slowest but one of 25",
+       "shown": ["18 ms", "12 ms"],
+       "middle": [18.1, 11.9],
+       "all": [
+        [19.7, 21.9, 16.2, 16.5],
+        [10.2, 12.4, 11.4, 13]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.6×",
+       "range": "1.3× to 1.8×"
+      }
+     ]
+    },
+    {
+     "heading": "Everyday steps",
+     "rows": [
+      {
+       "label": "Command palette opens",
+       "shown": ["490 ms", "249 ms"],
+       "middle": [490.3, 249.3],
+       "all": [
+        [522.1, 503.7, 476.8, 466.4],
+        [250.1, 247.4, 248.5, 259.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×",
+       "range": "1.9× to 2.1×"
+      },
+      {
+       "label": "Command palette finds a thread",
+       "shown": ["283 ms", "43 ms"],
+       "middle": [282.8, 42.5],
+       "all": [
+        [358.3, 297, 253.5, 268.6],
+        [56.2, 44.4, 40.3, 40.6]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "6.5×"
+      },
+      {
+       "label": "File found among 10,000",
+       "shown": ["408 ms", "190 ms"],
+       "middle": [408.3, 189.8],
+       "all": [
+        [442.7, 493.3, 352.3, 373.9],
+        [191.6, 183.2, 190.2, 189.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.2×",
+       "range": "1.9× to 2.5×"
+      },
+      {
+       "label": "Words found in the thread of 30,000 items",
+       "shown": ["1.46 s", "2.11 s"],
+       "middle": [1458, 2106],
+       "all": [
+        [1764, 1668, 1247, 1175],
+        [2493, 2533, 1718, 1687]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.4×",
+       "range": "1.4× to 1.5×"
+      },
+      {
+       "label": "Changes of 60 files show",
+       "shown": ["410 ms", "405 ms"],
+       "middle": [410.3, 404.9],
+       "all": [
+        [480.3, 478.2, 342.3, 249.8],
+        [434.8, 415.5, 383.3, 394.4]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Terminal opens, until it can be typed in",
+       "shown": ["323 ms", "243 ms"],
+       "middle": [322.5, 242.9],
+       "all": [
+        [423.9, 325.4, 319.7, 214],
+        [242.4, 243.3, 235.7, 247.9]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Terminal prints 300,000 lines",
+       "shown": ["352 ms", "182 ms"],
+       "middle": [351.8, 181.5],
+       "all": [
+        [489.3, 433.1, 251.1, 270.4],
+        [241, 246.4, 122, 120.7]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×",
+       "range": "1.9× to 2.1×"
+      },
+      {
+       "label": "New thread",
+       "shown": ["172 ms", "234 ms"],
+       "middle": [172.4, 233.6],
+       "all": [
+        [204.1, 216.5, 137.8, 140.7],
+        [235.7, 233.5, 216.4, 233.6]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.4×",
+       "range": "1.1× to 1.6×"
+      },
+      {
+       "label": "Message sent, until it stands in the thread",
+       "shown": ["137 ms", "77 ms"],
+       "middle": [137.3, 76.6],
+       "all": [
+        [156.3, 158.6, 118.3, 111],
+        [81.3, 81.5, 68.3, 71.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.6× to 1.9×"
+      }
+     ]
+    },
+    {
+     "heading": "Pictures and a video (a server on another machine is 62 ms away there and back, at 20 Mbit/s)",
+     "rows": [
+      {
+       "label": "Thread of 20 screenshots, first time, until those in sight are whole",
+       "shown": ["437 ms", "188 ms"],
+       "middle": [437.1, 188.4],
+       "all": [
+        [455.8, 557.2, 361.7, 418.5],
+        [194.1, 185.6, 191.2, 153.6]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.5×",
+       "range": "2.3× to 2.7×"
+      },
+      {
+       "label": "The same, again",
+       "shown": ["192 ms", "155 ms"],
+       "middle": [191.5, 155],
+       "all": [
+        [231.4, 201.3, 181.7, 161.1],
+        [157, 168, 134.7, 153]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.3×",
+       "range": "1.2× to 1.3×"
+      },
+      {
+       "label": "The same, after the app was quit and started",
+       "shown": ["363 ms", "234 ms"],
+       "middle": [363.5, 233.6],
+       "all": [
+        [377.3, 420.8, 349.6, 345],
+        [266.2, 266.6, 198.5, 200.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.6×",
+       "range": "1.5× to 1.7×"
+      },
+      {
+       "label": "Thread with a video, first time, until its first picture stands",
+       "shown": ["389 ms", "2.87 s"],
+       "middle": [389.4, 2868],
+       "all": [
+        [442.2, 410.4, 291.4, 368.3],
+        [3763, 3344, 2355, 2393]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "7.8×",
+       "range": "7.2× to 8.3×"
+      },
+      {
+       "label": "The same, again",
+       "shown": ["266 ms", "193 ms"],
+       "middle": [265.9, 192.5],
+       "all": [
+        [271.8, 263.7, 268.2, 229.5],
+        [218.8, 227.6, 166.2, 157.5]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.4×",
+       "range": "1.2× to 1.5×"
+      }
+     ]
+    },
+    {
+     "heading": "While agents answer",
+     "rows": [
+      {
+       "label": "Processor, one answer streams",
+       "shown": ["27.6 %", "7.4 %"],
+       "middle": [27.63, 7.425],
+       "all": [
+        [30, 29.75, 25.5, 24.4],
+        [7.5, 7.6, 7.35, 6.95]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.7×",
+       "range": "3.5× to 4.0×"
+      },
+      {
+       "label": "Memory at most, one answer",
+       "shown": ["1014 MB", "560 MB"],
+       "middle": [1014, 559.5],
+       "all": [
+        [1001, 1008, 1020, 1022],
+        [568, 562, 557, 557]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×"
+      },
+      {
+       "label": "Processor, four at once",
+       "shown": ["36.4 %", "11.6 %"],
+       "middle": [36.4, 11.63],
+       "all": [
+        [39.95, 40.45, 32.85, 31],
+        [12, 12.05, 10.8, 11.25]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.1×",
+       "range": "2.9× to 3.3×"
+      },
+      {
+       "label": "Memory at most, four at once",
+       "shown": ["1125 MB", "556 MB"],
+       "middle": [1125, 555.5],
+       "all": [
+        [1111, 1096, 1149, 1139],
+        [556, 555, 555, 556]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×",
+       "range": "2.0× to 2.1×"
+      }
+     ]
+    },
+    {
+     "heading": "Memory and rest",
+     "rows": [
+      {
+       "label": "Memory after the start",
+       "shown": ["707 MB", "294 MB"],
+       "middle": [706.5, 294],
+       "all": [
+        [707, 705, 706, 709],
+        [294, 294, 292, 295]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.4×"
+      },
+      {
+       "label": "Memory at most while the thread of 30,000 items opens",
+       "shown": ["797 MB", "313 MB"],
+       "middle": [797, 313],
+       "all": [
+        [789, 806, 796, 798],
+        [312, 314, 312, 315]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.5×"
+      },
+      {
+       "label": "Memory at rest after all of it",
+       "shown": ["935 MB", "555 MB"],
+       "middle": [935, 554.5],
+       "all": [
+        [944, 934, 935, 935],
+        [556, 546, 555, 554]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.7×"
+      },
+      {
+       "label": "Processor at rest, after all of it",
+       "shown": ["1.6 %", "0.5 %"],
+       "middle": [1.617, 0.4667],
+       "all": [
+        [1.7, 1.733, 1.533, 1.4],
+        [0.5, 0.5, 0.3667, 0.4333]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.6×",
+       "range": "3.4× to 3.7×"
+      },
+      {
+       "label": "Processor in the half minute after the start, while an app may still be busy with it",
+       "shown": ["5.4 %", "0.5 %"],
+       "middle": [5.383, 0.45],
+       "all": [
+        [5.7, 5.567, 4.933, 5.2],
+        [0.4667, 0.5, 0.4333, 0.4333]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "11.7×"
+      }
+     ]
+    },
+    {
+     "heading": "The server by itself",
+     "rows": [
+      {
+       "label": "Memory after the start",
+       "shown": ["233 MB", "125 MB"],
+       "middle": [232.5, 125],
+       "all": [
+        [233, 229, 232, 233],
+        [125, 125, 124, 127]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.9×",
+       "range": "1.8× to 1.9×"
+      },
+      {
+       "label": "Memory at most while the thread of 30,000 items opens",
+       "shown": ["264 MB", "132 MB"],
+       "middle": [263.5, 132],
+       "all": [
+        [259, 261, 266, 267],
+        [130, 133, 131, 133]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×"
+      },
+      {
+       "label": "Memory at most, four answers at once",
+       "shown": ["413 MB", "338 MB"],
+       "middle": [412.5, 337.5],
+       "all": [
+        [416, 414, 411, 404],
+        [338, 337, 338, 337]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.2×"
+      },
+      {
+       "label": "Memory at rest after all of it",
+       "shown": ["316 MB", "338 MB"],
+       "middle": [316, 337.5],
+       "all": [
+        [318, 316, 315, 316],
+        [338, 337, 339, 337]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.1×"
+      },
+      {
+       "label": "Processor, four answers at once",
+       "shown": ["13.7 %", "6.1 %"],
+       "middle": [13.73, 6.125],
+       "all": [
+        [14.9, 15.3, 11.9, 12.55],
+        [6.3, 6.35, 5.65, 5.95]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.2×",
+       "range": "2.1× to 2.4×"
+      },
+      {
+       "label": "Processor at rest, after all of it",
+       "shown": ["0.7 %", "0.3 %"],
+       "middle": [0.6833, 0.25],
+       "all": [
+        [0.7333, 0.7333, 0.6333, 0.5667],
+        [0.2667, 0.2667, 0.2, 0.2333]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.8×"
+      }
+     ]
+    },
+    {
+     "heading": "The app without that server",
+     "rows": [
+      {
+       "label": "Memory after the start",
+       "shown": ["475 MB", "169 MB"],
+       "middle": [475, 168.5],
+       "all": [
+        [474, 476, 474, 476],
+        [169, 169, 168, 168]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.8×"
+      },
+      {
+       "label": "Memory at most while the thread of 30,000 items opens",
+       "shown": ["531 MB", "182 MB"],
+       "middle": [530.5, 181.5],
+       "all": [
+        [530, 545, 530, 531],
+        [182, 181, 181, 182]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.9×",
+       "range": "2.9× to 3.0×"
+      },
+      {
+       "label": "Memory at most, four answers at once",
+       "shown": ["715 MB", "218 MB"],
+       "middle": [715, 218],
+       "all": [
+        [695, 682, 738, 735],
+        [218, 218, 217, 219]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.3×",
+       "range": "3.2× to 3.4×"
+      },
+      {
+       "label": "Memory at rest after all of it",
+       "shown": ["620 MB", "217 MB"],
+       "middle": [619.5, 216.5],
+       "all": [
+        [626, 618, 620, 619],
+        [218, 209, 216, 217]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.9×"
+      },
+      {
+       "label": "Processor, four answers at once",
+       "shown": ["23.0 %", "5.5 %"],
+       "middle": [23, 5.5],
+       "all": [
+        [25.05, 25.15, 20.95, 18.45],
+        [5.7, 5.7, 5.15, 5.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.1×",
+       "range": "3.8× to 4.4×"
+      },
+      {
+       "label": "Processor at rest, after all of it",
+       "shown": ["0.9 %", "0.2 %"],
+       "middle": [0.9333, 0.2167],
+       "all": [
+        [0.9667, 1, 0.9, 0.8333],
+        [0.2333, 0.2333, 0.1667, 0.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.5×",
+       "range": "4.2× to 4.7×"
+      }
+     ]
+    }
+   ]
+  },
+  "linux-remote": {
+   "machines": [
+    {
+     "chip": "AMD EPYC 9V74 80-Core Processor",
+     "cores": 4,
+     "memory_gb": 16,
+     "system": "Ubuntu 24.04.5 LTS",
+     "rounds": 2
+    },
+    {
+     "chip": "Intel(R) Xeon(R) 6975P-C",
+     "cores": 4,
+     "memory_gb": 15,
+     "system": "Ubuntu 24.04.5 LTS",
+     "rounds": 2
+    }
+   ],
+   "sizes": [
+    ["Download", 228, 154],
+    ["Installed", 703, 432],
+    ["Download of the server", 199, 157],
+    ["Installed server", 533, 408]
+   ],
+   "groups": [
+    {
+     "heading": "Start",
+     "rows": [
+      {
+       "label": "With an empty disk cache, until the list and the first page show",
+       "shown": ["3.66 s", "555 ms"],
+       "middle": [3659, 555.3],
+       "all": [
+        [3991, 3984, 3335, 3192],
+        [920.5, 702.9, 407.6, 406.4]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "6.5×",
+       "range": "4.9× to 8.0×"
+      },
+      {
+       "label": "Started again, until the list and the first page show",
+       "shown": ["2.71 s", "179 ms"],
+       "middle": [2705, 178.7],
+       "all": [
+        [2881, 2969, 2530, 2469],
+        [219.3, 289.9, 138.1, 121.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "15.4×",
+       "range": "11.5× to 19.2×"
+      },
+      {
+       "label": "With an empty disk cache, until nothing changes any more",
+       "shown": ["3.88 s", "611 ms"],
+       "middle": [3876, 611.3],
+       "all": [
+        [4220, 4338, 3533, 3387],
+        [997.8, 742.2, 480.3, 473.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "6.1×",
+       "range": "4.9× to 7.3×"
+      },
+      {
+       "label": "Started again, until nothing changes any more",
+       "shown": ["2.82 s", "333 ms"],
+       "middle": [2815, 333.3],
+       "all": [
+        [3005, 3086, 2626, 2555],
+        [378.4, 575.9, 280.7, 288.1]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "7.7×",
+       "range": "6.4× to 9.1×"
+      },
+      {
+       "label": "Processor time of a start (first 10 s)",
+       "shown": ["6.53 s", "645 ms"],
+       "middle": [6525, 645],
+       "all": [
+        [6920, 7030, 6130, 6070],
+        [680, 760, 610, 590]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "9.9×",
+       "range": "9.7× to 10.2×"
+      }
+     ]
+    },
+    {
+     "heading": "From the start of the app to the messages of a thread that you press in the list",
+     "rows": [
+      {
+       "label": "With an empty disk cache, never opened before: the list is there",
+       "shown": ["3.54 s", "502 ms"],
+       "middle": [3539, 502.3],
+       "all": [
+        [3837, 4747, 3240, 3164],
+        [623.5, 993.4, 334.2, 381]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "7.1×",
+       "range": "5.3× to 9.0×"
+      },
+      {
+       "label": "With an empty disk cache, never opened before: its messages are there",
+       "shown": ["4.38 s", "963 ms"],
+       "middle": [4377, 963.4],
+       "all": [
+        [4763, 5637, 3990, 3856],
+        [1167, 1427, 674.8, 759.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.7×",
+       "range": "4.0× to 5.5×"
+      },
+      {
+       "label": "Started again, opened before: the list is there",
+       "shown": ["2.70 s", "133 ms"],
+       "middle": [2703, 133.2],
+       "all": [
+        [2987, 2828, 2577, 2572],
+        [141.4, 145.7, 94.7, 124.9]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "21.9×",
+       "range": "20.3× to 23.4×"
+      },
+      {
+       "label": "Started again, opened before: its messages are there",
+       "shown": ["3.18 s", "209 ms"],
+       "middle": [3175, 209.2],
+       "all": [
+        [3474, 3330, 3021, 2981],
+        [216.5, 251.4, 173.6, 201.8]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "15.3×",
+       "range": "14.5× to 16.0×"
+      }
+     ]
+    },
+    {
+     "heading": "Opening a thread",
+     "rows": [
+      {
+       "label": "31 items, first time",
+       "shown": ["371 ms", "71 ms"],
+       "middle": [371, 70.55],
+       "all": [
+        [388.6, 493.1, 353.3, 350.5],
+        [72, 72.2, 69.1, 67.4]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.6×",
+       "range": "5.2× to 6.1×"
+      },
+      {
+       "label": "600 items, first time",
+       "shown": ["463 ms", "520 ms"],
+       "middle": [463, 519.8],
+       "all": [
+        [684.4, 524.6, 392.5, 401.4],
+        [804.9, 1062, 234.7, 234]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "5,000 items, first time",
+       "shown": ["412 ms", "252 ms"],
+       "middle": [411.7, 252.3],
+       "all": [
+        [453.5, 454.1, 369.9, 350.4],
+        [270.1, 298.3, 234.4, 234.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.6×",
+       "range": "1.5× to 1.6×"
+      },
+      {
+       "label": "30,000 items, first time",
+       "shown": ["330 ms", "207 ms"],
+       "middle": [329.6, 207.4],
+       "all": [
+        [355.1, 337.3, 322, 304.9],
+        [277.3, 225, 189.9, 188.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.5×",
+       "range": "1.4× to 1.7×"
+      },
+      {
+       "label": "31 items, again",
+       "shown": ["129 ms", "67 ms"],
+       "middle": [129.1, 67.25],
+       "all": [
+        [136.3, 139.3, 121.8, 118],
+        [69.9, 67.5, 67, 64.8]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.9×",
+       "range": "1.8× to 2.0×"
+      },
+      {
+       "label": "600 items, again",
+       "shown": ["128 ms", "61 ms"],
+       "middle": [127.9, 61.45],
+       "all": [
+        [135.1, 134.5, 121.3, 121.1],
+        [64.6, 65.7, 58.3, 58.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.1×"
+      },
+      {
+       "label": "5,000 items, again",
+       "shown": ["105 ms", "64 ms"],
+       "middle": [105.2, 63.9],
+       "all": [
+        [104.7, 106.4, 105.6, 97.4],
+        [69.4, 76, 58.4, 58]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.6×",
+       "range": "1.5× to 1.7×"
+      },
+      {
+       "label": "30,000 items, again",
+       "shown": ["94 ms", "51 ms"],
+       "middle": [93.55, 51.2],
+       "all": [
+        [94.5, 96.5, 92.6, 88.1],
+        [64.5, 38.6, 34.9, 63.8]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.8× to 1.9×"
+      },
+      {
+       "label": "Processor time, 30,000 items, first time",
+       "shown": ["995 ms", "250 ms"],
+       "middle": [995, 250],
+       "all": [
+        [1050, 1010, 940, 980],
+        [300, 280, 200, 220]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.1×",
+       "range": "3.6× to 4.6×"
+      }
+     ]
+    },
+    {
+     "heading": "Scrolling 5 s in 30,000 items",
+     "rows": [
+      {
+       "label": "From the first turn of the wheel until the page moves",
+       "shown": ["42 ms", "30 ms"],
+       "middle": [42.25, 30],
+       "all": [
+        [42.9, 125.4, 35.5, 41.6],
+        [30.3, 32.4, 29.7, 29.7]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×",
+       "range": "1.3× to 2.7×"
+      },
+      {
+       "label": "Frames a second (more is better)",
+       "more": true,
+       "shown": ["56", "38"],
+       "middle": [56.01, 37.54],
+       "all": [
+        [53.51, 52.92, 58.51, 59.11],
+        [35.14, 34.74, 39.94, 39.94]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.5×"
+      },
+      {
+       "label": "Pauses longer than 50 ms",
+       "shown": ["1", "1"],
+       "middle": [1, 1],
+       "all": [
+        [1, 2, 1, 0],
+        [1, 1, 1, 1]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "All these pauses together",
+       "shown": ["124 ms", "153 ms"],
+       "middle": [123.5, 152.5],
+       "all": [
+        [188, 361, 59, 0],
+        [210, 248, 95, 95]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Longest pause",
+       "shown": ["124 ms", "153 ms"],
+       "middle": [123.5, 152.5],
+       "all": [
+        [188, 235, 59, 42],
+        [210, 248, 95, 95]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.5×",
+       "range": "1.1× to 1.9×"
+      },
+      {
+       "label": "Half of the page or more was empty for",
+       "shown": ["106 ms", "0 ms"],
+       "middle": [106, 0],
+       "all": [
+        [107, 105, 126, 103],
+        [0, 0, 0, 0]
+       ],
+       "failed": [0, 0],
+       "better": "talia"
+      },
+      {
+       "label": "Processor time",
+       "shown": ["8.96 s", "2.42 s"],
+       "middle": [8955, 2415],
+       "all": [
+        [10000, 9730, 8180, 7850],
+        [2590, 2590, 2240, 2210]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.7×",
+       "range": "3.6× to 3.8×"
+      }
+     ]
+    },
+    {
+     "heading": "Typing in the thread of 30,000 items",
+     "rows": [
+      {
+       "label": "From key to letter, middle",
+       "shown": ["15 ms", "8 ms"],
+       "middle": [14.5, 8.2],
+       "all": [
+        [14.4, 14.7, 14.5, 14.5],
+        [8.2, 7.9, 8.2, 8.7]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.7× to 1.8×"
+      },
+      {
+       "label": "From key to letter, slowest but one of 25",
+       "shown": ["16 ms", "11 ms"],
+       "middle": [16.2, 10.9],
+       "all": [
+        [16.6, 16.7, 15.8, 15.2],
+        [11, 8.7, 11.1, 10.8]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.6×",
+       "range": "1.4× to 1.7×"
+      }
+     ]
+    },
+    {
+     "heading": "Everyday steps",
+     "rows": [
+      {
+       "label": "Command palette opens",
+       "shown": ["493 ms", "248 ms"],
+       "middle": [493.2, 247.8],
+       "all": [
+        [503.4, 483, 467.6, 519],
+        [243.5, 241.6, 252, 253.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×"
+      },
+      {
+       "label": "Command palette finds a thread",
+       "shown": ["260 ms", "44 ms"],
+       "middle": [259.9, 43.65],
+       "all": [
+        [268.8, 291.8, 250.9, 237.5],
+        [131, 44.7, 41.5, 42.6]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.5×",
+       "range": "3.2× to 5.8×"
+      },
+      {
+       "label": "File found among 10,000",
+       "shown": ["377 ms", "211 ms"],
+       "middle": [376.5, 210.8],
+       "all": [
+        [391.9, 409, 353.8, 361.1],
+        [212, 211.7, 209.5, 209.8]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.8×",
+       "range": "1.7× to 1.9×"
+      },
+      {
+       "label": "Words found in the thread of 30,000 items",
+       "shown": ["1.56 s", "2.20 s"],
+       "middle": [1560, 2198],
+       "all": [
+        [2172, 1938, 1182, 1168],
+        [4798, 2669, 1689, 1727]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.6×",
+       "range": "1.5× to 1.8×"
+      },
+      {
+       "label": "Changes of 60 files show",
+       "shown": ["377 ms", "387 ms"],
+       "middle": [377.1, 387],
+       "all": [
+        [481.4, 410.3, 343.9, 324.3],
+        [423.7, 432.5, 342.5, 350.4]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Terminal opens, until it can be typed in",
+       "shown": ["311 ms", "231 ms"],
+       "middle": [311.3, 231.3],
+       "all": [
+        [339.8, 365.7, 210.8, 282.8],
+        [232.7, 229.9, 229.9, 232.8]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Terminal prints 300,000 lines",
+       "shown": ["443 ms", "1.34 s"],
+       "middle": [443.3, 1343],
+       "all": [
+        [502.8, 464.4, 326.1, 422.2],
+        [1408, 1340, 1345, 1323]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "3.2×",
+       "range": "2.8× to 3.6×"
+      },
+      {
+       "label": "New thread",
+       "shown": ["156 ms", "222 ms"],
+       "middle": [155.6, 221.7],
+       "all": [
+        [168.3, 162.8, 148.3, 138.6],
+        [225.9, 227.6, 214.5, 217.5]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "1.4×",
+       "range": "1.4× to 1.5×"
+      },
+      {
+       "label": "Message sent, until it stands in the thread",
+       "shown": ["119 ms", "103 ms"],
+       "middle": [119, 103],
+       "all": [
+        [131.5, 125.2, 111.8, 112.8],
+        [135.3, 113.9, 89, 92.1]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      }
+     ]
+    },
+    {
+     "heading": "Pictures and a video (a server on another machine is 62 ms away there and back, at 20 Mbit/s)",
+     "rows": [
+      {
+       "label": "Thread of 20 screenshots, first time, until those in sight are whole",
+       "shown": ["1.27 s", "1.32 s"],
+       "middle": [1265, 1320],
+       "all": [
+        [1304, 1350, 1227, 1203],
+        [1318, 1329, 1315, 1323]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "The same, again",
+       "shown": ["180 ms", "145 ms"],
+       "middle": [179.7, 144.8],
+       "all": [
+        [206.1, 194.5, 164.8, 153.9],
+        [160.9, 151.2, 134.6, 138.5]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.2×",
+       "range": "1.2× to 1.3×"
+      },
+      {
+       "label": "The same, after the app was quit and started",
+       "shown": ["1.05 s", "1.06 s"],
+       "middle": [1049, 1055],
+       "all": [
+        [1091, 1032, 1056, 1042],
+        [1119, 1057, 1054, 1051]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "The same, first time, after the app was left alone for more than a minute",
+       "shown": ["1.30 s", "1.33 s"],
+       "middle": [1302, 1333],
+       "all": [
+        [1474, 1369, 1236, 1221],
+        [1348, 1543, 1319, 1314]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Received from the other machine until those in sight are whole, first time",
+       "shown": ["1.4 MB", "1.4 MB"],
+       "middle": [1.35, 1.38],
+       "all": [
+        [1.35, 1.35, 1.35, 1.35],
+        [1.38, 1.38, 1.38, 1.38]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Received after ten seconds more, in which nobody scrolls",
+       "shown": ["1.4 MB", "10.3 MB"],
+       "middle": [1.35, 10.29],
+       "all": [
+        [1.35, 1.35, 1.35, 1.35],
+        [10.29, 10.29, 10.29, 10.29]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "7.6×"
+      },
+      {
+       "label": "Received from the other machine, first time",
+       "shown": ["1.4 MB", "10.3 MB"],
+       "middle": [1.354, 10.29],
+       "all": [
+        [1.355, 1.354, 1.354, 1.354],
+        [10.29, 10.29, 10.29, 10.29]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "7.6×"
+      },
+      {
+       "label": "Received, again",
+       "shown": ["0.0 MB", "0.0 MB"],
+       "middle": [0.005883, 0.002544],
+       "all": [
+        [0.00596, 0.005888, 0.00582, 0.005878],
+        [0.002853, 0.002781, 0.002304, 0.002308]
+       ],
+       "failed": [0, 0],
+       "said": "no clear difference"
+      },
+      {
+       "label": "Received when it is opened after such a start",
+       "shown": ["1.3 MB", "10.2 MB"],
+       "middle": [1.322, 10.22],
+       "all": [
+        [1.322, 1.322, 1.322, 1.322],
+        [10.22, 10.22, 10.21, 10.22]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "7.7×"
+      },
+      {
+       "label": "Thread with a video, first time, until its first picture stands",
+       "shown": ["555 ms", "3.34 s"],
+       "middle": [555, 3338],
+       "all": [
+        [649.1, 553.4, 547, 556.6],
+        [3692, 3386, 3291, 3229]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "5.9×"
+      },
+      {
+       "label": "The same, again",
+       "shown": ["501 ms", "357 ms"],
+       "middle": [500.6, 356.5],
+       "all": [
+        [500.5, 543.9, 500.6, 497],
+        [370.2, 372.8, 342.9, 341.8]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.4×",
+       "range": "1.4× to 1.5×"
+      },
+      {
+       "label": "Received, the video, first time",
+       "shown": ["0.5 MB", "4.1 MB"],
+       "middle": [0.5152, 4.125],
+       "all": [
+        [0.5185, 0.5181, 0.5122, 0.5122],
+        [4.125, 4.125, 4.125, 4.126]
+       ],
+       "failed": [0, 0],
+       "better": "T3 Code",
+       "by": "8.0×",
+       "range": "8.0× to 8.1×"
+      }
+     ]
+    },
+    {
+     "heading": "While agents answer",
+     "rows": [
+      {
+       "label": "Processor, one answer streams",
+       "shown": ["23.7 %", "7.4 %"],
+       "middle": [23.7, 7.425],
+       "all": [
+        [26.25, 22.65, 24.7, 22.7],
+        [7.5, 7.4, 6.55, 7.45]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.3×",
+       "range": "3.3× to 3.4×"
+      },
+      {
+       "label": "Memory at most, one answer",
+       "shown": ["1406 MB", "678 MB"],
+       "middle": [1406, 678],
+       "all": [
+        [1406, 1405, 1372, 1410],
+        [683, 680, 674, 676]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.1×"
+      },
+      {
+       "label": "Processor, four at once",
+       "shown": ["33.2 %", "11.3 %"],
+       "middle": [33.17, 11.3],
+       "all": [
+        [32.7, 36.35, 33.65, 29.25],
+        [11.3, 11.7, 11.3, 10.8]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.9×",
+       "range": "2.8× to 3.0×"
+      },
+      {
+       "label": "Memory at most, four at once",
+       "shown": ["1470 MB", "671 MB"],
+       "middle": [1470, 671],
+       "all": [
+        [1471, 1474, 1469, 1450],
+        [670, 668, 672, 672]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.2×"
+      }
+     ]
+    },
+    {
+     "heading": "Memory and rest",
+     "rows": [
+      {
+       "label": "Memory after the start",
+       "shown": ["1005 MB", "406 MB"],
+       "middle": [1005, 406],
+       "all": [
+        [995, 1010, 1002, 1007],
+        [406, 403, 406, 407]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.5×"
+      },
+      {
+       "label": "Memory at most while the thread of 30,000 items opens",
+       "shown": ["1085 MB", "431 MB"],
+       "middle": [1085, 430.5],
+       "all": [
+        [1081, 1086, 1083, 1086],
+        [431, 427, 430, 431]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.5×"
+      },
+      {
+       "label": "Memory at rest after all of it",
+       "shown": ["1305 MB", "669 MB"],
+       "middle": [1305, 668.5],
+       "all": [
+        [1292, 1307, 1303, 1316],
+        [665, 666, 671, 673]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.0×",
+       "range": "1.9× to 2.0×"
+      },
+      {
+       "label": "Processor at rest, after all of it",
+       "shown": ["2.1 %", "0.5 %"],
+       "middle": [2.1, 0.4667],
+       "all": [
+        [2.5, 1.633, 1.7, 2.833],
+        [0.5667, 0.4333, 0.4333, 0.5]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "4.5×",
+       "range": "4.1× to 4.9×"
+      },
+      {
+       "label": "Processor in the half minute after the start, while an app may still be busy with it",
+       "shown": ["5.6 %", "0.5 %"],
+       "middle": [5.567, 0.4833],
+       "all": [
+        [7.333, 5.367, 5.667, 5.467],
+        [0.5, 0.5, 0.3667, 0.4667]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "13.0×",
+       "range": "12.7× to 13.4×"
+      }
+     ]
+    },
+    {
+     "heading": "The server by itself",
+     "rows": [
+      {
+       "label": "Started with an empty disk cache, until it answers",
+       "shown": ["1.58 s", "600 ms"],
+       "middle": [1582, 600],
+       "all": [
+        [1730, 2292, 1392, 1434],
+        [685, 666, 534, 529]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.8×",
+       "range": "2.7× to 3.0×"
+      },
+      {
+       "label": "Memory before anybody is connected",
+       "shown": ["285 MB", "108 MB"],
+       "middle": [284.5, 108],
+       "all": [
+        [281, 288, 280, 289],
+        [108, 108, 108, 109]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.6×"
+      },
+      {
+       "label": "Processor before anybody is connected",
+       "shown": ["1.4 %", "0.1 %"],
+       "middle": [1.383, 0.06667],
+       "all": [
+        [1.733, 1.033, 1.8, 1],
+        [0.06667, 0.1, 0.06667, 0.06667]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "18.8×",
+       "range": "16.6× to 21.0×"
+      },
+      {
+       "label": "Memory after the start",
+       "shown": ["305 MB", "127 MB"],
+       "middle": [304.5, 127],
+       "all": [
+        [297, 309, 303, 306],
+        [127, 125, 127, 127]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.4×"
+      },
+      {
+       "label": "Memory at most while the thread of 30,000 items opens",
+       "shown": ["326 MB", "135 MB"],
+       "middle": [325.5, 134.5],
+       "all": [
+        [322, 326, 325, 327],
+        [135, 132, 134, 136]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.4×"
+      },
+      {
+       "label": "Memory at most, four answers at once",
+       "shown": ["522 MB", "337 MB"],
+       "middle": [521.5, 337],
+       "all": [
+        [543, 523, 520, 512],
+        [337, 337, 338, 337]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.6×",
+       "range": "1.5× to 1.6×"
+      },
+      {
+       "label": "Memory at rest after all of it",
+       "shown": ["438 MB", "337 MB"],
+       "middle": [437.5, 337],
+       "all": [
+        [432, 444, 433, 442],
+        [337, 337, 338, 337]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "1.3×"
+      },
+      {
+       "label": "Processor, four answers at once",
+       "shown": ["12.4 %", "5.8 %"],
+       "middle": [12.4, 5.75],
+       "all": [
+        [12.1, 13.9, 12.7, 11.15],
+        [5.7, 6, 5.8, 5.5]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.2×",
+       "range": "2.1× to 2.2×"
+      },
+      {
+       "label": "Processor at rest, after all of it",
+       "shown": ["0.6 %", "0.2 %"],
+       "middle": [0.6333, 0.2167],
+       "all": [
+        [0.7, 0.6333, 0.6333, 0.6],
+        [0.2333, 0.2333, 0.2, 0.2]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.0×",
+       "range": "2.9× to 3.1×"
+      }
+     ]
+    },
+    {
+     "heading": "The app without that server",
+     "rows": [
+      {
+       "label": "Memory after the start",
+       "shown": ["700 MB", "279 MB"],
+       "middle": [700, 279],
+       "all": [
+        [698, 701, 699, 701],
+        [279, 278, 279, 280]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.5×"
+      },
+      {
+       "label": "Memory at most while the thread of 30,000 items opens",
+       "shown": ["759 MB", "296 MB"],
+       "middle": [759, 295.5],
+       "all": [
+        [759, 760, 758, 759],
+        [296, 295, 296, 295]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.6×"
+      },
+      {
+       "label": "Memory at most, four answers at once",
+       "shown": ["944 MB", "334 MB"],
+       "middle": [943.5, 333.5],
+       "all": [
+        [928, 951, 949, 938],
+        [333, 331, 334, 335]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.8×"
+      },
+      {
+       "label": "Memory at rest after all of it",
+       "shown": ["867 MB", "331 MB"],
+       "middle": [866.5, 331],
+       "all": [
+        [860, 863, 870, 874],
+        [328, 329, 333, 336]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "2.6×"
+      },
+      {
+       "label": "Processor, four answers at once",
+       "shown": ["20.8 %", "5.5 %"],
+       "middle": [20.77, 5.55],
+       "all": [
+        [20.6, 22.45, 20.95, 18.1],
+        [5.6, 5.7, 5.5, 5.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "3.7×",
+       "range": "3.6× to 3.8×"
+      },
+      {
+       "label": "Processor at rest, after all of it",
+       "shown": ["1.4 %", "0.3 %"],
+       "middle": [1.433, 0.2667],
+       "all": [
+        [1.8, 1, 1.067, 2.233],
+        [0.3333, 0.2, 0.2333, 0.3]
+       ],
+       "failed": [0, 0],
+       "better": "talia",
+       "by": "5.7×",
+       "range": "5.3× to 6.2×"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "example": {
+  "T3 Code": {
+   "round": 2,
+   "shown": 681,
+   "changed": 0.374,
+   "curve": [
+    [15, 0.374],
+    [181, 0.152],
+    [681, 0.003],
+    [881, 0]
+   ]
+  },
+  "talia": {
+   "round": 2,
+   "shown": 290,
+   "changed": 0.146,
+   "curve": [
+    [6, 0.146],
+    [123, 0.151],
+    [156, 0.15],
+    [173, 0.144],
+    [190, 0.139],
+    [206, 0.128],
+    [223, 0.105],
+    [240, 0.094],
+    [256, 0.093],
+    [290, 0.001],
+    [306, 0]
+   ]
+  }
+ }
+}

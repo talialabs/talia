@@ -239,7 +239,7 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 .race b { font: 800 clamp(20px, 2.6vw, 48px)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.03em; }
 .race .us { color: var(--ink); }
 .race .us i { background: var(--pink); }
-.r1 .us { --w: 17.7%; } .r2 .us { --w: 24.3%; } .r3 .us { --w: 58.4%; } .r4 .us { --w: 28%; }
+{{bars}}
 .vow { display: grid; gap: 20px; }
 .vow p:first-child { font-size: clamp(21px, 2.2vw, 40px); line-height: 1.3; font-weight: 600; max-width: 27em; text-wrap: pretty; }
 .vow .note { max-width: 46em; }

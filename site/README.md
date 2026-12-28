@@ -23,7 +23,18 @@ The close-ups (`src/app/panes-*.webp` and so on) do not follow by themselves: `s
 
 Scrolling stays smooth on slow devices as long as what follows the scroll only slides or stretches (`translate`, `transform`): the browser then moves finished layers by itself, even while the page is busy. A `clip-path`, a size or a colour that follows the scroll is painted again at each step. Browsers without `animation-timeline` get the same movement from `page.js`. Each close-up has a `-small` one for phones and plain screens, because a picture takes 4 bytes a pixel once it is unpacked.
 
-The page needs no script to be read. Its numbers have a date: `numbers.json` for the calls, the table in `src/pages/t3-code.html`, the bars on the front page (their lengths are in `style.css`) and the table in the README of the repository for the speed, all from a run of `bench/apps`; name both versions and the rows where talia is slower. When one is counted or measured again, change it, its date and its heading.
+The page needs no script to be read. Its numbers have a date: `numbers.json` for the calls that talia answers. When they are counted again, change them and the date.
+
+Everything about speed comes from one run of `bench/apps` in `benchmarks.json`: the page of the benchmarks with each round (`src/pages/benchmarks.html`), the tables of `src/pages/t3-code.html` (`{{row mac: the row of the run = the words on the page}}`) and the bars on the front page (`src/races.html`), with their lengths, versions and dates. Take a whole run with four rounds on each machine, never rows of different runs. After it, by hand: the table in the README of the repository, and the words around the numbers, such as what T3 Code is better at. When a number was wrong, it goes into "What we had wrong" on that page.
+
+```sh
+gh workflow run bench-apps.yml -R talialabs/talia     # about two hours
+gh run download <run> -R talialabs/talia -D <folder>
+node site/benchmarks.mjs <folder> <run>               # needs ffmpeg; writes benchmarks.json and four pictures
+node site/build.mjs
+```
+
+The build stops when a bar of the front page is of a row in which talia is not clearly better any more.
 
 `robots.txt` and `sitemap.xml` tell search engines about the page, and the block `application/ld+json` in `src/index.html` gives them its name. Cloudflare can put its own lines in front of `robots.txt`; look at the live file after a deploy.
 
