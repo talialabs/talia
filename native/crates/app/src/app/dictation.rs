@@ -913,7 +913,8 @@ impl Main {
             _ => {
                 let before = self.dictation.next;
                 self.start_dictation();
-                return self.dictation.next != before;
+                // The key is used up where it is refused: it must not reach the field.
+                return self.dictation.next != before || self.types_a_secret();
             }
         }
         true
@@ -981,8 +982,20 @@ impl Main {
         self.let_dictation_go(now);
     }
 
+    /// Whether the keyboard is in a card that asks for a secret, in any pane: in a side chat's,
+    /// the key for dictation is run for the thread's.
+    fn types_a_secret(&self) -> bool {
+        let panes = self.of_all_panes(|main| main.secrets.has_keyboard());
+        panes.into_iter().any(|has| has)
+    }
+
     fn start_dictation(&mut self) {
         if self.dictating_elsewhere() {
+            return;
+        }
+        // What is said here would be written into the message.
+        if self.types_a_secret() {
+            self.notify(Notice::error("Dictation is off while a secret is typed."));
             return;
         }
         // A file needs no place to send sound to be written down.

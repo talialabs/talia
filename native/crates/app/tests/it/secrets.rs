@@ -218,6 +218,12 @@ fn a_real_server_gets_what_is_typed_and_the_agent_goes_on() {
     until(&mut runtime, "the second card", |runtime| {
         cards(runtime) == [State::Saved, State::Pending]
     });
+    // The line over the field says "Saved" for a moment before it shows the next card.
+    until(&mut runtime, "the second card's buttons", |runtime| {
+        runtime.elements().iter().any(|element| {
+            element.role == "button" && element.accessible_name.as_deref() == Some("Decline")
+        })
+    });
     stands(&mut runtime);
     let decline = button(&runtime, "Decline");
     runtime.click(&decline);

@@ -32,7 +32,7 @@ use crate::{FRAME, scene, scene_with, settle};
 /// How many recordings are open now, and how many there were.
 #[derive(Default, Clone)]
 pub(crate) struct Mic {
-    open: Rc<Cell<u32>>,
+    pub(crate) open: Rc<Cell<u32>>,
     opened: Rc<Cell<u32>>,
     /// The input has gone away.
     lost: Rc<Cell<bool>>,
@@ -1864,7 +1864,7 @@ thread_local! {
 }
 
 /// `mod+shift+d`, the default of `composer.dictation`.
-fn dictation_keys() -> KeyEvent {
+pub(crate) fn dictation_keys() -> KeyEvent {
     let mac = cfg!(target_os = "macos");
     KeyEvent {
         key: Key::Command('d'),
