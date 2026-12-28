@@ -151,7 +151,7 @@ export function summary(results, apps) {
  * Which of two apps is better in a row, and how many times. Only values of one machine are compared with each other. It counts
  * as clear when on every machine the same app is better, in at least 8 of 10 pairs of rounds too, and by at least 5 %.
  */
-export function better({ cells: [one, two], more }, names) {
+export function better({ cells: [one, two], more, write }, names) {
   if (!one.good.length || !two.good.length) return "-";
   // An app that failed on a whole machine does not win on those that are left.
   if (one.on.size !== two.on.size || [...one.on.keys()].some((machine) => !two.on.has(machine))) return "not on every machine";
@@ -167,6 +167,8 @@ export function better({ cells: [one, two], more }, names) {
   if (middles.every(([x, y]) => x === y)) return "the same";
   const second = middles.every(([x, y]) => x > y);
   if ((!second && !middles.every(([x, y]) => x < y)) || (second ? won : pairs - won) < pairs * 0.8) return "no clear difference";
+  // A reader sees the same number twice.
+  if (write(one.middle) === write(two.middle)) return "no clear difference";
   const by = middles.map(([x, y]) => (second ? x / y : y / x));
   const name = names[second ? 1 : 0];
   // Nothing at all is better than something, but not so many times.
@@ -205,7 +207,7 @@ export function report(given, results) {
       row([label, ...cells.map(({ good, failed, middle: value }) => {
         const lost = failed ? ` ${failed} failed` : "";
         return value === undefined ? `-${lost}` : `**${write(value)}** (${write(Math.min(...good))} to ${write(Math.max(...good))})${lost}`;
-      }), ...(pair ? [better({ cells, more }, names)] : [])]);
+      }), ...(pair ? [better({ cells, more, write }, names)] : [])]);
   }
   return `${lines.join("\n")}\n`;
 }
