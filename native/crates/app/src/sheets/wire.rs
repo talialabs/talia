@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_sheets::{Cells, Layout, MAX_COLUMNS, MAX_ROWS, Refused};
+use talia_native_sheets::{Cells, Layout, MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, Refused};
 
 use crate::page::host::FONT_VARIABLES;
 use crate::pdf::host::{Patience, Talk};
@@ -100,12 +100,20 @@ fn layout(head: &Value, body: &[u8]) -> Option<Layout> {
             0.0
         }
     };
-    let merged = head["merged"].as_array()?;
+    let merged = { head["merged"].as_array()?.iter() }
+        .map(numbers)
+        .collect::<Option<Vec<Cells>>>()?;
+    let is_in = |[_, _, bottom, right]: &Cells| {
+        (*bottom as usize) < rows.len() - 1 && (*right as usize) < columns.len() - 1
+    };
+    if !merged.iter().all(is_in) {
+        return None;
+    }
     Some(Layout {
         columns,
         rows,
         frozen: [down, right],
-        merged: merged.iter().map(numbers).collect::<Option<_>>()?,
+        merged,
         start: [start(0), start(1)],
         is_cut: head["cut"] == true,
     })
@@ -223,6 +231,9 @@ impl Said {
             .map(|name| name.as_str().map(str::to_owned))
             .collect::<Option<_>>()?;
         let active = index(&head["open"]).filter(|active| *active < names.len())?;
+        if names.len() > MAX_SHEETS {
+            return None;
+        }
         Some(Self::Open { names, active })
     }
 }

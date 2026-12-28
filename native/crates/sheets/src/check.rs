@@ -19,7 +19,9 @@ const ALWAYS: u64 = 8 * 1024 * 1024;
 const MAX_CELLS: u64 = 2_000_000;
 /// Rows times columns of one sheet.
 const MAX_PLACES: u64 = 8_000_000;
-const MAX_SHEETS: usize = 100;
+pub const MAX_SHEETS: usize = 100;
+/// What the part of a sheet is.
+const SHEET: &[u8] = b"worksheet";
 /// Elements inside each other.
 const MAX_DEPTH: usize = 64;
 /// How the files of older versions of Office begin, and locked ones.
@@ -103,6 +105,13 @@ pub(crate) fn file(bytes: &[u8]) -> Result<(), Refused> {
     for (path, part) in &parts {
         if path.ends_with(".xml") || path.ends_with(".rels") {
             sheets += usize::from(read(part, &mut cells)?);
+        } else if part.windows(SHEET.len()).any(|words| words == SHEET) {
+            // The engine finds a sheet by what names it, whatever its file is called. A picture may
+            // hold the word too.
+            match read(part, &mut cells) {
+                Err(Refused::Damaged) => {}
+                sheet => sheets += usize::from(sheet?),
+            }
         }
     }
     if sheets > MAX_SHEETS {
@@ -154,7 +163,7 @@ fn read(part: &[u8], cells: &mut u64) -> Result<bool, Refused> {
         }
         let name = tag.local_name();
         if inside == 0 {
-            is_sheet = name.as_ref() == b"worksheet";
+            is_sheet = name.as_ref() == SHEET;
         }
         if !is_sheet {
             continue;
@@ -169,9 +178,9 @@ fn read(part: &[u8], cells: &mut u64) -> Result<bool, Refused> {
             }
             b"c" => {
                 at = column(&tag).unwrap_or(at.saturating_add(1));
-                last = [last[0].max(row), last[1].max(at)];
+                last = [last[0].max(row), last[1].max(at.min(MAX_COLUMNS))];
                 *cells += 1;
-                // Of a wide sheet only the first columns are shown, but the engine reads all.
+                // Of a wide sheet only the first columns are shown, but the engine reads all cells.
                 if *cells > MAX_CELLS || u64::from(last[0]) * u64::from(last[1]) > MAX_PLACES {
                     return Err(Refused::TooManyCells);
                 }

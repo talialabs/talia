@@ -208,17 +208,20 @@ pub(crate) fn cells_in(edges: &[f32], from: f32, to: f32) -> Range<usize> {
 }
 
 fn frozen(layout: &Layout, room: [f32; 2]) -> Frozen {
+    // Before the view is laid out nothing says how many are too many.
+    if room[0] <= 0.0 || room[1] <= 0.0 {
+        return Frozen::default();
+    }
     let [rows, columns] = layout.frozen;
     let height = layout.rows.get(rows as usize).copied().unwrap_or_default();
     let width = { layout.columns.get(columns as usize) }
         .copied()
         .unwrap_or_default();
     let mut frozen = Frozen { width, height };
-    // Before the view is laid out its room is not known.
-    if room[0] > 0.0 && width > (room[0] - numbers(layout)) * MOST_FROZEN {
+    if width > (room[0] - numbers(layout)) * MOST_FROZEN {
         frozen.width = 0.0;
     }
-    if room[1] > 0.0 && height > (room[1] - HEAD) * MOST_FROZEN {
+    if height > (room[1] - HEAD) * MOST_FROZEN {
         frozen.height = 0.0;
     }
     frozen
@@ -752,9 +755,10 @@ impl Main {
                     open.failed.insert((sheet, tile));
                 }
             }
-            Said::Words(_, _, words) => {
+            Said::Words(sheet, cells, words) => {
                 if let Got::Open(open) = &mut held.got {
-                    open.copies = None;
+                    // Others may have been asked for since.
+                    open.copies = open.copies.filter(|copies| *copies != (sheet, cells));
                 }
                 match words {
                     Some(words) if self.judges_file(&key) => {
@@ -810,8 +814,8 @@ impl Main {
             Some(Ask::Draw(sheet, tile)) => {
                 open.failed.insert((sheet, tile));
             }
-            Some(Ask::Words(..)) => {
-                open.copies = None;
+            Some(Ask::Words(sheet, cells)) => {
+                open.copies = open.copies.filter(|copies| *copies != (sheet, cells));
                 self.notify(Notice::warning("The cells could not be copied"));
             }
             _ => {}
@@ -909,6 +913,7 @@ impl Main {
         &mut self,
         key: &Key,
         offset: [f32; 2],
+        most: [f32; 2],
         room: [f32; 2],
     ) -> (Option<[f32; 2]>, bool) {
         let seen = self.with_sheet(key, |view, _, sheet, layout| {
@@ -916,7 +921,8 @@ impl Main {
             let mut at = offset;
             if !view.is_placed {
                 view.is_placed = true;
-                at = view.places.get(&sheet).copied().unwrap_or(layout.start);
+                let place = view.places.get(&sheet).copied().unwrap_or(layout.start);
+                at = [0, 1].map(|side| place[side].min(most[side].max(0.0)));
                 go = (at != offset).then_some(at);
             }
             view.places.insert(sheet, at);
@@ -1009,8 +1015,13 @@ impl Main {
             let from = if further {
                 marked.to
             } else {
-                // From the edge of a merged cell on.
-                let one = [marked.to[0], marked.to[1], marked.to[0], marked.to[1]];
+                // From the edge of a merged cell on, where the marking began.
+                let one = [
+                    marked.from[0],
+                    marked.from[1],
+                    marked.from[0],
+                    marked.from[1],
+                ];
                 let cells = grown(one, &layout.merged);
                 [
                     if down > 0 { cells[2] } else { cells[0] },
@@ -1100,6 +1111,8 @@ mod tests {
         let layout = layout();
         let held = frozen(&layout, [800.0, 600.0]);
         assert_eq!((held.width, held.height), (200.0, 20.0));
+        // Any number of them may be frozen: none are drawn before the room is known.
+        assert_eq!(frozen(&layout, [0.0, 0.0]), Frozen::default());
         let held = frozen(&layout, [260.0, 600.0]);
         assert_eq!((held.width, held.height), (0.0, 20.0));
     }

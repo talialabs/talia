@@ -273,3 +273,32 @@ fn a_lost_process_costs_a_part_at_most_and_ends_with_the_view() {
     settle(runtime);
     assert!(main_of(runtime).sheet_workers().is_empty());
 }
+
+#[test]
+fn cells_copied_while_others_are_on_their_way_are_the_ones_that_are_copied() {
+    let mut runtime = scene("file-workbook");
+    let runtime = &mut runtime;
+    reads_with(runtime, PROGRAM, patient());
+    until(runtime, "the sheet", drawn);
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    press_cell(runtime, 5.0, 5.0);
+    // The second is asked for before the first is answered: nothing settles between them.
+    let command = Mods {
+        cmd: true,
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    for (key, mods) in [
+        (Key::Command('c'), command),
+        (Key::Down, Mods::default()),
+        (Key::Command('c'), command),
+    ] {
+        let mut event = KeyEvent::from(key);
+        event.mods = mods;
+        runtime.key(event);
+    }
+    until(runtime, "the second cell", |_| {
+        board.text().as_deref().map(String::as_str) == Some("Fish market")
+    });
+}

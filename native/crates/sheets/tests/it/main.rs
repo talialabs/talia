@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use talia_native_sheets::{Book, Layout, MAX_WORDS, Picture, Refused, made};
+use talia_native_sheets::{Book, Layout, MAX_SHEETS, MAX_WORDS, Picture, Refused, made};
 
 const NAMES: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -94,6 +94,17 @@ fn ink(picture: &Picture) -> usize {
     pixels.filter(|pixel| pixel[0] < 100).count()
 }
 
+/// The largest difference of two pictures in any colour. The edge of a line may be rounded another
+/// way.
+fn furthest(one: &[u8], other: &[u8]) -> u8 {
+    assert_eq!(one.len(), other.len());
+    let pairs = one.iter().zip(other);
+    pairs
+        .map(|(one, other)| one.abs_diff(*other))
+        .max()
+        .unwrap_or(0)
+}
+
 #[test]
 fn a_workbook_says_its_sheets_and_where_their_cells_are() {
     let bytes = book(&[
@@ -132,7 +143,15 @@ fn a_part_of_a_sheet_is_drawn_and_its_neighbours_fit() {
     // What lies far down is the same drawn alone, though the head is frozen.
     let part = book.draw(0, [0, 900, 400, 200], 1.0).expect("a part");
     let line = 400 * 4;
-    assert_eq!(part.rgba, whole.rgba[900 * line..1_100 * line]);
+    let same = &whole.rgba[900 * line..1_100 * line];
+    assert!(
+        furthest(&part.rgba, same) <= 4,
+        "{}",
+        furthest(&part.rgba, same)
+    );
+    // A pixel further down is another picture.
+    let shifted = &whole.rgba[901 * line..1_101 * line];
+    assert!(furthest(&part.rgba, shifted) > 100);
     let sharp = book.draw(0, [0, 0, 100, 50], 2.0).expect("a sharp one");
     assert_eq!((sharp.width, sharp.height), (200, 100));
     assert_eq!(book.draw(1, [0, 0, 10, 10], 1.0), None);
@@ -182,8 +201,7 @@ fn a_file_that_is_no_workbook_or_too_much_is_refused() {
 
     let far = r#"<sheetData><row r="250001"><c r="A250001"><v>1</v></c></row></sheetData>"#;
     assert_eq!(sheet(far), Refused::TooManyRows);
-    let wide =
-        r#"<sheetData><row r="1"><c r="XFD1"/></row><row r="600"><c r="A600"/></row></sheetData>"#;
+    let wide = r#"<sheetData><row r="1"><c r="XFD1"/></row><row r="8000"><c r="A8000"/></row></sheetData>"#;
     assert_eq!(sheet(wide), Refused::TooManyCells);
     let deep = format!("<sheetData/>{}{}", "<x>".repeat(70), "</x>".repeat(70));
     assert_eq!(sheet(&deep), Refused::TooLarge);
@@ -206,4 +224,38 @@ fn of_a_wide_sheet_the_first_columns_are_shown() {
     let book = Book::open(&book(&[("Wide", false, sheet)])).expect("it opens");
     let layout = book.layout(0).expect("the sheet");
     assert_eq!((layout.columns.len(), layout.is_cut), (1_025, true));
+}
+
+/// Each of them is a tab, also when they all name one part.
+#[test]
+fn no_more_sheets_are_opened_than_the_limit() {
+    let list: String = (0..=MAX_SHEETS)
+        .map(|at| {
+            format!(
+                r#"<sheet name="Sheet {at}" sheetId="{}" r:id="r1"/>"#,
+                at + 1
+            )
+        })
+        .collect();
+    let words = format!(
+        r#"<workbook xmlns="{NAMES}" xmlns:r="{RELATIONS}"><sheets>{list}</sheets></workbook>"#
+    );
+    let one = book(&[("One", false, "<sheetData/>")]);
+    let mut parts = ooxml_opc::unzip_parts(&one).expect("the parts");
+    for (path, part) in &mut parts {
+        if path == "xl/workbook.xml" {
+            *part = words.clone().into_bytes();
+        }
+    }
+    let many = ooxml_opc::rezip_parts(&parts).expect("a file");
+    assert_eq!(refused(&many), Refused::NoSheets);
+}
+
+/// A title merged over all the columns there can be ends where the sheet does.
+#[test]
+fn a_merged_range_ends_with_the_sheet() {
+    let sheet = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><mergeCells count="1"><mergeCell ref="A1:XFD1"/></mergeCells>"#;
+    let book = Book::open(&book(&[("Wide", false, sheet)])).expect("it opens");
+    let layout = book.layout(0).expect("the sheet");
+    assert_eq!(layout.merged, [[0, 0, 0, 1_023]]);
 }

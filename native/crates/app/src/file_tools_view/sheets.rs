@@ -255,6 +255,21 @@ fn head(
     if is_in { one.fill(look.hover) } else { one }
 }
 
+/// The rows or columns of a part that have a head. A file may make them as small as it likes: of
+/// those closer together than this only some have one, or there could be 250,000.
+fn heads(edges: &[f32], from: f32, to: f32) -> Vec<usize> {
+    const CLOSEST: f32 = 4.0;
+    let mut last = f32::NEG_INFINITY;
+    let mut heads = Vec::new();
+    for at in cells_in(edges, from, to) {
+        if edges[at + 1] > edges[at] && edges[at] - last >= CLOSEST {
+            last = edges[at];
+            heads.push(at);
+        }
+    }
+    heads
+}
+
 /// Where a part of the sheet begins and how large it is, and whether it stays when it is scrolled
 /// sideways and down.
 #[derive(Clone, Copy)]
@@ -326,7 +341,7 @@ fn scrolled(app: &mut App, tx: &mut Tx, pane: PaneId, key: &Key, sheet: usize, a
     let changed = pane_view::act_in(app, pane, |app| {
         let mut changed = false;
         act(app, tx, sheet, |main| {
-            let (go, other) = main.sheet_viewed(key, at.offset, at.viewport);
+            let (go, other) = main.sheet_viewed(key, at.offset, at.max, at.viewport);
             changed = other;
             go
         });
@@ -356,8 +371,7 @@ fn grid(look: &Look, main: &Main, key: &Key, drawn: &Drawn, layout: &Arc<Layout>
     };
     let (more_wide, more_high) = (all_wide - wide, all_high - high);
     let letters = |from: f32, to: f32, start: f32| {
-        cells_in(&layout.columns, from, to)
-            .filter(|at| layout.columns[at + 1] > layout.columns[*at])
+        { heads(&layout.columns, from, to).into_iter() }
             .map(|at| {
                 let column = u32::try_from(at).ok();
                 head(look, key, (None, column), drawn.marked)
@@ -367,8 +381,7 @@ fn grid(look: &Look, main: &Main, key: &Key, drawn: &Drawn, layout: &Arc<Layout>
             .collect::<Vec<_>>()
     };
     let rows = |from: f32, to: f32, start: f32| {
-        cells_in(&layout.rows, from, to)
-            .filter(|at| layout.rows[at + 1] > layout.rows[*at])
+        { heads(&layout.rows, from, to).into_iter() }
             .map(|at| {
                 let row = u32::try_from(at).ok();
                 head(look, key, (row, None), drawn.marked)
@@ -502,4 +515,18 @@ fn grid(look: &Look, main: &Main, key: &Key, drawn: &Drawn, layout: &Arc<Layout>
                         )),
                 ),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_have_a_head_each_unless_they_are_tiny_or_hidden() {
+        assert_eq!(heads(&[0.0, 20.0, 20.0, 40.0], 0.0, 40.0), [0, 2]);
+        let tiny: Vec<f32> = (0..=40_000_u16)
+            .map(|row| f32::from(row) / 1_000.0)
+            .collect();
+        assert!(heads(&tiny, 0.0, 40.0).len() <= 11);
+    }
 }

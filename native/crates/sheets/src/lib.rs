@@ -15,7 +15,7 @@ use betteroffice_xlsx::{
     RenderOptions, SheetId, Viewport, Workbook, XlsxSheetVisibility,
 };
 
-pub use check::{MAX_COLUMNS, MAX_ROWS, Refused};
+pub use check::{MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, Refused};
 
 /// The most cells whose words are given at once.
 pub const MAX_WORDS: u64 = 200_000;
@@ -85,6 +85,10 @@ impl Book {
         let Ok(Ok(catalog)) = catalog else {
             return Err(Refused::Damaged);
         };
+        // Many of them may name the same part.
+        if catalog.sheets.len() > MAX_SHEETS {
+            return Err(Refused::NoSheets);
+        }
         let hidden = |visibility| {
             matches!(
                 visibility,
@@ -173,14 +177,11 @@ impl Book {
         let (rows, columns) = (rows.min(MAX_ROWS), columns.min(MAX_COLUMNS));
         let info = self.workbook.sheet_info_for(id).ok()?;
         let merged = { self.workbook.sheet(id).ok()?.merges.iter() }
+            .filter(|range| range.start.row < rows && range.start.col < columns)
             .take(MAX_MERGED)
             .map(|range| {
-                [
-                    range.start.row,
-                    range.start.col,
-                    range.end.row,
-                    range.end.col,
-                ]
+                let end = [range.end.row.min(rows - 1), range.end.col.min(columns - 1)];
+                [range.start.row, range.start.col, end[0], end[1]]
             })
             .collect();
         Some(Layout {
