@@ -7348,3 +7348,10 @@ folders of a project are listed together, unlike the web app, where one folder c
 The field's text is the condition. The menus read it, change one part and write it anew
 (`shortcuts/when.rs`); nothing else is kept, so what is typed by hand stays until a menu is used.
 They stand under the field, where the web app has a popover.
+
+## Scheduled tasks of one checkout
+
+The list is for all checkouts of the chosen project until one is picked after "in". The pick is kept
+beside the chosen project (`Remembered::checkout`) and holds only while it is that project, so a
+checkout picked on another page narrows the list too, as the web app's `checkout` parameter does.
+The folders offered are those of the shown machine.

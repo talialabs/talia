@@ -1523,6 +1523,54 @@ fn the_tasks_of_the_chosen_project_are_listed_and_a_new_one_starts_in_it() {
     assert_eq!(payload["projectId"], json!(other));
 }
 
+#[test]
+fn the_tasks_of_one_checkout_are_listed_until_all_are_chosen_again() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let project = main
+        .scheduled_task("dependencies")
+        .expect("listed")
+        .project
+        .clone();
+    // A second checkout of the same repository, with a task of its own.
+    let mut shell = (*main.view.shell).clone();
+    let at = shell.projects.iter().position(|one| one.id == project);
+    let at = at.expect("the project");
+    let mut copy = (*shell.projects[at]).clone();
+    copy.id = "second".to_owned();
+    copy.workspace_root = "/desk/second".to_owned();
+    shell.projects.push(std::sync::Arc::new(copy));
+    let identity = talia_native::app::links::identity("github", "github.com/harbour/lighthouse");
+    for one in &mut shell.projects {
+        if one.id == project || one.id == "second" {
+            std::sync::Arc::make_mut(one).repository_identity = Some(identity.clone());
+        }
+    }
+    main.view.shell = std::sync::Arc::new(shell);
+    main.set_settings_scope(Some(project));
+    let mut all = list();
+    let mut task = all["tasks"][1].clone();
+    task["id"] = "paint".into();
+    task["title"] = "Paint the buoys".into();
+    task["projectId"] = "second".into();
+    all["tasks"].as_array_mut().expect("tasks").push(task);
+    main.set_scheduled(&all);
+    settle(&mut runtime);
+    let shown = said(&runtime);
+    assert!(shown.contains("Paint the buoys") && shown.contains("Triage new issues"));
+
+    click(&mut runtime, "settings-checkout-trigger");
+    click(&mut runtime, "settings-checkout-option-second");
+    let shown = said(&runtime);
+    assert!(shown.contains("Paint the buoys"), "{shown}");
+    assert!(!shown.contains("Triage new issues"), "{shown}");
+
+    click(&mut runtime, "settings-checkout-trigger");
+    click(&mut runtime, "settings-checkout-option-all-checkouts");
+    let shown = said(&runtime);
+    assert!(shown.contains("Paint the buoys") && shown.contains("Triage new issues"));
+}
+
 /// Tower gets a project of its own, "Buoys", beside those it has.
 fn add_buoys(runtime: &mut Runtime<App>) {
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");

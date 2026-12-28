@@ -46,6 +46,9 @@ pub(crate) struct Remembered {
     pub(super) server: Option<String>,
     /// The project as it was chosen, which another server may stand in for.
     project: Option<Of>,
+    /// The one checkout of it that was chosen, which the list of tasks keeps to. It holds as long
+    /// as it is the chosen project.
+    checkout: Option<Of>,
     /// The server whose page was last given the project, and what it is there. Once that page says
     /// something else, another was chosen on it. The flag is [`lists_every_machine`] of that page:
     /// on a page of the other kind the chosen project is looked at anew.
@@ -56,6 +59,19 @@ impl Remembered {
     /// The project as it was chosen, and on which server.
     pub(super) fn chosen_project(&self) -> Option<&Of> {
         self.project.as_ref()
+    }
+
+    /// The one checkout that was chosen, where one was.
+    pub(super) fn chosen_checkout(&self) -> Option<&Of> {
+        let checkout = self.checkout.as_ref();
+        checkout.filter(|of| self.project.as_ref() == Some(*of))
+    }
+}
+
+impl Main {
+    /// The one checkout that the settings were narrowed to, where one was.
+    pub(crate) fn chosen_checkout(&self) -> Option<&Of> {
+        self.everywhere.remembered.chosen_checkout()
     }
 }
 
@@ -233,6 +249,7 @@ impl App {
         let given = &mut main.everywhere.remembered.given;
         *given = None;
         main.everywhere.remembered.project.clone_from(&of);
+        main.everywhere.remembered.checkout = None;
         if of.is_none() {
             let subject = about.unwrap_or_else(|| self.fronted().to_owned());
             if let Some(server) = self.server_mut(&subject) {
@@ -481,7 +498,10 @@ impl App {
     /// One folder of the shown project: the settings are about its machine alone from here on.
     pub(crate) fn choose_settings_checkout(&mut self, of: Of, page: Page) {
         self.open_settings_of(&of.server, page);
-        self.choose_settings_project(Some(of));
+        self.choose_settings_project(Some(of.clone()));
+        if let Some(main) = self.main_mut() {
+            main.everywhere.remembered.checkout = Some(of);
+        }
     }
 
     /// The machines that "All environments" leaves out now, because they are away.

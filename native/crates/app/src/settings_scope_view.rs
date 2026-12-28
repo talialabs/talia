@@ -97,8 +97,9 @@ struct Line {
 }
 
 /// The lines of a part's menu, the one for all of them first.
-fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
-    let line = |id: &str, name: &str, sign, goes| Line {
+/// A line with nothing said of it yet.
+fn line(id: &str, name: &str, sign: Sign, goes: Goes) -> Line {
+    Line {
         id: id.to_owned(),
         name: name.to_owned(),
         detail: String::new(),
@@ -107,7 +108,10 @@ fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
         disabled: false,
         chosen: false,
         goes,
-    };
+    }
+}
+
+fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
     match part {
         Part::Project => {
             let projects = app.settings_projects();
@@ -182,19 +186,44 @@ fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
             });
             all.into_iter().chain(each).collect()
         }
-        Part::Checkout => { app.settings_checkouts().into_iter() }
-            .map(|one| Line {
-                detail: one.folder,
-                chosen: one.current,
-                ..line(
-                    &one.of.project.clone(),
-                    &one.name,
-                    Sign::Drawn(&icons::FOLDER),
-                    Goes::Checkout(one.of),
-                )
-            })
-            .collect(),
+        Part::Checkout => checkout_lines(app, main, page),
     }
+}
+
+/// The checkouts of the shown project. The list of tasks can be for all of them, as it is until
+/// one is chosen; every other page is about one.
+fn checkout_lines(app: &App, main: &Main, page: Page) -> Vec<Line> {
+    let only = main.chosen_checkout();
+    let all_of_them = page == Page::Scheduled;
+    let checkouts = app.settings_checkouts();
+    let all = (all_of_them && !checkouts.is_empty()).then(|| {
+        let shown = checkouts.iter().find(|one| one.current);
+        let of = shown.map(|one| one.of.clone());
+        Line {
+            chosen: only.is_none(),
+            ..line(
+                "all-checkouts",
+                "All checkouts",
+                Sign::Drawn(&icons::FOLDER),
+                Goes::Projects(of),
+            )
+        }
+    });
+    let each = checkouts.into_iter().map(|one| Line {
+        chosen: if all_of_them {
+            only == Some(&one.of)
+        } else {
+            one.current
+        },
+        detail: one.folder,
+        ..line(
+            &one.of.project.clone(),
+            &one.name,
+            Sign::Drawn(&icons::FOLDER),
+            Goes::Checkout(one.of),
+        )
+    });
+    all.into_iter().chain(each).collect()
 }
 
 /// The server a page is drawn from.
@@ -519,8 +548,7 @@ pub(crate) fn sentence(
         return None;
     }
     let everywhere = shared && !main.everywhere.alone;
-    // The tasks are listed for all folders of a project.
-    let checkouts = projects && page != Page::Scheduled && !app.settings_checkouts().is_empty();
+    let checkouts = projects && !app.settings_checkouts().is_empty();
     let word = |words: &'static str| text(words).font(SMALL).color(look.muted);
     let mut said = Vec::new();
     let mut group = |key: &str, words: &'static str, menu: El| {
