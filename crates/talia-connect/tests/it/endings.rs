@@ -104,8 +104,10 @@ async fn a_link_that_is_gone_stays_closed_when_that_cannot_be_written() {
     mode(&secrets, 0o700);
     passes(&server, 2 * LOOK).await;
     server.service.got();
-    passes(&server, LOOK).await;
-    assert!(server.files.link().unwrap().unwrap().revoked);
+    let written = || server.files.link().unwrap().unwrap().revoked;
+    server
+        .moves_until(LOOK, "that is written down", written)
+        .await;
     assert_eq!(server.loan(), None);
     server.stop().await;
 }
