@@ -8,7 +8,8 @@ use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
 
-use crate::window::main_of;
+use crate::modal_keys::with;
+use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
 
 const TOWER: &str = "env-tower";
@@ -284,24 +285,12 @@ fn the_number_keys_take_a_model_of_the_setting() {
 
 #[test]
 fn the_list_has_its_keys_wherever_the_keyboard_is_in_it() {
-    let command = |key: Key| {
-        let mac = cfg!(target_os = "macos");
-        KeyEvent {
-            key,
-            mods: Mods {
-                cmd: true,
-                ctrl: !mac,
-                logo: mac,
-                ..Mods::default()
-            },
-        }
-    };
     let mut runtime = scene("settings-model");
     press(&mut runtime, "default-model-trigger");
     // On the rail.
     stroke(&mut runtime, Key::Left);
     assert!(focused(&runtime, "models-tab:claude_spare"));
-    runtime.key(command(Key::Command('2')));
+    runtime.key(with(Key::Command('2'), false, false, true));
     settle(&mut runtime);
     assert_eq!(
         last(&runtime)["defaultModelSelection"]["model"],
@@ -313,7 +302,7 @@ fn the_list_has_its_keys_wherever_the_keyboard_is_in_it() {
     press(&mut runtime, "default-model-trigger");
     runtime.update(|_, tx| tx.focus("model:claude-opus-5-5", true));
     settle(&mut runtime);
-    runtime.key(command(Key::Command('2')));
+    runtime.key(with(Key::Command('2'), false, false, true));
     settle(&mut runtime);
     assert!(runtime.find("model-search").is_none());
     assert_eq!(saved(main_of(&runtime)).len(), 2);
@@ -454,6 +443,20 @@ fn a_generator_is_picked_among_the_accounts_that_write_text() {
     let trigger = "generator-task-textGenerationModelSelection-trigger";
     assert_eq!(words(&runtime, trigger), ["tide-3"]);
     assert!(focused(&runtime, trigger));
+
+    // A number key tells the server of the setting once, and of nothing else.
+    press(&mut runtime, trigger);
+    take(&mut runtime, "models-tab:openai");
+    let (before, told) = (actions(&runtime).len(), saved(main_of(&runtime)).len());
+    runtime.key(with(Key::Command('1'), false, false, true));
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before + 1);
+    assert_eq!(saved(main_of(&runtime)).len(), told + 1);
+    assert_eq!(
+        last(&runtime),
+        json!({"textGenerationModelSelection":
+            {"instanceId": "openai", "model": "gpt-6-luna"}})
+    );
     assert_eq!(threads_model(&runtime), thread);
 }
 

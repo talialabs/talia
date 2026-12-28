@@ -255,6 +255,7 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
     let only_lists = open.iter().all(|key| is_list(key));
     let own = open.contains("file-picker") || open.contains("content-search");
     let takes_all = open.contains(TAKES_ALL);
+    let models = runtime.find("model-search").is_some();
     let mut before = at_rest(runtime, takes_all);
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
@@ -262,13 +263,15 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
             continue;
         }
         // Their own keys close these two, and the sheet's own closes that. A comment is dictated
-        // into its own field.
+        // into its own field. A list of models that is open in a dialog has its keys there, as the
+        // message field's has, which stands in none.
         if own
             && matches!(
                 command.as_str(),
                 "filePicker.toggle" | "projectSearch.toggle"
             )
             || open.contains("shortcut-sheet") && command == "layout.shortcutSheet"
+            || models && command.starts_with("modelPicker.")
             || open.contains("citation") && command == "composer.dictation"
             || only_lists && !WAITS_FOR_LISTS.contains(&command.as_str())
         {

@@ -110,6 +110,9 @@ impl Job {
 /// What a pick in a place does.
 pub(crate) type Take = Box<dyn Fn(&mut Main, ModelSelection)>;
 
+/// What leaves a place without a model.
+pub(crate) type Clear = Box<dyn Fn(&mut Main)>;
+
 /// A place outside the message field where a model and its options are picked.
 pub(crate) struct Place {
     /// What the keys of the model's button and list begin with.
@@ -126,7 +129,7 @@ pub(crate) struct Place {
     /// What the button says while no model is chosen.
     pub(crate) unset: &'static str,
     /// Goes back to that. Where there is such a way, those words are the list's first line.
-    pub(crate) clear: Option<Box<dyn Fn(&mut Main)>>,
+    pub(crate) clear: Option<Clear>,
     /// The model that is used while none is chosen: the list opens at its account.
     pub(crate) instead: Option<ModelSelection>,
     /// Asked again whenever the list is drawn or a key is pressed in it: a favourite marked there
