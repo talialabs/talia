@@ -236,6 +236,13 @@ class Site(http.server.BaseHTTPRequestHandler):
             had = self.headers.get("Cookie", "none")
             body = f"<title>had {had}</title>".encode()
             self.answer(200, body, Set_Cookie="kept=yes; Max-Age=9999")
+        elif self.path == "/door":
+            # Signed in only as long as the browser that was signed in runs: the cookie has no end of its own.
+            is_open = "door=open" in self.headers.get("Cookie", "")
+            print("door open" if is_open else "door shut", flush=True)
+            self.answer(200, b"<title>signed in</title><p>Signed in" if is_open else
+                        b"<title>signed out</title><form method=post>"
+                        b"<button style='position:absolute;left:10px;top:10px;width:200px;height:30px'>Sign in</button></form>")
         elif self.path == "/secret":
             given = self.headers.get("Authorization", "")
             if given == "Basic " + base64.b64encode(b"me:pass word").decode():
@@ -301,6 +308,9 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.answer(404, b"<title>none</title>")
 
     def do_POST(self):
+        if self.path == "/door":
+            self.answer(303, b"", Location="/door", Set_Cookie="door=open; HttpOnly")
+            return
         own = f"localhost:{self.server.server_port}"
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         heard = [self.headers["Host"] == own, self.headers["Origin"] == "http://" + own,

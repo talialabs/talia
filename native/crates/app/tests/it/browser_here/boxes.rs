@@ -188,6 +188,28 @@ fn an_agents_tab_goes_on_while_a_failed_sandbox_is_tried_again() {
     assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
 }
 
+/// The server goes on taking this app for the one that draws its tabs, but nothing new runs before it is known that it can.
+#[test]
+fn a_tab_that_an_agent_opens_while_the_sandbox_is_tried_again_waits_for_the_answer() {
+    for works in [true, false] {
+        let mut trial = on();
+        trial.is(Tabs::Run);
+        trial.hosts();
+        trial.is(Tabs::Untried);
+        trial.agents("opened", "tab_7", &json!({}));
+        assert_eq!(trial.runs(), 0);
+        trial.is(Tabs::Trying);
+        trial.agents("resized", "tab_7", &json!({}));
+        assert_eq!(trial.runs(), 0);
+        if works {
+            trial.is(Tabs::Run);
+        } else {
+            trial.cannot();
+        }
+        assert_eq!(trial.runs(), usize::from(works));
+    }
+}
+
 #[test]
 fn a_page_that_runs_is_not_covered_when_new_ones_have_no_sandbox() {
     let mut trial = on();

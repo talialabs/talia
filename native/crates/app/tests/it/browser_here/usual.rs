@@ -4,6 +4,7 @@ use talia_native::web_engine::tab::Tabs;
 use talia_native_client::browser_settings::{AUTO_SHOW, ON_THIS_COMPUTER, SETTLED, starts_on};
 
 use super::*;
+use crate::beside;
 
 const AT: &str = "https://a.example/";
 
@@ -329,6 +330,15 @@ fn a_lost_tab_stays_here_where_the_server_does_not_get_to_know_this_app() {
 
 /// As [`Trial::loses_the_server`], but nobody has looked at the tab since the app was started: it has no page yet.
 fn loses_an_unseen_tab() -> (Trial, u64, usize) {
+    let (mut trial, number) = has_an_unseen_tab();
+    let asked = calls(&trial.runtime, "preview.open").len();
+    trial.host_says(number, Seen::Lost);
+    trial.starts_again("two");
+    assert_eq!(trial.times_asked(asked), 0);
+    (trial, number, asked)
+}
+
+fn has_an_unseen_tab() -> (Trial, u64) {
     let mut trial = with(|store| {
         // In the small player over the conversation it would be looked at.
         for (key, value) in [(ON_THIS_COMPUTER, true), (AUTO_SHOW, false)] {
@@ -339,11 +349,7 @@ fn loses_an_unseen_tab() -> (Trial, u64, usize) {
     trial.agents("opened", "tab_7", &person);
     let number = trial.hosts();
     assert_eq!(trial.pages(), 0);
-    let asked = calls(&trial.runtime, "preview.open").len();
-    trial.host_says(number, Seen::Lost);
-    trial.starts_again("two");
-    assert_eq!(trial.times_asked(asked), 0);
-    (trial, number, asked)
+    (trial, number)
 }
 
 /// Its sign-ins are on this computer all the same.
@@ -365,6 +371,28 @@ fn a_lost_tab_that_nobody_has_looked_at_waits_as_well() {
     assert_eq!(again.1["runtime"], "desktop", "as this app's own");
     trial.tick();
     assert_eq!(trial.times_asked(asked), 1);
+}
+
+/// The connection to the app breaks and the server goes on: for a moment it would draw such a tab itself, and then for good.
+#[test]
+fn a_tab_that_is_first_looked_at_while_the_connection_is_broken_waits_for_the_next() {
+    for comes_back in [true, false] {
+        let (mut trial, number) = has_an_unseen_tab();
+        trial.host_says(number, Seen::Lost);
+        trial.runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            main.open_surface(Surface::Browser("tab_7".into()));
+        });
+        trial.tick();
+        assert!(!trial.is_watched("tab_7"));
+        if comes_back {
+            trial.host_says(number, Seen::Open);
+        }
+        later(3.1);
+        trial.tick();
+        assert_eq!(trial.is_watched("tab_7"), !comes_back);
+        assert_eq!(trial.pages(), usize::from(comes_back));
+    }
 }
 
 /// It is another app's then, as one that was opened while the server had that one.
@@ -401,6 +429,27 @@ fn a_lost_tab_that_is_closed_while_it_waits_is_not_opened_again() {
     });
     trial.tick();
     assert!(trial.asks_again(asked).is_some());
+}
+
+#[test]
+fn a_lost_tab_can_be_duplicated_while_it_waits() {
+    let mut trial = on();
+    let (_, asked) = trial.loses_the_server();
+    let runtime = &mut trial.runtime;
+    let shown = runtime.state.main().expect("main").surface();
+    let tab = beside::tab(runtime, &shown.expect("it is shown").id()).expect("its tab");
+    let (x, y) = runtime.find(&tab).expect("its place");
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(runtime);
+    let item = { runtime.elements().into_iter() }
+        .find(|element| element.accessible_name.as_deref() == Some("Duplicate"))
+        .expect("the menu's line");
+    let [x, y, w, h] = item.rect;
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+    assert_eq!(trial.times_asked(asked), 1);
 }
 
 #[test]

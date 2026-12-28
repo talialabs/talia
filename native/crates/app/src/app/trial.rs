@@ -11,7 +11,8 @@
 //!
 //! `browser-tab` opens the address in `TALIA_APP_TRIAL_TAB` in a browser's tab beside that thread
 //! and says where its tabs are and what they ask, whenever that changed. `agents-tab` says the same
-//! beside the thread whose agent works in such a tab.
+//! beside the thread whose agent works in such a tab. `own-tab` opens the address once the server on this
+//! computer takes this app for the one that draws its tabs.
 //!
 //! In a build for the trial of the update ([`TRIAL`]) `update` presses the arrow once a version is
 //! ready. In every other build it does nothing.
@@ -36,6 +37,10 @@ const BOARD: &str = "mcp-app";
 const TAB: &str = "browser-tab";
 /// Its value that opens the thread of the agent that works in a tab.
 const AGENTS: &str = "agents-tab";
+/// Its value that opens a tab of the server's.
+const OWN: &str = "own-tab";
+/// The address for a tab.
+const ADDRESS: &str = "TALIA_APP_TRIAL_TAB";
 
 /// Whether an update that is ready is installed without a press.
 pub(super) fn updates() -> bool {
@@ -51,7 +56,7 @@ impl Main {
         if !was_loaded && self.view.shell.loaded {
             let threads = self.view.shell.threads.len();
             eprintln!("talia: connected, {threads} threads listed");
-            if trial.starts_with("media-") || trial == PAGE || trial == TAB {
+            if trial.starts_with("media-") || [PAGE, TAB, OWN].contains(&trial.as_str()) {
                 self.open_thread("media");
             }
             if trial == BOARD {
@@ -71,7 +76,7 @@ impl Main {
                 self.open_surface(Surface::File("media/page/index.html".to_owned()));
             }
             if trial == TAB {
-                self.new_browser_tab(std::env::var("TALIA_APP_TRIAL_TAB").ok());
+                self.new_browser_tab(std::env::var(ADDRESS).ok());
             }
         }
     }
@@ -91,8 +96,18 @@ impl Main {
     /// Whenever the browser's tabs were looked at.
     pub(super) fn trial_of_tab(&mut self) {
         static SAID: Mutex<String> = Mutex::new(String::new());
-        if !std::env::var(NAME).is_ok_and(|trial| trial == TAB || trial == AGENTS) {
+        static OPENED: OnceLock<()> = OnceLock::new();
+        let Some(trial) = { std::env::var(NAME).ok() }
+            .filter(|trial| [TAB, AGENTS, OWN].contains(&trial.as_str()))
+        else {
             return;
+        };
+        if trial == OWN
+            && self.thread().is_some()
+            && self.draws_for_server()
+            && OPENED.set(()).is_ok()
+        {
+            self.new_browser_tab(std::env::var(ADDRESS).ok());
         }
         let now = self.pages_in_words();
         let mut said = SAID.lock().unwrap_or_else(PoisonError::into_inner);

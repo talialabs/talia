@@ -1914,16 +1914,20 @@ impl Main {
                 let (is_seen, waits) = (seen.contains(&Some(key.clone())), page.chooser.is_some());
                 format!(
                     "tab {} {} {:?} loading={} back={} failure={failure:?} asks={asks} files={waits} \
-                     seen={is_seen} recorded={}\n",
+                     seen={is_seen} recorded={} driven={}\n",
                     key.1,
                     at.url,
                     at.title,
                     at.loading,
                     at.back,
-                    page.is_recorded()
+                    page.is_recorded(),
+                    page.driver.is_some()
                 )
             })
             .collect();
+        // As the server lists them, wherever their pages are.
+        let listed = { self.browser.threads.values() }.flat_map(|tabs| tabs.all());
+        lines.extend(listed.map(|tab| format!("listed {} here={}\n", tab.id, tab.here)));
         lines.sort();
         lines.push(self.hosting_in_words());
         for doorway in self.browser.here.doors.values() {

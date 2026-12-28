@@ -107,7 +107,7 @@ impl Hosting {
 
 impl Main {
     /// New tabs are the server's own, which run here all the same.
-    pub(super) fn draws_for_server(&self) -> bool {
+    pub(in crate::app) fn draws_for_server(&self) -> bool {
         self.browser.here.hosting.is_open && self.why_not_here().is_none()
     }
 
@@ -290,8 +290,12 @@ impl Main {
         let was_open = std::mem::replace(&mut hosting.is_open, matches!(seen, Seen::Open));
         match seen {
             Seen::Open => (hosting.is_refused, hosting.waits) = (false, None),
-            // The end of a connection is no refusal.
-            Seen::Lost => hosting.is_refused = !was_open,
+            // The end of a connection is no refusal, and the next one comes at once: a tab whose page has not begun waits
+            // for it as at the start.
+            Seen::Lost => {
+                hosting.is_refused = !was_open;
+                hosting.is_awaited |= was_open;
+            }
             _ => {}
         }
         if matches!(seen, Seen::Over { .. }) {

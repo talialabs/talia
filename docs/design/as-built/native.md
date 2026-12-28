@@ -476,10 +476,12 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   most three seconds (`waits_for_hosting`). The server would give the tab to its own browser, and that for good. The three
   seconds count anew once the server's folder is known, after an update two seconds after the start (`Updater::proving`).
   Once the server has refused this app, since another one has its tabs, it is one second, also where it did so long before.
-  No wait where the local server is off.
+  No wait where the local server is off. The same counts when the connection to the app breaks and the server goes on, for a tab
+  whose page has not begun.
 - A tab that a restart of that server took is opened again only when the server knows this app again (`holds_lost`), else
   after the same time as this app's own tab (`runtime: "desktop"`): it stays here either way, but agents do not work in it then.
   So does one whose page has not begun since the app was started (`Tab::was_here`), but not one that another app drew.
+  `scripts/mac-run` tries it for real (`server_again`): signed in on a page, the server ends, the app starts it again.
 - With the server on this computer new tabs are the server's own and agents work in them too: see "An agent in a
   tab on this computer". Of a server elsewhere, and before the server knows this app, it is so:
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,
@@ -601,8 +603,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     that would lose what the app holds. Its title line says it too, since the app says itself how tall it is.
   - The trial can be long ago, and in some containers (`/run/.containerenv`) WebKit leaves the sandbox out in one program and not
     in another. So each program looks for itself before its first page (`needs_box`) and ends where there is none, or where that
-    takes 20 seconds (`asks_for_box`). The app then
-    says that the sandbox did not start, and has it tried anew with the next press (`not_started` in `web_engine/linux.rs`).
+    takes 20 seconds (`asks_for_box`). The app then says that the sandbox did not start, and has it tried anew: by itself where
+    new tabs run here (`tend_engine`), else with the next press (`not_started` in `web_engine/linux.rs`).
     Tabs that run go on meanwhile, those of agents too (`has_tried_tabs`). If the answer is "no" then, those of the server on
     this computer go to its browser, since no new one could start here; a tab of another server runs on (`has_page_here`).
   - A trial in a container needs `docker run --privileged` and a `bwrap` that is setuid or run as root. In the images of

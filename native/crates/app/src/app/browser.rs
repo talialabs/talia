@@ -543,8 +543,7 @@ impl Main {
 
     /// A new tab at the page another one shows, in its profile.
     pub(crate) fn duplicate_browser_tab(&mut self, thread: &str, tab: &str) {
-        let tabs = self.browser.threads.get(thread);
-        let Some(tab) = tabs.and_then(|tabs| tabs.get(tab)) else {
+        let Some(tab) = self.tab_or_held(thread, tab) else {
             return;
         };
         let (url, profile) = at_its_page(tab);
