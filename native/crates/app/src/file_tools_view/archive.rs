@@ -4,7 +4,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, col, el, icon, row, text};
 use talia_native_client::attached;
 use talia_native_client::file_tools::archive::Row;
 use talia_native_parts::button::{Button, Size, Variant};
@@ -180,6 +180,7 @@ fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, 
         .key("archive-rows")
         .role("list")
         .label("Archive contents")
+        .growth(GrowthSpec::default())
         .virtual_rows(
             count,
             ROW,
@@ -268,6 +269,7 @@ fn texts(app: &App, name: &str, lines: Arc<[String]>, cut: bool, dark: bool) -> 
         .role("list")
         .label("Lines of the file")
         .w(width)
+        .growth(GrowthSpec::default())
         .virtual_rows(
             count,
             LINE,
