@@ -192,6 +192,7 @@ pub const BUILT: &[&str] = &[
     "issue-trackers",
     "app-version",
     "welcome-page",
+    COMMAND_ROW,
     "archive",
     // Appearance
     "sidebar-row-layout",
@@ -253,6 +254,9 @@ pub const BUILT: &[&str] = &[
     "telemetry-export",
     "open-source-licenses",
 ];
+
+/// The row of the About page that installs the command.
+pub const COMMAND_ROW: &str = "talia-command";
 
 /// "One line per finished turn", which the web app does not have.
 const ONE_FOLD_PER_TURN: &str = "one-fold-per-turn";
@@ -316,7 +320,7 @@ pub const JOIN_REQUESTS: &str = "talia-connect-join-requests";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 10]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 11]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -344,6 +348,16 @@ fn own() -> &'static [Item] {
                 title: "Open thread details by default".to_owned(),
                 page: "appearance".to_owned(),
                 terms: vec!["hide hidden closed collapsed panel card start".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            // The web app's "t3 command", by this app's name.
+            Item {
+                id: COMMAND_ROW.to_owned(),
+                title: "talia command".to_owned(),
+                page: "about".to_owned(),
+                terms: vec!["cli terminal shell path install command line".to_owned()],
                 secondary: false,
                 mac: false,
                 windows: false,

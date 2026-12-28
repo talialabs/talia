@@ -191,9 +191,15 @@ fn an_example_is_for_a_machine_that_takes_a_task() {
     let desk = runtime.state.main_mut().expect("Desk");
     desk.view.connection = Connection::Connecting { failures: 1 };
     settle(&mut runtime);
-    click(&mut runtime, "template-flaky-tests");
-    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
-    assert!(tower.task_editor().is_some(), "the dialog is Tower's");
+    for button in ["template-flaky-tests", "new-task"] {
+        click(&mut runtime, button);
+        let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+        assert!(
+            tower.task_editor().is_some(),
+            "{button}: the dialog is Tower's"
+        );
+        click(&mut runtime, "task-form-cancel");
+    }
 }
 
 #[test]
