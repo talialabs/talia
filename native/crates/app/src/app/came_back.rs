@@ -53,6 +53,10 @@ pub(super) struct CameBack {
 impl Main {
     /// The words of the thread's own field, wherever they are.
     pub(super) fn field_words(&mut self, thread: &str) -> String {
+        // While a question has the field of a side chat they are aside.
+        if let Some(words) = self.side_words_aside(thread) {
+            return words.to_owned();
+        }
         match self.side_field(thread) {
             Some(field) => written(field),
             None => self.own_words(thread),
@@ -60,9 +64,10 @@ impl Main {
     }
 
     fn set_field_words(&mut self, thread: &str, words: &str) {
-        match self.side_field(thread) {
-            Some(field) => put(field, words),
-            None => self.set_own_words(thread, words),
+        if self.side_chat(thread).is_some() {
+            self.in_side_words(thread, |field| put(field, words));
+        } else {
+            self.set_own_words(thread, words);
         }
     }
 

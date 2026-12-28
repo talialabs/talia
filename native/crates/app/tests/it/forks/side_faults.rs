@@ -659,6 +659,44 @@ fn a_side_message_that_was_not_sent_says_so_where_it_is_seen() {
 }
 
 #[test]
+fn a_side_message_that_arrived_leaves_its_words_aside_while_a_question_has_the_field() {
+    let mut runtime = side_scene("tools");
+    press(&mut runtime, &format!("side-field-{ASIDE}"));
+    enter(&mut runtime, "on its way");
+    settle(&mut runtime);
+    let sent = actions(&runtime).iter().find_map(|action| match action {
+        Action::Send { thread, message } if thread == ASIDE => Some(message.clone()),
+        _ => None,
+    });
+    let sent = sent.expect("the message");
+    let question = asked(&[("colour", ["Red", "Blue"])]);
+    hear(&mut runtime, std::slice::from_ref(&question), &waits());
+    press(&mut runtime, &format!("side-field-{ASIDE}"));
+    enter_words(&mut runtime, "Green");
+    heard(
+        &mut runtime,
+        Event::NotSent {
+            thread: ASIDE.to_owned(),
+            message: sent.clone(),
+            reason: "The connection broke.".to_owned(),
+            maybe_arrived: true,
+        },
+    );
+    // Not in the answer.
+    assert_eq!(field(&runtime), "Green");
+    let message = item(
+        "sent",
+        "user_message",
+        json!({"messageId": sent.id, "text": "on its way", "attachments": [],
+            "createdBy": "user", "creationSource": "web", "status": "completed"}),
+    );
+    hear(&mut runtime, &[message.clone(), question], &waits());
+    assert_eq!(field(&runtime), "Green");
+    hear(&mut runtime, &[message], &json!([]));
+    assert_eq!(field(&runtime), "Green");
+}
+
+#[test]
 fn a_delete_is_shown_and_a_lost_one_is_not_called_failed() {
     let mut runtime = side_scene("tools");
     press(&mut runtime, "delete-side");

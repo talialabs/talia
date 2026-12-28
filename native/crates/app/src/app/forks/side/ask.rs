@@ -381,7 +381,7 @@ impl Main {
             return;
         }
         let attached = match &answers {
-            Some(Some(_)) => self.take_answer_files(thread, &request, &questions),
+            Some(Some(_)) => self.take_answer_files((thread, thread), &request, &questions, &given),
             _ => Default::default(),
         };
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {

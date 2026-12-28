@@ -513,12 +513,13 @@ impl Main {
         let answers = self.asks().and_then(|(asked, ask, _)| {
             let has_files = |id: &str| self.answer_has_files(&thread, &request, id);
             let answers = requests::answers_with(&asked.questions, &ask.answers, has_files)?;
-            Some((answers, ask.questions.clone()))
+            Some((answers, ask.questions.clone(), ask.answers.clone()))
         });
-        let Some((answers, questions)) = answers else {
+        let Some((answers, questions, given)) = answers else {
             return;
         };
-        let attached = self.take_answer_files(&thread, &request, &questions);
+        let message = self.thread_id().unwrap_or(&thread).to_owned();
+        let attached = self.take_answer_files((&thread, &message), &request, &questions, &given);
         if let Some(ask) = self.ask_mut() {
             (ask.responding, ask.dismissed, ask.sent) = (true, false, true);
             ask.error = None;
@@ -605,7 +606,7 @@ impl Main {
             Some((request, main.current_question()?, main.answer()?))
         });
         let mut halves: Vec<_> = { self.asks.iter() }
-            // With files on their way it is known again after a quit, and so are they.
+            // On its way it is known again after a quit, with its files.
             .filter(|(request, ask)| !ask.responding || self.sent_files().contains_key(*request))
             .map(|(request, ask)| {
                 let mut answers = ask.answers.clone();
