@@ -30,6 +30,17 @@ const MAX_DEPTH_SLIDES: usize = 256;
 const MAX_XML: usize = 8 * 1024 * 1024;
 /// A presentation with more is not shown (`Presentation.tsx`).
 pub const MAX_SLIDES: usize = 500;
+/// A document with more shows the first of them (`WordDocument.tsx` shows none).
+pub const MAX_PAGES: usize = 1_000;
+/// Of the text of a document so many bytes, elements and tags are shown (`WORD_LIMITS`), and it is
+/// cut before an element that has more tags or a paragraph with more text.
+const MAX_BODY: usize = 4 * 1024 * 1024;
+const MAX_ELEMENTS: usize = 50_000;
+const MAX_TAGS: usize = 1_000_000;
+const MAX_ELEMENT_TAGS: usize = 100_000;
+const MAX_PARAGRAPH: usize = 128 * 1024;
+/// Where the text of a document is.
+const DOCUMENT: &str = "word/document.xml";
 /// How the files of older versions of Office begin, and locked ones.
 const COMPOUND: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
@@ -58,10 +69,16 @@ pub enum Refused {
     NoSheets,
     #[error("Preview limited to presentations with 1 to 500 slides.")]
     NoSlides,
+    #[error("This Word document has no readable body.")]
+    NoBody,
+    #[error("This Word document has excessive XML nesting.")]
+    TooDeep,
+    #[error("Preview limited: this Word document has too much markup.")]
+    TooMuchMarkup,
 }
 
 impl Refused {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Locked,
         Self::Damaged,
         Self::Other,
@@ -72,6 +89,9 @@ impl Refused {
         Self::TooManyCells,
         Self::NoSheets,
         Self::NoSlides,
+        Self::NoBody,
+        Self::TooDeep,
+        Self::TooMuchMarkup,
     ];
 }
 
@@ -143,6 +163,205 @@ pub(crate) fn presentation(bytes: &[u8]) -> Result<(), Refused> {
         }
     }
     Ok(())
+}
+
+/// Gives a shorter file when this one is too long to be laid out.
+pub(crate) fn document(bytes: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
+    let mut parts = parts(bytes, DOCUMENT)?;
+    let mut tags = 0;
+    let mut shorter = None;
+    for (path, part) in &parts {
+        if path == DOCUMENT {
+            shorter = shortened(part)?;
+        } else if is_xml(path) {
+            if part.len() > MAX_XML {
+                return Err(Refused::TooMuchMarkup);
+            }
+            count(part, &mut tags)?;
+        }
+    }
+    let Some(shorter) = shorter else {
+        return Ok(None);
+    };
+    for (path, part) in &mut parts {
+        if path == DOCUMENT {
+            part.clone_from(&shorter);
+        }
+    }
+    ooxml_opc::rezip_parts(&parts)
+        .map(Some)
+        .map_err(|_| Refused::Damaged)
+}
+
+/// Goes through what stands beside the text of a document: its styles, lists and notes.
+fn count(part: &[u8], tags: &mut usize) -> Result<(), Refused> {
+    let mut reader = Reader::from_reader(part);
+    reader.config_mut().check_end_names = false;
+    let mut depth = 0_usize;
+    loop {
+        match reader.read_event().map_err(|_| Refused::Damaged)? {
+            Event::Start(_) => {
+                depth += 1;
+                *tags += 1;
+            }
+            Event::Empty(_) => *tags += 1,
+            Event::End(_) => depth = depth.saturating_sub(1),
+            Event::DocType(_) => return Err(Refused::Declarations),
+            Event::Eof => return Ok(()),
+            _ => {}
+        }
+        if depth > MAX_DEPTH {
+            return Err(Refused::TooDeep);
+        }
+        if *tags > MAX_TAGS {
+            return Err(Refused::TooMuchMarkup);
+        }
+    }
+}
+
+/// What was read of the text of a document.
+#[derive(Default)]
+struct Body {
+    /// Where it begins, and where the last whole paragraph or table ends that is shown.
+    start: usize,
+    end: usize,
+    elements: usize,
+    tags: usize,
+    /// Tags of the paragraph or table that is read.
+    own_tags: usize,
+    /// The text of the open paragraphs: one may stand in another.
+    paragraphs: Vec<usize>,
+}
+
+impl Body {
+    fn is_over(&self, depth: usize, at: usize) -> bool {
+        depth > MAX_DEPTH
+            || self.elements > MAX_ELEMENTS
+            || self.tags > MAX_TAGS
+            || self.own_tags > MAX_ELEMENT_TAGS
+            || at - self.start > MAX_BODY
+            || self
+                .paragraphs
+                .last()
+                .is_some_and(|text| *text > MAX_PARAGRAPH)
+    }
+}
+
+/// The text of a document as far as it is shown, with the page that the first text left out is
+/// for; None when all of it is.
+fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
+    let mut reader = Reader::from_reader(part);
+    reader.config_mut().check_end_names = false;
+    let mut depth = 0_usize;
+    let mut body: Option<Body> = None;
+    let mut names: Vec<Vec<u8>> = Vec::new();
+    let mut is_over = false;
+    // Where the page is said, and how deep.
+    let mut section: Option<(usize, usize)> = None;
+    loop {
+        let before = place(&reader);
+        let event = reader.read_event().map_err(|_| Refused::Damaged)?;
+        let at = place(&reader);
+        match event {
+            Event::Start(tag) => {
+                depth += 1;
+                let name = tag.local_name();
+                if depth <= 2 && body.is_none() {
+                    names.truncate(depth - 1);
+                    names.push(tag.name().as_ref().to_vec());
+                    if depth == 2 && name.as_ref() == b"body" {
+                        body = Some(Body {
+                            start: at,
+                            end: at,
+                            ..Body::default()
+                        });
+                    }
+                    continue;
+                }
+                if is_over {
+                    if name.as_ref() == b"sectPr" && section.is_none() {
+                        section = Some((before, depth));
+                    }
+                    continue;
+                }
+                if let Some(body) = &mut body {
+                    body.elements += usize::from(depth == 3);
+                    body.tags += 1;
+                    body.own_tags += 1;
+                    if name.as_ref() == b"p" {
+                        body.paragraphs.push(0);
+                    }
+                }
+            }
+            Event::Empty(tag) => {
+                let is_body = depth == 1 && tag.local_name().as_ref() == b"body";
+                if is_body && body.is_none() {
+                    return Ok(None);
+                }
+                if let Some(body) = body.as_mut().filter(|_| !is_over) {
+                    body.elements += usize::from(depth == 2);
+                    body.tags += 1;
+                    body.own_tags += 1;
+                    if depth == 2 && !body.is_over(depth, at) {
+                        body.end = at;
+                        body.own_tags = 0;
+                    }
+                }
+            }
+            Event::End(tag) => {
+                let name = tag.local_name();
+                if let Some((from, _)) = section.filter(|(_, deep)| *deep == depth) {
+                    return Ok(body.map(|body| cut(part, &body, &names, &part[from..at])));
+                }
+                if let Some(body) = body.as_mut().filter(|_| !is_over) {
+                    if depth == 3 && name.as_ref() != b"sectPr" && !body.is_over(depth, at) {
+                        body.end = at;
+                        body.own_tags = 0;
+                    }
+                    if name.as_ref() == b"p" {
+                        body.paragraphs.pop();
+                    }
+                }
+                depth = depth.saturating_sub(1);
+            }
+            Event::Text(_) | Event::CData(_) => {
+                if let Some(open) = body.as_mut().and_then(|body| body.paragraphs.last_mut()) {
+                    *open += at - before;
+                }
+            }
+            Event::DocType(_) => return Err(Refused::Declarations),
+            Event::Eof => {
+                let body = body.ok_or(Refused::NoBody)?;
+                return Ok(is_over.then(|| cut(part, &body, &names, &[])));
+            }
+            _ => {}
+        }
+        if let Some(body) = body.as_ref().filter(|_| !is_over)
+            && body.is_over(depth, at)
+        {
+            if body.end == body.start {
+                return Err(Refused::TooMuchMarkup);
+            }
+            is_over = true;
+        }
+    }
+}
+
+fn place(reader: &Reader<&[u8]>) -> usize {
+    usize::try_from(reader.buffer_position()).unwrap_or(usize::MAX)
+}
+
+/// The text up to the end of `body`, with what `section` says about the page. `names` are those of
+/// the two elements it is in.
+fn cut(part: &[u8], body: &Body, names: &[Vec<u8>], section: &[u8]) -> Vec<u8> {
+    let mut text = part[..body.end].to_vec();
+    text.extend_from_slice(section);
+    for name in names.iter().rev() {
+        text.extend_from_slice(b"</");
+        text.extend_from_slice(name);
+        text.push(b'>');
+    }
+    text
 }
 
 /// Gives how many cells there are.

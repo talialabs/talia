@@ -115,6 +115,8 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod documents;
+pub mod documents_scenes;
 mod draft_heading_view;
 mod drafts_view;
 mod drag_scenes;

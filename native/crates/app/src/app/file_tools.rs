@@ -200,8 +200,13 @@ fn drawing(file: &[u8]) -> Option<Decoded> {
     })
 }
 
-fn has_slides(name: &str) -> bool {
-    file_tools::viewer(name) == Some(Viewer::Slides)
+/// What the view with pages takes a file for, if it shows it; a PDF is told apart before.
+fn pages_of(name: &str) -> Option<Kind> {
+    match file_tools::viewer(name)? {
+        Viewer::Slides => Some(Kind::Slides),
+        Viewer::Document => Some(Kind::Document),
+        _ => None,
+    }
 }
 
 impl Main {
@@ -272,14 +277,14 @@ impl Main {
             }
         }
         let Some(key) = key else {
-            // The slides of a file of a message.
-            let slides = match self.surface() {
-                Some(Surface::Attachment { id, name }) if has_slides(name) => {
-                    Some(bytes::attachment_key(id))
+            // The slides or pages of a file of a message.
+            let shown = match self.surface() {
+                Some(Surface::Attachment { id, name }) => {
+                    pages_of(name).map(|kind| (bytes::attachment_key(id), kind))
                 }
                 _ => None,
             };
-            self.follow_pdf(slides.as_ref().map(|key| (key, Kind::Slides)));
+            self.follow_pdf(shown.as_ref().map(|(key, kind)| (key, *kind)));
             return false;
         };
         // A PDF is not read as text either: a process of its own gets its bytes.
@@ -287,13 +292,13 @@ impl Main {
             self.follow_pdf(Some((&key, Kind::Pdf)));
             return true;
         }
-        // Nor is a presentation, whose slides are shown as pages. It is read again each time it is
+        // Nor is a presentation or a document, whose slides or pages are shown. It is read again each time it is
         // shown, and on Refresh: it may have changed since.
-        if has_slides(&key.1) {
+        if let Some(kind) = pages_of(&key.1) {
             if changed {
                 self.follow_pdf(None);
             }
-            self.follow_pdf(Some((&key, Kind::Slides)));
+            self.follow_pdf(Some((&key, kind)));
             return true;
         }
         self.follow_pdf(None);

@@ -716,6 +716,16 @@ fn the_presentation_of_a_waiting_file_says_what_it_does_not_show() {
     );
 }
 
+/// And the pages of a document.
+#[test]
+fn the_document_of_a_waiting_file_says_what_it_does_not_show() {
+    let said = "Characters that cannot be seen are not marked in the pages.";
+    let pages = talia_native::documents_scenes::harbour();
+    let pages = base64::engine::general_purpose::STANDARD.encode(pages);
+    assert!(words(&open_sent("harbour.docx", &pages, true)).contains(said));
+    assert!(!words(&open_sent("harbour.docx", &pages, false)).contains(said));
+}
+
 /// The names in an archive and the text of a file of it too.
 #[test]
 fn the_archive_of_a_waiting_file_shows_what_is_in_it() {

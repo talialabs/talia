@@ -1483,6 +1483,26 @@ draws no base: it is in the row's help and read out with the exact counts, which
 - Left out: movements, sound and video, links, a password. `.ppt`, `.pptm`, `.ppsx` and `.odp` are not
   opened, as upstream.
 
+## Word documents
+
+- A `.docx` file, of the project or of a message, is the third kind of document in the view for a PDF
+  (`Kind::Document` in `app/pdf.rs`), with everything that view does. It keeps its place as slides do.
+- It is read by `crates/office` (`document.rs`) in a process of its own, `talia-native
+  --document-worker` (`src/documents.rs`), limited and ended as the one for slides.
+- The engine lays out the whole document at once, but holds what is on a page for 100 pages only
+  (`KEPT`), around the one that is asked for. Going further lays it out again. The engine's
+  `with_render_layout` is not promised to stay (`doc(hidden)`): look at it when the version changes.
+- `check.rs` has upstream's limits (`WORD_LIMITS`) for the text and what stands beside it. A document
+  that is too long is cut before the engine gets it, after the last whole paragraph or table, and a line
+  over the pages says so. Of more than 1,000 pages the first are shown; upstream shows none.
+- The words of a page are its header, text, notes and footer. A paragraph that goes on in the next line
+  is one line when it is copied, a gap without a space is a tab, and each cell is a line of its own.
+- All pages are as wide as each other in the view, also one that lies across, as those of a PDF.
+- Fonts: as for slides. No Asian fonts are brought.
+- In a document of a guest whose message waits a line says that characters that cannot be seen are not
+  marked.
+- Left out: links, a password. `.doc`, `.docm`, `.dotx` and `.odt` are not opened, as upstream.
+
 ## The archive
 
 Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,

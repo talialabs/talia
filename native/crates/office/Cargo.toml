@@ -1,7 +1,7 @@
 [package]
 name = "talia-native-office"
 version = "0.0.0"
-description = "Reads Excel workbooks and PowerPoint presentations and draws them"
+description = "Reads Excel workbooks, PowerPoint presentations and Word documents and draws them"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,10 +14,12 @@ workspace = true
 
 [dependencies]
 betteroffice-base-latin.workspace = true
+betteroffice-docx.workspace = true
 betteroffice-opc.workspace = true
 betteroffice-pptx.workspace = true
 betteroffice-xlsx.workspace = true
 fontique.workspace = true
 png.workspace = true
 quick-xml.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true

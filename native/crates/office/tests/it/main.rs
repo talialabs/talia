@@ -1,6 +1,7 @@
 //! Office files as this crate reads and draws them. They are made here: no document of anyone is
 //! kept.
 
+mod document;
 mod sheets;
 mod slides;
 

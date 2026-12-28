@@ -128,7 +128,7 @@ pub(crate) fn viewer(app: &App, main: &Main, key: &Key, name: &str, dark: bool) 
         Viewer::Database => sqlite::view(app, main, key, dark),
         Viewer::Font => font::view(app.look(dark), main, key),
         Viewer::Workbook => sheets::view(app, main, key, dark),
-        Viewer::Slides => crate::pdf_view::view(app, main, &key.1, name, dark),
+        Viewer::Document | Viewer::Slides => crate::pdf_view::view(app, main, &key.1, name, dark),
     })
 }
 

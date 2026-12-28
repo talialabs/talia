@@ -1,0 +1,271 @@
+//! Word documents.
+
+use std::fmt::Write as _;
+
+use talia_native_office::document::{Document, Laid, MAX_PAGES};
+use talia_native_office::slides::Line;
+use talia_native_office::{Picture, Refused, made};
+
+use crate::ink;
+
+const WORDS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
+const NEXT_PAGE: &str = r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#;
+
+/// A paragraph, with what is said about it and about its letters.
+fn paragraph(about: &str, letters: &str, words: &str) -> String {
+    format!(
+        r#"<w:p><w:pPr>{about}</w:pPr><w:r><w:rPr>{letters}</w:rPr><w:t xml:space="preserve">{words}</w:t></w:r></w:p>"#
+    )
+}
+
+fn plain(words: &str) -> String {
+    paragraph("", "", words)
+}
+
+/// A page so wide and high, in twentieths of a point.
+fn section(width: u32, height: u32) -> String {
+    format!(r#"<w:sectPr><w:pgSz w:w="{width}" w:h="{height}"/></w:sectPr>"#)
+}
+
+fn parts(body: &str) -> Vec<(String, String)> {
+    let types = format!(
+        r#"<Types xmlns="{PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="svg" ContentType="image/svg+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#
+    );
+    let relations = format!(
+        r#"<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="r1" Type="{RELATIONS}/officeDocument" Target="word/document.xml"/></Relationships>"#
+    );
+    let document = format!(
+        r#"<w:document xmlns:w="{WORDS}" xmlns:r="{RELATIONS}"><w:body>{body}</w:body></w:document>"#
+    );
+    [
+        ("[Content_Types].xml", types),
+        ("_rels/.rels", relations),
+        ("word/document.xml", document),
+    ]
+    .map(|(path, words)| (path.to_owned(), words))
+    .into()
+}
+
+fn file(parts: &[(String, String)]) -> Vec<u8> {
+    let parts: Vec<(&str, &str)> = { parts.iter() }
+        .map(|(path, words)| (path.as_str(), words.as_str()))
+        .collect();
+    made(&parts)
+}
+
+fn document(body: &str) -> Document {
+    Document::open(&file(&parts(body))).expect("it opens")
+}
+
+fn with<T>(document: &Document, page: usize, then: impl FnOnce(&Laid<'_>) -> T) -> T {
+    document.laid_out(page, then).expect("it is laid out")
+}
+
+fn lines(document: &Document, page: usize) -> Vec<Line> {
+    with(document, page, |laid| laid.lines(page)).expect("the lines")
+}
+
+fn words(lines: &[Line]) -> String {
+    lines.iter().map(|line| line.text.as_str()).collect()
+}
+
+fn draw(document: &Document, page: usize, scale: f32) -> Option<Picture> {
+    with(document, page, |laid| laid.draw(page, scale))
+}
+
+fn refused(bytes: &[u8]) -> Refused {
+    Document::open(bytes).err().expect("it is refused")
+}
+
+#[test]
+fn a_document_is_laid_out_and_drawn_page_by_page() {
+    let body = [
+        &plain("The lamps of the harbour"),
+        &format!("<w:p><w:pPr>{}</w:pPr></w:p>", section(12_240, 15_840)),
+        &plain("The page of the map lies across."),
+        &section(15_840, 12_240),
+    ]
+    .map(String::as_str)
+    .concat();
+    let document = document(&body);
+    assert!(!document.is_cut());
+    let (sizes, total) = with(&document, 0, Laid::sizes);
+    assert_eq!(sizes, [[816.0, 1056.0], [1056.0, 816.0]]);
+    assert_eq!(total, 2);
+    let drawn = draw(&document, 0, 1.0).expect("a picture");
+    assert_eq!((drawn.width, drawn.height), (816, 1056));
+    assert!(ink(&drawn) > 200, "{}", ink(&drawn));
+    assert_eq!(drawn.rgba[..4], [255; 4]);
+    let sharp = draw(&document, 1, 2.0).expect("a sharp one");
+    assert_eq!((sharp.width, sharp.height), (2_112, 1_632));
+    assert_eq!(draw(&document, 2, 1.0), None);
+    assert_eq!(with(&document, 0, |laid| laid.lines(2)), None);
+}
+
+#[test]
+fn the_words_of_a_page_are_where_they_are_drawn() {
+    let long = "The lamp is lit at dusk and put out at dawn. ".repeat(6);
+    let document = document(&[plain("Oil here"), plain(&long), plain("end")].concat());
+    let lines = lines(&document, 0);
+    for line in &lines {
+        let characters = line.text.trim_end_matches('\n').chars().count();
+        assert_eq!(line.xs.len(), characters + 1, "{line:?}");
+        assert!(line.xs.is_sorted() && line.top < line.bottom, "{line:?}");
+    }
+    assert!(lines.len() > 4, "{lines:?}");
+    // A long paragraph is one line when it is copied.
+    let copied = words(&lines);
+    let copied: Vec<&str> = copied.lines().map(str::trim_end).collect();
+    assert_eq!(copied, ["Oil here", long.trim_end(), "end"]);
+    // Nothing is drawn before it, and something in it.
+    let drawn = draw(&document, 0, 1.0).expect("a picture");
+    let is_dark = |y: f32| {
+        let from = y as usize * 816 * 4;
+        let row = drawn.rgba[from..from + 816 * 4].as_chunks::<4>().0;
+        row.iter().any(|pixel| pixel[0] < 100)
+    };
+    let first = &lines[0];
+    assert!(!is_dark(first.top - 3.0), "{first:?}");
+    let middle = f32::midpoint(first.top, first.bottom);
+    assert!(is_dark(middle), "{first:?}");
+}
+
+#[test]
+fn words_that_stand_apart_are_copied_apart() {
+    let tab =
+        r#"<w:p><w:r><w:t>Barrels</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>12</w:t></w:r></w:p>"#;
+    let cell = |words: &str| {
+        format!(
+            r#"<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>{}</w:tc>"#,
+            plain(words)
+        )
+    };
+    let table = format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl>"#,
+        cell("Lamp"),
+        cell("Lit")
+    );
+    let document = document(&[tab, &table, &plain("end")].concat());
+    let lines = lines(&document, 0);
+    assert_eq!(words(&lines), "Barrels\t12\nLamp\nLit\nend\n", "{lines:?}");
+}
+
+#[test]
+fn words_from_right_to_left_are_in_the_order_they_are_read() {
+    let hebrew = "\u{5e9}\u{5dc}\u{5d5}\u{5dd}";
+    let document = document(&paragraph("<w:bidi/>", "<w:rtl/>", hebrew));
+    let lines = lines(&document, 0);
+    assert_eq!(words(&lines), format!("{hebrew}\n"));
+    let xs = &lines[0].xs;
+    assert!(xs[0] > xs[4] && xs.iter().rev().is_sorted(), "{xs:?}");
+}
+
+/// A font that no computer has.
+#[test]
+fn words_in_an_unknown_font_are_drawn_all_the_same() {
+    let letters = r#"<w:rFonts w:ascii="Lighthouse Of Nowhere" w:hAnsi="Lighthouse Of Nowhere"/><w:b/><w:i/><w:sz w:val="48"/>"#;
+    let document = document(&paragraph("", letters, "The lamp is lit"));
+    assert!(ink(&draw(&document, 0, 1.0).expect("a picture")) > 200);
+}
+
+/// What a picture is linked to is never asked for, and one that is in the file is drawn.
+#[test]
+fn a_picture_of_the_file_is_drawn_and_a_linked_one_left_out() {
+    let picture = r#"<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="2857500" cy="2857500"/><wp:docPr id="1" name="Lamp"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="Lamp"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="p"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2857500" cy="2857500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#;
+    let relation = |target: &str| {
+        (
+            "word/_rels/document.xml.rels".to_owned(),
+            format!(
+                r#"<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="p" Type="{RELATIONS}/image" {target}/></Relationships>"#
+            ),
+        )
+    };
+    let mut inside = parts(picture);
+    inside.push(relation(r#"Target="media/lamp.svg""#));
+    inside.push((
+        "word/media/lamp.svg".to_owned(),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"#
+            .to_owned(),
+    ));
+    let document = Document::open(&file(&inside)).expect("it opens");
+    let drawn = draw(&document, 0, 1.0).expect("a picture");
+    assert!(ink(&drawn) > 80_000, "{}", ink(&drawn));
+
+    let mut linked = parts(&picture.replace("r:embed", "r:link"));
+    linked.push(relation(
+        r#"Target="http://127.0.0.1:1/lamp.svg" TargetMode="External""#,
+    ));
+    let document = Document::open(&file(&linked)).expect("it opens");
+    assert!(draw(&document, 0, 1.0).is_some_and(|drawn| ink(&drawn) < 20_000));
+}
+
+#[test]
+fn a_file_that_is_no_document_or_too_much_is_refused() {
+    assert_eq!(refused(b"PK\x03\x04 nothing"), Refused::Damaged);
+    assert_eq!(
+        refused(&made(&[("xl/workbook.xml", "<a/>")])),
+        Refused::Other
+    );
+    let mut locked = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+    locked.extend("EncryptedPackage".encode_utf16().flat_map(u16::to_le_bytes));
+    assert_eq!(refused(&locked), Refused::Locked);
+    let without = made(&[("word/document.xml", "<w:document/>")]);
+    assert_eq!(refused(&without), Refused::NoBody);
+
+    let beside = |path: &str, words: &str| {
+        let mut parts = parts(&plain("The lamp"));
+        parts.push((path.to_owned(), words.to_owned()));
+        refused(&file(&parts))
+    };
+    let deep = format!("{}{}", "<x>".repeat(100), "</x>".repeat(100));
+    assert_eq!(beside("word/styles.xml", &deep), Refused::TooDeep);
+    for path in ["word/styles.xml", "word/styles.XML"] {
+        assert_eq!(beside(path, "<!DOCTYPE a><a/>"), Refused::Declarations);
+    }
+    let many = format!("<a>{}</a>", "<b/>".repeat(1_000_001));
+    assert_eq!(beside("word/styles.xml", &many), Refused::TooMuchMarkup);
+    // One paragraph that is too long cannot be shown in part.
+    let long = plain(&"la ".repeat(50_000));
+    assert_eq!(refused(&file(&parts(&long))), Refused::TooMuchMarkup);
+}
+
+/// Of a document that is too long the beginning is shown, on pages of its own size.
+#[test]
+fn the_end_of_a_long_document_is_left_out() {
+    let mut body = plain("The first lamp");
+    let _ = write!(
+        body,
+        "<w:p><w:pPr>{}</w:pPr></w:p>",
+        section(12_240, 15_840)
+    );
+    body.push_str(&plain("The second lamp"));
+    body.push_str(&plain(&"la ".repeat(50_000)));
+    body.push_str(&plain("The last lamp"));
+    body.push_str(&section(15_840, 12_240));
+    let document = document(&body);
+    assert!(document.is_cut());
+    let (sizes, _) = with(&document, 0, Laid::sizes);
+    assert_eq!(sizes, [[816.0, 1056.0], [1056.0, 816.0]]);
+    assert_eq!(words(&lines(&document, 1)), "The second lamp\n");
+}
+
+/// Only pages around the one that is asked for are held.
+#[test]
+fn a_document_of_many_pages_is_read_at_its_end_too() {
+    let count = MAX_PAGES + 20;
+    let body: String = (1..=count)
+        .map(|page| format!("{}{NEXT_PAGE}", plain(&format!("Lamp {page}"))))
+        .collect();
+    let document = document(&body);
+    let (sizes, total) = with(&document, 0, Laid::sizes);
+    assert_eq!(sizes.len(), MAX_PAGES);
+    assert!(total >= count, "{total}");
+    let last = MAX_PAGES - 1;
+    assert!(with(&document, 0, |laid| laid.has(1) && !laid.has(last)));
+    assert!(with(&document, last, |laid| laid.has(last) && !laid.has(0)));
+    let shown = words(&lines(&document, last));
+    assert!(shown.starts_with("Lamp "), "{shown}");
+    assert!(ink(&draw(&document, last, 1.0).expect("a picture")) > 20);
+}

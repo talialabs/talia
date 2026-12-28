@@ -94,7 +94,7 @@ impl Main {
             Some(Viewer::Font) => self.follow_font(key, changed),
             Some(Viewer::Workbook) => self.follow_sheets(key, changed),
             // The pane follows it, as it does a PDF.
-            Some(Viewer::Slides) => {}
+            Some(Viewer::Document | Viewer::Slides) => {}
             None => return false,
         }
         true
@@ -108,7 +108,7 @@ impl Main {
             .or_else(|| tools.fonts.size(key))
             .or_else(|| tools.books.size(key))
             .or_else(|| tools.sheets.size(key))
-            .or_else(|| self.slides_size(key))
+            .or_else(|| self.office_size(key))
     }
 
     /// The server is back: what did not reach it is asked for again.
@@ -118,7 +118,7 @@ impl Main {
         self.file_tools.fonts.ask_again(None);
         self.file_tools.books.ask_again(None);
         self.file_tools.sheets.ask_again(None);
-        self.slides_reconnected();
+        self.office_reconnected();
     }
 
     /// A file of a message that is opened again is asked for again, if it failed.
@@ -129,7 +129,7 @@ impl Main {
         self.file_tools.fonts.ask_again(Some(&key));
         self.file_tools.books.ask_again(Some(&key));
         self.file_tools.sheets.ask_again(Some(&key));
-        self.slides_opened_again(&key);
+        self.office_opened_again(&key);
     }
 
     /// Lets go of a file of a message, as its tab is closed.

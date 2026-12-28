@@ -1,8 +1,9 @@
-//! Office files for the File tab: the sheets of an Excel workbook and the slides of a PowerPoint
-//! presentation, as pictures. The engine is the web app's own (betteroffice), here as Rust. Such a
+//! Office files for the File tab: the sheets of an Excel workbook, the slides of a PowerPoint
+//! presentation and the pages of a Word document, as pictures. The engine is the web app's own (betteroffice), here as Rust. Such a
 //! file may come from anyone: the app has it read in a process of its own.
 
 mod check;
+pub mod document;
 mod fonts;
 pub mod sheets;
 pub mod slides;

@@ -1,4 +1,4 @@
-//! What the app and its worker for a PDF or a presentation say to each other over the worker's standard input and output:
+//! What the app and its worker for a PDF, a presentation or a document say to each other over the worker's standard input and output:
 //! a JSON head and, for bytes and pixels, a body, each with its length before it.
 
 use std::io::{self, Read, Write};
@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_office::Refused;
+use talia_native_office::document::MAX_PAGES;
 use talia_native_office::slides::{MAX_SLIDES, Slide};
 
 /// The largest head and body either side takes.
@@ -78,7 +79,14 @@ pub enum Said {
         size: [f32; 2],
         slides: Vec<Slide>,
     },
-    /// It is no presentation that can be shown.
+    /// It is a document: the sizes of its first pages in points, how many there are in all, and
+    /// whether the end of it was left out.
+    Document {
+        sizes: Vec<[f32; 2]>,
+        total: usize,
+        is_cut: bool,
+    },
+    /// It is no presentation or document that can be shown.
     Refused(Refused),
     /// A page's pixels, four bytes each.
     Drawn {
@@ -184,6 +192,14 @@ impl Said {
                     .collect();
                 send(to, &json!({"slides": slides, "size": size}), &[])
             }
+            Self::Document {
+                sizes,
+                total,
+                is_cut,
+            } => {
+                let head = json!({"document": sizes, "total": total, "is_cut": is_cut});
+                send(to, &head, &[])
+            }
             Self::Refused(why) => {
                 let number = Refused::ALL.iter().position(|one| one == why);
                 send(to, &json!({"refused": number}), &[])
@@ -253,6 +269,23 @@ impl Said {
                 return Err(io::ErrorKind::InvalidData.into());
             }
             return Ok(Self::Slides { size, slides });
+        }
+        if head["document"].is_array() {
+            let sizes: Vec<[f32; 2]> = { list(&head["document"]).iter() }
+                .map(|size| [0, 1].map(|side| number(&size[side])))
+                .collect();
+            let total = index(&head["total"]);
+            if sizes.is_empty()
+                || sizes.len() > MAX_PAGES.min(total)
+                || sizes.iter().flatten().any(|side| *side < 1.0)
+            {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            return Ok(Self::Document {
+                sizes,
+                total,
+                is_cut: head["is_cut"] == true,
+            });
         }
         if head["refused"].is_u64() {
             let why = Refused::ALL.get(index(&head["refused"]));

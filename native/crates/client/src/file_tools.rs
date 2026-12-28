@@ -47,6 +47,8 @@ pub enum Viewer {
     Book,
     /// Its tables are shown.
     Database,
+    /// Its pages are drawn.
+    Document,
     /// A sample is drawn with it.
     Font,
     /// Its slides are drawn.
@@ -71,6 +73,9 @@ pub fn viewer(name: &str) -> Option<Viewer> {
     } else if ends_with_one_of(name, &[".pptx"]) {
         // The one kind of presentation that upstream's own viewer opens.
         Some(Viewer::Slides)
+    } else if ends_with_one_of(name, &[".docx"]) {
+        // The one kind of document that upstream's own viewer opens.
+        Some(Viewer::Document)
     } else {
         None
     }
@@ -274,6 +279,14 @@ mod tests {
     fn a_presentation_is_shown_as_slides_and_its_older_kinds_are_not() {
         assert_eq!(viewer("docs/Harbour.PPTX"), Some(Viewer::Slides));
         for other in ["harbour.ppt", "harbour.pptm", "harbour.odp", "pptx"] {
+            assert_eq!(viewer(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_word_document_is_shown_as_pages_and_its_other_kinds_are_not() {
+        assert_eq!(viewer("docs/Harbour.DOCX"), Some(Viewer::Document));
+        for other in ["harbour.doc", "harbour.docm", "harbour.dotx", "harbour.odt"] {
             assert_eq!(viewer(other), None, "{other}");
         }
     }
