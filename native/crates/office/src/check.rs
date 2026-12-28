@@ -1,6 +1,8 @@
 //! What is looked at before the engine gets a file: a small file can hold a great deal. The limits
 //! are the web app's (`officeArchive.ts`), which has the same engine; its own are far higher.
 
+use std::borrow::Cow;
+
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use thiserror::Error;
@@ -75,10 +77,12 @@ pub enum Refused {
     TooDeep,
     #[error("Preview limited: this Word document has too much markup.")]
     TooMuchMarkup,
+    #[error("Preview limited: this Word document has an unsupported document relationship.")]
+    Elsewhere,
 }
 
 impl Refused {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Locked,
         Self::Damaged,
         Self::Other,
@@ -92,6 +96,7 @@ impl Refused {
         Self::NoBody,
         Self::TooDeep,
         Self::TooMuchMarkup,
+        Self::Elsewhere,
     ];
 }
 
@@ -168,12 +173,17 @@ pub(crate) fn presentation(bytes: &[u8]) -> Result<(), Refused> {
 /// Gives a shorter file when this one is too long to be laid out.
 pub(crate) fn document(bytes: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
     let mut parts = parts(bytes, DOCUMENT)?;
+    // The engine reads the text wherever this one says that it is.
+    let main = parts.iter().find(|(path, _)| path == "_rels/.rels");
+    if let Some((_, relations)) = main {
+        is_at_its_place(relations)?;
+    }
     let mut tags = 0;
     let mut shorter = None;
     for (path, part) in &parts {
         if path == DOCUMENT {
             shorter = shortened(part)?;
-        } else if is_xml(path) {
+        } else if is_xml(path) && !is_utf16(part) {
             if part.len() > MAX_XML {
                 return Err(Refused::TooMuchMarkup);
             }
@@ -191,6 +201,40 @@ pub(crate) fn document(bytes: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
     ooxml_opc::rezip_parts(&parts)
         .map(Some)
         .map_err(|_| Refused::Damaged)
+}
+
+/// Refuses a document whose text is elsewhere than where it is looked for.
+fn is_at_its_place(relations: &[u8]) -> Result<(), Refused> {
+    let mut reader = Reader::from_reader(relations);
+    reader.config_mut().check_end_names = false;
+    loop {
+        let tag = match reader.read_event().map_err(|_| Refused::Damaged)? {
+            Event::Start(tag) | Event::Empty(tag) => tag,
+            Event::Eof => return Ok(()),
+            _ => continue,
+        };
+        let value = |name: &str| -> Result<Option<Cow<'_, [u8]>>, Refused> {
+            let found = tag.try_get_attribute(name).map_err(|_| Refused::Damaged)?;
+            Ok(found.map(|found| found.value))
+        };
+        let Some(kind) = value("Type")? else {
+            continue;
+        };
+        // A kind that is written with signs for letters is none that Office writes.
+        if !kind.ends_with(b"/officeDocument") && !kind.contains(&b'&') {
+            continue;
+        }
+        let target = value("Target")?.unwrap_or_default();
+        if target.strip_prefix(b"/").unwrap_or(&target) != DOCUMENT.as_bytes() {
+            return Err(Refused::Elsewhere);
+        }
+    }
+}
+
+/// The engine does not read such a part, which stands in some files for data beside the text.
+fn is_utf16(part: &[u8]) -> bool {
+    { [[0xff, 0xfe], [0xfe, 0xff], [b'<', 0], [0, b'<']].iter() }
+        .any(|start| part.starts_with(start))
 }
 
 /// Goes through what stands beside the text of a document: its styles, lists and notes.
@@ -231,9 +275,16 @@ struct Body {
     own_tags: usize,
     /// The text of the open paragraphs: one may stand in another.
     paragraphs: Vec<usize>,
+    /// Where the last page is said.
+    page: Option<(usize, usize)>,
 }
 
 impl Body {
+    /// Where the page is said of what comes after the end.
+    fn next_page(&self) -> Option<(usize, usize)> {
+        self.page.filter(|(from, _)| *from >= self.end)
+    }
+
     fn is_over(&self, depth: usize, at: usize) -> bool {
         depth > MAX_DEPTH
             || self.elements > MAX_ELEMENTS
@@ -250,13 +301,15 @@ impl Body {
 /// The text of a document as far as it is shown, with the page that the first text left out is
 /// for; None when all of it is.
 fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
+    // The reader leaves this mark out when it counts.
+    let part = part.strip_prefix(b"\xef\xbb\xbf").unwrap_or(part);
     let mut reader = Reader::from_reader(part);
     reader.config_mut().check_end_names = false;
     let mut depth = 0_usize;
     let mut body: Option<Body> = None;
     let mut names: Vec<Vec<u8>> = Vec::new();
     let mut is_over = false;
-    // Where the page is said, and how deep.
+    // Where the page is said that is read, and how deep.
     let mut section: Option<(usize, usize)> = None;
     loop {
         let before = place(&reader);
@@ -278,13 +331,10 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
                     }
                     continue;
                 }
-                if is_over {
-                    if name.as_ref() == b"sectPr" && section.is_none() {
-                        section = Some((before, depth));
-                    }
-                    continue;
+                if name.as_ref() == b"sectPr" && body.is_some() && section.is_none() {
+                    section = Some((before, depth));
                 }
-                if let Some(body) = &mut body {
+                if let Some(body) = body.as_mut().filter(|_| !is_over) {
                     body.elements += usize::from(depth == 3);
                     body.tags += 1;
                     body.own_tags += 1;
@@ -298,6 +348,11 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
                 if is_body && body.is_none() {
                     return Ok(None);
                 }
+                if let Some(body) = body.as_mut().filter(|_| section.is_none())
+                    && tag.local_name().as_ref() == b"sectPr"
+                {
+                    body.page = Some((before, at));
+                }
                 if let Some(body) = body.as_mut().filter(|_| !is_over) {
                     body.elements += usize::from(depth == 2);
                     body.tags += 1;
@@ -310,8 +365,10 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
             }
             Event::End(tag) => {
                 let name = tag.local_name();
-                if let Some((from, _)) = section.filter(|(_, deep)| *deep == depth) {
-                    return Ok(body.map(|body| cut(part, &body, &names, &part[from..at])));
+                if let Some((from, _)) = section.take_if(|(_, deep)| *deep == depth)
+                    && let Some(body) = &mut body
+                {
+                    body.page = Some((from, at));
                 }
                 if let Some(body) = body.as_mut().filter(|_| !is_over) {
                     if depth == 3 && name.as_ref() != b"sectPr" && !body.is_over(depth, at) {
@@ -324,7 +381,7 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
                 }
                 depth = depth.saturating_sub(1);
             }
-            Event::Text(_) | Event::CData(_) => {
+            Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) => {
                 if let Some(open) = body.as_mut().and_then(|body| body.paragraphs.last_mut()) {
                     *open += at - before;
                 }
@@ -332,7 +389,7 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
             Event::DocType(_) => return Err(Refused::Declarations),
             Event::Eof => {
                 let body = body.ok_or(Refused::NoBody)?;
-                return Ok(is_over.then(|| cut(part, &body, &names, &[])));
+                return Ok(is_over.then(|| cut(part, &body, &names)));
             }
             _ => {}
         }
@@ -344,6 +401,13 @@ fn shortened(part: &[u8]) -> Result<Option<Vec<u8>>, Refused> {
             }
             is_over = true;
         }
+        // The page of the first text that is left out: it may be said before that text.
+        if let Some(body) = body
+            .as_ref()
+            .filter(|body| is_over && body.next_page().is_some())
+        {
+            return Ok(Some(cut(part, body, &names)));
+        }
     }
 }
 
@@ -351,11 +415,13 @@ fn place(reader: &Reader<&[u8]>) -> usize {
     usize::try_from(reader.buffer_position()).unwrap_or(usize::MAX)
 }
 
-/// The text up to the end of `body`, with what `section` says about the page. `names` are those of
-/// the two elements it is in.
-fn cut(part: &[u8], body: &Body, names: &[Vec<u8>], section: &[u8]) -> Vec<u8> {
+/// The text up to the end of `body`, with what is said about the page. `names` are those of the two
+/// elements it is in.
+fn cut(part: &[u8], body: &Body, names: &[Vec<u8>]) -> Vec<u8> {
     let mut text = part[..body.end].to_vec();
-    text.extend_from_slice(section);
+    if let Some((from, to)) = body.next_page() {
+        text.extend_from_slice(&part[from..to]);
+    }
     for name in names.iter().rev() {
         text.extend_from_slice(b"</");
         text.extend_from_slice(name);

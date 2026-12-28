@@ -69,7 +69,8 @@ impl Document {
         page: usize,
         then: impl FnOnce(&Laid<'_>) -> T,
     ) -> Result<T, Refused> {
-        let first = page.saturating_sub(KEPT / 2);
+        // A search goes forward.
+        let first = page.saturating_sub(KEPT / 5);
         let near = first..first + KEPT;
         self.document
             .with_render_layout(

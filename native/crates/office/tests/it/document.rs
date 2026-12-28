@@ -251,11 +251,56 @@ fn the_end_of_a_long_document_is_left_out() {
     body.push_str(&plain(&"la ".repeat(50_000)));
     body.push_str(&plain("The last lamp"));
     body.push_str(&section(15_840, 12_240));
-    let document = document(&body);
-    assert!(document.is_cut());
-    let (sizes, _) = sizes(&document);
-    assert_eq!(sizes, [[816.0, 1056.0], [1056.0, 816.0]]);
-    assert_eq!(words(&lines(&document, 1)), "The second lamp\n");
+    let mut parts = parts(&body);
+    for mark in ["", "\u{feff}"] {
+        parts[2].1.insert_str(0, mark);
+        let document = Document::open(&file(&parts)).expect("it opens");
+        assert!(document.is_cut());
+        let (sizes, _) = sizes(&document);
+        assert_eq!(sizes, [[816.0, 1056.0], [1056.0, 816.0]]);
+        assert_eq!(words(&lines(&document, 1)), "The second lamp\n");
+    }
+}
+
+/// The page of a text may be said before it, by its last paragraph.
+#[test]
+fn the_page_of_what_is_left_out_is_that_of_its_own_section() {
+    let long = "la ".repeat(50_000);
+    let across = section(15_840, 12_240);
+    let first = plain("The first lamp");
+    let last = format!("{}{}", plain("The last lamp"), section(12_240, 15_840));
+    let empty = format!("{}<w:sectPr/>{}", plain(&long), section(15_840, 12_240));
+    // Each letter is written as a sign.
+    let signs = plain(&"&#97;".repeat(30_000));
+    for (body, size) in [
+        (paragraph(&across, "", &long) + &last, [1056.0, 816.0]),
+        (empty, [816.0, 1056.0]),
+        (signs + &across, [1056.0, 816.0]),
+    ] {
+        let document = document(&format!("{first}{body}"));
+        assert!(document.is_cut());
+        assert_eq!(sizes(&document), (vec![size], 1));
+        assert_eq!(words(&lines(&document, 0)), "The first lamp\n");
+    }
+}
+
+/// The engine would read the text of another part, which is not looked at.
+#[test]
+fn a_document_whose_text_is_elsewhere_is_refused() {
+    for target in ["word/other.xml", "word/other.bin"] {
+        let mut parts = parts(&plain("The lamp"));
+        parts[1].1 = parts[1].1.replace("word/document.xml", target);
+        parts.push((target.to_owned(), parts[2].1.clone()));
+        assert_eq!(refused(&file(&parts)), Refused::Elsewhere);
+    }
+    let mut parts = parts(&plain("The lamp"));
+    parts[1].1 = parts[1]
+        .1
+        .replace("word/document.xml", "/word/document.xml");
+    // Data beside the text, in UTF-16.
+    let data = format!("<\0a\0>\0{}", "<\0b\0/\0>\0".repeat(200));
+    parts.push(("customXml/item1.xml".to_owned(), data));
+    assert!(Document::open(&file(&parts)).is_ok());
 }
 
 /// Only pages around the one that is asked for are held.
