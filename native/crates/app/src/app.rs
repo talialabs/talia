@@ -237,6 +237,7 @@ pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
 pub mod ssh_many;
+pub(crate) mod started_workspace;
 pub mod starts;
 pub mod strip;
 pub(crate) mod sweep;
@@ -790,6 +791,7 @@ pub struct Main {
     pub outside: outside::State,
     pub updates: updates::State,
     pub starts: starts::State,
+    pub(crate) started: started_workspace::State,
     pub browse: browse::State,
     pub file_tools: file_tools::State,
     pub pdf: pdf::State,
@@ -2317,6 +2319,7 @@ impl Main {
             outside: outside::State::default(),
             updates: updates::State::default(),
             starts: starts::State::default(),
+            started: started_workspace::State::default(),
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
             pdf: pdf::State::default(),

@@ -1,0 +1,75 @@
+//! "Current checkout" or "New worktree" for a started thread without a message.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native_client::{Action, Refusal};
+
+use crate::ways;
+use crate::window::{actions, main_of};
+use crate::{scene, settle};
+
+/// The number and payload of the latest call of `method`.
+fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Value)> {
+    let mut all = actions(runtime).iter().rev();
+    all.find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    })
+}
+
+fn choose_and_send(runtime: &mut Runtime<App>, line: &str, words: &str) {
+    runtime.click("card-started-workspace");
+    settle(runtime);
+    runtime.click(line);
+    settle(runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.replace_text(words);
+    });
+    runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+    settle(runtime);
+    // The project has no commands of its own to ask about.
+    if let Some((number, _)) = asked(runtime, "workspace.layoutCommands") {
+        ways::reply(runtime, number, Ok(json!({})));
+        settle(runtime);
+    }
+}
+
+#[test]
+fn a_new_worktree_is_made_by_the_first_message() {
+    let mut runtime = scene("unstarted");
+    choose_and_send(&mut runtime, "workspace:worktree", "Light the lamp");
+    assert!(ways::sent(&runtime).is_empty());
+    let (number, payload) = asked(&runtime, "orchestration.launchThread").expect("launched");
+    assert_eq!(payload["reuseExistingThread"], true);
+    assert_eq!(payload["threadId"], "t1");
+    assert_eq!(payload["workspaceStrategy"]["type"], "worktree");
+    assert_eq!(payload["workspaceStrategy"]["baseRef"], "feat/fog-signal");
+    assert_eq!(payload["initialMessage"]["text"], "Light the lamp");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+
+    let why = Refusal {
+        tag: String::new(),
+        text: "The branch is gone.".to_owned(),
+    };
+    ways::reply(&mut runtime, number, Err(why));
+    assert_eq!(main_of(&runtime).draft_words(), "Light the lamp");
+    assert!(main_of(&runtime).chooses_new_worktree());
+}
+
+#[test]
+fn the_current_checkout_sends_as_always() {
+    let mut runtime = scene("unstarted");
+    choose_and_send(&mut runtime, "workspace:checkout", "Light the lamp");
+    assert!(asked(&runtime, "orchestration.launchThread").is_none());
+    assert_eq!(ways::sent(&runtime).len(), 1);
+}
+
+#[test]
+fn a_thread_with_a_message_has_no_choice() {
+    let runtime = scene("git");
+    assert!(runtime.find("card-started-workspace").is_none());
+}

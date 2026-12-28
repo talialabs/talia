@@ -353,6 +353,8 @@ pub struct Launch {
     pub context: Option<Value>,
     /// The group it starts in.
     pub group: Option<crate::thread_groups::Group>,
+    /// The thread is there already and has no message yet (`reuseExistingThread`).
+    pub reuse: bool,
 }
 
 impl Launch {
@@ -384,6 +386,9 @@ impl Launch {
         }
         if let Some(group) = &self.group {
             payload["group"] = json!(group);
+        }
+        if self.reuse {
+            payload["reuseExistingThread"] = true.into();
         }
         payload
     }
@@ -567,6 +572,7 @@ mod tests {
             files: Vec::new(),
             context: None,
             group: None,
+            reuse: false,
         };
         let payload = launch.payload("command:1", "Fix the lamp", json!([]));
         assert_eq!(

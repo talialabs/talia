@@ -347,6 +347,9 @@ impl Main {
             self.draft.replace_text("");
             return true;
         }
+        if self.chooses_new_worktree() {
+            return self.launch_started(thread, then, tx);
+        }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()

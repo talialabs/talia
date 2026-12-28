@@ -224,6 +224,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),
     ("git-dark", |app| git(app, true)),
+    ("unstarted", |app| unstarted(app, false)),
+    ("unstarted-dark", |app| unstarted(app, true)),
     ("git-menu", |app| {
         git(app, false);
         if let Some(main) = app.main_mut() {
@@ -1368,6 +1370,17 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 pub(crate) fn git(app: &mut App, dark: bool) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    changed_checkout(app);
+}
+
+/// A started thread that has no message yet: it can still be moved to a new worktree.
+fn unstarted(app: &mut App, dark: bool) {
+    show(app, dark, thread_of(Vec::new(), &[]));
+    changed_checkout(app);
+}
+
+/// The open thread's folder is a repository with two changed files.
+fn changed_checkout(app: &mut App) {
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
     let local = serde_json::json!({
         "isRepo": true, "refName": "feat/fog-signal", "isDefaultRef": false,

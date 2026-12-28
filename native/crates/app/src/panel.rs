@@ -221,6 +221,12 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
             }
             "workspace" => vec![match draft {
                 Some(draft) => draft_workspace(look, main, draft),
+                None if main.offers_workspace_choice() => row()
+                    .key("workspace-row")
+                    .h(28.0)
+                    .px(5.0)
+                    .items_center()
+                    .child(choose::started_workspace(look, main, true)),
                 None => workspace(look, main, checkout),
             }],
             "openIn" if !open_beside => {
