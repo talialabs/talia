@@ -151,7 +151,14 @@ fn project(app: &mut App, dark: bool, part: Part) {
     };
     from(app, project_setup_scenes::ALL, name);
     if let Some(main) = app.main_mut() {
-        give_main(main);
+        let mut config = main.server_config().value().clone();
+        give(&mut config);
+        if matches!(part, Part::Options) {
+            // The other model of the project has none.
+            let chosen = config["settings"]["defaultModelSelection"].clone();
+            config["settings"]["projectSettingsOverrides"]["p1"]["defaultModelSelection"] = chosen;
+        }
+        main.set_config(&config);
     }
     open(app, project_setup_view::project_model("p1"), part);
 }

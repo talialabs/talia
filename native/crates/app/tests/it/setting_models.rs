@@ -387,6 +387,8 @@ fn a_projects_model_is_picked_for_the_project_alone() {
     assert_eq!(own(&runtime)["model"], "claude-sonnet-5-5");
     assert!(focused(&runtime, "project-effort-trigger"));
     assert_eq!(threads_model(&runtime), thread);
+    let options = scene("project-model-effort");
+    assert!(options.find("option:effort:High").is_some(), "the picture");
 }
 
 #[test]

@@ -156,9 +156,12 @@ impl Main {
         let state = &mut self.generators;
         state.menu = None;
         state.removing = None;
-        state.wizard = None;
         state.viewing = None;
         state.tests.clear();
+        // With the form goes the list that is open in it, and no other page's.
+        if state.wizard.take().is_some() {
+            self.close_choice();
+        }
         // The page of the reports offers their models too.
         if self.own_settings_page() != Some(Page::Reports) {
             self.generators.lists.clear();
