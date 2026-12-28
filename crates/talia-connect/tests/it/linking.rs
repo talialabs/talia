@@ -241,8 +241,8 @@ async fn it_registers_and_recovers_as_upstream_does() {
         !server.files.link().unwrap().unwrap().revoked
     })
     .await;
-    server.clock.advance(LOOK).await;
-    soon("it is lent", || server.loan().as_ref() == Some(&second)).await;
+    let lent = || server.loan().as_ref() == Some(&second);
+    server.moves_until(LOOK, "it is lent", lent).await;
 
     let note = "recover: no longer known";
     play(&server, &recorded, note);

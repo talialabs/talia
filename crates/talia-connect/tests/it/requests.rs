@@ -743,8 +743,8 @@ async fn a_full_disk_uses_up_no_yes() {
     let got = server.service.hears(1).await;
     assert!(got.iter().all(|got| got.path.ends_with("/poll")), "{got:?}");
     mode(0o700);
-    later(&server, FAST).await;
-    stands(&server, "linked").await;
+    let linked = || kept(&server)["status"] == "linked";
+    server.moves_until(LOOK, "linked", linked).await;
     server.stop().await;
 }
 
@@ -828,14 +828,18 @@ async fn a_server_that_knows_no_requests_is_not_said_to_link() {
     let mut server = machine(&recorded).await;
     let asks = async |server: &Linked| {
         server.service.answers([view("pending")]);
-        let time = async {
-            for _ in 0..4 {
-                a_moment().await;
-                server.clock.advance(LOOK).await;
+        let mut said = std::pin::pin!(runs(server, ask("theo@example.com")));
+        loop {
+            tokio::select! {
+                said = &mut said => break said.unwrap(),
+                () = tokio::time::sleep(Duration::from_millis(100)) => {}
             }
-        };
-        let (said, ()) = tokio::join!(runs(server, ask("theo@example.com")), time);
-        said.unwrap()
+            // Only once the account is asked. From then on until it is done: it starts to wait at
+            // no time that can be seen from here, and no timer set after the last step ends.
+            if server.service.count() > 0 {
+                server.clock.advance(Duration::from_millis(250)).await;
+            }
+        }
     };
     // Something runs, and does not take it up.
     let _runs = owner(&server);

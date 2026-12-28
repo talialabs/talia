@@ -126,7 +126,10 @@ async fn an_unlink_that_comes_while_the_old_tunnel_closes_is_heard() {
             None
         } else {
             let unlink = tokio::spawn(server.asks("unlink", &Value::Null));
-            a_moment().await;
+            // Before the old tunnel ends: else the new link is made first, and asks the service,
+            // which has no answer for it.
+            let wish = server.path("connect/wanted.json");
+            soon("the unlink is heard", || !wish.exists()).await;
             assert!(!unlink.is_finished(), "it is not closed yet");
             Some(unlink)
         };
