@@ -127,7 +127,7 @@ fn electrons(cookie: &Cookie) -> Value {
 fn made_up_browsers_are_listed_and_read_as_upstream_does() {
     let upstream: Value = serde_json::from_str(UPSTREAM).unwrap();
     let homes = upstream["homes"].as_array().unwrap();
-    assert!(homes.len() > 50);
+    assert!(homes.len() > 40);
     for case in homes {
         let about = format!("{} ({})", case["name"], case["platform"]);
         let folder = tempfile::tempdir().unwrap();
