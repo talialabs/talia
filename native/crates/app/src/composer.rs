@@ -353,7 +353,7 @@ fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
-        main.secrets.message_typed();
+        main.secrets.moved_on();
         main.pill_typed(now);
         main.recall_typed();
         main.chips_for_links();

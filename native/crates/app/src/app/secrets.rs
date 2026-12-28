@@ -12,6 +12,7 @@ use talia_native_client::secret::{self, Request};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, Refusal, commits};
 
+use crate::app::right::Surface;
 use crate::app::{Main, Pane};
 
 const UNANSWERED: &str = "Could not answer the request. Try again.";
@@ -62,6 +63,11 @@ impl Form {
         asked.complete(self.typed())
     }
 
+    /// Whether the card has the keyboard, or words.
+    fn begun(&self) -> bool {
+        self.held || self.typed().any(|words| !words.is_empty())
+    }
+
     fn empty(&mut self) {
         let shown = self.shown.iter();
         self.fields = shown.map(|shown| field(*shown)).collect();
@@ -87,8 +93,8 @@ pub struct Secrets {
     changes: u64,
     /// Takes what is typed for a card that has just gone.
     gone: Option<TextEdit>,
-    /// A card has gone that nobody here answered, and the person has not typed into the message field since: what they
-    /// type beside it may still be meant for the card.
+    /// A card that was being filled in has gone, and nobody here answered it. Until the person presses somewhere or
+    /// types into a field, what they type beside every field may still be meant for it.
     went: bool,
 }
 
@@ -111,8 +117,7 @@ impl Secrets {
 
     /// Whether the card of this item is being filled in: it has the keyboard, or words.
     pub(super) fn begun(&self, item: &str) -> bool {
-        let form = self.form(item);
-        form.is_some_and(|form| form.held || form.typed().any(|words| !words.is_empty()))
+        self.form(item).is_some_and(Form::begun)
     }
 
     /// A card went from under the person, and what they type may be the rest of a secret.
@@ -126,8 +131,8 @@ impl Secrets {
         self.went || !self.forms.is_empty()
     }
 
-    /// The person typed into the message field.
-    pub(crate) fn message_typed(&mut self) {
+    /// The person has gone on to something else.
+    pub(crate) fn moved_on(&mut self) {
         self.went = false;
     }
 
@@ -200,11 +205,14 @@ impl Main {
                 _ => None,
             })
             .collect();
+        // A pane that shows something else now has not lost a card: the person went elsewhere.
+        let talks = matches!(self.surface(), None | Some(Surface::Side(_)));
         let mut went = false;
         (self.secrets.forms).retain(|item, form| {
             let stays = open.iter().any(|(one, _)| one == item);
             // An answer that is on its way is the person's own.
-            went |= !stays && !form.busy && !form.answered;
+            // A card nobody touched takes no words with it.
+            went |= talks && !stays && !form.busy && !form.answered && form.begun();
             stays
         });
         self.secrets.went |= went;
@@ -218,6 +226,10 @@ impl Main {
     /// The keyboard came into a card, or left it.
     pub(crate) fn secret_held(&mut self, item: &str, held: bool) {
         self.change_secret(item, |form| form.held = held);
+        // What waited behind the card while it had the keyboard may come forward.
+        if !held {
+            self.settle_requests();
+        }
     }
 
     /// Shows or hides what is typed into one field.

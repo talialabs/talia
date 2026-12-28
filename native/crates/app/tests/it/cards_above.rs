@@ -90,6 +90,30 @@ fn what_is_typed_for_a_secret_is_never_a_message() {
 }
 
 #[test]
+fn a_card_nobody_touched_takes_no_keys_with_it() {
+    let mut runtime = scene("secret");
+    runs_out(&mut runtime);
+    type_in(&mut runtime, "Hi");
+    assert_eq!(&*main_of(&runtime).draft.text, "Hi");
+}
+
+#[test]
+fn a_press_after_a_card_has_gone_gives_the_keys_back() {
+    let mut runtime = scene("secret");
+    runtime.click(&field(&runtime).expect("a field"));
+    runs_out(&mut runtime);
+    type_in(&mut runtime, "4471");
+    assert_eq!(&*main_of(&runtime).draft.text, "");
+    // In the conversation, over the message field and its card.
+    runtime.pointer_move(700.0, 200.0);
+    runtime.pointer_down(700.0, 200.0);
+    runtime.pointer_up(700.0, 200.0);
+    settle(&mut runtime);
+    type_in(&mut runtime, "Hi");
+    assert_eq!(&*main_of(&runtime).draft.text, "Hi");
+}
+
+#[test]
 fn what_is_typed_for_a_side_chats_secret_is_no_message_of_the_thread() {
     let mut runtime = side_scene("tools");
     let card = |status: &str| {

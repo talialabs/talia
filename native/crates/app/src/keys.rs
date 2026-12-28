@@ -387,6 +387,8 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             // `useDictationShortcut.ts` takes it before anything else).
             && (approve || !main.escape_drops_dictation())
             && !main.meant_for_gone()
+            // The key may have been meant to send a secret whose card has just gone.
+            && !main.secrets.gone_under_hand()
             && main.approval_for_key(approve).is_some()
     };
     let on = app.bare_keys_approve;

@@ -635,7 +635,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
-                main.secrets.message_typed();
+                main.secrets.moved_on();
             }
             composer::follow_lists(app, Some(&typed));
         })
