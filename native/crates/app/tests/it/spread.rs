@@ -1427,6 +1427,35 @@ fn a_model_that_the_other_machine_does_not_have_is_named() {
     }
 }
 
+/// Else the message would go out on another account without a word.
+#[test]
+fn a_model_whose_account_the_project_has_off_on_the_other_machine_is_named() {
+    for of_several in [false, true] {
+        let mut runtime = scene("spread");
+        servers_of_several_models(&mut runtime, None);
+        runtime.update(move |app, _| {
+            let tower = main_of(app, "env-tower");
+            let mut config = tower.server_config().value().clone();
+            for project in &tower.view.shell.projects {
+                config["settings"]["projectSettingsOverrides"][&project.id]["providerInstances"]
+                    ["claudeAgent"] = json!({"enabled": false});
+            }
+            tower.set_config(&config);
+            let main = app.main_mut().expect("main");
+            if of_several {
+                main.toggle_model("claudeAgent", "claude-sonnet-5-5");
+            } else {
+                main.choose_model("claudeAgent", "claude-sonnet-5-5");
+            }
+        });
+        run_on_tower(&mut runtime);
+        assert!(several(&runtime).is_empty(), "{:?}", several(&runtime));
+        let said = said(&runtime);
+        let named = |one: &String| one.contains("is off for this project here");
+        assert!(said.iter().any(named), "of several {of_several}: {said:?}");
+    }
+}
+
 /// As in the web app, where the draft keeps what its words link to.
 #[test]
 fn comments_and_linked_things_go_along_to_the_other_machine() {
