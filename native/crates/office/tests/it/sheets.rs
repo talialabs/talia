@@ -1,8 +1,11 @@
-//! Workbooks as this crate reads and draws them. They are made here: no workbook of anyone is kept.
+//! Workbooks.
 
 use std::fmt::Write as _;
 
-use talia_native_sheets::{Book, Layout, MAX_SHEETS, MAX_WORDS, Picture, Refused, made};
+use talia_native_office::sheets::{Book, Layout, MAX_SHEETS, MAX_WORDS};
+use talia_native_office::{Refused, made};
+
+use crate::ink;
 
 const NAMES: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -86,12 +89,6 @@ fn refused(bytes: &[u8]) -> Refused {
         Ok(_) => panic!("it opened"),
         Err(why) => why,
     }
-}
-
-/// How many pixels are dark.
-fn ink(picture: &Picture) -> usize {
-    let pixels = picture.rgba.as_chunks::<4>().0.iter();
-    pixels.filter(|pixel| pixel[0] < 100).count()
 }
 
 /// The largest difference of two pictures in any colour. The edge of a line may be rounded another

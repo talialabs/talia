@@ -1,10 +1,12 @@
-//! What the app and its PDF worker say to each other over the worker's standard input and output:
+//! What the app and its worker for a PDF or a presentation say to each other over the worker's standard input and output:
 //! a JSON head and, for bytes and pixels, a body, each with its length before it.
 
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_office::Refused;
+use talia_native_office::slides::{MAX_SLIDES, Slide};
 
 /// The largest head and body either side takes.
 const LARGEST_HEAD: usize = 16 * 1024 * 1024;
@@ -71,6 +73,13 @@ pub enum Said {
     Locked,
     /// It is no PDF that can be read.
     Broken,
+    /// It is a presentation: how large each slide is, in points, and what else is known of it.
+    Slides {
+        size: [f32; 2],
+        slides: Vec<Slide>,
+    },
+    /// It is no presentation that can be shown.
+    Refused(Refused),
     /// A page's pixels, four bytes each.
     Drawn {
         page: usize,
@@ -169,6 +178,16 @@ impl Said {
             Self::Pages { sizes, total } => send(to, &json!({"pages": sizes, "total": total}), &[]),
             Self::Locked => send(to, &json!({"locked": true}), &[]),
             Self::Broken => send(to, &json!({"broken": true}), &[]),
+            Self::Slides { size, slides } => {
+                let slides: Vec<Value> = { slides.iter() }
+                    .map(|slide| json!([slide.is_hidden, slide.notes]))
+                    .collect();
+                send(to, &json!({"slides": slides, "size": size}), &[])
+            }
+            Self::Refused(why) => {
+                let number = Refused::ALL.iter().position(|one| one == why);
+                send(to, &json!({"refused": number}), &[])
+            }
             Self::Drawn {
                 page,
                 scale,
@@ -220,6 +239,25 @@ impl Said {
                     .collect(),
                 total: index(&head["total"]),
             });
+        }
+        if head["slides"].is_array() {
+            let slides: Vec<Slide> = { list(&head["slides"]).iter() }
+                .map(|slide| Slide {
+                    is_hidden: slide[0] == true,
+                    notes: slide[1].as_str().unwrap_or_default().to_owned(),
+                })
+                .collect();
+            let size = [0, 1].map(|side| number(&head["size"][side]));
+            if slides.is_empty() || slides.len() > MAX_SLIDES || size.iter().any(|side| *side < 1.0)
+            {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            return Ok(Self::Slides { size, slides });
+        }
+        if head["refused"].is_u64() {
+            let why = Refused::ALL.get(index(&head["refused"]));
+            let why = why.ok_or(io::ErrorKind::InvalidData)?;
+            return Ok(Self::Refused(*why));
         }
         if head["text"].is_u64() {
             let runs = (list(&head["runs"]).iter())

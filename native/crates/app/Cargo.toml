@@ -44,7 +44,7 @@ skrifa.workspace = true
 talia-native-client = { path = "../client" }
 talia-native-page = { path = "../page" }
 talia-native-parts = { path = "../parts" }
-talia-native-sheets = { path = "../sheets" }
+talia-native-office = { path = "../office" }
 talia-native-contract = { path = "../contract", optional = true }
 
 [target.'cfg(unix)'.dependencies]

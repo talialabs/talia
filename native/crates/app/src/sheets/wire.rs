@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_sheets::{Cells, Layout, MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, Refused};
+use talia_native_office::Refused;
+use talia_native_office::sheets::{Cells, Layout, MAX_COLUMNS, MAX_ROWS, MAX_SHEETS};
 
 use crate::page::host::FONT_VARIABLES;
 use crate::pdf::host::{Patience, Talk};

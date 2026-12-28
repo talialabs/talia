@@ -4,7 +4,7 @@
 use talia_native::app::updater;
 
 fn main() -> std::process::ExitCode {
-    // The processes that read a PDF or a workbook and show agents' pages for the running app: only
+    // The processes that read a PDF, a workbook or a presentation and show agents' pages for the running app: only
     // as the whole command line.
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let [kind] = args.as_slice() {
@@ -13,6 +13,9 @@ fn main() -> std::process::ExitCode {
         }
         if kind == "--sheet-worker" {
             return talia_native::sheets::worker::run();
+        }
+        if kind == "--slide-worker" {
+            return talia_native::slides::run();
         }
         if kind == "--page-worker" {
             return talia_native::page::worker::run();

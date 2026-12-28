@@ -24,10 +24,16 @@ pub const MAX_SHEETS: usize = 100;
 const ROWS: &[u8] = b"sheetData";
 /// Elements inside each other.
 const MAX_DEPTH: usize = 64;
+/// In a presentation: groups lie in groups, and the web app's engine sets this limit itself.
+const MAX_DEPTH_SLIDES: usize = 256;
+/// Bytes of an XML part of a presentation.
+const MAX_XML: usize = 8 * 1024 * 1024;
+/// A presentation with more is not shown (`Presentation.tsx`).
+pub const MAX_SLIDES: usize = 500;
 /// How the files of older versions of Office begin, and locked ones.
 const COMPOUND: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
-/// Why a workbook is not shown.
+/// Why a file is not shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum Refused {
     #[error("This file is locked with a password. Open it in another app.")]
@@ -50,10 +56,12 @@ pub enum Refused {
     TooManyCells,
     #[error("This workbook has invalid or too many sheets.")]
     NoSheets,
+    #[error("Preview limited to presentations with 1 to 500 slides.")]
+    NoSlides,
 }
 
 impl Refused {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Locked,
         Self::Damaged,
         Self::Other,
@@ -63,11 +71,12 @@ impl Refused {
         Self::TooManyRows,
         Self::TooManyCells,
         Self::NoSheets,
+        Self::NoSlides,
     ];
 }
 
-/// Gives how many cells there are.
-pub(crate) fn file(bytes: &[u8]) -> Result<u64, Refused> {
+/// The parts of a file that has the part `main`.
+fn parts(bytes: &[u8], main: &str) -> Result<Vec<(String, Vec<u8>)>, Refused> {
     if bytes.starts_with(&COMPOUND) {
         // The name of the stream that holds a locked document.
         let name: Vec<u8> = "EncryptedPackage"
@@ -98,13 +107,50 @@ pub(crate) fn file(bytes: &[u8]) -> Result<u64, Refused> {
     if parts.iter().any(|(_, part)| part.len() > MAX_PART) {
         return Err(Refused::TooLarge);
     }
-    if !parts.iter().any(|(path, _)| path == "xl/workbook.xml") {
+    if !parts.iter().any(|(path, _)| path == main) {
         return Err(Refused::Other);
     }
+    Ok(parts)
+}
+
+fn is_xml(path: &str) -> bool {
+    path.ends_with(".xml") || path.ends_with(".rels")
+}
+
+pub(crate) fn presentation(bytes: &[u8]) -> Result<(), Refused> {
+    for (path, part) in parts(bytes, "ppt/presentation.xml")? {
+        if !is_xml(&path) {
+            continue;
+        }
+        if part.len() > MAX_XML {
+            return Err(Refused::TooLarge);
+        }
+        let mut reader = Reader::from_reader(part.as_slice());
+        reader.config_mut().check_end_names = false;
+        let mut depth = 0_usize;
+        loop {
+            match reader.read_event().map_err(|_| Refused::Damaged)? {
+                Event::Start(_) => depth += 1,
+                Event::End(_) => depth = depth.saturating_sub(1),
+                Event::DocType(_) => return Err(Refused::Declarations),
+                Event::Eof => break,
+                _ => {}
+            }
+            if depth > MAX_DEPTH_SLIDES {
+                return Err(Refused::TooLarge);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Gives how many cells there are.
+pub(crate) fn workbook(bytes: &[u8]) -> Result<u64, Refused> {
+    let parts = parts(bytes, "xl/workbook.xml")?;
     let mut cells = 0;
     let mut sheets = 0;
     for (path, part) in &parts {
-        if path.ends_with(".xml") || path.ends_with(".rels") {
+        if is_xml(path) {
             sheets += usize::from(read(part, &mut cells, true)?);
         } else if part.windows(ROWS.len()).any(|words| words == ROWS) {
             // The engine finds a sheet by what names it, whatever its file is called. A picture may

@@ -1,15 +1,18 @@
 //! A PDF in the file view, as the web app's (`PdfViewer.tsx`): the page number, zoom, the pages
-//! under each other, search, and text that is marked by dragging and copied.
+//! under each other, search, and text that is marked by dragging and copied. The slides of a
+//! presentation are shown in the same way, each with its notes under it (`office/Presentation.tsx`).
 
 use rune::{
     Color, El, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon, row,
     text,
 };
 use rune_kit::TextInput;
+use talia_native_client::approval_text;
 use talia_native_client::pdf;
+use talia_native_office::slides::Slide;
 use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::pdf::{Find, Open, Spot, Status, WAKE};
+use crate::app::pdf::{Find, Kind, Open, Spot, Status, WAKE, Words};
 use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
@@ -37,32 +40,71 @@ fn colour(of: &str) -> Color {
     hex(of).unwrap_or(Color::BLACK)
 }
 
-/// The file view's part for the PDF at `path`.
-pub(crate) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
+/// The file view's part for the PDF or the presentation at `path`, or of a message's file with this
+/// id; `name` is what it is called.
+pub(crate) fn view(app: &App, main: &Main, path: &str, name: &str, dark: bool) -> El {
     let look = app.look(dark);
+    let words = main.pdf_kind().words();
     match main.pdf(path) {
         Some(Status::Open(open)) => col()
             .key("pdf")
             .grow(1.0)
             .min_h(0.0)
             // Also when the keyboard is on a button or a page, as in the web app.
-            .on_key(escape)
-            .child(bar(look, open))
-            .children((open.find.as_ref()).map(|find| find_bar(look, main.pane(), open, find)))
-            .children(notes(look, open))
-            .child(pages(main, open, path)),
+            .on_key(any_key)
+            .child(bar(look, open, words))
+            .children(
+                (open.find.as_ref()).map(|find| find_bar(look, main.pane(), open, find, words)),
+            )
+            .children(notes(look, main, open, words))
+            .child(pages(look, main, open, name)),
         Some(Status::Failed { why, again }) => failed(look, why, *again),
         Some(Status::Locked { wrong, input, sent }) => {
             locked(look, main.pane(), *wrong, input, *sent)
         }
-        _ => said(look, "Loading PDF\u{2026}"),
+        Some(Status::TooLarge { anyway }) => {
+            let load = anyway.then(|| {
+                let load = button_of(look, "slides-anyway", "Load anyway", Main::slides_anyway);
+                row().pt(8.0).child(load)
+            });
+            said(look, words.too_large).children(load)
+        }
+        Some(Status::Refused(why)) => said(look, &why.to_string()),
+        _ => said(look, words.loading),
     }
 }
 
-/// Escape closes the search.
-fn escape(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
-    let open = app.main_mut().filter(|_| event.key == Key::Escape);
-    open.is_some_and(Main::close_pdf_find)
+/// Escape closes the search. Page Up and Page Down go from slide to slide where a whole one is seen,
+/// and so do the arrows to the side where there is nothing to scroll to.
+fn any_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    if event.key == Key::Escape {
+        return main.close_pdf_find();
+    }
+    let mods = event.mods;
+    if mods.alt || mods.cmd || mods.ctrl || mods.logo || mods.shift {
+        return false;
+    }
+    let Some(open) = main.pdf_shown().filter(|open| open.kind() == Kind::Slides) else {
+        return false;
+    };
+    let [across, down] = open.fits();
+    let across = across && open.find.is_none();
+    let current = open.current();
+    let to = match event.key {
+        Key::PageUp if down => current.checked_sub(1),
+        Key::PageDown if down => Some(current + 1),
+        Key::Left if across => current.checked_sub(1),
+        Key::Right if across => Some(current + 1),
+        _ => None,
+    };
+    let Some(to) = to.filter(|to| *to < open.sizes.len()) else {
+        return false;
+    };
+    act(app, tx, |main| main.pdf_go(to));
+    true
 }
 
 fn said(look: &Look, words: &str) -> El {
@@ -76,19 +118,21 @@ fn said(look: &Look, words: &str) -> El {
 
 /// Why the document cannot be shown, with another go where one may help.
 fn failed(look: &Look, why: &str, again: bool) -> El {
-    let button = again.then(|| {
-        Button::new("Try again")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
-            .build(look.paint())
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.pdf_retry();
-                }
-            })
-            .key("pdf-retry")
-    });
+    let button = again.then(|| button_of(look, "pdf-retry", "Try again", Main::pdf_retry));
     said(look, why).gap(10.0).items_center().children(button)
+}
+
+fn button_of(look: &Look, key: &'static str, words: &'static str, press: fn(&mut Main)) -> El {
+    Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        })
+        .key(key)
 }
 
 fn unlock(app: &mut App) {
@@ -177,17 +221,17 @@ fn button(look: &Look, key: &'static str, label: &'static str, sign: El, on: boo
 }
 
 /// "1 / 3 pages", previous and next, zoom out, "Fit width" and zoom in.
-fn bar(look: &Look, open: &Open) -> El {
+fn bar(look: &Look, open: &Open, words: &Words) -> El {
     let (scale, _) = open.width();
     let current = open.current();
     let total = open.total;
-    let noun = if total == 1 { "page" } else { "pages" };
+    let noun = words.parts[usize::from(total != 1)];
     let counted = format!("{} / {total} {noun}", current + 1);
     let sign = |of| icon(of, 14.0).color(look.muted);
     let previous = button(
         look,
         "pdf-previous",
-        "Previous page",
+        words.previous,
         sign(&icons::CHEVRON_UP),
         current > 0,
     )
@@ -197,7 +241,7 @@ fn bar(look: &Look, open: &Open) -> El {
     let next = button(
         look,
         "pdf-next",
-        "Next page",
+        words.next,
         sign(&icons::CHEVRON_DOWN),
         current + 1 < open.sizes.len(),
     )
@@ -218,7 +262,7 @@ fn bar(look: &Look, open: &Open) -> El {
         reason = "a share of a page"
     )]
     let percent = (scale * 100.0).round() as u32;
-    let words = if open.zoom.is_none() {
+    let shown = if open.zoom.is_none() {
         "Fit width".to_owned()
     } else {
         format!("{percent}%")
@@ -227,7 +271,7 @@ fn bar(look: &Look, open: &Open) -> El {
         look,
         "pdf-fit",
         "Fit width",
-        text(words).font(TINY).color(look.muted),
+        text(shown).font(TINY).color(look.muted),
         true,
     )
     .checked(open.zoom.is_none())
@@ -293,10 +337,10 @@ pub(crate) fn open_find(main: &mut Main, tx: &mut Tx) -> bool {
     true
 }
 
-fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find) -> El {
+fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find, words: &Words) -> El {
     let field = TextInput::new(&find.input)
-        .label("Find in PDF")
-        .placeholder("Find in PDF")
+        .label(words.find)
+        .placeholder(words.find)
         .width(None)
         .height(26.0)
         .text_style(SMALL)
@@ -323,7 +367,11 @@ fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find) -> El {
     let next = button(
         look,
         "pdf-find-next",
-        "Next matching page",
+        if open.kind() == Kind::Slides {
+            "Next matching slide"
+        } else {
+            "Next matching page"
+        },
         icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted),
         count > 0,
     )
@@ -359,7 +407,7 @@ fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find) -> El {
         .child(close)
 }
 
-fn notes(look: &Look, open: &Open) -> Vec<El> {
+fn notes(look: &Look, main: &Main, open: &Open, words: &Words) -> Vec<El> {
     let note = |key: &'static str, words: &str| {
         col()
             .key(key)
@@ -375,9 +423,12 @@ fn notes(look: &Look, open: &Open) -> Vec<El> {
         ));
     }
     if open.find.is_some() && open.search_is_refused() {
+        notes.push(note("pdf-unsearchable", words.unsearchable));
+    }
+    if main.judges_shown_slides() {
         notes.push(note(
-            "pdf-unsearchable",
-            "This PDF has too much text to search. Save it to search in another app.",
+            "slides-judged",
+            "Characters that cannot be seen are not marked in the slides.",
         ));
     }
     notes
@@ -465,20 +516,63 @@ fn copy(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// The words under a slide: that it is left out when the presentation is given, and what the speaker
+/// has written down.
+fn caption(look: &Look, main: &Main, index: usize, slide: &Slide, width: f32) -> El {
+    let pane = main.pane();
+    let words = |words: String| text(words).font(SMALL).color(look.muted).wrap();
+    let hidden = { slide.is_hidden }.then(|| words("Hidden slide".to_owned()));
+    let notes = (!slide.notes.is_empty()).then(|| {
+        let notes = if main.judges_shown_slides() {
+            approval_text::named(&slide.notes)
+        } else {
+            slide.notes.clone()
+        };
+        words(notes)
+            .key(format!("slide-notes:{}", index + 1))
+            .role("note")
+            .label("Speaker notes")
+            .selectable(true)
+    });
+    col()
+        .key(format!("slide-below:{}", index + 1))
+        .w(width)
+        .gap(4.0)
+        .pt(8.0)
+        .on_layout_tx(move |app: &mut App, [_, _, _, height], tx: &mut Tx| {
+            // The walk that gives handlers their pane does not reach this one.
+            let changed = pane_view::act_in(app, pane, |app| {
+                { app.main_mut() }.is_some_and(|main| main.slide_below(index, height))
+            });
+            if !changed {
+                tx.live_only();
+            }
+        })
+        .children(hidden)
+        .children(notes)
+}
+
 /// Every page at its height, so that the scroll bar is true; only those around the view have
 /// pixels.
-fn pages(main: &Main, open: &Open, path: &str) -> El {
+fn pages(look: &Look, main: &Main, open: &Open, name: &str) -> El {
+    let words = open.kind().words();
     let pane = main.pane();
     let (_, width) = open.width();
     #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
     let width = width as f32;
+    #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
+    let gap = pdf::PAGE_GAP as f32;
+    // The words under a slide are as wide as it is, but not wider than the view, nor so narrow that
+    // they cannot be read.
+    let most = (open.view.0 - 2.0 * gap).max(1.0);
+    let least = most.min(280.0);
     // Only the pages in view are marked: a document has up to 2,000.
     let shown = open.shown();
     let sheets = (open.sizes.iter().enumerate()).map(|(index, size)| {
         #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
         let height = (f64::from(width) * open.ratios[index]) as f32;
         let scale = width / size.0;
-        let label = format!("Page {}", index + 1);
+        let label = format!("{} {}", words.part, index + 1);
         let sheet = el()
             .key(format!("pdf-page:{}", index + 1))
             .role("img")
@@ -495,31 +589,42 @@ fn pages(main: &Main, open: &Open, path: &str) -> El {
                     );
                 }
             });
+        let slide = open.slides.get(index);
         let picture = open.pages.get(&index).map(|page| {
-            el().absolute(0.0, 0.0)
+            let picture = el()
+                .absolute(0.0, 0.0)
                 .size(width, height)
-                .pixels_fit(&page.pixels, SurfaceFit::Fill)
+                .pixels_fit(&page.pixels, SurfaceFit::Fill);
+            if slide.is_some_and(|slide| slide.is_hidden) {
+                picture.opacity(0.5)
+            } else {
+                picture
+            }
         });
         let failed = open.failed.contains(&index).then(|| {
-            col().absolute(0.0, 0.0).size(width, height).center().child(
-                text("This PDF page could not render.")
-                    .font(SMALL)
-                    .color(colour(INK))
-                    .wrap(),
-            )
+            col()
+                .absolute(0.0, 0.0)
+                .size(width, height)
+                .center()
+                .child(text(words.undrawn).font(SMALL).color(colour(INK)).wrap())
         });
-        sheet.children(picture).children(failed).children(
+        let sheet = sheet.children(picture).children(failed).children(
             (shown.contains(&index))
                 .then(|| marks(open, index, scale))
                 .into_iter()
                 .flatten(),
-        )
+        );
+        match slide.filter(|slide| slide.is_hidden || !slide.notes.is_empty()) {
+            Some(slide) => {
+                let below = caption(look, main, index, slide, width.clamp(least, most));
+                col().items_center().child(sheet).child(below)
+            }
+            None => sheet,
+        }
     });
-    #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
-    let gap = pdf::PAGE_GAP as f32;
     col()
         .key(pages_key(main))
-        .label(path)
+        .label(name)
         .focusable(true)
         .grow(1.0)
         .min_h(0.0)

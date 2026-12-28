@@ -9,7 +9,7 @@ use talia_native::app::App;
 use talia_native::pdf::host::{Heard, Lost, Patience, Worker};
 use talia_native::sheets::wire::{Ask, Said, Sheets, TILE};
 use talia_native::sheets_scenes::{lamps, locked};
-use talia_native_sheets::Refused;
+use talia_native_office::Refused;
 
 use crate::file_tools::{arrive, asks_again};
 use crate::pdf::{ENDS, PROGRAM, click, kill, patient, rect, shows, texts};

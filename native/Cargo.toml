@@ -30,10 +30,13 @@ png = "0.18"
 # Draws the pages of a PDF, in a process of its own (MIT or Apache-2.0; pure Rust, no system
 # library).
 hayro = "0.10"
-# Reads and draws Excel workbooks, in a process of its own (crates/sheets): the web app's engine
-# (Apache-2.0; pure Rust; its one font, Carlito, is OFL-1.1). A young library, so exactly this
-# version. Its font packs are left out: 7 MB.
+# Reads and draws Excel workbooks and PowerPoint presentations, in a process of its own
+# (crates/office): the web app's engine (Apache-2.0; pure Rust; its two fonts, Carlito and one made of
+# Liberation Sans, are OFL-1.1). A young library, so exactly this version. Its font packs are left
+# out: 7 MB.
 betteroffice-xlsx = { version = "=0.8.0", default-features = false, features = ["fonts", "raster"] }
+betteroffice-pptx = { version = "=0.8.0", default-features = false, features = ["fonts", "raster"] }
+betteroffice-base-latin = "=0.8.0"
 betteroffice-opc = "=0.8.0"
 # Already there for the engine.
 quick-xml = "0.41"

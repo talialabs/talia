@@ -271,6 +271,7 @@ mod shortcuts;
 mod sign_in;
 mod sign_in_terminal;
 mod signs;
+mod slides;
 mod small_menus;
 mod snapshot;
 mod snapshot_desktops;

@@ -1428,8 +1428,8 @@ draws no base: it is in the row's help and read out with the exact counts, which
 
 ## Excel workbooks
 
-- A `.xlsx` file, of the project or of a message, is read and drawn by `crates/sheets`
-  (`talia-native-sheets`) on betteroffice, the engine of the web app, here as Rust crates of exactly
+- A `.xlsx` file, of the project or of a message, is read and drawn by `crates/office`
+  (`talia-native-office`) on betteroffice, the engine of the web app, here as Rust crates of exactly
   0.8.0. It is a crate of its own so that CI's kept build has it: only its own changes, or a change of
   the lock file, compile the engine again.
 - The app has the file read in a process of its own (`talia-native --sheet-worker`, `src/sheets/`),
@@ -1456,6 +1456,31 @@ draws no base: it is in the row's help and read out with the exact counts, which
   seen are not named: a line over the sheet says it.
 - Left out: the width of columns by hand, links in cells, a password, the values of cells for screen
   readers. `.xls`, `.xlsm` and `.ods` are not opened, as upstream.
+- What it added to the download, everything else since the version before included: 4.65 MB on Linux,
+  5.57 MB on a Mac.
+
+## PowerPoint presentations
+
+- A `.pptx` file, of the project or of a message, is the second kind of document in the view for a PDF
+  (`app/pdf.rs`, `pdf_view.rs`): its slides are pages, so zoom, fit, search, marking, copying and the
+  kept place are the same code. `Kind` holds what a person reads about each kind.
+- It is read by `crates/office` (`slides.rs`) in a process of its own, `talia-native --slide-worker`
+  (`src/slides.rs`). It speaks the PDF worker's words (`pdf/wire.rs`), and is started, limited and ended
+  as a workbook's.
+- `check.rs` looks at the file first, with the limits of a workbook's archive and upstream's 1 to 500
+  slides. Up to 50 MB is read unasked, up to 100 MB after "Load anyway".
+- The slides are below each other, each with its notes and "Hidden slide" under it, as upstream. The
+  height of those words is measured (`slide_below`) and is a part of where the pages are.
+- Near the end a slide does not come to the top. The one that was gone to stays the current one until
+  the view is scrolled (`Open::chosen`), else "next" would stay where it is.
+- Page Up and Page Down go from slide to slide when a whole one is seen, Left and Right when there is
+  nothing to scroll to at the side.
+- Fonts: one of the computer under its own name, or one as wide; else the engine's Liberation Sans, which
+  it sets as wide as the font that is named. Without any font a slide fails, so it is always there.
+- In a presentation of a guest whose message waits the notes and the copied words name characters that
+  cannot be seen; the slides are pictures, and a line over them says that they do not.
+- Left out: movements, sound and video, links, a password. `.ppt`, `.pptm`, `.ppsx` and `.odp` are not
+  opened, as upstream.
 
 ## The archive
 
