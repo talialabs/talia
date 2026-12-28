@@ -394,7 +394,8 @@ fn listed_as(runtime: &mut Runtime<App>, state: &str) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let open = main.thread_id().map(str::to_owned);
-        let shell = Arc::make_mut(&mut main.view.shell);
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
         for row in &mut shell.threads {
             if Some(&row.id) != open.as_ref() {
                 continue;
@@ -405,7 +406,7 @@ fn listed_as(runtime: &mut Runtime<App>, state: &str) {
                 }
             }
         }
-        main.load_card_pull();
+        main.show_at_once(view);
     });
     pass(runtime, 0);
 }
