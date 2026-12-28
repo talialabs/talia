@@ -1,5 +1,6 @@
 //! The dialog of a scheduled task, new or edited, with the fields of the web app's.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
@@ -7,6 +8,7 @@ use rune_kit::{
     ButtonVariant, Combobox, ComboboxOption, ComboboxState, Select, SelectOption, TextArea,
     TextInput,
 };
+use talia_native_client::catalog::Catalog;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
@@ -331,6 +333,15 @@ fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El
     )
 }
 
+/// The accounts that the form's project has on.
+fn offered(main: &Main) -> Cow<'_, Catalog> {
+    let project = main.task_editor().map(|editor| &editor.form.project);
+    project.map_or_else(
+        || Cow::Borrowed(main.catalog()),
+        |project| main.offered_in(project),
+    )
+}
+
 /// The model of a task and its options, which the form keeps until it is saved.
 pub(crate) fn task_model() -> ModelPlace {
     ModelPlace {
@@ -340,8 +351,8 @@ pub(crate) fn task_model() -> ModelPlace {
             "task-form-model",
             "Model",
             |main| Offer {
-                catalog: main.catalog().clone(),
-                chosen: { main.task_editor() }.and_then(|editor| editor.form.model.clone()),
+                catalog: offered(main).into_owned(),
+                chosen: main.form_model(),
             },
             Main::choose_task_model,
         )
@@ -496,8 +507,8 @@ fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
             .key("task-form-thread-model")
             .child(text(model).font(SMALL).color(look.muted));
     }
-    let chosen = editor.form.model.as_ref();
-    let buttons = controls(look, main, layer, task_model(), main.catalog(), chosen);
+    let (catalog, chosen) = (offered(main), main.form_model());
+    let buttons = controls(look, main, layer, task_model(), &catalog, chosen.as_ref());
     row().gap(8.0).children(buttons)
 }
 

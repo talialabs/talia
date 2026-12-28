@@ -1459,9 +1459,16 @@ fn a_model_whose_account_the_project_has_off_on_the_other_machine_is_named() {
 /// As the web app, which takes the chosen model of the other account (`requestedDraft`).
 #[test]
 fn a_chosen_model_moves_to_the_account_of_its_program_that_the_project_has_on_there() {
+    // Off for the project alone, or for the whole machine, whose server then says so too.
+    for machine in [false, true] {
+        moves_to_the_other_account(machine);
+    }
+}
+
+fn moves_to_the_other_account(machine: bool) {
     let mut runtime = scene("spread");
     servers_of_several_models(&mut runtime, None);
-    runtime.update(|app, _| {
+    runtime.update(move |app, _| {
         let tower = main_of(app, "env-tower");
         let mut config = tower.server_config().value().clone();
         let providers = config["providers"].as_array_mut().expect("providers");
@@ -1474,9 +1481,15 @@ fn a_chosen_model_moves_to_the_account_of_its_program_that_the_project_has_on_th
             json!({"driver": "claudeAgent", "enabled": true});
         settings["defaultModelSelection"] =
             json!({"instanceId": "claudeAgent", "model": "claude-sonnet-5-5"});
-        for project in &tower.view.shell.projects {
-            settings["projectSettingsOverrides"][&project.id]["providerInstances"] =
-                json!({"claudeAgent": {"enabled": false}});
+        if machine {
+            settings["providerInstances"]["claudeAgent"] =
+                json!({"driver": "claudeAgent", "enabled": false});
+            config["providers"][0]["enabled"] = json!(false);
+        } else {
+            for project in &tower.view.shell.projects {
+                settings["projectSettingsOverrides"][&project.id]["providerInstances"] =
+                    json!({"claudeAgent": {"enabled": false}});
+            }
         }
         tower.set_config(&config);
         let main = app.main_mut().expect("main");
@@ -1492,6 +1505,29 @@ fn a_chosen_model_moves_to_the_account_of_its_program_that_the_project_has_on_th
     assert_eq!(effort.map(|one| &one.value), Some(&json!("high")));
     let said = said(&runtime);
     let named = |one: &String| one.contains("is off for this project here");
+    assert!(said.iter().any(named), "{said:?}");
+}
+
+#[test]
+fn an_account_that_the_other_machine_does_not_have_is_said_to_be_missing() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    runtime.update(|app, _| {
+        let desk = main_of(app, "env-desk");
+        let mut config = desk.server_config().value().clone();
+        let providers = config["providers"].as_array_mut().expect("providers");
+        let mut work = providers[0].clone();
+        work["instanceId"] = json!("claude_work");
+        providers.push(work);
+        config["settings"]["providerInstances"]["claude_work"] =
+            json!({"driver": "claudeAgent", "enabled": true});
+        desk.set_config(&config);
+        let main = app.main_mut().expect("main");
+        main.choose_model("claude_work", "claude-opus-5-5");
+    });
+    run_on_tower(&mut runtime);
+    let said = said(&runtime);
+    let named = |one: &String| one.contains("does not have the account of");
     assert!(said.iter().any(named), "{said:?}");
 }
 

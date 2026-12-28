@@ -402,8 +402,7 @@ fn a_tasks_model_is_kept_by_its_form() {
     let mut runtime = scene("task-model-list");
     let thread = threads_model(&runtime);
     let model = |runtime: &Runtime<App>| {
-        let editor = main_of(runtime).task_editor().expect("the form");
-        let model = editor.form.model.clone().expect("a model");
+        let model = main_of(runtime).form_model().expect("a model");
         (model.instance_id, model.model, model.options.len())
     };
     // Escape closes the list and leaves the form.

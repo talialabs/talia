@@ -7,6 +7,8 @@ use rune_kit::ComboboxState;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
+use talia_native_client::settings;
+use talia_native_client::spread;
 use talia_native_client::threads::{self as start, Refs};
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
@@ -158,13 +160,32 @@ impl Main {
         id.is_some_and(|id| self.scheduled().is_some() && self.scheduled_task(id).is_none())
     }
 
-    /// The model a task of this project starts with.
+    /// The model a task of this project starts with, one whose account the project has on: the
+    /// project's default, the one for all, or the first (`scheduledTaskDefaultModel`).
     fn task_model(&self, project: &str) -> Option<ModelSelection> {
         let project = (self.view.shell.projects.iter()).find(|one| one.id == project)?;
         let has_threads = (self.view.shell.threads.iter()).any(|row| row.project_id == project.id);
         let config = self.server_config().value();
         let defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
-        defaults.model.or(defaults.first_model)
+        let for_all = settings::selection(&config["settings"]["defaultModelSelection"]);
+        let models = [defaults.model, for_all, defaults.first_model];
+        models
+            .into_iter()
+            .flatten()
+            .find(|one| spread::offers(config, &project.id, &one.instance_id))
+    }
+
+    /// The model that the form shows and saves: what was chosen, or what its project starts with
+    /// where nobody chose or the account of that is off for the project. The server refuses every
+    /// run on such an account.
+    #[must_use]
+    pub fn form_model(&self) -> Option<ModelSelection> {
+        let form = &self.task_editor()?.form;
+        let config = self.server_config().value();
+        let chosen = form.model.as_ref();
+        { chosen.filter(|one| spread::offers(config, &form.project, &one.instance_id)) }
+            .cloned()
+            .or_else(|| self.task_model(&form.project))
     }
 
     /// The project a new task starts with: the open thread's, or else the first.
@@ -178,28 +199,14 @@ impl Main {
 
     pub fn new_task(&mut self) {
         let project = self.new_task_project();
-        let (form, typed) = Form::new(&project, self.task_model(&project));
+        let (form, typed) = Form::new(&project);
         self.open_task_editor(form, typed);
     }
 
     pub fn new_task_from(&mut self, template: &schedule_form::Template) {
         let project = self.new_task_project();
-        let model = self.task_model(&project);
-        let (form, typed) = Form::from_template(&project, model, template);
+        let (form, typed) = Form::from_template(&project, template);
         self.open_task_editor(form, typed);
-    }
-
-    /// Gives a task that has no model the one its project starts with: the form can be open before
-    /// the server has looked at its providers. The web app reads it whenever it draws the form.
-    pub(super) fn aim_new_task(&mut self) {
-        let form = self.task_editor().map(|editor| &editor.form);
-        let Some(form) = form.filter(|form| form.model.is_none()) else {
-            return;
-        };
-        let model = self.task_model(&form.project);
-        if let Some(editor) = self.task_editor_mut() {
-            editor.form.model = model;
-        }
     }
 
     pub fn edit_task(&mut self, id: &str) {
@@ -242,7 +249,7 @@ impl Main {
     /// server is this one's from now on.
     fn give_new_task(&mut self, mut editor: Box<Editor>) {
         let project = self.new_task_project();
-        editor.form.model = self.task_model(&project);
+        editor.form.model = None;
         editor.form.unbind();
         editor.form.offers_runs = self.task_capability("scheduledTaskThreadModes");
         if !editor.form.offers_runs {
@@ -296,7 +303,6 @@ impl Main {
     }
 
     pub fn choose_task_project(&mut self, project: &str) {
-        let model = self.task_model(project);
         let Some(editor) = self.task_editor_mut() else {
             return;
         };
@@ -306,7 +312,6 @@ impl Main {
         }
         editor.form.choose_project(project);
         editor.default_base = None;
-        editor.form.model = editor.form.model.take().or(model);
         self.ask_task_refs();
     }
 
@@ -384,15 +389,20 @@ impl Main {
             .and_then(|editor| editor.form.editing())
             .and_then(|id| self.scheduled_task(id))
             .map(|task| task.raw.clone());
+        let model = self.form_model();
         let Some(editor) = self
             .task_editor_mut()
             .filter(|editor| editor.saving.is_none())
         else {
             return;
         };
+        let form = Form {
+            model,
+            ..editor.form.clone()
+        };
         let typed = editor.typed();
         let base = editor.default_base.as_deref();
-        let payload = match editor.form.save(&typed, base, live.as_ref()) {
+        let payload = match form.save(&typed, base, live.as_ref()) {
             Ok(payload) => payload,
             Err(reason) => {
                 editor.error = Some(reason);

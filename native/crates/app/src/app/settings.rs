@@ -712,7 +712,6 @@ impl Main {
                     main.notice.take_if(|_| waited);
                 });
             }
-            self.aim_new_task();
             self.sync_fields();
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them, and which
