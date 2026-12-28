@@ -220,6 +220,8 @@ fn the_search_answers_for_sharing_and_about() {
         ("home screen", "phone-and-browser"),
         ("pairing", "connections-environment"),
         ("Licenses", "open-source-licenses"),
+        ("talia command", "talia-command"),
+        ("command line", "talia-command"),
     ] {
         let found = talia_native_client::preferences::search(typed);
         assert!(found.iter().any(|item| item.id == id), "{typed}");
