@@ -510,17 +510,30 @@ fn the_branch_stays_under_the_field_when_asked_for() {
     settle(&mut runtime);
     assert!(runtime.find("context-checkout").is_some());
 
+    let left = |runtime: &Runtime<App>, key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        let found = elements.find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect[0]
+    };
+    let card = left(&runtime, "branch");
     runtime.click("context-branch");
     settle(&mut runtime);
     assert_eq!(lists(&runtime), 1);
+    assert!(left(&runtime, "ref-search") < card - 100.0, "by the field");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert_eq!(lists(&runtime), 0);
 
-    // The card's own row still opens its list in the card.
+    // The card's own row still opens its list in the card, and one press under the field
+    // brings the list there.
     runtime.click("branch");
     settle(&mut runtime);
     assert_eq!(lists(&runtime), 1);
+    assert!(left(&runtime, "ref-search") > card - 100.0, "in the card");
+    runtime.click("context-branch");
+    settle(&mut runtime);
+    assert_eq!(lists(&runtime), 1);
+    assert!(left(&runtime, "ref-search") < card - 100.0, "by the field");
 }
 
 #[test]

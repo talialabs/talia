@@ -299,7 +299,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             choose::line(look, main, None, details || main.keeps_context(), narrow)
                 .children(crate::ways_view::badge(look, main)),
         )
-        .children(choose::context(look, app, main, narrow))
+        .children(choose::context(look, app, main, details, narrow))
         // Keys that were pasted wait under the field.
         .children(
             main.thread_id()

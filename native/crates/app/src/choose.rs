@@ -87,19 +87,26 @@ fn opens(
     let side = of.map(str::to_owned);
     let part = part(look, signs, shown);
     let part = part.child(el().key(place).absolute(0.0, 0.0).w_full().h_full());
-    { hint.into_iter() }
-        .fold(part, El::help)
-        .key(format!("{prefix}{}", name.to_lowercase()))
-        .role("button")
-        .focusable(true)
-        .label(format!("{name}: {words}"))
-        .expanded(main.menu() == Some(menu) && main.menu_of() == of)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+    let part = { hint.into_iter() }.fold(part, El::help);
+    let key = format!("{prefix}{}", name.to_lowercase());
+    let open = main.menu() == Some(menu) && main.menu_of() == of;
+    button(part, key, format!("{name}: {words}"), open).on_press(
+        move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu_of(side.as_deref(), menu);
                 focus_list(main, tx, false);
             }
-        })
+        },
+    )
+}
+
+/// A part under the field as the button of its list.
+fn button(part: El, key: String, said: String, open: bool) -> El {
+    part.key(key)
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .expanded(open)
 }
 
 /// The key of the mark over the button that opens a list, which the list floats over.
@@ -363,7 +370,13 @@ const CONTEXT_BRANCH: &str = "context-branch";
 
 /// The strip that stays under the field of a started thread (`BranchToolbar.tsx`): the machine
 /// where there are several, the checkout, and the branch with its list.
-pub(crate) fn context(look: &Look, app: &App, main: &Main, narrow: bool) -> Option<El> {
+pub(crate) fn context(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    details: bool,
+    narrow: bool,
+) -> Option<El> {
     let thread = main.thread_row().filter(|_| main.keeps_context())?;
     let machine = app.only_machine(main);
     let repository = !thread.cwd.is_empty()
@@ -385,18 +398,24 @@ pub(crate) fn context(look: &Look, app: &App, main: &Main, narrow: bool) -> Opti
                     .truncate(),
             )
     });
+    // Whether the details card has the list that is open, or would get it by a key.
+    let on_card = (details || main.card_floats()) && main.card_shows("branch");
     let branch = main.branch_of(thread).filter(|_| repository).map(|words| {
         let shown = if narrow { "" } else { words };
-        part(look, vec![drawn(look, &icons::BRANCH)], shown)
-            .key(CONTEXT_BRANCH)
-            .role("button")
-            .focusable(true)
-            .label(format!("Branch: {words}"))
-            .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())
+        let part = part(look, vec![drawn(look, &icons::BRANCH)], shown);
+        let listed = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
+        let open = listed && (main.menu_under || !on_card);
+        let said = format!("Branch: {words}");
+        button(part, CONTEXT_BRANCH.to_owned(), said, open)
             .shrink()
             .min_w(SIGN)
-            .on_press(|app: &mut App, tx: &mut Tx| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
+                    // The card's list is another one: it closes, and this one opens at once.
+                    let card = on_card && !main.menu_under && main.menu_of().is_none();
+                    if card && main.menu() == Some(Menu::Branch) {
+                        main.close_menu();
+                    }
                     main.open_menu(Menu::Branch);
                     main.menu_under = true;
                     focus_list(main, tx, false);
@@ -651,7 +670,7 @@ pub fn menu(
     };
     // Without a button, the branches' list was opened by the keys.
     let own_branch = menu == Menu::Branch && main.menu_of().is_none();
-    let button = !own_branch || main.menu_under || !details;
+    let button = !own_branch || !details || main.keeps_context();
     let opener = button.then(|| match own_branch && main.keeps_context() {
         true => CONTEXT_BRANCH.to_owned(),
         false => format!("{prefix}{}", name.to_lowercase()),
