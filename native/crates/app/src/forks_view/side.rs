@@ -25,6 +25,7 @@ use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
 use crate::select_all::SelectAll as _;
+use crate::thread_pulls_view::PullDrag;
 use crate::{
     attachments, choose, composer, icons, media, mentions, pane_view, pasted_view, thread,
 };
@@ -570,6 +571,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
     let secret = thread.to_owned();
     let mentioned = thread.to_owned();
+    let given = thread.to_owned();
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
@@ -679,6 +681,14 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
             if let Some(main) = app.main_mut() {
                 main.attach_files_to(&dropped, paths);
             }
+        })
+        .on_payload_drop_as(move |app: &mut App, dragged: &PullDrag, _, _: &mut Tx| {
+            crate::pane_view::act_in(app, pane, |app| {
+                app.dragging.path = false;
+                if let Some(main) = app.main_mut() {
+                    main.drop_pull(dragged, Some(&given));
+                }
+            });
         })
         .on_payload_drop_as(move |app: &mut App, dragged: &TreeDrag, _, _: &mut Tx| {
             crate::pane_view::act_in(app, pane, |app| {

@@ -233,3 +233,20 @@ fn a_real_server_keeps_what_is_linked_and_forgets_what_is_unlinked() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_row_of_the_list_dragged_to_the_field_puts_its_chip_there() {
+    let mut runtime = scene("linked-pulls");
+    let (x, y) = runtime.find(TIDES).expect("the row");
+    let (to_x, to_y) = runtime.find("message").expect("the message field");
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x - 20.0, y);
+    runtime.pointer_move(to_x, to_y);
+    settle(&mut runtime);
+    assert!(runtime.find("takes-path").is_some());
+    runtime.pointer_up(to_x, to_y);
+    settle(&mut runtime);
+    let words = main_of(&runtime).draft_words();
+    assert!(words.starts_with("[#47]("), "{words}");
+    assert!(runtime.find("takes-path").is_none());
+}

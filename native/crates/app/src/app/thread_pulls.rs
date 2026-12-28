@@ -7,13 +7,16 @@ use std::sync::Arc;
 use rune::{PointerPress, TextEdit};
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
+use talia_native_client::pullwork;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::thread_pulls::input::{self, Resolved};
 use talia_native_client::thread_pulls::{self, Link, Sort, url};
 
 use super::Main;
 use super::notices::Notice;
+use super::quotes::{put, written};
 use super::right::Surface;
+use crate::thread_pulls_view::PullDrag;
 
 #[derive(Default)]
 pub struct State {
@@ -325,5 +328,34 @@ impl Main {
                 main.say(None, format!("Could not unlink #{number}: {why}"));
             }
         });
+    }
+}
+
+impl Main {
+    /// A row of the list was let go on a message field: the thread's, or that of the side chat
+    /// `side`. Its chip goes to the end of what is written there.
+    pub(crate) fn drop_pull(&mut self, dragged: &PullDrag, side: Option<&str>) {
+        let record = dragged.record.clone();
+        let Some(thread) = side.or(self.thread_id()).map(str::to_owned) else {
+            return;
+        };
+        if side.is_some() {
+            let Some(field) = self.side_field(&thread) else {
+                return;
+            };
+            let next = pullwork::handed(&written(field), "", Some(&record));
+            put(field, &next);
+            self.chips_in_side(&thread);
+        } else {
+            self.in_message_of(&thread, |main| {
+                let words = pullwork::handed(&main.own_draft_words(), "", Some(&record));
+                main.in_own_draft(|draft| put(draft, &words));
+                // The field may hold something else just now: then that is what is said.
+                if main.words_aside().is_some() {
+                    main.say_kept_aside();
+                }
+            });
+        }
+        self.keep_line_comment(&thread, record);
     }
 }

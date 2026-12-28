@@ -10,16 +10,19 @@ use rune::{
 };
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::issues;
+use talia_native_client::pullwork::{self, Subject};
+use talia_native_client::quotes::Record;
 use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::drag::DISTANCE;
 use crate::app::right::Surface;
 use crate::app::thread_pulls::Which;
-use crate::app::{App, Main, Screen};
-use crate::icons;
+use crate::app::{App, Main, PaneId, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::{icons, pane_view};
 
 /// The key of the dialog's field.
 const FIELD: &str = "link-pull-reference";
@@ -371,6 +374,9 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -
 
     let key = which.key();
     let pressed = key.clone();
+    // Only one the host has said something of: its chip names the branches.
+    let dragged = snapshot.map(|_| PullDrag::of(link));
+    let pane = main.pane();
     let body = row()
         .key("open")
         .role("link")
@@ -389,6 +395,10 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &which, &url))
         .child(icon(&icons::PULL_REQUEST, 15.0).color(color))
         .child(col().grow(1.0).min_w(0.0).gap(2.0).child(head).child(under));
+    let body = match dragged {
+        Some(dragged) => draggable(body, dragged, pane, look.kit.dark),
+        None => body,
+    };
     // The popup is drawn above the panel, by `menus`.
     let button = row_menu(look, main, link).build(&look.kit, &mut Vec::new());
     row()
@@ -401,6 +411,66 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -
         .pl(14.0 * [0.0, 1.0, 2.0, 3.0][line.depth.min(3)])
         .child(body)
         .child(button)
+}
+
+/// What a row of the list that is dragged carries: the pull request's chip.
+#[derive(Clone)]
+pub(crate) struct PullDrag {
+    pub(crate) record: Record,
+    name: String,
+}
+
+impl PullDrag {
+    fn of(link: &Link) -> Self {
+        let said = link.snapshot.clone().unwrap_or_default();
+        let subject = Subject {
+            number: link.number,
+            title: &said.title,
+            url: &link.url,
+            head: &said.head_branch,
+            base: &said.base_branch,
+            draft: said.is_draft,
+            checks: &[],
+        };
+        let mut record = pullwork::context_record(&subject);
+        if let Some(pull) = record.pull_request.as_mut() {
+            pull["state"] = said.state.clone().into();
+        }
+        Self {
+            record,
+            name: format!("#{} {}", link.number, said.title),
+        }
+    }
+}
+
+/// A row that can be let go over a message field. A press that stays where it is opens it.
+fn draggable(line: El, dragged: PullDrag, pane: PaneId, dark: bool) -> El {
+    let name = dragged.name.clone();
+    line.drag_payload(dragged)
+        .drag_preview(move |app: &App| carried(app.look(dark), &name))
+        .drag_preview_opacity(0.85)
+        .drag_threshold(DISTANCE)
+        .click_slop(DISTANCE)
+        .on_payload_drag_start(move |app: &mut App, _, _: &mut Tx| {
+            pane_view::act_in(app, pane, |app| app.dragging.path = true);
+        })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.dragging.path = false)
+}
+
+/// The row on the pointer: its number and title alone.
+fn carried(look: &Look, name: &str) -> El {
+    row()
+        .max_w(280.0)
+        .h(28.0)
+        .px(8.0)
+        .gap(6.0)
+        .items_center()
+        .radius(6.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .child(icon(&icons::PULL_REQUEST, 14.0).color(look.muted))
+        .child(text(name.to_owned()).font(SMALL).truncate().min_w(0.0))
 }
 
 /// Whether the links are of more than one repository.

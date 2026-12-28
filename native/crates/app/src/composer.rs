@@ -31,6 +31,7 @@ use crate::field::Menu;
 use crate::look::{Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
+use crate::thread_pulls_view::PullDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, failed, icons, keys, mentions,
     palette_view, pane_view, pasted_view, queue_view, surfaces,
@@ -284,6 +285,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
             crate::pane_view::act_in(app, pane, |app| app.drop_on_message(row, pane));
+        })
+        .on_payload_drop_as(move |app: &mut App, dragged: &PullDrag, _, _: &mut Tx| {
+            crate::pane_view::act_in(app, pane, |app| {
+                app.dragging.path = false;
+                if let Some(main) = app.main_mut() {
+                    main.drop_pull(dragged, None);
+                }
+            });
         })
         .on_payload_drop_as(move |app: &mut App, dragged: &TreeDrag, _, _: &mut Tx| {
             crate::pane_view::act_in(app, pane, |app| {
