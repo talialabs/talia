@@ -80,7 +80,8 @@ impl Main {
         driver == "codex"
     }
 
-    /// The message field is sent with `/feedback`. True when nothing else is to be done with it.
+    /// The message field is sent with `/feedback`, by a press of the person's: every caller is one.
+    /// True when nothing else is to be done with it.
     /// With anything attached, or to another program than Codex, it is a message as any other. A
     /// reply that waits stays for the next one.
     pub(super) fn feedback_command(&mut self) -> bool {

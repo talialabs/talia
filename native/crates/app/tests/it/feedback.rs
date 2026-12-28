@@ -1,10 +1,11 @@
 //! `/feedback` in a Codex thread: the request, the notice and what stays a message.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::feedback::Status;
-use talia_native_client::{Action, Refusal};
+use talia_native_client::send::Picture;
+use talia_native_client::{Action, Event, Refusal};
 
 use crate::ways;
 use crate::window::{actions, main_of};
@@ -72,6 +73,131 @@ fn feedback_that_fails_says_why() {
     };
     ways::reply(&mut runtime, number, Err(why.clone()));
     assert_eq!(status(&runtime), Some(Status::Failed(why.text)));
+}
+
+/// Makes the account that the field shows one of `driver`'s.
+fn account_of(runtime: &mut Runtime<App>, driver: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let (account, _) = main.usage_account().expect("an account");
+        let mut config = main.server_config().value().clone();
+        let providers = config["providers"].as_array_mut().expect("providers");
+        let one = providers
+            .iter_mut()
+            .find(|one| one["instanceId"] == account.as_str());
+        one.expect("the account")["driver"] = driver.into();
+        main.set_config(&config);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn only_the_whole_message_is_the_command() {
+    for words in [
+        "Run /feedback please",
+        "/feedbacks",
+        "From the log:\n/feedback",
+        "`/feedback`",
+    ] {
+        let mut runtime = scene("feedback");
+        say(&mut runtime, words);
+        assert!(uploads(&runtime).is_empty(), "{words:?}");
+        let sent = ways::sent(&runtime).pop().expect("a message");
+        assert_eq!(sent.1.text, words);
+    }
+}
+
+#[test]
+fn a_draft_that_is_only_there_is_not_uploaded() {
+    let mut runtime = scene("feedback");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.replace_text("/feedback");
+    });
+    ways::open(&mut runtime, "t2");
+    ways::open(&mut runtime, "t1");
+    assert_eq!(main_of(&runtime).draft_words(), "/feedback");
+    assert!(uploads(&runtime).is_empty());
+}
+
+#[test]
+fn a_link_that_brings_the_command_does_not_send_it() {
+    let mut runtime = scene("feedback");
+    runtime.state.machines.current = Some("environment".to_owned());
+    let link = "talia://threads/environment/t1?prompt=%2Ffeedback".to_owned();
+    runtime.update(move |app, tx| app.open_link(link, tx).expect("taken"));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "/feedback");
+    assert!(uploads(&runtime).is_empty());
+}
+
+#[test]
+fn an_agents_words_are_not_the_command() {
+    let mut runtime = scene("feedback-said");
+    settle(&mut runtime);
+    assert!(uploads(&runtime).is_empty());
+    assert!(main_of(&runtime).feedback_notice().is_none());
+}
+
+/// A message that was pressed for another program waits behind a picture. The account is one of
+/// Codex by the time it goes: it is still the message that was pressed.
+#[test]
+fn a_held_message_is_not_uploaded_when_it_goes() {
+    let mut runtime = scene("feedback");
+    runtime.state.clipboard = || {
+        let png = b"\x89PNG\r\n\x1a\n".to_vec();
+        Some(Picture::new("pasted.png", png).expect("a picture"))
+    };
+    runtime.click("message");
+    let mut paste = KeyEvent::from(Key::Text("v".into()));
+    paste.mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::NONE
+    };
+    runtime.key(paste);
+    settle(&mut runtime);
+    say(&mut runtime, "One");
+    let first = ways::sent(&runtime).pop().expect("sent");
+    account_of(&mut runtime, "claudeAgent");
+    say(&mut runtime, "/feedback");
+    assert_eq!(
+        ways::sent(&runtime).len(),
+        1,
+        "it waits for the one before it"
+    );
+
+    account_of(&mut runtime, "codex");
+    runtime.update(|app, _| {
+        app.main_mut().expect("a screen").heard(Event::Sent {
+            thread: first.0.clone(),
+            message: first.1.clone(),
+            sequence: 7,
+        });
+    });
+    settle(&mut runtime);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(uploads(&runtime).is_empty());
+    assert_eq!(
+        ways::sent(&runtime).pop().expect("sent").1.text,
+        "/feedback"
+    );
+}
+
+#[test]
+fn a_queued_message_saved_as_the_command_is_not_uploaded() {
+    let mut runtime = scene("queue-edit");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.replace_text("/feedback");
+    });
+    runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+    settle(&mut runtime);
+    assert!(uploads(&runtime).is_empty());
 }
 
 #[test]

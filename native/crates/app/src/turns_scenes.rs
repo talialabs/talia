@@ -10,7 +10,7 @@ use talia_native_client::thread::{
 };
 use talia_native_client::turns::banners::{Goal, Limited, RunStop};
 
-use crate::app::feedback::Status;
+use crate::app::feedback::Status as Feedback;
 use crate::app::{App, Main};
 use crate::scenes::{NOW, answer, item, show, thread_of, user};
 
@@ -210,9 +210,14 @@ fn row(main: &mut Main, change: impl FnOnce(&mut ThreadRow)) {
 
 /// A thread that Codex has worked in, for `/feedback`.
 pub(crate) fn codex(app: &mut App, dark: bool) {
+    codex_says(app, dark, "It now starts with the first reading.");
+}
+
+/// The same where the agent's answer is `words`.
+pub(crate) fn codex_says(app: &mut App, dark: bool, words: &str) {
     let items = vec![
         user("ask", "r1", "Make the fog signal start at once."),
-        answer("first-words", "r1", "It now starts with the first reading."),
+        answer("first-words", "r1", words),
     ];
     let mut thread = thread_of(items, &[("r1", RunStatus::Completed)]);
     thread.rewind = Arc::new(Facts {
@@ -248,7 +253,7 @@ pub(crate) fn codex(app: &mut App, dark: bool) {
 pub(crate) fn feedback_sent(app: &mut App, dark: bool) {
     codex(app, dark);
     if let Some(main) = app.main_mut() {
-        main.show_feedback(Status::Sent(
+        main.show_feedback(Feedback::Sent(
             "0199f2c4-7b1e-7d2a-9c11-3a5e6f7b8c9d".to_owned(),
         ));
     }

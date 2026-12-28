@@ -255,7 +255,9 @@ impl Main {
             self.notify(Notice::error(why));
             return true;
         }
-        if self.limits_command() || self.feedback_uploading() || self.feedback_command() {
+        // Not `feedback_command`: what goes through here was not all pressed just now, as a
+        // message that was held, and nothing goes to OpenAI without its own press.
+        if self.limits_command() || self.feedback_uploading() {
             return true;
         }
         let text = self.message_to_send();

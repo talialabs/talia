@@ -726,6 +726,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("banners", |app| turns_scenes::banners(app, false)),
     ("banners-dark", |app| turns_scenes::banners(app, true)),
     ("feedback", |app| turns_scenes::codex(app, false)),
+    ("feedback-said", |app| {
+        turns_scenes::codex_says(app, false, "/feedback");
+    }),
     ("feedback-sent", |app| {
         turns_scenes::feedback_sent(app, false)
     }),
