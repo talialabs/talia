@@ -539,7 +539,7 @@ pub fn loses_context(context: &Value) -> bool {
     let records = context["records"].as_array();
     records.is_some_and(|records| {
         records.iter().any(|record| match record["kind"].as_str() {
-            Some("image" | "file" | "thread" | "environment" | "terminal") => false,
+            Some("image" | "file" | "thread" | "environment" | "terminal" | "response") => false,
             // This app has nowhere to keep which pull request it is about.
             Some("review-comment") => !record["pullRequest"].is_null(),
             _ => true,
@@ -556,7 +556,7 @@ pub fn carried_context(context: &Value) -> Vec<Value> {
         .filter(|record| {
             let kind = record["kind"].as_str();
             let own = matches!(kind, Some("image" | "file"));
-            (own || matches!(kind, Some("review-comment" | "terminal")))
+            (own || matches!(kind, Some("review-comment" | "terminal" | "response")))
                 && record["contextId"].is_string()
         })
         .cloned()

@@ -37,6 +37,7 @@ const MARKDOWN = [
   "線性代數 😀 考試  with   blanks\n\nand 😀 more",
   "![a picture](x.png) after it\n\n---\n\nbelow the rule",
   "Tight\n- item then code\n\n  ```\n  inside\n  ```\n- next",
+  "## All done\n\nThe **lamp** is [lit].",
 ];
 
 const TEXTS = [

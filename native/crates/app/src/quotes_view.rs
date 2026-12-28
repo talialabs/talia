@@ -470,7 +470,7 @@ fn card(look: &Look, at: usize, quote: Quote) -> El {
 
 /// To the answer a quote is from, in this thread or in another, as a search's result goes to its
 /// message.
-fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
+pub(crate) fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
     if main.thread_id() != Some(thread) && main.view.shell.thread(thread).is_none() {
         return;
     }

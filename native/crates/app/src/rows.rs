@@ -43,8 +43,8 @@ use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, context_handoff_view, diff_stat,
     events_view, forks_view, handoff_card, icons, link_card, links_view, mcp_sign_in_card,
-    navigate_view, plan, printed, quotes_view, readable_error_view, recording_view, secret_card,
-    subagent, tables, warnings_view,
+    navigate_view, plan, printed, quotes_view, readable_error_view, recording_view, reply_view,
+    secret_card, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -967,6 +967,7 @@ fn meta(item: &Item, words: &str, ended: bool, shown: &Shown) -> El {
             "Copy answer",
             &talia_native_client::directives::shown(words),
         ))
+        .children((shown.aside.reply).then(|| reply_view::button(look, &item.id)))
         .children((shown.aside.fork).map(|busy| forks_view::button(look, &item.id, busy)))
         .children(at.map(|at| {
             text(clock(at, shown.now))

@@ -5104,6 +5104,142 @@
      }
     }
    ]
+  },
+  {
+   "markdown": "## All done\n\nThe **lamp** is [lit].",
+   "read": "All done\n\n\nThe lamp is [lit].",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "All done",
+       "from": 0,
+       "len": 8,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "All done",
+      "start": 0,
+      "end": 8,
+      "prefix": "",
+      "suffix": " The lamp is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "l done",
+       "from": 2,
+       "len": 8,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "l done",
+      "start": 2,
+      "end": 8,
+      "prefix": "Al",
+      "suffix": " The lamp is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "done",
+       "from": 4,
+       "len": 8,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "The l",
+       "from": 0,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "done\n\n\nThe l",
+      "start": 4,
+      "end": 14,
+      "prefix": "All ",
+      "suffix": "amp is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "The lamp is [lit].",
+       "from": 0,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "The lamp is [lit].",
+      "start": 9,
+      "end": 27,
+      "prefix": "All done ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e lamp ",
+       "from": 2,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e lamp ",
+      "start": 11,
+      "end": 18,
+      "prefix": "All done Th",
+      "suffix": "is [lit]."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ll done",
+       "from": 1,
+       "len": 8,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "The lamp is [lit].",
+       "from": 0,
+       "len": 18,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ll done\n\n\nThe lamp is [lit].",
+      "start": 1,
+      "end": 27,
+      "prefix": "A",
+      "suffix": ""
+     }
+    }
+   ]
   }
  ]
 }

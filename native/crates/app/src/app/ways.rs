@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use talia_native_client::turns::resume;
 
 use rune::Tx;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native_client::client::{Action, Follow, News};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::Upload;
@@ -82,6 +82,8 @@ pub(super) struct Written {
     pictures: Vec<Picture>,
     /// The files' numbers: how far they are is not a change.
     files: Vec<u64>,
+    /// The answer it replies to.
+    reply: Option<Value>,
 }
 
 impl Main {
@@ -101,6 +103,7 @@ impl Main {
             words,
             pictures: self.field.pictures.get(thread).cloned().unwrap_or_default(),
             files: files.into_iter().flatten().map(|file| file.tag).collect(),
+            reply: self.field.replies.get(thread).cloned(),
         }
     }
 
@@ -305,6 +308,8 @@ impl Main {
         let (model, access) = self.take_changes_left(&row, held.model);
         let text = writing::as_sent(&text).trim().to_owned();
         let typed = text.clone();
+        // It was pending when Send was pressed: it goes with this message, not the next one.
+        let text = self.take_reply(thread, text);
         let message = Outgoing {
             id: self.new_id("command"),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
@@ -542,6 +547,7 @@ impl Main {
         }
         let text = self.draft_words();
         if text.trim().is_empty()
+            && self.pending_reply().is_none()
             && self.pictures().is_empty()
             && self.files().is_empty()
             && !self.is_awaited(&thread)
@@ -594,6 +600,7 @@ impl Main {
         let entry = Unsent {
             comments,
             records,
+            reply: self.field.replies.remove(&thread),
             thread: self.new_id("stash"),
             written: Message {
                 text,
@@ -652,6 +659,16 @@ impl Main {
         self.restore_line_comments(&thread, entry.comments);
         self.mark_line_comments();
         self.keep_records(entry.records);
+        // Only in the thread of the answer it replies to, and a pending one stays
+        // (`useComposerStash`): no other thread has that answer.
+        let here = |reply: &Value| {
+            let of = &reply["citation"];
+            of["threadId"] == thread.as_str()
+                && of["environmentId"] == self.quotes.environment.as_str()
+        };
+        if let Some(reply) = entry.reply.filter(here) {
+            self.field.replies.entry(thread.clone()).or_insert(reply);
+        }
         for picture in &pictures {
             self.make_thumbnail(picture);
         }

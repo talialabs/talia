@@ -325,7 +325,12 @@ impl Main {
             return true;
         }
         // `/fork` as the whole message forks instead of being sent, as in the web app.
-        if text.eq_ignore_ascii_case("/fork") && !attached && self.approvals().next().is_none() {
+        let replying = self.pending_reply().is_some();
+        if text.eq_ignore_ascii_case("/fork")
+            && !attached
+            && !replying
+            && self.approvals().next().is_none()
+        {
             if self.fork_latest() {
                 self.draft.replace_text("");
             }
@@ -334,6 +339,7 @@ impl Main {
         // `/clear` as the whole message arms a fresh session and nothing is sent.
         if text.eq_ignore_ascii_case("/clear")
             && !attached
+            && !replying
             && self.fresh_offered()
             && self.message_context(&thread, &text).is_none()
         {
@@ -386,6 +392,7 @@ impl Main {
         }
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
+        let text = self.take_reply(&thread, text);
         // The comments of the diff and the side chats that the words point at.
         let context = self.with_thread_context(self.message_context(&thread, &text), &text);
         let message = Outgoing {

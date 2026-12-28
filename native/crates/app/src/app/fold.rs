@@ -118,6 +118,7 @@ impl Main {
         let mut aside = Aside::default();
         if let Row::Answer(item) | Row::Meta { item, .. } = row {
             aside.fork = self.fork_button(item);
+            aside.reply = self.reply_offered(item);
             aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
             aside.events = self.told_events(item, None);
         }

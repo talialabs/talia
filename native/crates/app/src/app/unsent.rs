@@ -276,6 +276,9 @@ impl Main {
                 one.access = chosen.access.map(str::to_owned);
             }
         }
+        for (thread, record) in &self.field.replies {
+            of(&mut all, thread).reply = Some(record.clone());
+        }
         // One that is not back yet, then those in the panes, which are newer.
         let waiting = self.unsent.edits.iter();
         let waiting = waiting.map(|(thread, edit)| (thread.clone(), edit.clone()));
@@ -340,6 +343,9 @@ impl Main {
             self.bring_back_answer(&thread, half);
         }
         self.keep_records(one.records);
+        if let Some(reply) = one.reply {
+            self.field.replies.insert(thread.clone(), reply);
+        }
         self.restore_line_comments(&thread, one.comments);
         let unsent = !one.sending.is_empty() || one.unsure;
         // What was on its way when the app ended is taken as not arrived: it goes back into the
