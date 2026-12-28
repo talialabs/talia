@@ -58,6 +58,19 @@ impl IssueTracker for Counting {
             rest,
         })
     }
+    fn reads_summaries(&self) -> bool {
+        true
+    }
+    async fn summaries(
+        &self,
+        _: Scope<'_>,
+        keys: &[&str],
+    ) -> Result<Vec<Map<String, Value>>, TrackerError> {
+        let read = self.reads.fetch_add(1, Ordering::SeqCst) + 1;
+        let summary =
+            |key: &&str| Map::from_iter([("key".into(), json!(key)), ("read".into(), json!(read))]);
+        Ok(keys.iter().map(summary).collect())
+    }
     async fn comments(&self, _: At<'_>, _: &str) -> Result<Value, TrackerError> {
         unreachable!()
     }
@@ -205,4 +218,33 @@ async fn a_read_that_failed_is_not_kept() {
     assert!(service.detail(issue(false)).await.is_err());
     assert!(service.detail(issue(false)).await.is_err());
     assert_eq!(tracker.reads.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn what_was_read_together_is_forgotten_by_a_write_and_by_a_newer_read() {
+    let tracker = Arc::new(Counting::default());
+    let clock = ManualClock::at(0);
+    let service = service(&tracker, &clock);
+    let together = async || {
+        let input = json!({
+            "projectId": "app", "tracker": "github", "scope": "Acme/App", "keys": ["7", "8"],
+        });
+        let read = service.summaries(serde_json::from_value(input).unwrap());
+        let read = read.await.unwrap();
+        [read[0]["read"].clone(), read[1]["read"].clone()]
+    };
+    assert_eq!(together().await, [1, 1]);
+    assert_eq!(together().await, [1, 1]);
+    let comment = json!({
+        "projectId": "app", "tracker": "github", "scope": "Acme/App", "key": "7", "body": "hi",
+    });
+    let comment = service.comment(serde_json::from_value(comment).unwrap());
+    assert!(comment.await.is_err());
+    // Only the one that was written to is read again.
+    assert_eq!(together().await, [2, 1]);
+    // The issue was read whole since.
+    assert_eq!(read(&service, false).await, 3);
+    assert_eq!(together().await, [4, 1]);
+    clock.advance(Duration::from_secs(30)).await;
+    assert_eq!(together().await, [5, 5]);
 }

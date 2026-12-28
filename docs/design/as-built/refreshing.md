@@ -39,20 +39,30 @@ the screen again; the native app what was lost, the lists on the screen, and the
 
 ## GitHub's side of one hour
 
-Counted before the open page and the lists had their clocks; to be counted again with the details card.
+Counted by `crates/talia-pull-requests/tests/upstream/hour.mjs`: T3 Code's own services on a scripted
+GitHub and a clock moved by hand, asked at the times above; talia's server asks the same for the same
+calls (`it::answers`, `it::against_recording`). An hour in use, one linked pull request that somebody
+works on, one linked issue. Requests, and in brackets the points of GitHub's published rule and the
+REST requests, where "free" is a 304. "Before" is the app that read once (before #339, #340 and #353).
 
-T3 Code's own `PullRequestService` on a scripted GitHub and a clock of its own, asked at the times
-above; talia's server asks the same for the same calls (`it::answers`, `it::against_recording`).
-Points by GitHub's published rule, from the query texts. "Free" is a 304.
+| One hour | Apps | T3 Code | Native before | Native now |
+|---|---|---|---|---|
+| thread open with its details card, checks at rest | 1 | 245 (122; REST 64, free 59) | 66 (63; REST 3) | 304 (181; REST 64, free 59) |
+| | 2 | 423 (182; REST 123, free 118) | 67 (64; REST 3) | 482 (241; REST 123, free 118) |
+| the same, checks running all hour | 1 | 311 (144; REST 86, free 81) | 66 (63; REST 3) | 370 (203; REST 86, free 81) |
+| | 2 | 318 (147; REST 88, free 83) | 67 (64; REST 3) | 377 (206; REST 88, free 83) |
+| list of pull requests | 1 | 40 (144; REST 4) | 4 (12; REST 1) | 40 (144; REST 4) |
+| | 2 | 77 (288; REST 5) | 7 (24; REST 1) | 77 (288; REST 5) |
+| list of issues | 1 | 12 (12) | 1 (1) | 12 (12) |
+| | 2 | 24 (24) | 2 (2) | 24 (24) |
+| app in the background | 1 or 2 | 60 (60) | 61 (61) | 61 (61) |
 
-| 20 linked, 5 watched (one with running checks), one open page with running checks, the list | Requests | GraphQL points | REST counted / free |
-|---|---|---|---|
-| T3 Code, one app | 577 | 458 | 125 / 116 |
-| T3 Code, two apps on one server | 817 | 538 | 205 / 196 |
-| native before, one app | 191 | 210 | 4 / 0 |
-| native before, two apps on one server | 191 | 210 | 4 / 0 |
-
-Of it, alone: linked 60 requests and 60 points; watched 120 and 120; the open page 361 and 134 (two
-apps: 601 and 214); the list 40 and 144, with two apps too. The native app was cheap because it did
-not look. Ten linked issues of one repository, by the clock and not run: T3 Code 10 requests and
-points each time they come into sight; native 60 an hour while in sight, 120 with two apps.
+Above T3 Code in two places. Linked issues in sight are read each minute, 60 requests of one point an
+hour for up to 64 issues of a repository, one app or two; T3 Code reads each once when it comes into
+sight (ten linked issues: ten requests each time). And one request in all for a row whose pull request
+is known by its branch, as the native app looks at rows out of sight too. In the background it is the
+server's own look at the linked pull request, each minute, in both; one that nobody touched for half an
+hour is looked at every five minutes. Pull requests an agent watches come on top, 120 an hour each at
+the most, the same in both. The second app asks 35 s after the first here; closer together they share
+more. The read of linked issues is talia's own and is put in by its rule (one request, held for 30 s),
+which `two_apps_that_look_every_minute_cost_what_one_does` tests.
