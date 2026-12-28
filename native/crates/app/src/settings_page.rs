@@ -450,7 +450,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                     .flatten(),
             )
             .chain(
-                (shown == Page::Browser)
+                (shown == Page::Browser || searching)
                     .then(|| crate::browser_import_view::dialog(look, app, window))
                     .flatten(),
             )

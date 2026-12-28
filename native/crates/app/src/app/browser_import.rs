@@ -52,7 +52,7 @@ pub(crate) struct Wizard {
     pub step: Step,
     /// The folder of the profile they are taken from.
     pub from: String,
-    pub into: Into,
+    pub into: Target,
     pub error: Option<&'static str>,
     /// macOS lets the app read by now.
     pub is_granted: bool,
@@ -65,7 +65,7 @@ pub(crate) struct Wizard {
 
 /// The profile that the cookies go into.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Into {
+pub(crate) enum Target {
     New,
     /// By its id.
     Existing(String),
@@ -238,8 +238,8 @@ impl App {
         };
         let targets = self.import_targets();
         let into = match targets.first() {
-            Some(first) if !self.can_add_profile() => Into::Existing(first.id.clone()),
-            _ => Into::New,
+            Some(first) if !self.can_add_profile() => Target::Existing(first.id.clone()),
+            _ => Target::New,
         };
         self.browser_import.wizard = Some(Wizard {
             step: Step::first(&source),
@@ -274,7 +274,7 @@ impl App {
         }
     }
 
-    pub(crate) fn choose_import_into(&mut self, into: Into) {
+    pub(crate) fn choose_import_into(&mut self, into: Target) {
         if let Some(wizard) = &mut self.browser_import.wizard {
             wizard.into = into;
             wizard.error = None;
@@ -336,8 +336,8 @@ impl App {
             return;
         };
         let (id, name) = match &wizard.into {
-            Into::New => (id, None),
-            Into::Existing(id) => match targets.into_iter().find(|one| one.id == *id) {
+            Target::New => (id, None),
+            Target::Existing(id) => match targets.into_iter().find(|one| one.id == *id) {
                 Some(one) => (one.id, Some(one.name)),
                 None => {
                     wizard.error = Some(NO_LONGER);
@@ -552,7 +552,10 @@ impl App {
             return false;
         }
         let shown = self.main().and_then(Main::settings_page);
-        if shown == Some(Page::Browser) || self.browser_import.is_importing() {
+        // The results of a search have the row too.
+        let is_found = shown == Some(Page::Home)
+            && self.main().is_some_and(|main| main.preferences.searching());
+        if shown == Some(Page::Browser) || is_found || self.browser_import.is_importing() {
             return false;
         }
         self.browser_import.adding = false;
