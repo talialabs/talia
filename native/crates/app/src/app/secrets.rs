@@ -24,6 +24,10 @@ pub struct Form {
     pub shown: Vec<bool>,
     pub busy: bool,
     pub error: Option<String>,
+    /// Saved or declined here: the card is going by the person's own hand.
+    answered: bool,
+    /// The keyboard is in the card.
+    held: bool,
     revision: u64,
 }
 
@@ -42,6 +46,8 @@ impl Form {
             shown,
             busy: false,
             error: None,
+            answered: false,
+            held: false,
             revision: 0,
         }
     }
@@ -81,7 +87,7 @@ pub struct Secrets {
     changes: u64,
     /// Takes what is typed for a card that has just gone.
     gone: Option<TextEdit>,
-    /// A card has gone, and the person has not typed into the message field since: what they
+    /// A card has gone that nobody here answered, and the person has not typed into the message field since: what they
     /// type beside it may still be meant for the card.
     went: bool,
 }
@@ -101,6 +107,17 @@ impl Secrets {
     pub(super) fn typed(&self) -> bool {
         let mut open = self.forms.values().filter(|form| !form.busy);
         open.any(|form| form.typed().any(|words| !words.is_empty()))
+    }
+
+    /// Whether the card of this item is being filled in: it has the keyboard, or words.
+    pub(super) fn begun(&self, item: &str) -> bool {
+        let form = self.form(item);
+        form.is_some_and(|form| form.held || form.typed().any(|words| !words.is_empty()))
+    }
+
+    /// A card went from under the person, and what they type may be the rest of a secret.
+    pub(crate) fn gone_under_hand(&self) -> bool {
+        self.went
     }
 
     /// Whether what is typed while no field has the keyboard must not go to the message: a secret
@@ -183,14 +200,24 @@ impl Main {
                 _ => None,
             })
             .collect();
-        let before = self.secrets.forms.len();
-        (self.secrets.forms).retain(|item, _| open.iter().any(|(one, _)| one == item));
-        self.secrets.went |= self.secrets.forms.len() < before;
+        let mut went = false;
+        (self.secrets.forms).retain(|item, form| {
+            let stays = open.iter().any(|(one, _)| one == item);
+            // An answer that is on its way is the person's own.
+            went |= !stays && !form.busy && !form.answered;
+            stays
+        });
+        self.secrets.went |= went;
         for (item, form) in open {
             if let Some(form) = form {
                 self.secrets.forms.insert(item, form);
             }
         }
+    }
+
+    /// The keyboard came into a card, or left it.
+    pub(crate) fn secret_held(&mut self, item: &str, held: bool) {
+        self.change_secret(item, |form| form.held = held);
     }
 
     /// Shows or hides what is typed into one field.
@@ -248,7 +275,10 @@ impl Main {
             form.busy = false;
             match answer {
                 // The card goes when the server says so.
-                Ok(_) => form.empty(),
+                Ok(_) => {
+                    form.empty();
+                    form.answered = true;
+                }
                 Err(refusal) => form.error = Some(told(refusal)),
             }
         });

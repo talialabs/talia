@@ -227,9 +227,9 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
 }
 
 /// The cards of this thread that ask for a secret or a link, above its field.
-fn asked_for(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> Vec<El> {
+fn asked_for(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> Option<El> {
     if !main.writes_beside(thread) {
-        return Vec::new();
+        return None;
     }
     let items = chat.view().into_iter().flat_map(|view| view.items.iter());
     let cards = items.filter_map(|item| {
@@ -242,8 +242,20 @@ fn asked_for(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> 
                     .child(card)
             })
     });
-    cards.collect()
+    let cards: Vec<El> = cards.collect();
+    // In a low pane they scroll, and the field stays.
+    (!cards.is_empty()).then(|| {
+        col()
+            .key("side-asked")
+            .max_h(CARDS_HIGH)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .children(cards)
+    })
 }
+
+/// The cards over a side chat's field are no higher than this.
+const CARDS_HIGH: f32 = 320.0;
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.
 fn writing(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
@@ -623,6 +635,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
+                main.secrets.message_typed();
             }
             composer::follow_lists(app, Some(&typed));
         })

@@ -239,7 +239,7 @@ impl Main {
         };
         if question.about == About::Card {
             // An approval does not take the place of a card that is being filled in.
-            return self.secrets.typed() || self.link_cards.dialog().is_some();
+            return self.secrets.begun(&question.request) || self.link_cards.dialog().is_some();
         }
         self.pill.answering || !self.answer_field.text.is_empty() || self.dictating_answer() || {
             self.asks.get(&question.request)

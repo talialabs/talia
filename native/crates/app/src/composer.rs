@@ -384,6 +384,10 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     let Some(main) = main.filter(|main| main.has_focus()) else {
         return false;
     };
+    // Never a letter of a secret: its field, in this pane or beside, may have lost the keyboard.
+    if main.secrets.takes_stray_keys() {
+        return false;
+    }
     // Beside a diff or a page it is the message of the same thread.
     let pane = main.talk_pane();
     let written = main.with_pane(pane, |main| {

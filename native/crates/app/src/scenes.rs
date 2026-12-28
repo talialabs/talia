@@ -771,6 +771,7 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_request_scenes::named(app, false)
     }),
     ("link", |app| link_scenes::asked(app, false)),
+    ("link-dark", |app| link_scenes::asked(app, true)),
     ("link-dialog", |app| link_scenes::dialog(app, false)),
     ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
     ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),

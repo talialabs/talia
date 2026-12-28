@@ -54,12 +54,14 @@ pub struct State {
     held: bool,
     /// What waits for an answer.
     pub(super) asks: pill_asks::State,
-    /// What the user has to do and has been closed over: of which thread, which need, and since
-    /// when. Each new one opens once, also one that is asked for again.
+    /// What the user has to do and has been closed over. Each new one opens once, also one that
+    /// is asked for again.
     shut: HashSet<Shut>,
 }
 
-type Shut = (Option<String>, String, Option<Millis>);
+/// A thread, a task that waits for the user, and since when it does: marked anew, it is another
+/// wait, as with "Done".
+type Shut = (Option<String>, String, Option<String>);
 
 /// What the pill is about. Another one is another pill: it does not stay open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -428,17 +430,28 @@ impl Main {
 
     fn pill_opens(&self, about: About) -> bool {
         if about == About::ForUser {
-            let mut needs = self.needs_of_user();
-            return needs.any(|need| !self.pill.shut.contains(&need));
+            let needs = self.needs_of_user();
+            return needs
+                .iter()
+                .any(|need| !need.iter().all(|one| self.pill.shut.contains(one)));
         }
         about.opens_itself() && !(about.asks() && self.pill.held)
     }
 
-    /// Each thing the user has to do for what runs, as the pill remembers it.
-    fn needs_of_user(&self) -> impl Iterator<Item = Shut> {
+    /// Each thing the user has to do for what runs, by the tasks that wait for it.
+    fn needs_of_user(&self) -> Vec<Vec<Shut>> {
         let thread = self.thread_id().map(str::to_owned);
-        let needs = self.background_lines().0.map(|line| line.needs());
-        { needs.into_iter().flatten() }.map(move |need| (thread.clone(), need.key, need.since))
+        let Some(line) = self.background_lines().0 else {
+            return Vec::new();
+        };
+        let marked = |id: &String| {
+            let shown = line.tasks.iter().find(|shown| shown.task.id == *id);
+            let at = shown.and_then(|shown| shown.task.needs_user_at.clone());
+            (thread.clone(), id.clone(), at)
+        };
+        { line.needs().into_iter() }
+            .map(|need| need.tasks.iter().map(marked).collect())
+            .collect()
     }
 
     /// The question in the pill while it is there to be read.
@@ -503,8 +516,7 @@ impl Main {
         }
         if about == About::ForUser {
             // Closed, these stay closed; one that comes later opens.
-            let needs: Vec<_> = self.needs_of_user().collect();
-            for need in needs {
+            for need in self.needs_of_user().into_iter().flatten() {
                 match open {
                     true => self.pill.shut.insert(need),
                     false => self.pill.shut.remove(&need),

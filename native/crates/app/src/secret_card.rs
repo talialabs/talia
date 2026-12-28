@@ -56,15 +56,18 @@ fn line(asked: &Request, look: &Look) -> El {
 }
 
 fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool) -> El {
+    // With little room the note on privacy goes under the name, which keeps its words whole.
     let title = row()
         .gap(8.0)
         .items_center()
+        .flex_wrap()
         .child(icon(&icons::KEY, 16.0).color(look.waiting))
         .child(
             text(approval_text::named(&asked.label))
                 .font(TITLE)
                 .color(look.text)
                 .grow(1.0)
+                .min_w(140.0)
                 .wrap_anywhere(),
         )
         .child(
@@ -83,9 +86,15 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look, in_
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });
+    let held = item.to_owned();
     col().py(6.0).child(
         col()
             .key("secret")
+            .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.secret_held(&held, within);
+                }
+            })
             .role("group")
             .label(approval_text::named(&asked.label))
             .padding(12.0)

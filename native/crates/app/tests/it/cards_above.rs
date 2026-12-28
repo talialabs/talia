@@ -4,10 +4,12 @@
 use std::sync::Arc;
 
 use rune::{Key, Runtime};
+use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::secret::State;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
+use crate::forks::side_faults::{hear, item, side_scene};
 use crate::mcp_sign_in::press;
 use crate::window::main_of;
 use crate::{scene, settle};
@@ -85,6 +87,27 @@ fn what_is_typed_for_a_secret_is_never_a_message() {
     runtime.click("message");
     type_in(&mut runtime, "Done");
     assert_eq!(&*main_of(&runtime).draft.text, "Done");
+}
+
+#[test]
+fn what_is_typed_for_a_side_chats_secret_is_no_message_of_the_thread() {
+    let mut runtime = side_scene("tools");
+    let card = |status: &str| {
+        let mut card = item(
+            "token",
+            "secret_request",
+            json!({"secretStatus": status, "label": "A token", "reason": "To try it"}),
+        );
+        card["threadId"] = json!("thread-aside");
+        card
+    };
+    hear(&mut runtime, &[card("pending")], &json!([]));
+    runtime.click(&field(&runtime).expect("a field over the side field"));
+    type_in(&mut runtime, "hush");
+    hear(&mut runtime, &[card("cancelled")], &json!([]));
+    assert!(field(&runtime).is_none());
+    type_in(&mut runtime, "4471");
+    assert_eq!(&*main_of(&runtime).draft.text, "");
 }
 
 #[test]
