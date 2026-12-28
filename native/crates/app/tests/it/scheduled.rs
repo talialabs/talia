@@ -1628,3 +1628,21 @@ fn a_project_of_another_machine_does_not_follow_to_a_page_of_a_picked_one() {
     assert!(!shown.contains("Unavailable project"), "{shown}");
     assert!(shown.contains("All projects"), "{shown}");
 }
+
+#[test]
+fn no_task_is_made_for_a_chosen_project_that_was_deleted() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let project = main.scheduled_task("dependencies").expect("listed");
+    let project = project.project.clone();
+    main.set_settings_scope(Some(project.clone()));
+    settle(&mut runtime);
+    assert_eq!(disabled(&runtime, "new-task"), Some(false));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut shell = (*main.view.shell).clone();
+    shell.projects.retain(|one| one.id != project);
+    main.view.shell = std::sync::Arc::new(shell);
+    settle(&mut runtime);
+    assert_eq!(disabled(&runtime, "new-task"), Some(true));
+    assert!(runtime.find("no-matching-tasks").is_some());
+}
