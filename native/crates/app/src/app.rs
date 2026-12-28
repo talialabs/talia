@@ -71,6 +71,8 @@ pub mod everywhere;
 mod families;
 pub mod fault_reports;
 pub mod favicons;
+/// `/feedback` in a Codex thread.
+pub mod feedback;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -767,6 +769,7 @@ pub struct Main {
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
     pub ways: ways::State,
+    pub(crate) feedback: feedback::State,
     recall: recall::State,
     pub glance: glance::State,
     issue_watch: issue_watch::State,
@@ -2280,6 +2283,7 @@ impl Main {
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
+            feedback: feedback::State::default(),
             recall: recall::State::default(),
             glance: glance::State::default(),
             issue_watch: issue_watch::State::default(),
