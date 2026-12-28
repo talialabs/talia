@@ -67,6 +67,18 @@ for (const where of ["mac", "linux", "linux-remote"]) {
   };
 }
 
+// Which app is better, row by row, against the run before. All of this is before anything is written.
+const target = join(import.meta.dirname, "benchmarks.json");
+const winners = (all) => new Map(Object.entries(all).flatMap(([where, { groups }]) => groups.flatMap(({ heading, rows }) => rows.map((one) => [`${where}, ${heading.replace(/ \(.*/, "")}: ${one.label}`, `${one.better ?? "nobody"} (talia ${one.shown[1]}, T3 Code ${one.shown[0]})`]))));
+const before = winners(json(target).setups);
+const now = winners(setups);
+for (const [row, who] of now) if (before.get(row)?.split(" (")[0] !== who.split(" (")[0]) console.log(`CHANGED ${row}: ${before.get(row) ?? "not there"} -> ${who}`);
+// A row in which an app has no good round is named on the page. One that is not in the run at all: only some groups were measured.
+const named = new Set(Object.entries(setups).flatMap(([where, { left = [] }]) => left.map(([label]) => `${where}, ${label}`)));
+const gone = [...before.keys()].filter((row) => !now.has(row));
+for (const row of gone) console.log(`GONE ${row}`);
+if (gone.some((row) => !named.has(row)) && !process.env.ROWS_GONE) throw new Error("rows are missing, so this is not a whole run. If they were renamed or taken out on purpose: ROWS_GONE=1");
+
 // One step, in the round of all machines that is nearest to the middle of its app.
 const STEP = "open-600";
 const middles = setups.mac.groups.flatMap(({ rows }) => rows).find(({ label }) => label === "600 items, first time").middle;
@@ -84,14 +96,6 @@ for (const [i, app] of APPS.entries()) {
   example[app] = { round: one.round, shown: Math.round(one.shown_ms), changed: one.changed, curve: curve.filter(([, left], i) => i === 0 || left !== curve[i - 1][1]).map(([ms, left]) => [Math.round(ms), left]) };
   for (const when of ["before", "shown"]) execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(one.part, "pictures", files(app), `r${one.round}-${STEP}-${when}.png`), "-c:v", "libwebp", "-quality", "82", join(import.meta.dirname, "src/app", `bench-${files(app).toLowerCase()}-${when}.webp`)]);
 }
-// Which app is better, row by row, against the run before
-const target = join(import.meta.dirname, "benchmarks.json");
-const winners = (all) => new Map(Object.entries(all).flatMap(([where, { groups }]) => groups.flatMap(({ heading, rows }) => rows.map((one) => [`${where}, ${heading.replace(/ \(.*/, "")}: ${one.label}`, `${one.better ?? "nobody"} (talia ${one.shown[1]}, T3 Code ${one.shown[0]})`]))));
-const before = winners(json(target).setups);
-const now = winners(setups);
-for (const [row, who] of now) if (before.get(row)?.split(" (")[0] !== who.split(" (")[0]) console.log(`CHANGED ${row}: ${before.get(row) ?? "not there"} -> ${who}`);
-for (const row of before.keys()) if (!now.has(row)) console.log(`GONE ${row}`);
-
 const text = JSON.stringify({ run: Number(run), ...about, setups, example }, null, 1).replace(/\[\s+([^[\]{}]*?)\s+\]/g, (_, inside) => `[${inside.replace(/\s*\n\s*/g, " ")}]`);
 writeFileSync(target, `${text}\n`);
 
