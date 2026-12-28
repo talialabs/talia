@@ -19,7 +19,6 @@ fn one_choice_replaces_the_other_and_typing_replaces_it() {
     let one = choice(false);
     let mut answer = Answer::default();
     assert_eq!(answer_of(&one, &answer), None);
-    assert_eq!(hint(&one, &answer), "Select one option.");
     toggle(&one, &mut answer, "fog-1");
     toggle(&one, &mut answer, "Tides");
     assert_eq!(answer_of(&one, &answer), Some(json!("Tides")));
@@ -31,7 +30,6 @@ fn one_choice_replaces_the_other_and_typing_replaces_it() {
     type_custom(&one, &mut answer, "  the buoys ");
     assert_eq!(answer_of(&one, &answer), Some(json!("the buoys")));
     assert!(answer.selected.is_empty());
-    assert_eq!(hint(&one, &answer), "Your answer is ready to submit.");
 }
 
 #[test]

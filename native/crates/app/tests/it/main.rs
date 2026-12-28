@@ -18,6 +18,7 @@ mod add_project;
 mod alerts;
 mod annotation_card;
 mod answer_covered;
+mod answer_files;
 mod answer_keys;
 mod answer_twice;
 mod app_sign_in;

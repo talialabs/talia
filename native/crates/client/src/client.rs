@@ -361,6 +361,8 @@ pub enum Event {
     Failed { reason: String },
     /// The same, where there are words for what it was.
     FailedAt { title: &'static str, reason: String },
+    /// The server has taken the answer to an approval or a question, or that it was dismissed.
+    Taken { request: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
     /// text that belongs back into the message field.
     NotAnswered {

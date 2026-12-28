@@ -200,6 +200,12 @@ impl Main {
         waiting.filter(|one| one.thread == thread).count()
     }
 
+    /// Whose messages wait for a picture or a file.
+    pub(super) fn coming_for(&self) -> impl Iterator<Item = String> {
+        let waiting = self.field.coming.waiting.iter();
+        waiting.map(|one| one.thread.clone())
+    }
+
     /// The number of the last picture that was begun beside the window.
     pub(super) fn pictures_begun(&self) -> u64 {
         self.field.coming.tags
