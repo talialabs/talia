@@ -33,6 +33,49 @@ pub enum Place {
     Existing,
 }
 
+/// An example offered while there is no task (`scheduledTaskTemplates.ts`).
+#[derive(Debug)]
+pub struct Template {
+    pub id: &'static str,
+    /// When it runs, in words.
+    pub badge: &'static str,
+    pub title: &'static str,
+    /// Also the task's prompt.
+    pub about: &'static str,
+    pub every: Every,
+}
+
+#[derive(Debug)]
+pub enum Every {
+    /// At this time on these days, Sunday first.
+    Day(&'static str, [bool; 7]),
+    Minutes(u32),
+}
+
+pub static TEMPLATES: [Template; 3] = [
+    Template {
+        id: "dependency-check",
+        badge: "Daily at 02:00",
+        title: "Nightly dependency check",
+        about: "Update outdated dependencies and open a PR if tests pass.",
+        every: Every::Day("02:00", [true; 7]),
+    },
+    Template {
+        id: "triage-issues",
+        badge: "Weekdays at 09:30",
+        title: "Triage new issues",
+        about: "Label and summarize issues opened since yesterday.",
+        every: Every::Day("09:30", [false, true, true, true, true, true, false]),
+    },
+    Template {
+        id: "flaky-tests",
+        badge: "Every 6 hours",
+        title: "Watch flaky tests",
+        about: "Rerun the flaky suite and report tests that failed twice.",
+        every: Every::Minutes(360),
+    },
+];
+
 /// What is typed into the form.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Typed {
@@ -84,6 +127,29 @@ impl Form {
             hook: webhook::opened(&Value::Null).1,
             ..Typed::default()
         };
+        (form, typed)
+    }
+
+    /// A new task that starts as an example says.
+    #[must_use]
+    pub fn from_template(
+        project: &str,
+        model: Option<ModelSelection>,
+        template: &Template,
+    ) -> (Self, Typed) {
+        let (mut form, mut typed) = Self::new(project, model);
+        template.title.clone_into(&mut typed.title);
+        template.about.clone_into(&mut typed.prompt);
+        match template.every {
+            Every::Day(time, days) => {
+                time.clone_into(&mut typed.time);
+                form.days = days;
+            }
+            Every::Minutes(minutes) => {
+                form.mode = Mode::Interval;
+                typed.minutes = minutes.to_string();
+            }
+        }
         (form, typed)
     }
 
@@ -469,5 +535,33 @@ mod tests {
             json!({"type": "interval", "everyMs": 90_000})
         );
         assert!(Form::edit_in(&stored(json!({"type": "on_the_moon"})), &zone()).is_none());
+    }
+
+    #[test]
+    fn the_examples_are_upstreams_and_save_their_own_schedule() {
+        let web: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/task-templates.json"
+        ))
+        .unwrap();
+        let web = web.as_array().unwrap();
+        assert_eq!(web.len(), TEMPLATES.len());
+        for (theirs, ours) in web.iter().zip(&TEMPLATES) {
+            assert_eq!(theirs["id"], ours.id);
+            assert_eq!(theirs["badge"], ours.badge);
+            assert_eq!(theirs["title"], ours.title);
+            assert_eq!(theirs["description"], ours.about);
+            let (form, typed) = Form::from_template("p1", Some(model()), ours);
+            let saved = form.save_in(&typed, None, None, &zone()).unwrap();
+            // The web app's form leaves out a list of every day, and so does this one.
+            let mut wanted = theirs["schedule"].clone();
+            if wanted["weekdays"]
+                .as_array()
+                .is_some_and(|days| days.len() == 7)
+            {
+                wanted.as_object_mut().unwrap().remove("weekdays");
+            }
+            assert_eq!(saved["schedule"], wanted, "{}", ours.id);
+            assert_eq!(saved["prompt"], ours.about);
+        }
     }
 }

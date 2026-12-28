@@ -9,6 +9,8 @@ use talia_native::app::webhook::Hook;
 use talia_native::connect_switch_scenes;
 use talia_native::scheduled_scenes::{delivery, delivery_list, list};
 use talia_native::{SIZE, host_with};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::schedule_form::Mode;
 use talia_native_client::scheduled::Schedule;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
@@ -149,6 +151,49 @@ fn the_page_says_when_there_is_nothing_or_no_list() {
     let said = said(&runtime);
     assert!(said.contains("Could not load scheduled tasks"), "{said}");
     assert!(said.contains("The scheduler is off."), "{said}");
+}
+
+#[test]
+fn an_example_opens_as_a_new_task_that_is_filled_in() {
+    let mut runtime = shown();
+    told(&mut runtime, json!({"tasks": [], "timeZone": "Etc/UTC"}));
+    let page = said(&runtime);
+    assert!(page.contains("Start from an example"), "{page}");
+    assert!(page.contains("How a run works"), "{page}");
+
+    click(&mut runtime, "template-flaky-tests");
+    let editor = main_of(&runtime).task_editor().expect("the dialog");
+    assert_eq!(editor.form.mode, Mode::Interval);
+    let dialog = said(&runtime);
+    assert!(dialog.contains("Watch flaky tests"), "{dialog}");
+}
+
+#[test]
+fn a_session_that_may_only_read_is_offered_no_example() {
+    let mut runtime = scene("scheduled-read-only");
+    told(&mut runtime, json!({"tasks": [], "timeZone": "Etc/UTC"}));
+    let page = said(&runtime);
+    assert!(page.contains("How a run works"), "{page}");
+    assert!(runtime.find("template-flaky-tests").is_none());
+}
+
+#[test]
+fn an_example_is_for_a_machine_that_takes_a_task() {
+    let mut runtime = two_machines();
+    for environment in ["env-desk", "env-tower"] {
+        let screen = if environment == "env-tower" {
+            runtime.state.scripted_aside(environment).expect("Tower")
+        } else {
+            runtime.state.main_mut().expect("Desk")
+        };
+        screen.set_scheduled(&json!({"tasks": [], "timeZone": "Etc/UTC"}));
+    }
+    let desk = runtime.state.main_mut().expect("Desk");
+    desk.view.connection = Connection::Connecting { failures: 1 };
+    settle(&mut runtime);
+    click(&mut runtime, "template-flaky-tests");
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    assert!(tower.task_editor().is_some(), "the dialog is Tower's");
 }
 
 #[test]

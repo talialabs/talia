@@ -1,8 +1,9 @@
 //! The "Scheduled tasks" page of the settings: the server's tasks, and what can be done with one.
 
-use rune::{El, Tx, col, el, row, text};
+use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::schedule_form;
 use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
@@ -22,8 +23,8 @@ const ABOUT: &str = "A task runs a prompt on a schedule, in a project checkout o
 pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
     let machines = app.listed_machines(main);
     let content = match main.scheduled() {
-        _ if !machines.is_empty() => every_list(look, &machines, layer, now),
-        Some(list) if list.tasks.is_empty() => notice(look, "No scheduled tasks yet", ABOUT),
+        _ if !machines.is_empty() => every_list(look, main, &machines, layer, now),
+        Some(list) if list.tasks.is_empty() => nothing(look, takes_tasks(main).then_some(None)),
         Some(list) => {
             let zone = list.zone.as_deref();
             let rows = (list.tasks.iter().enumerate()).map(|(index, task)| {
@@ -97,7 +98,13 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
 
 /// Each machine's tasks under its name and state, and after them a line for the machines that
 /// have none to show.
-fn every_list(look: &Look, machines: &[Listed], layer: &mut Vec<El>, now: Millis) -> El {
+fn every_list(
+    look: &Look,
+    main: &Main,
+    machines: &[Listed],
+    layer: &mut Vec<El>,
+    now: Millis,
+) -> El {
     let (mut away, mut loading, mut failed, mut none) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut groups = Vec::new();
@@ -153,7 +160,14 @@ fn every_list(look: &Look, machines: &[Listed], layer: &mut Vec<El>, now: Millis
     }
     let instead = match (listed, loading.is_empty()) {
         (false, false) => Some(notice(look, "Loading scheduled tasks…", "").role("status")),
-        (false, true) if !none.is_empty() => Some(notice(look, "No scheduled tasks yet", ABOUT)),
+        (false, true) if !none.is_empty() => {
+            // As the web app: the shown machine where it takes a task, else the first that does.
+            let taking = |one: &&Listed| one.screen.is_some_and(takes_tasks);
+            let other = || machines.iter().find(taking);
+            let there = (takes_tasks(main).then_some(None))
+                .or_else(|| other().map(|one| one.elsewhere.map(str::to_owned)));
+            Some(nothing(look, there))
+        }
         _ => None,
     };
     let lines = [
@@ -187,6 +201,106 @@ fn machine_row(look: &Look, screen: &Main, elsewhere: Option<&str>, label: &str)
         .child(strong(look, label.to_owned()))
         .child(el().grow(1.0))
         .child(text("Connected").font(TINY).color(look.muted))
+}
+
+/// A new task can be made on the machine of this screen now.
+fn takes_tasks(screen: &Main) -> bool {
+    matches!(screen.view.connection, Connection::Connected { .. }) && screen.may_operate()
+}
+
+/// What stands where there is no task: what a task is, examples to start from and how one runs.
+/// `there`: the machine an example's task is for, with None inside for the shown one; none where no
+/// machine takes a task.
+fn nothing(look: &Look, there: Option<Option<String>>) -> El {
+    let examples = there.map(|there| {
+        let rows = (schedule_form::TEMPLATES.iter()).map(|template| {
+            let sign = match template.id {
+                "dependency-check" => &icons::PACKAGE,
+                "triage-issues" => &icons::INBOX,
+                _ => &icons::FLASK,
+            };
+            let badge = text(template.badge).font(TINY).color(look.muted);
+            let there = there.clone();
+            let start = Button::new("Use template")
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.new_task_from(template);
+                    }
+                    if let Some(there) = &there {
+                        app.move_new_task(there);
+                    }
+                })
+                .key(format!("template-{}", template.id));
+            // In a narrow window the two go under the words together.
+            let then = row().gap(10.0).items_center().child(badge).child(start);
+            tile(look, sign, template.title, template.about)
+                .flex_wrap()
+                .child(then)
+        });
+        tiles(look, "Start from an example", rows.collect())
+    });
+    let runs = [
+        (
+            &icons::ALARM,
+            "On schedule",
+            "The task starts at its time as long as the environment is running.",
+        ),
+        (
+            &icons::BRANCH,
+            "In its workspace",
+            "A project checkout or a fresh worktree, with the model you chose.",
+        ),
+        (
+            &icons::MESSAGES,
+            "As a thread",
+            "It lands in the sidebar as a thread, like any other run.",
+        ),
+    ];
+    let runs = runs.map(|(sign, title, about)| tile(look, sign, title, about));
+    col()
+        .key("no-tasks")
+        .gap(12.0)
+        .child(notice(look, "No scheduled tasks yet", ABOUT))
+        .children(examples)
+        .child(tiles(look, "How a run works", runs.into()))
+}
+
+/// A sign, a title and what it says.
+fn tile(look: &Look, sign: &'static Icon, title: &str, about: &str) -> El {
+    let said = col()
+        .grow(1.0)
+        .flex_basis(220.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(strong(look, title))
+        .child(words(look, about));
+    row()
+        .px(16.0)
+        .py(10.0)
+        .gap(10.0)
+        .items_center()
+        .child(icon(sign, 16.0).color(look.muted))
+        .child(said)
+}
+
+/// Tiles under a heading, in one frame.
+fn tiles(look: &Look, title: &str, rows: Vec<El>) -> El {
+    let rows = (rows.into_iter().enumerate()).map(|(index, one)| {
+        if index == 0 {
+            one
+        } else {
+            one.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+        }
+    });
+    let frame = col()
+        .radius(12.0)
+        .border(1.0, look.line)
+        .fill(look.raised)
+        .children(rows.collect::<Vec<_>>());
+    col().gap(8.0).child(heading(look, title)).child(frame)
 }
 
 /// What stands where there is no list.

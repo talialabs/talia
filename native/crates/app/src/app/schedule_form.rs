@@ -176,6 +176,13 @@ impl Main {
         self.open_task_editor(form, typed);
     }
 
+    pub fn new_task_from(&mut self, template: &schedule_form::Template) {
+        let project = self.new_task_project();
+        let model = self.task_model(&project);
+        let (form, typed) = Form::from_template(&project, model, template);
+        self.open_task_editor(form, typed);
+    }
+
     /// Gives a task that has no model the one its project starts with: the form can be open before
     /// the server has looked at its providers. The web app reads it whenever it draws the form.
     pub(super) fn aim_new_task(&mut self) {

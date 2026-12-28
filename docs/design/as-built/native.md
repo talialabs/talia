@@ -7262,3 +7262,9 @@ line of the message field: the machine where there are several, the checkout, an
 list (`choose::context`). The line then has no branch button. `menu_under` says which button opened
 the branches' list, as the details card has a branch's row too. The checkout is words only: the web
 app's choice between checkout and new worktree for a thread without a message yet is not there.
+
+## Scheduled tasks with none yet
+
+The page says what a task is, offers upstream's three examples (`schedule_form::TEMPLATES`, held
+against `scheduledTaskTemplates.ts` by `task_templates.mjs`), where a task may be made, and says how
+a run works. A press opens the dialog of a new task, filled in.
