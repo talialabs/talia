@@ -13,10 +13,33 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::model_list::{self, Entry, Line};
+use talia_native_client::text_generators::Generator;
 use talia_native_client::wire::ModelSelection;
 
 use crate::app::Main;
 use crate::app::everywhere::Elsewhere;
+
+/// A line that the keys can be at, by what it is: the lines under a list change while it is open,
+/// as when a favourite is marked or an account comes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Model(String, String),
+    /// A group, by its key.
+    Group(String),
+    Any,
+}
+
+impl Mark {
+    pub(crate) fn of(line: &Line<'_>) -> Self {
+        match line {
+            Line::Model { entry, model, .. } => {
+                Self::Model(entry.instance.clone(), model.slug.clone())
+            }
+            Line::Backend { key, .. } | Line::Older { key, .. } => Self::Group(key.clone()),
+            Line::Any { .. } => Self::Any,
+        }
+    }
+}
 
 pub struct State {
     /// What was typed to find a model.
@@ -25,9 +48,9 @@ pub struct State {
     tab: Option<String>,
     /// The groups that show their models.
     open: HashSet<String>,
-    /// The line Enter takes, among those it can: none until a key, a search or the pointer goes to
-    /// one, so that Enter in a list that was only opened changes nothing.
-    at: Option<usize>,
+    /// The line Enter takes: none until a key, a search or the pointer goes to one, so that Enter
+    /// in a list that was only opened changes nothing.
+    at: Option<Mark>,
     /// The pointer went to that line, and takes the mark away with it.
     pointed: bool,
 }
@@ -60,19 +83,55 @@ pub(crate) struct Offer {
     pub(crate) chosen: Option<ModelSelection>,
 }
 
+/// What a model has to be able to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Job {
+    /// Work in a thread, as every account can.
+    Agent,
+    /// Write a short text.
+    Writes,
+    /// Read a checkout by itself, and write about it.
+    Investigates,
+}
+
+impl Job {
+    /// Whether a provider, as the server tells of it, can do it. Every one writes text but those
+    /// that say they do not, and only a coding agent reads a checkout.
+    pub(crate) fn is_for(self, provider: &Value) -> bool {
+        let writes = provider["supportsTextGeneration"] != false;
+        match self {
+            Self::Agent => true,
+            Self::Writes => writes,
+            Self::Investigates => writes && provider["investigatesCheckout"] != false,
+        }
+    }
+}
+
 /// What a pick in a place does.
 pub(crate) type Take = Box<dyn Fn(&mut Main, ModelSelection)>;
+
+/// What leaves a place without a model.
+pub(crate) type Clear = Box<dyn Fn(&mut Main)>;
 
 /// A place outside the message field where a model and its options are picked.
 pub(crate) struct Place {
     /// What the keys of the model's button and list begin with.
-    pub(crate) model: &'static str,
-    /// The same of its options.
-    pub(crate) options: &'static str,
+    pub(crate) model: Cow<'static, str>,
+    /// The same of its options. None where only the model is picked.
+    pub(crate) options: Option<&'static str>,
     /// What the model is for.
     pub(crate) name: &'static str,
     /// The list can lead to the providers' page, where one has to be set up.
     pub(crate) sets_up: bool,
+    /// The pick is saved on the other machines of the page too, which have to have the model for
+    /// this. None where it is this machine's alone.
+    pub(crate) shared: Option<Job>,
+    /// What the button says while no model is chosen.
+    pub(crate) unset: &'static str,
+    /// Goes back to that. Where there is such a way, those words are the list's first line.
+    pub(crate) clear: Option<Clear>,
+    /// The model that is used while none is chosen: the list opens at its account.
+    pub(crate) instead: Option<ModelSelection>,
     /// Asked again whenever the list is drawn or a key is pressed in it: a favourite marked there
     /// and a provider that comes meanwhile are in it.
     pub(crate) read: Box<dyn Fn(&Main) -> Offer>,
@@ -87,11 +146,32 @@ pub(crate) enum Part {
 }
 
 impl Place {
+    /// A place with a model alone, which concerns this machine.
+    pub(crate) fn new(
+        model: impl Into<Cow<'static, str>>,
+        name: &'static str,
+        read: impl Fn(&Main) -> Offer + 'static,
+        take: impl Fn(&mut Main, ModelSelection) + 'static,
+    ) -> Self {
+        Self {
+            model: model.into(),
+            options: None,
+            name,
+            sets_up: false,
+            shared: None,
+            unset: "None",
+            clear: None,
+            instead: None,
+            read: Box::new(read),
+            take: Box::new(take),
+        }
+    }
+
     /// The key of the button that opens a list, without the `-trigger` every select's ends in.
-    pub(crate) fn key(&self, part: Part) -> &'static str {
+    pub(crate) fn key(&self, part: Part) -> &str {
         match part {
-            Part::Model => self.model,
-            Part::Options => self.options,
+            Part::Model => &self.model,
+            Part::Options => self.options.unwrap_or_default(),
         }
     }
 }
@@ -113,6 +193,8 @@ pub(crate) struct Open<'a> {
     pub(crate) place: Option<&'a Rc<Place>>,
     /// The other machines a pick is saved on.
     elsewhere: &'a [Elsewhere],
+    /// This one's text generators, where there are others to compare them with.
+    generators: Vec<Generator>,
 }
 
 impl Open<'_> {
@@ -137,17 +219,24 @@ impl Open<'_> {
     /// What the list shows now.
     pub(crate) fn lines(&self) -> Vec<Line<'_>> {
         let list = &self.catalog.list;
-        list.lines(
-            self.tab(),
-            self.query(),
-            self.chosen_pair(),
-            &self.state.open,
-        )
+        let query = self.query();
+        let mut lines = list.lines(self.tab(), query, self.chosen_pair(), &self.state.open);
+        let place = self.place.filter(|place| place.clear.is_some());
+        let words = place.map(|place| place.unset);
+        let typed = query.trim().to_lowercase();
+        if let Some(words) = words.filter(|words| words.to_lowercase().contains(&typed)) {
+            lines.insert(0, Line::Any { words });
+        }
+        lines
     }
 
     /// Why a model cannot be picked here (`useScopedModelDisabledReason`).
     pub(crate) fn why_not(&self, instance: &str, slug: &str) -> Option<String> {
-        let lacks = { self.elsewhere.iter() }.find(|one| !one.has(instance, slug))?;
+        let job = self.place?.shared?;
+        let driver = { self.catalog.list.provider(instance) }.map_or("", |one| one.driver.as_str());
+        let api = self.generators.iter().find(|one| one.id == instance);
+        let mut others = self.elsewhere.iter();
+        let lacks = others.find(|one| !one.can(job, (instance, driver, slug), api))?;
         Some(format!(
             "This model is unavailable on {}. Select that environment to choose its model \
              separately.",
@@ -162,7 +251,7 @@ impl Open<'_> {
                 self.why_not(&entry.instance, &model.slug).is_none()
             }
             Line::Backend { unavailable, .. } => unavailable.is_none(),
-            Line::Older { .. } => true,
+            Line::Older { .. } | Line::Any { .. } => true,
         }
     }
 
@@ -174,14 +263,18 @@ impl Open<'_> {
 
     /// Where the keys are, among the lines that can be taken.
     pub(crate) fn at(&self) -> Option<usize> {
-        self.state.at.filter(|at| *at < self.taken().len())
+        let at = self.state.at.as_ref()?;
+        self.taken().iter().position(|line| Mark::of(line) == *at)
     }
 
     /// The tab and the open groups the list begins with: the favourites, else the chosen model's
     /// provider, else the first that can be used.
     fn first(&self) -> (Option<String>, HashSet<String>) {
         let list = &self.catalog.list;
-        let chosen = self.chosen_pair();
+        let instead = self.place.and_then(|place| place.instead.as_ref());
+        let instead = instead.filter(|_| self.chosen.is_none());
+        let instead = instead.map(|one| (one.instance_id.as_str(), one.model.as_str()));
+        let chosen = instead.unwrap_or_else(|| self.chosen_pair());
         let tab = list.first_tab(chosen).and_then(|tab| {
             if list.provider(&tab).is_some() || self.whose == Whose::Message {
                 return Some(tab);
@@ -206,17 +299,30 @@ impl Main {
                 chosen: Some(self.menu_selection()?),
                 place: None,
                 elsewhere: &[],
+                generators: Vec::new(),
             },
             Whose::Place => {
                 let picking = self.settings.picking.as_ref()?;
                 let offer = (picking.place.read)(self);
+                let shared = picking.place.shared.is_some();
+                let elsewhere = if shared {
+                    self.settings_elsewhere()
+                } else {
+                    &[]
+                };
+                let generators = if elsewhere.is_empty() {
+                    Vec::new()
+                } else {
+                    self.generators()
+                };
                 Open {
                     whose,
                     state: &picking.models,
                     catalog: Cow::Owned(offer.catalog),
                     chosen: offer.chosen.map(Cow::Owned),
                     place: Some(&picking.place),
-                    elsewhere: self.settings_elsewhere(),
+                    elsewhere,
+                    generators,
                 }
             }
         })
@@ -248,6 +354,12 @@ impl Main {
         self.settings.picking.as_ref()
     }
 
+    /// Whether this list of a place is the one that is open.
+    pub(crate) fn picks_in(&self, place: &Place, part: Part) -> bool {
+        let open = self.picking().filter(|one| one.part == part);
+        open.is_some_and(|one| one.place.key(part) == place.key(part))
+    }
+
     /// What is typed to find a model in the list of a setting.
     pub(crate) fn place_search(&mut self) -> Option<&mut TextEdit> {
         { self.settings.picking.as_mut() }.map(|one| &mut one.models.search)
@@ -255,8 +367,7 @@ impl Main {
 
     /// Opens a list of a place, or closes it if it is the one that is open. True when it is open.
     pub(crate) fn toggle_place(&mut self, place: &Rc<Place>, part: Part) -> bool {
-        let key = place.key(part);
-        let was = { self.picking() }.is_some_and(|one| one.place.key(one.part) == key);
+        let was = self.picks_in(place, part);
         self.close_choice();
         if was {
             return false;
@@ -277,7 +388,7 @@ impl Main {
         self.models.tab.as_deref()
     }
 
-    fn mark_line(&mut self, whose: Whose, at: Option<usize>) {
+    fn mark_line(&mut self, whose: Whose, at: Option<Mark>) {
         if let Some(state) = self.models_mut(whose) {
             state.at = at;
             state.pointed = false;
@@ -298,14 +409,17 @@ impl Main {
     pub(crate) fn models_searched(&mut self, whose: Whose) {
         let at = self.open_models(whose).and_then(|open| {
             if !open.query().trim().is_empty() {
-                let first = open.lines().first().is_some_and(|line| open.takes(line));
-                return first.then_some(0);
+                let lines = open.lines();
+                let first = lines.first().filter(|line| open.takes(line));
+                return first.map(Mark::of);
             }
             let taken = open.taken();
-            taken.iter().position(|line| {
-                matches!(line, Line::Model { entry, model, .. }
-                    if open.is_chosen(&entry.instance, &model.slug))
-            })
+            let chosen = taken.iter().find(|line| match line {
+                Line::Model { entry, model, .. } => open.is_chosen(&entry.instance, &model.slug),
+                Line::Any { .. } => open.chosen.is_none(),
+                _ => false,
+            });
+            chosen.map(Mark::of)
         });
         self.mark_line(whose, at);
     }
@@ -313,19 +427,22 @@ impl Main {
     /// The arrows go round the lines, from the first or the last where none is marked.
     pub(crate) fn move_model(&mut self, whose: Whose, down: bool) {
         let to = self.open_models(whose).and_then(|open| {
-            let taken = open.taken().len();
-            match open.at() {
-                _ if taken == 0 => None,
-                None => Some(if down { 0 } else { taken - 1 }),
-                Some(at) if down => Some((at + 1) % taken),
-                Some(at) => Some((at + taken - 1) % taken),
-            }
+            let lines = open.taken();
+            let taken = lines.len();
+            let to = match open.at() {
+                _ if taken == 0 => return None,
+                None if down => 0,
+                None => taken - 1,
+                Some(at) if down => (at + 1) % taken,
+                Some(at) => (at + taken - 1) % taken,
+            };
+            lines.get(to).map(Mark::of)
         });
         self.mark_line(whose, to);
     }
 
     /// The pointer moves over a line, or left the list.
-    pub(crate) fn point_model(&mut self, whose: Whose, at: Option<usize>) {
+    pub(crate) fn point_model(&mut self, whose: Whose, at: Option<Mark>) {
         let Some(state) = self.models_mut(whose) else {
             return;
         };
@@ -376,26 +493,16 @@ impl Main {
     /// (Shift) adds the model to those a new thread's message goes to, or takes it away, and the
     /// list stays.
     pub(crate) fn take_model_line(&mut self, whose: Whose, add: bool) {
-        /// What stands on a line.
-        enum On {
-            Model(String, String),
-            Group(String),
-        }
-        let on = self.open_models(whose).and_then(|open| {
-            let line = open.taken().into_iter().nth(open.at()?)?;
-            Some(match line {
-                Line::Model { entry, model, .. } => {
-                    On::Model(entry.instance.clone(), model.slug.clone())
-                }
-                Line::Backend { key, .. } | Line::Older { key, .. } => On::Group(key),
-            })
-        });
+        let on = { self.open_models(whose) }
+            .filter(|open| open.at().is_some())
+            .and_then(|open| open.state.at.clone());
         match on {
-            Some(On::Model(instance, slug)) if add && self.adds_models(whose) => {
+            Some(Mark::Model(instance, slug)) if add && self.adds_models(whose) => {
                 self.toggle_model(&instance, &slug);
             }
-            Some(On::Model(instance, slug)) => self.take_model(whose, &instance, &slug),
-            Some(On::Group(key)) => self.toggle_model_group(whose, &key),
+            Some(Mark::Model(instance, slug)) => self.take_model(whose, &instance, &slug),
+            Some(Mark::Group(key)) => self.toggle_model_group(whose, &key),
+            Some(Mark::Any) => self.take_none(),
             None => {}
         }
     }
@@ -441,6 +548,14 @@ impl Main {
         }
     }
 
+    /// Takes the line before the models: none of them is chosen any more. Closes the list.
+    pub(crate) fn take_none(&mut self) {
+        let place = self.settings.picking.take().map(|one| one.place);
+        if let Some(clear) = place.as_ref().and_then(|place| place.clear.as_ref()) {
+            clear(self);
+        }
+    }
+
     /// Sets an option of the chosen model, and closes the list.
     pub(crate) fn take_option(&mut self, whose: Whose, id: &str, value: Value) {
         if whose == Whose::Message {
@@ -464,8 +579,8 @@ impl Main {
     pub(crate) fn mark_model(&mut self, whose: Whose, instance: &str, slug: &str) {
         let on = !self.catalog().list.favourite(instance, slug);
         let payload = model_list::favourite(instance, slug, on);
-        // A refusal is said where the list is.
-        if whose == Whose::Place {
+        // A refusal is said where the list is: on the page of the settings, else in the window.
+        if whose == Whose::Place && self.settings_page().is_some() {
             self.change_settings(payload);
             return;
         }

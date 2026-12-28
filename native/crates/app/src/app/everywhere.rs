@@ -15,10 +15,12 @@ use talia_native_client::everywhere::{self, Change, Other, Varied};
 use talia_native_client::preferences;
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::UPDATE;
+use talia_native_client::text_generators::Generator;
 use talia_native_client::wire::ModelSelection;
 
 use super::access_copies::is_access;
 use super::device_settings::Tool;
+use super::model_picker::Job;
 use super::notices::Notice;
 use super::settings::Page;
 use super::settings_scope::Remembered;
@@ -51,29 +53,39 @@ const NOT_KNOWN: &str = "This environment does not support this setting. Update 
 pub(crate) struct Elsewhere {
     pub(crate) name: String,
     catalog: Arc<Catalog>,
-    /// The ids of its text generators, and whether each is on.
-    generators: Vec<(String, bool)>,
+    generators: Vec<Generator>,
+    /// The accounts that cannot do a job.
+    cannot: Vec<(Job, String)>,
     /// It can clone a folder, as only a Mac can.
     clones: bool,
 }
 
 impl Elsewhere {
     fn of(main: &Main) -> Self {
-        let generators = main.generators().into_iter();
+        let providers = main.server_config().value()["providers"].as_array();
+        let mut cannot = Vec::new();
+        for one in providers.into_iter().flatten() {
+            let off = one["availability"] == "unavailable";
+            for job in [Job::Agent, Job::Writes, Job::Investigates] {
+                let id = one["instanceId"].as_str();
+                if let Some(id) = id.filter(|_| off || !job.is_for(one)) {
+                    cannot.push((job, id.to_owned()));
+                }
+            }
+        }
         Self {
             name: main.environment.clone(),
             catalog: Arc::clone(&main.view.catalog),
-            generators: generators
-                .map(|one| (one.id.clone(), one.enabled()))
-                .collect(),
+            generators: main.generators(),
+            cannot,
             clones: main.clones_folders(),
         }
     }
 
     /// Whether the server takes this model from another's page.
     pub(crate) fn has(&self, instance: &str, slug: &str) -> bool {
-        if let Some((_, on)) = self.generators.iter().find(|(id, _)| id == instance) {
-            return *on;
+        if let Some(one) = self.generators.iter().find(|one| one.id == instance) {
+            return one.enabled();
         }
         let provider = self.catalog.provider(instance);
         provider.is_some_and(|one| {
@@ -81,12 +93,40 @@ impl Elsewhere {
             models.any(|model| model.slug == slug)
         })
     }
+
+    /// Whether the model of the page's machine is there and can do the job: of the same program,
+    /// or for a text generator, which `api` is there, behind the same address
+    /// (`useScopedModelDisabledReason`).
+    pub(crate) fn can(
+        &self,
+        job: Job,
+        (instance, driver, slug): (&str, &str, &str),
+        api: Option<&Generator>,
+    ) -> bool {
+        let same = self.generators.iter().find(|one| one.id == instance);
+        match (api, same) {
+            // Its models are not known from here.
+            (Some(api), Some(one)) => {
+                one.enabled() && one.kind() == api.kind() && one.base_url() == api.base_url()
+            }
+            (None, None) => {
+                let list = &self.catalog.list;
+                let on = list.providers().find(|one| one.instance == instance);
+                // One that is not ready lists what it had, as in the web app.
+                on.is_some_and(|one| one.driver == driver)
+                    && self.has(instance, slug)
+                    && !{ self.cannot.iter() }.any(|(of, id)| *of == job && id == instance)
+            }
+            _ => false,
+        }
+    }
 }
 
 impl PartialEq for Elsewhere {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name
             && self.generators == other.generators
+            && self.cannot == other.cannot
             && self.clones == other.clones
             && Arc::ptr_eq(&self.catalog, &other.catalog)
     }

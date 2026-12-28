@@ -3743,10 +3743,15 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   draft, nor the other way round.
 - `Place::read` is asked again on each draw: a favourite marked in the list, or an account that comes meanwhile, is there at once.
 - The list of a setting is modal, as every list of the settings: Tab stays in it, and the keyboard goes back to the button. No command of a thread runs
-  there, so its number and next/previous keys are taken in the search field (`model_place_key`).
+  there, so its number and next/previous keys are taken by the panel (`list_key`), wherever the keyboard is in it.
 - `Catalog::only` filters the button's list and the rail alike. Where only one of the two is filtered, a review guide could be given to a writer of text.
-- On a page for every server, a model that one of them lacks stands dimmed with the reason; those servers' lists come with `everywhere::Elsewhere`.
-- No "Add provider" there, and a provider's setup only for the default, the text and the source control writer model, as in the web app.
+- On a page for every server, a model that one of them lacks, or cannot use for the same job (`Job`), stands dimmed with the reason; those servers' lists
+  come with `everywhere::Elsewhere`. `Place::shared` is none where the pick is this machine's alone: a scheduled task, who writes a report, a text task.
+- The keys' mark is on a model, not on a place in the list: a favourite marked meanwhile moves the lines.
+- A text generator is in no `providers` of the server. `Main::writers` reads a list in which each that is on stands as a provider, as the web app's
+  `useTextGenerationTargets` does; its models are asked for when the providers page's form or the page of the reports is opened.
+- `Place::clear` puts a line before the models that stands for none of them ("Any with usage left").
+- No "Add provider" there, and a provider's setup only for the default, the text, the source control writer and a project's model, as in the web app.
 
 ## Browsing the project's files
 

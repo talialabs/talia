@@ -6,7 +6,7 @@
 
 use rune::{Color, El, el, icon, row, text};
 use talia_native_client::acp_registry::instance_icon;
-use talia_native_client::model_list::{ModelList, initials};
+use talia_native_client::model_list::{Entry, ModelList, initials};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::Main;
@@ -176,6 +176,34 @@ pub(crate) fn of_agent(
 ) -> El {
     let own = instance.and_then(|instance| of(look, main, instance, size, look.muted));
     own.unwrap_or_else(|| logo(look, driver, size))
+}
+
+/// The sign of an entry of a list of models, `size` points square, with its account. A text
+/// generator is no account of the server's: it has its service's sign, also where it stands in for
+/// an account of the same id.
+pub(crate) fn of_entry<'a>(
+    look: &Look,
+    main: &'a Main,
+    entry: &'a Entry,
+    size: f32,
+) -> (El, Option<Account<'a>>) {
+    let known = main.drawn_accounts().provider(&entry.instance);
+    if known.is_some_and(|one| one.driver == entry.driver) {
+        let sign = of_agent(look, main, Some(&entry.instance), &entry.driver, size);
+        return (sign, account(main, &entry.instance));
+    }
+    let account = entry.letters.as_deref().map(|letters| Account {
+        letters,
+        accent: entry.accent.as_deref(),
+        name: &entry.name,
+    });
+    // A service without a sign of its own has letters, which a line of small text has no room for.
+    let sign = if size < 20.0 && entry.driver == "openaiCompatible" {
+        logo(look, "openai", size)
+    } else {
+        generator(look, &entry.driver, &entry.name, size)
+    };
+    (sign, account)
 }
 
 /// The sign of the account `instance` with its tab beside it, as a small sign in a line has it.

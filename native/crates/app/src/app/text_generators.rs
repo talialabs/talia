@@ -6,17 +6,20 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use rune::TextEdit;
-use serde_json::Value;
+use serde_json::{Value, json};
+use talia_native_client::catalog::Catalog;
 use talia_native_client::commits::refusal_words;
-use talia_native_client::provider_models::rows;
 use talia_native_client::providers::{self, Reference};
-use talia_native_client::settings::{self, UPDATE};
+use talia_native_client::settings::UPDATE;
 use talia_native_client::text_generators::{self as rules, Generator, Model, Preset};
+use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::model_picker::Job;
 use super::notices::Notice;
 use super::providers::{SourceAt, SourceDraft};
+use super::settings::Page;
 
 /// How long a model may take to answer the test, a little over what the server gives it.
 const TRYING: Duration = Duration::from_secs(150);
@@ -30,8 +33,6 @@ pub struct State {
     pub removing: Option<Removing>,
     pub wizard: Option<Wizard>,
     pub viewing: Option<Viewing>,
-    /// The task whose model picker is open.
-    pub open_select: Option<&'static str>,
     pub(crate) lists: BTreeMap<String, List>,
     tests: BTreeMap<&'static str, Test>,
     sent: u64,
@@ -97,14 +98,6 @@ pub struct Test {
     pub error: Option<String>,
 }
 
-/// One model a task can use.
-pub struct Offer {
-    pub instance: String,
-    pub group: String,
-    pub slug: String,
-    pub name: String,
-}
-
 /// What a task's row shows.
 pub struct Task {
     pub instance: String,
@@ -165,9 +158,11 @@ impl Main {
         state.removing = None;
         state.wizard = None;
         state.viewing = None;
-        state.open_select = None;
         state.tests.clear();
-        state.lists.clear();
+        // The page of the reports offers their models too.
+        if self.own_settings_page() != Some(Page::Reports) {
+            self.generators.lists.clear();
+        }
     }
 
     pub fn toggle_generator_menu(&mut self, id: &str) {
@@ -286,7 +281,6 @@ impl Main {
         self.generators.wizards += 1;
         let preset = &rules::PRESETS[0];
         let held = |words: &str| TextEdit::new(words);
-        self.generators.open_select = None;
         let from = opened.as_ref().and_then(Generator::key_reference);
         self.generators.wizard = Some(Wizard {
             number: self.generators.wizards,
@@ -308,7 +302,7 @@ impl Main {
     pub fn close_generator_form(&mut self) {
         self.close_generator_source();
         self.generators.wizard = None;
-        self.generators.open_select = None;
+        self.close_choice();
         self.generators.tests.clear();
     }
 
@@ -555,7 +549,7 @@ impl Main {
         if let Some(wizard) = &mut self.generators.wizard {
             wizard.step = 0;
         }
-        self.generators.open_select = None;
+        self.close_choice();
     }
 
     // The lists of models.
@@ -586,7 +580,7 @@ impl Main {
     }
 
     /// The lists the pickers offer from that are not there yet.
-    fn load_task_lists(&mut self) {
+    pub(super) fn load_task_lists(&mut self) {
         for one in self.generators() {
             let ready = matches!(self.generators.lists.get(&one.id), Some(List::Ready(_)));
             if one.enabled() && !ready {
@@ -664,64 +658,59 @@ impl Main {
         }
     }
 
-    /// Every model a task can use: those of the providers that write text, then those of the
-    /// generators that are on, which stand in for a provider of the same id.
+    /// The models a text can be written with: those of the providers that write text, then those of
+    /// the generators that are on, which stand in for a provider of the same id
+    /// (`useTextGenerationTargets`). `held` is the one in use, which stays while its generator's
+    /// list loads, or when the list lost it.
     #[must_use]
-    pub fn task_offers(&self, task: &Task) -> Vec<Offer> {
+    pub(crate) fn writers(&self, held: Option<&ModelSelection>) -> Catalog {
         let generators = self.generators();
-        let mut offers = Vec::new();
         let config = self.server_config().value();
-        let writers = config["providers"].as_array();
-        for one in settings::providers(self.server_config()) {
-            let writes = writers.into_iter().flatten().any(|provider| {
-                provider["instanceId"] == one.instance.as_str()
-                    && provider["supportsTextGeneration"] != false
-            });
-            if !one.enabled || !writes || generators.iter().any(|g| g.id == one.instance) {
-                continue;
-            }
-            let models = self.instance_models(&one.instance, &one.driver);
-            let chosen = self.model_preferences(&one.instance);
-            for row in rows(&models, &chosen, &BTreeMap::new()) {
-                let held = task.instance == one.instance && task.model == row.model.slug;
-                if row.hidden && !held {
-                    continue;
-                }
-                offers.push(Offer {
-                    instance: one.instance.clone(),
-                    group: one.name.clone(),
-                    slug: row.model.slug,
-                    name: row.model.name,
-                });
-            }
-        }
+        let replaced = |one: &Value| generators.iter().any(|api| one["instanceId"] == api.id);
+        let known = config["providers"].as_array().into_iter().flatten();
+        let mut providers: Vec<Value> = known
+            .filter(|one| Job::Writes.is_for(one) && !replaced(one))
+            .cloned()
+            .collect();
         for one in generators.iter().filter(|one| one.enabled()) {
-            let offer = |slug: &str, name: &str| Offer {
-                instance: one.id.clone(),
-                group: one.name(),
-                slug: slug.to_owned(),
-                name: name.to_owned(),
+            let list = self.generators.lists.get(&one.id);
+            let mut models: Vec<Value> = match list {
+                Some(List::Ready(models)) => { models.iter() }
+                    .map(|model| json!({"slug": model.id, "name": model.name}))
+                    .collect(),
+                _ => Vec::new(),
             };
-            let models = match self.generators.lists.get(&one.id) {
-                Some(List::Ready(models)) => models.as_slice(),
-                _ => &[],
-            };
-            offers.extend(models.iter().map(|model| offer(&model.id, &model.name)));
-            // The model in use stays while the list loads, or when the list lost it.
-            if task.instance == one.id && models.iter().all(|model| model.id != task.model) {
-                offers.push(offer(&task.model, &task.model));
+            let held = held.filter(|held| held.instance_id == one.id && !held.model.is_empty());
+            if let Some(held) = held.filter(|held| models.iter().all(|it| it["slug"] != held.model))
+            {
+                models.push(json!({"slug": held.model, "name": held.model}));
             }
+            let mut provider = json!({
+                "instanceId": one.id,
+                "driver": rules::brand(one.kind(), one.base_url()),
+                "displayName": one.name(),
+                "enabled": true,
+                "installed": true,
+                "status": "ready",
+                "models": models,
+            });
+            if let Some(List::Failed(why)) = list {
+                provider["status"] = "error".into();
+                provider["message"] = why.as_str().into();
+            }
+            providers.push(provider);
         }
-        offers
-    }
-
-    pub fn toggle_task_picker(&mut self, key: &'static str) {
-        let open = &mut self.generators.open_select;
-        *open = (*open != Some(key)).then_some(key);
+        let kept = &config["settings"];
+        Catalog::read(&json!({
+            "providers": providers,
+            "settings": {
+                "favorites": kept["favorites"],
+                "providerModelPreferences": kept["providerModelPreferences"],
+            },
+        }))
     }
 
     pub fn choose_writer_model(&mut self, key: &'static str, instance: &str, model: &str) {
-        self.generators.open_select = None;
         let payload = rules::pick(&self.settings_wished(), key, instance, model);
         let value = payload["patch"][key].clone();
         self.wish(Wish::Choice(key.to_owned(), value), payload);

@@ -116,18 +116,14 @@ fn a_new_generator_is_checked_saved_and_put_to_use() {
 
     assert!(runtime.find(&format!("generator-test-{TITLES}")).is_none());
     press(&mut runtime, &format!("generator-task-{TITLES}-trigger"));
-    // The list is longer than it is tall, and the new generator's models are at its end.
-    let part = format!("generator-task-{TITLES}-option-");
-    let first = { runtime.elements().into_iter() }
-        .find(|one| one.path.contains(&part))
-        .expect("the list");
-    let (x, y) = runtime.find(&first.path).expect("its first entry");
-    runtime.wheel(x, y, -2000.0);
-    settle(&mut runtime);
-    press(
-        &mut runtime,
-        &format!("generator-task-{TITLES}-option-custom-2:tide-large"),
-    );
+    // The generators that are on stand in the rail among the accounts, the one that is off not.
+    assert!(runtime.find("models-tab:claudeAgent").is_some());
+    assert!(runtime.find("models-tab:openai").is_some());
+    assert!(runtime.find("models-tab:custom").is_none());
+    press(&mut runtime, "models-tab:custom-2");
+    assert!(runtime.find("model:custom-2:tide-small").is_some());
+    press(&mut runtime, "model:custom-2:tide-large");
+    assert!(runtime.find("model-search").is_none(), "it closes");
     let (number, payload) = called(&runtime, UPDATE);
     let chosen = json!({"instanceId": "custom-2", "model": "tide-large"});
     assert_eq!(payload, json!({"patch": {TITLES: chosen}}));

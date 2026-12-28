@@ -111,6 +111,7 @@ fn shown(lines: &[Line<'_>]) -> Vec<String> {
             name, models, open, ..
         } => format!("[{name} {models} {open}]"),
         Line::Older { open, .. } => format!("[older {open}]"),
+        Line::Any { words } => format!("[{words}]"),
     };
     lines.iter().map(one).collect()
 }

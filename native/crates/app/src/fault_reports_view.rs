@@ -3,24 +3,21 @@
 //! several, or to send later ones by themselves.
 
 use rune::{El, col, el, icon, row, text};
-use rune_kit::SelectOption;
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
 use talia_native_client::{report_box, settings};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::link_button;
+use crate::app::model_picker::{Offer, Place};
 use crate::app::report_box::Sign;
-use crate::app::settings::Choice;
-use crate::app::text_generators::Task;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::model_place_view::controls;
 use crate::preferences_view::listed as listed_names;
-use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, pick, picked, setting, switch,
-};
+use crate::settings_page::{card, heading, setting, switch};
 use crate::sign_in_view::{alert, button, words};
 use crate::tools_view::saying;
 
@@ -103,7 +100,7 @@ fn own(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
             "Claude can also read your pictures, files and talia's source. The others write from \
              your words only.",
             None,
-            vec![writer(look, main, layer)],
+            writer(look, main, layer),
         ),
         setting(
             look,
@@ -145,60 +142,31 @@ fn not_offered(main: &Main) -> Option<String> {
     (!names.is_empty()).then(|| listed_names(&names))
 }
 
-/// The select with every model that can write one, and "any" before them.
-fn writer(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    const ANY: &str = "any";
+/// Who writes a report: any that has usage left, or one of the models that can.
+pub(crate) fn writer_model() -> Place {
+    Place {
+        unset: "Any with usage left",
+        clear: Some(Box::new(|main| main.choose_report_writer(None))),
+        ..Place::new("report-writer-model", "Written by", offer, |main, model| {
+            main.choose_report_writer(Some(&model));
+        })
+    }
+}
+
+fn offer(main: &Main) -> Offer {
     let chosen = main.report_choice();
-    let task = Task {
-        instance: chosen
-            .as_ref()
-            .map(|one| one.instance_id.clone())
-            .unwrap_or_default(),
-        model: chosen
-            .as_ref()
-            .map(|one| one.model.clone())
-            .unwrap_or_default(),
-        follows: false,
-        testable: false,
-    };
     let config = main.server_config().value();
-    let offers = main.task_offers(&task).into_iter();
-    let offers = offers.filter(|one| report_box::way(config, &one.instance).is_some());
-    let offers = offers.map(|one| {
-        SelectOption::new(model_id(&one.instance, &one.slug), one.name).group(one.group)
-    });
-    let any = SelectOption::new(ANY, "Any with usage left");
-    // A model that is not offered any more is still said by its name.
-    let label = chosen.as_ref().map(|one| {
-        let config = main.server_config();
-        let catalog = config.catalog();
-        let known = catalog.model(one).map(|model| model.short.clone());
-        known.unwrap_or_else(|| one.model.clone())
-    });
-    let sign = chosen
-        .as_ref()
-        .map(|one| model_sign(look, main, &one.instance_id));
-    let current = chosen.as_ref();
-    let current = current.map_or_else(
-        || ANY.to_owned(),
-        |one| model_id(&one.instance_id, &one.model),
-    );
-    let kept = chosen.clone();
-    pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice: Choice::ReportWriter,
-            key: "report-writer-model",
-            name: "Written by",
-            options: std::iter::once(any).chain(offers).collect(),
-            current: Some(current),
-            words: label,
-            sign,
-        },
-        move |main, id| main.choose_report_writer(picked(id, kept.as_ref()).as_ref()),
-    )
+    let writers = main.writers(chosen.as_ref());
+    Offer {
+        catalog: writers.only(|instance| report_box::way(config, instance).is_some()),
+        chosen,
+    }
+}
+
+fn writer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
+    let Offer { catalog, chosen } = offer(main);
+    let place = writer_model();
+    controls(look, main, layer, place, &catalog, chosen.as_ref())
 }
 
 /// The faults that agents noted, kept by the server.

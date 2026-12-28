@@ -10,7 +10,7 @@ use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
-use crate::app::model_picker::{Offer, Place};
+use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::saves;
@@ -321,7 +321,7 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
         return None;
     }
     let config = main.scoped_config();
-    let catalog = able(&config, false);
+    let catalog = able(&config, Job::Writes);
     let config = cleaning_with(main, config, &catalog, KEY);
     let start = seed(
         &catalog,
@@ -336,18 +336,20 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
         reset: "Reset cleanup model to default",
         label: "Use a separate cleanup model",
         place: Place {
-            model: "cleanup-model",
-            options: "cleanup-effort",
-            name: "Cleanup model",
-            sets_up: false,
-            read: Box::new(|main| {
-                let config = main.scoped_config();
-                let catalog = able(&config, false);
-                let config = cleaning_with(main, config, &catalog, KEY);
-                let chosen = settings::selection(&config.settings()[KEY]);
-                Offer { catalog, chosen }
-            }),
-            take: saves(KEY),
+            options: Some("cleanup-effort"),
+            shared: Some(Job::Writes),
+            ..Place::new(
+                "cleanup-model",
+                "Cleanup model",
+                |main| {
+                    let config = main.scoped_config();
+                    let catalog = able(&config, Job::Writes);
+                    let config = cleaning_with(main, config, &catalog, KEY);
+                    let chosen = settings::selection(&config.settings()[KEY]);
+                    Offer { catalog, chosen }
+                },
+                saves(KEY),
+            )
         },
         locked: main.voice_setting_off(KEY),
     };

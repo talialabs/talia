@@ -14,7 +14,6 @@ use crate::app::{App, Main};
 use crate::choose::{EFFORT, WIDE, scrolled, tag};
 use crate::look::Look;
 use crate::model_picker_view::{self, SEARCH, may_close};
-use crate::settings_page::model_sign;
 use crate::{agent_sign, icons, model_options_view};
 
 /// What a place does that keeps its model in the setting `key`, for the project the page is about.
@@ -35,7 +34,7 @@ pub(crate) fn controls(
     let place = Rc::new(place);
     let mut controls = vec![model(look, main, &place, catalog, chosen)];
     controls.extend(chosen.and_then(|one| options(look, main, &place, catalog, one)));
-    let open = main.picking().filter(|one| one.place.model == place.model);
+    let open = main.picking().filter(|one| main.picks_in(&place, one.part));
     // The options can go while their list is open: another window chose another model.
     if let Some(picking) = open.filter(|one| one.part == Part::Model || controls.len() > 1) {
         layer.push(list(look, main, &place, picking.part));
@@ -45,10 +44,9 @@ pub(crate) fn controls(
 
 /// A button without its words, which opens a list or closes it.
 fn button(main: &Main, place: &Rc<Place>, part: Part) -> Select {
-    let key = place.key(part);
-    let open = { main.picking() }.is_some_and(|one| one.place.key(one.part) == key);
+    let open = main.picks_in(place, part);
     let place = Rc::clone(place);
-    Select::options(key, Vec::<SelectOption>::new())
+    Select::options(place.key(part).to_owned(), Vec::<SelectOption>::new())
         .label(name(&place, part))
         .open(open)
         .on_toggle_tx(move |app: &mut App, tx: &mut Tx| {
@@ -89,35 +87,44 @@ fn model(
 ) -> El {
     let button = button(main, place, Part::Model);
     let Some(one) = chosen else {
-        let button = button.current_label(Some("None"));
-        return told(
-            button.trigger(&look.kit),
-            place.model,
-            "None",
-            "None".to_owned(),
-        );
+        let button = button.current_label(Some(place.unset));
+        let drawn = button.trigger(&look.kit);
+        return told(drawn, &place.model, place.unset, place.unset.to_owned());
     };
     // One whose provider is not there is still said by its name.
-    let known = catalog.list.provider(&one.instance_id).is_some();
-    let shown = known.then(|| catalog.shown(one));
+    let entry = catalog.list.provider(&one.instance_id);
+    let shown = entry.map(|_| catalog.shown(one));
     let unavailable = shown.as_ref().is_some_and(|shown| shown.unavailable);
     let words = shown.map_or_else(|| one.model.clone(), |shown| shown.words.into_owned());
     let mut said = words.clone();
     if unavailable {
         said.push_str(" (Unavailable)");
     }
-    if let Some(account) = agent_sign::account(main, &one.instance_id) {
+    let (sign, account) = match entry {
+        Some(entry) => agent_sign::of_entry(look, main, entry, 14.0),
+        None => (
+            agent_sign::of_agent(
+                look,
+                main,
+                Some(&one.instance_id),
+                agent_sign::driver(main, &one.instance_id),
+                14.0,
+            ),
+            agent_sign::account(main, &one.instance_id),
+        ),
+    };
+    if let Some(account) = &account {
         said = format!("{said}, {}", account.name);
     }
     let button = button
         .current_label(Some(words.clone()))
-        .leading(model_sign(look, main, &one.instance_id));
+        .leading(agent_sign::beside(look, sign, account, look.window));
     let button = if unavailable {
         button.trailing(tag(look, "Unavailable"))
     } else {
         button
     };
-    told(button.trigger(&look.kit), place.model, &words, said)
+    told(button.trigger(&look.kit), &place.model, &words, said)
 }
 
 /// The options of the model, in words. None where it has none.
@@ -128,6 +135,7 @@ fn options(
     catalog: &Catalog,
     one: &ModelSelection,
 ) -> Option<El> {
+    let key = place.options?;
     let said = model_options_view::said(catalog, one, "", false)?;
     let words = said.words.join(" ");
     let sign = |of| icon(of, 13.0).color(look.muted);
@@ -140,7 +148,7 @@ fn options(
         button
     };
     let drawn = button.trigger(&look.kit);
-    Some(told(drawn, place.options, &words, said.detail))
+    Some(told(drawn, key, &words, said.detail))
 }
 
 /// Gives the keyboard to the list that opened: to its search, or to the chosen option.

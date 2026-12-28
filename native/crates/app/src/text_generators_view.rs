@@ -2,15 +2,18 @@
 //! app's `TextGeneratorsSettings`.
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Menu, MenuItem, Select, SelectOption, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
+use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
+use crate::app::model_picker::{Offer, Place};
 use crate::app::providers::SourceAt;
-use crate::app::text_generators::{List, Wizard};
+use crate::app::text_generators::{List, Task, Wizard};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::model_place_view::controls;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::button;
@@ -466,6 +469,32 @@ fn api_key(
         )
 }
 
+/// The model a task uses, as the lists of models know it.
+fn selection(held: &Task) -> ModelSelection {
+    ModelSelection {
+        instance_id: held.instance.clone(),
+        model: held.model.clone(),
+        options: Vec::new(),
+    }
+}
+
+/// The model of a text task, which is this machine's alone.
+pub(crate) fn task_model(key: &'static str, label: &'static str) -> Place {
+    Place::new(
+        format!("generator-task-{key}"),
+        label,
+        move |main| {
+            let held = main.generator_task(key);
+            let chosen = (!held.model.is_empty()).then(|| selection(&held));
+            Offer {
+                catalog: main.writers(chosen.as_ref()),
+                chosen,
+            }
+        },
+        move |main, model| main.choose_writer_model(key, &model.instance_id, &model.model),
+    )
+}
+
 /// One text task: what it is for, its model, and the test of a generator's model.
 fn task(
     look: &Look,
@@ -501,36 +530,16 @@ fn task(
             .color(color)
             .wrap()
     });
-    let offers = main.task_offers(&held);
-    // A model that no list has any more is still named, by its id.
-    let unlisted =
-        { offers.iter() }.all(|one| one.instance != held.instance || one.slug != held.model);
-    let options: Vec<SelectOption> = offers
-        .into_iter()
-        .map(|one| {
-            SelectOption::new(format!("{}:{}", one.instance, one.slug), one.name).group(one.group)
-        })
-        .collect();
-    let current = format!("{}:{}", held.instance, held.model);
-    let picker = Select::options(format!("generator-task-{key}"), options)
-        .label(label)
-        .current(Some(current.as_str()))
-        .current_label((unlisted && !held.model.is_empty()).then(|| held.model.clone()))
-        .open(main.generators.open_select == Some(key))
-        .on_toggle(move |app: &mut App| press(app, |main| main.toggle_task_picker(key)))
-        .on_close(move |app: &mut App| {
-            press(app, |main| {
-                if main.generators.open_select == Some(key) {
-                    main.toggle_task_picker(key);
-                }
-            });
-        })
-        .on_choose(move |app: &mut App, value, _| {
-            if let Some((instance, model)) = value.split_once(':') {
-                press(app, |main| main.choose_writer_model(key, instance, model));
-            }
-        })
-        .build(&look.kit, layer);
+    let chosen = (!held.model.is_empty()).then(|| selection(&held));
+    let catalog = main.writers(chosen.as_ref());
+    let picker = controls(
+        look,
+        main,
+        layer,
+        task_model(key, label),
+        &catalog,
+        chosen.as_ref(),
+    );
     let test = held.testable.then(|| {
         let running = tried.is_some_and(|one| one.running);
         button(
@@ -555,7 +564,7 @@ fn task(
                 .child(text(label).font(SMALL).color(look.text).wrap())
                 .children(note),
         )
-        .child(col().w(200.0).child(picker))
+        .child(col().w(200.0).children(picker))
         .child(col().w(56.0).children(test))
 }
 

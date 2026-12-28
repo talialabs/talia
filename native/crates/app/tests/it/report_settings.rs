@@ -1,6 +1,6 @@
 //! Settings, Reports: the button can go and no report goes with it, and one chooses who writes.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
@@ -93,19 +93,31 @@ fn the_page_says_who_writes_and_who_cannot() {
     assert_eq!(main_of(&runtime).report_choice(), Some(codex()));
     assert!(said(&runtime).contains("Not offered: Muse."));
     press(&mut runtime, "report-writer-model-trigger");
-    let words = said(&runtime);
-    for offered in [
-        "Any with usage left",
-        "Claude Sonnet 5.5",
-        "GPT-6 Sol",
-        "Swift",
-    ] {
-        assert!(words.contains(offered), "{offered}: {words}");
+    for offered in ["claudeAgent", "codex", "opencode"] {
+        assert!(
+            there(&runtime, &format!("models-tab:{offered}")),
+            "{offered}"
+        );
     }
-    assert!(!words.contains("Muse 1"), "{words}");
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.choose_report_writer(None);
-    assert_eq!(main.report_choice(), None);
+    assert!(!there(&runtime, "models-tab:muse"));
+    press(&mut runtime, "models-tab:opencode");
+    press(&mut runtime, "model:opencode:acme/swift");
+    let chosen = main_of(&runtime).report_choice().expect("a writer");
+    assert_eq!(
+        (chosen.instance_id.as_str(), chosen.model.as_str()),
+        ("opencode", "acme/swift")
+    );
+
+    // The way back stands before the models of every account, for the keys too.
+    press(&mut runtime, "report-writer-model-trigger");
+    assert!(said(&runtime).contains("Any with usage left"));
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(!there(&runtime, "model-search"), "it closes");
+    assert_eq!(main_of(&runtime).report_choice(), None);
+    assert!(said(&runtime).contains("Any with usage left"), "the button");
 }
 
 #[test]

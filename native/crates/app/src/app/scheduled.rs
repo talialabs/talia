@@ -73,7 +73,9 @@ impl Main {
             self.scheduled.linked = None;
         }
         if !listed {
-            self.scheduled.editor = None;
+            if self.scheduled.editor.take().is_some() {
+                self.close_choice();
+            }
             self.scheduled.deliveries = None;
             self.scheduled.menu = None;
             self.scheduled.deleting = None;

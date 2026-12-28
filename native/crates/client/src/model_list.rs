@@ -101,6 +101,9 @@ pub enum Line<'a> {
     },
     /// Shows or puts away the older models.
     Older { key: String, open: bool },
+    /// What stands before the models in a place that can also have none of them, such as "Any
+    /// with usage left". No list has it by itself: the place adds it.
+    Any { words: &'a str },
 }
 
 fn text(value: &Value, key: &str) -> String {

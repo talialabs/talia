@@ -30,8 +30,6 @@ pub enum Field {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum List {
     Project,
-    Model,
-    Effort,
     Encoding,
     Machine,
     /// The test of the filter in this row.
@@ -199,18 +197,21 @@ impl Main {
     }
 
     fn open_task_editor(&mut self, form: Form, typed: Typed) {
+        self.close_choice();
         self.close_task_menu();
         self.scheduled.editor = Some(Box::new(Editor::new(form, typed)));
         self.ask_task_refs();
     }
 
     pub fn close_task_editor(&mut self) {
+        self.close_choice();
         self.scheduled.editor = None;
     }
 
     /// Takes a dialog with it that another server is to have: a new task's, which no save is
     /// under way for. A task that exists stays with its server.
     fn take_new_task(&mut self) -> Option<Box<Editor>> {
+        self.close_choice();
         self.scheduled
             .editor
             .take_if(|editor| editor.form.editing().is_none() && !editor.saving())

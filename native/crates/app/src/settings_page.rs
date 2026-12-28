@@ -4,11 +4,9 @@
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
-use talia_native_client::catalog::Catalog;
 use talia_native_client::providers::is_saved;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::updates as update;
-use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{IconButton, Square};
 
 use crate::access_view;
@@ -1360,33 +1358,6 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
         .child(card(look, rows))
 }
 
-/// What a model is called in a list's id.
-pub(crate) fn model_id(instance: &str, model: &str) -> String {
-    format!("{instance}\n{model}")
-}
-
-/// The models of every provider that is on, under its name.
-pub(crate) fn models(main: &Main, catalog: &Catalog) -> Vec<SelectOption> {
-    let names = settings::providers(main.server_config());
-    catalog
-        .providers
-        .iter()
-        .flat_map(|provider| {
-            let name = names
-                .iter()
-                .find(|one| one.instance == provider.instance)
-                .map_or_else(|| provider.name.clone(), |one| one.name.clone());
-            provider.models.iter().map(move |model| {
-                SelectOption::new(
-                    model_id(&provider.instance, &model.slug),
-                    model.name.clone(),
-                )
-                .group(name.clone())
-            })
-        })
-        .collect()
-}
-
 /// A select that is one of the page's choices.
 pub(crate) struct Pick {
     pub(crate) choice: Choice,
@@ -1466,35 +1437,4 @@ pub(crate) fn app_select(
             }
             then(app, id, tx);
         })
-}
-
-/// The chosen option of a model's select, `current` kept with its options when it is chosen again.
-pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<ModelSelection> {
-    let (instance, model) = id.split_once('\n')?;
-    let same = current.filter(|one| one.instance_id == instance && one.model == model);
-    Some(same.cloned().unwrap_or_else(|| ModelSelection {
-        instance_id: instance.to_owned(),
-        model: model.to_owned(),
-        options: Vec::new(),
-    }))
-}
-
-/// The sign of the provider a model is of.
-pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
-    let driver = agent_sign::driver(main, instance);
-    let logo = agent_sign::of_agent(look, main, Some(instance), driver, 14.0);
-    let account = agent_sign::account(main, instance);
-    agent_sign::beside(look, logo, account, look.window)
-}
-
-/// `control`, a select of a model, with the account said where its sign has a tab of letters: the
-/// select hides its sign from a screen reader.
-pub(crate) fn of_account(main: &Main, control: El, selection: &ModelSelection) -> El {
-    match agent_sign::account(main, &selection.instance_id) {
-        Some(account) => {
-            let said = format!("{}, {}", main.model_name(selection), account.name);
-            control.help(account.name).a11y_value(said)
-        }
-        None => control,
-    }
 }
