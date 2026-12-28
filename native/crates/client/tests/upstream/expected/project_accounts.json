@@ -1,0 +1,7782 @@
+[
+ {
+  "name": "none is off",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "textGenerationModelSelection": {
+      "instanceId": "spare",
+      "model": "gpt-6-sol",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "high"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "spare",
+   "words",
+   "pi"
+  ],
+  "default": "claudeAgent",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "nothing is the project's",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {}
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "spare",
+   "words",
+   "pi"
+  ],
+  "default": "claudeAgent",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "one that nothing uses",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "words",
+   "pi"
+  ],
+  "default": "claudeAgent",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "its own choices",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     },
+     "defaultModelSelection": {
+      "instanceId": "spare",
+      "model": "gpt-6-sol",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "high"
+       }
+      ]
+     },
+     "textGenerationModelSelection": {
+      "instanceId": "spare",
+      "model": "gpt-6-sol",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "high"
+       }
+      ]
+     },
+     "sourceControlWriterModelSelection": {
+      "instanceId": "spare",
+      "model": "gpt-6-sol",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "high"
+       }
+      ]
+     },
+     "reviewGuideModelSelection": {
+      "instanceId": "spare",
+      "model": "gpt-6-sol",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "high"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "words",
+   "pi"
+  ],
+  "default": "claudeAgent",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the choices for all",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "words",
+   "pi"
+  ],
+  "default": "spare",
+  "note": "Spare is turned off.",
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   }
+  }
+ },
+ {
+  "name": "the writer alone",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "words",
+   "pi"
+  ],
+  "default": "claudeAgent",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the guide goes to the writer",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "words",
+   "pi"
+  ],
+  "default": "codex",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the text goes past the first",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "codex": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "claudeAgent",
+   "spare",
+   "words",
+   "pi"
+  ],
+  "default": "spare",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "the text goes to an account of its own",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "codex": {
+       "enabled": false
+      },
+      "claudeAgent": {
+       "enabled": false
+      },
+      "pi": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-luna"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "spare",
+   "words"
+  ],
+  "default": "spare",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-luna"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "the guide goes past one that reads nothing",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "words",
+    "model": "qwen-4"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "codex": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "words",
+    "model": "qwen-4"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [
+   "claudeAgent",
+   "spare",
+   "words",
+   "pi"
+  ],
+  "default": "spare",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "words",
+    "model": "qwen-4"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "words",
+    "model": "qwen-4"
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   }
+  }
+ },
+ {
+  "name": "every account",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "codex": {
+       "enabled": false
+      },
+      "claudeAgent": {
+       "enabled": false
+      },
+      "spare": {
+       "enabled": false
+      },
+      "words": {
+       "enabled": false
+      },
+      "pi": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [],
+  "default": "claudeAgent",
+  "note": "Claude is turned off.",
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "t3code_no_provider",
+    "model": ""
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "t3code_no_provider",
+    "model": ""
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "t3code_no_provider",
+    "model": ""
+   }
+  }
+ },
+ {
+  "name": "every account but a generator",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "codex": {
+       "enabled": false
+      },
+      "claudeAgent": {
+       "enabled": false
+      },
+      "spare": {
+       "enabled": false
+      },
+      "words": {
+       "enabled": false
+      },
+      "pi": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null
+  },
+  "on": [],
+  "default": null,
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "openai",
+    "model": ""
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "openai",
+    "model": ""
+   },
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "a generator is no account",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "openai",
+    "model": "wave-1"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "openai",
+    "model": "wave-1"
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "openai": {
+       "enabled": false
+      },
+      "spare": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "openai",
+    "model": "wave-1"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "openai",
+    "model": "wave-1"
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "words",
+   "pi"
+  ],
+  "default": "codex",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "openai",
+    "model": "wave-1"
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "openai",
+    "model": "wave-1"
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   }
+  }
+ },
+ {
+  "name": "a generator that is off",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": false
+    }
+   },
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "textGenerationModelSelection": {
+      "instanceId": "openai",
+      "model": "wave-1"
+     },
+     "sourceControlWriterModelSelection": {
+      "instanceId": "openai",
+      "model": "wave-1"
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "spare",
+   "words",
+   "pi"
+  ],
+  "default": "codex",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "one that only this project has on",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": false,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": false
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": true
+      }
+     },
+     "textGenerationModelSelection": {
+      "instanceId": "spare",
+      "model": "gpt-6-sol",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "high"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "spare"
+  ],
+  "default": "codex",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "a model of the person's own",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     },
+     {
+      "slug": "mine",
+      "name": "Mine",
+      "isCustom": true,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    },
+    "claudeAgent": {
+     "driver": "claudeAgent",
+     "enabled": true,
+     "config": {
+      "customModels": [
+       "mine"
+      ]
+     }
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "mine"
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "codex": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "mine"
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "mine"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "claudeAgent",
+   "spare"
+  ],
+  "default": "claudeAgent",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "mine"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "its default model is hidden",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {
+    "spare": {
+     "hiddenModels": [
+      "gpt-6-sol"
+     ],
+     "modelOrder": []
+    }
+   },
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "defaultModelSelection": {
+      "instanceId": "spare",
+      "model": "gpt-6-sol",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "high"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "spare",
+   "words",
+   "pi"
+  ],
+  "default": "claudeAgent",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "it picks a default by itself",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "codex": {
+       "enabled": false
+      }
+     },
+     "defaultModelSelection": null
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "claudeAgent",
+   "spare",
+   "words",
+   "pi"
+  ],
+  "default": "spare",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "it has no writer of its own",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "slug": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     },
+     "sourceControlWriterModelSelection": null
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "claudeAgent",
+   "words",
+   "pi"
+  ],
+  "default": "codex",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "the next in line writes no text",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "pi",
+    "model": "sea/tide",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "pi",
+    "model": "sea/tide",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "spare",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "pi"
+  ],
+  "default": "codex",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "pi",
+    "model": "sea/buoy",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "pi",
+    "model": "sea/buoy",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null
+  }
+ },
+ {
+  "name": "the writer's account writes none",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "spare",
+    "driver": "codex",
+    "displayName": "Spare",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "words",
+    "driver": "opencode",
+    "displayName": "Words",
+    "models": [
+     {
+      "slug": "qwen-4",
+      "name": "Qwen 4",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "investigatesCheckout": false,
+    "supportsTextGeneration": false
+   }
+  ],
+  "settings": {
+   "providerInstances": {
+    "spare": {
+     "driver": "codex",
+     "enabled": true
+    },
+    "words": {
+     "driver": "opencode",
+     "enabled": true
+    },
+    "pi": {
+     "driver": "pi",
+     "enabled": true
+    }
+   },
+   "textGenerators": {},
+   "favorites": [],
+   "providerModelPreferences": {},
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "words",
+    "model": "qwen-4"
+   },
+   "reviewGuideModelSelection": null,
+   "projectSettingsOverrides": {
+    "p": {
+     "providerInstances": {
+      "spare": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "held": {
+   "defaultModelSelection": null,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "words",
+    "model": "qwen-4"
+   },
+   "reviewGuideModelSelection": null
+  },
+  "on": [
+   "codex",
+   "words"
+  ],
+  "default": "codex",
+  "note": null,
+  "shown": {
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "reviewGuideModelSelection": null
+  }
+ }
+]

@@ -147,6 +147,7 @@ pub mod places;
 pub mod preferences;
 pub mod pressure;
 pub mod proactive;
+pub mod project_accounts;
 pub mod project_setup;
 pub mod prompt_history;
 pub mod provider_models;

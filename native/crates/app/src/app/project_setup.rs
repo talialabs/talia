@@ -244,7 +244,10 @@ impl Main {
     pub fn project_defaults(&self, project: &str) -> Defaults {
         let config = self.server_config();
         let server = settings::defaults(config);
-        rules::defaults(&server, config.settings(), &self.project_entry(project))
+        let mut all = rules::defaults(&server, config.settings(), &self.project_entry(project));
+        // Not one of an account that the project has switched off.
+        all.model = settings::defaults(&self.project_config(project)).effective;
+        all
     }
 
     /// Sets `key` for the project, or, with no value, lets it follow the server again: on every

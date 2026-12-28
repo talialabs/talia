@@ -2650,6 +2650,7 @@ impl Main {
             self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
+            self.generators_opened();
             self.every_pane(Self::players_reconnected);
             self.scan_unanswered();
             self.handoff.connections += 1;
@@ -2675,7 +2676,6 @@ impl Main {
             if !was {
                 main.own_pages_reconnected();
                 main.voice_reconnected();
-                main.generators_opened();
                 main.project_page_reconnected();
                 main.load_shown_pull();
                 main.guide_reconnected();

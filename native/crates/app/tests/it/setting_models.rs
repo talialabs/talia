@@ -648,6 +648,7 @@ fn give_reef(config: &mut Value) {
             {"slug": "reef-buoy", "name": "Buoy", "capabilities": options}]});
     let providers = config["providers"].as_array_mut().expect("providers");
     providers.push(reef);
+    config["settings"]["providerInstances"]["reef"] = json!({"driver": "pi", "enabled": true});
 }
 
 fn lists_asked(main: &Main) -> Vec<(u64, Value)> {
@@ -777,7 +778,7 @@ fn a_list_that_failed_is_asked_for_again_when_the_page_is_opened() {
 }
 
 #[test]
-fn a_choice_that_is_off_gives_way_to_what_the_server_uses() {
+fn a_choice_that_is_off_gives_way_to_the_next_in_line() {
     const TEXT: &str = "textGenerationModelSelection";
     const WRITER: &str = "sourceControlWriterModelSelection";
     const GUIDE: &str = "reviewGuideModelSelection";
@@ -980,4 +981,140 @@ fn a_page_about_another_machine_offers_that_ones_generators() {
         saved(tower),
         [json!({"textGenerationModelSelection": {"instanceId": "openai", "model": "wave-1"}})]
     );
+}
+
+/// The project `p1` with an account switched off, or on where its server has it off.
+fn switch(config: &mut Value, account: &str, on: bool) {
+    config["settings"]["projectSettingsOverrides"]["p1"]["providerInstances"][account] =
+        json!({"enabled": on});
+}
+
+fn look_at(runtime: &mut Runtime<App>, project: Option<&'static str>) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_settings_scope(project.map(str::to_owned));
+    });
+    settle(runtime);
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    { runtime.elements().into_iter() }.any(|one| one.text.iter().any(|text| text.contains(words)))
+}
+
+#[test]
+fn an_account_that_a_project_has_off_is_not_offered_in_its_settings() {
+    for (name, place, _, accounts) in PLACES {
+        let mut runtime = scene(name);
+        change_shown(&mut runtime, |config| switch(config, "claude_spare", false));
+        let trigger = format!("{place}-model-trigger");
+        // The fallback is one for all projects.
+        let scopes: &[Option<&'static str>] = match place {
+            "fallback" => &[None],
+            _ => &[None, Some("p1"), None],
+        };
+        for scope in scopes {
+            look_at(&mut runtime, *scope);
+            press(&mut runtime, &trigger);
+            let mut found = tabs(&runtime);
+            found.sort();
+            let mut wanted = accounts.to_vec();
+            wanted.retain(|one| scope.is_none() || *one != "claude_spare");
+            wanted.sort_unstable();
+            assert_eq!(found, wanted, "{place} in {scope:?}");
+            stroke(&mut runtime, Key::Escape);
+        }
+        assert!(
+            saved(main_of(&runtime)).is_empty(),
+            "a look changes nothing"
+        );
+    }
+
+    let mut runtime = scene("project-model-list");
+    change_shown(&mut runtime, |config| switch(config, "claude_spare", false));
+    let mut found = tabs(&runtime);
+    found.sort();
+    assert_eq!(found, ["claudeAgent", "codex", "hands", "words"]);
+}
+
+#[test]
+fn a_projects_choice_on_an_account_it_has_off_gives_way() {
+    let spare = || json!({"instanceId": "claude_spare", "model": "claude-opus-5-5"});
+    for (name, place, setting, _) in PLACES {
+        if place == "fallback" {
+            continue;
+        }
+        let mut runtime = scene(name);
+        change_shown(&mut runtime, move |config| {
+            switch(config, "claude_spare", false);
+            let settings = &mut config["settings"];
+            for key in [
+                "defaultModelSelection",
+                "textGenerationModelSelection",
+                "sourceControlWriterModelSelection",
+                "reviewGuideModelSelection",
+            ] {
+                settings[key] = json!({"instanceId": "claudeAgent", "model": "claude-sonnet-5-5"});
+            }
+            settings["projectSettingsOverrides"]["p1"][setting] = spare();
+        });
+        look_at(&mut runtime, Some("p1"));
+        let trigger = format!("{place}-model-trigger");
+        let shown = words(&runtime, &trigger);
+        assert_eq!(shown, ["CL", "Sonnet 5.5"], "{place}: the one for all");
+
+        // Switched on again, its own holds as before.
+        change_shown(&mut runtime, |config| switch(config, "claude_spare", true));
+        assert_eq!(words(&runtime, &trigger), ["SP", "Opus 5.5"], "{place}");
+        assert!(
+            saved(main_of(&runtime)).is_empty(),
+            "a look changes nothing"
+        );
+    }
+}
+
+#[test]
+fn the_choice_for_all_on_an_account_that_a_project_has_off() {
+    // The default model stays named, with the reason. What writes a text goes to another.
+    let mut runtime = scene("settings-project-account-off");
+    assert_eq!(words(&runtime, "default-model-trigger"), ["SP", "Opus 5.5"]);
+    assert!(says(&runtime, "Spare is turned off."));
+    assert!(runtime.find("default-effort-trigger").is_none());
+    let text = words(&runtime, "text-model-trigger");
+    assert_eq!(text.last().map(String::as_str), Some("GPT-6 Luna"));
+    look_at(&mut runtime, None);
+    assert!(!says(&runtime, "is turned off."));
+    assert!(runtime.find("default-effort-trigger").is_some());
+    assert_eq!(words(&runtime, "text-model-trigger"), ["SP", "Opus 5.5"]);
+
+    let mut runtime = scene("project-model-effort");
+    assert!(runtime.find("project-effort-trigger").is_some());
+    change_shown(&mut runtime, |config| {
+        config["settings"]["projectSettingsOverrides"]["p1"] = json!({});
+        switch(config, "claude_spare", false);
+    });
+    assert_eq!(words(&runtime, "project-model-trigger"), ["SP", "Opus 5.5"]);
+    assert!(says(&runtime, "Spare is turned off."));
+    assert!(runtime.find("project-effort-trigger").is_none());
+}
+
+#[test]
+fn an_account_that_only_one_project_has_on_is_offered_there() {
+    let mut runtime = scene("settings-model");
+    change_shown(&mut runtime, |config| {
+        config["providers"][0]["enabled"] = true.into();
+        for one in config["providers"].as_array_mut().expect("providers") {
+            if one["instanceId"] == "claude_spare" {
+                one["enabled"] = false.into();
+            }
+        }
+        config["settings"]["providerInstances"]["claude_spare"]["enabled"] = false.into();
+        switch(config, "claude_spare", true);
+    });
+    for (project, offered) in [(None, false), (Some("p1"), true)] {
+        look_at(&mut runtime, project);
+        press(&mut runtime, "text-model-trigger");
+        let found = tabs(&runtime).contains(&"claude_spare".to_owned());
+        assert_eq!(found, offered, "{project:?}");
+        stroke(&mut runtime, Key::Escape);
+    }
 }

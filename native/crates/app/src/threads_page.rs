@@ -20,6 +20,7 @@ use crate::model_place_view::{controls, saves};
 use crate::preferences_view::{
     marked, section, shared, source, switch_of, way_back, with_machines,
 };
+use crate::project_setup_view::provider_note;
 use crate::settings_page::{Pick, card, heading, pick, setting_noted};
 use crate::snooze_options_view;
 
@@ -37,7 +38,7 @@ pub(crate) fn threads(look: &Look, app: &App, main: &Main, column: f32, layer: &
     let defaults = settings::defaults(&config);
     let new_projects = section(look, main, layer, "threads", "New projects", Vec::new());
     let new_threads = vec![
-        model_row(look, main, layer, &catalog, &defaults),
+        model_row(look, main, layer, &config, &defaults),
         fallback_row(look, main, layer, &catalog, &defaults),
         access_row(look, main, layer, &defaults),
         workspace_row(look, main, layer, &defaults),
@@ -152,7 +153,7 @@ fn model_row(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,
-    catalog: &Catalog,
+    config: &Config,
     defaults: &Defaults,
 ) -> El {
     const KEY: &str = DEFAULT;
@@ -170,16 +171,24 @@ fn model_row(
         |main| main.change_scoped(KEY, Value::Null),
     );
     let current = defaults.effective.as_ref();
+    let note = current.and_then(|model| provider_note(config, model));
     let controls = if current.is_some() {
-        controls(look, main, layer, default_model(), catalog, current)
+        let mut place = default_model();
+        // The options of an account that is gone or off cannot be set.
+        place.options = place.options.filter(|_| note.is_none());
+        controls(look, main, layer, place, &config.catalog(), current)
     } else {
         vec![text("No providers available").font(SMALL).color(look.muted)]
+    };
+    let about = match note {
+        Some(note) => format!("{about} {note}"),
+        None => about.to_owned(),
     };
     row_of(
         look,
         main,
         ("default-model", KEY),
-        ("Model", about),
+        ("Model", &about),
         back,
         controls,
     )
