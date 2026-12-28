@@ -203,6 +203,32 @@ fn an_example_is_for_a_machine_that_takes_a_task() {
 }
 
 #[test]
+fn a_gate_script_is_typed_into_the_form_and_saved() {
+    let mut runtime = shown();
+    click(&mut runtime, "new-task");
+    assert!(runtime.find("task-form-gate").is_none());
+    click(&mut runtime, "task-form-cancel");
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["scheduledTaskGateScripts"] = true.into();
+    main.set_config(&config);
+    settle(&mut runtime);
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    runtime.update(|_, tx| tx.scroll_into_view("task-form-gate-field"));
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("runs without asking"));
+    write(&mut runtime, "task-form-gate", "test -f ready");
+    click(&mut runtime, "task-form-save");
+    let [(_, _, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(payload["gateScript"], json!("test -f ready"));
+}
+
+#[test]
 fn a_task_can_be_given_one_thread_for_all_its_runs() {
     let mut runtime = shown();
     let main = runtime.state.main_mut().expect("the main screen");

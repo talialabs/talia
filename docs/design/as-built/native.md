@@ -3689,6 +3689,9 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
   `sign_in_view.rs`), scheduled tasks. The pages are listed in `settings_list_view.rs` (`GROUPS`).
+- A task's gate script is typed in the editor where the server runs them (`scheduledTaskGateScripts`); only the form sends
+  one, and only when it was changed. The agents' tools neither take nor change it, and cannot move where it runs
+  (`talia-schedules.md`).
 - Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
   `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,

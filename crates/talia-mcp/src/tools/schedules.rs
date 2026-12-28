@@ -72,6 +72,8 @@ fn refused(code: &str, message: impl Into<String>) -> ToolError {
     ToolError::orchestrator(code, message.into())
 }
 
+const GATED: &str = "This task has a gate script, which runs in the folder of the task's thread or project. Only the person can change where it runs, in Settings under Scheduled tasks.";
+
 fn invalid(message: &str) -> ToolError {
     refused("invalid_request", message)
 }
@@ -518,6 +520,10 @@ impl ScheduleTool {
                 .find(|task| task["id"] == replayed.as_str())
             {
                 self.within_limits(&calling, &task).await?;
+                // The same key saves over the task, wherever this call would put it.
+                if !task["gateScript"].is_null() {
+                    return Err(invalid(GATED));
+                }
             }
         }
         let task = self.tasks()?.save_task(input).await;
@@ -567,6 +573,13 @@ impl ScheduleTool {
         } else {
             "continue"
         };
+        // Unlike upstream. A gate script runs unattended in the folder of the task's thread, or
+        // of its project: who can move it can have other files run under a name such as
+        // `./check.sh`. An unbound task in another mode is bound to the thread of its next run.
+        let binds_later = thread.is_null() && mode != old_mode;
+        if !existing["gateScript"].is_null() && (thread != existing["threadId"] || binds_later) {
+            return Err(invalid(GATED));
+        }
         let title = id_argument(args, "title").and_then(first_line);
         let enabled = args.get("enabled").and_then(Value::as_bool);
         let mut input = json!({
