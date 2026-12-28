@@ -1379,6 +1379,11 @@ draws no base: it is in the row's help and read out with the exact counts, which
   Views are off, and every statement that names something of the file finds no virtual table
   (`SQLITE_PREPARE_NO_VTAB`): a schema can be made so that a listed "table" is either. A name that
   is not proper UTF-8 is never put into a statement.
+- While it loads a schema, SQLite reads `sqlite_stat1` and `sqlite_stat4` and works out what such a
+  table says its columns are made of, before anything else applies. So every function of SQLite but
+  `count`, `length`, `substr` and `typeof` is replaced by one that does nothing, and the schema is
+  loaded under a small limit of values and of program size. `LIKE` is such a function: the reader's
+  own statements cannot use it either.
 
 ## The archive
 

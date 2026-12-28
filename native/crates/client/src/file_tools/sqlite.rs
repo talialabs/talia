@@ -7,8 +7,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rusqlite::config::DbConfig;
+use rusqlite::functions::FunctionFlags;
 use rusqlite::limits::Limit;
-use rusqlite::types::ValueRef;
+use rusqlite::types::{Null, ValueRef};
 use rusqlite::{Connection, ErrorCode, MAIN_DB, PrepFlags, Statement};
 
 /// The largest database that is opened (`BINARY_PREVIEW_MAX_BYTES`).
@@ -26,6 +27,12 @@ pub const GENERATED: &str = "[generated]";
 pub const UNNAMED: &str = "[not read]";
 /// All that SQLite may hold, for every database that is open together.
 const HEAP: u64 = 512 * 1024 * 1024;
+/// The functions of SQLite that the reader's statements call; `like`, and every other one, is not
+/// there.
+const CALLED: [&str; 4] = ["count", "length", "substr", "typeof"];
+/// How long a value may be while the schema is loaded, and how long a program of SQLite.
+const LOAD_LENGTH: i32 = 200_000;
+const LOAD_OPS: i32 = 5_000;
 const HEADER: &[u8] = b"SQLite format 3\0";
 
 /// How long the steps may take.
@@ -192,6 +199,35 @@ fn cell(value: ValueRef<'_>) -> String {
     }
 }
 
+/// Puts a function that does nothing in the place of each that the reader does not call. What a
+/// file says may name one, and one call over long values can outlast every check of the time.
+fn silence(connection: &Connection) -> Result<(), rusqlite::Error> {
+    let mut statement = connection.prepare(
+        "SELECT DISTINCT name FROM pragma_function_list WHERE builtin = 1 AND type = 's'",
+    )?;
+    let names = statement
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let flags = FunctionFlags::SQLITE_UTF8
+        | FunctionFlags::SQLITE_DETERMINISTIC
+        | FunctionFlags::SQLITE_INNOCUOUS;
+    for name in names.iter().filter(|name| !CALLED.contains(&name.as_str())) {
+        connection.create_scalar_function(name.as_str(), -1, flags, |_| Ok(Null))?;
+    }
+    Ok(())
+}
+
+/// Loads the schema. As it does, SQLite reads `sqlite_stat1` and `sqlite_stat4`, and works out
+/// whatever such a table says its columns are made of: under limits that keep that short.
+fn load(connection: &Connection) -> Result<(), rusqlite::Error> {
+    let length = connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, LOAD_LENGTH)?;
+    let ops = connection.set_limit(Limit::SQLITE_LIMIT_VDBE_OP, LOAD_OPS)?;
+    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
+    connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, length)?;
+    connection.set_limit(Limit::SQLITE_LIMIT_VDBE_OP, ops)?;
+    Ok(())
+}
+
 /// A connection to a copy of `bytes` that can do nothing but read it, and trusts nothing in it.
 fn connect(
     bytes: &[u8],
@@ -219,9 +255,12 @@ fn connect(
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_VIEW, false)?;
     // A name that is no column is an error, not a text.
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DQS_DML, false)?;
+    silence(&connection)?;
     connection.deserialize_read_exact(MAIN_DB, bytes, bytes.len(), true)?;
     // Not before: reading the copy in attaches it.
     connection.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
+    // Before any statement that would load it without them.
+    load(&connection)?;
     // It answers with a row.
     let heap = format!("PRAGMA hard_heap_limit={HEAP}");
     connection.query_row(&heap, [], |_| Ok(()))?;
@@ -265,7 +304,8 @@ fn list(connection: &Connection) -> Result<Vec<Table>, Refused> {
     let mut statement = of_file(
         connection,
         "SELECT name FROM sqlite_schema WHERE type='table' AND substr(name, 1, 7) != \
-         'sqlite_' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name LIMIT 101",
+         'sqlite_' AND substr(sql, 1, 20) != 'CREATE VIRTUAL TABLE' COLLATE NOCASE \
+         ORDER BY name LIMIT 101",
     )
     .map_err(|error| refused(&error))?;
     let names = statement
@@ -853,6 +893,48 @@ mod tests {
         let database = opened(bytes, Limits::default());
         assert_eq!(tables(&database), [("t".to_owned(), Some(1))]);
         assert_eq!(page(&database).rows, [[UNNAMED, GENERATED]]);
+    }
+
+    #[test]
+    fn what_a_file_says_finds_no_function_of_sqlite() {
+        let watch = Arc::new(Watch {
+            wish: AtomicU64::new(0),
+            until: Mutex::new(Instant::now() + Duration::from_secs(3600)),
+        });
+        let shared = Arc::new(Shared::default());
+        let connection = connect(&numbers(1), &watch, &shared).expect("opened");
+        let none: bool = connection
+            .query_row(
+                "SELECT instr('ab', 'b') IS NULL AND upper('a') IS NULL AND ('a' LIKE 'a') IS NULL \
+                 AND zeroblob(9) IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .expect("asked");
+        assert!(none);
+    }
+
+    /// SQLite reads these tables of its own while it loads the schema, columns and all.
+    #[test]
+    fn what_sqlite_reads_of_its_own_accord_is_kept_short() {
+        for table in [
+            "sqlite_stat1(tbl,idx,stat AS (c14))",
+            "sqlite_stat4(tbl,idx,neq,nlt,ndlt,sample AS (c14))",
+        ] {
+            // Each column is twice the one before it: a program without end.
+            let chain: String = (1..=14)
+                .map(|at| format!(",c{at} AS (c{0}||c{0})", at - 1))
+                .collect();
+            let (name, columns) = table.split_once('(').expect("its columns");
+            let sql = format!(
+                "CREATE TABLE t(a); CREATE TABLE s(c0{chain}, {columns}; \
+                 INSERT INTO s(c0, tbl, idx) VALUES ('', 't', NULL); \
+                 PRAGMA writable_schema=ON; \
+                 UPDATE sqlite_schema SET name='{name}', tbl_name='{name}', \
+                 sql=replace(sql, 'TABLE s(', 'TABLE {name}(') WHERE name='s';"
+            );
+            assert_eq!(refusal(made(&sql)), Refused::TooMuch, "{name}");
+        }
     }
 
     /// Where the first page of the table `t` starts.

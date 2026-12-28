@@ -1138,6 +1138,27 @@ fn a_database_shows_a_table_page_by_page() {
     assert!(reads(&runtime, "1–50 of 60"));
 }
 
+/// Beside the tree of the files the head has little room: the table's name is cut short.
+#[test]
+fn a_long_name_of_a_table_stays_clear_of_the_page_buttons() {
+    let runtime = scene_in("file-database", (1360.0, 860.0), || scenes::NOW);
+    let elements = runtime.elements();
+    let [x, _, wide, _] = (elements.iter())
+        .find(|one| one.accessible_name.as_deref() == Some("Table"))
+        .expect("the list of the tables")
+        .rect;
+    let [before, ..] = (elements.iter())
+        .find(|one| one.key.as_deref() == Some("sqlite-before"))
+        .expect("the button")
+        .rect;
+    let words = (elements.iter())
+        .find(|one| one.text.as_deref() == Some("readings (60 rows)"))
+        .expect("the name")
+        .rect;
+    assert!(x + wide <= before, "{x} {wide} {before}");
+    assert!(words[0] + words[2] <= before, "{words:?} {before}");
+}
+
 #[test]
 fn another_table_of_a_database_is_picked_from_the_list() {
     let mut runtime = scene("file-database");

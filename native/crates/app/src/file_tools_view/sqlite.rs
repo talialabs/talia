@@ -135,7 +135,9 @@ fn head(
         .size(Size::Xs)
         .trailing(&icons::CHEVRON_DOWN)
         .build(look.paint())
-        .label("Table");
+        .label("Table")
+        .shrink()
+        .min_w(0.0);
     let (toggled, closed) = (path.to_owned(), path.to_owned());
     let mut menu = Menu::new(pane_view::way_back(main, "sqlite-tables"))
         .label("Table")
@@ -200,7 +202,8 @@ fn head(
             row()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(menu.build(&look.kit, layer)),
+                // The menu puts its button into a row of its own, which has to give way too.
+                .child(menu.build(&look.kit, layer).shrink().min_w(0.0)),
         )
         .child(turn(
             "sqlite-before",
