@@ -37,6 +37,7 @@ impl Av<'_> {
         let now = rune_core::time::now();
         self.expire_seek_if_due(now);
         if self.native.player.as_ref().is_some_and(|p| p.pending_seek.is_some()) {
+            self.player().dry_since = None;
             return false;
         }
         let (waiting, paused, rate, ended, current, duration) = {
@@ -66,6 +67,7 @@ impl Av<'_> {
                 let ended_now = ended && (waiting || paused || rate == 0.0);
                 let (action, want, clear_recreates, resume_at) = {
                     let p = self.player();
+                    p.dry_since = None;
                     let action = p.stalls.observe(StallSample {
                         is_local_video: is_video && p.is_local,
                         desired_rate: p.desired_rate,
@@ -105,7 +107,8 @@ impl Av<'_> {
                 if ended {
                     self.objects().ended.store(false, Ordering::Release);
                 }
-                let loaded = asset::loaded_until(&self.objects().item, current);
+                let remote_video = is_video && !self.player().is_local;
+                let loaded = if remote_video { asset::loaded_until(&self.objects().item, current) } else { None };
                 let (action, retry, resume_at) = {
                     let p = self.player();
                     let action = p.stalls.observe(StallSample {
@@ -118,14 +121,14 @@ impl Av<'_> {
                         pip_active,
                         now,
                     });
+                    let dry = now.saturating_duration_since(*p.dry_since.get_or_insert(now));
                     let retry = if !pip_active
                         && action != StallAction::Recreate
                         && p.desired_rate > 0.0
                         && playback::resume_due(p.last_resume, now)
-                        && (!is_video
-                            || p.is_local
-                            || playback::goes_on(loaded, current, duration, p.desired_rate, p.last_resume, now))
+                        && (!remote_video || playback::goes_on(loaded, current, duration, p.desired_rate, dry))
                     {
+                        p.dry_since = None;
                         p.last_resume = Some(now);
                         Some((p.desired_rate, p.is_local))
                     } else {

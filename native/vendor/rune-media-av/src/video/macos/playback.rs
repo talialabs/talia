@@ -130,13 +130,12 @@ pub(in crate::video) fn goes_on(
     current: f64,
     duration: f64,
     rate: f32,
-    last_resume: Option<Instant>,
-    now: Instant,
+    dry: Duration,
 ) -> bool {
     let enough = loaded.is_some_and(|end| {
         end - current >= RESERVE * f64::from(rate.max(1.0)) || (duration > 0.0 && end >= duration - 0.25)
     });
-    enough || last_resume.is_none_or(|prev| now.saturating_duration_since(prev) >= DRY_PATIENCE)
+    enough || dry >= DRY_PATIENCE
 }
 
 /// In-flight `AVPlayer` seek sequenced through `seekToTime:toleranceBefore:toleranceAfter:completionHandler:`
