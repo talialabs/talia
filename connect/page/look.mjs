@@ -183,10 +183,10 @@ const SIGNED_IN = `(() => {
 })();`;
 // `waits`: the command's page waits for "Continue" (patches/06), the app's goes on by itself unless it asks
 // for another account (patches/08). `another`: that is what is pressed, and the way is the one the sign-in gets.
-// `service`: what the account's service answers to the app's key.
+// `service`: what the account's service answers to the app's key. `refused`: the page says so, and only then is it asked where it went.
 const KEY = "k".repeat(43);
 const CODE = "c".repeat(43);
-const sentTo = async (rest, waits, another = false, service = { status: 404 }) => {
+const sentTo = async (rest, waits, another = false, service = { status: 404 }, refused = false) => {
   const context = await browser.newContext();
   let target;
   await context.route(
@@ -228,6 +228,7 @@ const sentTo = async (rest, waits, another = false, service = { status: 404 }) =
     }
     await button.click();
   }
+  if (refused) await page.getByText("This connect link is incomplete").waitFor();
   if (service.status === 503) {
     await page.getByText("Could not reach Talia Connect").waitFor();
     await page.screenshot({ path: join(pictures, "laptop-app-unreached.png") });
@@ -273,7 +274,7 @@ const withAKey = async () => {
 };
 const refused = async () => {
   for (const rest of ["port=34341&client=app", "port=34341&client=app&choose=1", "port=34338&client=another", "port=34338&client="]) {
-    if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
+    if (await sentTo(rest, undefined, false, undefined, true)) problems.push(`/connect sends somebody on with ${rest}`);
   }
 };
 // "Apps" in the account window (patches/11): a lost computer is signed out, and what is said about the others.

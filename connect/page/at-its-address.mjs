@@ -37,7 +37,7 @@ export const serveAtItsAddress = async (answer, others = []) => {
   return {
     base,
     local: `http://127.0.0.1:${plainPort}`,
-    args: [`--host-resolver-rules=${rules.join(", ")}`, "--ignore-certificate-errors"],
+    args: [`--host-resolver-rules=${rules.join(", ")}`, "--ignore-certificate-errors", "--no-proxy-server"],
     close() {
       for (const server of [plain, secure]) {
         server.close();

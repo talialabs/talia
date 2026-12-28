@@ -116,9 +116,9 @@ Done on 25 December 2026 with a development instance, before anything was online
 - Serve that copy over HTTPS on 127.0.0.1 and start the browser with `--host-resolver-rules=MAP app.talialabs.dev:443 127.0.0.1:<port>`: Clerk then sees the page's real address, which the service checks in each token. The same rule leads `*.connect.test` to the `edgeUrl` of `connect/service/local --tls`.
 - Give `connect/service/src/main.ts`, in a copy too, the real keys instead of the stand-in's, and let its `fetch` through to `https://api.clerk.com`. The secret key comes from a file, never from an argument.
 - talia trusts the certificate through `SSL_CERT_FILE`, with the system's own certificates in the same file.
-- An address with `+clerk_test` in it signs in with the code 424242 and gets no mail.
+- On a development instance with test mode on, an address with `+clerk_test` in it signs in with the code 424242 and gets no mail. The live one has no test mode.
 
-Besides our addresses and Clerk's own (`<instance>.clerk.accounts.dev`, later `clerk.talialabs.dev`), Clerk's code in the page asks `img.clerk.com`, `cdn.protect.clerk.com` and `*.client.protect.clerk.com`, the last also on the ports 992, 2082, 8443 and 18443. A content security policy has to allow these, and a privacy page has to name them.
+Besides our addresses and Clerk's own (`clerk.talialabs.dev`), Clerk's code in the page asks `img.clerk.com`, `cdn.protect.clerk.com` and `*.client.protect.clerk.com`, the last also on the ports 992, 2082, 8443 and 18443. A content security policy has to allow these, and a privacy page has to name them.
 
 ## Signing in on one machine, with a stand-in for Clerk
 
