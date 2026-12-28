@@ -2060,7 +2060,7 @@ fn the_add_and_remove_dialogs_stay_inside_a_narrow_window() {
         ("providers-remove", "remove-provider"),
     ] {
         let mut runtime = crate::scene(name);
-        runtime.resize((320.0, 800.0));
+        runtime.set_viewport((320.0, 800.0), 1.0);
         crate::settle(&mut runtime);
         for element in runtime.elements() {
             let [x, _, width, _] = element.rect;

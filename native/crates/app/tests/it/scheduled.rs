@@ -1052,8 +1052,12 @@ fn a_save_refused_after_the_dialog_closed_is_a_notice() {
         .as_str()
         .expect("a title")
         .to_owned();
-    runtime.key(KeyEvent::from(Key::Escape));
+    // Escape waits for the answer; the dialog goes with its page.
+    runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
     settle(&mut runtime);
+    click(&mut runtime, "open-settings");
+    click(&mut runtime, "nav-scheduled");
+    told(&mut runtime, list());
     assert!(runtime.find("task-form").is_none());
     // Another dialog, which the answer is not about.
     click(&mut runtime, "new-task");
