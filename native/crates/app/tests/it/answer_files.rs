@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native_client::answering::Attached;
@@ -12,10 +12,10 @@ use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status};
 use talia_native_client::{Action, Event, Refusal, Store};
 
-use crate::forks::side_faults::{ASIDE, asked, hear, side_scene, waits};
+use crate::forks::side_faults::{ASIDE, asked, hear, request, side_scene, waits};
 use crate::many::{answer, calls};
 use crate::providers::sized;
-use crate::requests::{change, resolve};
+use crate::requests::{ANSWER, change, resolve};
 use crate::window::{actions, main_of};
 use crate::{scene, settle, stands};
 
@@ -90,12 +90,26 @@ fn names(runtime: &Runtime<App>, key: &str) -> Vec<String> {
 }
 
 fn refuse(runtime: &mut Runtime<App>, thread: &str, request: &str, why: &str) {
+    not_answered(runtime, (thread, request), why, false);
+}
+
+/// The connection ended before the server's word.
+fn unknown(runtime: &mut Runtime<App>, thread: &str, request: &str) {
+    not_answered(runtime, (thread, request), "The connection ended.", true);
+}
+
+fn not_answered(
+    runtime: &mut Runtime<App>,
+    (thread, request): (&str, &str),
+    why: &str,
+    maybe_arrived: bool,
+) {
     let event = Event::NotAnswered {
         thread: thread.to_owned(),
         request: request.to_owned(),
         feedback: None,
         reason: why.to_owned(),
-        maybe_arrived: false,
+        maybe_arrived,
     };
     with_main(runtime, |main| main.heard(event));
 }
@@ -215,14 +229,68 @@ fn files_whose_answer_came_too_late_are_with_the_message() {
 
 #[test]
 fn files_that_arrived_before_the_connection_ended_are_not_kept() {
+    // That the question does not wait any more is said first, and its answer after that. The
+    // connection ends before the two, between them, or after them.
+    for ends in 0..3 {
+        for (file, left) in [("lamp.png", &[][..]), ("fog.png", &["lamp.png"][..])] {
+            let mut runtime = scene("question");
+            let first = answered_with(&mut runtime, "lamp.png");
+            for step in 0..3 {
+                if step == ends {
+                    unknown(&mut runtime, "t1", "which");
+                }
+                match step {
+                    0 => change(&mut runtime, "limit", resolve),
+                    1 => close(&mut runtime, &[json!({"name": file})]),
+                    _ => {}
+                }
+                if step == 0 {
+                    assert!(names(&runtime, "t1").is_empty(), "{ends}");
+                }
+            }
+            assert!(names(&runtime, &first).is_empty(), "{ends}");
+            assert_eq!(names(&runtime, "t1"), left, "{ends}");
+        }
+    }
+}
+
+#[test]
+fn files_of_a_side_chat_that_arrived_before_the_connection_ended_are_not_kept() {
+    let mut runtime = side_scene("tools");
+    let mut question = asked(&[("station", ["Fog", "Tides"])]);
+    question["status"] = json!("waiting");
+    hear(&mut runtime, std::slice::from_ref(&question), &waits());
+    let key = main_of(&runtime).side_files(ASIDE);
+    attach_picture(&mut runtime, &key, "lamp.png");
+    press(&mut runtime, "side-answer");
+    assert_eq!(sent(&runtime).len(), 1);
+    unknown(&mut runtime, ASIDE, "ask");
+    assert_eq!(names(&runtime, &key), ["lamp.png"]);
+    let resolved = json!([request("ask", "user_input", "resolved")]);
+    hear(&mut runtime, std::slice::from_ref(&question), &resolved);
+    assert!(names(&runtime, ASIDE).is_empty());
+    question["status"] = json!("completed");
+    question["questionAnswer"] = json!({"requestId": "ask", "answers": {"station": ""},
+        "attachmentsByQuestionId": {"station": [{"type": "image", "id": "a", "name": "lamp.png",
+            "mimeType": "image/png", "sizeBytes": 8}]}});
+    hear(&mut runtime, &[question], &resolved);
+    for key in [key.as_str(), ASIDE] {
+        assert!(names(&runtime, key).is_empty(), "{key}");
+    }
+}
+
+#[test]
+fn half_an_answer_is_not_taken_for_one_that_begins_with_it() {
     let mut runtime = scene("question");
-    let first = answered_with(&mut runtime, "lamp.png");
-    refuse(&mut runtime, "t1", "which", "The connection ended.");
-    assert_eq!(names(&runtime, &first), ["lamp.png"]);
-    close(&mut runtime, &[json!({"name": "lamp.png"})]);
+    runtime.click(ANSWER);
+    for letter in ["2", "0"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    settle(&mut runtime);
+    // Another window picks "200 m".
+    close(&mut runtime, &[]);
     change(&mut runtime, "limit", resolve);
-    assert!(names(&runtime, &first).is_empty());
-    assert!(names(&runtime, "t1").is_empty());
+    assert_eq!(main_of(&runtime).draft_words(), "20");
 }
 
 #[test]
@@ -242,7 +310,7 @@ fn a_quit_does_not_lose_files_that_are_on_their_way() {
     });
     change(&mut runtime, "limit", |_| {});
     assert_eq!(names(&runtime, &first), ["lamp.png"]);
-    // It had arrived all the same.
+    // It had arrived all the same, which the first news after a start says at once.
     close(&mut runtime, &[json!({"name": "lamp.png"})]);
     change(&mut runtime, "limit", resolve);
     assert!(names(&runtime, &first).is_empty());

@@ -39,6 +39,16 @@ pub(super) fn is_answer_key(key: &str) -> bool {
     key.contains(MARK)
 }
 
+fn names_of(attached: &Attached) -> impl Iterator<Item = &str> {
+    let pictures = attached.pictures.iter().map(|one| one.name.as_str());
+    pictures.chain(attached.files.iter().map(|one| one.name.as_str()))
+}
+
+/// Whether the answer that the card has came with a file of this name.
+fn has_file(asked: &Asked, name: &str) -> bool {
+    asked.files.iter().any(|file| file["name"] == name)
+}
+
 impl Main {
     /// Whether the server takes files with an answer. One that has not said what it can is asked.
     fn answers_take_files(&self) -> bool {
@@ -99,6 +109,17 @@ impl Main {
         { closed.map(|item| &item.kind) }.find_map(|kind| match kind {
             Kind::Question(asked) if asked.request == request => Some(asked),
             _ => None,
+        })
+    }
+
+    /// The answer to `request` may have arrived, and the card, which is seen, is not closed: what
+    /// it was answered with is said after that it does not wait any more.
+    pub(super) fn is_undecided(&self, request: &str, sent: bool) -> bool {
+        let open = { self.thread().into_iter() }.flat_map(|thread| thread.items.iter());
+        let aside = self.side_views().flat_map(|view| view.items.iter());
+        sent && { open.chain(self.child_items()).chain(aside) }.any(|item| {
+            item.status == Status::Running
+                && matches!(&item.kind, Kind::Question(asked) if asked.request == request)
         })
     }
 
@@ -204,13 +225,16 @@ impl Main {
     }
 
     /// The answers did not arrive: their files stand beside them again.
-    pub(super) fn answer_files_back(&mut self, request: &str, why: &str) {
+    pub(super) fn answer_files_back(&mut self, request: &str, why: &str, maybe_arrived: bool) {
         let Some(sent) = self.sent_answer_files().remove(request) else {
             return;
         };
         if !self.asks.contains_key(request) && !self.a_side_asks(request) {
-            // The question is gone too. The connection may have ended after the answer arrived.
-            let arrived = { self.closed_question(request) }.is_some_and(|it| !it.files.is_empty());
+            // The question is gone too.
+            let mut names = sent.by_question.values().flat_map(names_of);
+            let card = self.closed_question(request);
+            let arrived =
+                maybe_arrived && card.is_some_and(|asked| names.all(|name| has_file(asked, name)));
             if !arrived {
                 self.sent_to_message(sent);
             }
@@ -228,7 +252,7 @@ impl Main {
     pub(super) fn all_answer_files_back(&mut self) {
         let requests: Vec<String> = self.sent_answer_files().keys().cloned().collect();
         for request in requests {
-            self.answer_files_back(&request, "");
+            self.answer_files_back(&request, "", true);
         }
     }
 
@@ -247,7 +271,7 @@ impl Main {
     /// word for it did not come.
     pub(super) fn words_arrived(&self, request: &str, typed: &str) -> bool {
         let said = self.said_to(request);
-        said.iter().any(|said| said.contains(typed.trim()))
+        said.iter().any(|said| said == typed.trim())
     }
 
     /// The answers that the closed card of this request has.
@@ -261,12 +285,16 @@ impl Main {
     /// Whether the closed card has all that is kept under this key: an answer that arrived after
     /// the app was quit.
     fn has_arrived(&self, key: &str, request: &str) -> bool {
+        // What is still being read was not sent.
+        if self.pictures_coming(key) + self.files_coming(key) > 0 {
+            return false;
+        }
         let Some(asked) = self.closed_question(request) else {
             return false;
         };
-        let has = |name: &str| asked.files.iter().any(|file| file["name"] == name);
-        let mut pictures = self.pictures_for(key).iter();
-        pictures.all(|one| has(&one.name)) && self.files_for(key).iter().all(|one| has(&one.name))
+        let pictures = self.pictures_for(key).iter().map(|one| one.name.as_str());
+        let files = self.files_for(key).iter().map(|one| one.name.as_str());
+        { pictures.chain(files) }.all(|name| has_file(asked, name))
     }
 
     /// Files whose answer came too late go to the message.

@@ -520,7 +520,7 @@ impl Main {
         };
         let attached = self.take_answer_files(&thread, &request, &questions);
         if let Some(ask) = self.ask_mut() {
-            (ask.responding, ask.dismissed) = (true, false);
+            (ask.responding, ask.dismissed, ask.sent) = (true, false, true);
             ask.error = None;
         }
         self.act(Action::Answer {
@@ -700,6 +700,7 @@ impl Main {
             .filter(|(request, ask)| {
                 (ask.thread == thread || self.is_asked_here(&ask.thread))
                     && !self.may_ask(request, &ask.thread)
+                    && !self.is_undecided(request, ask.sent)
             })
             .map(|(request, _)| request.clone())
             .collect();
@@ -738,7 +739,7 @@ impl Main {
             return;
         };
         // One that was sent stays known while it waits, so that it is not sent a second time.
-        if !self.may_ask(&request, &ask.thread) {
+        if !self.may_ask(&request, &ask.thread) && !self.is_undecided(&request, ask.sent) {
             self.half_answered |= self.forget_ask(&request);
         }
     }
