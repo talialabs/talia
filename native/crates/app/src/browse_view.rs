@@ -209,6 +209,7 @@ fn mark_of(look: &Look, mark: Mark) -> (&'static str, Color, &'static str) {
 pub(crate) struct TreeDrag {
     cwd: String,
     path: String,
+    folder: bool,
 }
 
 impl Main {
@@ -286,6 +287,7 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, at: usize, list: String) -> El {
     let dragged = rows.cwd.clone().map(|cwd| TreeDrag {
         cwd,
         path: one.path.clone(),
+        folder: one.folder,
     });
     let shown = row()
         .role("treeitem")
@@ -306,7 +308,7 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, at: usize, list: String) -> El {
             }
         });
     let shown = match dragged {
-        Some(dragged) => draggable(shown, dragged, rows.pane),
+        Some(dragged) => draggable(shown, dragged, rows.pane, look.kit.dark),
         None => shown,
     };
     let name = text(one.name.clone())
@@ -360,14 +362,42 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, at: usize, list: String) -> El {
 }
 
 /// A row that can be let go over a message field. A press that stays where it is opens it.
-fn draggable(line: El, dragged: TreeDrag, pane: PaneId) -> El {
+fn draggable(line: El, dragged: TreeDrag, pane: PaneId, dark: bool) -> El {
+    let (path, folder) = (dragged.path.clone(), dragged.folder);
     line.drag_payload(dragged)
+        .drag_preview(move |app: &App| carried(app.look(dark), &path, folder))
+        .drag_preview_opacity(CARRIED_OPACITY)
         .drag_threshold(DISTANCE)
         .click_slop(DISTANCE)
         .on_payload_drag_start(move |app: &mut App, _, _: &mut Tx| {
             pane_view::act_in(app, pane, |app| app.dragging.path = true);
         })
         .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.dragging.path = false)
+}
+
+/// What T3 Code's drag image is drawn with (`FileTreeView`).
+const CARRIED_OPACITY: f32 = 0.85;
+
+/// The row on the pointer: on a ground of its own, so that no words under it show through.
+fn carried(look: &Look, path: &str, folder: bool) -> El {
+    let sign = if folder {
+        icon(&icons::FOLDER, 14.0).color(look.muted)
+    } else {
+        file_sign(look, path)
+    };
+    let name = path.rsplit('/').next().unwrap_or(path);
+    row()
+        .key("carried-path")
+        .h(ROW)
+        .px(8.0)
+        .gap(6.0)
+        .items_center()
+        .radius(6.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .child(sign)
+        .child(text(name.to_owned()).font(SMALL).color(look.text))
 }
 
 /// The tree with its field, for a tab `"Files"` and beside or in place of an open file.

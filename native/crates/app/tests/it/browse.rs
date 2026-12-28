@@ -473,6 +473,8 @@ fn a_row_of_the_tree_dragged_to_the_field_is_mentioned_there() {
         settle(runtime);
         // The field shows that it takes it.
         assert!(runtime.find("takes-path").is_some());
+        // The row is carried on a ground of its own.
+        assert!(runtime.find("carried-path").is_some());
         runtime.pointer_up(to_x, to_y);
         settle(runtime);
     };
