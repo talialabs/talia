@@ -13,6 +13,7 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::model_list::{self, Entry, Line};
+use talia_native_client::project_accounts;
 use talia_native_client::text_generators::Generator;
 use talia_native_client::wire::ModelSelection;
 
@@ -288,6 +289,16 @@ impl Open<'_> {
 }
 
 impl Main {
+    /// The accounts that a thread of this project can run on. The server refuses a message that is
+    /// sent on one that is off for the project.
+    fn offered_in(&self, project: &str) -> Cow<'_, Catalog> {
+        let whole = self.server_config().value();
+        if project_accounts::as_told(whole, &self.held_settings(), project) {
+            return Cow::Borrowed(self.catalog());
+        }
+        Cow::Owned(self.project_config(project).catalog())
+    }
+
     /// The list with what it offers. None where that place has none open, or there is no thread to
     /// choose for.
     pub(crate) fn open_models(&self, whose: Whose) -> Option<Open<'_>> {
@@ -295,7 +306,7 @@ impl Main {
             Whose::Message => Open {
                 whose,
                 state: &self.models,
-                catalog: Cow::Borrowed(self.catalog()),
+                catalog: self.offered_in(&self.menu_row()?.project_id),
                 chosen: Some(self.menu_selection()?),
                 place: None,
                 elsewhere: &[],

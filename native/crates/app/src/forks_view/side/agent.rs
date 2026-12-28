@@ -135,5 +135,5 @@ fn stop(look: &Look, main: &Main, thread: &str, told: Option<&Agent>) -> Option<
 /// What stands under one that takes no messages. The thread it runs under is beside it.
 pub fn read_only(look: &Look, main: &Main, row: &ThreadRow, now: Millis) -> El {
     let thread = main.side_chat(&row.id).and_then(|chat| chat.view());
-    subagent::bar(look, main, row, thread, now, None)
+    subagent::bar(look, main, row, thread, now, None, true)
 }

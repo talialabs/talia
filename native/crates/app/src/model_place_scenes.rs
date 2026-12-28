@@ -35,6 +35,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-writer-generator-dark", |app| {
         text_generator(app, true);
     }),
+    ("settings-project-account-off", |app| {
+        account_off(app, false);
+    }),
+    ("settings-project-account-off-dark", |app| {
+        account_off(app, true);
+    }),
     ("settings-model-effort", |app| {
         threads(app, false);
         open(app, default_model(), Part::Options);
@@ -114,6 +120,14 @@ fn give(config: &mut Value) {
     let chosen = json!({"instanceId": "claude_spare", "model": "claude-opus-5-5",
         "options": [{"id": "effort", "value": "high"}]});
     let settings = &mut config["settings"];
+    // As the server has it for every account that a person added.
+    for (id, driver) in [
+        ("claude_spare", "claudeAgent"),
+        ("words", "opencode"),
+        ("hands", "cursor"),
+    ] {
+        settings["providerInstances"][id] = json!({"driver": driver, "enabled": true});
+    }
     settings["defaultModelSelection"] = chosen.clone();
     settings["fallbackModelSelection"] = json!({"instanceId": "codex", "model": "gpt-6-sol"});
     settings["textGenerationModelSelection"] =
@@ -140,6 +154,29 @@ fn writer(app: &mut App, dark: bool) {
     trackers_scenes::page(app, dark);
     if let Some(main) = app.main_mut() {
         give_main(main);
+    }
+}
+
+/// The settings of a project that has an account switched off, which the choices for all are on.
+fn account_off(app: &mut App, dark: bool) {
+    threads(app, dark);
+    if let Some(main) = app.main_mut() {
+        let mut config = main.server_config().value().clone();
+        // The model that takes over the texts.
+        let luna = json!({"slug": "gpt-6-luna", "name": "GPT-6 Luna"});
+        for one in config["providers"].as_array_mut().into_iter().flatten() {
+            if one["instanceId"] == "codex"
+                && let Some(models) = one["models"].as_array_mut()
+            {
+                models.push(luna.clone());
+            }
+        }
+        let settings = &mut config["settings"];
+        settings["textGenerationModelSelection"] = settings["defaultModelSelection"].clone();
+        settings["projectSettingsOverrides"]["p1"]["providerInstances"] =
+            json!({"claude_spare": {"enabled": false}});
+        main.set_config(&config);
+        main.set_settings_scope(Some("p1".to_owned()));
     }
 }
 

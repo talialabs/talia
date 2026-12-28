@@ -26,6 +26,8 @@ pub enum Menu {
     Options,
     Access,
     Branch,
+    /// Checkout or new worktree, of a started thread without a message.
+    Workspace,
 }
 
 /// Goes with the next message; the thread then has it.

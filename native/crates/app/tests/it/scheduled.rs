@@ -540,6 +540,34 @@ fn the_thread_list_of_another_machines_task_is_searched_and_pressed() {
 }
 
 #[test]
+fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
+    let mut runtime = with_towers_task();
+    let main = runtime.state.main_mut().expect("Desk");
+    let mut row = (*main.view.shell.threads[0]).clone();
+    row.id = "far-t".to_owned();
+    // The project of the stored task.
+    row.project_id = "p1".to_owned();
+    row.listed = true;
+    row.delegated = false;
+    row.moved_to = None;
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    shell.threads = vec![std::sync::Arc::new(row)];
+    tower.view.shell = std::sync::Arc::new(shell);
+    let mut config = tower.server_config().value().clone();
+    config["environment"]["capabilities"]["scheduledTaskThreadModes"] = true.into();
+    tower.set_config(&config);
+
+    click(&mut runtime, "task-menu-backup@env-tower-trigger");
+    click(&mut runtime, "task-edit");
+    click(&mut runtime, "task-form-runs-trigger");
+    click(&mut runtime, "task-form-runs-option-continue");
+    click(&mut runtime, "task-form-thread-trigger");
+    click(&mut runtime, "task-form-thread-option-far-t");
+    assert!(runtime.find("task-form-thread-model").is_some());
+}
+
+#[test]
 fn only_a_new_task_can_be_given_to_another_machine_and_only_to_a_connected_one() {
     let mut runtime = two_machines();
     click(&mut runtime, "task-menu-triage-trigger");

@@ -7,6 +7,8 @@ use std::sync::Arc;
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
 use rune_kit::{Combobox, ComboboxOption, ComboboxState, Dialog, SelectOption};
+use talia_native_client::attached::bytes;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
@@ -492,13 +494,68 @@ pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
     let mut rows = vec![provider_row(look, app, main, layers)];
     if main.read_aloud_settings().provider != Provider::Off {
         rows.extend(choices(look, app, main, layers));
-        rows.extend(playing(look, main, layers));
+        let mut played = Vec::from(playing(look, main, layers));
+        // Between the speed and what is read.
+        if let Some(row) = word_timing(look, main) {
+            played.insert(1, row);
+        }
+        rows.extend(played);
     }
     col()
         .key("read-aloud")
         .gap(10.0)
         .child(heading(look, "Read aloud").key("reader-heading"))
         .child(card(look, rows).key("reader-rows"))
+}
+
+/// "Word timing": the server's own model, offered where the provider reports no times.
+fn word_timing(look: &Look, main: &Main) -> Option<El> {
+    if !main.read_aloud_settings().provider.served() {
+        return None;
+    }
+    let catalog = main.read_aloud_catalog()?.as_ref().ok()?;
+    let install = catalog.word_timing_model.as_ref()?;
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let off = !connected || !main.may_write_settings();
+    let press = |key: &'static str, label: &str, off: bool, cancel: bool| {
+        Button::new(label.to_owned())
+            .variant(Variant::Outline)
+            .size(Size::Xs)
+            .disabled(off)
+            .build(look.paint())
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.change_word_timing(cancel);
+                }
+            })
+            .key(key)
+    };
+    let about = match install.state.as_str() {
+        "verifying" => "Verifying download…".to_owned(),
+        "downloading" => format!("{}% downloaded", install.percent()),
+        _ => "Follows each spoken word exactly and starts reading right at the word you pick. \
+              Without it, the highlight is estimated. The model is for non-commercial use only."
+            .to_owned(),
+    };
+    let control = if install.is_coming() {
+        press("reader-timing-cancel", "Cancel", off, true).label("Cancel word timing download")
+    } else if install.state == "installed" {
+        text("Downloaded").font(SMALL).color(look.muted)
+    } else {
+        let words = format!("Download {}", bytes(install.size));
+        let requested = main.word_timing_requested();
+        press("reader-timing-download", &words, off || requested, false).label(words)
+    };
+    let wrong = main.word_timing_error().map(|why| {
+        text(why.to_owned())
+            .key("reader-timing-error")
+            .role("alert")
+            .font(SMALL)
+            .color(look.failed)
+            .wrap()
+    });
+    let row = setting_noted(look, "Word timing", &about, wrong, None, vec![control]);
+    Some(row.key("reader-timing-row"))
 }
 
 /// How it is read, and a try of it.

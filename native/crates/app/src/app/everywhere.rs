@@ -13,6 +13,7 @@ use talia_native_client::catalog::Catalog;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::everywhere::{self, Change, Other, Varied};
 use talia_native_client::preferences;
+use talia_native_client::project_accounts;
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::UPDATE;
 use talia_native_client::text_generators::Generator;
@@ -59,23 +60,30 @@ pub(crate) struct Elsewhere {
     cannot: Vec<(Job, String)>,
     /// The single models that write no text, each with its account.
     mute: Vec<(String, String)>,
+    /// The accounts that are off there for the page's project, or for all.
+    off: Vec<String>,
     /// It can clone a folder, as only a Mac can.
     clones: bool,
 }
 
 impl Elsewhere {
-    fn of(main: &Main) -> Self {
+    /// `project`: the page's project, by its id there.
+    fn of(main: &Main, project: Option<&str>) -> Self {
         let providers = main.server_config().value()["providers"].as_array();
-        let (mut cannot, mut mute) = (Vec::new(), Vec::new());
+        let (mut cannot, mut mute, mut off) = (Vec::new(), Vec::new(), Vec::new());
+        let held = main.held_settings();
         for one in providers.into_iter().flatten() {
-            let off = one["availability"] == "unavailable";
+            let gone = one["availability"] == "unavailable";
             for job in [Job::Agent, Job::Writes, Job::Investigates] {
                 let id = one["instanceId"].as_str();
-                if let Some(id) = id.filter(|_| off || !job.is_for(one)) {
+                if let Some(id) = id.filter(|_| gone || !job.is_for(one)) {
                     cannot.push((job, id.to_owned()));
                 }
             }
             mute.extend(writers::mute(one));
+            if project_accounts::is_off(&held, project.unwrap_or_default(), one) {
+                off.extend(one["instanceId"].as_str().map(str::to_owned));
+            }
         }
         Self {
             name: main.environment.clone(),
@@ -83,6 +91,7 @@ impl Elsewhere {
             generators: main.generators(),
             cannot,
             mute,
+            off,
             clones: main.clones_folders(),
         }
     }
@@ -123,6 +132,7 @@ impl Elsewhere {
                 on.is_some_and(|one| one.driver == driver)
                     && self.has(instance, slug)
                     && writes()
+                    && !self.off.iter().any(|id| id == instance)
                     && !{ self.cannot.iter() }.any(|(of, id)| *of == job && id == instance)
             }
             _ => false,
@@ -136,6 +146,7 @@ impl PartialEq for Elsewhere {
             && self.generators == other.generators
             && self.cannot == other.cannot
             && self.mute == other.mute
+            && self.off == other.off
             && self.clones == other.clones
             && Arc::ptr_eq(&self.catalog, &other.catalog)
     }
@@ -344,7 +355,9 @@ impl App {
                 })
                 .map(|one| one.machine)
                 .collect();
-            let elsewhere = others.iter().map(|(main, _)| Elsewhere::of(main));
+            let elsewhere = others.iter();
+            let elsewhere =
+                elsewhere.map(|(main, project)| Elsewhere::of(main, project.as_deref()));
             (names, away, varied, elsewhere.collect())
         } else {
             (Vec::new(), Vec::new(), BTreeMap::new(), Vec::new())
@@ -526,7 +539,7 @@ impl Main {
     }
 
     fn has_model(&self, wanted: &ModelSelection) -> bool {
-        Elsewhere::of(self).has(&wanted.instance_id, &wanted.model)
+        Elsewhere::of(self, None).has(&wanted.instance_id, &wanted.model)
     }
 
     /// The models of the servers in [`Self::settings_go_to`].

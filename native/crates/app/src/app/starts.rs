@@ -610,9 +610,16 @@ impl Main {
             return;
         }
         let thread = row.id.clone();
+        // With "New worktree" the branch is only what the worktree will start from: nothing is
+        // checked out (`isSelectingWorktreeBase`).
+        let base_only = self.waits_for_worktree(row);
         self.close_menu();
         self.drop_picks();
         let number = self.starts.picked;
+        if base_only {
+            self.record_workspace(thread, &picked.name, None);
+            return;
+        }
         match picked.worktree.clone() {
             None => self.move_to_ref(number, thread, picked),
             Some(held) => self.confirm_held(held, picked, move |main, picked| {

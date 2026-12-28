@@ -265,13 +265,17 @@ impl Main {
     /// The server's configuration with the settings that hold for the page's scope.
     #[must_use]
     pub fn scoped_config(&self) -> Config {
-        let config = self.server_config();
         match self.settings_scope() {
-            Some(project) => {
-                config.with_settings(preferences::effective(&self.held_settings(), Some(project)))
-            }
-            None => config.clone(),
+            Some(project) => self.project_config(project),
+            // An account that only a project has on is not one for all.
+            None => self.project_config(""),
         }
+    }
+
+    /// The server's configuration as it holds for a project, which can have accounts off.
+    pub(crate) fn project_config(&self, project: &str) -> Config {
+        self.server_config()
+            .in_project(&self.held_settings(), project)
     }
 
     /// The value in force of a setting, in the page's scope.

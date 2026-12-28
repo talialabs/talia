@@ -492,6 +492,68 @@ fn a_pick_for_an_account_that_is_off_keeps_its_model() {
     assert_eq!(model(&runtime), kept);
 }
 
+fn tabs(runtime: &Runtime<App>) -> Vec<String> {
+    let keys = runtime.elements().into_iter().filter_map(|one| one.key);
+    keys.filter_map(|key| key.strip_prefix("models-tab:").map(str::to_owned))
+        .collect()
+}
+
+/// The project of the open thread, or another, switches an account off or on for itself.
+fn switch(runtime: &mut Runtime<App>, project: Option<&str>, account: &str, on: bool) {
+    let own = main_of(runtime).thread_row().expect("a thread");
+    let project = project.unwrap_or(&own.project_id).to_owned();
+    let mut config = main_of(runtime).server_config().value().clone();
+    config["settings"]["projectSettingsOverrides"][project]["providerInstances"][account] =
+        json!({"enabled": on});
+    runtime.update(move |app, _| {
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_account_that_the_threads_project_has_off_is_not_in_the_list() {
+    let mut runtime = listed("model-favourites");
+    let codex = "model:codex:gpt-6".to_owned();
+    assert!(rows(&runtime).contains(&codex));
+    let all = tabs(&runtime);
+    assert!(all.contains(&"codex".to_owned()));
+
+    switch(&mut runtime, Some("another-project"), "codex", false);
+    assert_eq!(tabs(&runtime), all, "it is off elsewhere");
+
+    switch(&mut runtime, None, "codex", false);
+    let mut left = all.clone();
+    left.retain(|one| one != "codex");
+    assert_eq!(tabs(&runtime), left);
+    assert!(!rows(&runtime).contains(&codex), "nor as a favourite");
+    type_in(&mut runtime, "gpt");
+    assert!(!rows(&runtime).iter().any(|row| row.contains("codex")));
+
+    switch(&mut runtime, None, "codex", true);
+    press(&mut runtime, &codex);
+    assert_eq!(model(&runtime), ("codex".into(), "gpt-6".into()));
+
+    // What was picked goes to another account when it is switched off after.
+    switch(&mut runtime, None, "codex", false);
+    assert_ne!(model(&runtime).0, "codex");
+}
+
+#[test]
+fn an_account_that_only_the_threads_project_has_on_is_in_the_list() {
+    let mut runtime = listed("model-favourites");
+    let mut config = main_of(&runtime).server_config().value().clone();
+    // The server tells of it as on while any project has it on.
+    config["settings"]["providerInstances"]["codex"] = json!({"driver": "codex", "enabled": false});
+    runtime.update(move |app, _| {
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    switch(&mut runtime, Some("another-project"), "codex", true);
+    assert!(!tabs(&runtime).contains(&"codex".to_owned()));
+    switch(&mut runtime, None, "codex", true);
+    assert!(tabs(&runtime).contains(&"codex".to_owned()));
+}
+
 #[test]
 fn a_search_that_finds_nothing_says_so() {
     let mut runtime = listed("model-favourites");

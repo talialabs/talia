@@ -13,8 +13,10 @@ use serde_json::{Map, Value, json};
 
 use crate::attached::words;
 use crate::places::files::{self, File};
+use crate::project_accounts;
 use crate::send::{Picture, upload};
 use crate::shell::{Access, ThreadRow, ThreadState};
+use crate::spread;
 use crate::thread_title;
 use crate::wire::{ModelSelection, Project};
 
@@ -112,19 +114,16 @@ pub fn defaults(config: &Value, project: &str, root: &str, has_threads: bool) ->
         from_origin: *settings.get("newWorktreesStartFromOrigin") != json!(false),
         access: access.unwrap_or("full-access").to_owned(),
         model: configured_model(config, project),
-        first_model: first_model(config, |_| true),
+        first_model: first_model(config, |one| spread::on(config, project, one))
+            .or_else(|| first_model(config, |_| true)),
     }
 }
 
-/// The model that is configured for a project.
+/// The model that is configured for a project, as its page in the settings names it.
 #[must_use]
 pub fn configured_model(config: &Value, project: &str) -> Option<ModelSelection> {
-    let server = &config["settings"];
-    let settings = Settings {
-        server,
-        project: &server["projectSettingsOverrides"][project],
-    };
-    serde_json::from_value(settings.get("defaultModelSelection").clone()).ok()
+    let model = project_accounts::default_model(&config["settings"], project);
+    serde_json::from_value(model.clone()).ok()
 }
 
 /// Whether `folder` is directly inside `root`.
@@ -353,6 +352,8 @@ pub struct Launch {
     pub context: Option<Value>,
     /// The group it starts in.
     pub group: Option<crate::thread_groups::Group>,
+    /// The thread is there already and has no message yet (`reuseExistingThread`).
+    pub reuse: bool,
 }
 
 impl Launch {
@@ -384,6 +385,9 @@ impl Launch {
         }
         if let Some(group) = &self.group {
             payload["group"] = json!(group);
+        }
+        if self.reuse {
+            payload["reuseExistingThread"] = true.into();
         }
         payload
     }
@@ -567,6 +571,7 @@ mod tests {
             files: Vec::new(),
             context: None,
             group: None,
+            reuse: false,
         };
         let payload = launch.payload("command:1", "Fix the lamp", json!([]));
         assert_eq!(

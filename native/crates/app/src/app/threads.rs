@@ -847,6 +847,7 @@ impl Main {
             workspace,
             pictures: Vec::new(),
             files: Vec::new(),
+            reuse: false,
         };
         let pictures = self.field.take(&id);
         let launch = Launch {

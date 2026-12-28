@@ -823,6 +823,7 @@ impl Main {
             files: message.files.clone(),
             context: None,
             group: None,
+            reuse: false,
         };
         if launch.pictures.is_empty() {
             self.start_report(message, &launch, json!([]));
