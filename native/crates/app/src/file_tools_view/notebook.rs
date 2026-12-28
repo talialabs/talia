@@ -173,7 +173,7 @@ fn picture(look: &Look, read: &Read, cell: usize, output: usize, number: usize) 
         .label(format!("Cell {number} output"))
         .size(width * scale, height * scale)
         .max_w_full()
-        .pixels_fit(pixels, SurfaceFit::Contain)
+        .pixels_fit(pixels, SurfaceFit::Fit)
 }
 
 /// A Markdown cell: nothing is fetched for it, and a press on a link does nothing.

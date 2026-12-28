@@ -37,7 +37,7 @@ impl Read {
             |book| {
                 let cells = book.cells.iter();
                 cells
-                    .map(|cell| cell.outputs.iter().map(none).collect())
+                    .map(|cell| cell.outputs.iter().map(|_| OnceCell::new()).collect())
                     .collect()
             },
         );
@@ -179,7 +179,7 @@ impl Main {
     }
 
     /// The file was read again, so it may have changed: the whole of it is asked for anew.
-    pub(super) fn forget_whole_notebook(&mut self, key: &Key) {
+    pub(in crate::app) fn forget_whole_notebook(&mut self, key: &Key) {
         self.file_tools.notebooks.whole.remove(key);
     }
 }

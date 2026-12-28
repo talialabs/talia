@@ -695,6 +695,13 @@ fn a_notebook_is_shown_as_its_cells_and_its_source_on_request() {
     assert!(says(&runtime, "Cell 1"));
     assert!(says(&runtime, "Cell 20"));
     assert!(!says(&runtime, "Cell 21"));
+    // The button stands below the last of them.
+    let (x, y) = runtime
+        .find("Cell 1")
+        .or_else(|| runtime.find("notebook"))
+        .expect("it");
+    runtime.wheel(x, y, -6000.0);
+    settle(&mut runtime);
     runtime.click("notebook-more");
     settle(&mut runtime);
     assert!(says(&runtime, "Cell 22"));
