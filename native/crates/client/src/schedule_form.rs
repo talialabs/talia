@@ -262,7 +262,7 @@ impl Form {
     fn edit_in(task: &Value, here: &TimeZone) -> Option<(Self, Typed)> {
         let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
         let schedule = &task["schedule"];
-        let (mut form, mut typed) = Self::new(&text(&task["projectId"]), None);
+        let (mut form, mut typed) = Self::new(&text(&task["projectId"]));
         form.mode = match schedule["type"].as_str()? {
             "fixed_time" => {
                 // A time field shows an unpadded hour, which agents may save, as it is padded.

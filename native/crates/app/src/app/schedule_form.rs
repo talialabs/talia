@@ -176,7 +176,8 @@ impl Main {
     }
 
     /// The model that the form shows and saves: what was chosen, or what its project starts with
-    /// where nobody chose or the account of that is off for the project. The server refuses every run on such an account.
+    /// where nobody chose or the account of that is off for the project. The server refuses every
+    /// run on such an account.
     #[must_use]
     pub fn form_model(&self) -> Option<ModelSelection> {
         let form = &self.task_editor()?.form;
