@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native_client::catalog::{Catalog, MODES};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::{self, Config, Defaults};
+use talia_native_client::wire::ModelSelection;
 
 use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::settings::Choice;
