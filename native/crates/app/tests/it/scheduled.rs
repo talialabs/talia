@@ -943,8 +943,9 @@ fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
     let mut early = known.clone();
     early["providers"] = json!([]);
     let model = |runtime: &Runtime<App>| {
-        let editor = main_of(runtime).task_editor().expect("the form");
-        editor.form.model.clone()
+        let main = main_of(runtime);
+        assert!(main.task_editor().is_some());
+        main.form_model()
     };
     runtime.update(|app, _| app.main_mut().expect("main").set_config(&early));
     click(&mut runtime, "new-task");
@@ -952,6 +953,130 @@ fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
     runtime.update(|app, _| app.main_mut().expect("main").set_config(&known));
     settle(&mut runtime);
     assert!(model(&runtime).is_some());
+}
+
+/// The default for all is on Claude's account, which `project` has off.
+fn claude_off(runtime: &mut Runtime<App>, project: &str) {
+    let mut config = main_of(runtime).server_config().value().clone();
+    let settings = &mut config["settings"];
+    settings["defaultModelSelection"] =
+        json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"});
+    settings["projectSettingsOverrides"] =
+        json!({project: {"providerInstances": {"claudeAgent": {"enabled": false}}}});
+    runtime.update(move |app, _| app.main_mut().expect("main").set_config(&config));
+    settle(runtime);
+}
+
+/// The accounts in the list of models, which is opened and closed again.
+fn accounts(runtime: &mut Runtime<App>) -> Vec<String> {
+    click(runtime, "task-form-model-trigger");
+    let keys = runtime.elements().into_iter().filter_map(|one| one.key);
+    let tabs = keys.filter_map(|key| key.strip_prefix("models-tab:").map(str::to_owned));
+    let tabs = tabs.collect();
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(runtime);
+    tabs
+}
+
+fn saved_account(runtime: &mut Runtime<App>) -> Value {
+    click(runtime, "task-form-save");
+    let (_, method, payload) = asked(runtime).pop().expect("a save");
+    assert_eq!(method, "scheduledTasks.upsert");
+    payload["modelSelection"]["instanceId"].clone()
+}
+
+/// The server refuses every run on an account that is off for the project.
+#[test]
+fn a_new_task_starts_on_an_account_that_its_project_has_on() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p1");
+    click(&mut runtime, "new-task");
+    let accounts = accounts(&mut runtime);
+    assert!(accounts.contains(&"codex".to_owned()), "{accounts:?}");
+    assert!(!accounts.contains(&"claudeAgent".to_owned()));
+    write(&mut runtime, "task-form-title", "Count");
+    write(&mut runtime, "task-form-prompt", "Count the lamps.");
+    click(&mut runtime, "task-form-checkout");
+    assert_eq!(saved_account(&mut runtime), "codex");
+}
+
+#[test]
+fn another_project_of_a_task_that_has_the_account_off_gets_another_model() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p2");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Count");
+    write(&mut runtime, "task-form-prompt", "Count the lamps.");
+    click(&mut runtime, "task-form-checkout");
+    choose_project(&mut runtime, "p2");
+    assert!(!accounts(&mut runtime).contains(&"claudeAgent".to_owned()));
+    choose_project(&mut runtime, "p1");
+    assert!(accounts(&mut runtime).contains(&"claudeAgent".to_owned()));
+    assert_eq!(saved_account(&mut runtime), "claudeAgent");
+}
+
+fn choose_project(runtime: &mut Runtime<App>, project: &'static str) {
+    runtime.update(move |app, _| app.main_mut().expect("main").choose_task_project(project));
+    settle(runtime);
+}
+
+/// The model that a task starts with is nobody's choice: another project has its own.
+#[test]
+fn a_task_that_nobody_chose_a_model_for_starts_as_its_project_does() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p1");
+    click(&mut runtime, "new-task");
+    let account = |runtime: &Runtime<App>| {
+        let model = main_of(runtime).form_model().expect("a model");
+        model.instance_id
+    };
+    assert_eq!(account(&runtime), "codex");
+    choose_project(&mut runtime, "p2");
+    assert_eq!(account(&runtime), "claudeAgent");
+    // "Automatic" of the project's own still lets the one for all go first.
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["settings"]["defaultModelSelection"] =
+        json!({"instanceId": "codex", "model": "gpt-6-sol"});
+    config["settings"]["projectSettingsOverrides"]["p2"] = json!({"defaultModelSelection": null});
+    runtime.update(move |app, _| app.main_mut().expect("main").set_config(&config));
+    settle(&mut runtime);
+    assert_eq!(account(&runtime), "codex");
+}
+
+#[test]
+fn a_choice_outlives_a_save_that_did_not_go_through() {
+    let mut runtime = shown();
+    claude_off(&mut runtime, "p2");
+    click(&mut runtime, "new-task");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut chosen = main.form_model().expect("a model");
+        chosen.model = "claude-sonnet-5-5".to_owned();
+        main.choose_task_model(chosen);
+    });
+    choose_project(&mut runtime, "p2");
+    click(&mut runtime, "task-form-save");
+    assert!(said(&runtime).contains("Add a title, prompt, project, and model."));
+    choose_project(&mut runtime, "p1");
+    let model = main_of(&runtime).form_model().expect("a model");
+    assert_eq!(model.instance_id, "claudeAgent");
+    assert_eq!(model.model, "claude-sonnet-5-5");
+}
+
+#[test]
+fn a_task_on_an_account_that_was_switched_off_since_is_saved_on_another() {
+    let mut runtime = shown();
+    let task = list()["tasks"].as_array().and_then(|all| {
+        let task = all.iter().find(|task| task["id"] == "triage")?;
+        Some(task.clone())
+    });
+    let task = task.expect("the task");
+    assert_eq!(task["modelSelection"]["instanceId"], "claudeAgent");
+    let project = task["projectId"].as_str().expect("a project").to_owned();
+    claude_off(&mut runtime, &project);
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-edit");
+    assert_eq!(saved_account(&mut runtime), "codex");
 }
 
 /// The web app's form takes no press beside it: "a stray click outside would discard the unsaved
@@ -1146,8 +1271,8 @@ fn a_real_server_takes_a_new_task_and_its_edit() {
     press(&mut runtime, "task-form-checkout");
     // The server looks at its providers after it has answered.
     until(&mut runtime, "the model", |runtime| {
-        let editor = runtime.state.main().and_then(|main| main.task_editor());
-        editor.is_some_and(|editor| editor.form.model.is_some())
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.form_model().is_some())
     });
     press(&mut runtime, "task-form-save");
     until(&mut runtime, "the task", |runtime| first(runtime).is_some());
