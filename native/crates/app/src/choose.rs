@@ -18,7 +18,7 @@ use crate::app::model_picker::Whose;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::left::Left as _;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::model_picker_view::may_close;
 use crate::{
     agent_sign, branch_menu_view, composer, icons, model_options_view, model_picker_view,
@@ -390,22 +390,29 @@ pub(crate) fn started_workspace(look: &Look, main: &Main, card: bool) -> El {
     } else {
         ("Current checkout", &icons::FOLDER)
     };
-    let signs = vec![drawn(look, sign)];
-    let key = if card {
-        CARD_WORKSPACE
+    // On the card it is a row as the others there, with the arrow of one that opens a list
+    // (`ThreadDetailsControl part="select"`); under the field it has none, as in the web app.
+    let (key, part) = if card {
+        let words = text(words).font(SMALL_MEDIUM).color(look.title).truncate();
+        let row = row().h(28.0).px(10.0).gap(10.0).items_center().radius(6.0);
+        let row = row
+            .hover_fill(look.hover)
+            .child(icon(sign, 16.0).color(look.muted))
+            .child(words.grow(1.0).min_w(0.0))
+            .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted));
+        (CARD_WORKSPACE, row)
     } else {
-        CONTEXT_WORKSPACE
+        let signs = vec![drawn(look, sign)];
+        (CONTEXT_WORKSPACE, part(look, signs, words))
     };
     let open = main.menu() == Some(Menu::Workspace);
     let said = format!("Work in: {words}");
-    button(part(look, signs, words), key.to_owned(), said, open).on_press(
-        |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_menu(Menu::Workspace);
-                focus_list(main, tx, false);
-            }
-        },
-    )
+    button(part, key.to_owned(), said, open).on_press(|app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.open_menu(Menu::Workspace);
+            focus_list(main, tx, false);
+        }
+    })
 }
 
 /// The strip that stays under the field of a started thread (`BranchToolbar.tsx`): the machine

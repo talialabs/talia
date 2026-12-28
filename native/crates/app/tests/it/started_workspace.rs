@@ -3,6 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native_client::store::Store;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::ways;
@@ -131,4 +132,29 @@ fn a_launch_without_an_answer_says_that_it_may_have_arrived() {
     let said = runtime.elements().into_iter().filter_map(|one| one.text);
     let said = said.collect::<Vec<_>>().join("\n");
     assert!(said.contains("before you send it again"), "{said}");
+}
+
+#[test]
+fn a_launch_pending_at_a_quit_is_back_with_the_doubt_and_not_sent_again() {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    let mut runtime = scene("unstarted");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_unsent_of(&store, "server", false);
+    choose_and_send(&mut runtime, "workspace:worktree", "Light the lamp");
+    assert!(asked(&runtime, "orchestration.launchThread").is_some());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.flush_unsent();
+    drop(runtime);
+
+    let mut runtime = scene("unstarted");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_unsent_of(&store, "server", true);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "Light the lamp");
+    let said = runtime.elements().into_iter().filter_map(|one| one.text);
+    let said = said.collect::<Vec<_>>().join("\n");
+    assert!(said.contains("before you send it again"), "{said}");
+    assert!(asked(&runtime, "orchestration.launchThread").is_none());
+    assert!(ways::sent(&runtime).is_empty());
 }
