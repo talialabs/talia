@@ -851,11 +851,15 @@ impl Main {
                     && asked.number == number
                 {
                     asked.asking = false;
-                    // A look that failed leaves what was said before.
-                    if answer.is_ok() || !matches!(asked.answer, Some(Ok(_))) {
+                    // A look that failed leaves what was said before, which says nothing new of
+                    // the word timing model.
+                    let new = answer.is_ok();
+                    if new || !matches!(asked.answer, Some(Ok(_))) {
                         asked.answer = Some(answer);
                     }
-                    self.read_aloud.timing.heard(asked.answer.as_ref());
+                    if new {
+                        self.read_aloud.timing.heard(asked.answer.as_ref());
+                    }
                 }
             }
             Heard::Formulas(words) => {

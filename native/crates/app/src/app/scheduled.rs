@@ -381,7 +381,11 @@ impl App {
         // As it was chosen: the shown machine need not have it.
         let chosen = page.everywhere.remembered.chosen_project();
         let (server, project) = chosen.map_or((home, shown), |of| (&of.server, &of.project));
-        let lists: Vec<(&str, &Main)> = self.all_screens().collect();
+        let mut lists: Vec<(&str, &Main)> = self.all_screens().collect();
+        // A screen without a machine's id, as with one server alone, is not among them.
+        if !lists.iter().any(|(id, _)| *id == home) {
+            lists.push((home, page));
+        }
         let projects = lists
             .iter()
             .map(|(id, main)| (*id, &main.view.shell.projects[..]));
@@ -394,7 +398,8 @@ impl App {
             Some(group) => (group.members.iter())
                 .map(|one| (one.server.to_owned(), one.project.id.clone()))
                 .collect(),
-            None => vec![(server.to_owned(), project.to_owned())],
+            // Deleted meanwhile: it has no tasks, and none can be made for it.
+            None => Vec::new(),
         })
     }
 

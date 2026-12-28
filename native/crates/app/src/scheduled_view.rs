@@ -37,6 +37,8 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
         false => other.map(|one| one.elsewhere.map(str::to_owned)),
     };
     let content = match main.scheduled() {
+        // The chosen project is nowhere any more.
+        _ if scope.projects.is_some_and(<[_]>::is_empty) => none_match(look),
         _ if !machines.is_empty() => every_list(look, &machines, scope, there.as_ref(), layer, now),
         Some(list) if list.tasks.is_empty() => nothing(look, there.as_ref()),
         Some(list) if !list.tasks.iter().any(|task| scope.has(None, task)) => none_match(look),

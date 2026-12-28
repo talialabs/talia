@@ -484,3 +484,39 @@ fn a_lost_answer_is_not_a_failed_download_once_the_server_says_it_comes() {
     offered(&mut runtime, "downloading");
     assert!(runtime.find("reader-timing-error").is_none());
 }
+
+#[test]
+fn a_failed_look_does_not_take_the_reason_of_a_failed_download() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing-kept");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    main.may_write(Some(true));
+    settle(&mut runtime);
+    offered(&mut runtime, "downloadable");
+    click(&mut runtime, "reader-timing-download");
+    offered(&mut runtime, "downloading");
+    let number = (actions(&runtime).iter().rev())
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.is_posted() => Some(*number),
+            _ => None,
+        })
+        .expect("the download");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Err(Refusal {
+            tag: "SpeechError".to_owned(),
+            text: "Not enough disk space.".to_owned(),
+        }),
+    });
+    let number = (asked(main).iter().rev())
+        .find_map(|ask| match ask {
+            Ask::Catalog { number, .. } => Some(*number),
+            _ => None,
+        })
+        .expect("the catalog was asked");
+    let heard = Heard::Catalog(Err("The connection broke.".to_owned()));
+    main.heard(Event::ReadAloud { number, heard });
+    settle(&mut runtime);
+    assert!(runtime.find("reader-timing-error").is_some());
+}
