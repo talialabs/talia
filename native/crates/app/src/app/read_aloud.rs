@@ -5,15 +5,17 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+use std::time::Duration;
 
 use rune::{Tx, WakeKey, Waker};
-use talia_native_client::Action;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::read_aloud::{
-    Ask, Catalog, Formula, Heard, Level, Mark, Provider, Recording, SERVED_PIECE, SYSTEM_PIECE,
-    Settings, Timings, Word, byte_at, estimate, formulas, level_at, mark, pieces, smooth, spoken,
-    word_at,
+    Ask, Catalog, Formula, Heard, Install, Level, Mark, Provider, Recording, SERVED_PIECE,
+    SYSTEM_PIECE, Settings, Timings, Word, byte_at, estimate, formulas, level_at, mark, pieces,
+    smooth, spoken, word_at, word_timing,
 };
 use talia_native_client::time::Millis;
+use talia_native_client::{Action, Call};
 
 use super::notices::Notice;
 use super::pane::PaneId;
@@ -22,6 +24,8 @@ use crate::speaker::{Playing, Speaker};
 
 /// The meter and the marked word move with what is heard.
 const HEARD: WakeKey = WakeKey::new(257);
+/// The next look at the download of the word timing model.
+const TIMING: WakeKey = WakeKey::new(264);
 /// How often, in milliseconds, as upstream's `READ_ALOUD_LEVEL_INTERVAL_MS`.
 const EVERY: Millis = 50;
 /// The bars of the meter, as many as show of upstream's `VoiceWaveform`.
@@ -54,6 +58,7 @@ pub struct State {
     settings: Settings,
     /// Asked for the settings page: the question's number, and its answer.
     catalog: Option<Question>,
+    timing: Timing,
     /// A hosted provider waits for the user's word on the settings page.
     confirming: Option<Provider>,
     reading: Option<Reading>,
@@ -67,7 +72,38 @@ struct Question {
     number: u64,
     provider: Provider,
     answer: Option<Result<Catalog, String>>,
+    /// The newest question is not answered yet.
+    asking: bool,
 }
+
+/// The download of the word timing model, as far as this app has a hand in it.
+#[derive(Default)]
+struct Timing {
+    /// The download was asked for, and the server answers when it ends.
+    requested: bool,
+    error: Option<String>,
+    /// The error is of a stop that was refused, which a running download does not disprove.
+    error_of_cancel: bool,
+    /// When the server is asked next how far it is.
+    due: Option<Millis>,
+}
+
+impl Timing {
+    /// An answer is lost while the server goes on downloading: what it says of the model since
+    /// then is what holds.
+    fn heard(&mut self, answer: Option<&Result<Catalog, String>>) {
+        let model = answer.and_then(|answer| answer.as_ref().ok()?.word_timing_model.as_ref());
+        let Some(model) = model else { return };
+        if model.state == "installed" || model.is_coming() && !self.error_of_cancel {
+            self.error = None;
+        }
+    }
+}
+
+/// How often it is asked while a download runs.
+const PROGRESS: Millis = 1_000;
+/// A download is answered when it ends, which on a slow line is long.
+const DOWNLOAD: Duration = Duration::from_secs(60 * 60);
 
 struct Reading {
     thread: String,
@@ -288,8 +324,101 @@ impl Main {
             number,
             provider,
             answer: None,
+            asking: true,
         });
         self.act(Action::ReadAloud(Ask::Catalog { number, provider }));
+    }
+
+    /// Asks once more, and keeps what was said before until the answer is there.
+    fn ask_reader_catalog_again(&mut self) {
+        let number = self.read_aloud.number();
+        let Some(asked) = &mut self.read_aloud.catalog else {
+            return;
+        };
+        asked.number = number;
+        asked.asking = true;
+        let provider = asked.provider;
+        self.act(Action::ReadAloud(Ask::Catalog { number, provider }));
+    }
+
+    /// Why the word timing model could not be downloaded or stopped.
+    #[must_use]
+    pub fn word_timing_error(&self) -> Option<&str> {
+        self.read_aloud.timing.error.as_deref()
+    }
+
+    #[must_use]
+    pub fn word_timing_requested(&self) -> bool {
+        self.read_aloud.timing.requested
+    }
+
+    /// Downloads the model that times spoken words, or stops its download.
+    pub fn change_word_timing(&mut self, cancel: bool) {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let twice = !cancel && self.read_aloud.timing.requested;
+        if !connected || !self.may_write_settings() || twice {
+            return;
+        }
+        self.read_aloud.timing.error = None;
+        self.read_aloud.timing.requested |= !cancel;
+        let (path, body) = word_timing(cancel);
+        let mut call = Call::change(path, body);
+        // A stop is answered at once; a download only when it ends.
+        if !cancel {
+            call = call.within(DOWNLOAD);
+        }
+        self.call(call, move |main, answer| {
+            if !cancel {
+                main.read_aloud.timing.requested = false;
+            }
+            if let Err(refusal) = answer {
+                let detail = refusal.tag == "EnvironmentInternalError"
+                    && !refusal.text.starts_with("The environment failed");
+                let said = if refusal.text.contains("speech_busy") {
+                    "Only one model can be downloaded or changed at a time. Wait for the current \
+                     one to finish, then try again."
+                        .to_owned()
+                } else if cancel {
+                    "Could not change the model. Try again.".to_owned()
+                } else if detail {
+                    refusal.text
+                } else {
+                    "Could not download the model. Check the environment’s connection and disk \
+                     space."
+                        .to_owned()
+                };
+                main.read_aloud.timing.error = Some(said);
+                main.read_aloud.timing.error_of_cancel = cancel;
+            }
+            main.ask_reader_catalog_again();
+        });
+    }
+
+    /// While the model comes and its row is looked at, the server is asked how far it is.
+    fn follow_word_timing(&mut self, now: Millis, tx: &mut Tx) {
+        let coming = self.read_aloud.timing.requested
+            || (self.read_aloud_catalog())
+                .and_then(|answer| answer.as_ref().ok()?.word_timing_model.as_ref())
+                .is_some_and(Install::is_coming);
+        if !coming || self.own_settings_page() != Some(super::settings::Page::Voice) {
+            self.read_aloud.timing.due = None;
+            return;
+        }
+        let due = *self.read_aloud.timing.due.get_or_insert(now + PROGRESS);
+        if now < due {
+            tx.wake_at_unix_key(TIMING, due);
+            return;
+        }
+        self.read_aloud.timing.due = Some(now + PROGRESS);
+        tx.wake_at_unix_key(TIMING, now + PROGRESS);
+        if self
+            .read_aloud
+            .catalog
+            .as_ref()
+            .is_some_and(|asked| !asked.asking)
+        {
+            self.ask_reader_catalog_again();
+        }
     }
 
     /// How far the reading of this answer is; none when it is not the one being read.
@@ -703,7 +832,12 @@ impl Main {
                 if let Some(asked) = &mut self.read_aloud.catalog
                     && asked.number == number
                 {
-                    asked.answer = Some(answer);
+                    asked.asking = false;
+                    // A look that failed leaves what was said before.
+                    if answer.is_ok() || !matches!(asked.answer, Some(Ok(_))) {
+                        asked.answer = Some(answer);
+                    }
+                    self.read_aloud.timing.heard(asked.answer.as_ref());
                 }
             }
             Heard::Formulas(words) => {
@@ -752,6 +886,7 @@ impl Main {
     /// What happens by itself: a piece ends and the next one starts, or the thread is not shown
     /// any more. True when something changed.
     pub fn tick_read_aloud(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        self.follow_word_timing(now, tx);
         let Some(reading) = &self.read_aloud.reading else {
             return false;
         };
