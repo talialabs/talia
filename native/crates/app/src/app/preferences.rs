@@ -502,7 +502,9 @@ impl Main {
 
     /// The same, made from what is kept under the key now: from the file's value, under its lock,
     /// so that what another running app kept there is not written over.
-    pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
+    ///
+    /// False when it could not be kept: then it holds until the app is quit.
+    pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) -> bool {
         // The widths on the screen are remembered as the switch said until now.
         let widths = key == layout_prefs::SHARED_WIDTH && self.layout().is_some();
         if widths {
@@ -520,6 +522,7 @@ impl Main {
                 value
             })
         });
+        let is_kept = !matches!(saved, Some(Err(_)));
         match saved {
             Some(Ok(device)) => self.preferences.device = device,
             unsaved => {
@@ -539,6 +542,13 @@ impl Main {
             self.tabs.companions.2 = true;
             self.arrange_companions(|_, _, _| {});
         }
+        is_kept
+    }
+
+    /// Takes back what could not be kept.
+    pub(super) fn set_unkept(&mut self, key: &str, value: Value) {
+        self.preferences.device.set(key, value);
+        self.apply_preferences();
     }
 
     pub(super) fn choices_store(&self) -> Option<Store> {

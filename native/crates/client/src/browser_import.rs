@@ -29,9 +29,12 @@ mod keys;
 mod running;
 mod safari;
 mod sources;
+pub mod wizard;
+mod writable;
 
 pub use keys::{Secret, Secrets};
 pub use sources::SourceId;
+pub use writable::{Count, Imported, Writable};
 
 /// The two systems the app is for. Both are compiled everywhere, so that both are tested everywhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -270,6 +273,31 @@ pub async fn read(computer: Computer, source: SourceId, directory: String) -> Re
     let read = tokio::task::spawn_blocking(move || sources::read(&computer, source, &directory));
     // It ends in a panic alone, whose own words are not for here.
     Ok(read.await.unwrap_or(Err(Reason::ReadFailed))?)
+}
+
+/// Waits for it on this thread, which has no tokio of its own.
+fn wait_for<T>(work: impl Future<Output = T>) -> Option<T> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    runtime.ok().map(|runtime| runtime.block_on(work))
+}
+
+/// [`list`] for a thread of the app's, or why the administrator's policy forbids it. Then nothing is
+/// looked at.
+pub fn list_now(computer: Computer) -> Result<Vec<Source>, String> {
+    let listed = wait_for(async {
+        match forbidden(&computer).await {
+            Some(words) => Err(words),
+            None => Ok(list(computer).await),
+        }
+    });
+    listed.unwrap_or_else(|| Ok(Vec::new()))
+}
+
+/// [`read`] for a thread of the app's.
+pub fn read_now(computer: Computer, source: SourceId, directory: String) -> Result<Jar, Refused> {
+    wait_for(read(computer, source, directory)).unwrap_or(Err(Reason::ReadFailed.into()))
 }
 
 #[cfg(test)]

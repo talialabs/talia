@@ -87,6 +87,28 @@ heard 'at\|1\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
 run "" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had none\|0\|0\|0'
 
+# Cookies of another browser go into a profile that no tab has, and are there after its program was ended at once.
+hour=$(($(date +%s) + 3600))
+cat >"$work/steps" <<END
+> cookie 7 brought from%20there 127.0.0.1 / $hour lax 0 1
+> cookie 7 elsewhere x other.test / $hour lax 0 0
+> cookie 7 passing x 127.0.0.1 /  lax 0 0
+> cookies 7
+until imported|7|
+END
+run "$work/import" "$work/steps"
+heard 'imported\|7\|'
+never 'brought|there'
+cat >"$work/steps" <<'END'
+> here 0 1
+size 1 300 200 1
+> open 1 BASE/cookie
+> seen 1 1
+wait 2000
+END
+run "$work/import" "$work/steps"
+heard 'at\|1\|1\|BASE/cookie\|had brought=from there\|0\|0\|0'
+
 # The way to localhost of a server on another computer.
 # What the server does in a tab for an agent. The page has no way to the app, and a tab that is not driven has none either.
 run "" "$here/drive-steps"

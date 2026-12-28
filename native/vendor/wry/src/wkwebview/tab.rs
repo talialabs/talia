@@ -26,7 +26,9 @@ use objc2_app_kit::{
   NSResponder, NSUserInterfaceItemIdentification, NSView, NSWindow,
 };
 use objc2_foundation::{
-  MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSInteger, NSMutableCopying,
+  MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain,
+  NSHTTPCookieExpires, NSHTTPCookieName, NSHTTPCookiePath, NSHTTPCookiePropertyKey, NSHTTPCookieSecure,
+  NSHTTPCookieValue, NSHTTPURLResponse, NSInteger, NSMutableCopying, NSMutableDictionary,
   NSKeyValueChangeKey, NSKeyValueObservingOptions, NSMutableSet, NSObjectNSKeyValueObserverRegistration,
   NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSet, NSSize, NSString, NSTimer, NSURL,
   NSURLAuthenticationChallenge, NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic,
@@ -36,7 +38,7 @@ use objc2_foundation::{
 };
 use objc2_web_kit::{
   WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKDownloadDelegate, WKDownloadRedirectPolicy, WKFindConfiguration,
-  WKFindResult, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+  WKFindResult, WKFrameInfo, WKHTTPCookieStore, WKMediaCaptureType, WKNavigation, WKNavigationAction,
   WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy,
   WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKUserContentController,
   WKUserScript, WKUserScriptInjectionTime,
@@ -94,6 +96,122 @@ pub enum Clears {
   Cookies,
   Cache,
   All,
+}
+
+/// A cookie that a store is given ([`Store::import`]).
+pub struct Cookie<'a> {
+  pub name: &'a str,
+  pub value: &'a str,
+  /// Without a dot in front.
+  pub host: &'a str,
+  pub is_for_domain: bool,
+  pub path: &'a str,
+  pub is_secure: bool,
+  pub is_http_only: bool,
+  /// Seconds since 1970.
+  pub expires: Option<f64>,
+  /// `lax`, `strict`, or none where other sites may have it sent.
+  pub same_site: Option<&'static str>,
+}
+
+impl Cookie<'_> {
+  fn made(&self) -> Option<Retained<NSHTTPCookie>> {
+    let domain = if self.is_for_domain {
+      format!(".{}", self.host)
+    } else {
+      self.host.to_owned()
+    };
+    let properties = NSMutableDictionary::<NSHTTPCookiePropertyKey, AnyObject>::new();
+    let yes = ns_string!("TRUE");
+    // SAFETY: each is a string or a date, which is what Foundation documents for its key.
+    unsafe {
+      properties.insert(NSHTTPCookieName, &*NSString::from_str(self.name));
+      properties.insert(NSHTTPCookieValue, &*NSString::from_str(self.value));
+      properties.insert(NSHTTPCookieDomain, &*NSString::from_str(&domain));
+      properties.insert(NSHTTPCookiePath, &*NSString::from_str(self.path));
+      // Any word there, "FALSE" too, makes it secure.
+      if self.is_secure {
+        properties.insert(NSHTTPCookieSecure, yes);
+      }
+      if self.is_http_only {
+        properties.insert(ns_string!("HttpOnly"), yes);
+      }
+      if let Some(expires) = self.expires {
+        properties.insert(NSHTTPCookieExpires, &*NSDate::dateWithTimeIntervalSince1970(expires));
+      }
+      if let Some(same_site) = self.same_site {
+        properties.insert(ns_string!("SameSite"), &*NSString::from_str(same_site));
+      }
+      NSHTTPCookie::cookieWithProperties(&properties)
+    }
+  }
+}
+
+/// The cookies that a store has not answered for, and what follows then.
+struct Importing<F: FnOnce()> {
+  open: Cell<usize>,
+  then: Cell<Option<F>>,
+}
+
+impl<F: FnOnce()> Importing<F> {
+  /// One is there. With the last it goes on.
+  fn has_one(&self) {
+    self.open.set(self.open.get().saturating_sub(1));
+    let then = if self.open.get() == 0 { self.then.take() } else { None };
+    if let Some(then) = then {
+      then();
+    }
+  }
+}
+
+impl Store {
+  /// Puts these in, and then says which could not be made, by their place. By then they are on the
+  /// disk, where macOS has a way to ask for that.
+  pub fn import<'a>(&self, cookies: impl IntoIterator<Item = Cookie<'a>>, done: impl FnOnce(Vec<usize>) + 'static) {
+    let mut refused = Vec::new();
+    let mut made = Vec::new();
+    for (at, cookie) in cookies.into_iter().enumerate() {
+      match cookie.made() {
+        Some(cookie) => made.push(cookie),
+        None => refused.push(at),
+      }
+    }
+    // SAFETY: a `Store` is only made on the main thread, and does not leave it.
+    let store = unsafe { self.data.httpCookieStore() };
+    let written = store.clone();
+    let importing = Rc::new(Importing {
+      // One more, so that it does not end before all were given.
+      open: Cell::new(made.len() + 1),
+      then: Cell::new(Some(move || writes_down(&written, move || done(refused)))),
+    });
+    for cookie in &made {
+      let importing = Rc::clone(&importing);
+      let one = RcBlock::new(move || importing.has_one());
+      // SAFETY: WebKit calls the block once, on this thread.
+      unsafe { store.setCookie_completionHandler(cookie, Some(&one)) };
+    }
+    importing.has_one();
+  }
+}
+
+/// WebKit keeps what is new in memory for a moment: an app that is quit then would lose it. There is no
+/// public word for "now", so it is asked whether this macOS knows WebKit's own.
+fn writes_down(store: &WKHTTPCookieStore, then: impl FnOnce() + 'static) {
+  let flush = sel!(_flushCookiesToDiskWithCompletionHandler:);
+  if !store.respondsToSelector(flush) {
+    return then();
+  }
+  let then = Cell::new(Some(then));
+  let done = RcBlock::new(move || {
+    if let Some(then) = then.take() {
+      then();
+    }
+  });
+  let done: &DynBlock<dyn Fn()> = &done;
+  // SAFETY: it is there, and takes one block without arguments, which WebKit calls on this thread.
+  unsafe {
+    let _: () = msg_send![store, _flushCookiesToDiskWithCompletionHandler: done];
+  }
 }
 
 impl Store {

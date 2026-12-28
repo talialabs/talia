@@ -64,6 +64,8 @@ mod browser_mark_view;
 mod browser_record_paint;
 mod browser_record_scenes;
 pub mod browser_scenes;
+mod browser_import_scenes;
+mod browser_import_view;
 mod browser_settings_scenes;
 mod browser_settings_view;
 mod browser_style_scenes;
@@ -555,6 +557,9 @@ fn host_in(
             app.settle_browser();
         }
         app.web_engine = notify.then(web_engine::machine).flatten();
+        // Only the app itself: a picture or a test never looks at the browsers of this computer.
+        app.browser_import.computer =
+            notify.then(talia_native_client::browser_import::Computer::this);
         app.sweep_pages();
         app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.

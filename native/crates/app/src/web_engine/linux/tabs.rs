@@ -18,11 +18,12 @@ use std::time::Duration;
 use rune::{El, Pixels, SurfaceFit, Tx, Waker, el};
 use talia_native_client::browser::driver::{self, Order, Press};
 use talia_native_client::browser_extras::Scheme;
+use talia_native_client::browser_import::{Cookie, SameSite};
 use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, News, Opened, Place,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, Hands, Import, News, Opened, Place,
     Profile, Question, Tab, Tabs, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
@@ -63,26 +64,46 @@ impl Browsers {
         opened: Opened,
         boxed: &Arc<Mutex<Tabs>>,
     ) -> Result<Rc<dyn Tab>, Lost> {
-        let mut all = self.0.borrow_mut();
-        let there = all.get(&opened.profile).and_then(Runs_::browser);
-        let browser = if let Some(there) = there {
-            there
-        } else {
-            let started = Browser::start(&opened, Arc::clone(boxed));
-            let started = started.map_err(|error| Lost::Engine(error.to_string()));
-            let new = Rc::new(started?);
-            let runs = match opened.profile {
-                Profile::Kept(..) => Runs_::On(Rc::clone(&new)),
-                Profile::Incognito(_) => Runs_::WithTabs(Rc::downgrade(&new)),
-            };
-            all.insert(opened.profile, runs);
-            new
-        };
+        let browser = self.runs(&opened.profile, &opened.downloads, opened.waker, boxed);
+        let browser = browser.map_err(|error| Lost::Engine(error.to_string()))?;
         if opened.drives {
             browser.drives();
         }
         browser.with_server(opened.with_server);
         Ok(browser.open(&opened.address, opened.drives))
+    }
+
+    /// The program of a profile, which is started where none runs.
+    fn runs(
+        &self,
+        profile: &Profile,
+        downloads: &Path,
+        waker: Option<Waker>,
+        boxed: &Arc<Mutex<Tabs>>,
+    ) -> io::Result<Rc<Browser>> {
+        let mut all = self.0.borrow_mut();
+        if let Some(there) = all.get(profile).and_then(Runs_::browser) {
+            return Ok(there);
+        }
+        let new = Rc::new(Browser::start(profile, downloads, waker, Arc::clone(boxed))?);
+        let runs = match profile {
+            Profile::Kept(..) => Runs_::On(Rc::clone(&new)),
+            Profile::Incognito(_) => Runs_::WithTabs(Rc::downgrade(&new)),
+        };
+        all.insert(profile.clone(), runs);
+        Ok(new)
+    }
+
+    /// The cookies go to the program over its socket alone. A line is never shown or written down.
+    pub(super) fn import(&self, import: Import, boxed: &Arc<Mutex<Tabs>>) {
+        if !matches!(import.profile, Profile::Kept(..)) {
+            return;
+        }
+        let browser = self.runs(&import.profile, &import.downloads, import.waker, boxed);
+        // Without one the answer is dropped, which says so.
+        if let Ok(browser) = browser {
+            browser.import(&import.cookies, import.done);
+        }
     }
 
     pub(super) fn clear(&self, profile: &Profile, what: Clear) {
@@ -238,6 +259,8 @@ struct Told {
     free: Option<u64>,
     was_seen: bool,
     is_gone: bool,
+    /// Who waits for the cookies of an import, by its number. They go with the program.
+    imports: HashMap<u32, Sender<Vec<usize>>>,
 }
 
 struct Browser {
@@ -283,14 +306,19 @@ fn private(folder: &Path) -> io::Result<()> {
 }
 
 impl Browser {
-    fn start(opened: &Opened, boxed: Arc<Mutex<Tabs>>) -> io::Result<Self> {
-        private(&opened.downloads)?;
+    fn start(
+        profile: &Profile,
+        downloads: &Path,
+        waker: Option<Waker>,
+        boxed: Arc<Mutex<Tabs>>,
+    ) -> io::Result<Self> {
+        private(downloads)?;
         // Its numbers begin anew with every program.
         static PROGRAMS: AtomicU32 = AtomicU32::new(0);
         let number = PROGRAMS.fetch_add(1, Ordering::Relaxed);
-        let downloads = opened.downloads.join(number.to_string());
+        let downloads = downloads.join(number.to_string());
         private(&downloads)?;
-        let folder = match &opened.profile {
+        let folder = match profile {
             Profile::Kept(folder, _) => Some(folder.as_path()),
             Profile::Incognito(_) => None,
         };
@@ -298,22 +326,22 @@ impl Browser {
             if is_gone(folder) {
                 remove_profile(folder)?;
             }
-            opened.profile.bring_over();
+            profile.bring_over();
             private(folder)?;
         }
         let told = Arc::new(Mutex::new(Told::default()));
-        let (heard, waker) = (Arc::clone(&told), opened.waker.clone());
-        let (screen, theirs) = Screen::open(move |said| hear(&heard, said, waker.as_ref()))?;
+        let (heard, wakes) = (Arc::clone(&told), waker.clone());
+        let (screen, theirs) = Screen::open(move |said| hear(&heard, said, wakes.as_ref()))?;
         let (child, line) = program::start(theirs, Runs::Tabs(folder, &downloads))?;
         let lines = writer(line.try_clone()?)?;
-        let (heard, waker) = (Arc::clone(&told), opened.waker.clone());
+        let (heard, wakes) = (Arc::clone(&told), waker.clone());
         thread::Builder::new()
             .name("web-lines".to_owned())
             .spawn(move || {
                 let lines = BufReader::new(line).lines();
                 for line in lines.map_while(Result::ok) {
                     lock(&heard).hear(&line);
-                    wake(waker.as_ref());
+                    wake(wakes.as_ref());
                 }
             })?;
         Ok(Self {
@@ -322,7 +350,7 @@ impl Browser {
             child: RefCell::new(Some(child)),
             downloads,
             next: Cell::new(1),
-            waker: opened.waker.clone(),
+            waker,
             told,
             boxed,
             drives: Cell::new(false),
@@ -341,6 +369,33 @@ impl Browser {
             safe(field, &mut line);
         }
         let _ = self.lines.send(line);
+    }
+
+    fn import(&self, cookies: &[Cookie], done: Sender<Vec<usize>>) {
+        let number = self.next.replace(self.next.get() + 1);
+        {
+            let mut told = lock(&self.told);
+            // It ended meanwhile, and will not answer.
+            if told.is_gone {
+                return;
+            }
+            told.imports.insert(number, done);
+        }
+        let flag = |is: bool| if is { "1" } else { "0" };
+        for one in cookies {
+            let dot = if one.is_for_domain { "." } else { "" };
+            let domain = format!("{dot}{}", one.host);
+            let expires = one.expires.map(|at| format!("{at:.0}")).unwrap_or_default();
+            let same_site = match one.same_site {
+                SameSite::Strict => "strict",
+                SameSite::Lax | SameSite::Unspecified => "lax",
+                SameSite::None => "none",
+            };
+            let fields = [&*one.name, &one.value, &domain, &one.path, &expires, same_site];
+            let flags = [flag(one.secure), flag(one.http_only)];
+            self.say("cookie", number, fields.into_iter().chain(flags));
+        }
+        self.say("cookies", number, []);
     }
 
     fn with_server(&self, is: bool) {
@@ -444,6 +499,7 @@ fn hear(all: &Mutex<Told>, heard: Heard, waker: Option<&Waker>) {
         }
         Heard::Gone => {
             told.is_gone = true;
+            told.imports.clear();
             drop(told);
         }
     }
@@ -477,6 +533,14 @@ impl Told {
                 self.say(tab, line);
             } else {
                 self.unwanted.push(format!("close {new}"));
+            }
+            return;
+        }
+        if word == "imported" {
+            if let Some(done) = self.imports.remove(&tab) {
+                let refused = field();
+                let refused = refused.split(',').filter_map(|at| at.parse().ok());
+                let _ = done.send(refused.collect());
             }
             return;
         }

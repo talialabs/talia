@@ -13,6 +13,8 @@
  *      sign <n> [<name> <password>], give <n> [<file>...], find <n> <words>, next <n>,
  *      previous <n>, unfind <n>, drop 0 <download>, scheme 0 <light|dark>, clear 0 <cookies|cache|all>,
  *      here 0 <0|1>, door 0 <wish> [<proxy>], drives 0 <script of a world of its own> <script>,
+ *      cookie <import> <name> <value> <domain> <path> <expires> <lax|strict|none> <secure> <http only>,
+ *      cookies <import>, once all of them were said,
  *      kept <n> <0|1>, look <n> <number> <1, where the page's scripts do not reach> <body of a function>,
  *      and those of drive.c
  * Out: at <n> <loads begun> <address> <title> <loading> <back> <forward>,
@@ -22,7 +24,8 @@
  *      downloaded <n> <id> <bytes> <name> <url> <ms>, broken <n> <name> <url> <ms>, found <n> <count>, cursor <n> <name>,
  *      local <n> <wish> <|proxy|rules>, free 0 <wish>, begun <n> <loads begun> <address>,
  *      came <n> <loads begun> <address> <status> <back> <forward>, fetches <n> <loads begun>,
- *      looked <n> <number> <0|1> <text>, and those of drive.c
+ *      looked <n> <number> <0|1> <text>, imported <import> <the places of those that were not taken, with commas>,
+ *      and those of drive.c
  *
  * A page may say and do anything. So nothing here grows with what it does: its state is told at
  * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
@@ -1289,6 +1292,92 @@ static void see(Tab *tab) {
     gtk_widget_hide(tab->window);
 }
 
+/* The cookies that the app brings from another browser. Nothing of them is ever said or printed: the
+ * answer has only the places of those that were not taken. */
+typedef struct {
+  guint number, count, open;
+  gboolean is_whole;
+  GString *refused;
+} Import;
+
+typedef struct {
+  Import *import;
+  guint at;
+} Added;
+
+static Import *import;
+
+static void import_ends(Import *one) {
+  if (!one->is_whole || one->open) return;
+  char *words = g_strdup_printf("%u %s", one->number, one->refused->str);
+  say("imported", words);
+  g_free(words);
+  g_string_free(one->refused, TRUE);
+  g_free(one);
+}
+
+static void not_added(Import *one, guint at) {
+  g_string_append_printf(one->refused, "%s%u", one->refused->len ? "," : "", at);
+}
+
+/* By then it is in the file: the engine writes each as it comes. */
+static void cookie_added(GObject *manager, GAsyncResult *result, gpointer data) {
+  Added *added = data;
+  if (!webkit_cookie_manager_add_cookie_finish(WEBKIT_COOKIE_MANAGER(manager), result, NULL))
+    not_added(added->import, added->at);
+  added->import->open--;
+  import_ends(added->import);
+  g_free(added);
+}
+
+/* <name> <value> <domain> <path> <expires, seconds since 1970, or nothing> <lax|strict|none> <secure> <http only> */
+static void add_cookie(guint number, char **words, guint count) {
+  if (!import) {
+    import = g_new0(Import, 1);
+    import->number = number;
+    import->refused = g_string_new(NULL);
+  }
+  guint at = import->count++;
+  SoupCookie *cookie = count < 8 ? NULL : soup_cookie_new(words[0], words[1], words[2], words[3], -1);
+  if (!cookie) {
+    not_added(import, at);
+    return;
+  }
+  if (*words[4]) {
+    GDateTime *expires = g_date_time_new_from_unix_utc(g_ascii_strtoll(words[4], NULL, 10));
+    if (expires) {
+      soup_cookie_set_expires(cookie, expires);
+      g_date_time_unref(expires);
+    }
+  }
+  soup_cookie_set_same_site_policy(cookie, !strcmp(words[5], "none")     ? SOUP_SAME_SITE_POLICY_NONE
+                                           : !strcmp(words[5], "strict") ? SOUP_SAME_SITE_POLICY_STRICT
+                                                                         : SOUP_SAME_SITE_POLICY_LAX);
+  soup_cookie_set_secure(cookie, !strcmp(words[6], "1"));
+  soup_cookie_set_http_only(cookie, !strcmp(words[7], "1"));
+  Added *added = g_new0(Added, 1);
+  added->import = import;
+  added->at = at;
+  import->open++;
+  WebKitWebsiteDataManager *manager = webkit_web_context_get_website_data_manager(context);
+  webkit_cookie_manager_add_cookie(webkit_website_data_manager_get_cookie_manager(manager), cookie, NULL,
+                                   cookie_added, added);
+  soup_cookie_free(cookie);
+}
+
+/* That was the last one. */
+static void cookies_are_whole(guint number) {
+  Import *one = import;
+  import = NULL;
+  if (!one) {
+    one = g_new0(Import, 1);
+    one->number = number;
+    one->refused = g_string_new(NULL);
+  }
+  one->is_whole = TRUE;
+  import_ends(one);
+}
+
 /* What the app says. */
 
 static void told(char *line) {
@@ -1337,6 +1426,10 @@ static void told(char *line) {
     if (!strcmp(with, "cache")) types = cache;
     webkit_website_data_manager_clear(webkit_web_context_get_website_data_manager(context), types, 0,
                                       NULL, NULL, NULL);
+  } else if (IS("cookie")) {
+    add_cookie(number, words + 2, count - 2);
+  } else if (IS("cookies")) {
+    cookies_are_whole(number);
   } else if (IS("open") && !tab && number < FIRST_OF_PAGES) {
     tab = g_new0(Tab, 1);
     tab->looked = g_rc_box_new0(gint64);

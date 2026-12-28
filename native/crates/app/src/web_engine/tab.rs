@@ -12,6 +12,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use rune::{Color, El, Waker};
@@ -19,6 +20,7 @@ use talia_native_client::browser::driver::{self, Order};
 use talia_native_client::browser::marks::Script;
 use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser_extras::Scheme;
+use talia_native_client::browser_import::Cookie;
 
 use super::Web;
 
@@ -208,6 +210,17 @@ pub enum Clear {
     Cookies,
     Cache,
     All,
+}
+
+/// Cookies of another browser that go into a profile.
+pub struct Import {
+    pub profile: Profile,
+    pub cookies: Vec<Cookie>,
+    /// See [`Opened::downloads`]: the profile's program can be started for this.
+    pub downloads: PathBuf,
+    pub waker: Option<Waker>,
+    /// Is told which of them were not taken, by their place.
+    pub done: Sender<Vec<usize>>,
 }
 
 /// What a tab does.

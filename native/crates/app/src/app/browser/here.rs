@@ -588,7 +588,7 @@ impl Main {
     /// Starts the page of a tab. What it cannot be started with is said over its place.
     pub(super) fn start_here(&mut self, key: &Key, url: &str) {
         let known = { self.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&key.1));
-        let (Some(known), Some(store)) = (known, self.kept_store()) else {
+        let (Some(known), Some(_)) = (known, self.kept_store()) else {
             return;
         };
         let (engine, waker) = self.web_engine();
@@ -620,16 +620,11 @@ impl Main {
             }
             return self.is_at(key);
         };
-        let folder = store.browser_folder();
         let profile = self.profile_here(key);
-        let downloads = match &self.browser.here.downloads {
-            Some(there) => Ok(there.clone()),
-            None => browser_files::downloads_of_this_run(&folder.join("downloads")),
-        };
-        let opened = downloads
+        let opened = self
+            .downloads_here()
             .map_err(|error| Lost::Engine(error.to_string()))
             .and_then(|downloads| {
-                self.browser.here.downloads = Some(downloads.clone());
                 // What a page made itself is gone with that page.
                 let address = if is_web(url) { url } else { BLANK };
                 running.browse(Opened {
@@ -673,7 +668,22 @@ impl Main {
         self.profile_named(&self.quotes.environment, id.as_deref().unwrap_or("default"))
     }
 
-    fn profile_named(&self, environment: &str, id: &str) -> Profile {
+    /// The folder that downloads come into in this run of the app.
+    ///
+    /// # Errors
+    /// When it cannot be made, or there is no place for it.
+    pub(in crate::app) fn downloads_here(&mut self) -> std::io::Result<PathBuf> {
+        if let Some(there) = &self.browser.here.downloads {
+            return Ok(there.clone());
+        }
+        let store = self.kept_store().ok_or(std::io::ErrorKind::NotFound)?;
+        let folder = store.browser_folder().join("downloads");
+        let there = browser_files::downloads_of_this_run(&folder)?;
+        self.browser.here.downloads = Some(there.clone());
+        Ok(there)
+    }
+
+    pub(in crate::app) fn profile_named(&self, environment: &str, id: &str) -> Profile {
         let folder = self.kept_store().map(profiles_in);
         Profile::new(&folder.unwrap_or_default(), environment, id)
     }
