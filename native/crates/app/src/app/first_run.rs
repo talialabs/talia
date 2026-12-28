@@ -172,6 +172,11 @@ impl Welcome {
     }
 }
 
+/// An agent whose past sessions can be imported.
+fn has_history(driver: &str) -> bool {
+    matches!(driver, "claudeAgent" | "codex" | "pi")
+}
+
 impl Main {
     /// The projects as `(id, folder)`.
     #[must_use]
@@ -188,6 +193,21 @@ impl Main {
     pub fn welcome_more(&mut self) {
         if let Some(welcome) = self.welcome_mut() {
             welcome.more = !welcome.more;
+        }
+    }
+
+    /// "Browse": the wizard that adds a provider, with the ACP Registry in sight.
+    pub fn welcome_browse_agents(&mut self) {
+        self.open_add_provider();
+        self.show_more_drivers();
+    }
+
+    /// The agents are looked at anew, and a new one can bring more history to import.
+    pub(super) fn welcome_added_provider(&mut self, driver: &str) {
+        let refresh = Call::read("server.refreshProviders", json!({}));
+        self.call(refresh, |_, _| ());
+        if has_history(driver) {
+            self.search_again();
         }
     }
 
@@ -225,7 +245,7 @@ impl Main {
     pub fn welcome_turn_on(&mut self, agent: &Agent) {
         let call = welcome::turn_on(self.server_config(), &agent.instance, &agent.driver);
         let instance = agent.instance.clone();
-        let has_history = matches!(agent.driver.as_str(), "claudeAgent" | "codex" | "pi");
+        let has_history = has_history(&agent.driver);
         self.settings_trying();
         self.call(call, move |main, answer| match answer {
             Ok(settings) => {
@@ -442,6 +462,8 @@ impl Main {
         let refresh = Call::read("server.refreshProviders", json!({"omitProviders": true}));
         // A state that stays old is put right by "Check again".
         self.call(refresh, |_, _| ());
+        // For "Browse", which adds a provider.
+        self.check_session();
         if let Some(welcome) = self.welcome_mut()
             && (welcome.review
                 || welcome.started

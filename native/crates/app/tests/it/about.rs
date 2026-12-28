@@ -180,3 +180,25 @@ fn the_welcome_is_opened_again_and_left() {
     settle(&mut runtime);
     assert!(!has(&runtime, "welcome-page"));
 }
+
+/// The welcome's "Browse" opens the wizard that adds a provider, at the ACP Registry, over the
+/// welcome: Escape closes the wizard alone.
+#[test]
+fn the_welcome_opens_the_acp_registry() {
+    let mut runtime = scene("welcome");
+    press(&mut runtime, "more");
+    press(&mut runtime, "browse-registry");
+    assert!(has(&runtime, "add-provider-dialog"));
+    assert!(says(&runtime, "Or choose from ACP Registry"));
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert!(!has(&runtime, "add-provider-dialog"));
+    assert!(has(&runtime, "welcome-page"));
+
+    // A session that may not manage providers is offered nothing.
+    let main = runtime.state.main_mut().expect("the screen");
+    main.may_manage(Some(false));
+    settle(&mut runtime);
+    press(&mut runtime, "browse-registry");
+    assert!(!has(&runtime, "add-provider-dialog"));
+}

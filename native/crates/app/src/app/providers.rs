@@ -790,7 +790,9 @@ impl Main {
 
     /// Makes the fields those of the shown instance, and drops them when no provider is shown.
     pub(super) fn sync_providers(&mut self) {
-        if self.settings_page().is_none() {
+        // The welcome adds a provider too, with the settings closed.
+        let welcome = self.welcome_shown();
+        if self.settings_page().is_none() && !welcome {
             // A typed secret still goes once the one before it is answered. Any other change is
             // sent only while the settings are open; over the window it is said.
             let waiting = &mut self.providers.waiting;
@@ -803,10 +805,12 @@ impl Main {
         }
         if self.own_settings_page() != Some(Page::Providers) {
             self.providers.editor = None;
-            self.providers.adding = None;
             self.providers.asking = None;
             self.providers.sign_in_next = None;
-            self.providers.open_select = None;
+            if !welcome {
+                self.providers.adding = None;
+                self.providers.open_select = None;
+            }
             // The source control page has a select of its own, and checks of its own.
             if self.providers.open_source != Some(SourceAt::Forge) {
                 self.providers.open_source = None;
@@ -1881,6 +1885,9 @@ impl Main {
                 }
                 let said = Said::Notice("Could not add provider instance");
                 let done = main.provider_changed(answer, said, &secrets);
+                if done && main.welcome_shown() {
+                    main.welcome_added_provider(driver.kind);
+                }
                 // The wizard may have been closed, and another opened.
                 let open = main.providers.adding.as_mut();
                 let open = open.filter(|one| one.number == number);
