@@ -248,6 +248,9 @@ impl Main {
             self.secrets.went_at = Some(clock);
         }
         self.change_secret(item, |form| form.held = held);
+        if held {
+            self.where_dictated(Self::stop_dictating_for_a_secret);
+        }
         // What waited behind the card while it had the keyboard may come forward.
         // A side chat's pane holds no requests of its own: the thread's are settled where it is shown.
         if !held && self.held().is_none() {

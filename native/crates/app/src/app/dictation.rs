@@ -993,11 +993,6 @@ impl Main {
         if self.dictating_elsewhere() {
             return;
         }
-        // What is said here would be written into the message.
-        if self.types_a_secret() {
-            self.notify(Notice::error("Dictation is off while a secret is typed."));
-            return;
-        }
         // A file needs no place to send sound to be written down.
         let answers = self.pill.answering && self.asks().is_some();
         let audio = !answers && self.next_attaches_audio();
@@ -1010,6 +1005,11 @@ impl Main {
             return;
         };
         if self.dictation.source.is_none() || (audio && !self.room_for(&thread)) {
+            return;
+        }
+        // What is said here would be written into the message.
+        if self.types_a_secret() {
+            self.notify(Notice::error("Dictation is off while a secret is typed."));
             return;
         }
         if !audio {
@@ -1312,6 +1312,19 @@ impl Main {
         }
     }
 
+    /// The keyboard has gone into a card that asks for a secret: what is said from now on is not
+    /// for the message or the answer. What was said before is written down.
+    pub(super) fn stop_dictating_for_a_secret(&mut self) {
+        let run = self.dictation.run.as_ref();
+        if run.is_some_and(|run| {
+            run.note.is_none()
+                && run.aimed.is_none()
+                && matches!(run.phase, Phase::Preparing | Phase::Recording)
+        }) {
+            self.finish_dictation();
+        }
+    }
+
     /// Closes the microphone and forgets the recording.
     pub fn cancel_dictation(&mut self) {
         let aimed = self.dictation.run.as_mut();
@@ -1598,7 +1611,7 @@ impl Main {
     }
 
     /// Runs in the pane whose thread the recording is of, if one shows it.
-    fn where_dictated<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> Option<T> {
+    pub(super) fn where_dictated<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> Option<T> {
         // A pull request's field is in the pane it was recorded in, while that one is there.
         let field = self.field_pane().filter(|pane| self.panes().contains(pane));
         let thread = self.dictation.thread();

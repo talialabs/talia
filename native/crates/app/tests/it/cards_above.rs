@@ -198,6 +198,10 @@ fn nothing_is_dictated_while_the_keyboard_is_in_a_secret_field() {
     runtime.key(dictation_keys());
     settle(&mut runtime);
     assert_eq!(mic.open.get(), 1);
+    // A recording that runs ends as the keyboard goes into the card.
+    runtime.click(&field(&runtime).expect("a field"));
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
 }
 
 #[test]
@@ -209,6 +213,59 @@ fn leaving_a_side_chats_card_leaves_the_threads_question_answerable() {
     let before = done(&runtime);
     stroke(&mut runtime, PhysicalKeyCode::Digit1, false);
     assert_ne!(done(&runtime), before);
+}
+
+#[test]
+fn the_keyboard_does_not_pass_from_a_card_that_ends_to_the_next() {
+    let mut runtime = scene("secret");
+    runtime.click(&field(&runtime).expect("a field"));
+    type_in(&mut runtime, "hush");
+    // A second one waits behind the first: the keyboard stays where it is.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        let mut items: Vec<Arc<Item>> = thread.items.iter().cloned().collect();
+        let waits = items
+            .iter()
+            .find(|item| matches!(&item.kind, Kind::Secret(asked) if asked.open()));
+        let mut next = Item::clone(waits.expect("one that waits"));
+        next.id = "next".to_owned();
+        items.push(Arc::new(next));
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    type_in(&mut runtime, "-more");
+    let typed = |runtime: &Runtime<App>, item: &str| {
+        let form = main_of(runtime).secrets.form(item).expect("its form");
+        form.fields[0].text.to_string()
+    };
+    assert_eq!(typed(&runtime, "waits"), "hush-more");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        let items = thread.items.iter().map(|item| {
+            let mut item = Item::clone(item);
+            if item.id != "next"
+                && let Kind::Secret(asked) = &mut item.kind
+                && asked.open()
+            {
+                asked.state = State::Ended;
+            }
+            Arc::new(item)
+        });
+        thread.items = items.collect();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(field(&runtime).is_some(), "the next card");
+    type_in(&mut runtime, "4471");
+    assert_eq!(typed(&runtime, "next"), "");
+    assert_eq!(&*main_of(&runtime).draft.text, "");
 }
 
 #[test]
