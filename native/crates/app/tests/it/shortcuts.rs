@@ -9,6 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::usage::Metric;
 use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
+use talia_native_client::shortcuts::when::{Change, changed};
 use talia_native_client::{Action, Event, Refusal};
 use talia_native_testing::Home;
 
@@ -382,6 +383,107 @@ fn the_keybindings_are_listed_and_searched() {
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(main_of(&runtime).binding_search().text.is_empty());
     assert!(main_of(&runtime).settings_page() == Some(Page::Keybindings));
+}
+
+/// The entry of an open list, by its words.
+fn choose(runtime: &mut Runtime<App>, words: &str) {
+    let found = runtime.elements().into_iter().find(|element| {
+        element.role.starts_with("menuitem") && element.accessible_name.as_deref() == Some(words)
+    });
+    let path = found.expect("an entry").path;
+    runtime.click(&path);
+    settle(runtime);
+}
+
+fn when(runtime: &Runtime<App>) -> String {
+    let edit = main_of(runtime).binding_edit().expect("the line");
+    edit.when.text.to_string()
+}
+
+#[test]
+fn the_menus_change_the_when_condition_and_typed_words_stay() {
+    let mut runtime = scene("keybindings-when");
+    let typed = |runtime: &mut Runtime<App>, text: &'static str| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let edit = main.binding_edit_mut().expect("the line");
+            edit.when.replace_text(text);
+        });
+        settle(runtime);
+    };
+    // Showing the menus writes nothing: what was typed by hand stays as it was.
+    typed(&mut runtime, "(!terminalFocus)&&lamp");
+    runtime.update(|_, tx| tx.scroll_into_view("when-menus"));
+    settle(&mut runtime);
+    assert!(says(&runtime, "lamp"));
+    assert_eq!(when(&runtime), "(!terminalFocus)&&lamp");
+    click(&mut runtime, "when-node-1/when-not");
+    assert_eq!(when(&runtime), "!terminalFocus && !lamp");
+    click(&mut runtime, "when-name-1-trigger/when-name");
+    choose(&mut runtime, "composerEmpty");
+    assert_eq!(when(&runtime), "!terminalFocus && !composerEmpty");
+    click(&mut runtime, "when-join-top-trigger/when-join");
+    choose(&mut runtime, "or");
+    assert_eq!(when(&runtime), "!terminalFocus || !composerEmpty");
+    click(&mut runtime, "when-node-0/when-remove");
+    assert_eq!(when(&runtime), "!composerEmpty");
+    click(&mut runtime, "when-add-group");
+    assert_eq!(
+        when(&runtime),
+        "!composerEmpty && (terminalFocus || !terminalFocus)"
+    );
+    // What cannot be read has no menus, and is left alone.
+    typed(&mut runtime, "lamp &&");
+    assert!(says(&runtime, "Fix the expression above"));
+    assert!(runtime.find("when-add-condition").is_none());
+    assert_eq!(when(&runtime), "lamp &&");
+}
+
+/// Puts `text` in the condition's field, as typing it does.
+fn typed(runtime: &mut Runtime<App>, text: String) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let edit = main.binding_edit_mut().expect("the line");
+        edit.when.replace_text(text);
+    });
+    runtime.update(|_, tx| tx.scroll_into_view("when-menus"));
+    settle(runtime);
+}
+
+#[test]
+fn a_menu_press_that_could_not_be_read_back_writes_nothing() {
+    let mut runtime = scene("keybindings-when");
+    let flat = vec!["lamp"; 67].join(" && ");
+    typed(&mut runtime, flat.clone());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.change_condition(|node| node.and_then(|node| changed(node, &[0], &Change::Negate)));
+    settle(&mut runtime);
+    assert_eq!(when(&runtime), flat);
+    assert!(says(&runtime, "Too many conditions for the menus."));
+}
+
+#[test]
+fn a_menu_press_is_undone_in_the_field() {
+    let mut runtime = scene("keybindings-when");
+    typed(&mut runtime, "(lamp)&&terminalFocus".into());
+    click(&mut runtime, "when-node-1/when-not");
+    assert_eq!(when(&runtime), "lamp && !terminalFocus");
+    click(&mut runtime, "keybinding-when");
+    press(&mut runtime, letter('z'));
+    assert_eq!(when(&runtime), "(lamp)&&terminalFocus");
+}
+
+#[test]
+fn the_chosen_entry_of_a_list_writes_nothing() {
+    let mut runtime = scene("keybindings-when");
+    let text = "lamp&&(composerEmpty&&terminalFocus)";
+    typed(&mut runtime, text.into());
+    click(&mut runtime, "when-join-top-trigger/when-join");
+    choose(&mut runtime, "and");
+    assert_eq!(when(&runtime), text);
+    click(&mut runtime, "when-name-0-trigger/when-name");
+    choose(&mut runtime, "lamp");
+    assert_eq!(when(&runtime), text);
 }
 
 #[test]
