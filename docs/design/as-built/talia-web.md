@@ -98,7 +98,8 @@ programs print (`plutil` for a missing key above all) is only upstream's word.
 
 - `x-talia-file-revision` on each answer with a video or sound of the machine (`serve.rs`, `revision`): upstream leaves
   the `ETag` out there, so nothing says whether two parts are of one state of the file. The native app keeps
-  parts only where this does. Browsers do not see it.
+  parts only where this does. Pages of another origin cannot read it, and the
+  web app does not use it.
 
 ## Missing
 

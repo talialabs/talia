@@ -4147,7 +4147,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   nothing of the kind on a video or sound of the machine (no `ETag`, on purpose), so talia's server adds
   `x-talia-file-revision` there; an older server or T3 Code's own does not, and nothing of its files
   is kept. Where a part says another state the address answers 410, and the player stops there: as with any that
-  breaks off the app asks for the file again by itself when it was opened a minute ago or more, else "Retry" does. An
+  breaks off the app asks for the file again by itself when it was opened a minute ago or more, else "Retry" does.
+  What is left: a file written in place while an answer with it is still under way can put new bytes under the old
+  state, as with an `ETag`; one that is replaced (written beside and renamed) cannot. An
   attachment is written once and needs none; any other file without a state is not kept. Nothing is kept of a
   server on this computer either: its files are on this disk.
 - The server's address of a file lasts an hour. What is here is given for 50 minutes without a question; after that
