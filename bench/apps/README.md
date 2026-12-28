@@ -35,7 +35,7 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **From the start to a thread's messages** is what a person does in the morning: start the app, see the list, press a thread,
   read. `watch` knows from a picture made before the rounds how the list looks in that app, and presses the thread's key as soon as
   four fifths of the list's text stand there, and again every 0.7 s if the app did not take it (`presses`). It ends when the thread's
-  last page stands. The thread is not the one that was open last. A person needs a moment to look and to press; that is not in it, for neither.
+  last page stands. Another thread was open when the app was quit, because talia shows the last one by itself. A person needs a moment to look and to press; that is not in it, for neither.
 - **The right thing has to be there.** At the end of a step macOS reads the window's text, and the words that belong
   there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round
   counts as failed and is left out, and the table says so.

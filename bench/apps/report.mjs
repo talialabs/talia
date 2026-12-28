@@ -163,6 +163,7 @@ export function better({ cells, more }, names) {
     for (const [, v] of a) for (const [, w] of b) { pairs++; won += v === w ? 0.5 : (more ? w > v : w < v) ? 1 : 0; }
   }
   if (!times.length) return "-";
+  if (pairs < 4) return "too few rounds";
   if (!times.every((t) => Number.isFinite(t) && t > 0)) return one.middle === two.middle ? "the same" : "-";
   const second = middle(times) > 1;
   const by = times.map((t) => (second ? t : 1 / t));

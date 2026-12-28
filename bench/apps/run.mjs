@@ -58,6 +58,8 @@ const OPENED = THREADS.map(({ title, last }, i) => ({ key: `cmd+${i + 2}`, name:
 const longest = OPENED.at(-1).key;
 // The two after them have pictures and a video at their end.
 const [pictured, filmed] = [PICTURES, VIDEO].map(({ last }, i) => ({ key: `cmd+${THREADS.length + 2 + i}`, last }));
+/** A page full of text that is not measured. */
+const NEUTRAL = `cmd+${THREADS.length + 4}`;
 const press = (key) => ({ key });
 const type = (words) => ({ type: words });
 const pause = (ms) => ({ wait: ms });
@@ -119,7 +121,8 @@ const STEPS = [
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },
   // Never opened by this app before and with an empty disk cache, as after the computer was started; then once more, as on any day.
   // From the kept home, because the new threads of the steps before stand above it in the list.
-  chat("chat-cold", 30, { anew: true, fresh: true }),
+  // Another thread is open when the app is quit: talia shows the last one by itself, and nobody would have to press it.
+  chat("chat-cold", 30, { anew: true, fresh: true, after: [press(NEUTRAL), pause(2500)] }),
   chat("chat-again", 20, { quit: true }),
   // After what the memory is counted for: pictures need much of it. From the kept home: the new threads of the steps before
   // stand above these, and the digits would open others.
@@ -159,7 +162,7 @@ for (const app of apps) {
   watch(app, "warm-send", { seconds: 10, before: send("hello"), do: [] });
   at.allow();
   // The thread that is open last: a page full of text, and none of the measured ones.
-  watch(app, "warm-back", { seconds: 5, do: [press(`cmd+${THREADS.length + 4}`)] });
+  watch(app, "warm-back", { seconds: 5, do: [press(NEUTRAL)] });
   snap("warm");
   (at.stop ?? at.quit)(app);
   at.keep(app);
