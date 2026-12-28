@@ -138,6 +138,25 @@ fn joins(c: char) -> bool {
 /// variables and GitHub app.
 #[must_use]
 pub fn text(words: &str) -> Cow<'_, str> {
+    match with_the_card(words) {
+        Cow::Borrowed(words) => in_talias_names(words),
+        Cow::Owned(words) => Cow::Owned(in_talias_names(&words).into_owned()),
+    }
+}
+
+/// Upstream tells an agent to "ask the user" what another thread asks, and not how: a question in
+/// a reply is easily missed. Done here and not in the refusal itself, which a person reads too.
+fn with_the_card(words: &str) -> Cow<'_, str> {
+    static ASKS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\botherwise ask the user(?P<end>[,.])").expect("the pattern is written here")
+    });
+    ASKS.replace_all(
+        words,
+        "otherwise ask the user with your question tool if you have one${end}",
+    )
+}
+
+fn in_talias_names(words: &str) -> Cow<'_, str> {
     static OLD: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?P<call>mcp__t3[-_]code(?P<direct>-direct)?__(?P<tool>[a-z0-9_]*))",
@@ -265,16 +284,16 @@ pub const WHOSE_TOOLS: &str = "The tools of the MCP server `talia` are talia's o
 // person sees a card in the thread list and is notified, and a question in a reply reads as "Done".
 // Upstream has none of these sentences. Each begins the same way, by which parity takes them out.
 
-pub const ASK_CLAUDE: &str = "When you cannot go on without a decision that only the user can make, ask with `AskUserQuestion`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+pub const ASK_CLAUDE: &str = "When you cannot go on without a decision that only the user can make, ask with `AskUserQuestion`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
 
 /// Codex lists `request_user_input` in every mode and refuses it outside Plan mode. There some
 /// models have `request_user_input_async`, which is a card too and does not wait.
-pub const ASK_CODEX_PLAN: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+pub const ASK_CODEX_PLAN: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
 
-pub const ASK_CODEX: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input_async` if you have it, not in your reply, then end your turn; without it, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+pub const ASK_CODEX: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input_async` if you have it, not in your reply, then end your turn; without it, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
 
 /// For the agents of which talia does not know whether they can ask.
-pub const ASK_ANY: &str = "When you cannot go on without a decision that only the user can make, ask with your question tool if you have one, not in your reply; without one, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+pub const ASK_ANY: &str = "When you cannot go on without a decision that only the user can make, ask with your question tool if you have one, not in your reply; without one, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
 
 /// For the agent of a thread that called tools by their old names: they are in
 /// what it remembers, and it would call them again.

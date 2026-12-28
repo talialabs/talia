@@ -196,6 +196,8 @@ pub(crate) async fn open(
             &session.missing_tools,
         )
     });
+    // Without talia's tools, as on a server that somebody else runs, there is still a person to ask.
+    let orchestration = orchestration.or_else(|| Some(talia_agent_names::ASK_ANY.to_owned()));
     if let Some(session) = &mcp
         && let Err(detail) = add_tools(&client, session, external).await
     {
