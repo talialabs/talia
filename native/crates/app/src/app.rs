@@ -1854,7 +1854,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.relay_sought(tx);
     changed |= app.go_on_from_parted(tx);
     changed |= app.settle_profile_deletions();
-    changed |= app.tend_import(now);
+    changed |= app.tend_import(app.time());
     if let Some(due) = app.import_due() {
         tx.wake_at_unix_key(browser_import::WAKE, due);
     }
