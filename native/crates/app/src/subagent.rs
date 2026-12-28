@@ -433,24 +433,11 @@ pub(crate) fn bar(
     let driver = main.catalog().provider(&selection.instance_id);
     let driver = driver.map_or(row_of.provider.as_str(), |it| it.driver.as_str());
     let work = (driver == "antigravity").then(|| work_button(look, &row_of.id, compact));
-    let open = parent.map(str::to_owned).map(|parent| {
-        row()
-            .key("open-parent")
-            .h(28.0)
-            .px(10.0)
-            .items_center()
-            .radius(8.0)
-            .role("button")
-            .focusable(true)
-            .label("Open parent")
-            .hover_fill(look.hover)
-            .child(text("Open parent").font(SMALL_MEDIUM).color(look.text))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_thread(&parent);
-                }
-            })
-    });
+    // In a message area under 320 points only its arrow stands there, as in the web app.
+    let tight = main.lane_is_tight();
+    let open = parent
+        .map(str::to_owned)
+        .map(|parent| open_parent(look, parent, tight));
     let name = text(model)
         .font(SMALL_MEDIUM)
         .color(look.text)
@@ -494,6 +481,34 @@ pub(crate) fn bar(
             .children(work)
             .children(open),
     )
+}
+
+/// Goes to the thread this one runs under: its words, or its arrow alone where there is no room.
+fn open_parent(look: &Look, parent: String, tight: bool) -> El {
+    let label = "Open parent";
+    let button = if tight {
+        IconButton::new(&icons::ARROW_UP_LEFT, label)
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .help(label)
+            .build(look.paint())
+    } else {
+        row()
+            .h(28.0)
+            .px(10.0)
+            .items_center()
+            .radius(8.0)
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .hover_fill(look.hover)
+            .child(text(label).font(SMALL_MEDIUM).color(look.text))
+    };
+    button.key("open-parent").on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.open_thread(&parent);
+        }
+    })
 }
 
 /// Opens what the helpers of this subagent did (`NativeChildWorkDialog`).
