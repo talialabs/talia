@@ -179,7 +179,7 @@ fn access(look: &Look, wizard: &Wizard, is_checked: bool) -> El {
             .label("Allowed")
             .gap(4.0)
             .items_center()
-            .child(icon(&icons::CIRCLE_CHECK, 14.0, look.done))
+            .child(icon(&icons::CIRCLE_CHECK, 14.0).color(look.done))
             .child(text("Allowed").font(TINY).color(look.done))
     } else {
         Button::new("Allow")
@@ -213,7 +213,7 @@ fn access(look: &Look, wizard: &Wizard, is_checked: bool) -> El {
                 .radius(8.0)
                 .border(1.0, look.line)
                 .items_center()
-                .child(icon(&icons::HARD_DRIVE, 24.0, look.muted))
+                .child(icon(&icons::HARD_DRIVE, 24.0).color(look.muted))
                 .child(
                     col()
                         .grow(1.0)
@@ -280,7 +280,7 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
     let from = list("From", from.collect());
     let into = list("Into", new.into_iter().chain(into).collect());
     let both = if window.0 < NARROW {
-        let arrow = icon(&icons::ARROW_DOWN, 16.0, look.muted);
+        let arrow = icon(&icons::ARROW_DOWN, 16.0).color(look.muted);
         col()
             .gap(12.0)
             .child(from)
@@ -293,7 +293,7 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
             .gap(16.0)
             .items_center()
             .child(from.w(half))
-            .child(icon(&icons::ARROW_RIGHT, 16.0, look.muted))
+            .child(icon(&icons::ARROW_RIGHT, 16.0).color(look.muted))
             .child(into.w(half))
     };
     let why = wizard.error.or_else(|| in_the_way(app, wizard));
@@ -353,7 +353,7 @@ fn tile(
                 )
                 .children(about),
         )
-        .children(is_on.then(|| icon(&icons::CHECK, 14.0, look.link)))
+        .children(is_on.then(|| icon(&icons::CHECK, 14.0).color(look.link)))
 }
 
 fn foot(look: &Look, app: &App, wizard: &Wizard) -> Option<El> {
