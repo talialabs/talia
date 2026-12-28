@@ -6,6 +6,7 @@
 //! field is emptied as the request leaves. Nothing here is `Debug`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::time::Duration;
 
 use rune::TextEdit;
 use rune_kit::Hsv;
@@ -17,12 +18,12 @@ use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::time::{Millis, age, age_changes_in, millis};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
-use super::Main;
 use super::acp_registry::Registry;
 use super::model_editor;
 use super::notices::Notice;
 use super::provider_models::{Choices, Models};
 use super::settings::Page;
+use super::{App, Main};
 
 mod sources;
 pub use sources::{Check, SourceAt, SourceDraft};
@@ -1954,20 +1955,37 @@ impl Main {
     }
 
     /// "Refresh provider status": status, versions and models are asked for anew.
-    pub(crate) fn refresh_providers(&mut self, now: Millis) {
+    fn refresh_providers(&mut self, clock: fn() -> Millis) {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         if self.providers.refreshing || !connected {
             return;
         }
         self.providers.refreshing = true;
         let payload = serde_json::json!({"refreshModels": true, "reloadSecrets": true});
-        let call = Call::read("server.refreshProviders", payload);
+        // Once for a press: each one has the server read its secrets and ask every provider.
+        let call = Call::change("server.refreshProviders", payload).within(REFRESH);
         self.call(call, move |main, answer| {
             main.providers.refreshing = false;
-            if answer.is_ok() {
-                let looked = main.providers_looked_at().map(str::to_owned);
-                main.providers.refreshed = Some((now, looked));
+            match answer {
+                Ok(_) => {
+                    let looked = main.providers_looked_at().map(str::to_owned);
+                    main.providers.refreshed = Some((clock(), looked));
+                }
+                Err(refusal) => main.notify(Notice::error(refusal.text)),
             }
         });
+    }
+}
+
+/// The steps of a check can each take a minute or more, and one still waited for must not be asked
+/// again.
+const REFRESH: Duration = Duration::from_secs(5 * 60);
+
+impl App {
+    pub(crate) fn refresh_providers(&mut self) {
+        let clock = self.clock;
+        if let Some(main) = self.main_mut() {
+            main.refresh_providers(clock);
+        }
     }
 }

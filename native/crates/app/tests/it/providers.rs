@@ -129,9 +129,17 @@ fn the_providers_are_looked_at_again_and_the_page_says_when() {
         serde_json::json!({"refreshModels": true, "reloadSecrets": true})
     );
     assert!(all_said(&runtime).contains("Refreshing providers"));
+    assert!(!call.asks_again());
+    assert_eq!(call.waits(), std::time::Duration::from_secs(300));
     // The server did not move its own time, so the page says when the person asked.
     answer(&mut runtime, number, Ok(serde_json::json!({})));
     assert!(all_said(&runtime).contains("Checked just now"));
+    press(&mut runtime, "providers-refresh");
+    let Some(Action::Call { number, .. }) = actions(&runtime).last().cloned() else {
+        panic!("nothing was asked");
+    };
+    answer(&mut runtime, number, Err("Sign in first."));
+    assert!(format!("{:?}", toasted(&runtime)).contains("Sign in first."));
 }
 
 #[test]

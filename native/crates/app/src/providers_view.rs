@@ -1025,12 +1025,7 @@ pub(crate) fn refresh_button(look: &Look, main: &Main, now: Millis) -> El {
         .disabled(busy || !connected)
         .help("Refresh provider status")
         .build(look.paint())
-        .on_press(|app: &mut App| {
-            let now = app.now;
-            if let Some(main) = app.main_mut() {
-                main.refresh_providers(now);
-            }
-        })
+        .on_press(App::refresh_providers)
         .label(format!("Refresh provider status. {words}"))
         .key("providers-refresh")
 }
