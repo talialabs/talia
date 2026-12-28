@@ -352,16 +352,17 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     if steps.contains(where: { $0["until"] != nil }), came == nil || presses == 0 { out["error"] = came == nil ? "the list did not come" : "nothing had to be pressed" }
     if steps.contains(where: { $0["scroll"] != nil }) {
       // The recording can bring the same picture twice.
-      let later = later.enumerated().filter { $0.offset == 0 || $0.element.grey != later[$0.offset - 1].grey }.map { $0.element }
+      var drawn: [(at: UInt64, grey: [UInt8])] = []
+      for frame in later where drawn.last.map({ $0.grey != frame.grey }) ?? true { drawn.append(frame) }
       // Only while the wheel turns, from its first to its last moment: a window that stands still is one long pause.
-      let edges = [start] + later.map(\.at).filter { $0 < done } + [done]
+      let edges = [start] + drawn.map(\.at).filter { $0 < done } + [done]
       let gaps = zip(edges.dropFirst(), edges).map { ms($1, $0) }
       out["gap_ms"] = (gaps.max() ?? 0).rounded()
       let stood = gaps.filter { $0 > 50 }
       out["stutters"] = stood.count
       out["stood_ms"] = stood.reduce(0, +).rounded()
       out["wheel_ms"] = ms(start, done).rounded()
-      let turning = later.filter { $0.at < done }
+      let turning = drawn.filter { $0.at < done }
       out["moves"] = turning.count
       // How long half of the page or more had nothing on it: text that had not come yet. Between the list and what stands at the right.
       let page = [0.30, 0.10, 0.40, 0.60], top = Int(Double(H) * page[1]), bottom = Int(Double(H) * (page[1] + page[3]))
