@@ -276,7 +276,8 @@ fn chapter(look: &Look, main: &Main, key: &Key, open: &Open<'_>, title: String, 
         thread: String::new(),
     };
     let fit = width.map_or(Fit::Sized(open.size), Fit::Fixed);
-    let scroller = pane_view::way_back(main, "book-page");
+    // Each book has one of its own: another one is not where this one is.
+    let scroller = pane_view::way_back(main, &format!("{}-scroll", page.attachment));
     // It is there for as long as the panel is to go somewhere, and takes it there.
     let goes = open.scroll.map(|(number, down)| {
         let (of, scroller) = (key.clone(), scroller.clone());
@@ -292,7 +293,7 @@ fn chapter(look: &Look, main: &Main, key: &Key, open: &Open<'_>, title: String, 
                 });
             })
     });
-    let of = key.clone();
+    let (of, left) = (key.clone(), key.clone());
     let drawn = frame(look, &page, spot, &main.html, dark, ROOM, fit);
     let lacks = html_view::lacks(look, &page, &main.html);
     let room = col()
@@ -311,6 +312,13 @@ fn chapter(look: &Look, main: &Main, key: &Key, open: &Open<'_>, title: String, 
             });
             // Where the reader is is only remembered.
             tx.live_only();
+        })
+        .on_unmount(move |app: &mut App, _: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.book_left(&left);
+                }
+            });
         })
         .child(col().w_full().child(drawn).children(goes));
     col()

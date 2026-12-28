@@ -1411,6 +1411,11 @@ draws no base: it is in the row's help and read out with the exact counts, which
 - What a chapter names is asked for by the worker (`Said::Wants`) and read out of the zip, never got
   from the server. An address is put together under a host that does not exist, so `..` ends at the
   book's top. A file is unpacked to no more than the zip says it has, and a chapter gets 32 MB.
+- A small book can hold lists that take minutes or all memory: it is always read beside the window's
+  thread, and a list with an `<!ENTITY` or with elements more than 128 deep is not read (`roxmltree`
+  has no limit on a long text that is named over and over).
+- A panel that shows the book again begins at the top, so leaving it notes where it is to go back to
+  (`book_left`). A mark with nothing in it has no place in Blitz: `place_of` takes what follows it.
 - A chapter never runs scripts (`Chapter` in `page/src/host.rs`). Its links all get a `target`: Blitz
   would else follow one within the page by a scroll of its own, which nobody hears of.
 - Dark: only a book that chooses no colour anywhere gets the app's; any other stands on white.

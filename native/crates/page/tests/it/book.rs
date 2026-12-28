@@ -106,6 +106,25 @@ fn a_link_within_a_chapter_is_told_and_its_place_is_found() {
 }
 
 #[test]
+fn a_mark_with_nothing_in_it_is_where_the_text_after_it_is() {
+    let html = PAGE.replace("text", "text <span><i id='within'/></span> more");
+    for (name, line) in [("empty", "p"), ("within", "p")] {
+        let mut page = chapter(&html, xhtml(), &[], 400.0);
+        let there = place(&mut page, line)[1];
+        assert!(there > 10.0, "{there}");
+        page.input(Input::Find(name.to_owned()), Duration::from_millis(30));
+        let told = page.told();
+        let [Told::Found(Some(top))] = told[..] else {
+            panic!("{name}: {told:?}");
+        };
+        assert!(
+            (f64::from(top) - there).abs() <= 1.0,
+            "{name} {top} {there}"
+        );
+    }
+}
+
+#[test]
 fn a_wide_panel_leaves_a_column_and_a_page_of_its_own_size_has_no_margins() {
     let mut page = chapter(PAGE, xhtml(), &[], 1400.0);
     let [left, _, wide, _] = place(&mut page, "body");

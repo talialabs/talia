@@ -166,6 +166,23 @@ fn a_link_of_a_chapter_leads_to_the_next_one() {
     until(&mut runtime, "the next chapter at its place", |runtime| {
         tall(runtime) > first * 2.0 && page(runtime)[1] < top - 500.0
     });
+    settle(&mut runtime);
+    let there = page(&runtime)[1];
+
+    // Another tab and back: the book is not read again, and is where it was.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("notes/tides.md".to_owned()));
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_attachment("sent-lamp", "harbour-lamp.epub");
+    });
+    settle(&mut runtime);
+    until(&mut runtime, "the place again", |runtime| {
+        is_painted(runtime) && (page(runtime)[1] - there).abs() < 2.0
+    });
 }
 
 #[test]

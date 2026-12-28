@@ -241,6 +241,42 @@ fn a_list_that_grows_without_end_is_not_read() {
     assert_eq!(refused(book(&bomb, &[])), Refused::NoPackage);
     let deep = "<a>".repeat(200_000);
     assert_eq!(refused(book(&deep, &[])), Refused::NoPackage);
+    // One long text that is named over and over.
+    let long = "a".repeat(1000);
+    let flat = "&a;".repeat(10);
+    let flat = format!("<!DOCTYPE package [<!ENTITY a \"{long}\">]><package a=\"{flat}\"/>");
+    assert_eq!(refused(book(&flat, &[])), Refused::NoPackage);
+    // Lists within lists, of which each would be gone through again.
+    let nested = |depth: usize| {
+        let (open, close) = ("<x>".repeat(depth), "</x>".repeat(depth));
+        let package = package(&["one.xhtml"], &format!("{open}{close}"), "");
+        read(book(&package, &[("one.xhtml", "<html/>")])).map(|_| ())
+    };
+    assert_eq!(nested(100), Ok(()));
+    assert_eq!(nested(1000), Err(Refused::NoPackage));
+}
+
+#[test]
+fn a_book_with_too_long_styles_keeps_the_colours_it_may_have() {
+    let long = " ".repeat(5_000_000);
+    let is_plain = |sheets: &[&str]| {
+        let items = sheets.iter().enumerate();
+        let items = items.map(|(at, sheet)| {
+            format!(r#"<item id="s{at}" href="{sheet}" media-type="text/css"/>"#)
+        });
+        let package = package(&["one.xhtml"], &items.collect::<String>(), "");
+        let files = [
+            ("one.xhtml", "<p>x</p>"),
+            ("a.css", &long),
+            ("b.css", &long),
+        ];
+        let book = read(book(&package, &files)).expect("a book");
+        assert_eq!(book.cost("a.css"), long.len());
+        book.page(0).expect("a chapter").is_plain
+    };
+    // The same one counts once, however often it is named.
+    assert!(is_plain(&["a.css"; 3]));
+    assert!(!is_plain(&["a.css", "b.css"]));
 }
 
 #[test]

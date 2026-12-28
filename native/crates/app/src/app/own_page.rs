@@ -293,6 +293,8 @@ struct Folder {
     /// One of them could not be got for want of a connection.
     is_lost: bool,
     rounds: u32,
+    /// How many bytes were unpacked of the book for it.
+    unpacked: usize,
     /// Which reading of the page it is: a file that comes for another one is dropped.
     turn: u64,
 }
@@ -337,7 +339,15 @@ impl Folder {
                 return;
             }
             self.asking += 1;
-            let bytes = book.file(&file).map(Bytes::from);
+            // Also a file of which nothing comes was unpacked.
+            self.unpacked = self.unpacked.saturating_add(book.cost(&file));
+            let is_much = self.unpacked > LARGEST_BESIDE;
+            self.beside.is_all |= is_much;
+            let bytes = if is_much {
+                None
+            } else {
+                book.file(&file).map(Bytes::from)
+            };
             self.came(file, bytes);
             if self.beside.is_all {
                 return;
@@ -1549,6 +1559,7 @@ mod tests {
             asking: 0,
             is_lost: false,
             rounds: 0,
+            unpacked: 0,
             turn: 0,
         };
         folder.wants(

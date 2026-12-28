@@ -2,9 +2,9 @@
 //! files a chapter is drawn with. A book is a zip of web pages that nobody vouches for: nothing of
 //! it is written to disk, no address leads out of it, and every list and file has a limit.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::{Document, Node, NodeId, ParsingOptions};
 use sha1::{Digest as _, Sha1};
 use thiserror::Error;
 use url::Url;
@@ -22,6 +22,10 @@ const FILE_MAX: usize = 24 * 1024 * 1024;
 const MOST: usize = 4096;
 /// The most elements and attributes one list may have.
 const NODES: u32 = 400_000;
+/// How far elements stand within each other in a list: what is said of one is looked for in all of it.
+const DEEPEST: usize = 128;
+/// The most letters of a file's path. A longer one is no file of the book.
+const PATH: usize = 1024;
 /// The letters of a line of the table of contents.
 const NAME: usize = 200;
 /// Stands for the top of the book, where paths are put together as a browser does it.
@@ -133,7 +137,7 @@ impl Book {
         })?;
         let mut places = HashMap::new();
         for (index, entry) in archive.entries.iter().enumerate() {
-            if !entry.directory {
+            if !entry.directory && entry.path.len() <= PATH {
                 places.entry(entry.path.clone()).or_insert(index);
             }
         }
@@ -239,9 +243,17 @@ impl Book {
         }
         self.contents = with_unnamed(contents, self.chapters.len());
         let sheets = items.values().filter(|item| item.mime == "text/css");
-        let sheets = sheets.filter_map(|item| self.text(item.path.as_deref()?));
-        self.is_plain = !sheets.into_iter().any(|sheet| has_colours(&sheet));
+        let sheets: BTreeSet<&str> = sheets.filter_map(|item| item.path.as_deref()).collect();
+        self.is_plain = !self.chooses_colours(&sheets);
         Ok(())
+    }
+
+    /// Whether one of these style sheets does. Those of more than [`TEXT_MAX`] together may.
+    fn chooses_colours(&self, sheets: &BTreeSet<&str>) -> bool {
+        let sizes = sheets.iter().map(|path| self.listed(path));
+        sizes.sum::<u64>() > TEXT_MAX as u64 || { sheets.iter() }
+            .filter_map(|path| self.text(path))
+            .any(|sheet| has_colours(&sheet))
     }
 
     /// Which fonts are scrambled. Anything else that is protected cannot be read.
@@ -249,7 +261,10 @@ impl Book {
         let Some(text) = self.text("META-INF/encryption.xml") else {
             return Ok(());
         };
-        let unique = package.root_element().attribute("unique-identifier");
+        let unique = package
+            .document()
+            .root_element()
+            .attribute("unique-identifier");
         let id = named(package, "identifier").find(|one| one.attribute("id") == unique);
         let id: String = id.map(all_words).unwrap_or_default();
         let id: String = id.split_ascii_whitespace().collect();
@@ -338,6 +353,23 @@ impl Book {
         Some((index, anchor))
     }
 
+    /// How much is unpacked to get the file of this address, also when nothing comes of it.
+    #[must_use]
+    pub fn cost(&self, address: &str) -> usize {
+        let path = self.resolve("", address).map(|(path, _)| path);
+        let size = path.map_or(0, |path| self.listed(&path));
+        let size = usize::try_from(size).unwrap_or(usize::MAX);
+        // A larger one is not unpacked at all.
+        if size > FILE_MAX { 0 } else { size }
+    }
+
+    /// The size of a file as the archive lists it: no more of it is unpacked.
+    fn listed(&self, path: &str) -> u64 {
+        let index = self.places.get(path);
+        let entry = index.and_then(|index| self.archive.entries.get(*index));
+        entry.map_or(0, |entry| entry.size)
+    }
+
     fn bytes(&self, path: &str, limit: usize) -> Option<Vec<u8>> {
         let index = *self.places.get(path)?;
         self.archive.member_within(index, limit).ok()
@@ -396,8 +428,12 @@ fn shown(items: &HashMap<String, Item>, id: &str) -> Option<(String, Kind)> {
     None
 }
 
-/// Does something with what an XML text says; none when it cannot be read.
+/// Does something with what an XML text says; none when it cannot be read. One that names texts of
+/// its own is not read: a short one can repeat a long text until the memory is full.
 fn with_xml<T>(text: &str, does: impl FnOnce(Node<'_, '_>) -> T) -> Option<T> {
+    if text.contains("<!ENTITY") {
+        return None;
+    }
     let text = known_signs(text);
     let options = ParsingOptions {
         allow_dtd: true,
@@ -405,7 +441,21 @@ fn with_xml<T>(text: &str, does: impl FnOnce(Node<'_, '_>) -> T) -> Option<T> {
         ..ParsingOptions::default()
     };
     let document = Document::parse_with_options(&text, options).ok()?;
-    Some(does(document.root()))
+    is_flat(&document).then(|| does(document.root()))
+}
+
+/// Whether no element stands deeper than [`DEEPEST`].
+fn is_flat(document: &Document<'_>) -> bool {
+    // Each comes after the one it stands in.
+    let mut depths: HashMap<NodeId, usize> = HashMap::new();
+    document.descendants().all(|node| {
+        let above = node.parent().and_then(|parent| depths.get(&parent.id()));
+        let depth = above.map_or(0, |above| above + 1);
+        if node.is_element() {
+            depths.insert(node.id(), depth);
+        }
+        depth <= DEEPEST
+    })
 }
 
 /// The signs web pages have names for and XML does not know.
@@ -451,9 +501,25 @@ fn all_words(node: Node<'_, '_>) -> String {
 
 /// What it says on one line, or the start of that.
 fn words(node: Node<'_, '_>) -> String {
-    let all = all_words(node);
-    let line = all.split_whitespace().collect::<Vec<_>>().join(" ");
-    line.chars().take(NAME).collect()
+    let texts = node.descendants().filter(Node::is_text);
+    let mut line = String::new();
+    let (mut letters, mut is_apart) = (0, false);
+    for sign in texts.filter_map(|text| text.text()).flat_map(str::chars) {
+        if letters >= NAME {
+            break;
+        }
+        if sign.is_whitespace() {
+            is_apart = !line.is_empty();
+            continue;
+        }
+        if std::mem::take(&mut is_apart) {
+            line.push(' ');
+            letters += 1;
+        }
+        line.push(sign);
+        letters += 1;
+    }
+    line
 }
 
 type Leads<'a> = dyn Fn(&str) -> Option<(usize, Option<String>)> + 'a;

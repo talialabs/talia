@@ -18,8 +18,6 @@ use crate::app::notices::Notice;
 use crate::app::{Main, PaneId, own_page, pull_sharing};
 
 const UNREAD: &str = "This book could not be loaded.";
-/// A larger book is read beside the window's thread.
-const AT_ONCE: usize = 256 * 1024;
 /// The sizes of the text in percent, and the step from one to the next (`EpubViewer.tsx`).
 const SIZES: (u32, u32) = (50, 200);
 const STEP: u32 = 25;
@@ -45,10 +43,10 @@ struct Held {
     picking: Option<PaneId>,
     /// The chapter that is drawn: how wide its pages are where they say so, or why there is none.
     drawn: Option<Result<Option<u32>, Refused>>,
-    /// The place in the chapter that is looked for once it is laid out.
-    wanted: Option<String>,
-    /// How far down a pane is to scroll, in points, under a number of its own.
-    scroll: Option<(u64, PaneId, f32)>,
+    /// The place in the chapter that is looked for once it is laid out in this pane.
+    wanted: Option<(PaneId, String)>,
+    /// How far down each pane is to scroll, in points, under a number of its own.
+    scroll: HashMap<PaneId, (u64, f32)>,
 }
 
 impl Held {
@@ -62,7 +60,7 @@ impl Held {
             picking: None,
             drawn: None,
             wanted: None,
-            scroll: None,
+            scroll: HashMap::new(),
         }
     }
 
@@ -236,13 +234,14 @@ impl Main {
         held.got = Got::Read(Arc::clone(&parsed));
         let largest = largest(held.large);
         match waker {
-            Some(waker) if bytes.len() > AT_ONCE => {
+            // However small the file is: it can hold lists of any length.
+            Some(waker) => {
                 std::thread::spawn(move || {
                     let _ = parsed.set(Book::read(bytes, largest).map(Arc::new));
                     waker();
                 });
             }
-            _ => {
+            None => {
                 let _ = parsed.set(Book::read(bytes, largest).map(Arc::new));
                 self.books_arrived();
             }
@@ -344,9 +343,7 @@ impl Main {
             smaller: is_free && at.size > SIZES.0,
             larger: is_free && at.size < SIZES.1,
             page: drawn.map(|width| (held.page(), width)),
-            scroll: { held.scroll }
-                .filter(|(_, of, _)| *of == pane)
-                .map(|(number, _, down)| (number, down)),
+            scroll: held.scroll.get(&pane).copied(),
         })
     }
 
@@ -398,16 +395,19 @@ impl Main {
             return;
         };
         held.picking = None;
-        held.scroll = None;
         if is_here && matches!(held.drawn, Some(Ok(_))) {
+            held.scroll.remove(&spot.pane);
             let page = (spot, held.page());
             match anchor {
                 Some(anchor) => self.tell_own_page(&page, Input::Find(anchor)),
-                None => held.scroll = Some((number, spot.pane, 0.0)),
+                None => {
+                    held.scroll.insert(spot.pane, (number, 0.0));
+                }
             }
             return;
         }
-        held.wanted = anchor;
+        held.scroll.clear();
+        held.wanted = anchor.map(|anchor| (spot.pane, anchor));
         self.draw_chapter(key);
     }
 
@@ -453,9 +453,12 @@ impl Main {
         let Some(held) = books.held.get_mut(&key) else {
             return;
         };
-        match held.wanted.take() {
-            Some(anchor) => self.tell_own_page(page, Input::Find(anchor)),
-            None => held.scroll = Some((number, page.0.pane, down * tall)),
+        match held.wanted.take_if(|(pane, _)| *pane == page.0.pane) {
+            Some((_, anchor)) => self.tell_own_page(page, Input::Find(anchor)),
+            None => {
+                held.scroll.insert(page.0.pane, (number, down * tall));
+                self.html.version += 1;
+            }
         }
     }
 
@@ -468,15 +471,40 @@ impl Main {
         };
         if let Some(held) = books.held.get_mut(&key) {
             // A name the chapter does not have leads to its top, as a chapter's own line does.
-            held.scroll = Some((number, page.0.pane, down.unwrap_or(0.0)));
+            held.scroll
+                .insert(page.0.pane, (number, down.unwrap_or(0.0)));
             self.html.version += 1;
         }
     }
 
     /// The pane has scrolled as it was told to.
     pub(crate) fn book_scrolled(&mut self, key: &Key, number: u64) {
+        let pane = self.pane();
         if let Some(held) = self.file_tools.books.held.get_mut(key) {
-            held.scroll.take_if(|(asked, ..)| *asked == number);
+            held.scroll
+                .retain(|of, (asked, _)| *of != pane || *asked != number);
+        }
+    }
+
+    /// The pane shows something else now. Shown again, the chapter begins at its top, and is taken
+    /// back to where the reader was; one that is laid out anew by then is so anyway.
+    pub(crate) fn book_left(&mut self, key: &Key) {
+        let spot = Spot {
+            pane: self.pane(),
+            place: Place::File,
+        };
+        let books = &mut self.file_tools.books;
+        let number = books.count();
+        let down = books.at(key).map_or(0.0, |at| at.down);
+        let Some(held) = books.held.get_mut(key) else {
+            return;
+        };
+        let page = self.html.own.get(spot, &held.page());
+        if let Some((_, tall)) = page.and_then(own_page::Shown::size) {
+            // Where it was on its way to counts more.
+            held.scroll
+                .entry(spot.pane)
+                .or_insert((number, down * tall));
         }
     }
 
@@ -487,7 +515,8 @@ impl Main {
             place: Place::File,
         };
         let held = self.file_tools.books.held.get(key);
-        let Some(held) = held.filter(|held| held.scroll.is_none() && held.wanted.is_none()) else {
+        let rests = |held: &&Held| held.wanted.is_none() && !held.scroll.contains_key(&spot.pane);
+        let Some(held) = held.filter(rests) else {
             return;
         };
         // While it is laid out anew the panel may move by itself.

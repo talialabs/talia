@@ -21,7 +21,8 @@ use std::time::Duration;
 use anyrender::{AntiAliasing, ImageRenderer as _, PaintScene as _, Scene};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::{
-    BaseDocument, Document, DocumentConfig, Node, PlainDocument, UserAgentStylesheet, local_name,
+    BaseDocument, BoundingRect, Document, DocumentConfig, Node, NodeId, PlainDocument,
+    UserAgentStylesheet, local_name,
 };
 use blitz_html::{DocumentHtmlParser, HtmlProvider};
 use blitz_traits::events::{BlitzPointerId, UiEvent};
@@ -152,6 +153,33 @@ pub struct Page {
     ticked: Duration,
     /// The first thing in it that is not shown as in a browser.
     lacks: Option<Unsupported>,
+}
+
+/// Where an element is. An empty one, as books have them to mark a place, has none of its own: it is
+/// where the element right after it is, else where the one is that it stands in.
+fn place_of(doc: &BaseDocument, of: NodeId) -> Option<BoundingRect> {
+    let place = |id| {
+        let rect = doc.get_client_bounding_rect(id)?;
+        (rect.width > 0.0 || rect.height > 0.0).then_some(rect)
+    };
+    let mut at = of;
+    loop {
+        if let Some(rect) = place(at) {
+            return Some(rect);
+        }
+        let above = doc.get_node(at)?.parent?;
+        let beside = &doc.get_node(above)?.children;
+        let after = beside.iter().skip_while(|one| **one != at).skip(1);
+        let mut after = after.filter_map(|one| doc.get_node(*one));
+        let next = after.find(|node| !node.is_whitespace_node());
+        if let Some(rect) = next
+            .filter(|node| node.is_element())
+            .and_then(|node| place(node.id))
+        {
+            return Some(rect);
+        }
+        at = above;
+    }
 }
 
 impl Page {
@@ -481,7 +509,7 @@ impl Page {
     /// How far down the element is that has this name.
     fn find(&mut self, anchor: &str) -> Option<u32> {
         let doc = self.document();
-        let rect = doc.get_client_bounding_rect(doc.get_fragment_target(anchor)?)?;
+        let rect = place_of(&doc, doc.get_fragment_target(anchor)?)?;
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,

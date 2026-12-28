@@ -1229,7 +1229,7 @@ const SENTENCE: &str = "The fog came in from the west and the lamp was lit early
 
 /// The addresses of files that were asked for. The icons of the projects are asked for by the clock
 /// and after a lost connection, whatever is open.
-pub(crate) fn asked_files(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+fn asked_files(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     let mut asked = calls(runtime, "assets.createUrl");
     asked.retain(|(_, asked)| asked["resource"]["_tag"] != "project-favicon");
     asked
