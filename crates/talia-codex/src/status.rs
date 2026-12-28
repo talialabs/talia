@@ -338,7 +338,7 @@ impl Status {
             "status": found.status,
             "auth": found.auth,
             "models": models,
-            "slashCommands": if settings.enabled { commands() } else { json!([]) },
+            "slashCommands": if settings.enabled { commands(settings.managed) } else { json!([]) },
             "skills": found.skills,
         });
         if self.runs_managed() {
@@ -697,9 +697,9 @@ fn own_folder() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
 }
 
-/// `CODEX_SLASH_COMMANDS`
-fn commands() -> Value {
-    json!([
+/// `CODEX_SLASH_COMMANDS`. A managed Codex is offered no `/feedback` (`CodexManagedProvider.ts`).
+fn commands(managed: bool) -> Value {
+    let mut commands = json!([
         {
             "name": "compact",
             "description": "Summarize the conversation and reduce context usage",
@@ -714,7 +714,11 @@ fn commands() -> Value {
             "description": "Send this thread and Codex logs to OpenAI",
             "input": { "hint": "Describe the issue (optional)" },
         },
-    ])
+    ]);
+    if let Some(commands) = commands.as_array_mut().filter(|_| managed) {
+        commands.retain(|command| command["name"] != "feedback");
+    }
+    commands
 }
 
 /// Upstream would have removed them.
