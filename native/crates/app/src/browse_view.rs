@@ -4,7 +4,7 @@
 mod file;
 mod head;
 
-pub(crate) use file::{find_bar, listing, marks, open as find_in_file};
+pub(crate) use file::{find_bar, forget_painted, listing, marks, open as find_in_file};
 pub(crate) use head::{menu as head_menu, steps};
 
 use std::collections::HashMap;

@@ -216,6 +216,14 @@ struct Kept {
     painted: Rc<Painted>,
 }
 
+/// More than Rune colours of a text: no line past this is handed to it.
+const COLOURED: usize = 256 * 1024;
+
+/// Lets go of what was painted of files that are not held anywhere else.
+pub(crate) fn forget_painted() {
+    PAINTED.with_borrow_mut(|kept| kept.retain(|one| Arc::strong_count(&one.of) > 1));
+}
+
 /// How many files are on the screen at once, at most: one more is coloured anew each time.
 const KEPT: usize = 6;
 
@@ -232,11 +240,18 @@ fn painted(path: &str, lines: &Arc<[String]>, look: &Look) -> Rc<Painted> {
         if let Some(one) = kept.iter().find(same) {
             return Rc::clone(&one.painted);
         }
-        let whole = lines.join("\n");
         // Of a large file only the beginning is coloured.
-        let spans = Highlighter::builtin().shared_spans(lang_for_path(path), &whole, &colours, 0);
+        let mut bytes = 0;
+        let within = lines.iter().position(|line| {
+            bytes += line.len() + 1;
+            bytes > COLOURED
+        });
+        let head = &lines[..within.map_or(lines.len(), |at| at + 1)];
+        let spans =
+            Highlighter::builtin().shared_spans(lang_for_path(path), &head.join("\n"), &colours, 0);
+        kept.retain(|one| Arc::strong_count(&one.of) > 1);
         let painted = Rc::new(Painted {
-            lines: split(&spans, lines),
+            lines: split(&spans, head),
             widest: lines
                 .iter()
                 .map(|line| line.chars().count())
@@ -307,6 +322,7 @@ pub(crate) fn listing(
     let rows = col()
         .key("lines")
         .role("list")
+        .label("Lines of the file")
         .w_full()
         .pb(12.0)
         .one_selection("lines")
@@ -342,6 +358,7 @@ pub(crate) fn listing(
                     place = place.fill(marks(look, dark).1);
                 }
                 let line = row()
+                    .role("listitem")
                     .min_h(high)
                     .pr(8.0)
                     .gap(5.0)
