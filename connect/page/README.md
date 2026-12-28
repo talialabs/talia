@@ -61,7 +61,7 @@ Any program on the person's computer can open this address in the app's name, an
 
 The wire is upstream's, also where it says `t3`.
 
-After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, and signs an app out under "Apps", with a small stand-in for Clerk's script.
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/`. The page is served from this machine and opened at its own address (`at-its-address.mjs`), because a live key of Clerk is used nowhere else. It also looks where `/connect` sends somebody who is signed in, and signs an app out under "Apps", with a small stand-in for Clerk's script.
 
 ### The install line
 

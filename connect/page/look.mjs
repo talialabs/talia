@@ -1,4 +1,4 @@
-// Opens the built page in a headless browser, from a server on 127.0.0.1, at a phone's size and a
+// Opens the built page in a headless browser, at its own address but from this machine, at a phone's size and a
 // laptop's, and takes pictures. Nothing outside this machine is reached: Clerk's and the
 // service's addresses, real or made up, are cut off, so what needs a sign-in is not seen. Only /connect and "Apps" in the
 // account window are also opened with a stand-in for Clerk's script that says somebody is signed in.
@@ -7,10 +7,10 @@
 //
 // Fails on an error in the page that is not about Clerk or the service, and on a wrong way from /connect.
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { serveAtItsAddress } from "./at-its-address.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = process.argv[2] ?? join(here, "dist");
@@ -46,7 +46,7 @@ for (const line of linesOf("_headers")) {
 const redirects = new Map(linesOf("_redirects").map((line) => line.split(" ")).map(([from, ...leads]) => [from, leads]));
 
 // As Cloudflare serves it: where _redirects leads, else the file, or for any other address the page itself.
-const server = createServer((request, response) => {
+const { base, local, args, close } = await serveAtItsAddress((request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
   const sent = { ...headers["/*"], ...headers[path] };
   if (redirects.has(path)) {
@@ -63,8 +63,6 @@ const server = createServer((request, response) => {
   });
   response.end(readFileSync(file));
 });
-await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
-const base = `http://127.0.0.1:${server.address().port}`;
 
 const PAGES = [
   ["home", "/"],
@@ -91,14 +89,14 @@ const FIRST = [`$${GET}`, "$talia connect",
 const expected = /clerk|talia\.invalid|relay\.talialabs\.dev|ERR_FAILED|ERR_NAME_NOT_RESOLVED|failed_to_load_clerk/i;
 
 mkdirSync(pictures, { recursive: true });
-const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
+const browser = await chromium.launch({ args });
 const problems = [];
-// The sizes at the same time: most of it is waiting.
-await Promise.all(SIZES.map(async ([size, device]) => {
+// The sizes at the same time, and beside what comes below: most of it is waiting.
+const pages = Promise.all(SIZES.map(async ([size, device]) => {
   for (const [name, path] of size.endsWith("-dark") ? PAGES.slice(0, 1) : PAGES) {
     const context = await browser.newContext(device);
     await context.route(
-      (url) => url.hostname !== "127.0.0.1",
+      (url) => url.origin !== base,
       (route) => route.abort(),
     );
     const page = await context.newPage();
@@ -138,7 +136,7 @@ await Promise.all(SIZES.map(async ([size, device]) => {
 // The install line's address leads to the script on GitHub, and the page does not answer in its place.
 const SCRIPT = "302 https://raw.githubusercontent.com/talialabs/talia/main/scripts/get no-store";
 for (const path of ["/get", "/get/"]) {
-  const answer = await fetch(base + path, { redirect: "manual" });
+  const answer = await fetch(local + path, { redirect: "manual" });
   const said = [answer.status, answer.headers.get("location"), answer.headers.get("cache-control")].join(" ");
   console.log(`--- ${path}: ${said}`);
   if (said !== SCRIPT) problems.push(`${path} answers "${said}"`);
@@ -192,7 +190,7 @@ const sentTo = async (rest, waits, another = false, service = { status: 404 }) =
   const context = await browser.newContext();
   let target;
   await context.route(
-    (url) => url.hostname !== "127.0.0.1",
+    (url) => url.origin !== base,
     (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.startsWith("/npm/@clerk/")) {
@@ -240,118 +238,129 @@ const sentTo = async (rest, waits, another = false, service = { status: 404 }) =
 };
 const ofCommand = { says: "only on the computer where you ran “talia connect”", picture: "cli-signed-in" };
 const ofApp = { says: "Only go on if you have just pressed “Use another account” in the Talia app.", picture: "app-another-account" };
-const command = await sentTo("port=4000", ofCommand);
-const app = await sentTo("port=34339&client=app");
-const choosing = "port=34339&client=app&choose=1";
-for (const [who, target, port] of [
-  ["the command", command, 4000],
-  ["the command, another account", await sentTo("port=4000", ofCommand, true), 4000],
-  ["the app", app, 34339],
-  ["the app, asked and stayed", await sentTo(choosing, ofApp), 34339],
-  ["the app, another account", await sentTo(choosing, ofApp, true), 34339],
-]) {
-  console.log(`--- signed in, ${who} is sent on with ${target}`);
-  const right =
-    target?.get("client_id") &&
-    target.get("redirect_uri") === `http://127.0.0.1:${port}/callback` &&
-    target.get("state") === "abc" &&
-    target.get("code_challenge") === "def";
-  // Clerk is to ask the person in the app's case: any program here can open this address in its name.
-  if ((target?.get("prompt") === "consent") !== who.startsWith("the app")) problems.push(`/connect: the prompt for ${who}`);
-  if (target?.get("client_id") !== (who.startsWith("the app") ? app : command)?.get("client_id")) problems.push(`/connect: the client id for ${who}`);
-  if (!right) problems.push(`/connect does not send ${who} on as it should`);
-}
+const waysOn = async () => {
+  const command = await sentTo("port=4000", ofCommand);
+  const app = await sentTo("port=34339&client=app");
+  const choosing = "port=34339&client=app&choose=1";
+  if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect: one client id for both");
+  for (const [who, target, port] of [
+    ["the command", command, 4000],
+    ["the command, another account", await sentTo("port=4000", ofCommand, true), 4000],
+    ["the app", app, 34339],
+    ["the app, asked and stayed", await sentTo(choosing, ofApp), 34339],
+    ["the app, another account", await sentTo(choosing, ofApp, true), 34339],
+  ]) {
+    console.log(`--- signed in, ${who} is sent on with ${target}`);
+    const right =
+      target?.get("client_id") &&
+      target.get("redirect_uri") === `http://127.0.0.1:${port}/callback` &&
+      target.get("state") === "abc" &&
+      target.get("code_challenge") === "def";
+    // Clerk is to ask the person in the app's case: any program here can open this address in its name.
+    if ((target?.get("prompt") === "consent") !== who.startsWith("the app")) problems.push(`/connect: the prompt for ${who}`);
+    if (target?.get("client_id") !== (who.startsWith("the app") ? app : command)?.get("client_id")) problems.push(`/connect: the client id for ${who}`);
+    if (!right) problems.push(`/connect does not send ${who} on as it should`);
+  }
+};
 // The app's key: with a code, with a service from before it knew the apps, and with one that is away.
-const withKey = `port=34339&key=${KEY}&client=app`;
-const known = { status: 200, contentType: "application/json", body: JSON.stringify({ code: CODE }) };
-for (const [service, state] of [[known, `abc.${CODE}`], [{ status: 404 }, "abc"], [{ status: 503 }, undefined]]) {
-  const got = (await sentTo(withKey, undefined, false, service))?.get("state");
-  if (got !== state) problems.push(`/connect with a key and a service that says ${service.status} sends on ${got}`);
-}
-if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect: one client id for both");
-for (const rest of ["port=34341&client=app", "port=34341&client=app&choose=1", "port=34338&client=another", "port=34338&client="]) {
-  if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
-}
+const withAKey = async () => {
+  const withKey = `port=34339&key=${KEY}&client=app`;
+  const known = { status: 200, contentType: "application/json", body: JSON.stringify({ code: CODE }) };
+  for (const [service, state] of [[known, `abc.${CODE}`], [{ status: 404 }, "abc"], [{ status: 503 }, undefined]]) {
+    const got = (await sentTo(withKey, undefined, false, service))?.get("state");
+    if (got !== state) problems.push(`/connect with a key and a service that says ${service.status} sends on ${got}`);
+  }
+};
+const refused = async () => {
+  for (const rest of ["port=34341&client=app", "port=34341&client=app&choose=1", "port=34338&client=another", "port=34338&client="]) {
+    if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
+  }
+};
 // "Apps" in the account window (patches/11): a lost computer is signed out, and what is said about the others.
 const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
 const signIn = (key, name, system, more) => (
   { key: key.repeat(43), name, system, firstUsedAt: ago(60), lastUsedAt: ago(0.1), confirmed: true, endedAt: null, ...more });
-for (const [size, language, sees, press, asks, out] of [
-  ["laptop", "en", "If a computer is lost", "Sign out", "until somebody signs in there again (older versions after an update): Workshop", "Has to be signed in again. An older version has to be updated first."],
-  ["phone-dark", "en", "is signed in to your account", "Sign out", "it can open no more machines, until somebody signs in there again.", "Signed out"],
-  ["phone", "de", "Computer, auf denen die Talia-App in deinem Konto angemeldet ist.", "Abmelden", "kann sie keine Rechner mehr öffnen, bis sich dort jemand neu anmeldet.", "Muss neu angemeldet werden. Eine ältere Version muss vorher aktualisiert werden."],
-]) {
-  const apps = [
-    signIn("a", "Study", "macOS 15.6"),
-    signIn("b", "Travel laptop", "macOS 26.1", { firstUsedAt: ago(0.2), lastUsedAt: ago(0.05) }),
-    signIn("c", "Workshop", "Ubuntu 24.04", { lastUsedAt: ago(9), confirmed: false }),
-  ];
-  const context = await browser.newContext(SIZES.find(([name]) => name === size)[1]);
-  await context.addInitScript((settings) => localStorage.setItem("t3code:client-settings:v1", settings), JSON.stringify({ language }));
-  await context.route((url) => url.hostname !== "127.0.0.1", (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname.startsWith("/npm/@clerk/")) return route.fulfill({ contentType: "text/javascript", body: SIGNED_IN });
-    if (!pathname.startsWith("/v1/client/app-sign-ins")) return route.abort();
-    const isEnd = route.request().method() === "DELETE";
-    if (isEnd) apps.find(({ key }) => pathname.endsWith(`/${key}`)).endedAt = ago(0);
-    return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(isEnd ? { ok: true } : { apps }) });
-  });
-  const page = await context.newPage();
-  page.on("pageerror", (error) => problems.push(`apps, ${size}: ${error.message}`));
-  await page.goto(`${base}/settings/about`);
-  const opened = page.locator("#account-window");
-  const picture = (name) => page.screenshot({ path: join(pictures, `${size}-apps-${name}.png`) });
-  try {
-    await opened.getByText(sees).first().waitFor();
-    await picture("list");
-    const row = opened.locator("li", { hasText: "Travel laptop" });
-    await row.getByText(language === "de" ? "Neu" : "New", { exact: true }).waitFor();
-    await row.locator("button").first().click();
-    await row.getByText(asks).waitFor();
-    await page.waitForTimeout(500);
-    if (apps.some(({ endedAt }) => endedAt)) problems.push(`apps, ${size}: signed out before the question was answered`);
-    await picture("question");
-    await row.locator("button", { hasText: new RegExp(`^${press}$`) }).last().click();
-    await opened.getByText(out, { exact: true }).first().waitFor();
-    await page.waitForTimeout(500);
-    await picture("signed-out");
-    console.log(`--- apps, ${size}, ${language}\n${await opened.innerText()}`);
-    if (apps.map(({ endedAt }) => Boolean(endedAt)).join() !== "false,true,false") problems.push(`apps, ${size}: another app was signed out`);
-    if (await opened.evaluate((one) => one.scrollWidth > one.clientWidth)) problems.push(`apps, ${size}: it is wider than the window`);
-  } catch (error) {
-    await picture("wrong");
-    problems.push(`apps, ${size}, ${language}: ${error.message}`);
+const appsWindow = async () => {
+  for (const [size, language, sees, press, asks, out] of [
+    ["laptop", "en", "If a computer is lost", "Sign out", "until somebody signs in there again (older versions after an update): Workshop", "Has to be signed in again. An older version has to be updated first."],
+    ["phone-dark", "en", "is signed in to your account", "Sign out", "it can open no more machines, until somebody signs in there again.", "Signed out"],
+    ["phone", "de", "Computer, auf denen die Talia-App in deinem Konto angemeldet ist.", "Abmelden", "kann sie keine Rechner mehr öffnen, bis sich dort jemand neu anmeldet.", "Muss neu angemeldet werden. Eine ältere Version muss vorher aktualisiert werden."],
+  ]) {
+    const apps = [
+      signIn("a", "Study", "macOS 15.6"),
+      signIn("b", "Travel laptop", "macOS 26.1", { firstUsedAt: ago(0.2), lastUsedAt: ago(0.05) }),
+      signIn("c", "Workshop", "Ubuntu 24.04", { lastUsedAt: ago(9), confirmed: false }),
+    ];
+    const context = await browser.newContext(SIZES.find(([name]) => name === size)[1]);
+    await context.addInitScript((settings) => localStorage.setItem("t3code:client-settings:v1", settings), JSON.stringify({ language }));
+    await context.route((url) => url.origin !== base, (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.startsWith("/npm/@clerk/")) return route.fulfill({ contentType: "text/javascript", body: SIGNED_IN });
+      if (!pathname.startsWith("/v1/client/app-sign-ins")) return route.abort();
+      const isEnd = route.request().method() === "DELETE";
+      if (isEnd) apps.find(({ key }) => pathname.endsWith(`/${key}`)).endedAt = ago(0);
+      return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(isEnd ? { ok: true } : { apps }) });
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => problems.push(`apps, ${size}: ${error.message}`));
+    await page.goto(`${base}/settings/about`);
+    const opened = page.locator("#account-window");
+    const picture = (name) => page.screenshot({ path: join(pictures, `${size}-apps-${name}.png`) });
+    try {
+      await opened.getByText(sees).first().waitFor();
+      await picture("list");
+      const row = opened.locator("li", { hasText: "Travel laptop" });
+      await row.getByText(language === "de" ? "Neu" : "New", { exact: true }).waitFor();
+      await row.locator("button").first().click();
+      await row.getByText(asks).waitFor();
+      await page.waitForTimeout(500);
+      if (apps.some(({ endedAt }) => endedAt)) problems.push(`apps, ${size}: signed out before the question was answered`);
+      await picture("question");
+      await row.locator("button", { hasText: new RegExp(`^${press}$`) }).last().click();
+      await opened.getByText(out, { exact: true }).first().waitFor();
+      await page.waitForTimeout(500);
+      await picture("signed-out");
+      console.log(`--- apps, ${size}, ${language}\n${await opened.innerText()}`);
+      if (apps.map(({ endedAt }) => Boolean(endedAt)).join() !== "false,true,false") problems.push(`apps, ${size}: another app was signed out`);
+      if (await opened.evaluate((one) => one.scrollWidth > one.clientWidth)) problems.push(`apps, ${size}: it is wider than the window`);
+    } catch (error) {
+      await picture("wrong");
+      problems.push(`apps, ${size}, ${language}: ${error.message}`);
+    }
+    await context.close();
   }
-  await context.close();
-}
+};
 // Our texts (texts.mjs), as they are and in another language.
-for (const [language, rest, ...texts] of [
-  ["en", "port=34338&client=app", "Signing in the desktop app", "Only go on if you have just pressed “Sign in” in the Talia app."],
-  ["en", "port=80&client=app", "This connect link is incomplete", "Press “Sign in” in the Talia app again."],
-  ["en", "port=80a", "This connect link is incomplete", "Re-run `talia connect` in your terminal"],
-  [
-    ...["de", "port=34338&client=app", "Die Desktop-App wird angemeldet"],
-    "Melde dich an, um mit der Autorisierung von Talia Connect für die Desktop-App fortzufahren. " +
-      "Fahre nur fort, wenn du gerade in der Talia-App auf „Sign in“ geklickt hast.",
-  ],
-  ["en", "port=34338", "This works only on the computer where you ran “talia connect”.", "type h and press Enter in that terminal instead."],
-  ["de", "port=34338", "nur auf dem Computer, auf dem du „talia connect“ ausgeführt hast."],
-  ["de", "port=34338&client=app&choose=1", "wenn du gerade in der Talia-App auf „Use another account“ geklickt hast."],
-  ["de", "port=80&client=app", "Klicke in der Talia-App erneut auf „Sign in“."],
-]) {
-  const context = await browser.newContext();
-  await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
-  await context.addInitScript((settings) => localStorage.setItem("t3code:client-settings:v1", settings), JSON.stringify({ language }));
-  const page = await context.newPage();
-  await page.goto(`${base}/connect#state=abc&challenge=abc&${rest}`);
-  await page.waitForTimeout(4_000);
-  const words = await page.evaluate(() => document.body.innerText);
-  console.log(`--- ${language}, ${rest}\n${words}`);
-  for (const text of texts) if (!words.includes(text)) problems.push(`${language}, ${rest}: it does not say: ${text}`);
-  await context.close();
-}
+const ourTexts = async () => {
+  for (const [language, rest, ...texts] of [
+    ["en", "port=34338&client=app", "Signing in the desktop app", "Only go on if you have just pressed “Sign in” in the Talia app."],
+    ["en", "port=80&client=app", "This connect link is incomplete", "Press “Sign in” in the Talia app again."],
+    ["en", "port=80a", "This connect link is incomplete", "Re-run `talia connect` in your terminal"],
+    [
+      ...["de", "port=34338&client=app", "Die Desktop-App wird angemeldet"],
+      "Melde dich an, um mit der Autorisierung von Talia Connect für die Desktop-App fortzufahren. " +
+        "Fahre nur fort, wenn du gerade in der Talia-App auf „Sign in“ geklickt hast.",
+    ],
+    ["en", "port=34338", "This works only on the computer where you ran “talia connect”.", "type h and press Enter in that terminal instead."],
+    ["de", "port=34338", "nur auf dem Computer, auf dem du „talia connect“ ausgeführt hast."],
+    ["de", "port=34338&client=app&choose=1", "wenn du gerade in der Talia-App auf „Use another account“ geklickt hast."],
+    ["de", "port=80&client=app", "Klicke in der Talia-App erneut auf „Sign in“."],
+  ]) {
+    const context = await browser.newContext();
+    await context.route((url) => url.origin !== base, (route) => route.abort());
+    await context.addInitScript((settings) => localStorage.setItem("t3code:client-settings:v1", settings), JSON.stringify({ language }));
+    const page = await context.newPage();
+    await page.goto(`${base}/connect#state=abc&challenge=abc&${rest}`);
+    await page.waitForTimeout(4_000);
+    const words = await page.evaluate(() => document.body.innerText);
+    console.log(`--- ${language}, ${rest}\n${words}`);
+    for (const text of texts) if (!words.includes(text)) problems.push(`${language}, ${rest}: it does not say: ${text}`);
+    await context.close();
+  }
+};
+await Promise.all([pages, waysOn(), withAKey(), refused(), appsWindow(), ourTexts()]);
 await browser.close();
-server.close();
+close();
 if (problems.length > 0) {
   for (const problem of problems) console.error(problem);
   console.error(`look.mjs: ${problems.length} problems that are not about Clerk or the service`);
