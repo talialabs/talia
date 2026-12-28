@@ -380,8 +380,10 @@ pub(super) fn seek_done(shared: &Arc<Shared>, seq: u64, finished: bool) {
             playback::SeekDecision::Done { play_after, floor, drifted } => {
                 p.playback_floor = playback::PlaybackFloor::new(floor, drifted);
                 p.last_raw_item_time = None;
-                // talia: a video from an address whose jump failed is not there: `playback_stopped` starts it.
-                let is_there = finished || p.is_local || shared.kind != Kind::Video;
+                // talia: `playback_stopped` starts a video from an address, when a second is there, after a jump
+                // that failed and after the seek that only asks again (`dry`): that one lands with nothing
+                // to go on with.
+                let is_there = (finished && p.dry.is_none()) || p.is_local || shared.kind != Kind::Video;
                 if play_after.is_some() && still_playing && p.desired_rate > 0.0 && is_there {
                     let (rate, is_local) = (p.desired_rate, p.is_local);
                     p.last_resume = Some(now);

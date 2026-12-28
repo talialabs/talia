@@ -75,6 +75,15 @@ impl Av<'_> {
         let pip_active = self.native.pip.suppresses_stall_recovery();
         match playback::classify_playback(waiting, paused, rate, ended, current, duration) {
             PlaybackCheck::Running => {
+                // talia: back to the last picture, and on from there when a second is loaded.
+                if remote_video && !waiting && !pip_active && let Some(shown) = self.player().shown_since_seek {
+                    let (until, all) = asset::loaded(&self.objects().item, current);
+                    if playback::runs_blind(until, current, shown) {
+                        self.seek_to(shown, true);
+                        self.player().dry = Some((now, all));
+                        return false;
+                    }
+                }
                 if ended && !waiting && !paused && rate > 0.0 {
                     self.objects().ended.store(false, Ordering::Release);
                 }

@@ -133,6 +133,12 @@ pub(in crate::video) fn goes_on(loaded: Option<f64>, current: f64, duration: f64
     })
 }
 
+/// talia: whether the clock of a video from an address runs on where nothing is loaded (`until`), past the
+/// last picture `shown`. `AVPlayer` does that sometimes when it ran empty.
+pub(in crate::video) fn runs_blind(until: Option<f64>, current: f64, shown: f64) -> bool {
+    until.is_none() && current > shown + 0.5
+}
+
 /// talia: `dry` with the seconds that are loaded now: its time begins anew when more came.
 pub(in crate::video) fn still_dry(dry: Option<(Instant, f64)>, loaded: f64, now: Instant) -> (Instant, f64) {
     dry.filter(|(_, had)| (loaded - had).abs() <= 0.01).unwrap_or((now, loaded))
