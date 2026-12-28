@@ -3,9 +3,11 @@
 //! makes its renderer for a graphics chip in software, which only a video needs. Both are done on
 //! threads of their own once the start is over.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use rune::RenderTier;
+use rune::media::MediaStream;
+use rune::{MediaSource, Player, RenderTier};
 
 /// From when it is known who draws the window, so that the start itself is not slowed down.
 const AFTER: Duration = Duration::from_secs(5);
@@ -37,8 +39,11 @@ impl Needs {
     pub fn prepare(self) {
         let prepare = move || {
             std::thread::sleep(AFTER);
-            // Rune starts `GStreamer` before it looks at the file, and keeps it; there is no such file.
-            drop(rune::media::MediaInfo::probe("/dev/null/no-video"));
+            // Rune starts `GStreamer` for its first player, on that player's thread, before it finds
+            // that these bytes are no video, and keeps it. This player has no sound to open.
+            let bytes: Arc<[u8]> = Arc::from(&b"no video"[..]);
+            let stream = MediaStream::from_bytes(bytes, "video/mp4", "mp4");
+            Player::video_only(MediaSource::Stream(stream)).preload();
             if self.renderer {
                 // Goes after half a minute when no video wants it. What was compiled stays on the disk.
                 rune::warm_gpu(rune::gpu::Features::empty());
