@@ -10,6 +10,7 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::*;
+use crate::answering::Attached;
 use crate::client::outbox::Wrote;
 use crate::client::{Action, Command, Followup, Origin, View};
 use crate::connection::State;
