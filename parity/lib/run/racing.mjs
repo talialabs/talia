@@ -223,16 +223,22 @@ export function sentBytes(records) {
   return sums;
 }
 
-// Two rules that talia has beyond upstream's, and which only forbid. A thread of OpenCode may not call the server's own
-// tools under the names of other threads, as upstream says too, and as an older version named them. And Claude is not
-// given a server that has the name which talia's had.
-const isOwnRule = (rule) => rule?.action === "talia-????????????????_*" && rule.effect === "deny";
+// Rules that talia has beyond upstream's. Two only forbid: a thread of OpenCode may not call the server's own tools under
+// the names of other threads, as upstream says too, and as an older version named them; and Claude is not given a server
+// that has the name which talia's had. And a thread of OpenCode reads the attachments its messages name without a question,
+// and changes them only with one.
+const isOwnRule = (rule) => {
+  const [what, where, effect] = [rule?.permission ?? rule?.action, rule?.pattern ?? rule?.resource, rule?.effect ?? rule?.action];
+  if (what === "talia-????????????????_*") return effect === "deny";
+  if (typeof where !== "string" || !where.endsWith("/attachments/*")) return false;
+  return (what === "external_directory" && effect === "allow") || (what === "edit" && effect === "ask");
+};
 const FORMER = '{"serverName":"t3-code"}';
 const withoutFormer = (text) =>
   text.replace(`"deniedMcpServers":[${FORMER}],`, "").replace(`"deniedMcpServers":[${FORMER}]`, "").replace(`,${FORMER}]`, "]");
 const withoutOwnRules = (value) =>
   mapped(value, (item, key) => {
-    if (key === "permissions" && Array.isArray(item)) return item.filter((rule) => !isOwnRule(rule));
+    if ((key === "permissions" || key === "permission") && Array.isArray(item)) return item.filter((rule) => !isOwnRule(rule));
     return typeof item === "string" ? withoutFormer(item) : item;
   });
 

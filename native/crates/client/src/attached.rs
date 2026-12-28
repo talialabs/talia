@@ -82,6 +82,8 @@ pub const MOVED: &str = "media.moved";
 pub enum Source {
     /// Of the server's, by the path it gave for it.
     Path(String),
+    /// As [`Path`](Self::Path), up to `largest` bytes: more than another file may have, or less.
+    Sized { path: String, largest: usize },
     /// Of the server's, asked for with the session's token: what it says about this session.
     Own(String),
     /// Of the web, by its address: a picture an answer names.

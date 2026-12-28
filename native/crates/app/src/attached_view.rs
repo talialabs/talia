@@ -4,10 +4,12 @@ use std::sync::Arc;
 
 use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
 use talia_native_client::attached::bytes;
+use talia_native_client::file_tools::sqlite::is_sqlite;
 
 use crate::app::attached_file::{Opened, Shape};
 use crate::app::{App, Main};
 use crate::broadcast_view;
+use crate::file_tools_view::sqlite;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::select_all::SelectAll as _;
@@ -20,8 +22,11 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
     let look = app.look(dark);
     let opened = main.opened_attachment(id);
     let player = tab_player_view::of_attachment(look, main, id, name);
-    let size = match opened {
-        Some(Opened::Ready { bytes: file, .. }) => bytes(file.len() as u64),
+    // A database is read and drawn as the File tab does it.
+    let database = is_sqlite(name).then(|| (String::new(), id.to_owned()));
+    let size = match (opened, &database) {
+        (Some(Opened::Ready { bytes: file, .. }), _) => bytes(file.len() as u64),
+        (_, Some(key)) => main.sqlite_size(key).map(bytes).unwrap_or_default(),
         _ => String::new(),
     };
     let head = row()
@@ -35,10 +40,15 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
         .child(text(name).font(TINY).color(look.text).truncate().min_w(0.0))
         .child(text(size).font(TINY).color(look.muted))
         .child(el().grow(1.0))
-        .children(match &player {
-            Some(_) => saves(app, look, id, name).into_iter().collect(),
-            None => buttons(app, look, id, name, opened),
+        .children(if player.is_some() || database.is_some() {
+            saves(app, look, id, name).into_iter().collect()
+        } else {
+            buttons(app, look, id, name, opened)
         });
+    let player = player.or_else(|| {
+        let key = database.as_ref()?;
+        Some(sqlite::view(app, main, key, dark))
+    });
     let (note, body) = match (player, opened) {
         (Some(player), _) => (None, player),
         (None, Some(Opened::Ready { bytes, shown })) => {
@@ -126,7 +136,8 @@ fn keeps(name: &str, file: &Arc<[u8]>) -> impl Fn(&mut App) + 'static {
     }
 }
 
-/// "Save file" of what is played here, which is got anew: only parts of it are here.
+/// "Save file" of what is got anew: only parts of what is played are here, and the bytes of a
+/// database are its reader's.
 fn saves(app: &App, look: &Look, id: &str, name: &str) -> Option<El> {
     app.downloads.as_ref()?;
     let (id, name) = (id.to_owned(), name.to_owned());

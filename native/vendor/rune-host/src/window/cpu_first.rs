@@ -764,6 +764,18 @@ fn needs_gpu_log_enabled() -> bool {
     std::time::Duration::from_secs_f64(1.0 / hz.clamp(24.0, 480.0))
 }
 
+/// When the frame after the one that began at `started` and was done at `done` is due: one
+/// interval after the beginning, so that the work of a frame does not lengthen the rhythm, and
+/// at once when the work took longer than that.
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", test, feature = "test-hooks")), allow(dead_code))]
+#[doc(hidden)] pub fn next_frame_at(
+    started: crate::time::Instant,
+    done: crate::time::Instant,
+    interval: std::time::Duration,
+) -> crate::time::Instant {
+    (started + interval).max(done)
+}
+
 mod feature_warn;
 #[doc(hidden)]
 pub use feature_warn::{

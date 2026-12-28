@@ -485,18 +485,28 @@ fn more(
     }
     if face.about == About::Card {
         let card = main.pill_card().and_then(|item| {
-            secret_card::above(main, item, look, true)
-                .or_else(|| link_card::above(app, main, item, look, true))
+            let card = secret_card::above(main, item, look, true)
+                .or_else(|| link_card::above(app, main, item, look, true))?;
+            Some((item.id.as_str(), card))
         });
         let whose = main
             .pill_ask()
             .and_then(|shown| ask::whose(look, main, &shown));
-        let card = card.map(|card| col().px(12.0).py(2.0).children(whose).child(card));
+        // By its item, so that the next card is a new one: the keyboard does not pass to it.
+        let card = card.map(|(item, card)| {
+            // Keyed: the line that says which of how many it is comes and goes above it.
+            let card = col()
+                .px(12.0)
+                .py(2.0)
+                .children(whose)
+                .child(card.key("card"));
+            (format!("card:{item}"), card)
+        });
         return opened(
             look,
             main,
             WIDEST.min(room),
-            named("card", card).into_iter().chain(others),
+            card.into_iter().chain(others),
             None,
         );
     }

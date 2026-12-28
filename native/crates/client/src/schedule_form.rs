@@ -223,6 +223,8 @@ pub struct Typed {
     /// The branch a new worktree starts from; empty for the project's default.
     pub base: String,
     pub path: String,
+    /// The command that decides whether a timed run starts.
+    pub gate: String,
     pub hook: webhook::Texts,
 }
 
@@ -243,6 +245,8 @@ pub struct Form {
     pub steers: bool,
     /// The server has the modes: one before them would not take the choice.
     pub offers_runs: bool,
+    /// The server runs a gate script: one before it would ignore it and start every run.
+    pub offers_gate: bool,
     /// What was chosen. None where nobody did, as the web app's.
     pub model: Option<ModelSelection>,
     pub enabled: bool,
@@ -263,6 +267,7 @@ impl Form {
             thread: None,
             steers: false,
             offers_runs: false,
+            offers_gate: false,
             model: None,
             enabled: true,
             hook: webhook::opened(&Value::Null).0,
@@ -370,6 +375,7 @@ impl Form {
         form.thread = bound(task).map(str::to_owned);
         form.steers = task["sendMode"] == "auto";
         typed.title = text(&task["title"]);
+        typed.gate = text(&task["gateScript"]);
         typed.prompt = text(&task["prompt"]);
         let strategy = &task["workspaceStrategy"];
         form.place = match strategy["type"].as_str() {
@@ -461,6 +467,16 @@ impl Form {
         }
         if self.offers_runs {
             input["threadMode"] = self.runs.wire().into();
+        }
+        // Only a changed one is sent, as above: an untouched field neither brings back a command
+        // that was changed elsewhere meanwhile nor takes away one. Empty takes it away.
+        let script = typed.gate.trim();
+        let stored = self
+            .task
+            .as_ref()
+            .and_then(|task| task["gateScript"].as_str());
+        if self.offers_gate && script != stored.unwrap_or_default() {
+            input["gateScript"] = (!script.is_empty()).then_some(script).into();
         }
         let steered = (self.task.as_ref()).is_some_and(|task| task["sendMode"] == "auto");
         if self.steers != steered {
@@ -614,6 +630,30 @@ mod tests {
                 "creationSource": "web", "threadMode": "new_thread",
             })
         );
+    }
+
+    #[test]
+    fn a_gate_script_goes_only_to_a_server_that_runs_it() {
+        let (mut form, mut typed) = filled();
+        typed.gate = " test -f \"a b\" ".to_owned();
+        let sent = |form: &Form, typed: &Typed| {
+            let input = form.save_in(typed, None, None, &zone()).unwrap();
+            input.get("gateScript").cloned()
+        };
+        assert_eq!(sent(&form, &typed), None);
+        form.offers_gate = true;
+        assert_eq!(sent(&form, &typed), Some(json!("test -f \"a b\"")));
+        typed.gate = "  ".to_owned();
+        assert_eq!(sent(&form, &typed), None);
+
+        let mut task = stored(json!({"type": "interval", "everyMs": 90_000}));
+        task["gateScript"] = "exit 1".into();
+        let (mut form, mut typed) = Form::edit_in(&task, &zone()).unwrap();
+        assert_eq!(typed.gate, "exit 1");
+        form.offers_gate = true;
+        assert_eq!(sent(&form, &typed), None);
+        typed.gate = String::new();
+        assert_eq!(sent(&form, &typed), Some(Value::Null));
     }
 
     #[test]

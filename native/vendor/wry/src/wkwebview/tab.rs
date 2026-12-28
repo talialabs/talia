@@ -3,7 +3,8 @@
 //!
 //! What a page does is hostile until shown otherwise. Nothing here grows with it: where the page is
 //! is told once until it is asked for, of most news only the last counts, new tabs and downloads
-//! have a limit, and no script of ours is in the page and no handler listens to it.
+//! have a limit, and no handler listens to it. The one script of ours in every page, `pinch.js`, has a
+//! world of its own and tells nobody anything.
 //!
 //! AppKit calls all of it on the main thread. No block of WebKit's is called, and no value of
 //! ours dropped, while one of the cells here is borrowed: either may lead back into this file.
@@ -38,6 +39,7 @@ use objc2_web_kit::{
   WKFindResult, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
   WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy,
   WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKUserContentController,
+  WKUserScript, WKUserScriptInjectionTime,
   WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKWebsiteDataTypeDiskCache,
   WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeMemoryCache, WKWindowFeatures,
 };
@@ -1740,6 +1742,8 @@ fn popup(
     if tab.state.far().is_some_and(|far| !far.rules_hold(&tab.view)) {
       return None;
     }
+    // The controller is a new one.
+    hears_pinches(&tab.view);
     let own = Drive::new(drive.scripts());
     own.listens(&tab.state, &tab.view);
     let _ = tab.state.drive.set(own);
@@ -1752,6 +1756,23 @@ fn popup(
     by_agent: state.is_agents(),
   });
   Some(Retained::into_super(view))
+}
+
+/// Has the pages of a view hear of a pinch as in Chromium. Once for each controller of scripts: a page's new
+/// tab has that of the one it came from.
+fn hears_pinches(view: &View) {
+  let mtm = view.mtm();
+  // SAFETY: on the main thread, before anything loads in it.
+  unsafe {
+    let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+      mtm.alloc(),
+      &NSString::from_str(include_str!("pinch.js")),
+      WKUserScriptInjectionTime::AtDocumentStart,
+      false,
+      &WKContentWorld::worldWithName(ns_string!("talia-pinch"), mtm),
+    );
+    view.configuration().userContentController().addUserScript(&script);
+  }
 }
 
 /// Sends a view there.
@@ -1816,6 +1837,7 @@ impl Tab {
       preferences.setJavaScriptCanOpenWindowsAutomatically(false);
     }
     let tab = Self::with(mtm, State::new(store, downloads, wakes, Rc::default()), &configuration);
+    hears_pinches(&tab.view);
     if let Some(scripts) = scripts {
       let drive = Drive::new(scripts);
       drive.listens(&tab.state, &tab.view);

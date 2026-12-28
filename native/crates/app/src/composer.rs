@@ -1,6 +1,7 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use rune::{
@@ -624,6 +625,17 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
 
 /// Opens the system's dialog for files that go with the message.
 pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
+    choose_files(app, tx, Main::attach_files);
+}
+
+/// The same for what is kept under `key`: a side chat's message, or the answer to a question.
+pub(crate) fn pick_files_for(app: &mut App, tx: &mut Tx, key: String) {
+    choose_files(app, tx, move |main, paths| {
+        main.attach_files_to(&key, paths)
+    });
+}
+
+fn choose_files(app: &mut App, tx: &mut Tx, attach: impl FnOnce(&mut Main, &[PathBuf]) + 'static) {
     let asked_from = app.place();
     let pane = app.main().map(Main::pane);
     dialogs::open_several(tx, FileDialogOptions::default(), move |app, paths| {
@@ -634,7 +646,7 @@ pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
         if app.place() == asked_from
             && let Some(main) = app.main_mut()
         {
-            main.attach_files(&paths);
+            attach(main, &paths);
         }
         app.leave_pane(entered);
     });

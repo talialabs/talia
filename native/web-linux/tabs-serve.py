@@ -158,7 +158,28 @@ barge.ondrop = async (e) => {
 };
 </script>"""
 
+# A board that zooms itself by the wheel with Control, as maps and drawing boards do, and a page that leaves a pinch to
+# the browser. The board says what came to it in the title of the whole page, also from a frame.
+BOARD = """<!doctype html><title>board</title><style>body{margin:0;overflow:hidden} div{height:100vh;touch-action:none;background:#cde}</style><div></div>
+<script>
+let scale = 1, wheels = 0;
+document.querySelector('div').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (!(e.ctrlKey || e.metaKey)) return;
+  scale *= Math.exp(-e.deltaY * .01);
+  const at = Math.abs(e.clientX - 200) < 3 && Math.abs(e.clientY - 200) < 3;
+  top.document.title = ['board', ++wheels > 5, e.ctrlKey, at, 'zoomed', scale.toFixed(2), 'page', top.visualViewport.scale.toFixed(2)].join(' ');
+}, { passive: false });
+</script>"""
+PLAIN = """<!doctype html><title>plain</title><body style="height:3000px"><h1>Plain</h1><script>
+const tells = () => { document.title = 'plain ' + visualViewport.scale.toFixed(2) + ' ' + scrollY; };
+visualViewport.addEventListener('resize', tells);
+</script>"""
+
 PAGES = {
+    "/board": BOARD,
+    "/board-frame": "<!doctype html><title>frame</title><style>*{margin:0;border:0} iframe{width:100vw;height:100vh;display:block}</style><iframe src=/board></iframe>",
+    "/plain": PLAIN,
     "/drags": DRAGS,
     "/agent": AGENT,
     "/agent-frame": "<!doctype html><title>Signals</title><button onclick=\"parent.postMessage('signal ' + event.isTrusted, '*')\">Signal</button><b id=hold>Hold</b><script>let seen;hold.ondragover=(e)=>{e.preventDefault();const all=e.dataTransfer;const now='sees '+[...all.types].includes('x/cargo')+' '+(all.getData('x/cargo')||'nothing');if(now!==seen)parent.postMessage(seen=now,'*')};hold.ondrop=(e)=>{e.preventDefault();parent.postMessage('takes '+e.dataTransfer.getData('x/cargo'),'*')}</script>",

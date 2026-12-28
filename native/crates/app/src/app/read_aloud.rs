@@ -12,8 +12,8 @@ use rune_kit::ComboboxState;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::read_aloud::{
     Ask, Catalog, Formula, Heard, Install, Level, Mark, Provider, Recording, SERVED_PIECE,
-    SYSTEM_PIECE, Settings, Timings, Word, byte_at, estimate, formulas, level_at, mark, pieces,
-    smooth, spoken, word_at, word_timing,
+    SYSTEM_PIECE, Settings, Timings, Word, byte_at, delete_word_timing, estimate, formulas,
+    level_at, mark, pieces, smooth, spoken, word_at, word_timing,
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call};
@@ -80,14 +80,26 @@ struct Question {
     asking: bool,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Failed {
+    #[default]
+    Download,
+    Stop,
+    Deletion,
+}
+
 /// The download of the word timing model, as far as this app has a hand in it.
 #[derive(Default)]
 struct Timing {
     /// The download was asked for, and the server answers when it ends.
     requested: bool,
     error: Option<String>,
-    /// The error is of a stop that was refused, which a running download does not disprove.
-    error_of_cancel: bool,
+    /// What the error is of, which says what would disprove it.
+    failed: Failed,
+    /// The question before the model is deleted is open.
+    asking: bool,
+    /// The deletion was asked for and is not answered.
+    deleting: bool,
     /// When the server is asked next how far it is.
     due: Option<Millis>,
 }
@@ -98,11 +110,20 @@ impl Timing {
     fn heard(&mut self, answer: Option<&Result<Catalog, String>>) {
         let model = answer.and_then(|answer| answer.as_ref().ok()?.word_timing_model.as_ref());
         let Some(model) = model else { return };
-        if model.state == "installed" || model.is_coming() && !self.error_of_cancel {
+        let disproved = match self.failed {
+            Failed::Download => model.state == "installed" || model.is_coming(),
+            Failed::Stop => model.state == "installed",
+            Failed::Deletion => model.state != "installed",
+        };
+        if disproved {
             self.error = None;
         }
     }
 }
+
+const BUSY: &str = "Only one model can be downloaded or changed at a time. Wait for the current one \
+                    to finish, then try again.";
+const UNCHANGED: &str = "Could not change the model. Try again.";
 
 /// How often it is asked while a download runs.
 const PROGRESS: Millis = 1_000;
@@ -294,6 +315,7 @@ impl Main {
     pub(super) fn close_reader_lists(&mut self) {
         self.read_aloud.model_search = ComboboxState::default();
         self.read_aloud.voice_search = ComboboxState::default();
+        self.read_aloud.timing.asking = false;
     }
 
     /// What the chosen provider offers, once it has said.
@@ -393,11 +415,9 @@ impl Main {
                 let detail = refusal.tag == "EnvironmentInternalError"
                     && !refusal.text.starts_with("The environment failed");
                 let said = if refusal.text.contains("speech_busy") {
-                    "Only one model can be downloaded or changed at a time. Wait for the current \
-                     one to finish, then try again."
-                        .to_owned()
+                    BUSY.to_owned()
                 } else if cancel {
-                    "Could not change the model. Try again.".to_owned()
+                    UNCHANGED.to_owned()
                 } else if detail {
                     refusal.text
                 } else {
@@ -406,7 +426,56 @@ impl Main {
                         .to_owned()
                 };
                 main.read_aloud.timing.error = Some(said);
-                main.read_aloud.timing.error_of_cancel = cancel;
+                main.read_aloud.timing.failed = if cancel {
+                    Failed::Stop
+                } else {
+                    Failed::Download
+                };
+            }
+            main.ask_reader_catalog_again();
+        });
+    }
+
+    /// Whether the word timing model can be deleted now: not while something is read with it, or
+    /// while a deletion is under way. A download of it is for the server to refuse.
+    #[must_use]
+    pub fn word_timing_deletable(&self) -> bool {
+        !self.word_timing_read() && !self.read_aloud.timing.deleting
+    }
+
+    /// Something is read now, in any thread, or a voice is tried.
+    #[must_use]
+    pub fn word_timing_read(&self) -> bool {
+        self.read_aloud.reading.is_some()
+    }
+
+    #[must_use]
+    pub fn word_timing_asking(&self) -> bool {
+        self.read_aloud.timing.asking
+    }
+
+    /// Asks before the model is deleted, or takes the question back.
+    pub fn ask_delete_word_timing(&mut self, asking: bool) {
+        self.read_aloud.timing.asking = asking;
+    }
+
+    /// The answer was yes.
+    pub fn delete_word_timing(&mut self) {
+        self.read_aloud.timing.asking = false;
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if !connected || !self.may_write_settings() || !self.word_timing_deletable() {
+            return;
+        }
+        self.read_aloud.timing.error = None;
+        self.read_aloud.timing.deleting = true;
+        let (path, body) = delete_word_timing();
+        self.call(Call::change(path, body), |main, answer| {
+            main.read_aloud.timing.deleting = false;
+            if let Err(refusal) = answer {
+                let busy = refusal.text.contains("speech_busy");
+                let said = if busy { BUSY } else { UNCHANGED };
+                main.read_aloud.timing.error = Some(said.to_owned());
+                main.read_aloud.timing.failed = Failed::Deletion;
             }
             main.ask_reader_catalog_again();
         });

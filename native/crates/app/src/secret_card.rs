@@ -90,9 +90,9 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look, in_
     col().py(6.0).child(
         col()
             .key("secret")
-            .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+            .on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.secret_held(&held, within);
+                    main.secret_held(&held, within, tx.clock());
                 }
             })
             .role("group")
@@ -186,7 +186,8 @@ fn field(
         })
         .build(&look.kit)
         .key("typed")
-        .grow(1.0);
+        .grow(1.0)
+        .min_w(150.0);
     let reveal = input.secret.then(|| {
         let item = item.to_owned();
         let sign: &'static Icon = if shown { &icons::EYE_OFF } else { &icons::EYE };
@@ -218,6 +219,7 @@ fn field(
             row()
                 .gap(6.0)
                 .items_center()
+                .flex_wrap()
                 .children(prefix)
                 .child(box_)
                 .children(reveal),

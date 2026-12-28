@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, ImageMenu, Pixels, SurfaceFit, Transition, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, ImageMenu, Pixels, ScrollSpec, SurfaceFit, Transition, Tx, col, el, icon, row, text,
+};
 use serde_json::Value;
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
@@ -86,6 +88,25 @@ pub fn kept(look: &Look, main: &Main) -> Option<El> {
             .gap(4.0)
             .children(rows),
     )
+}
+
+/// [`view`] where the button that sends stands below it: with many files it scrolls, so that the
+/// button stays in sight. Two lines of pictures, in a low pane one.
+pub(crate) fn low(look: &Look, main: &Main, thread: &str) -> Option<El> {
+    let one = TILE + 14.0;
+    let (wide, high) = main.navigate.size;
+    // Not laid out yet.
+    let most = if wide > 0.0 { high * 0.25 } else { f32::MAX };
+    let strip = view(look, main, thread)?;
+    let held = col()
+        .key("attached-held")
+        .max_h(most.clamp(one, one + TILE + 8.0))
+        .shrink_by(0.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(strip.shrink_by(0.0));
+    Some(held)
 }
 
 /// The tiles, then the rows; nothing when there is nothing attached.

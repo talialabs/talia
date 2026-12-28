@@ -57,7 +57,7 @@ talia-native-display.workspace = true
 rune-host.workspace = true
 
 [dev-dependencies]
-# Even trackpad steps (tests/it/even_scroll.rs).
+# Even trackpad steps (tests/it/even_scroll.rs), and the rhythm of frames (tests/it/frame_rhythm.rs).
 rune-host.workspace = true
 # The stand-in for the services of Talia Connect (tests/it/connect.rs).
 futures-util.workspace = true

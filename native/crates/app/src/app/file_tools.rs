@@ -6,6 +6,7 @@ pub(crate) mod font;
 pub(crate) mod notebook;
 mod page;
 mod quit;
+pub(crate) mod sqlite;
 pub(super) mod table;
 pub(crate) mod whole;
 
@@ -45,7 +46,7 @@ const ROWS: usize = 200;
 const KEPT: usize = 8;
 
 /// A file, by the thread's folder and its path.
-type Key = (String, String);
+pub(crate) type Key = (String, String);
 
 #[derive(Default)]
 pub struct State {
@@ -62,6 +63,7 @@ pub struct State {
     fonts: font::State,
     whole: whole::State,
     archives: archive::State,
+    databases: sqlite::State,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
     /// What was read of each file. It is of the file and not of a tab: two panes may show one.
@@ -242,6 +244,12 @@ impl Main {
                 .cloned()
                 .collect();
             self.file_tools.archives.keep(|key| shown.contains(key));
+            // A file of a message stays as long as its tab does.
+            let shown: HashSet<Key> = (self.file_tools.databases.keys())
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
+                .cloned()
+                .collect();
+            self.file_tools.databases.keep(|key| shown.contains(key));
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);
@@ -260,6 +268,11 @@ impl Main {
         // Nor is an archive, of which what it holds is listed.
         if talia_native_client::file_tools::archive::is_archive(&key.1) {
             self.follow_archive(&key, changed);
+            return true;
+        }
+        // Nor is a database, of which the tables are shown.
+        if talia_native_client::file_tools::sqlite::is_sqlite(&key.1) {
+            self.follow_sqlite(&key, changed);
             return true;
         }
         // Nor is a font, of which a sample is drawn.
@@ -486,7 +499,8 @@ impl Main {
         let notebooks = self.file_tools.notebooks.pictures_arrived();
         let archives = self.file_tools.archives.arrived();
         let fonts = self.file_tools.fonts.arrived();
-        self.file_tools.decoding.len() < before || notebooks || archives || fonts
+        let databases = self.file_tools.databases.arrived();
+        self.file_tools.decoding.len() < before || notebooks || archives || fonts || databases
     }
 
     /// The pictures of the file `from` that are here, by their source as `words` writes it.

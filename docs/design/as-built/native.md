@@ -132,6 +132,10 @@ What `native/` does with a thread. The layout of the workspace is in
   frame when they leave. After a slow frame Rune leaves out a frame to be 8 ms nearer again: not in a glide. A
   wheel with notches, screens of another rhythm than 60 or 120 Hz, Linux, and menus in a window of their own are
   as they were. Checked by `tests/it/even_scroll.rs` without a window.
+- On Linux with X11 and no graphics chip (a virtual machine, a remote desktop) the processor draws the window, and
+  Rune waited one screen interval after each finished frame: 8 ms of work made 25 ms from frame to frame, so about
+  40 a second while scrolling. `rune-host` now counts the wait from when the frame began (`next_frame_at`,
+  `tests/it/frame_rhythm.rs`). Wayland says itself when a frame is due, and with a graphics chip the screen does.
 
 ## Keys and the menu bar
 
@@ -461,6 +465,12 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - For the panel it is a tab like the others. What its page asks and hands out is put into the words of
   the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
   and the address row are drawn by the same code.
+- A pinch is for a page what it is in Chromium: `wheel` with `ctrlKey`, `deltaY` = -100 * ln(scale). To the server's browser
+  the app sends that (`browser_view.rs`); the server keeps it from scrolling (`talia-preview/data/control_wheel.js`), and a page
+  that does nothing with it is not magnified. On a Mac's own page `vendor/wry/src/wkwebview/pinch.js` makes it of WebKit's
+  gesture events. WebKit decides with `gesturestart` whose the pinch is, so the page is asked there with a wheel of almost
+  nothing, and once the other way: one that goes a fixed step for every wheel takes a step too many. A page that stops the
+  wheel on its way without preventing it is scrolled in the server's browser. In WebKitGTK a pinch does nothing: it would scroll the page.
 - It is on for whoever has chosen nothing (`browser_settings::starts_on`), but not before macOS 14, whose WebKit keeps no
   sign-ins for a profile. Off was the default once, and then a switch that was put back left nothing in `preferences.json`.
   So the first start of a version with the new default settles it, once and before a page can run
@@ -1363,6 +1373,31 @@ draws no base: it is in the row's help and read out with the exact counts, which
   (`Main::offers_git_init`, which the action asks too).
 - The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
+
+## The database
+
+- A `.db`, `.sqlite` or `.sqlite3` file is read by the app from a copy in memory
+  (`client/src/file_tools/sqlite.rs`); the server only serves its bytes. SQLite never opens the
+  file, so a `-wal` file beside it is not read. The header of the copy says that it keeps no log:
+  from memory, one that does cannot be opened.
+- Counting is `count(*) WHERE +1`: without a condition it is one step of SQLite, which the check of
+  the time does not interrupt.
+- A `VIRTUAL` generated column is shown as `[generated]`, unlike upstream: what the file says how to
+  make can take longer than any check, and a long chain of such columns takes more stack than a
+  thread has.
+- The check of the time runs between SQLite's steps only, so no step may run what the file wrote.
+  Views are off, and every statement that names something of the file finds no virtual table
+  (`SQLITE_PREPARE_NO_VTAB`): a schema can be made so that a listed "table" is either. A name that
+  is not proper UTF-8 is never put into a statement.
+- While it loads a schema, SQLite reads `sqlite_stat1` and `sqlite_stat4` and works out what such a
+  table says its columns are made of, before anything else applies. So every function of SQLite but
+  `count`, `length`, `substr` and `typeof` is replaced by one that does nothing, and the schema is
+  loaded under a small limit of values and of program size. `LIKE` is such a function: the reader's
+  own statements cannot use it either.
+- Up to 50 MB is read unasked. A file of this computer's server, a file of a message, and one
+  whose "Load anyway" was pressed are read up to 256 MB (`Source::Sized`; other files stop at
+  64 MB). Upstream has no limit there: here the copy lies in memory, under the 512 MB that all
+  open databases share.
 
 ## The archive
 
@@ -3689,6 +3724,9 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
   `sign_in_view.rs`), scheduled tasks. The pages are listed in `settings_list_view.rs` (`GROUPS`).
+- A task's gate script is typed in the editor where the server runs them (`scheduledTaskGateScripts`); only the form sends
+  one, and only when it was changed. The agents' tools neither take nor change it, and cannot move where it runs
+  (`talia-schedules.md`).
 - Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
   `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
@@ -4322,9 +4360,13 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   at 1.5 Mbit/s (a video of 1.75). With the waiting on and `playImmediately` it stopped once, but for 6 to 35 s. With
   rare key frames (one a minute) a jump takes 4 to 5 s until its first picture, in T3 Code too, and nothing of that is
   this wait.
-- The first video after the app started takes 2 s on Linux also with the server on the same machine, each later one
-  0.15 s. GStreamer alone needs 0.1 s, and up to 0.25 s more when it has no list of its plugins yet. Where the rest
-  goes was not found.
+- On Linux without a graphics chip, with the server on the same machine, the first video ever takes 2.4 s, the first
+  after a later start 1.0 to 1.1 s (one to four runs each), and each one after that 0.15 s. The processor draws such a window until a video needs
+  Rune's renderer for a graphics chip, which then runs in software. The first time 1.1 s go into compiling: the
+  programs for the window's first frame (0.7 s) and for the video (0.4 s), which Mesa keeps on the disk. What stays
+  at each start is the window's first frames, drawn in software on all cores. Tried and given up (#424): `warm_gpu`
+  and GStreamer 5 s after the start. The first video ever gained only 0.4 to 0.5 s and later ones nothing, because
+  `warm_gpu` compiles neither of the two; and the app held 54 MB more. With a graphics chip nobody has measured it.
 
 ## What comes packed
 
@@ -6832,7 +6874,14 @@ at its end while a pill stands there.
 - The answer to a question has a field of its own, so the message stays a message and is sent while
   the question waits. Words typed for it go under the message when it is answered elsewhere or a choice
   is picked instead. A key pasted into it waits beside
-  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats have no pill: a question
+  it as in a message (`Place::answer`). Pictures and files beside an answer (`app/answer_files.rs`) are kept as a
+  message's are, under a key of their own for each question, with the message field's code, limits and
+  drafts on disk; the limit of 100 counts all questions of a request. They are rows over the answer's
+  field, never chips in its words. The answer waits until they are uploaded. They go where its words go:
+  to the message when a choice is picked or the question is gone, away when it is dismissed. Those of an
+  answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
+  which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
+  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
   over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
   on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
   open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).

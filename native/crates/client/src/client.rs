@@ -361,6 +361,8 @@ pub enum Event {
     Failed { reason: String },
     /// The same, where there are words for what it was.
     FailedAt { title: &'static str, reason: String },
+    /// The server has taken the answer to an approval or a question, or that it was dismissed.
+    Taken { request: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
     /// text that belongs back into the message field.
     NotAnswered {
@@ -1805,6 +1807,22 @@ fn told_place(place: Result<crate::media_relay::Played, HttpError>) -> Result<Ar
     }
 }
 
+/// A file by a path that was signed for this session.
+fn signed(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
+    got.map(Arc::from).map_err(|error| match error {
+        // Only the server's "no" is one; everything else can be tried again.
+        HttpError::SignInRefused | HttpError::Forbidden => Refusal {
+            tag: String::new(),
+            text: error.to_string(),
+        },
+        HttpError::Status(status) if status.is_client_error() => Refusal {
+            tag: String::new(),
+            text: status.to_string(),
+        },
+        error => calls::not_reached(&error.to_string()),
+    })
+}
+
 async fn fetch(
     keys: &Keys,
     relay: &crate::media_relay::Relay,
@@ -1849,26 +1867,8 @@ async fn fetch(
         Source::Played { path, of } => told_place(relay.open(keys, &path, &of).await)?,
         Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
         Source::App(path) => told_place(relay.app(keys, &path).await)?,
-        // The path was signed for this session.
-        Source::Path(path) => {
-            match http::file(keys, &path).await {
-                Ok(bytes) => bytes.into(),
-                // Only the server's "no" is one; everything else can be tried again.
-                Err(error @ (HttpError::SignInRefused | HttpError::Forbidden)) => {
-                    return Err(Refusal {
-                        tag: String::new(),
-                        text: error.to_string(),
-                    });
-                }
-                Err(HttpError::Status(status)) if status.is_client_error() => {
-                    return Err(Refusal {
-                        tag: String::new(),
-                        text: status.to_string(),
-                    });
-                }
-                Err(error) => return Err(calls::not_reached(&error.to_string())),
-            }
-        }
+        Source::Path(path) => signed(http::file(keys, &path).await)?,
+        Source::Sized { path, largest } => signed(http::file_up_to(keys, &path, largest).await)?,
     };
     let given = Arc::clone(&bytes);
     // Takes a while for a large photo.

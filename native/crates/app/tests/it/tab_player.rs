@@ -282,16 +282,16 @@ fn a_right_press_on_it_copies_its_path_and_opens_it_elsewhere() {
 fn a_file_with_no_preview_is_saved_and_opened_elsewhere() {
     let mut runtime = scene("file-binary");
     assert!(says(&runtime, "No preview for this file"));
-    let hint = "Save it to open in an app that supports db files.";
+    let hint = "Save it to open in an app that supports bin files.";
     assert!(says(&runtime, hint));
     press(&mut runtime, "no-preview-download");
-    assert_eq!(saved(&mut runtime).1, "lamp.db");
+    assert_eq!(saved(&mut runtime).1, "lamp.bin");
     let resource = asked(&runtime).pop().expect("asked for");
     assert_eq!(resource["disposition"], "attachment");
     press(&mut runtime, "no-preview-open");
     let opened = format!("{:?}", actions(&runtime).last());
     assert!(opened.contains("shell.openInEditor"), "{opened}");
-    assert!(opened.contains("data/lamp.db"), "{opened}");
+    assert!(opened.contains("data/lamp.bin"), "{opened}");
     press(&mut runtime, "no-preview-reveal");
     let shown = format!("{:?}", actions(&runtime).last());
     assert!(shown.contains("reveal"), "{shown}");

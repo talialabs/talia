@@ -115,6 +115,7 @@ impl Main {
     pub fn shows_lines(&self, path: &str) -> bool {
         if talia_native_client::pdf::is_pdf(path)
             || file_tools::archive::is_archive(path)
+            || file_tools::sqlite::is_sqlite(path)
             || file_tools::font::is_font(path)
             || self.plays_file(path)
         {

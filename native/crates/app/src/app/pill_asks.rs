@@ -247,7 +247,8 @@ impl Main {
         .is_some_and(|ask| {
             let given = |answer: &Answer| *answer != Answer::default();
             let written = ask.index > 0 || ask.answers.values().any(given);
-            ask.responding || written || has_key(&ask.thread)
+            let files = self.answers_have_files(&ask.thread, &question.request);
+            ask.responding || written || files || has_key(&ask.thread)
         })
     }
 

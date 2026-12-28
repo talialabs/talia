@@ -2,6 +2,8 @@
 //! so the runtime mode becomes permission rules (`openCodePermissionRules`,
 //! `adapter.ts`).
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 use talia_contracts::ProviderApprovalDecision;
 use talia_provider::RuntimePolicy;
@@ -38,11 +40,40 @@ fn text<'a>(value: Option<&'a Value>, key: &str) -> Option<&'a str> {
         .filter(|text| !talia_prims::js::trim(text).is_empty())
 }
 
-/// The rules of a session: those of the policy, and then what the user switched
-/// off. The last matching rule wins.
+/// The folder of the attachments as a rule names it. A glob character in it
+/// would allow other folders, so it is left out then.
+pub(crate) fn attachments_pattern(folder: &Path) -> Option<String> {
+    let folder = folder.to_str()?;
+    let folder = folder.strip_suffix('/').unwrap_or(folder);
+    (folder.starts_with('/') && !folder.contains(['*', '?'])).then(|| format!("{folder}/*"))
+}
+
+/// The rules of a session: those of the policy, that it may read the
+/// `attachments` its messages name, and then what the user switched off. The
+/// last matching rule wins.
 #[must_use]
-pub fn rules(policy: &RuntimePolicy, disabled_skills: &[String]) -> Vec<Value> {
+pub fn rules(
+    policy: &RuntimePolicy,
+    attachments: Option<&Path>,
+    disabled_skills: &[String],
+) -> Vec<Value> {
     let mut rules = runtime_rules(policy);
+    // Only a session that would ask: one that may not is left as it is. Nor
+    // where edits need no question: a patch that moves a file names only where
+    // it was, so that this rule alone asks before it lands in the folder.
+    let outside = rules
+        .iter()
+        .rev()
+        .find(|it| it["permission"] == "external_directory" && it["pattern"] == "*");
+    let edits = rules
+        .iter()
+        .any(|it| it["permission"] == "edit" && it["action"] == "allow");
+    if !edits
+        && outside.is_some_and(|it| it["action"] == "ask")
+        && let Some(pattern) = attachments.and_then(attachments_pattern)
+    {
+        rules.push(rule("external_directory", &pattern, "allow"));
+    }
     rules.extend(
         disabled_skills
             .iter()
@@ -216,6 +247,44 @@ pub fn reply(decision: ProviderApprovalDecision) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn policy(mode: &str) -> RuntimePolicy {
+        RuntimePolicy {
+            runtime_mode: serde_json::from_value(json!(mode)).unwrap(),
+            interaction_mode: serde_json::from_value(json!("default")).unwrap(),
+            cwd: Some("/work".to_owned()),
+            approval_policy: None,
+            sandbox_policy: None,
+            max_runtime_mode: None,
+            workspace: None,
+            environment: Default::default(),
+        }
+    }
+
+    /// What `rules` add for the folder of the attachments.
+    fn added(policy: &RuntimePolicy, folder: &str) -> Vec<Value> {
+        let without = rules(policy, None, &[]);
+        let with = rules(policy, Some(Path::new(folder)), &[]);
+        assert_eq!(with[..without.len()], without);
+        with[without.len()..].to_vec()
+    }
+
+    #[test]
+    fn the_attachments_are_read_without_a_question() {
+        let folder = "/state/attachments";
+        let read = rule("external_directory", "/state/attachments/*", "allow");
+        assert_eq!(added(&policy("approval-required"), folder), [read]);
+        // A file could be moved there without a question.
+        assert!(added(&policy("auto-accept-edits"), folder).is_empty());
+        assert!(added(&policy("full-access"), folder).is_empty());
+        assert!(added(&policy("approval-required"), "/st*te/attachments").is_empty());
+        let never = RuntimePolicy {
+            approval_policy: Some(json!("never")),
+            sandbox_policy: Some(json!({"type": "readOnly"})),
+            ..policy("approval-required")
+        };
+        assert!(added(&never, folder).is_empty());
+    }
 
     #[test]
     fn a_subagent_is_given_what_upstream_gives_it() {

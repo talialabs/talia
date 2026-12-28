@@ -2,6 +2,8 @@
 //! how a model is named to it (`sessionRules`, `formQuestions`, `modelRef` of
 //! `v2/adapter.ts`).
 
+use std::path::Path;
+
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_model::{ModelSelection, ProviderInteractionMode, RuntimeMode};
@@ -9,6 +11,7 @@ use talia_prims::js;
 use talia_provider::RuntimePolicy;
 
 use crate::catalog::DEFAULT_VARIANT;
+use crate::permissions::attachments_pattern;
 use crate::session::{option_of, parse_model};
 
 /// The name talia's own server has for a thread, one per thread because OpenCode
@@ -27,9 +30,12 @@ fn rule(action: &str, resource: &str, effect: &str) -> Value {
 }
 
 /// `sessionRules`: the last matching rule wins. `grants` are what the user
-/// allowed for the rest of the session.
+/// allowed for the rest of the session, `attachments` the folder whose files
+/// the messages name.
+#[expect(clippy::too_many_arguments, reason = "each is a list of its own")]
 pub(crate) fn session_rules(
     policy: &RuntimePolicy,
+    attachments: Option<&Path>,
     paths: &[Value],
     grants: &[Value],
     server: &str,
@@ -60,6 +66,15 @@ pub(crate) fn session_rules(
     };
     if !full {
         rules.extend_from_slice(grants);
+        if let Some(pattern) = attachments.and_then(attachments_pattern) {
+            // After an allowed shell command the folder is asked for again: a
+            // command that runs in it would need no question at all.
+            if !grants.iter().any(|it| it["action"] == "shell") {
+                rules.push(rule("external_directory", &pattern, "allow"));
+            }
+            // Read, not changed, even where edits need no question.
+            rules.push(rule("edit", &pattern, "ask"));
+        }
     }
     if policy.interaction_mode == ProviderInteractionMode::Plan {
         rules.push(rule("edit", "*", "deny"));
@@ -92,6 +107,16 @@ pub(crate) fn session_rules(
             .map(|name| rule("skill", name, "deny")),
     );
     rules
+}
+
+/// Whether an approval that OpenCode saved itself may answer for an edit or a
+/// command: it does so over an "ask" of the session, wherever that stands.
+pub(crate) fn saved_for_changes(saved: &[Value]) -> bool {
+    saved.iter().any(|it| {
+        it["action"]
+            .as_str()
+            .is_none_or(|action| matches!(action, "edit" | "shell") || action.contains(['*', '?']))
+    })
 }
 
 /// `agentPaths`, of several agents and each path once.
@@ -229,4 +254,54 @@ pub(crate) fn same_model(left: &Value, right: &Value) -> bool {
     left["providerID"] == right["providerID"]
         && left["id"] == right["id"]
         && variant(left) == variant(right)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rules(mode: &str, plan: bool, attachments: Option<&Path>, grants: &[Value]) -> Vec<Value> {
+        let policy = RuntimePolicy {
+            runtime_mode: serde_json::from_value(json!(mode)).unwrap(),
+            interaction_mode: serde_json::from_value(json!(if plan { "plan" } else { "default" }))
+                .unwrap(),
+            cwd: Some("/work".to_owned()),
+            approval_policy: None,
+            sandbox_policy: None,
+            max_runtime_mode: None,
+            workspace: None,
+            environment: Default::default(),
+        };
+        session_rules(&policy, attachments, &[], grants, "talia-0", &[], &[], &[])
+    }
+
+    #[test]
+    fn the_attachments_are_read_without_a_question() {
+        let folder = Some(Path::new("/state/attachments"));
+        let read = rule("external_directory", "/state/attachments/*", "allow");
+        let edit = rule("edit", "/state/attachments/*", "ask");
+        let edits = [rule("edit", "*", "allow")];
+        for mode in ["approval-required", "auto-accept-edits"] {
+            let asks = rules(mode, false, folder, &[]);
+            assert_eq!(asks[2], rule("external_directory", "*", "ask"));
+            assert_eq!(asks[3..5], [read.clone(), edit.clone()]);
+            // Changing one is still asked for when every edit is allowed, and
+            // refused in plan mode.
+            let allowed = rules(mode, true, folder, &edits);
+            assert_eq!(allowed[3], edits[0]);
+            assert_eq!(allowed[4..6], [read.clone(), edit.clone()]);
+            assert_eq!(allowed[6], rule("edit", "*", "deny"));
+            // A command that is allowed could run in the folder.
+            let shell = [rule("shell", "rm *", "allow")];
+            let commands = rules(mode, false, folder, &shell);
+            assert!(!commands.contains(&read) && commands.contains(&edit));
+            assert!(!rules(mode, false, None, &[]).contains(&read));
+            let glob = Some(Path::new("/st?te/attachments"));
+            assert_eq!(rules(mode, false, glob, &[]), rules(mode, false, None, &[]));
+        }
+        assert_eq!(
+            rules("full-access", false, folder, &[]),
+            rules("full-access", false, None, &[])
+        );
+    }
 }

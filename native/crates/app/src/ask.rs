@@ -8,6 +8,7 @@ use talia_native_client::attached;
 use talia_native_client::preferences::Return;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::pill::About;
 use crate::app::pill_asks::Shown as Asks;
@@ -17,8 +18,10 @@ use crate::broadcast_view::Mask;
 use crate::forks_view::SIDE_FIELD;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
-use crate::writing_view::words_of;
-use crate::{dictation_view, icons, keys, pane_view, pasted_view, pill_view, tables};
+use crate::writing_view::{files_of, picture_of, words_of};
+use crate::{
+    attachments, composer, dictation_view, icons, keys, pane_view, pasted_view, pill_view, tables,
+};
 
 /// The key of the answer's own field.
 pub(crate) const ANSWER: &str = "pill-answer";
@@ -121,6 +124,15 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
         (!off && !in_field && main.side_has_keyboard().is_none()).then_some(main.pill.answering);
     let card = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
         .on_unmount(|app: &mut App, tx: &mut Tx| left(app, None, tx));
+    // Over the question they are its answer's; elsewhere in the thread the message's.
+    let card = match main.answer_files() {
+        Some(into) if !off => card.on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.attach_files_to(&into, paths);
+            }
+        }),
+        _ => card,
+    };
     Some(
         card.key("question")
             .role("group")
@@ -456,7 +468,10 @@ fn own_answer(
                 if leaves {
                     tx.blur();
                 }
-                leaves || event.key == Key::Enter && enter(app, event, tx)
+                let files = app.main().and_then(Main::answer_files);
+                leaves
+                    || files.is_some_and(|files| composer::paste(app, event, &files))
+                    || event.key == Key::Enter && enter(app, event, tx)
             })
             .on_change(|app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -470,6 +485,11 @@ fn own_answer(
                 let Some(main) = app.main_mut() else {
                     return false;
                 };
+                if let Some(files) = main.answer_files()
+                    && (files_of(main, content, &files) || picture_of(main, content, &files))
+                {
+                    return true;
+                }
                 if main.paste_answer_keys(content.text()) {
                     return true;
                 }
@@ -510,7 +530,15 @@ fn own_answer(
         .flatten();
     let place = main.answer_place();
     let held = { place.as_ref() }.is_some_and(|place| main.keys_block_at(place).is_some());
-    let ready = requests::answer_of(question, answer).is_some() && !off && !held;
+    let (thread, of_one) = (
+        main.asked_in_pill()?.0,
+        (!last).then_some(question.id.as_str()),
+    );
+    let given = main.answer_is_given(thread, &asked.request, question, answer);
+    let waits = main.answer_waits(thread, &asked.request, of_one);
+    let ready = given && waits.is_none() && !off && !held;
+    let files = main.answer_files();
+    let strip = { files.as_ref() }.and_then(|files| attachments::low(look, main, files));
     let secrets = { place.as_ref() }.and_then(|place| pasted_view::view(look, main, place));
     let send = (takes_words || many).then(|| {
         let label = if last {
@@ -538,6 +566,10 @@ fn own_answer(
                 .px(12.0)
                 .child(text("Next").font(TINY_MEDIUM).color(look.panel))
         };
+        let button = match waits.filter(|_| given) {
+            Some(why) => button.help(why),
+            None => button,
+        };
         let button = keys::comes(button, format!("{name}:answer"));
         match ready {
             false => button,
@@ -558,10 +590,37 @@ fn own_answer(
         .pt(4.0)
         .children(previous)
         .child(field.unwrap_or_else(|| el().grow(1.0)))
+        .children(files.map(|files| attach(look, files, off)))
         .children(speaks)
         .children(send);
     let heard = dictation_view::answer_preview(look, main);
-    Some(col().gap(4.0).children(heard).children(secrets).child(line))
+    Some(
+        col()
+            .gap(4.0)
+            .children(heard)
+            .children(secrets)
+            .children(strip)
+            .child(line),
+    )
+}
+
+/// The button for files that go with the answer.
+fn attach(look: &Look, into: String, off: bool) -> El {
+    const NAME: &str = "Attach files to the answer";
+    let button = IconButton::new(&icons::ATTACH, NAME)
+        .help(NAME)
+        .size(Square::Lg)
+        .icon_size(16.0)
+        .disabled(off)
+        .build(look.paint())
+        .key("answer-attach")
+        .shrink_by(0.0)
+        .preserve_focus_on_press(true);
+    if off {
+        return button;
+    }
+    button
+        .on_press(move |app: &mut App, tx: &mut Tx| composer::pick_files_for(app, tx, into.clone()))
 }
 
 /// Return in the answer's field, as the "Send shortcut" says. True when the field is not to do its

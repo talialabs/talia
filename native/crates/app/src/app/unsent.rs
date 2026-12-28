@@ -269,6 +269,11 @@ impl Main {
                 of(&mut all, thread).written.files.clone_from(files);
             }
         }
+        for (key, pictures, files) in self.answer_files_under_way() {
+            let written = &mut of(&mut all, &key).written;
+            written.pictures.extend_from_slice(pictures);
+            written.files.extend_from_slice(files);
+        }
         for (thread, chosen) in &self.field.chosen {
             if chosen.model.is_some() || chosen.access.is_some() {
                 let one = of(&mut all, thread);
@@ -470,6 +475,7 @@ impl Main {
         self.forget_keys(thread);
         self.field.forget(thread);
         self.forget_gone(thread);
+        self.forget_answer_files_of(thread);
         self.field.take(thread);
         let files = self.take_files(thread);
         self.release_uploads(&files);

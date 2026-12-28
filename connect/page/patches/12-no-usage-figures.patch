@@ -1,0 +1,17 @@
+No usage figures to Clerk
+
+With a development instance Clerk's library tells clerk-telemetry.com which of its parts a page uses. Our page
+is to have no analytics at all, so that is off. A production instance sends none by itself.
+
+diff --git a/apps/web/src/components/clerk/BrowserManagedAuthShell.tsx b/apps/web/src/components/clerk/BrowserManagedAuthShell.tsx
+--- a/apps/web/src/components/clerk/BrowserManagedAuthShell.tsx
++++ b/apps/web/src/components/clerk/BrowserManagedAuthShell.tsx
+@@ -13,7 +13,7 @@
+   readonly children: ReactNode;
+ }) {
+   return (
+-    <ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey}>
++    <ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey} telemetry={false}>
+       <ManagedRelayAuthProvider>{children}</ManagedRelayAuthProvider>
+     </ClerkProvider>
+   );

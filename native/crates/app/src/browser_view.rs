@@ -3,8 +3,8 @@
 //! shows around a page.
 
 use rune::{
-    Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
-    ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
+    Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, MagnifyEvent, Mods, Phase, PointerButton,
+    PointerEvent, ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::browser::history::{self, Visit};
@@ -470,6 +470,19 @@ fn held(mods: Mods) -> u8 {
     modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift)
 }
 
+/// How far a pinch is as a wheel's `deltaY`.
+fn pinched(event: &MagnifyEvent) -> f32 {
+    if !event.wheel {
+        // Chromium's `touchpad_pinch_event_queue.cc`. No pinch makes it smaller than nothing.
+        return -100.0 * (1.0 + event.delta).max(0.01).ln();
+    }
+    // It was one, which Rune has made into a scale (`pinch_wheel`): back to a wheel's size,
+    // without the app's own zoom.
+    event
+        .ticks
+        .map_or(-200.0 * event.delta, |ticks| -120.0 * ticks)
+}
+
 /// The pointer, the wheel and the keys go to the page.
 fn takes_input(room: El, live: &Live) -> El {
     let connected = live.connected;
@@ -530,6 +543,14 @@ fn takes_input(room: El, live: &Live) -> El {
             };
             // The wheel says where the content goes; the page hears where the view goes.
             main.browser_wheel((event.x, event.y), (-event.dx, -event.dy), held(event.mods));
+            true
+        })
+        // With this, Rune hands over the wheel with Control here, not above, on all but a Mac.
+        .on_magnify(|app: &mut App, event: MagnifyEvent, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                let mods = held(tx.mods()) | modifiers(false, true, false, false);
+                main.browser_pinch((event.x, event.y), pinched(&event), mods);
+            }
             true
         })
         .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, true, event, tx))

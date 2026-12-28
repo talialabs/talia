@@ -587,6 +587,18 @@ button.__reactFiber$made = owner.child;</script>"#;
           onkeydown = (event) => { if (event.key === 'r') \
             document.oncopy = (copy) => { copy.clipboardData.setData('text/plain', 'replaced'); \
               copy.preventDefault(); }; };</script>";
+    // A board that zooms itself, and a page that leaves the wheel to the browser.
+    const BOARD: &str = "<!doctype html><title>board</title>\
+        <style>body{margin:0;overflow:hidden}div{height:100vh;touch-action:none}</style><div></div>\
+        <script>document.querySelector('div').addEventListener('wheel', (event) => {\
+          event.preventDefault();\
+          document.title = [event.ctrlKey || event.metaKey ? 'zoom' : 'pan', event.ctrlKey,\
+            event.deltaY, event.clientX, event.clientY].join(' '); }, { passive: false });</script>";
+    const TALL: &str = "<!doctype html><title>tall</title><body style='height:5000px'>\
+        <script>let wheels = 0;\
+          addEventListener('wheel', (event) => { wheels++;\
+            document.title = 'wheel ' + wheels + ' ' + event.defaultPrevented; });\
+          addEventListener('scroll', () => { document.title = 'scrolled ' + scrollY; });</script>";
     // A box that moves until the button is pressed.
     const MOVING: &str = "<!doctype html><title>moving</title>\
         <style>div{width:200px;height:100px;background:red;animation:m 1s linear infinite alternate}\
@@ -608,6 +620,8 @@ button.__reactFiber$made = owner.child;</script>"#;
         .route("/badge", get(|| async { Html(BADGE) }))
         .route("/worker.js", get(move || async move { (worker, WORKER) }))
         .route("/copy", get(|| async { Html(COPY) }))
+        .route("/board", get(|| async { Html(BOARD) }))
+        .route("/tall", get(|| async { Html(TALL) }))
         .route("/select", get(|| async { Html(SELECT) }))
         .route("/opener", get(|| async { Html(OPENER) }))
         .route("/closer", get(|| async { Html(CLOSER) }))

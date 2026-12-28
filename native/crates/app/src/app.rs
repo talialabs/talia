@@ -12,6 +12,7 @@ pub mod activity;
 pub(crate) mod add_way;
 pub(crate) mod adding;
 pub mod alerts;
+mod answer_files;
 pub mod app_import;
 pub mod appearance;
 pub mod archive;
@@ -861,6 +862,8 @@ pub struct Ask {
     pub responding: bool,
     /// It was the dismissal.
     dismissed: bool,
+    /// The answer was sent, and the server did not say that it was refused: it may have arrived.
+    sent: bool,
     pub error: Option<String>,
     /// Since when the question at [`Self::index`] has been on the screen.
     pub(crate) shown: Option<f64>,
@@ -2723,6 +2726,7 @@ impl Main {
         self.every_pane(|main| {
             if !was {
                 main.file_page_reconnected();
+                main.sqlite_reconnected();
             }
             main.load_shown_file();
             main.start_drawn_terminals();
@@ -2855,6 +2859,7 @@ impl Main {
                 self.record_seen(number, &seen);
                 self.every_pane(|main| main.browser_seen(number, &seen));
             }
+            Event::Taken { request } => self.answer_taken(&request),
             Event::NotAnswered {
                 thread,
                 request,
@@ -2872,11 +2877,13 @@ impl Main {
                         card.error = Some(reason.clone());
                     }
                 });
+                self.answer_files_back(&request, &reason, maybe_arrived);
                 if let Some(ask) = self.asks.get_mut(&request) {
                     ask.responding = false;
+                    ask.sent &= maybe_arrived;
                     ask.error = Some(reason.clone());
                 }
-                self.side_not_answered(&request, &reason);
+                self.side_not_answered(&request, &reason, maybe_arrived);
                 if let Some(text) = feedback {
                     self.put_back(&thread, text);
                     self.say_not_sent(&thread, &reason, maybe_arrived);

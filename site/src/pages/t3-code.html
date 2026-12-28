@@ -13,7 +13,7 @@ name: T3 Code
 {{races}}
 <div class="vow">
 <p>talia is faster in most of what was measured, and it needs far less memory. T3 Code still finds words in a very long thread sooner, and it is better at a few more rows below. We promise: everything in talia will become faster and smoother than in T3 Code.</p>
-<p class="note">All four on a virtual M1 Mac, 27 December 2026. How it was measured is below the tables.</p>
+<p class="note">All four on virtual M1 Macs, {{bench.day}}: the middle of {{bench.mac.rounds}} rounds. <a href="/benchmarks">Every number, and how it is taken</a></p>
 </div>
 </section>
 <section class="part">
@@ -23,22 +23,23 @@ name: T3 Code
 <caption>On a Mac, app and server together</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Memory while four agents answer</th><td class="better">154 MB</td><td>872 MB</td></tr>
-<tr><th scope="row">Memory after the start</th><td class="better">88 MB</td><td>528 MB</td></tr>
-<tr><th scope="row">Start, until the list and a page show</th><td class="better">1.1 s</td><td>4.6 s</td></tr>
-<tr><th scope="row">Start with an empty disk cache</th><td class="better">2.4 s</td><td>9.2 s</td></tr>
-<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">0.32 s</td><td>0.54 s</td></tr>
-<tr><th scope="row">Command palette opens</th><td class="better">0.22 s</td><td>0.63 s</td></tr>
-<tr><th scope="row">Changes of 60 files show</th><td class="better">0.33 s</td><td>0.51 s</td></tr>
-<tr><th scope="row">Terminal prints 300,000 lines</th><td class="better">0.47 s</td><td>0.77 s</td></tr>
-<tr><th scope="row">Processor, four agents at once</th><td class="better">17 %</td><td>35 %</td></tr>
-<tr><th scope="row">Processor at rest, after the start</th><td class="better">0.5 %</td><td>6.6 %</td></tr>
-<tr><th scope="row">From key to letter</th><td class="better">42 ms</td><td>44 ms</td></tr>
-<tr><th scope="row">Download</th><td class="better">143 MB</td><td>246 MB</td></tr>
-<tr><th scope="row">Message sent, until it stands in the thread</th><td>155 ms</td><td class="better">126 ms</td></tr>
-<tr><th scope="row">Words found in a thread of 30,000 items</th><td>4.7 s</td><td class="better">2.1 s</td></tr>
-<tr><th scope="row">Pauses over 50 ms in 5 s of scrolling it</th><td>16</td><td class="better">8</td></tr>
-<tr><th scope="row">Open a thread of 5,000 items again</th><td>0.17 s</td><td class="better">0.16 s</td></tr>
+{{row mac: Memory at most, four at once = Memory while four agents answer}}
+{{row mac: Memory after the start = Memory after the start}}
+{{row mac: Started again, until the list and the first page show = Start, until the list and a page show}}
+{{row mac: Started again, until nothing changes any more = Start, until nothing changes any more}}
+{{row mac: With an empty disk cache, until the list and the first page show = Start with an empty disk cache}}
+{{row mac: 30,000 items, first time = Open a thread of 30,000 items}}
+{{row mac: Command palette opens = Command palette opens}}
+{{row mac: Changes of 60 files show = Changes of 60 files show}}
+{{row mac: Terminal prints 300,000 lines = Terminal prints 300,000 lines}}
+{{row mac: Processor, four at once = Processor, four agents at once}}
+{{row mac: Processor at rest, after all of it = Processor at rest}}
+{{row mac: From key to letter, middle = From key to letter}}
+{{row mac: Download = Download}}
+{{row mac: Message sent, until it stands in the thread = Message sent, until it stands in the thread}}
+{{row mac: Words found in the thread of 30,000 items = Words found in a thread of 30,000 items}}
+{{row mac: Pauses longer than 50 ms = Pauses over 50 ms in 5 s of scrolling it}}
+{{row mac: 5,000 items, again = Open a thread of 5,000 items again}}
 </tbody>
 </table>
 </div>
@@ -50,14 +51,16 @@ name: T3 Code
 <caption>On Linux, app and server together</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Memory while four agents answer</th><td class="better">550 MB</td><td>1101 MB</td></tr>
-<tr><th scope="row">Start, until the list and a page show</th><td class="better">0.17 s</td><td>3.45 s</td></tr>
-<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">0.13 s</td><td>0.35 s</td></tr>
-<tr><th scope="row">From key to letter</th><td class="better">9 ms</td><td>17 ms</td></tr>
-<tr><th scope="row">Message sent, until it stands in the thread</th><td class="better">79 ms</td><td>164 ms</td></tr>
-<tr><th scope="row">Processor, four agents at once</th><td class="better">13 %</td><td>41 %</td></tr>
-<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.3 s</td><td class="better">1.5 s</td></tr>
-<tr><th scope="row">Memory of the server alone, at rest after all of it</th><td>337 MB</td><td class="better">318 MB</td></tr>
+{{row linux: Memory at most, four at once = Memory while four agents answer}}
+{{row linux: Started again, until the list and the first page show = Start, until the list and a page show}}
+{{row linux: Started again, until nothing changes any more = Start, until nothing changes any more}}
+{{row linux: 30,000 items, first time = Open a thread of 30,000 items}}
+{{row linux: From key to letter, middle = From key to letter}}
+{{row linux: Message sent, until it stands in the thread = Message sent, until it stands in the thread}}
+{{row linux: Processor, four at once = Processor, four agents at once}}
+{{row linux: Words found in the thread of 30,000 items = Words found in a thread of 30,000 items}}
+{{row linux: Thread with a video, first time, until its first picture stands = First picture of a video in a thread}}
+{{row linux: Frames a second (more is better) = Frames a second while scrolling, more is better}}
 </tbody>
 </table>
 </div>
@@ -66,17 +69,18 @@ name: T3 Code
 <h2>With the server elsewhere</h2>
 <div>
 <table>
-<caption>The Linux app, with its server on another machine</caption>
+<caption>The Linux app, with its server as if on another machine</caption>
 <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
 <tbody>
-<tr><th scope="row">Server memory before anybody connects</th><td class="better">108 MB</td><td>287 MB</td></tr>
-<tr><th scope="row">Server memory while four agents answer</th><td class="better">339 MB</td><td>531 MB</td></tr>
-<tr><th scope="row">Server starts</th><td class="better">0.5 s</td><td>2.0 s</td></tr>
-<tr><th scope="row">Start of the app</th><td class="better">0.16 s</td><td>3.70 s</td></tr>
-<tr><th scope="row">Open a thread of 30,000 items</th><td class="better">0.31 s</td><td>0.41 s</td></tr>
-<tr><th scope="row">Words found in a thread of 30,000 items</th><td>2.6 s</td><td class="better">1.8 s</td></tr>
-<tr><th scope="row">Longest pause while scrolling it</th><td>0.29 s</td><td class="better">0.18 s</td></tr>
-<tr><th scope="row">Terminal prints 300,000 lines</th><td>1.3 s</td><td class="better">0.5 s</td></tr>
+{{row linux-remote: Memory before anybody is connected = Server memory before anybody connects}}
+{{row linux-remote: Started with an empty disk cache, until it answers = Server starts}}
+{{row linux-remote: Started again, until the list and the first page show = Start of the app}}
+{{row linux-remote: Started again, until nothing changes any more = Start, until nothing changes any more}}
+{{row linux-remote: 30,000 items, first time = Open a thread of 30,000 items}}
+{{row linux-remote: Words found in the thread of 30,000 items = Words found in a thread of 30,000 items}}
+{{row linux-remote: Terminal prints 300,000 lines = Terminal prints 300,000 lines}}
+{{row linux-remote: New thread = New thread}}
+{{row linux-remote: Thread with a video, first time, until its first picture stands = First picture of a video in a thread}}
 </tbody>
 </table>
 </div>
@@ -84,7 +88,8 @@ name: T3 Code
 <section class="part">
 <h2>How it was measured</h2>
 <div>
-<p>A selection, measured on 27 December 2026: the middle of five rounds, less is better: talia 0.1.0-rehearsal.44 and T3 Code 0.1.19-nightly.20261227.6872 as released, with the same invented threads and the same key presses, on virtual machines of GitHub’s. The agents are played by a script, and their own memory is not counted. The Linux ones have no graphics chip, and the “other machine” is simulated: 20 ms there and back, 100 Mbit/s. Memory on Mac and on Linux cannot be compared with each other. On the Mac the rounds of the two apps overlap in five rows: changes of 60 files, 300,000 lines, from key to letter, message sent, and 5,000 items again. <a href="https://github.com/talialabs/talia/tree/main/bench/apps">How it is measured</a>, and <a href="https://github.com/talialabs/talia/actions/runs/52093749297">the run</a></p>
+<p>A selection, measured on {{bench.day}} with talia {{bench.talia}} and T3 Code {{bench.t3}} as released. Each number is the middle of all rounds, and bold is what is clearly better: on every machine, and in most rounds. Both apps get the same invented threads and the same key presses, on virtual machines of GitHub’s. A script plays the agents, and its own memory is not counted. The Linux ones have no graphics chip, and the other machine is simulated: 20 ms there and back, 100 Mbit/s, and 62 ms and 20 Mbit/s for the video. After a start talia first shows what it kept from last time, so there are two rows for it. Memory on Mac and on Linux cannot be compared with each other.</p>
+<p><a href="/benchmarks">All the numbers, every round, and how each one is taken</a></p>
 </div>
 </section>
 <section class="part">

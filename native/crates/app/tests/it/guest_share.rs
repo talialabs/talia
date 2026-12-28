@@ -1,6 +1,7 @@
 //! Sharing a thread with a guest: who is offered it, the link, which is a secret, the mark over
 //! the thread, and the guest's messages.
 
+use base64::Engine as _;
 use rune::{Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::SIZE;
@@ -621,6 +622,60 @@ fn the_preview_of_a_waiting_file_shows_what_is_in_it() {
     // Any other file is as before.
     let runtime = read(false);
     assert!(runtime.find("attachment-markdown").is_some());
+}
+
+/// The names and the cells of a database too.
+#[test]
+fn the_database_of_a_waiting_file_shows_what_is_in_it() {
+    const TIMES: &str = "/api/assets/t/times.db";
+    // A table, its column and its one cell, each with a character that is not drawn.
+    const DATABASE: &str = "U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAAAgAAAAIAAAAAAAAAAAAAAAEAAAAEAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAC52iQ0AAAABAbsAAbsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABDAQYXHR0BW3RhYmxlVGltZXPigItUaW1lc+KAiwJDUkVBVEUgVEFCTEUgIlRpbWVz4oCLIigiV2hlbuKAiyIgVEVYVCkNAAAAAQHvAAHvAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAQInSGlnaOKAiyB3YXRlcg==";
+    let read = |guests: bool| {
+        crate::still::forget();
+        let mut runtime = scene("tools");
+        change(&mut runtime, move |main| {
+            let mut share = messages();
+            let list = &mut share["messages"];
+            list[2]["attachments"][0]["name"] = json!("times.db");
+            if !guests {
+                list[2]["status"] = json!("sent");
+            }
+            say(main, &share);
+            main.open_attachment("guest-file", "times.db");
+        });
+        let asked = calls(&runtime, "assets.createUrl");
+        let asked = { asked.into_iter() }
+            .find(|(_, call)| call["resource"]["attachmentId"] == "guest-file");
+        let (number, _) = asked.expect("it is asked for");
+        answer(&mut runtime, number, Ok(json!({"relativeUrl": TIMES})));
+        let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Sized { path, .. },
+                ..
+            } if path == TIMES => Some(*number),
+            _ => None,
+        });
+        let number = number.expect("it is got");
+        change(&mut runtime, move |main| {
+            let bytes = base64::engine::general_purpose::STANDARD.decode(DATABASE);
+            let file = File {
+                bytes: bytes.expect("the database").into(),
+                decoded: None,
+            };
+            main.heard(Event::Fetched {
+                number,
+                file: Ok(file),
+            });
+        });
+        words(&runtime)
+    };
+    let shown = read(true);
+    assert!(shown.contains("TimesU+200B (1 row)"), "{shown}");
+    assert!(shown.contains("WhenU+200B") && shown.contains("HighU+200B water"));
+    // Any other file is as it is written.
+    let shown = read(false);
+    assert!(shown.contains("High\u{200B} water"), "{shown}");
 }
 
 #[test]

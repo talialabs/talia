@@ -214,6 +214,8 @@ fn scene(app: &mut App, tasks: &[Runs], dark: bool, open: bool) {
     });
     show(app, dark, thread);
     let Some(main) = app.main_mut() else { return };
+    // A server has an address: without one there is no prompt link to copy.
+    main.origin = "http://harbour.local:3773".into();
     let mut view = main.view.clone();
     if let Some(fold) = list(title, tasks) {
         view.shell = Arc::new(fold.view());
