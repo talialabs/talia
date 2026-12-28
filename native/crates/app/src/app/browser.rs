@@ -192,6 +192,19 @@ pub struct State {
     pub(crate) here: here::State,
 }
 
+impl State {
+    /// What the screen that this one takes the place of knew: a restart of the server is often the reason for that, and its
+    /// tabs are lost with it only now.
+    pub(super) fn take_over(&mut self, old: Self) {
+        let threads = old.threads.into_iter();
+        self.threads = threads
+            .map(|(thread, tabs)| (thread, Tabs::signed_in_anew(tabs)))
+            .collect();
+        self.here.take_over(old.here);
+        self.records.take_over(old.records);
+    }
+}
+
 /// Words for a page's question that was not answered when the page was left: a prompt's answer
 /// or a sign-in's name, never its password.
 struct Half {

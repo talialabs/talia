@@ -147,9 +147,13 @@ impl Trial {
     fn starts_again(&mut self, epoch: &str) {
         let before = calls(&self.runtime, "preview.list").len();
         self.hears(Said::Again);
-        let lists = calls(&self.runtime, "preview.list");
-        assert!(lists.len() > before);
-        let (number, _) = lists.into_iter().next_back().expect("a list");
+        assert!(calls(&self.runtime, "preview.list").len() > before);
+        self.lists_nothing(epoch);
+    }
+
+    fn lists_nothing(&mut self, epoch: &str) {
+        let asked = calls(&self.runtime, "preview.list").pop();
+        let (number, _) = asked.expect("a list");
         let answer = Ok(json!({"serverEpoch": epoch, "revision": 0, "sessions": []}));
         self.runtime.update(move |app, _| {
             let main = app.main_mut().expect("the main screen");

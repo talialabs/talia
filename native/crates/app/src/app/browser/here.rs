@@ -415,11 +415,21 @@ impl Main {
         }
     }
 
+    /// Whether it depends on the server's settings if new tabs run here, and they have not come yet.
+    fn waits_for_settings(&self) -> bool {
+        browser_settings::on_this_computer(self.device())
+            && !self.browser.here.with_server
+            && self.server_config().value().is_null()
+            && self.why_not_here().is_none()
+            && self.kept_store().is_some()
+    }
+
     /// Keeps a new tab until it is known whether it runs here, which takes a moment after the app has
-    /// started. Gives it back where that is known, or not asked for.
+    /// started or signed in. Gives it back where that is known, or not asked for.
     pub(super) fn waits_for_engine(&mut self, opens: Opens) -> Option<Opens> {
-        let is_known = !matches!(self.tabs_run_here(), Tabs::Untried | Tabs::Trying);
-        if is_known || !self.opens_here() {
+        let is_tried = !matches!(self.tabs_run_here(), Tabs::Untried | Tabs::Trying);
+        let waits = self.waits_for_settings() || !is_tried && self.opens_here();
+        if !waits {
             return Some(opens);
         }
         self.browser.opening += 1;
@@ -455,6 +465,9 @@ impl Main {
         let starts = starts.filter_map(|(key, page)| Some((key.clone(), page.starts.clone()?)));
         for (key, url) in starts.collect::<Vec<_>>() {
             self.start_here(&key, &url);
+        }
+        if self.waits_for_settings() {
+            return is_new;
         }
         for opens in std::mem::take(&mut self.browser.here.opens) {
             self.browser.opening = self.browser.opening.saturating_sub(1);

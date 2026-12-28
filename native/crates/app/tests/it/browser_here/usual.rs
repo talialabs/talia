@@ -497,6 +497,118 @@ fn the_page_of_a_lost_tab_outlives_a_new_sign_in_while_it_waits() {
     assert_eq!(Rc::strong_count(&page), had);
 }
 
+impl Trial {
+    /// Another connection has the place of the first, as after the app's own server came back at another port. It has the
+    /// threads, and the server's settings unless they are late.
+    fn signs_in_anew(&mut self) -> Value {
+        let main = self.runtime.state.main().expect("main");
+        let (view, config) = (main.view.clone(), main.server_config().value().clone());
+        let store = Store::new(self.folder.path().join("talia"));
+        let engine = self.engine.clone();
+        self.runtime.update(move |app, tx| {
+            app.replace_scripted();
+            let main = app.main_mut().expect("main");
+            main.load_preferences(store);
+            main.set_web_engine(Some(Rc::new(engine)), None);
+            main.show(view, tx);
+        });
+        self.tick();
+        config
+    }
+
+    fn has_settings(&mut self, config: Value) {
+        self.runtime.update(move |app, _| {
+            app.main_mut().expect("main").set_config(&config);
+        });
+        self.tick();
+    }
+}
+
+/// The app starts its own server again at another port when the one that ended was not its own, and signs in anew: the new
+/// screen has to know of the tabs that were lost before it.
+#[test]
+fn a_tab_that_a_restart_took_comes_back_after_a_new_sign_in() {
+    for knows_first in [true, false] {
+        let mut trial = on();
+        let number = trial.hosts();
+        trial.opens(Some(AT), "tab_7");
+        let page = trial.page(0);
+        let had = Rc::strong_count(&page);
+        trial.host_says(number, Seen::Lost);
+        let config = trial.signs_in_anew();
+        trial.has_settings(config);
+        let number = trial.hosts_not_yet();
+        if knows_first {
+            trial.host_says(number, Seen::Open);
+            trial.lists_nothing("two");
+        } else {
+            trial.lists_nothing("two");
+            assert_eq!(trial.times_asked(0), 0, "it waits");
+            trial.host_says(number, Seen::Open);
+        }
+        assert_eq!(trial.times_asked(0), 1);
+        let again = trial.asks_again(0).expect("asked for");
+        assert_ne!(again.1["runtime"], "desktop", "agents work in it again");
+        trial.names_one(again, "tab_1");
+        assert_eq!(trial.pages(), 1, "no page began anew");
+        assert_eq!(Rc::strong_count(&page), had, "it runs on");
+        later(3.1);
+        trial.tick();
+        assert_eq!(trial.times_asked(0), 1);
+    }
+}
+
+#[test]
+fn after_a_new_sign_in_a_tab_that_nobody_has_looked_at_comes_back_too() {
+    let (mut trial, number) = has_an_unseen_tab();
+    trial.host_says(number, Seen::Lost);
+    let config = trial.signs_in_anew();
+    trial.has_settings(config);
+    trial.lists_nothing("two");
+    assert_eq!(trial.times_asked(0), 0, "it waits");
+    let number = trial.hosts_not_yet();
+    trial.host_says(number, Seen::Open);
+    let again = trial.asks_again(0).expect("asked for");
+    assert_ne!(again.1["runtime"], "desktop", "agents can work in it");
+    assert!(again.1["headless"].is_null());
+}
+
+/// The server did not start again: the tab was closed while the app did not hear it.
+#[test]
+fn after_a_new_sign_in_a_tab_that_the_same_server_has_no_more_is_gone() {
+    let mut trial = on();
+    trial.starts_again("one");
+    trial.opens(Some(AT), "tab_5");
+    let page = trial.page(0);
+    let config = trial.signs_in_anew();
+    trial.has_settings(config);
+    trial.lists_nothing("one");
+    assert_eq!(trial.times_asked(0), 0);
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+}
+
+/// Whether the tabs of a server elsewhere may run here is among its settings, which come a moment after its threads. Its own
+/// browser would have the tab for good.
+#[test]
+fn a_new_tab_waits_until_the_servers_settings_are_there() {
+    for lets in [true, false] {
+        let mut trial = on();
+        let mut config = trial.signs_in_anew();
+        trial.runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            main.new_browser_tab(Some(AT.to_owned()));
+        });
+        trial.tick();
+        assert_eq!(trial.times_asked(0), 0);
+        config["settings"]["enablePreviewTunnel"] = json!(lets);
+        trial.has_settings(config);
+        assert_eq!(trial.times_asked(0), 1);
+        let asked = trial.asks_again(0).expect("asked for");
+        let runs = if lets { "desktop" } else { "server" };
+        assert_eq!(asked.1["runtime"], runs);
+    }
+}
+
 /// The server says that its browser has it only a moment after it says that it is there.
 #[test]
 fn what_a_page_of_the_servers_browser_opens_is_not_loaded_here_as_well() {

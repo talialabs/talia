@@ -481,7 +481,11 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - A tab that a restart of that server took is opened again only when the server knows this app again (`holds_lost`), else
   after the same time as this app's own tab (`runtime: "desktop"`): it stays here either way, but agents do not work in it then.
   So does one whose page has not begun since the app was started (`Tab::was_here`), but not one that another app drew.
-  `scripts/mac-run` tries it for real (`server_again`): signed in on a page, the server ends, the app starts it again.
+  The app signs in anew when its own server takes the place of one that it had not started, or cannot have its port again:
+  the new screen then knows the tabs of the old one as those before (`Tabs::signed_in_anew`) and loses them in the same way.
+  `scripts/mac-run` tries both for real (`server_again`): signed in on a page, the server ends, the app starts it again.
+- A new tab waits until the server's settings are there (`waits_for_settings`), which come after its threads: they say
+  whether a server elsewhere lets others reach its ports.
 - With the server on this computer new tabs are the server's own and agents work in them too: see "An agent in a
   tab on this computer". Of a server elsewhere, and before the server knows this app, it is so:
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,

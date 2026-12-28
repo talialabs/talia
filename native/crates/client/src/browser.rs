@@ -149,6 +149,8 @@ pub struct Tabs {
     pub listed: bool,
     /// The tabs of an earlier run of the server.
     lost: Vec<Tab>,
+    /// What was known over the connection before a new sign-in, and of which run of the server: lost if that is over.
+    before: Option<(String, Vec<Tab>)>,
     /// The tabs of this run of the server that this computer's web engine has.
     ours: HashSet<String>,
     /// This app draws the tabs of the server's that an app may draw.
@@ -158,6 +160,22 @@ pub struct Tabs {
 }
 
 impl Tabs {
+    /// What a new sign-in knows of the tabs that `old` had: none is there until the server lists it, but one that a restart
+    /// took meanwhile is lost as over the same connection.
+    #[must_use]
+    pub fn signed_in_anew(old: Self) -> Self {
+        let before = if old.epoch.is_empty() {
+            old.before
+        } else {
+            Some((old.epoch, old.tabs))
+        };
+        Self {
+            before,
+            lost: old.lost,
+            ..Self::default()
+        }
+    }
+
     #[must_use]
     pub fn all(&self) -> &[Tab] {
         &self.tabs
@@ -214,17 +232,28 @@ impl Tabs {
         let before = std::mem::replace(&mut self.epoch, epoch.to_owned());
         // Nothing was said of the run yet: what was opened is of this one.
         if before.is_empty() {
-            return Vec::new();
+            return match self.before.take() {
+                Some((before, tabs)) if before != epoch => self.lose(&before, tabs),
+                _ => Vec::new(),
+            };
         }
-        let mut names = Vec::new();
-        for tab in self.tabs.iter_mut().filter(|tab| tab.here) {
-            let name = format!("{}@{before}", tab.id);
-            names.push((std::mem::replace(&mut tab.id, name.clone()), name));
-        }
-        self.lost.append(&mut self.tabs);
         self.ours.clear();
         self.places.clear();
         self.revision = 0;
+        let tabs = std::mem::take(&mut self.tabs);
+        self.lose(&before, tabs)
+    }
+
+    fn lose(&mut self, epoch: &str, mut tabs: Vec<Tab>) -> Vec<(String, String)> {
+        let mut names = Vec::new();
+        for tab in &mut tabs {
+            // The name can be a new tab's already.
+            if tab.here && self.get(&tab.id).is_none() {
+                let name = format!("{}@{epoch}", tab.id);
+                names.push((std::mem::replace(&mut tab.id, name.clone()), name));
+            }
+        }
+        self.lost.append(&mut tabs);
         names
     }
 

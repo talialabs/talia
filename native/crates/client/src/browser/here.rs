@@ -298,6 +298,39 @@ mod tests {
     }
 
     #[test]
+    fn after_a_new_sign_in_a_tab_is_lost_only_if_the_server_started_again() {
+        let snapshot = json!({"tabId": "tab_1", "runtime": "desktop",
+            "navStatus": {"_tag": "Loading", "url": "https://a.example/", "title": ""}});
+        let list = |epoch: &str| json!({"serverEpoch": epoch, "revision": 1, "sessions": []});
+        let signed_in_anew = || {
+            let mut tabs = Tabs::default();
+            tabs.run_of("e");
+            tabs.opened(&snapshot);
+            // Twice, before the server said anything.
+            let tabs = Tabs::signed_in_anew(Tabs::signed_in_anew(tabs));
+            assert!(tabs.all().is_empty() && tabs.epoch().is_empty() && !tabs.listed);
+            tabs
+        };
+        // It was closed meanwhile.
+        let mut tabs = signed_in_anew();
+        tabs.list(&list("e"), []);
+        assert!(tabs.take_lost("tab_1").is_none() && tabs.take_lost("tab_1@e").is_none());
+
+        let mut tabs = signed_in_anew();
+        let names = tabs.run_of("f");
+        assert_eq!(names, [("tab_1".to_owned(), "tab_1@e".to_owned())]);
+        tabs.list(&list("f"), []);
+        assert!(tabs.all().is_empty());
+        assert!(tabs.take_lost("tab_1@e").is_some_and(|tab| tab.here));
+
+        // A new one has the name.
+        let mut tabs = signed_in_anew();
+        tabs.opened(&snapshot);
+        assert!(tabs.run_of("f").is_empty());
+        assert!(tabs.get("tab_1").is_some());
+    }
+
+    #[test]
     fn the_server_is_told_no_more_than_it_takes() {
         let told = |place: &Place| report("t", "tab_1", place).map(|call| call.payload);
         let status = |place: &Place| told(place).map(|told| told["navStatus"].clone());
