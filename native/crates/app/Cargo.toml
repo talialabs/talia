@@ -35,6 +35,7 @@ hayro.workspace = true
 talia-json.workspace = true
 qrcodegen.workspace = true
 rune.workspace = true
+rune-font.workspace = true
 rune-kit.workspace = true
 rune-notify.workspace = true
 rune-text-fonts.workspace = true

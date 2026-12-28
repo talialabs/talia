@@ -2,6 +2,7 @@
 
 pub(crate) mod archive;
 mod edit;
+pub(crate) mod font;
 pub(crate) mod notebook;
 mod page;
 mod quit;
@@ -58,6 +59,7 @@ pub struct State {
     waker: Option<Waker>,
     views: Views,
     notebooks: notebook::State,
+    fonts: font::State,
     whole: whole::State,
     archives: archive::State,
     /// Where they are kept; a scene has no place.
@@ -226,6 +228,11 @@ impl Main {
                 self.leave_file(before);
             }
             (self.file_tools.notebooks).keep_read(|key| self.is_file_shown(key));
+            let fonts: HashSet<Key> = (self.file_tools.fonts.keys())
+                .filter(|key| self.is_file_shown(key))
+                .cloned()
+                .collect();
+            self.file_tools.fonts.keep(|key| fonts.contains(key));
             let mut whole = std::mem::take(&mut self.file_tools.whole);
             whole.leave(|key| self.is_file_shown(key));
             self.file_tools.whole = whole;
@@ -253,6 +260,11 @@ impl Main {
         // Nor is an archive, of which what it holds is listed.
         if talia_native_client::file_tools::archive::is_archive(&key.1) {
             self.follow_archive(&key, changed);
+            return true;
+        }
+        // Nor is a font, of which a sample is drawn.
+        if talia_native_client::file_tools::font::is_font(&key.1) {
+            self.follow_font(&key, changed);
             return true;
         }
         // Nor is what a player plays, which gets it in parts.
@@ -473,7 +485,8 @@ impl Main {
         );
         let notebooks = self.file_tools.notebooks.pictures_arrived();
         let archives = self.file_tools.archives.arrived();
-        self.file_tools.decoding.len() < before || notebooks || archives
+        let fonts = self.file_tools.fonts.arrived();
+        self.file_tools.decoding.len() < before || notebooks || archives || fonts
     }
 
     /// The pictures of the file `from` that are here, by their source as `words` writes it.

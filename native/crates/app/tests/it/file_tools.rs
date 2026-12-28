@@ -929,3 +929,190 @@ fn refresh_reads_an_archive_again_and_it_can_still_be_saved() {
     settle(&mut runtime);
     assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 1);
 }
+
+#[test]
+fn a_font_file_shows_a_sample_and_bytes_that_are_none_say_so() {
+    let runtime = scene("file-font");
+    assert!(says(&runtime, "Font preview"));
+    let runtime = scene("file-font-damaged");
+    assert!(!says(&runtime, "Font preview"));
+    assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
+        == Some("The font is damaged or unsupported. Save it to open in another app.")));
+}
+
+#[test]
+fn a_font_longer_than_the_app_reads_is_told_the_limit() {
+    let mut runtime = scene("file-font");
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
+    settle(&mut runtime);
+    let number = calls(&runtime, "assets.createUrl")[before].0;
+    let url = json!({"relativeUrl": "/api/assets/token/lamp.ttf", "expiresAt": 1});
+    answered(&mut runtime, number, url);
+    let number = last_fetch(&runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let file = Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "length limit exceeded".to_owned(),
+        });
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
+        == Some("Font previews are limited to 10 MB. Save it to open in another app.")));
+}
+
+/// A font of a few hundred bytes in which every letter is one glyph of 60000 points: flags that
+/// repeat say that they all stand where they begin.
+fn a_font_of_huge_letters() -> Vec<u8> {
+    const POINTS: u16 = 60_000;
+    let be = |words: &[u16]| -> Vec<u8> { words.iter().flat_map(|w| w.to_be_bytes()).collect() };
+    let mut head = vec![0u8; 54];
+    head[..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+    head[18..20].copy_from_slice(&1000u16.to_be_bytes());
+    let mut hhea = vec![0u8; 36];
+    hhea[1] = 1;
+    hhea[34..].copy_from_slice(&2u16.to_be_bytes());
+    let mut maxp = vec![0u8; 32];
+    maxp[..6].copy_from_slice(&[0, 1, 0, 0, 0, 2]);
+    // A group of one glyph for each letter of ASCII.
+    let mut cmap = be(&[0, 1, 3, 10, 0, 12, 12, 0]);
+    let groups = 0x7e - 0x20 + 1u32;
+    for four in [16 + 12 * groups, 0, groups] {
+        cmap.extend(four.to_be_bytes());
+    }
+    for letter in 0x20..=0x7eu32 {
+        for four in [letter, letter, 1] {
+            cmap.extend(four.to_be_bytes());
+        }
+    }
+    // One contour, no box, no instructions; on the curve, both as before (0x31), repeated.
+    let mut glyf = be(&[1, 0, 0, 0, 0, POINTS - 1, 0]);
+    let mut left = usize::from(POINTS);
+    while left > 0 {
+        let run = left.min(256);
+        glyf.extend([0x39, (run - 1) as u8]);
+        left -= run;
+    }
+    glyf.resize(glyf.len().next_multiple_of(2), 0);
+    let loca = be(&[0, 0, (glyf.len() / 2) as u16]);
+    let tables: [(&[u8; 4], Vec<u8>); 7] = [
+        (b"cmap", cmap),
+        (b"glyf", glyf),
+        (b"head", head),
+        (b"hhea", hhea),
+        (b"hmtx", be(&[500, 0, 500, 0])),
+        (b"loca", loca),
+        (b"maxp", maxp),
+    ];
+    let mut font = be(&[1, 0, 7, 64, 2, 48]);
+    let mut at = 12 + 16 * tables.len();
+    for (tag, table) in &tables {
+        font.extend_from_slice(*tag);
+        for four in [0, at, table.len()] {
+            font.extend((four as u32).to_be_bytes());
+        }
+        at += table.len().next_multiple_of(4);
+    }
+    for (_, table) in tables {
+        font.extend(table);
+        font.resize(font.len().next_multiple_of(4), 0);
+    }
+    font
+}
+
+#[test]
+fn a_font_that_would_draw_too_much_is_not_drawn() {
+    let mut runtime = scene("file-font");
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
+    settle(&mut runtime);
+    let number = calls(&runtime, "assets.createUrl")[before].0;
+    let url = json!({"relativeUrl": "/api/assets/token/lamp.ttf", "expiresAt": 1});
+    answered(&mut runtime, number, url);
+    let number = last_fetch(&runtime);
+    let font = a_font_of_huge_letters();
+    assert!(font.len() < 2000, "{}", font.len());
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let file = Ok(talia_native_client::attached::File {
+            bytes: font.into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
+        == Some("The font is damaged or unsupported. Save it to open in another app.")));
+}
+
+/// The number of the last file asked for.
+fn last_fetch(runtime: &Runtime<App>) -> u64 {
+    let talia_native::app::Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scene has no server");
+    };
+    let fetched = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    fetched.expect("a file is asked for")
+}
+
+#[test]
+fn a_long_link_of_an_archive_stays_left_of_the_size() {
+    let mut runtime = scene("file-archive");
+    // A short name is whole in the panel as it is first: the other columns leave it room.
+    let short = (runtime.elements().into_iter())
+        .find(|one| one.key.as_deref() == Some("entry:readme.md"))
+        .expect("the file");
+    assert!(short.rect[2] > 55.0, "{:?}", short.rect);
+    // A tar of one link, the header by hand.
+    let mut tar = vec![0u8; 1536];
+    let mut put = |at: usize, bytes: &[u8]| tar[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0, b"outside");
+    put(124, b"00000000000");
+    put(136, b"00000000000");
+    put(148, b"        ");
+    put(156, b"2");
+    put(157, "../".repeat(30).as_bytes());
+    put(257, b"ustar  ");
+    let sum: u32 = tar[..512].iter().map(|byte| u32::from(*byte)).sum();
+    tar[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("data/far.tar".to_owned()));
+    });
+    settle(&mut runtime);
+    let number = calls(&runtime, "assets.createUrl")[before].0;
+    let url = json!({"relativeUrl": "/api/assets/token/far.tar", "expiresAt": 1});
+    answered(&mut runtime, number, url);
+    let number = last_fetch(&runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let file = Ok(talia_native_client::attached::File {
+            bytes: tar.into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let name = (elements.iter())
+        .find(|one| one.key.as_deref() == Some("entry:outside"))
+        .expect("the link");
+    let size = (elements.iter())
+        .find(|one| one.text.as_deref() == Some("Size"))
+        .expect("the column");
+    // It takes the room of its column, and no more.
+    let end = name.rect[0] + name.rect[2];
+    let column = size.rect[0] + size.rect[2] - 60.0;
+    assert!(
+        end <= size.rect[0] && end >= column - 20.0,
+        "{:?} {:?}",
+        name.rect,
+        size.rect
+    );
+}
