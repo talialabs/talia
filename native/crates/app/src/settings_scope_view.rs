@@ -96,7 +96,6 @@ struct Line {
     goes: Goes,
 }
 
-/// The lines of a part's menu, the one for all of them first.
 /// A line with nothing said of it yet.
 fn line(id: &str, name: &str, sign: Sign, goes: Goes) -> Line {
     Line {
@@ -111,6 +110,7 @@ fn line(id: &str, name: &str, sign: Sign, goes: Goes) -> Line {
     }
 }
 
+/// The lines of a part's menu, the one for all of them first.
 fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
     match part {
         Part::Project => {
@@ -193,9 +193,12 @@ fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
 /// The checkouts of the shown project. The list of tasks can be for all of them, as it is until
 /// one is chosen; every other page is about one.
 fn checkout_lines(app: &App, main: &Main, page: Page) -> Vec<Line> {
-    let only = main.chosen_checkout();
     let all_of_them = page == Page::Scheduled;
     let checkouts = app.settings_checkouts();
+    // As the list of tasks has it: one of another machine is not offered and does not narrow.
+    let only = main
+        .chosen_checkout()
+        .filter(|of| checkouts.iter().any(|one| one.of.server == of.server));
     let all = (all_of_them && !checkouts.is_empty()).then(|| {
         let shown = checkouts.iter().find(|one| one.current);
         let of = shown.map(|one| one.of.clone());

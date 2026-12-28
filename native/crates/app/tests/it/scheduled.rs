@@ -1660,6 +1660,64 @@ fn a_new_task_offers_only_the_machines_and_projects_of_the_chosen_one() {
     assert!(runtime.find("task-form-project-option-far-p1").is_none());
 }
 
+/// A machine's copy of "Lighthouse" gets a second checkout, "second", of the same repository.
+fn add_checkout(main: &mut talia_native::app::Main, project: &str) {
+    let identity = talia_native::app::links::identity("github", "github.com/harbour/lighthouse");
+    let mut shell = (*main.view.shell).clone();
+    let at = shell.projects.iter().position(|one| one.id == project);
+    let at = at.expect("the project");
+    std::sync::Arc::make_mut(&mut shell.projects[at]).repository_identity = Some(identity);
+    let mut copy = (*shell.projects[at]).clone();
+    copy.id = "second".to_owned();
+    copy.workspace_root = "/second/lighthouse-2".to_owned();
+    shell.projects.push(std::sync::Arc::new(copy));
+    main.view.shell = std::sync::Arc::new(shell);
+}
+
+/// On the page of the threads: "Lighthouse", and its checkout "second".
+fn pick_second_checkout(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_settings_scope(Some("p1".to_owned()));
+    settle(runtime);
+    click(runtime, "settings-checkout-trigger");
+    click(runtime, "settings-checkout-option-second");
+}
+
+#[test]
+fn another_picked_machine_drops_the_picked_checkout() {
+    let mut runtime = two_machines();
+    add_checkout(runtime.state.main_mut().expect("Desk"), "p1");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    pick_second_checkout(&mut runtime);
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    let shown = said(&runtime);
+    assert!(shown.contains("Triage new issues"), "{shown}");
+}
+
+#[test]
+fn a_checkout_of_another_machine_does_not_narrow_the_tasks() {
+    let mut runtime = two_machines();
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    add_checkout(tower, "far-p1");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-env-tower");
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-far-p1");
+    click(&mut runtime, "settings-checkout-trigger");
+    click(&mut runtime, "settings-checkout-option-second");
+    click(&mut runtime, "settings-back");
+    click(&mut runtime, "nav-scheduled");
+    let shown = said(&runtime);
+    assert!(shown.contains("Triage new issues"), "{shown}");
+    assert!(!shown.contains("Unavailable checkout"), "{shown}");
+}
+
 #[test]
 fn the_page_leaves_the_project_that_another_page_was_set_to() {
     let mut runtime = two_machines();

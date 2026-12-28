@@ -394,7 +394,9 @@ impl App {
             let mut members = group.members.iter();
             members.any(|one| one.server == server && one.project.id == *project)
         });
+        // Only one that the page offers: it has the folders of its own machine.
         let only = page.everywhere.remembered.chosen_checkout();
+        let only = only.filter(|of| of.server == home);
         Some(match group {
             Some(group) => (group.members.iter())
                 .filter(|one| {

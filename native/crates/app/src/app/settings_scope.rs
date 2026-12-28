@@ -56,6 +56,11 @@ pub(crate) struct Remembered {
 }
 
 impl Remembered {
+    /// Another machine was picked: its checkouts are not the one that was chosen.
+    pub(super) fn forget_checkout(&mut self) {
+        self.checkout = None;
+    }
+
     /// The project as it was chosen, and on which server.
     pub(super) fn chosen_project(&self) -> Option<&Of> {
         self.project.as_ref()
