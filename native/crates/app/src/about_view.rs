@@ -6,6 +6,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::about_licenses::{self as licenses, Entry};
 use talia_native_client::command_link::{PathLine, State as Command, Status};
+use talia_native_client::preferences;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
@@ -130,7 +131,7 @@ fn path_help(look: &Look, app: &App) -> Option<El> {
 }
 
 /// The row of the command, for an app that knows a program of talia.
-pub(crate) fn command_row(look: &Look, app: &App) -> Option<El> {
+pub(crate) fn command_row(look: &Look, main: &Main, app: &App) -> Option<El> {
     let status = app.about.command.as_ref()?;
     let installed = status.state == Command::Installed;
     let control = (!matches!(status.state, Command::Itself | Command::Launcher)).then(|| {
@@ -143,17 +144,22 @@ pub(crate) fn command_row(look: &Look, app: &App) -> Option<El> {
         let on = installed || (status.state != Command::Taken && !barred);
         small(look, "command-press", words, on, App::press_command)
     });
-    Some(
-        setting_noted(
-            look,
-            "talia command",
-            &said(status),
-            path_help(look, app),
-            None,
-            control.into_iter().collect(),
-        )
-        .key("command-row"),
-    )
+    let row = setting_noted(
+        look,
+        "talia command",
+        &said(status),
+        path_help(look, app),
+        None,
+        control.into_iter().collect(),
+    );
+    // A found row is marked and scrolled to by the key outside.
+    let row = col().child(row.key("command-row"));
+    Some(preferences_view::marked(
+        look,
+        main,
+        preferences::COMMAND_ROW,
+        row,
+    ))
 }
 
 /// "Welcome page": the way back to the first start.

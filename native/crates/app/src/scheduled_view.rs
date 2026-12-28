@@ -22,9 +22,16 @@ const ABOUT: &str = "A task runs a prompt on a schedule, in a project checkout o
 /// The tasks of the shown machine, or of every machine under its name where there are more.
 pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
     let machines = app.listed_machines(main);
+    // Where a new task goes, as the web app: the shown machine where it takes one, else the first
+    // listed that does, with None inside for the shown one; none where no machine takes a task.
+    let other = (machines.iter()).find(|one| one.screen.is_some_and(takes_tasks));
+    let there = match takes_tasks(main) {
+        true => Some(None),
+        false => other.map(|one| one.elsewhere.map(str::to_owned)),
+    };
     let content = match main.scheduled() {
-        _ if !machines.is_empty() => every_list(look, main, &machines, layer, now),
-        Some(list) if list.tasks.is_empty() => nothing(look, takes_tasks(main).then_some(None)),
+        _ if !machines.is_empty() => every_list(look, &machines, there.as_ref(), layer, now),
+        Some(list) if list.tasks.is_empty() => nothing(look, there.as_ref()),
         Some(list) => {
             let zone = list.zone.as_deref();
             let rows = (list.tasks.iter().enumerate()).map(|(index, task)| {
@@ -63,16 +70,12 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
                     },
                 ))
                 .child(el().grow(1.0))
-                .children(main.scheduled().is_some().then(|| {
-                    button(
-                        look,
-                        "new-task",
-                        "New task",
-                        Variant::Secondary,
-                        !main.may_operate(),
-                        Main::new_task,
-                    )
-                })),
+                .children(
+                    (main.scheduled().is_some() || !machines.is_empty()).then(|| {
+                        let new = Button::new("New task").variant(Variant::Secondary);
+                        starts(look, new, "new-task", there.as_ref(), Main::new_task)
+                    }),
+                ),
         )
         .children(
             (main.scheduled_problem())
@@ -100,8 +103,8 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
 /// have none to show.
 fn every_list(
     look: &Look,
-    main: &Main,
     machines: &[Listed],
+    there: Option<&Option<String>>,
     layer: &mut Vec<El>,
     now: Millis,
 ) -> El {
@@ -160,14 +163,7 @@ fn every_list(
     }
     let instead = match (listed, loading.is_empty()) {
         (false, false) => Some(notice(look, "Loading scheduled tasks…", "").role("status")),
-        (false, true) if !none.is_empty() => {
-            // As the web app: the shown machine where it takes a task, else the first that does.
-            let taking = |one: &&Listed| one.screen.is_some_and(takes_tasks);
-            let other = || machines.iter().find(taking);
-            let there = (takes_tasks(main).then_some(None))
-                .or_else(|| other().map(|one| one.elsewhere.map(str::to_owned)));
-            Some(nothing(look, there))
-        }
+        (false, true) if !none.is_empty() => Some(nothing(look, there)),
         _ => None,
     };
     let lines = [
@@ -208,11 +204,36 @@ fn takes_tasks(screen: &Main) -> bool {
     matches!(screen.view.connection, Connection::Connected { .. }) && screen.may_operate()
 }
 
+/// A button that opens the dialog of a new task on the machine `there`, filled by `make`; off
+/// where there is none.
+fn starts(
+    look: &Look,
+    button: Button,
+    key: &str,
+    there: Option<&Option<String>>,
+    make: impl Fn(&mut Main) + 'static,
+) -> El {
+    let off = there.is_none();
+    let there = there.cloned().flatten();
+    button
+        .size(Size::Xs)
+        .disabled(off)
+        .build(look.paint())
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                make(main);
+            }
+            if let Some(there) = &there {
+                app.move_new_task(there);
+            }
+        })
+        .key(key.to_owned())
+}
+
 /// What stands where there is no task: what a task is, examples to start from and how one runs.
-/// `there`: the machine an example's task is for, with None inside for the shown one; none where no
-/// machine takes a task.
-fn nothing(look: &Look, there: Option<Option<String>>) -> El {
-    let examples = there.map(|there| {
+/// The examples are for the machine `there`.
+fn nothing(look: &Look, there: Option<&Option<String>>) -> El {
+    let examples = there.map(|_| {
         let rows = (schedule_form::TEMPLATES.iter()).map(|template| {
             let sign = match template.id {
                 "dependency-check" => &icons::PACKAGE,
@@ -220,20 +241,13 @@ fn nothing(look: &Look, there: Option<Option<String>>) -> El {
                 _ => &icons::FLASK,
             };
             let badge = text(template.badge).font(TINY).color(look.muted);
-            let there = there.clone();
-            let start = Button::new("Use template")
-                .variant(Variant::Ghost)
-                .size(Size::Xs)
-                .build(look.paint())
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.new_task_from(template);
-                    }
-                    if let Some(there) = &there {
-                        app.move_new_task(there);
-                    }
-                })
-                .key(format!("template-{}", template.id));
+            let start = starts(
+                look,
+                Button::new("Use template").variant(Variant::Ghost),
+                &format!("template-{}", template.id),
+                there,
+                move |main| main.new_task_from(template),
+            );
             // In a narrow window the two go under the words together.
             let then = row().gap(10.0).items_center().child(badge).child(start);
             tile(look, sign, template.title, template.about)
