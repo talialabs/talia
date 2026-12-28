@@ -155,7 +155,7 @@ pub(super) struct Player {
     /// Timestamp of the last positive rate command, throttling unexpected-pause retries.
     pub(super) last_resume: Option<Instant>,
     /// talia: a video from an address that stands because nothing of it is left: since when no more of
-    /// it comes, and up to which second it is there.
+    /// it comes, and how many seconds of it are there in all.
     pub(super) dry: Option<(Instant, f64)>,
     /// Post-seek/resume lower bound holding `time()` during CoreMedia's future-anchored preroll.
     pub(super) playback_floor: Option<playback::PlaybackFloor>,
@@ -380,7 +380,9 @@ pub(super) fn seek_done(shared: &Arc<Shared>, seq: u64, finished: bool) {
             playback::SeekDecision::Done { play_after, floor, drifted } => {
                 p.playback_floor = playback::PlaybackFloor::new(floor, drifted);
                 p.last_raw_item_time = None;
-                if play_after.is_some() && still_playing && p.desired_rate > 0.0 {
+                // talia: a video from an address whose jump failed is not there: `playback_stopped` starts it.
+                let is_there = finished || p.is_local || shared.kind != Kind::Video;
+                if play_after.is_some() && still_playing && p.desired_rate > 0.0 && is_there {
                     let (rate, is_local) = (p.desired_rate, p.is_local);
                     p.last_resume = Some(now);
                     p.stalls.note_start(floor, now);

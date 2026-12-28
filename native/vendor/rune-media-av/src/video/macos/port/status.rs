@@ -11,10 +11,15 @@ impl Av<'_> {
     /// Expires a `pending_seek` that has outlived `SEEK_SETTLE_TIMEOUT` and launches any deferred
     /// playback rate so a dropped completion handler cannot leave the player paused forever.
     ///
-    /// talia: `REMOTE_SEEK_TIMEOUT` for a video from an address.
+    /// talia: a video from an address has more time (`REMOTE_SEEK_TIMEOUT`, and `DRY_PATIENCE` for the
+    /// seek that only asks again), and is not started then: `playback_stopped` does it when it is there.
     pub(super) fn expire_seek_if_due(&mut self, now: Instant) {
         let remote_video = self.shared.kind == Kind::Video && !self.player().is_local;
-        let timeout = if remote_video { playback::REMOTE_SEEK_TIMEOUT } else { playback::SEEK_SETTLE_TIMEOUT };
+        let timeout = match (remote_video, self.player().dry) {
+            (false, _) => playback::SEEK_SETTLE_TIMEOUT,
+            (true, None) => playback::REMOTE_SEEK_TIMEOUT,
+            (true, Some(_)) => playback::DRY_PATIENCE,
+        };
         let Some(expired) = playback::expire_pending_seek(&mut self.player().pending_seek, now, timeout) else {
             return;
         };
@@ -24,7 +29,7 @@ impl Av<'_> {
             let p = self.player();
             p.playback_floor = PlaybackFloor::new(floor, true);
             p.last_raw_item_time = None;
-            (expired.play_after.is_some() && p.desired_rate > 0.0).then(|| {
+            (expired.play_after.is_some() && p.desired_rate > 0.0 && !remote_video).then(|| {
                 p.last_resume = Some(now);
                 p.stalls.note_start(floor.max(current), now);
                 (p.desired_rate, p.is_local)
@@ -39,7 +44,6 @@ impl Av<'_> {
         let now = rune_core::time::now();
         self.expire_seek_if_due(now);
         if self.native.player.as_ref().is_some_and(|p| p.pending_seek.is_some()) {
-            self.player().dry = None;
             return false;
         }
         let (waiting, paused, rate, ended, current, duration) = {
@@ -60,6 +64,14 @@ impl Av<'_> {
             )
         };
         let is_video = self.shared.kind == Kind::Video;
+        let remote_video = is_video && !self.player().is_local;
+        // talia: see `stands_at`.
+        let current = if remote_video {
+            let p = self.player();
+            playback::stands_at(current, p.playback_floor.map(PlaybackFloor::target), p.shown_since_seek)
+        } else {
+            current
+        };
         let pip_active = self.native.pip.suppresses_stall_recovery();
         match playback::classify_playback(waiting, paused, rate, ended, current, duration) {
             PlaybackCheck::Running => {
@@ -109,15 +121,19 @@ impl Av<'_> {
                 if ended {
                     self.objects().ended.store(false, Ordering::Release);
                 }
-                // talia: a video from an address that ran empty goes on when `goes_on` says so.
-                let remote_video = is_video && !self.player().is_local;
-                let loaded = if remote_video { asset::loaded_until(&self.objects().item, current) } else { None };
-                if remote_video && !pip_active && self.player().desired_rate > 0.0 {
+                // talia: a video from an address that ran empty goes on when `goes_on` says so. When nothing
+                // comes any more, a seek to where it stands asks for it again.
+                let mut goes_on = true;
+                if remote_video {
+                    let (until, all) = asset::loaded(&self.objects().item, current);
                     let p = self.player();
-                    let (since, had) = playback::still_dry(p.dry, loaded.unwrap_or(current), now);
+                    goes_on = playback::goes_on(until, current, duration, p.desired_rate);
+                    let (since, had) = playback::still_dry(p.dry, all, now);
                     p.dry = Some((since, had));
-                    if now.saturating_duration_since(since) >= playback::DRY_PATIENCE {
+                    let waited = now.saturating_duration_since(since) >= playback::DRY_PATIENCE;
+                    if waited && !goes_on && !pip_active && p.desired_rate > 0.0 {
                         self.seek_to(current, true);
+                        self.player().dry = Some((now, had));
                         return false;
                     }
                 }
@@ -137,7 +153,7 @@ impl Av<'_> {
                         && action != StallAction::Recreate
                         && p.desired_rate > 0.0
                         && playback::resume_due(p.last_resume, now)
-                        && (!remote_video || playback::goes_on(loaded, current, duration, p.desired_rate))
+                        && goes_on
                     {
                         p.dry = None;
                         p.last_resume = Some(now);

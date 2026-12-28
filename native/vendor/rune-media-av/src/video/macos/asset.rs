@@ -312,21 +312,26 @@ pub(super) fn seconds(t: CMTime) -> f64 {
     let s = t.seconds();
     if s.is_finite() { s } else { 0.0 }
 }
-/// talia: the second up to which `item` is loaded without a gap from `current` on
-/// (`-[AVPlayerItem loadedTimeRanges]`).
-pub(super) fn loaded_until(item: &AVPlayerItem, current: f64) -> Option<f64> {
+/// talia: what is loaded of `item` (`-[AVPlayerItem loadedTimeRanges]`): the second up to which it is
+/// there without a gap from `place` on, and how many seconds in all.
+pub(super) fn loaded(item: &AVPlayerItem, place: f64) -> (Option<f64>, f64) {
     // SAFETY: `item` is a live `AVPlayerItem`; `loadedTimeRanges` is an `NSArray<NSValue *>`.
     let raw: *mut NSArray = unsafe { msg_send![item.as_objc_ptr(), loadedTimeRanges] };
     // SAFETY: `raw` is null or a live autoreleased `NSArray *`.
-    let ranges = unsafe { Retained::retain_raw(raw) }?;
-    let ends = (0..ranges.count()).filter_map(|i| ranges.object_at_index(i)).filter_map(|value| {
+    let Some(ranges) = (unsafe { Retained::retain_raw(raw) }) else {
+        return (None, 0.0);
+    };
+    let (mut until, mut all) = (None::<f64>, 0.0);
+    for value in (0..ranges.count()).filter_map(|i| ranges.object_at_index(i)) {
         // SAFETY: each entry is an `NSValue` that holds a `CMTimeRange`.
         let range: CMTimeRange = unsafe { msg_send![&*value, CMTimeRangeValue] };
-        let start = seconds(range.start);
-        let end = start + seconds(range.duration);
-        (start - 0.1 <= current && current <= end).then_some(end)
-    });
-    ends.reduce(f64::max)
+        let (start, long) = (seconds(range.start), seconds(range.duration));
+        all += long;
+        if start - 0.1 <= place && place <= start + long {
+            until = Some(until.map_or(start + long, |end| end.max(start + long)));
+        }
+    }
+    (until, all)
 }
 pub(super) fn cm(seconds: f64) -> CMTime {
     CMTime::with_seconds(seconds, 600_000)

@@ -133,9 +133,15 @@ pub(in crate::video) fn goes_on(loaded: Option<f64>, current: f64, duration: f64
     })
 }
 
-/// talia: `dry` with what is loaded now: its time begins anew when more came.
+/// talia: `dry` with the seconds that are loaded now: its time begins anew when more came.
 pub(in crate::video) fn still_dry(dry: Option<(Instant, f64)>, loaded: f64, now: Instant) -> (Instant, f64) {
-    dry.filter(|(_, had)| loaded <= had + 0.01).unwrap_or((now, loaded))
+    dry.filter(|(_, had)| (loaded - had).abs() <= 0.01).unwrap_or((now, loaded))
+}
+
+/// talia: where a video stands that is not playing. After a jump that is not there yet `currentTime()`
+/// may still be the old place, and `floor` is the one it goes to.
+pub(in crate::video) fn stands_at(current: f64, floor: Option<f64>, shown_since_seek: Option<f64>) -> f64 {
+    floor.filter(|to| shown_since_seek.is_none_or(|shown| shown < *to)).unwrap_or(current)
 }
 
 /// In-flight `AVPlayer` seek sequenced through `seekToTime:toleranceBefore:toleranceAfter:completionHandler:`

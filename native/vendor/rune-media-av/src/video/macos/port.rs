@@ -195,6 +195,8 @@ impl Port for Av<'_> {
             let seq = p.seek_seq;
             let play_after = (p.desired_rate > 0.0).then_some(p.desired_rate);
             p.last_seek_from_play = play_after.is_some();
+            // talia: what was missing at the old place says nothing about the new one.
+            p.dry = None;
             p.pending_seek = Some(PendingSeek {
                 seq,
                 target: at,
@@ -289,7 +291,8 @@ impl Port for Av<'_> {
                 }
             };
             self.objects().ended.store(false, Ordering::Release);
-            if deferred {
+            // talia: one that ran empty is started by `playback_stopped`, when enough of it is there.
+            if deferred || self.player().dry.is_some() {
                 return;
             }
             let current = self.current();
@@ -335,6 +338,7 @@ impl Port for Av<'_> {
             p.seek_seq = p.seek_seq.wrapping_add(1);
             let seq = p.seek_seq;
             p.last_seek_from_play = clamped > 0.0;
+            p.dry = None; // talia: as in `seek_to`
             p.pending_seek = Some(PendingSeek {
                 seq,
                 target: 0.0,
