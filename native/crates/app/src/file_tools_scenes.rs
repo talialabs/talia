@@ -38,9 +38,19 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-archive-picture", |app| {
         archive(app, false, Some("lamp.png"))
     }),
-    ("file-font", |app| font(app, false, true)),
-    ("file-font-dark", |app| font(app, true, true)),
-    ("file-font-damaged", |app| font(app, false, false)),
+    ("file-archive-attachment", |app| {
+        attached_archive(app, false);
+    }),
+    ("file-archive-attachment-dark", |app| {
+        attached_archive(app, true);
+    }),
+    ("file-font", |app| font(app, false, true, false)),
+    ("file-font-dark", |app| font(app, true, true, false)),
+    ("file-font-damaged", |app| font(app, false, false, false)),
+    ("file-font-attachment", |app| font(app, false, true, true)),
+    ("file-font-attachment-dark", |app| {
+        font(app, true, true, true)
+    }),
     ("file-binary", |app| binary(app, false)),
     ("file-binary-dark", |app| binary(app, true)),
     ("file-markdown", |app| markdown(app, false)),
@@ -239,6 +249,7 @@ fn archive(app: &mut App, dark: bool, open: Option<&str>) {
     let Some(main) = app.main_mut() else { return };
     let path = "data/harbour.zip";
     main.open_surface(Surface::File(path.to_owned()));
+    let key = main.key_of(path).unwrap_or_default();
     let url = json!({"relativeUrl": "/api/assets/token/harbour.zip", "expiresAt": 1});
     answer(main, "assets.createUrl", url);
     let bytes = base64::engine::general_purpose::STANDARD.decode(HARBOUR);
@@ -255,11 +266,23 @@ fn archive(app: &mut App, dark: bool, open: Option<&str>) {
     .iter()
     .position(|one| *one == open);
     if let Some((folder, _)) = open.rsplit_once('/') {
-        main.open_archive_folder(path, format!("{folder}/"));
+        main.open_archive_folder(&key, format!("{folder}/"));
     }
     if let Some(index) = index {
-        main.open_archive_member(path, index, open.to_owned());
+        main.open_archive_member(&key, index, open.to_owned());
     }
+}
+
+/// The same archive as a file of a message.
+fn attached_archive(app: &mut App, dark: bool) {
+    tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
+    let Some(main) = app.main_mut() else { return };
+    main.open_attachment("sent-harbour", "harbour.zip");
+    let url = json!({"relativeUrl": "/api/assets/token/harbour.zip", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(HARBOUR);
+    fetched_bytes(main, &bytes.unwrap_or_default());
 }
 
 /// A made-up database: sixty readings, and a second table of two stations.
@@ -322,11 +345,17 @@ fn too_long(main: &mut Main) {
     }
 }
 
-/// The tab of a font file: the app's own Inter, or bytes that are no font.
-fn font(app: &mut App, dark: bool, whole: bool) {
+/// The tab of a font file, of the project or of a message: the app's own Inter, or bytes that are
+/// no font.
+fn font(app: &mut App, dark: bool, whole: bool, attached: bool) {
     tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
     let Some(main) = app.main_mut() else { return };
-    main.open_surface(Surface::File("assets/lamp.ttf".to_owned()));
+    if attached {
+        main.open_attachment("sent-lamp", "lamp.ttf");
+    } else {
+        main.open_surface(Surface::File("assets/lamp.ttf".to_owned()));
+    }
     let url = json!({"relativeUrl": "/api/assets/token/lamp.ttf", "expiresAt": 1});
     answer(main, "assets.createUrl", url);
     let bytes: &[u8] = if whole {

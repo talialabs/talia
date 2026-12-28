@@ -243,6 +243,11 @@ impl Main {
         room > 0.0 && from_here + missing.unwrap_or(0.0) + crate::pill_view::ROOM > room
     }
 
+    /// Whether the file of `key` is a guest's of a message, about which the owner still has to decide.
+    pub(super) fn judges_file(&self, key: &(String, String)) -> bool {
+        key.0.is_empty() && self.is_guests_file(&key.1)
+    }
+
     /// This file came with a message of a guest that waits.
     pub(super) fn is_guests_file(&self, id: &str) -> bool {
         let here = self.of_all_panes(|main| {

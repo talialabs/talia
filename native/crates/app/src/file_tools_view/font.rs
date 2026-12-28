@@ -3,19 +3,20 @@
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, text};
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::file_tools::Key;
 use crate::app::file_tools::font::{SAMPLE, Shown};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
 
-pub(super) fn view(look: &Look, main: &Main, path: &str) -> El {
-    match main.font_shown(path) {
+pub(super) fn view(look: &Look, main: &Main, key: &Key) -> El {
+    match main.font_shown(key) {
         Shown::Loading => said(look, "Loading...".to_owned()),
         Shown::Not(why, again) => {
             let title = text("No preview for this file")
                 .font(SMALL)
                 .color(look.text);
             let again = again.then(|| {
-                let path = path.to_owned();
+                let key = key.clone();
                 let button = Button::new("Try again")
                     .variant(Variant::Outline)
                     .size(Size::Xs)
@@ -23,7 +24,7 @@ pub(super) fn view(look: &Look, main: &Main, path: &str) -> El {
                     .key("font-again")
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
-                            main.font_again(&path);
+                            main.font_again(&key);
                         }
                     });
                 row().pt(8.0).child(button)
