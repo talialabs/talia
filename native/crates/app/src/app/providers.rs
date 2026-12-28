@@ -863,8 +863,12 @@ impl Main {
         self.open_next_sign_in();
     }
 
-    /// The sign-in of an agent that was just added, once the server tells of it.
-    fn open_next_sign_in(&mut self) {
+    /// The sign-in of an agent that was just added, once the server tells of it and no other
+    /// sign-in is open.
+    pub(super) fn open_next_sign_in(&mut self) {
+        if self.sign_in_dialog().is_some() {
+            return;
+        }
         let next = self.providers.sign_in_next.clone();
         if let Some(id) = next.filter(|id| self.sign_in_subject(id).is_some()) {
             self.providers.sign_in_next = None;
@@ -1729,8 +1733,12 @@ impl Main {
         self.providers.open_select = None;
     }
 
-    /// Nothing that was begun over the welcome comes back once it is gone.
-    pub(super) fn welcome_left(&mut self) {
+    /// Nothing that was begun to add an agent comes back once the settings or the welcome it
+    /// stood on are gone. A wizard of the settings, open over the welcome, stays.
+    pub(super) fn drop_adding(&mut self) {
+        if self.settings_page().is_some() {
+            return;
+        }
         self.close_add_provider();
         self.providers.sign_in_next = None;
     }
