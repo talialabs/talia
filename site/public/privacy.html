@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy: what Talia Connect knows about you</title>
+<meta name="description" content="What Talia Connect keeps about you, why and for how long, which companies work for it, and how to have it all deleted. No ads, no analytics.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d14" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://talialabs.dev/privacy">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="talia">
+<meta property="og:url" content="https://talialabs.dev/privacy">
+<meta property="og:title" content="Privacy: what Talia Connect knows about you">
+<meta property="og:description" content="What Talia Connect keeps about you, why and for how long, which companies work for it, and how to have it all deleted. No ads, no analytics.">
+<meta property="og:image" content="https://talialabs.dev/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"talia","item":"https://talialabs.dev/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://talialabs.dev/privacy"}]}
+</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="96x96">
+<link rel="icon" href="/favicon.ico" sizes="32x32 48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/a/archivo.d77e3e1969.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face {
+font-family: Archivo;
+src: url("/a/archivo.d77e3e1969.woff2") format("woff2");
+font-weight: 450 800;
+font-stretch: 100% 125%;
+font-display: swap;
+}
+@font-face { font-family: Fallback; src: local("Arial"), local("Liberation Sans"); size-adjust: 99.5%; ascent-override: 88%; descent-override: 21%; line-gap-override: 0%; }
+@font-face { font-family: Fallback Wide; src: local("Arial Bold"), local("Liberation Sans Bold"); size-adjust: 128.7%; ascent-override: 68%; descent-override: 16%; line-gap-override: 0%; }
+@property --open { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --s { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --out { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --lid { syntax: "<number>"; inherits: true; initial-value: 1; }
+:root {
+color-scheme: light dark;
+--paper: #f6f6fb;
+--ink: #0d0d14;
+--soft: #5a5a69;
+--line: #d5d5df;
+--pink: #ff2e88;
+--eye: #4fc8ff;
+--side: max(20px, 3.4vw);
+}
+@media (prefers-color-scheme: dark) {
+:root { --paper: #0d0d14; --ink: #f6f6fb; --soft: #a3a3b3; --line: #2b2b38; }
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--paper); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+color: var(--ink);
+font: 450 18px/1.45 Archivo, Fallback, sans-serif;
+overflow-x: clip;
+}
+h1, h2, .better { font-family: Archivo, Fallback Wide, sans-serif; }
+h1, h2 { font-weight: 800; font-stretch: 125%; line-height: 1.02; letter-spacing: -.025em; text-wrap: balance; }
+a { color: inherit; text-decoration-thickness: .09em; text-underline-offset: .18em; }
+a:hover { text-decoration-color: var(--pink); }
+:focus-visible { outline: 3px solid var(--pink); outline-offset: 4px; }
+.note { color: var(--soft); font-size: 15px; }
+.shapes { position: absolute; width: 0; height: 0; }
+.skip { position: absolute; left: var(--side); top: -100px; z-index: 9; background: var(--ink); color: var(--paper); padding: 10px 16px; }
+.skip:focus { top: 12px; }
+.geo {
+--head: 64px;
+--h1: clamp(27px, min(8.2vw, 5.1svh), 54px);
+--u: min(1.62vw, (100svh - 267px - 3.1 * var(--h1)) / 71);
+--mx: calc(100vw - 63 * var(--u));
+--my: 0px; 
+--a: calc(var(--my) + 46.38 * var(--u) + var(--mx) / 2); 
+--b: calc(var(--my) + 52.62 * var(--u) + var(--mx) / 2); 
+--g: calc(var(--open) * 4.82 * var(--u)); 
+}
+@media (min-aspect-ratio: 4/5) {
+.geo {
+--u: min(1.42svh, .94vw);
+--mx: calc(100vw - 62.8 * var(--u));
+--my: calc(50svh - 31 * var(--u));
+}
+}
+.stage { position: relative; }
+.scene { position: relative; height: calc(100svh + 90px); min-height: 540px; overflow: clip; }
+@media (min-aspect-ratio: 4/5) { .scene { height: 100svh; min-height: 380px; } }
+.slash {
+position: absolute; inset: 0; background: var(--pink);
+clip-path: polygon(0 calc(var(--a) - var(--g)), 100vw calc(var(--a) - 50vw - var(--g)), 100vw calc(var(--b) - 50vw + var(--g)), 0 calc(var(--b) + var(--g)));
+}
+.half, .bolt { position: absolute; left: var(--mx); top: var(--my); width: calc(64 * var(--u)); height: calc(64 * var(--u)); overflow: visible; fill: var(--ink); }
+.up { transform: translate(calc((var(--g) - var(--hair, .1 * var(--u))) * -.4), calc((var(--g) - var(--hair, .1 * var(--u))) * -.8)); }
+.lo { transform: translate(calc((var(--g) - var(--hair, .1 * var(--u))) * .4), calc((var(--g) - var(--hair, .1 * var(--u))) * .8)); }
+.lid { transform: scaleY(calc(var(--lid) * var(--open))); }
+.top { position: absolute; inset: 0 0 auto; height: var(--head); padding: 0 var(--side); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.top a { padding: 8px 0; }
+.name { display: block; height: 28px; fill: var(--ink); overflow: visible; pointer-events: none; }
+.words { position: absolute; left: var(--side); right: var(--side); top: max(var(--my) + 67 * var(--u), var(--b) + 4.82 * var(--u) - var(--side) / 2 + 12px); display: grid; gap: 14px; }
+.words h1 { font-size: var(--h1); }
+.words .state { font-weight: 700; }
+.words p { max-width: 27em; text-wrap: pretty; }
+.go { display: inline-block; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; padding: 12px 20px 12px 26px; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+.go:hover { background: var(--pink); color: #0d0d14; }
+.go:focus-visible { outline: none; background: var(--pink); color: #0d0d14; }
+@media (max-aspect-ratio: 4/5) and (max-height: 760px) { .words { gap: 10px; } }
+.act { display: flex; gap: 8px; white-space: nowrap; }
+.second { background: var(--line); color: var(--ink); }
+@media (max-aspect-ratio: 4/5) { .act .go { padding-left: 20px; padding-right: 16px; } }
+@media (min-aspect-ratio: 4/5) {
+.top { --head: 88px; }
+.name { height: 44px; }
+.words { top: max(17svh, 86px); right: auto; width: calc(var(--mx) - var(--side) - .5 * var(--u)); gap: 1.6svh; font-size: clamp(15px, 1.5 * var(--u), 26px); }
+.words h1 { font-size: min((var(--mx) - var(--side)) / 10, 5.6 * var(--u)); margin-bottom: .8svh; }
+}
+@media (min-aspect-ratio: 4/5) and (max-height: 639px) { .words .what { display: none; } }
+.act .short { display: none; }
+@media (max-width: 640px), (min-aspect-ratio: 4/5) and (max-width: 1080px) { .act .long { display: none; } .act .short { display: inline; } }
+.tell {
+position: absolute; left: calc(var(--mx) + 21 * var(--u)); top: calc(var(--my) + 38.85 * var(--u));
+display: flex; align-items: center; gap: calc(1.8 * var(--u)); color: #0d0d14; white-space: nowrap;
+transform-origin: 100% 50%;
+transform: translate(-100%, -50%) rotate(-26.565deg) scaleY(var(--open));
+}
+.tell strong { font: 800 min(9.2 * var(--u), (var(--mx) + 21 * var(--u) - 16px) / 3.3)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.04em; }
+.tell span { display: none; }
+.tell b { display: block; font-size: 1.32em; font-weight: 750; }
+@media (min-aspect-ratio: 4/5) and (min-width: 1000px) and (min-height: 640px) {
+.tell span { display: block; font-size: max(13px, 1.5 * var(--u)); line-height: 1.25; font-weight: 550; }
+}
+.inside { background: var(--pink); color: #0d0d14; }
+figure { width: min(100% - 2 * var(--side), 1560px, (100svh - 150px) * 1.58); margin: 0 auto; padding: 8svh 0; display: grid; gap: 22px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; }
+figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 32px; font-weight: 550; }
+figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
+@media (max-aspect-ratio: 1/1) and (max-width: 640px) { figure { width: min(100% - 2 * var(--side), 40svh); } }
+.moves .cut { height: 265lvh; }
+.moves .stage {
+--k: calc(100lvh - var(--b) + 50vw); 
+--full: max(var(--a), var(--k));
+--hair: .5px; 
+position: sticky; top: 0; height: 100lvh; overflow: clip; isolation: isolate;
+}
+.moves .stage .scene { position: static; height: 0; min-height: 0; overflow: visible; }
+.moves .stage .slash { display: none; }
+.moves .inside { position: absolute; inset: 0; z-index: -1; display: grid; align-items: center; }
+.moves figure { padding: 0; }
+.moves .tell, .moves .bolt { z-index: 2; }
+.paper { display: none; }
+.moves .paper { display: block; position: absolute; background: var(--paper); }
+.moves .paper.up { left: 0; top: 0; width: calc(2 * var(--a)); height: var(--a); clip-path: polygon(0 0, 100% 0, 0 100%); transform: translate(calc(var(--g) * -.4), calc(var(--g) * -.8)); }
+.moves .paper.lo { left: calc(100vw - 2 * var(--k)); top: calc(100lvh - var(--k)); width: calc(2 * var(--k)); height: var(--k); clip-path: polygon(100% 0, 100% 100%, 0 100%); transform: translate(calc(var(--g) * .4), calc(var(--g) * .8)); }
+.moves :is(.paper, .half, .top, .words, .tell, .bolt, figure) { will-change: translate; }
+@media (min-aspect-ratio: 4/5) and (max-height: 500px), (min-aspect-ratio: 4/5) and (max-width: 840px) { .moves .words { --cut: calc(var(--a) - 4.82 * var(--u) - max(17svh, 86px)); clip-path: polygon(-50vw -50vh, calc(2 * var(--cut) - var(--side) + 100vh) -50vh, calc(-1 * var(--side) - 50vw) calc(var(--cut) + 25vw)); } }
+.moves :is(.up, .top, .words) { translate: calc(var(--s, 0) * var(--full) * -.4) calc(var(--s, 0) * var(--full) * -.8); }
+.moves .lo { translate: calc(var(--s, 0) * var(--full) * .4) calc(var(--s, 0) * var(--full) * .8); }
+@media not all and (min-aspect-ratio: 4/5) { .moves .words { translate: calc(var(--s, 0) * var(--full) * .4) calc(var(--s, 0) * var(--full) * .8); } }
+.moves .tell { translate: calc(var(--out, 0) * -125vw) calc(var(--out, 0) * 62.5vw); }
+.moves .bolt { translate: calc(var(--out, 0) * 125vw) calc(var(--out, 0) * -62.5vw); }
+.moves figure { translate: 0 calc((1 - var(--s, 0)) * (1 - var(--s, 0)) * 112svh); }
+@supports (animation-timeline: scroll()) {
+.moves :is(.up, .lo, .top, .words, .tell, .bolt, figure) { animation: up cubic-bezier(.33333, 0, .66667, 1) both; animation-timeline: scroll(root); animation-range: 8.118lvh 135.3lvh; }
+.moves .lo { animation-name: lo; }
+@media not all and (min-aspect-ratio: 4/5) { .moves .words { animation-name: lo; } }
+.moves :is(.tell, .bolt) { animation-timing-function: cubic-bezier(.33333, 0, .66667, .33333); animation-range: 0lvh 56.826lvh; }
+.moves .tell { animation-name: tell; }
+.moves .bolt { animation-name: bolt; }
+.moves .inside figure { animation-name: rise; animation-timing-function: linear(0, 0.0057, 0.0223, 0.0488, 0.0841, 0.1269, 0.1761, 0.2302, 0.2881, 0.3484, 0.4101, 0.4718, 0.5327, 0.5917, 0.648, 0.701, 0.75, 0.7946, 0.8346, 0.8697, 0.8999, 0.9253, 0.9462, 0.9628, 0.9756, 0.985, 0.9915, 0.9957, 0.9982, 0.9994, 0.9999, 1, 1); }
+@keyframes up { from { translate: 0 0; } to { translate: calc(var(--full) * -.4) calc(var(--full) * -.8); } }
+@keyframes lo { from { translate: 0 0; } to { translate: calc(var(--full) * .4) calc(var(--full) * .8); } }
+@keyframes tell { from { translate: 0 0; } to { translate: -125vw 62.5vw; } }
+@keyframes bolt { from { translate: 0 0; } to { translate: 125vw -62.5vw; } }
+@keyframes rise { from { translate: 0 112svh; } to { translate: 0 0; } }
+}
+.closed .geo { --open: 0; }
+.agents { padding: clamp(90px, 12vw, 210px) var(--side) clamp(70px, 9vw, 160px); display: grid; gap: clamp(40px, 5vw, 90px); }
+.agents h2 { font-size: clamp(22px, 2.05vw, 42px); line-height: 1.12; }
+.agents ul { list-style: none; padding: 0; font: 800 min(10.4vw, 200px)/.98 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.045em; margin-left: -.05em; white-space: nowrap; }
+.agents a { text-decoration-thickness: .035em; text-underline-offset: .07em; }
+.agents a:hover { color: var(--pink); }
+@media (min-width: 900px) { .agents { grid-template-columns: 1fr 3.6fr; } .agents ul { font-size: min(9.1vw, 200px); } .agents h2 { padding-top: .5em; } }
+.show { --slab: var(--pink); display: grid; gap: clamp(8px, 3vw, 40px); padding: clamp(40px, 6vw, 110px) 0; overflow: clip; }
+.ink { --slab: var(--ink); }
+.say { padding: 0 var(--side); display: grid; gap: 18px; align-content: center; }
+.say h2 { font-size: clamp(36px, 5.3vw, 100px); }
+.say p { font-size: clamp(18px, 1.5vw, 27px); max-width: 24em; text-wrap: pretty; }
+.slab { position: relative; display: grid; place-items: center; padding: 24vw var(--side); }
+.slab::before { content: ""; position: absolute; inset: 0; background: var(--slab); clip-path: polygon(0 50cqw, 100% 0, 100% calc(100% - 50cqw), 0 100%); }
+.slab { container-type: inline-size; }
+.slab picture { position: relative; display: block; width: 100%; }
+.slab img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px rgb(13 13 20 / .14), 0 24px 60px -20px rgb(13 13 20 / .45); }
+@media (max-width: 899px) {
+.slab::before { clip-path: polygon(0 26cqw, 100% 0, 100% calc(100% - 26cqw), 0 100%); }
+.slab { padding: 17vw var(--side); }
+}
+@media (min-width: 900px) {
+.show { grid-template-columns: 41fr 59fr; }
+.other { grid-template-columns: 59fr 41fr; }
+.other .say { order: 2; padding-left: 1vw; }
+.slab { padding: 9vw var(--side) 9vw 5vw; }
+.other .slab { padding: 9vw 5vw 9vw var(--side); }
+.slab::before { clip-path: polygon(0 29.5cqw, 100% 0, 100% calc(100% - 29.5cqw), 0 100%); }
+.wide { grid-template-columns: 1fr; }
+.wide .say { grid-template-columns: 1.5fr 1fr; align-items: end; gap: 5vw; }
+.wide .slab { padding: 15vw var(--side); }
+.wide .slab::before { clip-path: polygon(0 24cqw, 100% 0, 100% calc(100% - 24cqw), 0 100%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+@supports (animation-timeline: view()) {
+.slab { view-timeline: --slab; }
+.slab::before { animation: along linear both; animation-timeline: --slab; animation-range: entry 0% cover 45%; }
+@keyframes along { from { transform: translateY(9cqw); } }
+.race { view-timeline: --race; } 
+.race i { animation: grow linear both; animation-timeline: --race; animation-range: entry 0% entry 100%; transform-origin: 0 0; }
+@keyframes grow { from { transform: scaleX(0); } }
+}
+}
+.fast { padding: clamp(60px, 9vw, 170px) var(--side); display: grid; gap: clamp(36px, 5vw, 90px); }
+.fast h2 { font-size: clamp(38px, 7.4vw, 140px); max-width: 9.4em; }
+.races { display: grid; gap: clamp(32px, 4vw, 70px); }
+.race { display: grid; gap: 8px; }
+.race h3 { font-size: clamp(18px, 1.5vw, 27px); font-weight: 650; margin-bottom: 4px; }
+.race p { display: flex; align-items: center; gap: clamp(8px, 1vw, 18px); white-space: nowrap; line-height: 1; color: var(--soft); }
+.race i { --h: clamp(22px, 2.6vw, 48px); flex: none; height: var(--h); width: calc(var(--w, 100%) * var(--room)); background: var(--soft); clip-path: polygon(0 0, 100% 0, calc(100% - var(--h) / 2) 100%, 0 100%); }
+.race { --room: .47; }
+.race b { font: 800 clamp(20px, 2.6vw, 48px)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.03em; }
+.race .us { color: var(--ink); }
+.race .us i { background: var(--pink); }
+.r1 .us { --w: 17.7%; } .r2 .us { --w: 24.3%; } .r3 .us { --w: 58.4%; } .r4 .us { --w: 7.6%; }
+.vow { display: grid; gap: 20px; }
+.vow p:first-child { font-size: clamp(21px, 2.2vw, 40px); line-height: 1.3; font-weight: 600; max-width: 27em; text-wrap: pretty; }
+.vow .note { max-width: 46em; }
+@media (min-width: 600px) { .race { --room: .7; } }
+.get { padding: clamp(60px, 8vw, 150px) var(--side) 0; display: grid; gap: clamp(28px, 4vw, 60px); }
+.get h2 { font-size: clamp(40px, 8vw, 150px); max-width: 8.5em; }
+.get > div { display: grid; gap: 20px; max-width: 34em; }
+.get p:first-child { font-size: clamp(18px, 1.5vw, 27px); }
+.get .act { font-size: clamp(18px, 1.4vw, 24px); }
+.bolt.blink { --lid: .06; }
+@media (min-width: 1800px) { body { font-size: 21px; } .note { font-size: 17px; } }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; font-weight: 450; padding: 18px 16px 18px 0; vertical-align: baseline; }
+tbody tr { border-top: 2px solid var(--ink); }
+caption { text-align: left; color: var(--soft); padding-bottom: 14px; }
+thead th { color: var(--soft); padding-bottom: 10px; }
+tbody td { font-stretch: 125%; font-size: clamp(19px, 2.7vw, 50px); letter-spacing: -.02em; white-space: nowrap; line-height: 1.1; color: var(--soft); }
+tbody .better { font-weight: 800; color: var(--ink); }
+@media (max-width: 640px) {
+table, caption, thead, tbody { display: block; }
+tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0 14px; }
+thead tr { padding: 0; }
+thead td { display: none; }
+tbody th { grid-column: 1 / -1; }
+th, td { padding: 2px 0; }
+}
+footer { padding: clamp(96px, 12vw, 210px) var(--side) max(28px, 3vw); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px; }
+footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 28px; font-weight: 600; }
+.big { flex: 0 0 100%; width: 100%; margin-top: clamp(28px, 4vw, 70px); fill: var(--ink); overflow: visible; }
+.bar { padding: 22px var(--side) 0; display: flex; align-items: center; justify-content: space-between; gap: 10px 32px; }
+.bar nav { display: flex; gap: 22px; font-weight: 600; }
+.bar nav a { padding: 6px 0; text-decoration: none; }
+.bar nav a:hover, .bar nav [aria-current], footer [aria-current] { text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: .16em; }
+.hero { padding: clamp(56px, 8vw, 150px) var(--side) clamp(30px, 4vw, 70px); display: grid; gap: clamp(26px, 3.4vw, 60px); }
+.hero h1 { font-size: clamp(42px, 9.2vw, 184px); max-width: 8.6em; line-height: .98; letter-spacing: -.035em; }
+.hero div { display: grid; gap: 22px; }
+.hero .lead { font-size: clamp(20px, 1.9vw, 34px); line-height: 1.35; max-width: 29em; text-wrap: pretty; }
+.hero .act { display: flex; gap: 8px; font-size: clamp(18px, 1.4vw, 24px); }
+.hero + .show:not(:has(.say)) { padding-top: 0; }
+.hero + .fast { padding-top: clamp(40px, 5vw, 90px); }
+.read .fast h2 { font-size: clamp(34px, 5.3vw, 100px); }
+.part, .where { margin: 0 var(--side); padding: clamp(24px, 2.4vw, 44px) 0 clamp(48px, 6vw, 110px); border-top: 2px solid var(--ink); display: grid; gap: 22px; }
+.part h2, .where h2 { font-size: clamp(27px, 2.9vw, 56px); }
+.part > div { display: grid; gap: 16px; align-content: start; min-width: 0; font-size: clamp(18px, 1.4vw, 25px); }
+.part > div > :not(table) { max-width: 40em; min-width: 0; }
+.part ul, .part ol { padding-left: 1.3em; display: grid; gap: 10px; }
+.part li::marker { color: var(--pink); font-weight: 800; }
+.show + .part, .part + .show, .fast + .part, .hero + .part, .hero + .where { margin-top: clamp(20px, 3vw, 60px); }
+.where ul { list-style: none; padding: 0; display: grid; gap: clamp(20px, 2.4vw, 44px); }
+.where a { font: 800 clamp(38px, 7vw, 140px)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.04em; text-decoration-thickness: .035em; text-underline-offset: .07em; }
+.where a:hover { color: var(--pink); }
+.where p { margin-top: 10px; font-size: clamp(17px, 1.4vw, 25px); }
+@media (min-width: 900px) { .part, .where { grid-template-columns: 1fr 2fr; gap: 4vw; } }
+@media (max-width: 380px) { .hero .act .go { padding-left: 20px; padding-right: 16px; } }
+.read code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.read pre { background: var(--line); padding: 14px 18px; overflow-x: auto; }
+.read pre code { overflow-wrap: normal; }
+.read tbody td { font-size: clamp(17px, 1.7vw, 26px); }
+@media (min-width: 641px) { .read th, .read td { padding: 12px 14px 12px 0; } }
+.lost .geo { --open: 0; }
+.lost .up { transform: translate(calc(4 * var(--u)), calc(-2 * var(--u))); }
+.lost .lo { transform: translate(calc(-4 * var(--u)), calc(2 * var(--u))); }
+@media (prefers-reduced-motion: no-preference) {
+.opening :is(.paper, .half, .tell) { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
+.lid { transition: transform .13s ease-in-out; }
+.opening .lid:not(.blink *) { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
+}
+.fresh :is(.agents, .show, .fast, .get, footer) { content-visibility: auto; contain-intrinsic-size: auto var(--tall); }
+.agents, .other, footer { --tall: 50vw; }
+.wide, .fast { --tall: 86vw; }
+.get { --tall: 34vw; }
+@media (max-width: 899px) { .agents, .get, footer { --tall: 70vw; } .wide, .other { --tall: 155vw; } .fast { --tall: 170vw; } }</style>
+<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/download/*"}}]},"eagerness":"moderate"}]}</script>
+</head>
+<body class="read">
+<svg class="shapes" aria-hidden="true"><defs>
+<path id="u" d="M20 3H40V17H58.75L20 36.38V33H1V17H20Z"/>
+<path id="l" d="M63 21.12V33H44V41Q44 45 48 45H63V61H44Q24 61 24 41V40.62Z"/>
+<g id="b"><path fill="var(--paper)" d="M-5.2 -4.65H7.2V4.65H-5.2Z"/><path d="M-19.47 4.65V-3.15L-17 -4.65H-3.61A6.14 6.14 0 0 0 -2.18 4.65ZM5.61 -4.65H19.47V3.15L17 4.65H4.18A6.14 6.14 0 0 0 5.61 -4.65Z"/></g>
+<path id="i" fill="var(--eye)" fill-rule="evenodd" d="M-3 -.6A4 4 0 1 0 5 -.6A4 4 0 1 0 -3 -.6ZM-.67 -.6A1.67 1.67 0 1 1 2.67 -.6A1.67 1.67 0 1 1 -.67 -.6Z"/>
+<g id="name"><path fill-rule="evenodd" d="M26.57,2l-2.55,12h13l-6.94,11.5h-8.5l-1.36,6.41l-0.18,1.01l-0.07,0.77l0,0.62l0.06,0.48l0.06,0.21l-10.34,1.43l-0.01,-1.08l0.15,-1.65l0.28,-1.61l1.4,-6.59h-29l28.44,-11.5l3,0l2.55,-12zM30.3,31.5c1.76,-8.28 9.9,-15 18.19,-15h15.5l-2.72,12.79l-10.87,1.51c0.17,-2.43 -1.52,-4.29 -4.04,-4.29c-2.76,0 -5.48,2.24 -6.06,5c-0.05,0.24 -0.08,0.48 -0.1,0.71l-10.2,1.41c0.05,-0.69 0.15,-1.4 0.3,-2.12zM110.99,16.5h15.5l-0.82,3.86l-29.62,4.11c3.53,-4.74 9.2,-7.96 14.94,-7.96zM74.28,-6h10l-7.03,33.07l-10.3,1.43zM84.49,16.5h10l-1.79,8.43l-10.3,1.43zM22.55,46.8h-4.59l-1.59,-0.06l-1.61,-0.2l-1.54,-0.35l-1.45,-0.52l-1.34,-0.71l-1.2,-0.9l-1.03,-1.09l-0.83,-1.26l-0.61,-1.4l-0.19,-0.73l18.04,-2.5zM54.05,46.8h-15.5c-6.52,0 -11.19,-4.16 -12.02,-9.98l10.9,-1.51c0.71,0.92 1.85,1.49 3.25,1.49c1.9,0 3.78,-1.06 4.96,-2.63l11.43,-1.59zM101.05,46.8c-8.28,0 -13.57,-6.72 -11.81,-15c0.28,-1.33 0.73,-2.63 1.32,-3.86l30.91,-4.29l-2.9,13.64l16.98,9.5zM59.55,46.8l3.19,-15l10.3,-1.43l-3.49,16.43zM74.55,46.8l3.64,-17.14l10.3,-1.43l-3.95,18.57zM103.18,36.8c2.76,0 5.48,-2.24 6.06,-5c0.59,-2.76 -1.18,-5 -3.94,-5c-2.76,0 -5.48,2.24 -6.06,5c-0.59,2.76 1.18,5 3.94,5z"/><path fill="var(--pink)" d="M88.11,-0.5l10.53,-2.5l-2.55,12h-10z"/></g>
+<path id="ja" fill="var(--pink)" d="M6.51,53.64h2.89l-1,2.22h6.55l-0.89,2.66c-0.49,1.26 -1.09,2.41 -1.83,3.45l0.27,0.22l-1.55,1.89l-0.3,-0.26c-1.42,1.38 -3.21,2.51 -5.47,3.37l-1.55,-2c2.07,-0.85 3.67,-1.9 4.94,-3.19l-1.94,-1.69l1.44,-1.67l1.95,1.56c0.39,-0.59 0.74,-1.22 1.05,-1.89h-4c-1,1.78 -2.33,3.33 -3.88,4.44l-1.55,-1.78c2.22,-1.78 3.77,-4.22 4.88,-7.33zM24.75,53.8v8.2h-2.5v-8.2zM33.15,53.8v6.63l-0.04,0.76l-0.12,0.77l-0.2,0.74l-0.28,0.71l-0.36,0.67l-0.44,0.62l-0.51,0.58l-0.58,0.53l-0.64,0.48l-0.7,0.43l-0.76,0.39l-0.82,0.34l-0.88,0.3l-0.9,0.25l-0.68,-2.41l0.83,-0.24l0.73,-0.25l0.66,-0.28l0.59,-0.3l0.52,-0.32l0.45,-0.34l0.39,-0.35l0.33,-0.37l0.27,-0.39l0.22,-0.41l0.17,-0.44l0.12,-0.47l0.08,-0.51l0.03,-0.58v-6.57zM40.6,53.95h13.39l-0.51,2.11l-0.18,0.59l-0.21,0.57l-0.25,0.55l-0.28,0.53l-0.31,0.51l-0.35,0.49l-0.38,0.47l-0.41,0.45l-0.44,0.42l-0.47,0.4l-0.5,0.37l-0.53,0.35l-0.53,0.31l-1.27,-2.15l0.47,-0.28l0.41,-0.28l0.39,-0.29l0.36,-0.3l0.33,-0.31l0.3,-0.33l0.28,-0.34l0.25,-0.36l0.23,-0.37l0.2,-0.39l0.1,-0.23h-10.09zM46.45,58.6l0,0.83l-0.05,0.84l-0.11,0.81l-0.17,0.78l-0.23,0.75l-0.29,0.72l-0.36,0.69l-0.42,0.65l-0.47,0.61l-0.53,0.57l-0.59,0.53l-0.64,0.49l-0.69,0.44l-0.7,0.38l-1.19,-2.2l0.62,-0.34l0.53,-0.34l0.48,-0.36l0.43,-0.39l0.38,-0.41l0.34,-0.43l0.29,-0.46l0.25,-0.49l0.21,-0.52l0.17,-0.55l0.13,-0.59l0.09,-0.62l0.04,-0.66l0,-0.74zM60 60H130L128.5 62.3H59.5Z"/>
+<clipPath id="open"><path d="M-9 -4.65H9V4.65H-9Z"/></clipPath>
+</defs></svg>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="bar">
+  <a href="/" aria-label="talia, home"><svg class="name" viewBox="-17.5 -6 153 53" aria-hidden="true"><use href="#name"/></svg></a>
+  <nav aria-label="Pages"><a href="/docs">Docs</a><a href="https://github.com/talialabs/talia">GitHub</a></nav>
+</header>
+<main id="text">
+<section class="hero">
+<h1>Privacy</h1>
+<div>
+<p class="lead">Talia Connect lets you reach your own computers from your other devices. This page says what it knows about you. The talia app without Talia Connect needs no account and does not use this service.</p>
+</div>
+</section>
+<section class="part">
+<h2>The short version</h2>
+<div>
+<ul>
+<li>No ads, no analytics, nothing sold.</li>
+<li>Your threads, files and terminals are on your computer and the devices you open them on. We store none of them.</li>
+<li>We keep what is needed to sign you in and find your computers. Delete your account, and that goes too.</li>
+<li>Don’t want an account at all? talia works without one.</li>
+</ul>
+</div>
+</section>
+<section class="part">
+<h2>Who is responsible</h2>
+<div>
+<p>Mikita Voitsik, Spain, <a href="mailto:hello@talialabs.dev">hello@talialabs.dev</a>.</p>
+</div>
+</section>
+<section class="part">
+<h2>What we keep, and why</h2>
+<div>
+<ul>
+<li><strong>Your account</strong> at our sign-in provider Clerk: e-mail address, name, picture, how you sign in (Google, GitHub or a code by e-mail), a password if you set one, and your sessions with device and IP address. It is there so that you can sign in, until you delete your account.</li>
+<li><strong>Each linked computer:</strong> its name, a random id, its public key, its web address, when it was linked, and the technical details and settings of its connection. With this your devices find it. We keep it while the computer is linked, and for 30 days after.</li>
+<li><strong>The talia app on each computer you signed in with:</strong> the computer’s name and system, the fingerprint of its key, when it was first and last used, and when you signed it out. So you can sign out a lost computer from another device. We keep it until you delete your account.</li>
+<li><strong>A computer that asks to join an account</strong> (<code>talia connect --for</code>): its name, system and version, its id and public key, the country, city and network it asked from, and a scrambled form of its IP address and of the e-mail address it asked for. So you see who is asking before you say yes. We keep it for up to 21 days.</li>
+<li><strong>Webhooks for a computer that is off, only if you switch that on:</strong> their whole content, to hand them over when the computer is back. We delete them after 24 hours at the latest. For up to 30 days after that, Cloudflare could still restore them from its safety copies. We do not do that.</li>
+<li><strong>Warnings and errors of the service,</strong> some with your account’s id, or your computer’s id and web address, none with your IP address. With these we repair faults and stop misuse. We keep them for up to 7 days.</li>
+<li><strong>Short technical notes:</strong> the fingerprint of the key a device has just used, for some minutes, so that nobody can use a copied request again. And clean-up jobs with ids, for some days at most.</li>
+</ul>
+<p>We do not sell anything, show no advertising and use no analytics.</p>
+</div>
+</section>
+<section class="part">
+<h2>Cookies</h2>
+<div>
+<p>Only what sign-in needs. When you open the page of Talia Connect, Clerk sets cookies that remember your sign-in, for up to a year, and Cloudflare sets short ones that keep robots out. Clerk also checks your browser and its connection to tell people from robots, and keeps a random number for that in the browser’s storage. None of this is for advertising.</p>
+<p>The page also keeps copies of the threads you open, your drafts and your settings in your own browser, so that it opens faster. We do not get them.</p>
+</div>
+</section>
+<section class="part">
+<h2>What we do not keep</h2>
+<div>
+<p>Your threads, files and terminals are on your computer and the devices you open them on. We store none of them.</p>
+<p><strong>But you should know this:</strong> what you do with a computer over Talia Connect passes through Cloudflare. The connection is encrypted from your device to Cloudflare, and from Cloudflare to your computer. Cloudflare itself could technically read it on the way. At home or over Tailscale, the talia app on a computer connects directly when it can, without Cloudflare. Our page in a browser usually goes through Cloudflare, also at home.</p>
+<p><strong>Notifications on your phone:</strong> your computer encrypts the text. Apple, Google, Mozilla or Microsoft deliver it and cannot read it. We see only which computer wants to send through which of those companies, and when it asks us for permission, some times a day. We do not see the single notifications.</p>
+</div>
+</section>
+<section class="part">
+<h2>Who works for us</h2>
+<div>
+<ul>
+<li><strong>Clerk</strong> (USA): accounts and sign-in.</li>
+<li><strong>Cloudflare</strong> (USA, servers worldwide): the service, the connections, the web addresses.</li>
+<li><strong>Supabase</strong> (its database is in Frankfurt, Germany): the list of accounts and computers.</li>
+</ul>
+<p>If you sign in with Google or GitHub, that company knows that you did. From Google we receive your name, e-mail address and picture. We use them only for your account here, and give them to nobody but the companies above.</p>
+<p>Clerk and Cloudflare take part in the EU-US Data Privacy Framework. With Supabase we rely on the EU’s standard contract clauses.</p>
+</div>
+</section>
+<section class="part">
+<h2>Your rights</h2>
+<div>
+<p>You may ask what we know about you, have it corrected or deleted, get a copy, and object. Write to <a href="mailto:hello@talialabs.dev">hello@talialabs.dev</a>. You may also complain to the data protection authority of your country. In Spain that is the <a href="https://www.aepd.es">AEPD</a>.</p>
+<p>We need the data listed above to run the service for you (Art. 6(1)(b) GDPR), and the warnings and errors to keep it safe (Art. 6(1)(f)). Without it you cannot use Talia Connect. You can use talia without it.</p>
+</div>
+</section>
+<section class="part">
+<h2>Deleting your account</h2>
+<div>
+<p>You can do it yourself, in the account settings. That also removes your computers, their web addresses and held webhooks from our service, normally within an hour.</p>
+<p>What stays: your account’s random id and when it was deleted, so that we can show that it was, and delete again what still arrives. For up to 7 days, warnings and errors that name an id. For up to 14 days, requests of computers that you had not approved. And what Cloudflare could still restore of webhooks, as said above.</p>
+</div>
+</section>
+<section class="part">
+<h2>Changes</h2>
+<div>
+<p>If this page changes in something that matters to you, we say so here with the date. This is the first version, of 28 December 2026. There are also the <a href="/terms">terms</a>.</p>
+</div>
+</section>
+</main>
+<footer>
+  <ul>
+    <li><a href="/">Front page</a></li>
+    <li><a href="/docs">Docs</a></li>
+    <li><a href="/claude-code">Claude Code</a></li>
+    <li><a href="/codex">Codex</a></li>
+    <li><a href="/antigravity">Antigravity</a></li>
+    <li><a href="/opencode">OpenCode</a></li>
+    <li><a href="/kiro">Kiro</a></li>
+    <li><a href="/t3-code">T3 Code</a></li>
+    <li><a href="/open-source">Open source</a></li>
+    <li><a href="/about">About</a></li>
+    <li><a href="/privacy" aria-current="page">Privacy</a></li>
+    <li><a href="/terms">Terms</a></li>
+    <li><a href="https://github.com/talialabs/talia">talia on GitHub</a></li>
+    <li><a href="https://github.com/talialabs/talia/blob/main/LICENSE">MIT license</a></li>
+  </ul>
+  <svg class="big" viewBox="-17.5 -6 153 74" role="img" aria-label="talia, タリア in Japanese"><use href="#name"/><use href="#ja"/></svg>
+</footer>
+</body>
+</html>
