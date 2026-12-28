@@ -146,7 +146,7 @@ fn taken(mut cookie: Cookie, now: f64, takes_nameless: bool) -> Option<Cookie> {
     }
     if let Some(expires) = &mut cookie.expires {
         // Also what is no number.
-        if expires.partial_cmp(&now) != Some(std::cmp::Ordering::Greater) {
+        if (*expires).partial_cmp(&now) != Some(std::cmp::Ordering::Greater) {
             return None;
         }
         *expires = expires.min(now + LONGEST);
