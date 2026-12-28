@@ -550,9 +550,17 @@ mod tests {
             assert_eq!(theirs["badge"], ours.badge);
             assert_eq!(theirs["title"], ours.title);
             assert_eq!(theirs["description"], ours.about);
-            let (form, typed) = Form::from_template("p1", None, ours);
+            let (form, typed) = Form::from_template("p1", Some(model()), ours);
             let saved = form.save_in(&typed, None, None, &zone()).unwrap();
-            assert_eq!(saved["schedule"], theirs["schedule"], "{}", ours.id);
+            // The web app's form leaves out a list of every day, and so does this one.
+            let mut wanted = theirs["schedule"].clone();
+            if wanted["weekdays"]
+                .as_array()
+                .is_some_and(|days| days.len() == 7)
+            {
+                wanted.as_object_mut().unwrap().remove("weekdays");
+            }
+            assert_eq!(saved["schedule"], wanted, "{}", ours.id);
             assert_eq!(saved["prompt"], ours.about);
         }
     }
