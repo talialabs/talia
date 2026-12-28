@@ -18,8 +18,8 @@ use crate::{broadcast_view, file_icons, icons};
 const ROW: f32 = 28.0;
 const LINE: f32 = 18.0;
 /// The columns of the size and the date.
-const SIZE: f32 = 80.0;
-const DATE: f32 = 96.0;
+const SIZE: f32 = 60.0;
+const DATE: f32 = 72.0;
 /// The letters of a line that are drawn, and how wide one is taken to be.
 const DRAWN: usize = 2_000;
 const LETTER: f32 = 7.0;
@@ -224,8 +224,9 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
         .font(SMALL)
         .color(look.text)
         .truncate()
-        .min_w(0.0)
-        .grow(1.0);
+        .min_w(0.0);
+    // The name has the room that is left beside the sign, and is cut there.
+    let words = row().grow(1.0).min_w(0.0).child(words);
     let date = entry.modified.map_or_else(
         || "-".to_owned(),
         |(year, month, day)| format!("{year}-{month:02}-{day:02}"),

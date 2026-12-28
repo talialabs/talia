@@ -1063,6 +1063,11 @@ fn last_fetch(runtime: &Runtime<App>) -> u64 {
 #[test]
 fn a_long_link_of_an_archive_stays_left_of_the_size() {
     let mut runtime = scene("file-archive");
+    // A short name is whole in the panel as it is first: the other columns leave it room.
+    let short = (runtime.elements().into_iter())
+        .find(|one| one.key.as_deref() == Some("entry:readme.md"))
+        .expect("the file");
+    assert!(short.rect[2] > 55.0, "{:?}", short.rect);
     // A tar of one link, the header by hand.
     let mut tar = vec![0u8; 1536];
     let mut put = |at: usize, bytes: &[u8]| tar[at..at + bytes.len()].copy_from_slice(bytes);
@@ -1103,7 +1108,7 @@ fn a_long_link_of_an_archive_stays_left_of_the_size() {
         .expect("the column");
     // It takes the room of its column, and no more.
     let end = name.rect[0] + name.rect[2];
-    let column = size.rect[0] + size.rect[2] - 72.0;
+    let column = size.rect[0] + size.rect[2] - 60.0;
     assert!(
         end <= size.rect[0] && end >= column - 20.0,
         "{:?} {:?}",
