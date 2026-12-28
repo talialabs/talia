@@ -96,8 +96,11 @@ fn turn(thread: &mut ThreadView, message: &Outgoing, status: RunStatus) {
 
 fn press_done(runtime: &mut Runtime<App>) -> Outgoing {
     let before = sent(runtime).len();
-    runtime.click("pill-line");
-    settle(runtime);
+    // What is new to do stands open already.
+    if runtime.find("action-done").is_none() {
+        runtime.click("pill-line");
+        settle(runtime);
+    }
     rest(runtime);
     runtime.click("action-done");
     settle(runtime);

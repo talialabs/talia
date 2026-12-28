@@ -231,7 +231,7 @@ fn asked_for(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> 
     if !main.writes_beside(thread) {
         return Vec::new();
     }
-    let items = chat.view().into_iter().flat_map(|view| &view.items);
+    let items = chat.view().into_iter().flat_map(|view| view.items.iter());
     let cards = items.filter_map(|item| {
         secret_card::above(main, item, look, false)
             .or_else(|| link_card::above(app, main, item, look, false))

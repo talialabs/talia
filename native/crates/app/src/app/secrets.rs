@@ -114,11 +114,6 @@ impl Secrets {
         self.went = false;
     }
 
-    /// Whether a card can be answered.
-    pub(crate) fn any(&self) -> bool {
-        !self.forms.is_empty()
-    }
-
     /// Wipes all that is typed.
     pub(super) fn clear(&mut self) {
         self.forms.clear();

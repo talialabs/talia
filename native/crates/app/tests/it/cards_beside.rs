@@ -65,6 +65,10 @@ fn a_card_beside_answers_for_its_own_thread() {
     assert!(other.secrets.form("secret-beside").is_none(), "left pane");
     assert_eq!(&*other.draft.text, "");
 
+    // One card at a time stands over the field: on to the one that asks for a link.
+    let next = path_in(&runtime, right, "pill:", "/ask-after");
+    runtime.click(&next);
+    settle(&mut runtime);
     // Its dialog is drawn for the pane with the keyboard, so opening it takes that.
     runtime
         .state

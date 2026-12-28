@@ -13,6 +13,7 @@ use crate::callouts;
 use crate::html_view;
 use rune::{Anim, Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
+use talia_native_client::approval_text;
 use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
@@ -489,21 +490,6 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 ..End::default()
             };
             ended(look, line, &end).hover_group()
-        }
-        // Answered above the message field, where there is one.
-        Kind::Secret(asked)
-            if asked.open() && shown.secrets.form(&item.id).is_some() && has_above(shown) =>
-        {
-            let words = approval_text::named(&asked.label);
-            card_waits(item, &icons::KEY, "Secret needed", words, shown)
-        }
-        Kind::Link(asked)
-            if asked.state == link_request::State::Pending
-                && shown.link_cards.card(&item.id).is_some()
-                && has_above(shown) =>
-        {
-            let words = approval_text::line(&asked.reason, 120);
-            card_waits(item, &icons::LINK, "Link requested", words, shown)
         }
         // Answered above the message field, where there is one.
         Kind::Secret(asked)

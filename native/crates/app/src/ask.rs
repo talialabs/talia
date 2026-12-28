@@ -13,6 +13,7 @@ use crate::app::pill::About;
 use crate::app::pill_asks::Shown as Asks;
 use crate::app::{App, Ask, Main};
 use crate::broadcast_view::Mask;
+use crate::forks_view::SIDE_FIELD;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
 use crate::writing_view::words_of;
@@ -202,9 +203,23 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
             .radius(6.0)
             .hover_fill(look.hover)
             .child(text(words).font(TINY_MEDIUM).color(look.text))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_subagent(&thread);
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let Some(main) = app.main_mut() else {
+                    return;
+                };
+                let beside = main.subagent_is_shown(&thread);
+                main.open_subagent(&thread);
+                // Open beside already, nothing more comes: the keyboard goes there.
+                match beside {
+                    true if main.writes_beside(&thread) => {
+                        tx.focus_when_shown(format!("{SIDE_FIELD}{thread}"), false);
+                    }
+                    // It takes no messages: the way back to the subagents, over what it did.
+                    true => {
+                        let pane = format!("side-pane-{thread}");
+                        tx.focus_when_shown_in(pane, "agent-back", false);
+                    }
+                    false => {}
                 }
             })
     });

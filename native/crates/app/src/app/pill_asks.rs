@@ -96,7 +96,10 @@ impl Main {
 
     /// The thread's own cards that ask for a secret or a link.
     fn open_cards(&self) -> impl Iterator<Item = &Arc<Item>> {
-        let items = self.thread().into_iter().flat_map(|thread| &thread.items);
+        let items = self
+            .thread()
+            .into_iter()
+            .flat_map(|thread| thread.items.iter());
         items.filter(|item| match &item.kind {
             Kind::Secret(asked) => asked.open(),
             Kind::Link(asked) => asked.state == link_request::State::Pending,
@@ -250,7 +253,10 @@ impl Main {
 
     /// What to say of a request that has gone, if it was answered here.
     fn answered_here(&self, request: &str) -> Option<&'static str> {
-        let items = self.thread().into_iter().flat_map(|thread| &thread.items);
+        let items = self
+            .thread()
+            .into_iter()
+            .flat_map(|thread| thread.items.iter());
         for item in items.filter(|item| item.id == request) {
             match &item.kind {
                 Kind::Secret(asked) => {
