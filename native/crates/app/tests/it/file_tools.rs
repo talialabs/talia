@@ -963,6 +963,91 @@ fn a_font_longer_than_the_app_reads_is_told_the_limit() {
         == Some("Font previews are limited to 10 MB. Save it to open in another app.")));
 }
 
+/// A font of a few hundred bytes in which every letter is one glyph of 60000 points: flags that
+/// repeat say that they all stand where they begin.
+fn a_font_of_huge_letters() -> Vec<u8> {
+    const POINTS: u16 = 60_000;
+    let be = |words: &[u16]| -> Vec<u8> { words.iter().flat_map(|w| w.to_be_bytes()).collect() };
+    let mut head = vec![0u8; 54];
+    head[..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+    head[18..20].copy_from_slice(&1000u16.to_be_bytes());
+    let mut hhea = vec![0u8; 36];
+    hhea[1] = 1;
+    hhea[34..].copy_from_slice(&2u16.to_be_bytes());
+    let mut maxp = vec![0u8; 32];
+    maxp[..6].copy_from_slice(&[0, 1, 0, 0, 0, 2]);
+    // A group of one glyph for each letter of ASCII.
+    let mut cmap = be(&[0, 1, 3, 10, 0, 12, 12, 0]);
+    let groups = 0x7e - 0x20 + 1u32;
+    for four in [16 + 12 * groups, 0, groups] {
+        cmap.extend(four.to_be_bytes());
+    }
+    for letter in 0x20..=0x7eu32 {
+        for four in [letter, letter, 1] {
+            cmap.extend(four.to_be_bytes());
+        }
+    }
+    // One contour, no box, no instructions; on the curve, both as before (0x31), repeated.
+    let mut glyf = be(&[1, 0, 0, 0, 0, POINTS - 1, 0]);
+    let mut left = usize::from(POINTS);
+    while left > 0 {
+        let run = left.min(256);
+        glyf.extend([0x39, (run - 1) as u8]);
+        left -= run;
+    }
+    glyf.resize(glyf.len().next_multiple_of(2), 0);
+    let loca = be(&[0, 0, (glyf.len() / 2) as u16]);
+    let tables: [(&[u8; 4], Vec<u8>); 7] = [
+        (b"cmap", cmap),
+        (b"glyf", glyf),
+        (b"head", head),
+        (b"hhea", hhea),
+        (b"hmtx", be(&[500, 0, 500, 0])),
+        (b"loca", loca),
+        (b"maxp", maxp),
+    ];
+    let mut font = be(&[1, 0, 7, 64, 2, 48]);
+    let mut at = 12 + 16 * tables.len();
+    for (tag, table) in &tables {
+        font.extend_from_slice(*tag);
+        for four in [0, at, table.len()] {
+            font.extend((four as u32).to_be_bytes());
+        }
+        at += table.len().next_multiple_of(4);
+    }
+    for (_, table) in tables {
+        font.extend(table);
+        font.resize(font.len().next_multiple_of(4), 0);
+    }
+    font
+}
+
+#[test]
+fn a_font_that_would_draw_too_much_is_not_drawn() {
+    let mut runtime = scene("file-font");
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
+    settle(&mut runtime);
+    let number = calls(&runtime, "assets.createUrl")[before].0;
+    let url = json!({"relativeUrl": "/api/assets/token/lamp.ttf", "expiresAt": 1});
+    answered(&mut runtime, number, url);
+    let number = last_fetch(&runtime);
+    let font = a_font_of_huge_letters();
+    assert!(font.len() < 2000, "{}", font.len());
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let file = Ok(talia_native_client::attached::File {
+            bytes: font.into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
+        == Some("The font is damaged or unsupported. Save it to open in another app.")));
+}
+
 /// The number of the last file asked for.
 fn last_fetch(runtime: &Runtime<App>) -> u64 {
     let talia_native::app::Server::Scripted(actions) = &main_of(runtime).server else {
@@ -1016,8 +1101,11 @@ fn a_long_link_of_an_archive_stays_left_of_the_size() {
     let size = (elements.iter())
         .find(|one| one.text.as_deref() == Some("Size"))
         .expect("the column");
+    // It takes the room of its column, and no more.
+    let end = name.rect[0] + name.rect[2];
+    let column = size.rect[0] + size.rect[2] - 72.0;
     assert!(
-        name.rect[0] + name.rect[2] <= size.rect[0],
+        end <= size.rect[0] && end >= column - 20.0,
         "{:?} {:?}",
         name.rect,
         size.rect

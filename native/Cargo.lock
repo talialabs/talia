@@ -5281,6 +5281,7 @@ dependencies = [
  "ring",
  "rqrr",
  "rune",
+ "rune-font",
  "rune-host",
  "rune-kit-core",
  "rune-notify",

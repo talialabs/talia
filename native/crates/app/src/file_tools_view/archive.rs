@@ -143,7 +143,8 @@ fn head(look: &Look, path: &str, words: &str, up: Option<String>, count: Option<
         .children(count)
 }
 
-fn columns(look: &Look, name: El, size: String, date: String) -> El {
+/// A row of the list: what stands in the column of the names, then the two others.
+fn columns(look: &Look, name: impl IntoIterator<Item = El>, size: String, date: String) -> El {
     let cell = |words: String, width: f32| {
         let words = text(words).font(TINY).color(look.muted).truncate();
         row().w(width).justify_end().child(words)
@@ -160,7 +161,7 @@ fn columns(look: &Look, name: El, size: String, date: String) -> El {
                 .min_w(0.0)
                 .gap(6.0)
                 .items_center()
-                .child(name),
+                .children(name),
         )
         .child(cell(size, SIZE))
         .child(cell(date, DATE))
@@ -170,7 +171,7 @@ fn list(app: &App, main: &Main, path: &str, folder: &str, listed: Rc<Vec<Row>>, 
     let look = app.look(dark);
     let titles = columns(
         look,
-        text("Name").font(TINY).color(look.muted),
+        [text("Name").font(TINY).color(look.muted)],
         "Size".to_owned(),
         "Modified".to_owned(),
     );
@@ -230,16 +231,11 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
         |(year, month, day)| format!("{year}-{month:02}-{day:02}"),
     );
     let size = attached::bytes(entry.size);
-    let shown = columns(
-        look,
-        row().grow(1.0).gap(6.0).min_w(0.0).child(sign).child(words),
-        size,
-        date,
-    )
-    .role("listitem")
-    .focusable(true)
-    .label(said)
-    .hover_fill(look.hover);
+    let shown = columns(look, [sign, words], size, date)
+        .role("listitem")
+        .focusable(true)
+        .label(said)
+        .hover_fill(look.hover);
     let (of, path, index) = (of.to_owned(), entry.path.clone(), entry.entry);
     shown.on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {

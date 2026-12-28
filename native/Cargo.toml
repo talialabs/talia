@@ -158,6 +158,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
 # For the bytes of Rune's own Inter, which the words drawn on a picture are painted with, and to
 # unpack a WOFF2 file that the File tab shows a sample of.
 rune-text-fonts = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["embedded-sans", "woff2"] }
+# To count what a font of the File tab would draw before it is drawn.
+rune-font = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
 # Only for the repair in `vendor/rune-host` that `main` calls on Linux, and for a test.
 rune-host = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
