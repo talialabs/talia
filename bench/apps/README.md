@@ -46,6 +46,10 @@ is exact to one picture of a 60 Hz display, 17 ms.
   with the three seconds before it (75 in the step after a quiet minute, whose download the table does not show), and for the first opening of the pictures also until those in sight are whole and ten seconds later. So a picture that an app shows from its own disk is
   seen there, also after it was quit and started; what an app loads during that start itself is not in the number. The group
   is the last of a round, after what the memory is counted for, and begins from the kept home again.
+- **The first video** is the first that the app has ever shown on that computer, because the kept home knows of none. On Linux both
+  the system and talia then make things that stay on the disk: GStreamer its list of plugins, and, where there is no graphics
+  chip, as on GitHub's machines, the programs that draw in its place. A person meets that once. The row after a quit and a start is
+  what every other day is like.
 - **After a quiet minute.** An app has connections open from what it fetched a moment ago, and a thread that is opened soon after a
   start uses them. So the thread of pictures is opened for the first time once more, from the kept home, after both apps were left alone
   for 75 seconds: talia closes a connection that nobody used for a minute. Only with the server on another machine; on the same one a

@@ -90,6 +90,7 @@ export const TABLE = [
     ["Received when it is opened after such a start", "pictures-restarted", (r) => r.received_mb, tenth],
     ["Thread with a video, first time, until its first picture stands", "video-first", still, second],
     ["The same, again", "video-again", still, second],
+    ["The same, after the app was quit and started", "video-restarted", still, second],
     ["Received, the video, first time", "video-first", (r) => r.received_mb, tenth],
   ]],
   ["While agents answer", [
