@@ -427,6 +427,7 @@ impl Main {
         self.sync_upkeep();
         self.sync_secrets_page();
         self.sync_fault_reports();
+        self.generators_opened();
         self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();

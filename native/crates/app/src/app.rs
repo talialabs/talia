@@ -2675,6 +2675,7 @@ impl Main {
             if !was {
                 main.own_pages_reconnected();
                 main.voice_reconnected();
+                main.generators_opened();
                 main.project_page_reconnected();
                 main.load_shown_pull();
                 main.guide_reconnected();

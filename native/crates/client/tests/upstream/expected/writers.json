@@ -1,0 +1,3509 @@
+[
+ {
+  "name": "accounts alone",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/fog",
+     "sea/buoy"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a generator",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   }
+  },
+  "lists": {
+   "openai": {
+    "models": [
+     {
+      "id": "gpt-6-luna",
+      "name": "GPT 6 Luna"
+     },
+     {
+      "id": "wave-1",
+      "name": "Wave"
+     }
+    ]
+   }
+  },
+  "chosen": {
+   "instanceId": "openai",
+   "model": "wave-1"
+  },
+  "held": [
+   {
+    "instanceId": "openai",
+    "model": "wave-1"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "openai",
+    "driver": "openai",
+    "name": "OpenAI",
+    "models": [
+     "gpt-6-luna",
+     "wave-1"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "openai",
+   "model": "wave-1"
+  }
+ },
+ {
+  "name": "a generator that is off",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": false
+    }
+   }
+  },
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a list on its way",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   }
+  },
+  "chosen": {
+   "instanceId": "openai",
+   "model": "wave-1"
+  },
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "openai",
+    "model": "wave-1"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "openai",
+    "driver": "openai",
+    "name": "OpenAI",
+    "models": [
+     "wave-1"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "openai",
+   "model": "wave-1"
+  }
+ },
+ {
+  "name": "a list that failed",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   }
+  },
+  "lists": {
+   "openai": {
+    "failed": "No answer."
+   }
+  },
+  "chosen": {
+   "instanceId": "openai",
+   "model": "wave-1"
+  },
+  "held": [
+   {
+    "instanceId": "openai",
+    "model": "wave-1"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "openai",
+    "driver": "openai",
+    "name": "OpenAI",
+    "models": [
+     "wave-1"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "openai",
+   "model": "wave-1"
+  }
+ },
+ {
+  "name": "a list without the chosen model",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   }
+  },
+  "lists": {
+   "openai": {
+    "models": [
+     {
+      "id": "gpt-6-luna",
+      "name": "GPT 6 Luna"
+     },
+     {
+      "id": "wave-1",
+      "name": "Wave"
+     }
+    ]
+   }
+  },
+  "chosen": {
+   "instanceId": "openai",
+   "model": "old"
+  },
+  "held": [
+   {
+    "instanceId": "openai",
+    "model": "old"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "openai",
+    "driver": "openai",
+    "name": "OpenAI",
+    "models": [
+     "gpt-6-luna",
+     "wave-1",
+     "old"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "openai",
+   "model": "old"
+  }
+ },
+ {
+  "name": "the model in use elsewhere",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   }
+  },
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   {
+    "instanceId": "openai",
+    "model": "wave-9"
+   }
+  ],
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "lists": {},
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "openai",
+    "driver": "openai",
+    "name": "OpenAI",
+    "models": [
+     "wave-9"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a generator with the id of an account",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "pi": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true,
+     "label": "Mine"
+    }
+   }
+  },
+  "lists": {
+   "pi": {
+    "models": [
+     {
+      "id": "gpt-6-luna",
+      "name": "GPT 6 Luna"
+     },
+     {
+      "id": "wave-1",
+      "name": "Wave"
+     }
+    ]
+   }
+  },
+  "chosen": {
+   "instanceId": "pi",
+   "model": "wave-1"
+  },
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "wave-1"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "openai",
+    "name": "Mine",
+    "models": [
+     "gpt-6-luna",
+     "wave-1"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "wave-1"
+  }
+ },
+ {
+  "name": "one that is off with the id of an account",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "pi": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": false
+    }
+   }
+  },
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "two generators",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "textGenerators": {
+    "openai": {
+     "kind": "openaiCompatible",
+     "baseUrl": "https://api.openai.com/v1",
+     "apiKey": "",
+     "enabled": true
+    },
+    "mine": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://localhost:11434/v1",
+     "apiKey": "",
+     "enabled": true,
+     "label": "Local"
+    }
+   }
+  },
+  "lists": {
+   "openai": {
+    "models": [
+     {
+      "id": "gpt-6-luna",
+      "name": "GPT 6 Luna"
+     },
+     {
+      "id": "wave-1",
+      "name": "Wave"
+     }
+    ]
+   },
+   "mine": {
+    "models": []
+   }
+  },
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "openai",
+    "driver": "openai",
+    "name": "OpenAI",
+    "models": [
+     "gpt-6-luna",
+     "wave-1"
+    ]
+   },
+   {
+    "instance": "mine",
+    "driver": "ollama",
+    "name": "Local",
+    "models": []
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an account that writes none",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": [],
+    "supportsTextGeneration": false
+   }
+  ],
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "single models that write none",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/buoy",
+     "sea/fog"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "the chosen one writes none",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/tide",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/tide",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/buoy",
+     "sea/fog"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "sea/fog"
+  }
+ },
+ {
+  "name": "its options go along",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/tide",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/tide",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/buoy"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "sea/buoy",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an option the other lacks",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/tide",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "huge"
+    },
+    {
+     "id": "other",
+     "value": true
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/tide",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "huge"
+     },
+     {
+      "id": "other",
+      "value": true
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/buoy"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "sea/buoy",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "medium"
+    }
+   ]
+  }
+ },
+ {
+  "name": "the default writes none",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true,
+      "supportsTextGeneration": false
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/fog"
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/fog"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/buoy"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "sea/buoy"
+  }
+ },
+ {
+  "name": "the person's order",
+  "providers": [
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "slug": "sea/reef",
+      "name": "Reef",
+      "isCustom": false,
+      "capabilities": null
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerModelPreferences": {
+    "pi": {
+     "hiddenModels": [],
+     "modelOrder": [
+      "sea/reef"
+     ]
+    }
+   }
+  },
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/tide"
+  },
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/tide"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/reef",
+     "sea/buoy"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "sea/reef"
+  }
+ },
+ {
+  "name": "the others are hidden",
+  "providers": [
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "slug": "sea/fog",
+      "name": "Fog",
+      "isCustom": false,
+      "capabilities": null,
+      "isDefault": true
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerModelPreferences": {
+    "pi": {
+     "hiddenModels": [
+      "sea/buoy",
+      "sea/fog"
+     ],
+     "modelOrder": []
+    }
+   }
+  },
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/tide"
+  },
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/tide"
+   }
+  ],
+  "offered": [
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": []
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "sea/buoy"
+  }
+ },
+ {
+  "name": "none writes",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/tide",
+      "name": "Tide",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "supportsTextGeneration": false
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/tide",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/tide",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": []
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": ""
+  }
+ },
+ {
+  "name": "the program's own for texts",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true,
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "gpt-6-terra",
+      "name": "GPT-6 Terra",
+      "isCustom": false,
+      "capabilities": null
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-terra",
+     "gpt-6-luna"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-luna",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ },
+ {
+  "name": "that one is hidden",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true,
+      "supportsTextGeneration": false
+     },
+     {
+      "slug": "gpt-6-terra",
+      "name": "GPT-6 Terra",
+      "isCustom": false,
+      "capabilities": null
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "settings": {
+   "providerModelPreferences": {
+    "codex": {
+     "hiddenModels": [
+      "gpt-6-luna"
+     ],
+     "modelOrder": []
+    }
+   }
+  },
+  "chosen": {
+   "instanceId": "codex",
+   "model": "gpt-6-sol",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-terra"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "codex",
+   "model": "gpt-6-terra"
+  }
+ },
+ {
+  "name": "the chosen one is gone",
+  "providers": [
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "slug": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      },
+      "isDefault": true
+     },
+     {
+      "slug": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   },
+   {
+    "instanceId": "pi",
+    "driver": "pi",
+    "displayName": "Pi",
+    "models": [
+     {
+      "slug": "sea/buoy",
+      "name": "Buoy",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "type": "select",
+         "label": "Effort",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "slashCommands": [],
+    "skills": []
+   }
+  ],
+  "chosen": {
+   "instanceId": "pi",
+   "model": "sea/gone",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  },
+  "settings": {},
+  "lists": {},
+  "held": [
+   {
+    "instanceId": "pi",
+    "model": "sea/gone",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   }
+  ],
+  "offered": [
+   {
+    "instance": "codex",
+    "driver": "codex",
+    "name": "Codex",
+    "models": [
+     "gpt-6-sol",
+     "gpt-6-luna"
+    ]
+   },
+   {
+    "instance": "pi",
+    "driver": "pi",
+    "name": "Pi",
+    "models": [
+     "sea/buoy"
+    ]
+   }
+  ],
+  "shown": {
+   "instanceId": "pi",
+   "model": "sea/buoy",
+   "options": [
+    {
+     "id": "reasoningEffort",
+     "value": "high"
+    }
+   ]
+  }
+ }
+]

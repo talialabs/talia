@@ -17,6 +17,7 @@ use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::UPDATE;
 use talia_native_client::text_generators::Generator;
 use talia_native_client::wire::ModelSelection;
+use talia_native_client::writers;
 
 use super::access_copies::is_access;
 use super::device_settings::Tool;
@@ -56,6 +57,8 @@ pub(crate) struct Elsewhere {
     generators: Vec<Generator>,
     /// The accounts that cannot do a job.
     cannot: Vec<(Job, String)>,
+    /// The single models that write no text, each with its account.
+    mute: Vec<(String, String)>,
     /// It can clone a folder, as only a Mac can.
     clones: bool,
 }
@@ -63,7 +66,7 @@ pub(crate) struct Elsewhere {
 impl Elsewhere {
     fn of(main: &Main) -> Self {
         let providers = main.server_config().value()["providers"].as_array();
-        let mut cannot = Vec::new();
+        let (mut cannot, mut mute) = (Vec::new(), Vec::new());
         for one in providers.into_iter().flatten() {
             let off = one["availability"] == "unavailable";
             for job in [Job::Agent, Job::Writes, Job::Investigates] {
@@ -72,12 +75,14 @@ impl Elsewhere {
                     cannot.push((job, id.to_owned()));
                 }
             }
+            mute.extend(writers::mute(one));
         }
         Self {
             name: main.environment.clone(),
             catalog: Arc::clone(&main.view.catalog),
             generators: main.generators(),
             cannot,
+            mute,
             clones: main.clones_folders(),
         }
     }
@@ -96,8 +101,7 @@ impl Elsewhere {
 
     /// Whether the model of the page's machine is there and can do the job: of the same program,
     /// or for a text generator, which `api` is there, behind the same address
-    /// (`useScopedModelDisabledReason`). Unlike there, a model that is hidden on that server counts,
-    /// and so does a single one that writes no text.
+    /// (`useScopedModelDisabledReason`). Unlike there, a model that is hidden on that server counts.
     pub(crate) fn can(
         &self,
         job: Job,
@@ -105,6 +109,8 @@ impl Elsewhere {
         api: Option<&Generator>,
     ) -> bool {
         let same = self.generators.iter().find(|one| one.id == instance);
+        let is_it = |(id, model): &(String, String)| id == instance && model == slug;
+        let writes = || job == Job::Agent || !self.mute.iter().any(is_it);
         match (api, same) {
             // Its models are not known from here.
             (Some(api), Some(one)) => {
@@ -116,6 +122,7 @@ impl Elsewhere {
                 // One that is not ready lists what it had, as in the web app.
                 on.is_some_and(|one| one.driver == driver)
                     && self.has(instance, slug)
+                    && writes()
                     && !{ self.cannot.iter() }.any(|(of, id)| *of == job && id == instance)
             }
             _ => false,
@@ -128,6 +135,7 @@ impl PartialEq for Elsewhere {
         self.name == other.name
             && self.generators == other.generators
             && self.cannot == other.cannot
+            && self.mute == other.mute
             && self.clones == other.clones
             && Arc::ptr_eq(&self.catalog, &other.catalog)
     }

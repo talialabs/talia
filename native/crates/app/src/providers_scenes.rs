@@ -358,7 +358,7 @@ fn generators(app: &mut App, dark: bool) {
     }
 }
 
-fn some_models() -> Vec<Model> {
+pub(crate) fn some_models() -> Vec<Model> {
     let model = |id: &str, name: &str| Model {
         id: id.to_owned(),
         name: name.to_owned(),

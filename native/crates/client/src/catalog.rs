@@ -28,6 +28,8 @@ pub struct Catalog {
     left_out: Vec<Provider>,
     /// The instances that are turned off or unavailable.
     locked: Vec<String>,
+    /// The models that were left out as they write no text, each with its instance.
+    pub(crate) mute: Vec<(String, String)>,
 }
 
 /// What the model button says of a selection, and the model whose options stand beside it.
@@ -62,9 +64,9 @@ pub struct Provider {
     /// Those the lists no longer offer, which a subagent may have run on.
     pub legacy: Vec<Model>,
     /// The models a person has hidden, which are for no new choice.
-    hidden: Vec<String>,
+    pub(crate) hidden: Vec<String>,
     /// The model taken where the wanted one is in no list: the default, else the first shown.
-    usual: Option<String>,
+    pub(crate) usual: Option<String>,
     /// The access modes it takes.
     pub modes: Vec<&'static str>,
     /// Its commands and skills.
@@ -174,6 +176,7 @@ impl Catalog {
             list: ModelList::read(config),
             left_out,
             locked,
+            mute: Vec::new(),
         }
     }
 

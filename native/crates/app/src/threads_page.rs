@@ -22,7 +22,6 @@ use crate::preferences_view::{
 };
 use crate::settings_page::{Pick, card, heading, pick, setting_noted};
 use crate::snooze_options_view;
-use crate::trackers_writing_view::able;
 
 const DEFAULT: &str = "defaultModelSelection";
 const FALLBACK: &str = "fallbackModelSelection";
@@ -143,7 +142,7 @@ fn text_model() -> Place {
         ..Place::new(
             "text-model",
             "Text generation model",
-            |main| Offer::of(&main.scoped_config(), TEXT, Job::Writes),
+            |main| Offer::of(main, &main.scoped_config(), TEXT, Job::Writes),
             saves(TEXT),
         )
     }
@@ -358,7 +357,6 @@ fn start_from_remote_row(look: &Look, main: &Main, defaults: &Defaults) -> El {
 fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
     const KEY: &str = TEXT;
     let kept = &config.settings()[KEY];
-    let current = settings::selection(kept);
     let changed = !kept.is_null() && *kept != settings::text_generation_default();
     let back = way_back(
         look,
@@ -368,15 +366,16 @@ fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) ->
         changed,
         |main| main.change_scoped(KEY, settings::text_generation_default()),
     );
-    let catalog = able(config, Job::Writes);
-    let controls = controls(look, main, layer, text_model(), &catalog, current.as_ref());
+    let Offer { catalog, chosen } = Offer::of(main, config, KEY, Job::Writes);
+    let controls = controls(look, main, layer, text_model(), &catalog, chosen.as_ref());
     row_of(
         look,
         main,
         ("text-generation-model", KEY),
         (
             "Text generation model",
-            "For thread titles and other generated text. Source control has its own setting.",
+            "For thread titles and other generated text. Source control has its own setting. \
+             Text generators from Providers also appear here.",
         ),
         back,
         controls,

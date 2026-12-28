@@ -2,11 +2,10 @@
 
 use rune::{El, Tx, col, row, text};
 use rune_kit::{SelectOption, TextArea, TextInput};
-use talia_native_client::catalog::{self, Catalog};
+use talia_native_client::catalog;
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
-use talia_native_client::settings::{self, Config};
-use talia_native_client::wire::ModelSelection;
+use talia_native_client::settings::Config;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
@@ -18,7 +17,7 @@ use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
 use crate::prose::Prose as _;
 use crate::settings_page::{app_select, setting, switch};
-use crate::trackers_writing_view::{Own, able, model_row, seed};
+use crate::trackers_writing_view::{Own, model_row, seed};
 use crate::voice_page_view::lines;
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
@@ -320,11 +319,9 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     if !main.server_config().loaded() {
         return None;
     }
-    let config = main.scoped_config();
-    let catalog = able(&config, Job::Writes);
-    let config = cleaning_with(main, config, &catalog, KEY);
+    let (config, offer) = cleaning_with(main, KEY);
     let start = seed(
-        &catalog,
+        &offer.catalog,
         &[&config.settings()["textGenerationModelSelection"]],
     );
     let own = Own {
@@ -341,51 +338,26 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
             ..Place::new(
                 "cleanup-model",
                 "Cleanup model",
-                |main| {
-                    let config = main.scoped_config();
-                    let catalog = able(&config, Job::Writes);
-                    let config = cleaning_with(main, config, &catalog, KEY);
-                    let chosen = settings::selection(&config.settings()[KEY]);
-                    Offer { catalog, chosen }
-                },
+                |main| cleaning_with(main, KEY).1,
                 saves(KEY),
             )
         },
         locked: main.voice_setting_off(KEY),
     };
-    Some(model_row(look, main, layer, &config, &catalog, start, own))
+    Some(model_row(look, main, layer, &config, &offer, start, own))
 }
 
-/// The configuration as the row reads it: the server cleans with the text generation model while
-/// the chosen model's provider is off or gone (`resolveSpeechPostProcessingModelSelection`), and
-/// the transcript goes where that one is.
-fn cleaning_with(main: &Main, config: Config, catalog: &Catalog, key: &str) -> Config {
-    let generators = main.generators();
-    let usable = |one: &ModelSelection| {
-        let id = one.instance_id.as_str();
-        let providers = config.value()["providers"].as_array();
-        let gone = (providers.into_iter().flatten()).any(|provider| {
-            provider["instanceId"] == id && provider["availability"] == "unavailable"
-        });
-        match generators.iter().find(|generator| generator.id == id) {
-            Some(generator) => generator.enabled(),
-            None => !gone && catalog.provider(id).is_some(),
-        }
+/// The configuration as the row reads it, and what the row offers. The transcript goes where the
+/// model is that cleans, which need not be the chosen one.
+fn cleaning_with(main: &Main, key: &str) -> (Config, Offer) {
+    let config = main.scoped_config();
+    let offer = Offer::of(main, &config, key, Job::Writes);
+    let Some(one) = &offer.chosen else {
+        return (config, offer);
     };
-    let kept = config.settings();
-    if settings::selection(&kept[key]).is_none_or(|one| usable(&one)) {
-        return config;
-    }
-    let other = &kept["textGenerationModelSelection"];
-    let other = settings::selection(other)
-        .filter(|one| usable(one))
-        .or_else(|| seed(catalog, &[other]));
-    let Some(other) = other else {
-        return config;
-    };
-    let mut shown = kept.clone();
-    shown[key] = catalog::selection(&other);
-    config.with_settings(shown)
+    let mut shown = config.settings().clone();
+    shown[key] = catalog::selection(one);
+    (config.with_settings(shown), offer)
 }
 
 /// Built-in instructions, or the person's own.

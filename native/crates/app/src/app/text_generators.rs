@@ -6,13 +6,14 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use rune::TextEdit;
-use serde_json::{Value, json};
+use serde_json::Value;
 use talia_native_client::catalog::Catalog;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::providers::{self, Reference};
-use talia_native_client::settings::UPDATE;
+use talia_native_client::settings::{Config, UPDATE};
 use talia_native_client::text_generators::{self as rules, Generator, Model, Preset};
 use talia_native_client::wire::ModelSelection;
+use talia_native_client::writers::{self, Known};
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
@@ -162,9 +163,31 @@ impl Main {
         if state.wizard.take().is_some() {
             self.close_choice();
         }
-        // The page of the reports offers their models too.
-        if self.own_settings_page() != Some(Page::Reports) {
+        if self.offers_generators() {
+            // Also one that was added elsewhere while the page is open.
+            self.load_task_lists(false);
+        } else {
             self.generators.lists.clear();
+        }
+    }
+
+    /// Whether a setting of the open page offers their models. The providers page asks for them
+    /// itself, when one is opened there.
+    fn offers_generators(&self) -> bool {
+        let page = self.own_settings_page();
+        page.is_some_and(|page| {
+            matches!(
+                page,
+                Page::Reports | Page::Threads | Page::SourceControl | Page::Voice
+            )
+        })
+    }
+
+    /// A page was opened that may offer their models, or the server is back: a list that did not
+    /// come is asked for again.
+    pub(super) fn generators_opened(&mut self) {
+        if self.offers_generators() {
+            self.load_task_lists(true);
         }
     }
 
@@ -544,7 +567,7 @@ impl Main {
             wizard.saved = Some(id);
             wizard.count = count;
             wizard.step = 1;
-            self.load_task_lists();
+            self.load_task_lists(true);
         }
     }
 
@@ -582,11 +605,16 @@ impl Main {
         });
     }
 
-    /// The lists the pickers offer from that are not there yet.
-    pub(super) fn load_task_lists(&mut self) {
+    /// Asks for the lists the pickers offer from that are not there yet; for those that failed only
+    /// `again`.
+    fn load_task_lists(&mut self, again: bool) {
         for one in self.generators() {
-            let ready = matches!(self.generators.lists.get(&one.id), Some(List::Ready(_)));
-            if one.enabled() && !ready {
+            let wanted = match self.generators.lists.get(&one.id) {
+                Some(List::Failed(_)) => again,
+                Some(List::Ready(_) | List::Loading) => false,
+                None => true,
+            };
+            if one.enabled() && wanted {
                 self.load_generator_models(&one.id);
             }
         }
@@ -661,56 +689,26 @@ impl Main {
         }
     }
 
-    /// The models a text can be written with: those of the providers that write text, then those of
-    /// the generators that are on, which stand in for a provider of the same id
-    /// (`useTextGenerationTargets`). `held` is the one in use, which stays while its generator's
-    /// list loads, or when the list lost it.
+    /// The models that can do `job`, as `config` has them, for a setting that writes a text. The
+    /// generators that are on are among them where the job is only to write. `held`: the models in
+    /// use, which stay while their generator's list loads, or when the list lost them.
     #[must_use]
-    pub(crate) fn writers(&self, held: Option<&ModelSelection>) -> Catalog {
-        let generators = self.generators();
-        let config = self.server_config().value();
-        let replaced = |one: &Value| generators.iter().any(|api| one["instanceId"] == api.id);
-        let known = config["providers"].as_array().into_iter().flatten();
-        let mut providers: Vec<Value> = known
-            .filter(|one| Job::Writes.is_for(one) && !replaced(one))
-            .cloned()
-            .collect();
-        for one in generators.iter().filter(|one| one.enabled()) {
-            let list = self.generators.lists.get(&one.id);
-            let mut models: Vec<Value> = match list {
-                Some(List::Ready(models)) => { models.iter() }
-                    .map(|model| json!({"slug": model.id, "name": model.name}))
-                    .collect(),
-                _ => Vec::new(),
+    pub(crate) fn writers(&self, config: &Config, job: Job, held: &[ModelSelection]) -> Catalog {
+        let generators = match job {
+            Job::Writes => self.generators(),
+            // They read no checkout.
+            Job::Investigates | Job::Agent => Vec::new(),
+        };
+        let known = |one: Generator| {
+            let known = match self.generators.lists.get(&one.id) {
+                Some(List::Ready(models)) => Known::Models(models),
+                Some(List::Failed(why)) => Known::Failed(why),
+                Some(List::Loading) | None => Known::Nothing,
             };
-            let held = held.filter(|held| held.instance_id == one.id && !held.model.is_empty());
-            if let Some(held) = held.filter(|held| models.iter().all(|it| it["slug"] != held.model))
-            {
-                models.push(json!({"slug": held.model, "name": held.model}));
-            }
-            let mut provider = json!({
-                "instanceId": one.id,
-                "driver": rules::brand(one.kind(), one.base_url()),
-                "displayName": one.name(),
-                "enabled": true,
-                "installed": true,
-                "status": "ready",
-                "models": models,
-            });
-            if let Some(List::Failed(why)) = list {
-                provider["status"] = "error".into();
-                provider["message"] = why.as_str().into();
-            }
-            providers.push(provider);
-        }
-        let kept = &config["settings"];
-        Catalog::read(&json!({
-            "providers": providers,
-            "settings": {
-                "favorites": kept["favorites"],
-                "providerModelPreferences": kept["providerModelPreferences"],
-            },
-        }))
+            (one, known)
+        };
+        let generators: Vec<_> = generators.into_iter().map(known).collect();
+        writers::catalog(config.value(), |one| job.is_for(one), &generators, held)
     }
 
     pub fn choose_writer_model(&mut self, key: &'static str, instance: &str, model: &str) {
