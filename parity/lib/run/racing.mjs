@@ -164,7 +164,7 @@ const TOOLS = new Map(
     .map((line) => line.split(" ")),
 );
 const WHOSE =
-  "(?:The tools of the MCP server `talia` are talia's own,|When you cannot go on without an answer that only the user can give,)[^\n]*";
+  "(?:The tools of the MCP server `talia` are talia's own,|When you cannot go on without a decision that only the user can make,)[^\n]*";
 const WHOSE_TOOLS = new RegExp(`\n\n${WHOSE}|\n${WHOSE}\n|${WHOSE}\n\n`, "g");
 const inTalias = (text) =>
   text

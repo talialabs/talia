@@ -14,7 +14,7 @@ use talia_codex::Host;
 use talia_codex::managed::{Account, Login, Logins, Managed, Program, Programs};
 use talia_codex_client::{Command, Error};
 use talia_kernel::{DriverFactory, RunningProgram, SignInPass, TextGenerator, TextQuestion};
-use talia_model::{ModelSelection, ProviderInstanceId, ProviderThread};
+use talia_model::{ModelSelection, ProviderInstanceId, ProviderInteractionMode, ProviderThread};
 use talia_provider::{
     McpSession, McpSessions, McpTools, OpenSession, Secret, StartTurn, TurnMessage,
 };
@@ -624,6 +624,36 @@ async fn a_turn_leaves_out_what_is_refused() {
     assert_eq!(json!(sections(&own)), recorded["orchestration"]);
     assert_eq!(json!(sections(&shared)), recorded["orchestration_alone"]);
     assert_ne!(own, shared);
+}
+
+/// `request_user_input` works in Plan mode only.
+#[tokio::test]
+async fn a_turn_is_told_how_to_ask_by_its_mode() {
+    for (mode, told) in [
+        (
+            ProviderInteractionMode::Default,
+            talia_agent_names::ASK_CODEX,
+        ),
+        (
+            ProviderInteractionMode::Plan,
+            talia_agent_names::ASK_CODEX_PLAN,
+        ),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let (factory, mut codexes) = factory_with(home.path(), 1, |host| host.mcp = mcp());
+        let codex = &mut codexes[0];
+        let session = crate::codex::session(&factory, "codex", &json!({}), codex).await;
+        let (thread, ()) = tokio::join!(
+            session.ensure_thread(ensure()),
+            codex.answers("thread/start", native()),
+        );
+        let mut turn = turn(thread.unwrap());
+        turn.runtime_policy.interaction_mode = mode;
+        let started = json!({ "turn": { "id": "turn", "status": "inProgress", "items": [] } });
+        let (_, params) =
+            tokio::join!(session.start_turn(turn), codex.takes("turn/start", started),);
+        assert_eq!(params["additionalContext"]["talia_asking"]["value"], told);
+    }
 }
 
 /// The Codex that stays to tell the skills of folders has the program, and
