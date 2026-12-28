@@ -5,8 +5,10 @@
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{ColorPicker, Select, SelectOption, TextInput};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
 use talia_native_client::settings::Provider;
+use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::agent_sign;
@@ -1003,6 +1005,29 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         vec![variables(look, main, layer, &sources, editor)],
     ));
     sections
+}
+
+/// When the providers were last looked at, and pressed to look again.
+pub(crate) fn refresh_button(look: &Look, main: &Main, now: Millis) -> El {
+    let busy = main.refreshing_providers();
+    let checked = main.providers_checked(now);
+    let words = match &checked {
+        _ if busy => "Refreshing providers",
+        Some(checked) => checked,
+        None => "Refresh",
+    };
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .icon(&icons::ROTATE)
+        .turning(busy)
+        .disabled(busy || !connected)
+        .help("Refresh provider status")
+        .build(look.paint())
+        .on_press(App::refresh_providers)
+        .label(format!("Refresh provider status. {words}"))
+        .key("providers-refresh")
 }
 
 /// The "Add provider" press beside the page's title.

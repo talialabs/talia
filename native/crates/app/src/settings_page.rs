@@ -6,6 +6,7 @@ use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::providers::is_saved;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
+use talia_native_client::time::Millis;
 use talia_native_client::updates as update;
 use talia_native_parts::button::{IconButton, Square};
 
@@ -365,7 +366,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                 let part = crate::read_aloud_view::settings(look, app, main, layer);
                 preferences_view::around(look, main, "read-aloud", part)
             })),
-        Page::Providers => providers(look, main, layer),
+        Page::Providers => providers(look, main, layer, app.now),
         Page::Threads => threads_page::threads(look, app, main, column, layer),
         Page::Scheduled => scheduled_view::page(look, app, main, layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, layer),
@@ -1161,7 +1162,7 @@ fn provider_line(look: &Look, main: &Main, one: &Provider, locked: bool) -> El {
 
 /// The list of providers, or the one that is open in its place, as a step with a way back
 /// (`ProviderSettingsPanel`).
-fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+fn providers(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
     let all = settings::providers(main.server_config());
     let locked = main.providers_read_only();
     let loaded = main.server_config().loaded();
@@ -1198,8 +1199,10 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let adds = loaded && !locked;
     let title = row()
         .key("providers-title")
+        .flex_wrap()
         .items_center()
         .child(heading(look, "Providers").grow(1.0))
+        .children(loaded.then(|| providers_view::refresh_button(look, main, now)))
         .children(updates_view::update_all(look, main))
         .children(adds.then(|| providers_view::add_button(look)));
     let mut lines: Vec<El> = { all.iter() }
