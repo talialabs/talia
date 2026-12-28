@@ -476,7 +476,8 @@ fn pinched(event: &MagnifyEvent) -> f32 {
         // Chromium's `touchpad_pinch_event_queue.cc`. No pinch makes it smaller than nothing.
         return -100.0 * (1.0 + event.delta).max(0.01).ln();
     }
-    // It was one, which Rune has made into a scale (`pinch_wheel`): back to its points.
+    // It was one, which Rune has made into a scale (`pinch_wheel`): back to a wheel's size,
+    // without the app's own zoom.
     event
         .ticks
         .map_or(-200.0 * event.delta, |ticks| -120.0 * ticks)

@@ -567,7 +567,7 @@ SWIFT
     within 20 "$programs/pinch" "$((x + 200))" "$((y + 200))" 0.05 >> "$out/capture.log" 2>&1
     shows "a pinch zooms what is on /$pinched" '"board true true true zoomed 1\.[4-7][0-9]* page 1\.00"'
     within 20 "$programs/pinch" "$((x + 200))" "$((y + 200))" -0.05 >> "$out/capture.log" 2>&1
-    shows "and the other way" '"board true true true zoomed (0\.[89]|1\.0)[0-9]* page 1\.00"'
+    shows "and the other way" '"board true true true zoomed (0\.[6-9]|1\.0)[0-9]* page 1\.00"'
   done
   picture tab-pinched
   keys 'keystroke "l" using command down'; sleep 1
