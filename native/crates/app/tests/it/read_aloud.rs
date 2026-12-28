@@ -8,11 +8,12 @@ use talia_native::app::settings::Page;
 use talia_native::read_aloud_scenes::{self, Told, asked, recorded, timed, worded};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
-use talia_native_client::read_aloud::{Ask, Provider};
+use talia_native_client::read_aloud::{Ask, Catalog, Heard, Provider};
+use talia_native_client::{Action, Event};
 
 use crate::dictation::pick;
 use crate::settle;
-use crate::window::{main_of, toasted};
+use crate::window::{actions, main_of, toasted};
 
 const ANSWER: &str = "It **works** now. See `src/lamp.rs:12`.";
 
@@ -364,4 +365,60 @@ fn the_thread_follows_the_word_until_scrolled_and_jumps_back_when_asked() {
     settle(&mut runtime);
     assert!(!at_end(&runtime), "the jump did not go to the word");
     assert!(runtime.find("read-jump").is_none());
+}
+
+#[test]
+fn the_word_timing_model_is_downloaded_and_its_download_stopped() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    offered(&mut runtime, "downloadable");
+    click(&mut runtime, "reader-timing-download");
+    // A second press while the first is under way asks nothing.
+    click(&mut runtime, "reader-timing-download");
+    assert_eq!(
+        posted(&runtime),
+        ["/api/voice/synthesis/local/models/download"]
+    );
+    offered(&mut runtime, "downloading");
+    click(&mut runtime, "reader-timing-cancel");
+    assert_eq!(
+        posted(&runtime),
+        [
+            "/api/voice/synthesis/local/models/download",
+            "/api/voice/synthesis/local/models/cancel"
+        ]
+    );
+}
+
+/// The paths that were posted to.
+fn posted(runtime: &Runtime<App>) -> Vec<&'static str> {
+    (actions(runtime).iter())
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.is_posted() => Some(call.method),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The provider's catalog comes again, with the word timing model in this state.
+fn offered(runtime: &mut Runtime<App>, state: &str) {
+    // The page asks once by itself, and again only after a change or in a while.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let number = asked(main).iter().rev().find_map(|ask| match ask {
+        Ask::Catalog { number, .. } => Some(*number),
+        _ => None,
+    });
+    let catalog: Catalog = serde_json::from_value(serde_json::json!({
+        "defaultModel": "grok-tts",
+        "models": [{"id": "grok-tts", "name": "Grok TTS", "voices": ["ara"]}],
+        "wordTimingModel": {"state": state, "size": 205_171_744, "downloaded": 1_000_000},
+    }))
+    .expect("a catalog");
+    let number = number.expect("the catalog was asked");
+    let heard = Heard::Catalog(Ok(catalog));
+    main.heard(Event::ReadAloud { number, heard });
+    settle(runtime);
+    woken(runtime);
 }

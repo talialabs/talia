@@ -127,6 +127,42 @@ impl Model {
     }
 }
 
+/// The server's own model that times spoken words, for a provider that reports no times
+/// (`SpeechSynthesisModelInstall`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Install {
+    /// `downloadable`, `downloading`, `verifying` or `installed`.
+    pub state: String,
+    pub size: u64,
+    pub downloaded: Option<u64>,
+}
+
+impl Install {
+    /// A download of it runs.
+    #[must_use]
+    pub fn is_coming(&self) -> bool {
+        matches!(self.state.as_str(), "downloading" | "verifying")
+    }
+
+    #[must_use]
+    pub fn percent(&self) -> u64 {
+        let done = self.downloaded.unwrap_or(0).saturating_mul(100);
+        ((done + self.size / 2).checked_div(self.size).unwrap_or(0)).min(100)
+    }
+}
+
+/// Starts or stops the download of the word timing model: the path and the body to post there.
+#[must_use]
+pub fn word_timing(cancel: bool) -> (&'static str, Value) {
+    let path = if cancel {
+        "/api/voice/synthesis/local/models/cancel"
+    } else {
+        "/api/voice/synthesis/local/models/download"
+    };
+    (path, json!({"modelId": "word-timing"}))
+}
+
 /// What a provider offers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -136,6 +172,7 @@ pub struct Catalog {
     /// Why nothing can be read with it, such as a missing key.
     pub error: Option<String>,
     pub models: Vec<Model>,
+    pub word_timing_model: Option<Install>,
 }
 
 impl Catalog {

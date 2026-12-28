@@ -7311,4 +7311,5 @@ follows `ScheduledTasksSettings`: a change of project, machine or destination le
 go, and `threadId`, `sendMode` are sent only where they changed. The list of threads is the kit's
 `Combobox`, newest first and searched by title. While a thread is bound the form shows its model in
 place of the picker. The question before deleting such a thread names the task that goes with it,
-which the web app's does not; it uses the list of tasks the app last heard and asks nothing new.
+which the web app's does not; it uses the list of tasks the app last heard and asks nothing new, and it does not name tasks of side
+chats or subagents that are deleted with the thread.
