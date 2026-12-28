@@ -46,6 +46,11 @@ is exact to one picture of a 60 Hz display, 17 ms.
   with the three seconds before it (75 in the step after a quiet minute, whose download the table does not show), and for the first opening of the pictures also until those in sight are whole and ten seconds later. So a picture that an app shows from its own disk is
   seen there, also after it was quit and started; what an app loads during that start itself is not in the number. The group
   is the last of a round, after what the memory is counted for, and begins from the kept home again.
+- **The first video** is the first since the home was put back, so on Linux the first that the app has ever shown. On a Mac, what the
+  system itself keeps elsewhere stays from the round before. On Linux both the system and talia then make things that stay on the
+  disk: GStreamer its list of plugins, and, where there is no graphics chip, as on GitHub's machines, the programs that draw in its
+  place. A person meets that once. The row after a quit and a start is the same video on a later start, with what was made and
+  kept on the disk; an app that keeps the file too need not load it again, as it would a new video.
 - **After a quiet minute.** An app has connections open from what it fetched a moment ago, and a thread that is opened soon after a
   start uses them. So the thread of pictures is opened for the first time once more, from the kept home, after both apps were left alone
   for 75 seconds: talia closes a connection that nobody used for a minute. Only with the server on another machine; on the same one a

@@ -4344,9 +4344,13 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
   recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
   `ring-buffer-max-size` brings the first to 0.16 s, but Rune makes the player and has no word for it. Left as it is.
-- The first video after the app started takes 2 s on Linux also with the server on the same machine, each later one
-  0.15 s. GStreamer alone needs 0.1 s, and up to 0.25 s more when it has no list of its plugins yet. Where the rest
-  goes was not found.
+- On Linux without a graphics chip, with the server on the same machine, the first video ever takes 2.4 s, the first
+  after a later start 1.0 to 1.1 s (one to four runs each), and each one after that 0.15 s. The processor draws such a window until a video needs
+  Rune's renderer for a graphics chip, which then runs in software. The first time 1.1 s go into compiling: the
+  programs for the window's first frame (0.7 s) and for the video (0.4 s), which Mesa keeps on the disk. What stays
+  at each start is the window's first frames, drawn in software on all cores. Tried and given up (#424): `warm_gpu`
+  and GStreamer 5 s after the start. The first video ever gained only 0.4 to 0.5 s and later ones nothing, because
+  `warm_gpu` compiles neither of the two; and the app held 54 MB more. With a graphics chip nobody has measured it.
 
 ## What comes packed
 

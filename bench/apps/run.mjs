@@ -131,6 +131,8 @@ const STEPS = [
   media("video-first", 15, filmed),
   media("video-again", 8, filmed),
   media("pictures-restarted", 15, pictured, { quit: true }),
+  // After the pictures: talia shows the thread that was open last by itself, and that must not be the one with the video.
+  media("video-restarted", 15, filmed, { quit: true }),
   // For the first time again, but after the app was left alone. To a server on the same machine a connection takes no time.
   ...(at.remote ? [media("pictures-quiet", 15, pictured, { anew: true, before: [press("cmd+1"), pause(QUIET)] })] : []),
 ].filter(({ group }) => !only || only.has(group));
