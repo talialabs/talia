@@ -3790,6 +3790,8 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   `resolveProjectSettings`): an account that the project has off is not offered. A choice of the project's own on it does not count; what writes a text goes
   to the next in line, and a default model for all stays named with "… is turned off." The fallback and the voice's cleanup are for all projects.
   A new thread and a new task take the default from there too (`threads::configured_model`).
+  The message field's list leaves such an account out too (`Main::offered_in`); the server refuses a message on it, so a thread that is on one is shown and
+  sent on another of its program (`selection_of`).
 - `Place::clear` puts a line before the models that stands for none of them ("Any with usage left").
 - No "Add provider" there, and a provider's setup only for the default, the text, the source control writer and a project's model, as in the web app.
 

@@ -288,6 +288,17 @@ impl Open<'_> {
 }
 
 impl Main {
+    /// The accounts that a thread of this project can run on. The server refuses a message that is
+    /// sent on one that the project has switched off.
+    fn offered_in(&self, project: &str) -> Cow<'_, Catalog> {
+        let held = self.held_settings();
+        let switched = &held["projectSettingsOverrides"][project]["providerInstances"];
+        if switched.as_object().is_none_or(serde_json::Map::is_empty) {
+            return Cow::Borrowed(self.catalog());
+        }
+        Cow::Owned(self.project_config(project).catalog())
+    }
+
     /// The list with what it offers. None where that place has none open, or there is no thread to
     /// choose for.
     pub(crate) fn open_models(&self, whose: Whose) -> Option<Open<'_>> {
@@ -295,7 +306,7 @@ impl Main {
             Whose::Message => Open {
                 whose,
                 state: &self.models,
-                catalog: Cow::Borrowed(self.catalog()),
+                catalog: self.offered_in(&self.menu_row()?.project_id),
                 chosen: Some(self.menu_selection()?),
                 place: None,
                 elsewhere: &[],
