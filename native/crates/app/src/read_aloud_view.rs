@@ -309,6 +309,14 @@ fn keyed(provider: Provider) -> Option<Keyed> {
 /// The width of the lists of models and voices (`w-64`).
 const LIST: f32 = 256.0;
 
+/// What is typed finds a model or a voice by its name or by its id, as in the web app.
+fn name_or_id(option: &ComboboxOption, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    [&option.label, &option.id]
+        .iter()
+        .any(|words| words.to_lowercase().contains(&query))
+}
+
 /// The state of one of those lists on the page of `server`.
 fn reader_search(
     server: Arc<str>,
@@ -408,7 +416,13 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
             } else {
                 &one.name
             };
-            ComboboxOption::new(one.id.clone(), name.clone())
+            let option = ComboboxOption::new(one.id.clone(), name.clone());
+            // A model's id is shown beside a name that says something else; a voice's is not.
+            if *name == one.id {
+                option
+            } else {
+                option.detail(one.id.clone())
+            }
         });
         let options: Vec<ComboboxOption> = options.collect();
         let select = Combobox::new(
@@ -418,6 +432,7 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
             reader_search(Arc::clone(&server), false),
         )
         .label("Read-aloud model")
+        .filter(name_or_id)
         .current(model.map(|model| model.id.as_str()))
         .search_placeholder("Search speech models")
         .search_label("Search speech models")
@@ -452,6 +467,7 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
     )
     .label("Read-aloud voice")
     .current(Some(current.voice.as_str()))
+    .filter(name_or_id)
     .search_placeholder("Search voices")
     .search_label("Search voices")
     .empty_message("No voice matches.")

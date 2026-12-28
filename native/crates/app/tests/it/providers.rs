@@ -2073,4 +2073,14 @@ fn the_add_and_remove_dialogs_stay_inside_a_narrow_window() {
         }
         assert!(runtime.find(key).is_some(), "{name}");
     }
+    // The window that updates everything, opened from the release pill.
+    let mut runtime = crate::scene("update-server");
+    press(&mut runtime, "release");
+    runtime.set_viewport((320.0, 800.0), 1.0);
+    crate::settle(&mut runtime);
+    let card = (runtime.elements().into_iter())
+        .find(|element| element.path.ends_with("updates-card"))
+        .expect("the window");
+    let [x, _, width, _] = card.rect;
+    assert!(x >= 0.0 && x + width <= 320.0, "{width} wide at {x}");
 }

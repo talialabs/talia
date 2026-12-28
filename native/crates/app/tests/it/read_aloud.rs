@@ -382,3 +382,18 @@ fn the_voices_are_searched_by_name() {
     click(&mut runtime, "reader-voice-option-rex");
     assert_eq!(main_of(&runtime).read_aloud_settings().voice, "rex");
 }
+
+#[test]
+fn the_models_are_searched_by_id_too() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "search-model");
+    read_aloud_scenes::settings(&mut runtime.state, false);
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.scroll_into_view("reader-model-trigger".to_owned()));
+    settle(&mut runtime);
+    click(&mut runtime, "reader-model-trigger");
+    for letter in ["g", "r", "o", "k", "-"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    settle(&mut runtime);
+    assert!(runtime.find("reader-model-option-grok-tts").is_some());
+}
