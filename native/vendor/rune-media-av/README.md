@@ -11,10 +11,12 @@ moves, copy the crate again.
 
 Our lines are marked with `talia:`.
 
-- `src/video/macos/` (`asset.rs`, `playback.rs`, `port/player.rs`, `port/status.rs`): a video from an
-  address starts at once, at the first play and after a jump. Rune let `AVPlayer` first gather what it
-  thought it needs. One that ran empty goes on when a second of it is there again, and a jump may take
-  30 seconds, not two, before it is started all the same. Files and sounds are as in Rune.
+- `src/video/macos/` (`asset.rs`, `mod.rs`, `playback.rs`, `port/player.rs`, `port/status.rs`): a
+  video from an address starts at once, at the first play and after a jump. Rune let `AVPlayer` first
+  gather what it thought it needs. One that ran empty goes on when a second of it is there again, and
+  a jump may take 30 seconds, not two, before it is started all the same. Files and sounds are as in
+  Rune. Picture in picture, which the app does not have, would take a video that ran empty for one
+  that a person paused (`pip_state.rs`).
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the tests and dev-dependencies are gone.
 - The files that only hold tests are gone.

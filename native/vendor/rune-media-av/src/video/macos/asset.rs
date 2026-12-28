@@ -319,13 +319,14 @@ pub(super) fn loaded_until(item: &AVPlayerItem, current: f64) -> Option<f64> {
     let raw: *mut NSArray = unsafe { msg_send![item.as_objc_ptr(), loadedTimeRanges] };
     // SAFETY: `raw` is null or a live autoreleased `NSArray *`.
     let ranges = unsafe { Retained::retain_raw(raw) }?;
-    (0..ranges.count()).filter_map(|i| ranges.object_at_index(i)).find_map(|value| {
+    let ends = (0..ranges.count()).filter_map(|i| ranges.object_at_index(i)).filter_map(|value| {
         // SAFETY: each entry is an `NSValue` that holds a `CMTimeRange`.
         let range: CMTimeRange = unsafe { msg_send![&*value, CMTimeRangeValue] };
         let start = seconds(range.start);
         let end = start + seconds(range.duration);
         (start - 0.1 <= current && current <= end).then_some(end)
-    })
+    });
+    ends.reduce(f64::max)
 }
 pub(super) fn cm(seconds: f64) -> CMTime {
     CMTime::with_seconds(seconds, 600_000)

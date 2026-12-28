@@ -10,6 +10,8 @@ use std::sync::atomic::Ordering;
 impl Av<'_> {
     /// Expires a `pending_seek` that has outlived `SEEK_SETTLE_TIMEOUT` and launches any deferred
     /// playback rate so a dropped completion handler cannot leave the player paused forever.
+    ///
+    /// talia: `REMOTE_SEEK_TIMEOUT` for a video from an address.
     pub(super) fn expire_seek_if_due(&mut self, now: Instant) {
         let remote_video = self.shared.kind == Kind::Video && !self.player().is_local;
         let timeout = if remote_video { playback::REMOTE_SEEK_TIMEOUT } else { playback::SEEK_SETTLE_TIMEOUT };
@@ -107,6 +109,7 @@ impl Av<'_> {
                 if ended {
                     self.objects().ended.store(false, Ordering::Release);
                 }
+                // talia: a video from an address that ran empty goes on when `goes_on` says so.
                 let remote_video = is_video && !self.player().is_local;
                 let loaded = if remote_video { asset::loaded_until(&self.objects().item, current) } else { None };
                 let (action, retry, resume_at) = {
@@ -121,6 +124,7 @@ impl Av<'_> {
                         pip_active,
                         now,
                     });
+                    // talia: how long it stands already.
                     let dry = now.saturating_duration_since(*p.dry_since.get_or_insert(now));
                     let retry = if !pip_active
                         && action != StallAction::Recreate

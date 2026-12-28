@@ -290,6 +290,8 @@ pub(in crate::video) fn resolve_seek_done(
 /// Clears a stuck `PendingSeek` after [`SEEK_SETTLE_TIMEOUT`] and returns its target and any
 /// deferred playback rate so a dropped AVFoundation completion handler cannot stall playback
 /// indefinitely or drop the seek target.
+///
+/// talia: the time is given, as it is another one for a video from an address.
 pub(in crate::video) fn expire_pending_seek(
     pending: &mut Option<PendingSeek>,
     now: Instant,
