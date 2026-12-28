@@ -1,6 +1,8 @@
 // The table of a measuring: node report.mjs <results.ndjson> <machine.json>. The middle of the rounds, and in brackets
 // the smallest and the largest. A round whose picture lacked the expected words counts as failed and is left out.
-import { readFileSync } from "node:fs";
+// Several machines that measured the same become one: node report.mjs --join <out> <how many should be there> <folder> <folder> ...
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const second = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
@@ -17,18 +19,29 @@ const middle = (all) => {
 const shown = (r) => r.shown_ms ?? null;
 /** Until nothing changes any more, for what is written line by line. */
 const still = (r) => r.still_ms ?? null;
+/** What an earlier version of the recorder did not tell. */
+const told = (key) => (r) => (key in r ? r[key] : undefined);
 /** What had come from the other machine when nothing changed any more, or so many ms later, if the step was that long. */
 const receivedAt = (later) => (r) => (r.received ? (still(r) === null || r.still_ms + later > r.seconds * 1000 ? null : (r.received.findLast(([ms]) => ms <= r.still_ms + later)?.[1] ?? 0)) : undefined);
 const cpuShare = (r) => r.cpu_ms / (r.seconds * 10);
 const peak = (r) => r.mb_peak;
 const quantile = (all, part) => all.toSorted((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * part))];
 
-/** Heading, then [what a person reads, test, value of one round, how it is written]. Less is better in every row. */
+/** Heading, then [what a person reads, test, value of one round, how it is written, and MORE where more is better]. */
+const MORE = true;
 export const TABLE = [
   ["Start", [
     ["With an empty disk cache, until the list and the first page show", "start-cold", shown, second],
     ["Started again, until the list and the first page show", "start-again", shown, second],
+    ["With an empty disk cache, until nothing changes any more", "start-cold", told("whole_ms"), second],
+    ["Started again, until nothing changes any more", "start-again", told("whole_ms"), second],
     ["Processor time of a start (first 10 s)", "start-again", (r) => r.cpu_ms, second],
+  ]],
+  ["From the start of the app to the messages of a thread that you press in the list", [
+    ["With an empty disk cache, never opened before: the list is there", "chat-cold", told("came_ms"), second],
+    ["With an empty disk cache, never opened before: its messages are there", "chat-cold", shown, second],
+    ["Started again, opened before: the list is there", "chat-again", told("came_ms"), second],
+    ["Started again, opened before: its messages are there", "chat-again", shown, second],
   ]],
   ["Opening a thread", [
     ["31 items, first time", "open-small", shown, second],
@@ -42,23 +55,27 @@ export const TABLE = [
     ["Processor time, 30,000 items, first time", "open-30000", (r) => r.cpu_ms, second],
   ]],
   ["Scrolling 5 s in 30,000 items", [
+    ["From the first turn of the wheel until the page moves", "scroll", (r) => r.first_ms ?? null, second],
+    ["Frames a second (more is better)", "scroll", (r) => (r.moves === undefined ? undefined : (r.moves * 1000) / r.wheel_ms), count, MORE],
     ["Pauses longer than 50 ms", "scroll", (r) => r.stutters ?? null, count],
+    ["All these pauses together", "scroll", told("stood_ms"), second],
     ["Longest pause", "scroll", (r) => r.gap_ms ?? null, second],
+    ["Half of the page or more was empty for", "scroll", told("bare_ms"), second],
     ["Processor time", "scroll", (r) => r.cpu_ms, second],
   ]],
   ["Typing in the thread of 30,000 items", [
     ["From key to letter, middle", "type", (r) => (r.letters_ms?.length ? middle(r.letters_ms) : null), second],
-    ["From key to letter, slowest of twenty", "type", (r) => (r.letters_ms?.length ? quantile(r.letters_ms, 0.95) : null), second],
+    ["From key to letter, slowest but one of 25", "type", (r) => (r.letters_ms?.length ? quantile(r.letters_ms, 0.95) : null), second],
   ]],
   ["Everyday steps", [
-    ["Command palette opens", "palette", shown, second],
+    ["Command palette opens", "palette", still, second],
     ["Command palette finds a thread", "palette-search", shown, second],
     ["File found among 10,000", "files", shown, second],
     ["Words found in the thread of 30,000 items", "find", shown, second],
     ["Changes of 60 files show", "diff", shown, second],
     ["Terminal opens, until it can be typed in", "terminal", still, second],
     ["Terminal prints 300,000 lines", "terminal-flood", still, second],
-    ["New thread", "new-thread", shown, second],
+    ["New thread", "new-thread", still, second],
     ["Message sent, until it stands in the thread", "send", shown, second],
   ]],
   ["Pictures and a video (a server on another machine is 62 ms away there and back, at 20 Mbit/s)", [
@@ -85,8 +102,8 @@ export const TABLE = [
     ["Memory after the start", "rest", (r) => r.mb_after, mb],
     ["Memory at most while the thread of 30,000 items opens", "open-30000", peak, mb],
     ["Memory at rest after all of it", "rest-after", (r) => r.mb_after, mb],
-    ["Processor at rest, after the start", "rest", cpuShare, percent],
     ["Processor at rest, after all of it", "rest-after", cpuShare, percent],
+    ["Processor in the half minute after the start, while an app may still be busy with it", "rest", cpuShare, percent],
     ["Times it wakes the processor, a second, at rest", "rest-after", (r) => r.wakes && r.wakes / r.seconds, count],
   ]],
 ];
@@ -116,46 +133,99 @@ TABLE.push(
 export function summary(results, apps) {
   return TABLE.map(([heading, rows]) => ({
     heading,
-    rows: rows.map(([label, test, value, write]) => ({
-      label, write,
+    rows: rows.map(([label, test, value, write, more]) => ({
+      label, write, more,
       cells: apps.map((app) => {
         const all = results.filter((r) => r.app === app && r.test === test);
-        const good = all.filter((r) => !r.error && r.ok !== false).map(value).filter((v) => typeof v === "number" && Number.isFinite(v));
+        const right = all.filter((r) => !r.error && r.ok !== false).map((r) => [r.on ?? 1, value(r)]).filter(([, v]) => typeof v === "number" && Number.isFinite(v));
+        const good = right.map(([, v]) => v);
         // What this machine or this setup does not tell has not failed.
         const without = all.filter((r) => !r.error && r.ok !== false && value(r) === undefined).length;
-        return { good, failed: all.length - good.length - without, middle: good.length ? middle(good) : undefined };
+        return { good, failed: all.length - good.length - without, middle: good.length ? middle(good) : undefined, on: Map.groupBy(right, ([machine]) => machine) };
       }),
     })),
   }));
 }
 
-export function report(machine, results) {
+/**
+ * Which of two apps is better in a row, and how many times. Only values of one machine are compared with each other. It counts
+ * as clear when on every machine the same app is better, in at least 8 of 10 pairs of rounds too, and by at least 5 %.
+ */
+export function better({ cells: [one, two], more, write }, names) {
+  if (!one.good.length || !two.good.length) return "-";
+  // An app that failed on a whole machine does not win on those that are left.
+  if (one.on.size !== two.on.size || [...one.on.keys()].some((machine) => !two.on.has(machine))) return "not on every machine";
+  if (Math.min(one.good.length, two.good.length) < 4) return "too few rounds";
+  const middles = [];
+  let pairs = 0, won = 0;
+  for (const [machine, a] of one.on) {
+    const b = two.on.get(machine);
+    const [x, y] = [a, b].map((all) => middle(all.map(([, v]) => v)));
+    middles.push(more ? [y, x] : [x, y]);
+    for (const [, v] of a) for (const [, w] of b) { pairs++; won += v === w ? 0.5 : (more ? w > v : w < v) ? 1 : 0; }
+  }
+  if (middles.every(([x, y]) => x === y)) return "the same";
+  const second = middles.every(([x, y]) => x > y);
+  if ((!second && !middles.every(([x, y]) => x < y)) || (second ? won : pairs - won) < pairs * 0.8) return "no clear difference";
+  // A reader sees the same number twice.
+  if (write(one.middle) === write(two.middle)) return "no clear difference";
+  const by = middles.map(([x, y]) => (second ? x / y : y / x));
+  const name = names[second ? 1 : 0];
+  if (middle(by) < 1.05) return "no clear difference";
+  // Nothing at all is better than something, but not so many times.
+  if (!by.every(Number.isFinite)) return name;
+  const written = (t) => `${t.toFixed(1)}×`;
+  const range = [Math.min(...by), Math.max(...by)].map(written);
+  return `${name} **${written(middle(by))}**${range[0] === range[1] ? "" : ` (${range.join(" to ")})`}`;
+}
+
+/** `machine` is one, or all that measured the same two versions in the same setup. */
+export function report(given, results) {
+  const machines = [given].flat();
+  const machine = machines[0];
   const names = machine.apps.map(({ name }) => name);
+  const pair = names.length === 2;
+  const rounds = machines.reduce((sum, one) => sum + one.rounds, 0);
+  const chips = [...new Set(machines.map(({ chip }) => chip))].join(" and ");
   const lines = [
     `# ${machine.apps.map(({ name, version }) => `${name} ${version}`).join(" and ")}`, "",
-    `${machine.date}, ${machine.machine}, ${machine.chip}, ${machine.cores} cores, ${machine.memory_gb} GB, ${machine.system}, ${machine.screen}. ${machine.rounds} round${machine.rounds === 1 ? "" : "s"}; the middle value, and in brackets the smallest and largest. Less is better in every row. 100 % is one core.`, "",
+    `${machine.date}, ${machines.length > 1 ? `${machines.length} machines of this kind: ` : ""}${machine.machine}, ${chips}, ${machine.cores} cores, ${machine.memory_gb} GB, ${machine.system}, ${machine.screen}. ${rounds} round${rounds === 1 ? "" : "s"}${machines.length > 1 ? " together" : ""}; the middle value, and in brackets the smallest and largest. Less is better where nothing else is said. 100 % is one core.`, "",
+    ...(pair ? [`"Better" says which app and how many times, compared on each machine by itself${machines.length > 1 ? ", and in brackets what the machines say" : ""}. A difference that not every machine has, or that is as large between the rounds, is not clear.`, ""] : []),
   ];
   if (machine.way) lines.push(`The server is behind a network of its own, as on another machine: ${machine.way}. Memory and processor are those of the app and the server together, but where it says otherwise. The app also has the server that it starts for its own machine, which counts for the app.`, "");
   const row = (cells) => lines.push(`| ${cells.join(" | ")} |`);
-  const head = (title) => { row([title, ...names]); row(["---", ...names.map(() => "---:")]); };
+  const head = (title, last) => { row([title, ...names, ...(last ? [last] : [])]); row(["---", ...names.map(() => "---:"), ...(last ? ["---"] : [])]); };
   head("Size");
   for (const [label, key] of [["Download", "download_mb"], ["Installed", "installed_mb"], ["Download of the server", "server_download_mb"], ["Installed server", "server_installed_mb"]])
     if (machine.apps.some((app) => app[key])) row([label, ...machine.apps.map((app) => (app[key] ? mb(app[key]) : "-"))]);
   for (const { heading, rows } of summary(results, names)) {
-    const told = rows.filter(({ cells }) => cells.some(({ good, failed }) => good.length || failed));
-    if (!told.length) continue;
+    const measured = rows.filter(({ cells }) => cells.some(({ good, failed }) => good.length || failed));
+    if (!measured.length) continue;
     lines.push("");
-    head(heading);
-    for (const { label, write, cells } of told)
+    head(heading, pair && "Better");
+    for (const { label, write, cells, more } of measured)
       row([label, ...cells.map(({ good, failed, middle: value }) => {
         const lost = failed ? ` ${failed} failed` : "";
         return value === undefined ? `-${lost}` : `**${write(value)}** (${write(Math.min(...good))} to ${write(Math.max(...good))})${lost}`;
-      })]);
+      }), ...(pair ? [better({ cells, more, write }, names)] : [])]);
   }
   return `${lines.join("\n")}\n`;
 }
 
+const lines = (file) => readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [results, machine] = process.argv.slice(2);
-  console.log(report(JSON.parse(readFileSync(machine, "utf8")), readFileSync(results, "utf8").trim().split("\n").map((line) => JSON.parse(line))));
+  const words = process.argv.slice(2);
+  if (words[0] === "--join") {
+    const [, out, wanted, ...folders] = words;
+    // One that broke down before its table has no part in it, and the table says how many have.
+    const whole = folders.filter((folder) => ["machine.json", "results.ndjson", "results.md"].every((file) => existsSync(join(folder, file))));
+    if (!whole.length) throw new Error(`no results in ${folders.join(", ")}`);
+    const machines = whole.map((folder) => JSON.parse(readFileSync(join(folder, "machine.json"), "utf8")));
+    const results = whole.flatMap((folder, i) => lines(join(folder, "results.ndjson")).map((r) => ({ on: i + 1, ...r })));
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "machine.json"), `${JSON.stringify(machines, null, 2)}\n`);
+    writeFileSync(join(out, "results.ndjson"), results.map((r) => `${JSON.stringify(r)}\n`).join(""));
+    writeFileSync(join(out, "results.md"), `${report(machines, results)}${whole.length < Number(wanted) ? `\n${Number(wanted) - whole.length} of ${wanted} machines did not come to the end and are left out.\n` : ""}`);
+    console.log(readFileSync(join(out, "results.md"), "utf8"));
+  } else console.log(report(JSON.parse(readFileSync(words[1], "utf8")), lines(words[0])));
 }

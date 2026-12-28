@@ -1,5 +1,5 @@
 // Measures released apps side by side on one machine: the same invented home, the same keys, the same clock.
-//   node run.mjs --app <name>=<paths> --app ... [--rounds 5] [--only open,scroll] --out <folder>
+//   node run.mjs --app <name>=<paths> --app ... [--rounds 4] [--only open,scroll] --out <folder>
 // Which paths: mac.mjs and linux.mjs, which know how an app is started, sized and ended there.
 // It presses keys for the whole system and takes the place of the apps' own data in the home folder, so it runs on
 // GitHub's machines only. What each number means: README.md.
@@ -14,7 +14,7 @@ import { report } from "./report.mjs";
 import { FOLDER, saying, sleep } from "./tools.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const args = { app: [], rounds: "5" };
+const args = { app: [], rounds: "4" };
 for (let i = 2; i < process.argv.length; i += 2) {
   const name = process.argv[i].slice(2);
   if (name === "app") args.app.push(process.argv[i + 1]);
@@ -36,6 +36,7 @@ mkdirSync(tools, { recursive: true });
 const { place } = await import(process.platform === "darwin" ? "./mac.mjs" : "./linux.mjs");
 const at = place({ given, out, here, tools, said, project });
 const { apps } = at;
+at.known = {};
 
 // The scripted stand-in for an agent, where both apps look for the real one.
 const claude = join(tools, "claude");
@@ -57,6 +58,8 @@ const OPENED = THREADS.map(({ title, last }, i) => ({ key: `cmd+${i + 2}`, name:
 const longest = OPENED.at(-1).key;
 // The two after them have pictures and a video at their end.
 const [pictured, filmed] = [PICTURES, VIDEO].map(({ last }, i) => ({ key: `cmd+${THREADS.length + 2 + i}`, last }));
+/** A page full of text that is not measured. */
+const NEUTRAL = `cmd+${THREADS.length + 4}`;
 const press = (key) => ({ key });
 const type = (words) => ({ type: words });
 const pause = (ms) => ({ wait: ms });
@@ -71,6 +74,21 @@ const TERMINAL = [0.2, 0.72, 0.75, 0.25];
 const MESSAGE = [0.6, 0.07, 0.2, 0.09];
 /** What a thread has at its end, between what stands beside it, in both windows. */
 const MEDIA = [0.22, 0.08, 0.56, 0.7];
+/** The list and the page in a window, for what waits until their text is there. */
+const LIST = [0.01, 0.12, 0.16, 0.7];
+const PAGE = [0.3, 0.1, 0.45, 0.62];
+/**
+ * A person starts the app, sees the list, presses a thread that was not open and reads its end. The key is pressed as soon as
+ * the list stands there, and again every 0.7 s if the app does not take it. `at.known` has what both look like there.
+ */
+const CHAT = { key: "cmd+4", last: THREADS[2].last };
+const chat = (name, seconds, more) => ({
+  group: "chat", name, seconds, expect: [CHAT.last], look: (app) => at.known[app.name].page, ...more,
+  do: (app) => {
+    const { picture, list, page } = at.known[app.name];
+    return [at.launch(app), { until: picture, look: list, most: (seconds - 5) * 1000 }, { ...press(CHAT.key), unless: picture, look: page, every: 700 }];
+  },
+});
 /** A home far away, where pictures take their time. */
 const FAR_AWAY = { delay: "31ms", rate: "20mbit" };
 /** Longer than talia keeps a connection that nobody uses, which is a minute. */
@@ -101,6 +119,11 @@ const STEPS = [
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [pause(22_000), ...[1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500)))], do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },
+  // Never opened by this app before and with an empty disk cache, as after the computer was started; then once more, as on any day.
+  // From the kept home, because the new threads of the steps before stand above it in the list.
+  // Another thread is open when the app is quit: talia shows the last one by itself, and nobody would have to press it.
+  chat("chat-cold", 30, { anew: true, fresh: true, after: [press(NEUTRAL), pause(2500)] }),
+  chat("chat-again", 20, { quit: true }),
   // After what the memory is counted for: pictures need much of it. From the kept home: the new threads of the steps before
   // stand above these, and the digits would open others.
   media("pictures-first", 15, pictured, { anew: true }),
@@ -139,10 +162,21 @@ for (const app of apps) {
   watch(app, "warm-send", { seconds: 10, before: send("hello"), do: [] });
   at.allow();
   // The thread that is open last: a page full of text, and none of the measured ones.
-  watch(app, "warm-back", { seconds: 5, do: [press(`cmd+${THREADS.length + 4}`)] });
+  watch(app, "warm-back", { seconds: 5, do: [press(NEUTRAL)] });
   snap("warm");
   (at.stop ?? at.quit)(app);
   at.keep(app);
+  if (!only || only.has("chat")) {
+    // What the list and that thread look like after a start, for the steps that wait for them.
+    at.again(app);
+    const picture = join(tools, `${FOLDER[app.name].slice(1)}.grey`);
+    const { place, ok } = watch(app, "warm-known", { seconds: 24, do: [at.launch(app), pause(15_000), press(CHAT.key)], expect: [CHAT.last], keep: picture });
+    if (!place || !ok) throw new Error(`${app.name} did not show the thread after a start`);
+    const inside = ([x, y, w, h]) => [place[0] + x * place[2], place[1] + y * place[3], w * place[2], h * place[3]];
+    at.known[app.name] = { picture, list: inside(LIST), page: inside(PAGE) };
+    at.allow();
+    (at.stop ?? at.quit)(app);
+  }
 }
 rmSync(results, { force: true });
 
@@ -156,7 +190,7 @@ for (let round = 1; round <= rounds; round++) {
     if (alone) note("server", { ...watch(app, `r${round}-server`, { seconds: 30, hidden: true }), ...alone });
     let started = false;
     for (const step of STEPS) {
-      const launches = step.group === "start";
+      const launches = step.group === "start" || step.group === "chat";
       if (step.anew && started) {
         (at.stop ?? at.quit)(app);
         again();
@@ -171,11 +205,11 @@ for (let round = 1; round <= rounds; round++) {
       if (!started || launches) at.allow();
       started = true;
       const received = at.received?.();
-      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: step.look }), dot: !UNSEEN.has(step.group), ...(step.crop && { crop: step.crop, width: step.width }), ...(step.group === "media" && at.counter && { counter: at.counter }) });
+      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: typeof step.look === "function" ? step.look(app) : step.look }), dot: !UNSEEN.has(step.group), ...(step.crop && { crop: step.crop, width: step.width }), ...(step.group === "media" && at.counter && { counter: at.counter }) });
       if (launches) { at.allow(); at.front(app); sleep(1500); }
       if (received !== undefined) result.received_mb = (at.received() - received) / 1e6;
       note(step.name, result);
-      console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB${result.received_mb === undefined ? "" : `, received ${result.received_mb.toFixed(2)} MB`}`);
+      console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms${result.presses > 1 ? ` after ${result.presses} presses` : ""}, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB${result.received_mb === undefined ? "" : `, received ${result.received_mb.toFixed(2)} MB`}`);
     }
     if (round === 1) at.snap(join(out, `end-${app.name.replace(" ", "")}.png`));
     (at.stop ?? at.quit)(app);
