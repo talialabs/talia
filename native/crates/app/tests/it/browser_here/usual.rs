@@ -1,7 +1,7 @@
 //! Where new tabs open for somebody who has chosen nothing.
 
 use talia_native::web_engine::tab::Tabs;
-use talia_native_client::browser_settings::{ON_THIS_COMPUTER, SETTLED, starts_on};
+use talia_native_client::browser_settings::{AUTO_SHOW, ON_THIS_COMPUTER, SETTLED, starts_on};
 
 use super::*;
 
@@ -235,7 +235,10 @@ fn where_the_server_has_another_app_a_tab_waits_only_a_moment() {
 fn a_refusal_from_before_a_tab_waits_makes_that_short_too() {
     let mut trial = on();
     trial.runtime.update(|app, _| {
-        app.main_mut().expect("main").awaits_server_here();
+        let main = app.main_mut().expect("main");
+        main.awaits_server_here();
+        // The scene's own tab would wait first, and that is done once.
+        main.close_surface("browser:tab-1");
     });
     let number = trial.hosts_not_yet();
     trial.host_says(number, Seen::Lost);
@@ -286,6 +289,11 @@ impl Trial {
         let again = calls(&self.runtime, "preview.open").split_off(asked);
         again.into_iter().rfind(|one| one.1["url"] == AT)
     }
+
+    fn times_asked(&self, asked: usize) -> usize {
+        let again = calls(&self.runtime, "preview.open").split_off(asked);
+        again.iter().filter(|one| one.1["url"] == AT).count()
+    }
 }
 
 /// Asked for before the server knows this app again, the tab would be its own browser's for good, and its page here with
@@ -319,37 +327,44 @@ fn a_lost_tab_stays_here_where_the_server_does_not_get_to_know_this_app() {
     assert_eq!((trial.pages(), Rc::strong_count(&page)), (1, had));
 }
 
-impl Trial {
-    /// As [`Trial::loses_the_server`], but nobody has looked at the tab since the app was started: it has no page yet.
-    fn loses_an_unseen_tab(&mut self) -> (u64, usize) {
-        let person = json!({"automationOwner": null, "reveal": true});
-        self.agents("opened", "tab_7", &person);
-        let number = self.hosts();
-        assert_eq!(self.pages(), 0);
-        let asked = calls(&self.runtime, "preview.open").len();
-        self.host_says(number, Seen::Lost);
-        self.starts_again("two");
-        assert_eq!(self.asks_again(asked), None);
-        (number, asked)
-    }
+/// As [`Trial::loses_the_server`], but nobody has looked at the tab since the app was started: it has no page yet.
+fn loses_an_unseen_tab() -> (Trial, u64, usize) {
+    let mut trial = with(|store| {
+        // In the small player over the conversation it would be looked at.
+        for (key, value) in [(ON_THIS_COMPUTER, true), (AUTO_SHOW, false)] {
+            store.change_device(key, |_| json!(value)).expect("kept");
+        }
+    });
+    let person = json!({"automationOwner": null, "reveal": true});
+    trial.agents("opened", "tab_7", &person);
+    let number = trial.hosts();
+    assert_eq!(trial.pages(), 0);
+    let asked = calls(&trial.runtime, "preview.open").len();
+    trial.host_says(number, Seen::Lost);
+    trial.starts_again("two");
+    assert_eq!(trial.times_asked(asked), 0);
+    (trial, number, asked)
 }
 
 /// Its sign-ins are on this computer all the same.
 #[test]
 fn a_lost_tab_that_nobody_has_looked_at_waits_as_well() {
-    let mut trial = on();
-    let (number, asked) = trial.loses_an_unseen_tab();
+    let (mut trial, number, asked) = loses_an_unseen_tab();
     trial.host_says(number, Seen::Open);
     let again = trial.asks_again(asked).expect("asked for");
     assert_ne!(again.1["runtime"], "desktop", "agents can work in it");
     assert!(again.1["headless"].is_null());
+    later(3.1);
+    trial.tick();
+    assert_eq!(trial.times_asked(asked), 1);
 
-    let mut trial = on();
-    let (_, asked) = trial.loses_an_unseen_tab();
+    let (mut trial, _, asked) = loses_an_unseen_tab();
     later(3.1);
     trial.tick();
     let again = trial.asks_again(asked).expect("asked for");
     assert_eq!(again.1["runtime"], "desktop", "as this app's own");
+    trial.tick();
+    assert_eq!(trial.times_asked(asked), 1);
 }
 
 /// It is another app's then, as one that was opened while the server had that one.
@@ -397,9 +412,7 @@ fn a_lost_tab_waits_through_another_restart_and_is_asked_for_once() {
     trial.host_says(number, Seen::Open);
     later(3.1);
     trial.tick();
-    let all = calls(&trial.runtime, "preview.open").split_off(asked);
-    let again = all.iter().filter(|one| one.1["url"] == AT);
-    assert_eq!(again.count(), 1);
+    assert_eq!(trial.times_asked(asked), 1);
 }
 
 /// The switch is about new tabs: this one has its page here.
