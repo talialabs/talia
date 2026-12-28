@@ -20,3 +20,24 @@ Unlike upstream:
   no password, and goes on with the cookies that need none.
 - `list` and `read` hand on one of upstream's reasons and never the error of a library, which could name a
   file.
+
+**Writing** (`client/src/browser_import/writable.rs`, `Engine::import`). Upstream hands every cookie to Electron,
+and Chromium decides. WebKit does not decide the same: a Mac takes and sends cookies that no browser would, and
+libsoup drops one without a word. So our code decides, the same on both systems: prefixes, `Secure`, sizes,
+sites that are a number, an expiry of at most 400 days. A cookie that does not say its SameSite is written as Lax.
+
+- On a Mac: `WKHTTPCookieStore` of the profile's store, then a private method that writes it to the disk, if WebKit
+  has it (`vendor/wry/src/wkwebview/tab.rs`). Without that call an import is lost when the app ends soon after.
+- On Linux: orders to the profile's program over its socket (`web-linux/tabs.c`), which answers once all are stored.
+- A new profile is listed only after its cookies are in. If anything fails before that, what was written is cleared.
+- Nothing is offered where tabs do not run on this computer, before macOS 14 (profiles are not kept there), or with
+  the switch for tabs on this computer off. The menu says which.
+- The target is the server on this computer only, as upstream's primary environment.
+
+**What starts it.** Everything that lists browsers or imports takes a `Press`, which only
+`browser_import_view.rs` can make. No agent tool, server message, page or `TALIA_APP_TRIAL` leads there; a test in
+`tests/it/browser_import.rs` holds the ways around that shut. Scenes and tests have no `Computer` or a made-up one.
+
+**Tried on a Mac** by `scripts/mac-run` (`import_cookies`): a made-up Helium and Keychain item, real presses, the page
+signed in, and again after the app was killed right after the import. Its Keychain item asks nobody, so the
+question of macOS itself is not tried; neither is Full Disk Access for Safari.
