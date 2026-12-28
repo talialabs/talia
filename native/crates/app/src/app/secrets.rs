@@ -227,7 +227,8 @@ impl Main {
     pub(crate) fn secret_held(&mut self, item: &str, held: bool) {
         self.change_secret(item, |form| form.held = held);
         // What waited behind the card while it had the keyboard may come forward.
-        if !held {
+        // A side chat's pane holds no requests of its own: the thread's are settled where it is shown.
+        if !held && self.held().is_none() {
             self.settle_requests();
         }
     }

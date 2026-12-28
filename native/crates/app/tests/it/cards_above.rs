@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use rune::{Key, Runtime};
+use rune::{Key, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::secret::State;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
+use crate::answer_keys::{done, stroke};
 use crate::forks::side_faults::{hear, item, side_scene};
 use crate::mcp_sign_in::press;
 use crate::window::main_of;
@@ -105,12 +106,38 @@ fn a_press_after_a_card_has_gone_gives_the_keys_back() {
     type_in(&mut runtime, "4471");
     assert_eq!(&*main_of(&runtime).draft.text, "");
     // In the conversation, over the message field and its card.
-    runtime.pointer_move(700.0, 200.0);
-    runtime.pointer_down(700.0, 200.0);
-    runtime.pointer_up(700.0, 200.0);
-    settle(&mut runtime);
+    press_at(&mut runtime, 700.0, 200.0);
     type_in(&mut runtime, "Hi");
     assert_eq!(&*main_of(&runtime).draft.text, "Hi");
+}
+
+/// A press in a conversation, over its field and the card.
+fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn side_card(status: &str) -> serde_json::Value {
+    let mut card = item(
+        "token",
+        "secret_request",
+        json!({"secretStatus": status, "label": "A token", "reason": "To try it"}),
+    );
+    card["threadId"] = json!("thread-aside");
+    card
+}
+
+#[test]
+fn leaving_a_side_chats_card_leaves_the_threads_question_answerable() {
+    let mut runtime = side_scene("question");
+    hear(&mut runtime, &[side_card("pending")], &json!([]));
+    runtime.click(&field(&runtime).expect("a field over the side field"));
+    press_at(&mut runtime, 500.0, 200.0);
+    let before = done(&runtime);
+    stroke(&mut runtime, PhysicalKeyCode::Digit1, false);
+    assert_ne!(done(&runtime), before);
 }
 
 #[test]
