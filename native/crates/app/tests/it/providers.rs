@@ -131,7 +131,7 @@ fn the_providers_are_looked_at_again_and_the_page_says_when() {
     assert!(all_said(&runtime).contains("Refreshing providers"));
     assert!(!call.asks_again());
     assert_eq!(call.waits(), std::time::Duration::from_secs(300));
-    // The server did not move its own time, so the page says when the person asked.
+    // The server did not move its own time, so the page says when the answer came.
     answer(&mut runtime, number, Ok(serde_json::json!({})));
     assert!(all_said(&runtime).contains("Checked just now"));
     press(&mut runtime, "providers-refresh");

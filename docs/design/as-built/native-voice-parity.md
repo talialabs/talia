@@ -107,8 +107,8 @@ screen and pressed there (`own_machine`); while they are shown that server is as
 if the page were its own (`look_at_voice`). A provider's key is saved on the server it is used
 through.
 
-Read aloud reads through the thread's own server: no choice of another server, no local voices and no
-row for word timing, which a talia server does not have.
+Read aloud reads through the thread's own server: no choice of another server and no local voices.
+The row "Word timing" downloads the server's model and stops its download; deleting it is not there.
 
 The rows and their order are also refurnish's; from it come Raw audio as a row above Advanced and the
 words of "Streaming transcription". Its switch "Show words while dictating" is missing here.

@@ -459,6 +459,22 @@ async fn preferences_change_whole_or_not_at_all() {
     server.stop().await;
 }
 
+/// What a look that the clock has started found. It reads the link on a thread of its own, so it
+/// can take longer than any fixed wait on a busy machine.
+async fn found(server: &Linked, status: &str) -> Value {
+    let looked = async {
+        loop {
+            let found = server.state().await["reachability"].clone();
+            if found["status"] == status {
+                return found;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(20), looked).await;
+    waited.unwrap_or_else(|_| panic!("never {status}"))
+}
+
 #[tokio::test]
 async fn the_tunnel_is_checked_by_itself() {
     let mut server = server().await;
@@ -480,22 +496,16 @@ async fn the_tunnel_is_checked_by_itself() {
     a_moment().await;
     server.clock.advance(SECOND).await;
     soon("it is known", || unknown() == 0).await;
-    a_moment().await;
-    let found = server.state().await["reachability"].clone();
-    assert_eq!(
-        (&found["status"], &found["cause"]),
-        (&json!("unreachable"), &json!("timeout"))
-    );
+    let first = found(&server, "unreachable").await;
+    assert_eq!(first["cause"], "timeout");
 
     *server.script.endpoint.lock().unwrap() = Endpoint::Status {
         status: 200,
         cloudflare: None,
     };
     server.clock.advance(5 * MINUTE).await;
-    a_moment().await;
-    let found = server.state().await["reachability"].clone();
-    assert_eq!(found["status"], "reachable");
-    assert_eq!(found["readyConnections"], 4);
+    let second = found(&server, "reachable").await;
+    assert_eq!(second["readyConnections"], 4);
 
     // Nothing is told of a tunnel that is not there any more.
     assert_eq!(server.asks("unlink", &Value::Null).await.status, 200);
