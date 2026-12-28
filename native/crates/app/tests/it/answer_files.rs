@@ -20,9 +20,10 @@ use crate::{scene, settle, stands};
 const ADDRESS: &str = "attachments.createUploadUrl";
 
 fn with_main<T>(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main) -> T) -> T {
-    let done = runtime.update(|app, _| with(app.main_mut().expect("paired")));
+    let mut done = None;
+    runtime.update(|app, _| done = Some(with(app.main_mut().expect("paired"))));
     settle(runtime);
-    done
+    done.expect("the update ran")
 }
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
