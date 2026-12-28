@@ -11,9 +11,10 @@ moves, copy the crate again.
 
 Our lines are marked with `talia:`.
 
-- `src/video/macos/` (`mod.rs`, `playback.rs`, `port/player.rs`): a video from an address plays on at
-  once after a jump that was there within 1.5 seconds. Rune let `AVPlayer` first gather about four
-  seconds. After a slower jump, and at the first play, it still gathers.
+- `src/video/macos/` (`asset.rs`, `playback.rs`, `port/player.rs`, `port/status.rs`): a video from an
+  address starts at once, at the first play and after a jump. Rune let `AVPlayer` first gather what it
+  thought it needs. One that ran empty goes on when a second of it is there again, and a jump may take
+  30 seconds, not two, before it is started all the same. Files and sounds are as in Rune.
 - `src/video/linux/pipeline.rs`: a video that is played from an address has GStreamer's
   `ring-buffer-max-size` (2 MiB), so a small one is not read to its end before the first picture. It is
   played by `playbin`, which Rune takes on known graphics cards only: `playbin3` sometimes stands still

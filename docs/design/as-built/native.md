@@ -4314,10 +4314,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   `ring-buffer-max-size` ends that, and `native/vendor/rune-media-av`, Rune's media crate with two repairs, sets it. It
   plays a video from an address by `playbin` everywhere, not only on known graphics cards: with that buffer a jump back
   in `playbin3` sometimes stood still for 5 s.
-- After a jump the Mac's player had the picture at 0.7 s and then waited (`toMinimizeStalls`) until 4.3 s of video were
-  there, 0.6 s more at 62 ms and 20 Mbit/s. The copy starts it at once when the jump took less than 1.5 s. Always at
-  once is no good: at 2.5 Mbit/s a video of 1.75 Mbit/s then stands still for 10 s after two. With rare key frames
-  (one a minute) a jump takes 4 to 5 s until its first picture, and nothing of that is this wait.
+- The Mac's player had the picture and then waited (`toMinimizeStalls`) until 4 to 19 s of video were there. Chromium
+  starts with four decoded pictures and 0.2 s of sound, stops when nothing is left, and goes on with one picture more
+  each time, up to eight. The copy does nearly that: the waiting is off, and one that ran empty goes on when a second is
+  there. Without that second it stopped five times instead of twice at 1.5 Mbit/s (a video of 1.75). With the waiting
+  on and `playImmediately` it stopped once, but for 6 to 35 s. With rare key frames (one a minute) a jump takes 4 to
+  5 s until its first picture, in T3 Code too, and nothing of that is this wait.
 - The first video after the app started takes 2 s on Linux also with the server on the same machine, each later one
   0.15 s. GStreamer alone needs 0.1 s, and up to 0.25 s more when it has no list of its plugins yet. Where the rest
   goes was not found.

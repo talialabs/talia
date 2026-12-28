@@ -64,6 +64,11 @@ pub(super) fn create_player(
         // and no `AVPlayerLayer`) from sitting in `WaitingToPlayAtSpecifiedRate` at frame 0.
         player.set_automatically_waits_to_minimize_stalling(false);
     }
+    if kind == Kind::Video {
+        // talia: a video from an address starts at once too, as in a browser. When nothing is left
+        // `AVPlayer` pauses, and `playback_stopped` starts it again when `goes_on` says so.
+        player.set_automatically_waits_to_minimize_stalling(false);
+    }
     let ended = Arc::new(AtomicBool::new(false));
     let end_observer = observe_end(&item, Arc::clone(&ended));
     Ok((Objects { player, item, output, end_observer, ended, _stream: stream, pip: None }, is_local))
@@ -87,10 +92,9 @@ fn observe_end(item: &AVPlayerItem, ended: Arc<AtomicBool>) -> Option<Retained<A
 /// so CoreMedia switches straight to `Playing` instead of waiting on buffering-rate evaluation;
 /// remote URLs use `setRate:` so streaming still buffers smoothly. Main thread only.
 ///
-/// talia: `at_once` is also set for a remote video after a quick jump (`playback::QUICK_SEEK`).
-/// `AVPlayer` still waits by itself when nothing is left, as only a local file turns that off.
-pub(in super::super) fn start_native_playback(player: &AVPlayer, rate: f32, at_once: bool) {
-    if at_once {
+/// talia: a video from an address, whose waiting is off, also starts at once.
+pub(in super::super) fn start_native_playback(player: &AVPlayer, rate: f32, is_local: bool) {
+    if is_local || !player.automatically_waits_to_minimize_stalling() {
         player.play_immediately_at_rate(rate);
     } else {
         player.set_rate(rate);

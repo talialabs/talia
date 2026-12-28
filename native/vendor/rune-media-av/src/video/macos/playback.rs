@@ -48,10 +48,16 @@ const EARLY_UNLOCK_FRAMES: u8 = 2;
 /// the completion block.
 pub(in crate::video) const SEEK_SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// talia: a jump in a video from an address that was there within this time has a line that brings
-/// the next pictures in time too, so playback goes on at once. After a slower one `AVPlayer` first
-/// gathers some, as before: started at once, it would soon stand still again.
-pub(in crate::video) const QUICK_SEEK: Duration = Duration::from_millis(1500);
+/// talia: the same for a video from an address, where a jump takes as long as the line needs. Started
+/// before it is there, playback stands still at once.
+pub(in crate::video) const REMOTE_SEEK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// talia: how many seconds of a video from an address have to be there before it goes on after it ran
+/// empty. With less it stops again and again on a slow line.
+const RESERVE: f64 = 1.0;
+
+/// talia: a video that ran empty is started again after this time whatever `AVPlayer` says is there.
+const DRY_PATIENCE: Duration = Duration::from_secs(10);
 
 /// Maximum retries for a seek interrupted by AVFoundation (`finished == false`) or an exact seek
 /// whose landed `currentTime()` drifted past tolerance.
@@ -115,6 +121,22 @@ pub(in crate::video) fn near_clip_end(current: f64, duration: f64) -> bool {
 /// Whether enough time has elapsed since `last_resume` to re-issue `setRate`.
 pub(in crate::video) fn resume_due(last_resume: Option<Instant>, now: Instant) -> bool {
     last_resume.is_none_or(|prev| now.saturating_duration_since(prev) >= RESUME_RETRY_INTERVAL)
+}
+
+/// talia: whether a video from an address that ran empty goes on: `loaded` is the second up to which it
+/// is there without a gap.
+pub(in crate::video) fn goes_on(
+    loaded: Option<f64>,
+    current: f64,
+    duration: f64,
+    rate: f32,
+    last_resume: Option<Instant>,
+    now: Instant,
+) -> bool {
+    let enough = loaded.is_some_and(|end| {
+        end - current >= RESERVE * f64::from(rate.max(1.0)) || (duration > 0.0 && end >= duration - 0.25)
+    });
+    enough || last_resume.is_none_or(|prev| now.saturating_duration_since(prev) >= DRY_PATIENCE)
 }
 
 /// In-flight `AVPlayer` seek sequenced through `seekToTime:toleranceBefore:toleranceAfter:completionHandler:`
@@ -219,13 +241,6 @@ impl PlaybackFloor {
     }
 }
 
-/// talia: whether the tracked seek `seq` was there at the first try and within [`QUICK_SEEK`].
-pub(in crate::video) fn seek_was_quick(pending: Option<PendingSeek>, seq: u64, now: Instant) -> bool {
-    pending.is_some_and(|p| {
-        p.seq == seq && p.retries == 0 && now.saturating_duration_since(p.started) < QUICK_SEEK
-    })
-}
-
 /// Evaluates a `seekToTime:completionHandler:` result against the currently tracked seek.
 pub(in crate::video) fn resolve_seek_done(
     pending: &mut Option<PendingSeek>,
@@ -276,10 +291,14 @@ pub(in crate::video) fn resolve_seek_done(
 /// Clears a stuck `PendingSeek` after [`SEEK_SETTLE_TIMEOUT`] and returns its target and any
 /// deferred playback rate so a dropped AVFoundation completion handler cannot stall playback
 /// indefinitely or drop the seek target.
-pub(in crate::video) fn expire_pending_seek(pending: &mut Option<PendingSeek>, now: Instant) -> Option<ExpiredSeek> {
+pub(in crate::video) fn expire_pending_seek(
+    pending: &mut Option<PendingSeek>,
+    now: Instant,
+    timeout: Duration,
+) -> Option<ExpiredSeek> {
     let expired = pending
         .as_ref()
-        .is_some_and(|p| now.saturating_duration_since(p.started) >= SEEK_SETTLE_TIMEOUT);
+        .is_some_and(|p| now.saturating_duration_since(p.started) >= timeout);
     if !expired {
         return None;
     }

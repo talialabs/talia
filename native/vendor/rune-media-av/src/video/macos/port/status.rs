@@ -11,7 +11,9 @@ impl Av<'_> {
     /// Expires a `pending_seek` that has outlived `SEEK_SETTLE_TIMEOUT` and launches any deferred
     /// playback rate so a dropped completion handler cannot leave the player paused forever.
     pub(super) fn expire_seek_if_due(&mut self, now: Instant) {
-        let Some(expired) = playback::expire_pending_seek(&mut self.player().pending_seek, now) else {
+        let remote_video = self.shared.kind == Kind::Video && !self.player().is_local;
+        let timeout = if remote_video { playback::REMOTE_SEEK_TIMEOUT } else { playback::SEEK_SETTLE_TIMEOUT };
+        let Some(expired) = playback::expire_pending_seek(&mut self.player().pending_seek, now, timeout) else {
             return;
         };
         let current = self.current();
@@ -103,6 +105,7 @@ impl Av<'_> {
                 if ended {
                     self.objects().ended.store(false, Ordering::Release);
                 }
+                let loaded = asset::loaded_until(&self.objects().item, current);
                 let (action, retry, resume_at) = {
                     let p = self.player();
                     let action = p.stalls.observe(StallSample {
@@ -119,6 +122,9 @@ impl Av<'_> {
                         && action != StallAction::Recreate
                         && p.desired_rate > 0.0
                         && playback::resume_due(p.last_resume, now)
+                        && (!is_video
+                            || p.is_local
+                            || playback::goes_on(loaded, current, duration, p.desired_rate, p.last_resume, now))
                     {
                         p.last_resume = Some(now);
                         Some((p.desired_rate, p.is_local))

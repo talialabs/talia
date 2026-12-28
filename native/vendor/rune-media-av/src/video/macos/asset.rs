@@ -15,14 +15,14 @@ use crate::video::{DEFAULT_FRAME, Kind, MediaSource, Meta, VirtualFrameRequest, 
 use rune_objc::av_foundation::AVURLAssetShouldSupportAliasDataReferencesKey;
 use rune_objc::av_foundation::{
     AVAsset, AVAssetImageGenerator, AVAssetReferenceRestrictions, AVAssetTrack, AVMediaTypeAudio,
-    AVMediaTypeVideo, AVURLAsset, AVURLAssetReferenceRestrictionsKey,
+    AVMediaTypeVideo, AVPlayerItem, AVURLAsset, AVURLAssetReferenceRestrictionsKey,
 };
 use rune_objc::core_graphics::{
     CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
 };
-use rune_objc::core_media::CMTime;
-use rune_objc::foundation::{NSDictionary, NSNumber, NSString, NSURL};
-use rune_objc::{AnyObject, CGPoint, CGRect, CGSize, CfRef, Retained, autoreleasepool};
+use rune_objc::core_media::{CMTime, CMTimeRange};
+use rune_objc::foundation::{NSArray, NSDictionary, NSNumber, NSString, NSURL};
+use rune_objc::{AnyObject, CGPoint, CGRect, CGSize, CfRef, Retained, autoreleasepool, msg_send};
 use rune_image::ColorGamut;
 use std::borrow::Cow;
 
@@ -311,6 +311,21 @@ pub(super) fn is_numeric(t: CMTime) -> bool {
 pub(super) fn seconds(t: CMTime) -> f64 {
     let s = t.seconds();
     if s.is_finite() { s } else { 0.0 }
+}
+/// talia: the second up to which `item` is loaded without a gap from `current` on
+/// (`-[AVPlayerItem loadedTimeRanges]`).
+pub(super) fn loaded_until(item: &AVPlayerItem, current: f64) -> Option<f64> {
+    // SAFETY: `item` is a live `AVPlayerItem`; `loadedTimeRanges` is an `NSArray<NSValue *>`.
+    let raw: *mut NSArray = unsafe { msg_send![item.as_objc_ptr(), loadedTimeRanges] };
+    // SAFETY: `raw` is null or a live autoreleased `NSArray *`.
+    let ranges = unsafe { Retained::retain_raw(raw) }?;
+    (0..ranges.count()).filter_map(|i| ranges.object_at_index(i)).find_map(|value| {
+        // SAFETY: each entry is an `NSValue` that holds a `CMTimeRange`.
+        let range: CMTimeRange = unsafe { msg_send![&*value, CMTimeRangeValue] };
+        let start = seconds(range.start);
+        let end = start + seconds(range.duration);
+        (start - 0.1 <= current && current <= end).then_some(end)
+    })
 }
 pub(super) fn cm(seconds: f64) -> CMTime {
     CMTime::with_seconds(seconds, 600_000)

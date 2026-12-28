@@ -370,7 +370,6 @@ pub(super) fn seek_done(shared: &Arc<Shared>, seq: u64, finished: bool) {
         let (raw_cur, item_duration) = (o.player.current_time(), asset::seconds(o.item.duration()));
         let current = if asset::is_numeric(raw_cur) { asset::seconds(raw_cur) } else { f64::NAN };
         let duration = ctl_duration.filter(|d| *d > 0.0).unwrap_or(item_duration);
-        let quick = shared.kind == Kind::Video && playback::seek_was_quick(p.pending_seek, seq, now);
         match playback::resolve_seek_done(&mut p.pending_seek, seq, finished, current, duration, frame_duration, now) {
             playback::SeekDecision::Ignore => return,
             playback::SeekDecision::Retry { seq, target, exact } => port::issue_seek(shared, &o.player, seq, target, exact),
@@ -381,7 +380,7 @@ pub(super) fn seek_done(shared: &Arc<Shared>, seq: u64, finished: bool) {
                     let (rate, is_local) = (p.desired_rate, p.is_local);
                     p.last_resume = Some(now);
                     p.stalls.note_start(floor, now);
-                    port::start_native_playback(&o.player, rate, is_local || quick);
+                    port::start_native_playback(&o.player, rate, is_local);
                 }
                 wake = true;
             }
