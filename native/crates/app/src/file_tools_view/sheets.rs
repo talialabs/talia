@@ -392,18 +392,16 @@ fn grid(look: &Look, main: &Main, key: &Key, drawn: &Drawn, layout: &Arc<Layout>
             .collect::<Vec<_>>()
     };
     let none = Vec::new;
-    // Where the cells that stay end.
+    // Where the cells that stay end. It has no ground of its own: a press on it is one on the cell.
     let line = |across: bool, width: f32, height: f32| {
-        let line = el().absolute(
-            if across { 0.0 } else { width - 1.0 },
-            if across { height - 1.0 } else { 0.0 },
-        );
-        let line = if across {
-            line.size(width, 1.0)
+        let sides = if across {
+            [0.0, 0.0, 1.0, 0.0]
         } else {
-            line.size(1.0, height)
+            [0.0, 1.0, 0.0, 0.0]
         };
-        line.fill(colour(EDGE))
+        el().absolute(0.0, 0.0)
+            .size(width, height)
+            .border_sides(sides, colour(EDGE))
     };
     let corner = el()
         .key("sheet-corner")

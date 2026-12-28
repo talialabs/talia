@@ -10,7 +10,6 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, Server};
 use crate::browser_settings_scenes::without_sandbox;
 use crate::scenes::{Scene, tools};
-use crate::sheets_scenes;
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-picture", |app| picture(app, false)),
@@ -30,19 +29,6 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("file-database-attachment", |app| {
         database(app, false, Sample::Attached)
-    }),
-    ("file-workbook", |app| workbook(app, false, Sample::Whole)),
-    ("file-workbook-dark", |app| {
-        workbook(app, true, Sample::Whole)
-    }),
-    ("file-workbook-locked", |app| {
-        workbook(app, false, Sample::Broken)
-    }),
-    ("file-workbook-large", |app| {
-        workbook(app, false, Sample::Large)
-    }),
-    ("file-workbook-attachment", |app| {
-        workbook(app, false, Sample::Attached)
     }),
     ("file-archive", |app| archive(app, false, None)),
     ("file-archive-dark", |app| archive(app, true, None)),
@@ -165,7 +151,7 @@ fn asked(main: &Main, method: &str) -> Option<u64> {
 }
 
 /// Answers the last request of `method` as the server would.
-fn answer(main: &mut Main, method: &str, value: serde_json::Value) {
+pub(crate) fn answer(main: &mut Main, method: &str, value: serde_json::Value) {
     if let Some(number) = asked(main, method) {
         main.heard(Event::Answered {
             number,
@@ -179,7 +165,7 @@ fn fetched(main: &mut Main, text: &str) {
     fetched_bytes(main, text.as_bytes());
 }
 
-fn fetched_bytes(main: &mut Main, bytes: &[u8]) {
+pub(crate) fn fetched_bytes(main: &mut Main, bytes: &[u8]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -351,7 +337,7 @@ const TIDE_LOG: &str = "U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAAAgAAAAcAAAAAAAAAAAAA
 
 /// What the database or the workbook of a scene is.
 #[derive(Clone, Copy)]
-enum Sample {
+pub(crate) enum Sample {
     Whole,
     Logged,
     Broken,
@@ -388,26 +374,8 @@ fn database(app: &mut App, dark: bool, sample: Sample) {
     fetched_bytes(main, &bytes);
 }
 
-/// The tab of a workbook.
-fn workbook(app: &mut App, dark: bool, sample: Sample) {
-    tools(app, dark);
-    app.downloads = Some("/home/keeper/Downloads".into());
-    let Some(main) = app.main_mut() else { return };
-    match sample {
-        Sample::Attached => main.open_attachment("sent-lamps", "lamps.xlsx"),
-        _ => main.open_surface(Surface::File("data/lamps.xlsx".to_owned())),
-    }
-    let url = json!({"relativeUrl": "/api/assets/token/lamps.xlsx", "expiresAt": 1});
-    answer(main, "assets.createUrl", url);
-    match sample {
-        Sample::Large => too_long(main),
-        Sample::Broken => fetched_bytes(main, &sheets_scenes::locked()),
-        _ => fetched_bytes(main, &sheets_scenes::lamps()),
-    }
-}
-
 /// The file that was asked for last is longer than the app reads.
-fn too_long(main: &mut Main) {
+pub(crate) fn too_long(main: &mut Main) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };

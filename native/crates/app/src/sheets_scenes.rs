@@ -2,6 +2,29 @@
 
 use std::fmt::Write as _;
 
+use serde_json::json;
+
+use crate::app::App;
+use crate::app::right::Surface;
+use crate::file_tools_scenes::{Sample, answer, fetched_bytes, too_long};
+use crate::scenes::{Scene, tools};
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("file-workbook", |app| workbook(app, false, Sample::Whole)),
+    ("file-workbook-dark", |app| {
+        workbook(app, true, Sample::Whole)
+    }),
+    ("file-workbook-locked", |app| {
+        workbook(app, false, Sample::Broken)
+    }),
+    ("file-workbook-large", |app| {
+        workbook(app, false, Sample::Large)
+    }),
+    ("file-workbook-attachment", |app| {
+        workbook(app, false, Sample::Attached)
+    }),
+];
+
 const NAMES: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
@@ -101,4 +124,22 @@ pub fn locked() -> Vec<u8> {
     let mut bytes = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
     bytes.extend("EncryptedPackage".encode_utf16().flat_map(u16::to_le_bytes));
     bytes
+}
+
+/// The tab of a workbook.
+fn workbook(app: &mut App, dark: bool, sample: Sample) {
+    tools(app, dark);
+    app.downloads = Some("/home/keeper/Downloads".into());
+    let Some(main) = app.main_mut() else { return };
+    match sample {
+        Sample::Attached => main.open_attachment("sent-lamps", "lamps.xlsx"),
+        _ => main.open_surface(Surface::File("data/lamps.xlsx".to_owned())),
+    }
+    let url = json!({"relativeUrl": "/api/assets/token/lamps.xlsx", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    match sample {
+        Sample::Large => too_long(main),
+        Sample::Broken => fetched_bytes(main, &locked()),
+        _ => fetched_bytes(main, &lamps()),
+    }
 }
