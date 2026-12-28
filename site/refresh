@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The numbers of the newest benchmark on the site, and the site online. README.md says when.
 #   site/refresh take [run]   branch chore/site-benchmarks-<run> with the numbers of that run, or of the newest whole one that
-#                             is newer than the site's; without a branch: 0 nothing new, 1 refused, 3 one is still going on
+#                             is newer than the site's; without a branch: 0 nothing new, 1 refused, 3 one is still going on.
+#                             1 with the branch: the pages need other words, see README.md
 #   site/refresh deploy       origin/main online, and every page compared with what is live
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -13,6 +14,8 @@ git fetch -q origin main
 case "${1:-}" in
   take)
     site=$(git show origin/main:site/benchmarks.json | jq .run)
+    # Every trial of some groups would pass with it.
+    [ -z "${ROWS_GONE:-}" ] || [ -n "${2:-}" ] || { echo "ROWS_GONE needs the number of the run"; exit 2; }
     if [ -n "${2:-}" ]; then
       runs=$(gh api "repos/$REPO/actions/runs/$2" --jq '[.id, .status, .conclusion // "-"] | @tsv')
       [ "$2" != "$site" ] || runs=
@@ -27,9 +30,16 @@ case "${1:-}" in
     while IFS=$'\t' read -r run status ended <&3; do
       [ "$status" = completed ] || { echo "run $run is still going on"; going=1; continue; }
       [ "$ended" = success ] || { echo "run $run ended with $ended: https://github.com/$REPO/actions/runs/$run"; refused=1; continue; }
-      names=$(gh api --paginate "repos/$REPO/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired | not) | .name' | { grep -E '^bench-(apps-(mac|linux|linux-remote)|part-[0-9]+-(mac|linux|linux-remote))$' || true; })
+      # When failed jobs were started again, GitHub keeps what both attempts made under one name: the newest of each, by its id.
+      names=$(gh api --paginate "repos/$REPO/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | "\(.name) \(.id)"' |
+        { grep -E '^bench-(apps-(mac|linux|linux-remote)|part-[0-9]+-(mac|linux|linux-remote)) ' || true; } | sort -k1,1 -k2,2nr | sort -u -s -k1,1)
       if [ "$(grep -c '^bench-apps-' <<<"$names")" != 3 ]; then echo "run $run does not have all three setups"; refused=1; continue; fi
-      xargs -P 6 -I{} gh run download "$run" -R "$REPO" -n {} -D "$folder/$run/{}" <<<"$names"
+      mkdir "$folder/$run"
+      xargs -P 6 -L 1 bash -c 'gh api "repos/$0/actions/artifacts/$3/zip" > "$1/$2.zip" && unzip -q "$1/$2.zip" -d "$1/$2" && rm "$1/$2.zip"' "$REPO" "$folder/$run" <<<"$names"
+      # A run by hand of an older talia is newer than the site's too. A version without a word after it comes after its rehearsals.
+      its=$(jq -r '[.] | flatten | .[0].apps[] | select(.name == "talia") | .version' "$folder/$run/bench-apps-mac/machine.json" | sed '/-/!s/$/-stable/')
+      ours=$(git show origin/main:site/benchmarks.json | jq -r .talia | sed '/-/!s/$/-stable/')
+      if [ -z "${2:-}" ] && [ "$(printf '%s\n' "$its" "$ours" | sort -V | tail -1)" != "$its" ]; then echo "run $run is of an older talia, $its"; refused=1; continue; fi
       git checkout -q -B "chore/site-benchmarks-$run" origin/main
       if ! node site/benchmarks.mjs "$folder/$run" "$run"; then
         echo "run $run was refused"
@@ -38,7 +48,7 @@ case "${1:-}" in
         git branch -q -D "chore/site-benchmarks-$run"
         continue
       fi
-      node site/build.mjs
+      node site/build.mjs || { echo "the numbers of run $run are on the branch chore/site-benchmarks-$run, not committed: change the words that the error names, then node site/build.mjs"; exit 1; }
       echo "took run $run"
       git status --short | grep -v ' site/public/' || true
       exit 0

@@ -32,7 +32,7 @@ site/refresh take [run]   # the newest whole run on main (or this one): a new br
 site/refresh deploy       # after the merge: puts origin/main online and compares every page; needs a signed-in wrangler
 ```
 
-A run starts every night at 05:00 UTC, and a scheduled task takes it over in the morning, merges and deploys. `take` says in which rows the better app is another than before. It refuses a run in which rows are missing; after rows were renamed or taken out on purpose, `ROWS_GONE=1 site/refresh take`. The build stops when a bar of the front page is of a row in which talia is not clearly better any more, when T3 Code is no longer quicker at finding words, or when a row that a page shows is missing. Then the words need a person or an agent.
+A run starts every night at 05:00 UTC, and a scheduled task takes it over in the morning, merges and deploys. `take` says in which rows the better app is another than before. It refuses a run in which rows are missing; after rows were renamed or taken out on purpose, `ROWS_GONE=1 site/refresh take <run>`. The build stops when a bar of the front page is of a row in which talia is not clearly better any more, when T3 Code is no longer quicker at finding words or better at a few more rows, when talia is not better in most rows, when a Mac is not an M1, or when a row that a page shows is missing. Then the words need a person or an agent.
 
 `robots.txt` and `sitemap.xml` tell search engines about the page, and the block `application/ld+json` in `src/index.html` gives them its name. Cloudflare can put its own lines in front of `robots.txt`; look at the live file after a deploy.
 
