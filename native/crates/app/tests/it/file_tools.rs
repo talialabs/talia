@@ -857,3 +857,65 @@ fn a_rest_that_did_not_arrive_is_asked_for_after_pauses_and_then_on_refresh_only
     shows(&mut runtime, Connection::Connected { failures: 0 });
     assert_eq!(asked(&runtime).len(), before + 1, "after the return");
 }
+
+#[test]
+fn an_archive_lists_its_folders_and_opens_a_file_of_them() {
+    let mut runtime = scene("file-archive");
+    assert!(says(&runtime, "notes"));
+    assert!(says(&runtime, "lamp.png"));
+    runtime.click("entry:notes");
+    settle(&mut runtime);
+    assert!(says(&runtime, "tides.txt"));
+    assert!(!says(&runtime, "lamp.png"));
+    runtime.click("entry:tides.txt");
+    settle(&mut runtime);
+    assert!(says(
+        &runtime,
+        "0001 high water at four, says tide@example.com"
+    ));
+    runtime.click("archive-back");
+    settle(&mut runtime);
+    assert!(says(&runtime, "tides.txt"));
+    runtime.click("archive-back");
+    settle(&mut runtime);
+    runtime.click("entry:lamp.bin");
+    settle(&mut runtime);
+    assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
+        == Some("Only UTF-8 text and images can be opened inside an archive.")));
+}
+
+#[test]
+fn an_archive_that_did_not_arrive_is_asked_for_again_on_a_press_only() {
+    let mut runtime = scene("file-archive");
+    // Left and opened again, it is read anew.
+    let ask = |runtime: &mut Runtime<App>, path: &str| {
+        let path = path.to_owned();
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_surface(Surface::File(path));
+        });
+        settle(runtime);
+    };
+    ask(&mut runtime, "notes/tides.md");
+    let before = calls(&runtime, "assets.createUrl").len();
+    ask(&mut runtime, "data/harbour.zip");
+    let asked = calls(&runtime, "assets.createUrl");
+    assert_eq!(asked.len(), before + 1);
+    let number = asked.last().expect("a request").0;
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: String::new(),
+            }),
+        });
+    });
+    settle(&mut runtime);
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 1);
+    runtime.click("archive-again");
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 2);
+}

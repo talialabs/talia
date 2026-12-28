@@ -209,3 +209,39 @@ fn a_file_is_an_archive_by_its_ending() {
         assert!(!is_archive(name), "{name}");
     }
 }
+
+#[test]
+fn a_link_is_listed_and_a_name_that_leads_out_stays_inside() {
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(3);
+    builder
+        .append_data(&mut header, "a.txt", &b"one"[..])
+        .expect("a file");
+    let link = |kind| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(kind);
+        header.set_size(0);
+        header
+    };
+    builder
+        .append_link(&mut link(tar::EntryType::Symlink), "out", "/etc/passwd")
+        .expect("a link");
+    builder
+        .append_link(&mut link(tar::EntryType::Link), "same", "a.txt")
+        .expect("a hard link");
+    builder
+        .append_link(&mut link(tar::EntryType::Link), "lost", "nowhere")
+        .expect("a hard link");
+    let archive = Archive::read("a.tar", builder.into_inner().expect("a tar")).expect("read");
+    assert_eq!(paths(&archive), ["a.txt", "out", "same"]);
+    assert_eq!(archive.entries[1].link.as_deref(), Some("/etc/passwd"));
+    assert!(archive.member(1).is_err());
+    assert_eq!(archive.member(2).expect("a file"), b"one");
+
+    let bytes = zip(&[("../../up.txt", b"x", false)], false);
+    let archive = Archive::read("a.zip", bytes).expect("read");
+    let top = rows(&archive.entries, "");
+    assert_eq!(top.len(), 1);
+    assert_eq!((top[0].path.as_str(), top[0].directory), ("..", true));
+}

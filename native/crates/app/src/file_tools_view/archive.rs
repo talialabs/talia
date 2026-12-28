@@ -80,7 +80,7 @@ pub(super) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
                 Member::Picture(image, (width, height)) => {
                     picture(look, name, image, (*width, *height))
                 }
-                Member::Not(why) => said(look, (*why).to_owned()),
+                Member::Not(why) => said(look, why.to_string()),
             };
             whole(head, body)
         }
@@ -217,6 +217,7 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
         None => name.to_owned(),
     };
     let words = text(said.clone())
+        .key(format!("entry:{name}"))
         .font(SMALL)
         .color(look.text)
         .truncate()

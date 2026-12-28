@@ -1,5 +1,6 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: made-up data for its pictures.
 
+use base64::Engine as _;
 use serde_json::json;
 use talia_native_client::attached::File;
 use talia_native_client::{Action, Event, Refusal};
@@ -12,6 +13,14 @@ use crate::scenes::{Scene, tools};
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-picture", |app| picture(app, false)),
     ("file-picture-dark", |app| picture(app, true)),
+    ("file-archive", |app| archive(app, false, None)),
+    ("file-archive-dark", |app| archive(app, true, None)),
+    ("file-archive-text", |app| {
+        archive(app, false, Some("notes/tides.txt"));
+    }),
+    ("file-archive-picture", |app| {
+        archive(app, false, Some("lamp.png"))
+    }),
     ("file-binary", |app| binary(app, false)),
     ("file-binary-dark", |app| binary(app, true)),
     ("file-markdown", |app| markdown(app, false)),
@@ -113,6 +122,10 @@ fn answer(main: &mut Main, method: &str, value: serde_json::Value) {
 
 /// The file that was asked for last says this.
 fn fetched(main: &mut Main, text: &str) {
+    fetched_bytes(main, text.as_bytes());
+}
+
+fn fetched_bytes(main: &mut Main, bytes: &[u8]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -122,7 +135,7 @@ fn fetched(main: &mut Main, text: &str) {
     });
     if let Some(number) = number {
         let file = Ok(File {
-            bytes: text.as_bytes().into(),
+            bytes: bytes.into(),
             decoded: None,
         });
         main.heard(Event::Fetched { number, file });
@@ -193,6 +206,38 @@ fn picture(app: &mut App, dark: bool) {
         let path = "shots/lantern.png";
         main.open_surface(Surface::File(path.to_owned()));
         main.keep_file_picture_of(path, &board());
+    }
+}
+
+/// A made-up zip: a folder with a text, a picture, words and bytes that are neither.
+const HARBOUR: &str = "UEsDBBQAAAAAAABgZFwAAAAAAAAAAAAAAAAGAAAAbm90ZXMvUEsDBBQAAAAIAABgZFxhPSA2lwAAAFgHAAAPAAAAbm90ZXMvdGlkZXMudHh0ldG7DcJAEEXRnCqmAGTNvDG/jFZWsMaWsIzsRUD31HDzkx13Dxunx2if0upqpdmwvNe9beW3WZvu9Vq/ZX49a3db5p27i/FkvGf8wPiR8RPjZ8YviIczzlaDrQZbDbYabDXYarDVYKvBVsVWxVbFVsVWxVbFVsVWxVbFVsVWk60mW022mmw12Wqy1WSryVaTrSZb7cnqH1BLAwQUAAAAAAAAYGRcXpF3AOAAAADgAAAACAAAAGxhbXAucG5niVBORw0KGgoAAAANSUhEUgAAAKAAAAA8CAIAAABuCSZCAAAAp0lEQVR4nO3RAQkAIBDAwM9lNXPaxxQijIMLMNisfQib7wU8ZXCcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEXlmu6WAvsmAUAAAAASUVORK5CYIJQSwMEFAAAAAgAAGBkXMIG6qkkAAAAIgAAAAkAAAByZWFkbWUubWRTVvBILErKLy3i4grJSFXIScwtUEjKyczLLlYoKc9MTtXjAgBQSwMEFAAAAAgAAGBkXFQX5GIGAAAABAAAAAgAAABsYW1wLmJpbmP4/48RAFBLAQIUAxQAAAAAAABgZFwAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAACAAQAAAABub3Rlcy9QSwECFAMUAAAACAAAYGRcYT0gNpcAAABYBwAADwAAAAAAAAAAAAAAgAEkAAAAbm90ZXMvdGlkZXMudHh0UEsBAhQDFAAAAAAAAGBkXF6RdwDgAAAA4AAAAAgAAAAAAAAAAAAAAIAB6AAAAGxhbXAucG5nUEsBAhQDFAAAAAgAAGBkXMIG6qkkAAAAIgAAAAkAAAAAAAAAAAAAAIAB7gEAAHJlYWRtZS5tZFBLAQIUAxQAAAAIAABgZFxUF+RiBgAAAAQAAAAIAAAAAAAAAAAAAACAATkCAABsYW1wLmJpblBLBQYAAAAABQAFABQBAABlAgAAAAA=";
+
+/// The tab of an archive, at its top or at the file `open` of it.
+fn archive(app: &mut App, dark: bool, open: Option<&str>) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let path = "data/harbour.zip";
+    main.open_surface(Surface::File(path.to_owned()));
+    let url = json!({"relativeUrl": "/api/assets/token/harbour.zip", "expiresAt": 1});
+    answer(main, "assets.createUrl", url);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(HARBOUR);
+    fetched_bytes(main, &bytes.unwrap_or_default());
+    let Some(open) = open else { return };
+    // Its place in the zip, as it was made.
+    let index = [
+        "notes",
+        "notes/tides.txt",
+        "lamp.png",
+        "readme.md",
+        "lamp.bin",
+    ]
+    .iter()
+    .position(|one| *one == open);
+    if let Some((folder, _)) = open.rsplit_once('/') {
+        main.open_archive_folder(path, format!("{folder}/"));
+    }
+    if let Some(index) = index {
+        main.open_archive_member(path, index, open.to_owned());
     }
 }
 

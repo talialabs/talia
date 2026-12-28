@@ -147,6 +147,8 @@ impl Archive {
                 let held = header.get(skip..skip.saturating_add(packed));
                 let held = held.ok_or(Refused::Damaged)?;
                 match method {
+                    // Stored, whatever length the list of entries gave.
+                    0 if held.len() > ENTRY_MAX_BYTES => Err(Refused::EntryTooLarge),
                     0 => Ok(held.to_vec()),
                     8 => within(
                         DeflateDecoder::new(held),
@@ -305,12 +307,26 @@ fn tar(bytes: Vec<u8>) -> Result<Archive, Refused> {
             let link = link.map(|link| String::from_utf8_lossy(&link).into_owned());
             let directory = kind.is_dir() || path.ends_with('/');
             let file = kind.is_file() || kind.is_contiguous();
-            if !(directory || file || link.is_some() || kind.is_hard_link()) {
+            // A hard link is the bytes of an earlier member; one without that member is left out.
+            let hard = kind
+                .is_hard_link()
+                .then(|| member.link_name_bytes())
+                .flatten();
+            let earlier: Option<usize> = hard.and_then(|to| {
+                let to = String::from_utf8_lossy(&to);
+                places.get(to.as_ref()).copied()
+            });
+            if !(directory || file || link.is_some() || earlier.is_some()) {
                 continue;
             }
+            let size = match earlier {
+                Some(place) => entries[place].size,
+                None if file => member.size(),
+                None => 0,
+            };
             let entry = Entry {
                 path: path.trim_end_matches('/').to_owned(),
-                size: if file { member.size() } else { 0 },
+                size,
                 modified: member.header().mtime().ok().and_then(day_of),
                 directory,
                 link,
@@ -322,7 +338,7 @@ fn tar(bytes: Vec<u8>) -> Result<Archive, Refused> {
                     length: usize::try_from(member.size()).map_err(|_| Refused::Damaged)?,
                 }
             } else {
-                Stored::None
+                earlier.map_or(Stored::None, |place| stored[place])
             };
             if let Some(&place) = places.get(&entry.path) {
                 entries[place] = entry;
@@ -419,11 +435,7 @@ pub fn rows(entries: &[Entry], folder: &str) -> Vec<Row> {
             }
         }
     }
-    rows.sort_by(|a, b| {
-        b.directory
-            .cmp(&a.directory)
-            .then_with(|| natural(&a.path).cmp(&natural(&b.path)))
-    });
+    rows.sort_by_cached_key(|row| (!row.directory, natural(&row.path)));
     rows
 }
 

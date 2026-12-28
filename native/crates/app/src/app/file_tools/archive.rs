@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use rune::image::{Image, ImageLimits};
+use rune::image::{Image, ImageCache, ImageLimits};
 use serde_json::json;
+use talia_native_client::Call;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools::archive::{Archive, Refused};
-use talia_native_client::Call;
 
 use super::Key;
 use crate::app::Main;
@@ -41,7 +41,7 @@ pub(crate) enum Member {
     Text(Arc<[String]>, bool),
     /// Its bytes and its own size; decoded beside the window's thread.
     Picture(Image, (u32, u32)),
-    Not(&'static str),
+    Not(Arc<str>),
 }
 
 struct Held {
@@ -58,7 +58,8 @@ struct Held {
 impl Held {
     fn ready(&self) -> bool {
         let unpacking = matches!(&self.got, Got::Read(parsed) if parsed.get().is_none());
-        let decoding = matches!(&self.member, Some((_, Member::Picture(image, _))) if !image.is_ready());
+        let decoding =
+            matches!(&self.member, Some((_, Member::Picture(image, _))) if !image.is_ready());
         !unpacking && !decoding
     }
 }
@@ -122,6 +123,29 @@ fn text_of(bytes: &[u8]) -> Option<Member> {
     }
     let lines = text.lines().map(str::to_owned).collect();
     Some(Member::Text(lines, cut))
+}
+
+/// What is shown of the bytes of an entry.
+fn shown_of(bytes: Result<Vec<u8>, Refused>, cache: Option<&ImageCache>) -> Member {
+    let bytes = match bytes {
+        Ok(bytes) => bytes,
+        Err(Refused::EntryTooLarge) => {
+            return Member::Not("This file is too large to open inside an archive.".into());
+        }
+        Err(_) => return Member::Not("This file could not be read from the archive.".into()),
+    };
+    // A drawing that says what to draw is shown as its text.
+    let picture = rune::image::probe_raster(&bytes, ImageLimits::new()).ok();
+    let (Some(info), Some(cache)) = (picture, cache) else {
+        return text_of(&bytes).unwrap_or_else(|| Member::Not(OTHER.into()));
+    };
+    let [width, height] = info.upright_size.unwrap_or(info.encoded_size);
+    if u64::from(width) * u64::from(height) > MOST_PIXELS {
+        return Member::Not("This picture is too large to show.".into());
+    }
+    let limits = ImageLimits::new().with_first_frame_only(true);
+    let image = cache.load_scaled_with_limits(Arc::<[u8]>::from(bytes), SIDE, DENSITY, limits);
+    Member::Picture(image, (width, height))
 }
 
 impl Main {
@@ -250,30 +274,11 @@ impl Main {
         let Some(Ok(archive)) = parsed.get() else {
             return;
         };
-        let member = match archive.member(index) {
-            Ok(bytes) => {
-                // A drawing that says what to draw is shown as its text.
-                let picture = rune::image::probe_raster(&bytes, ImageLimits::new()).ok();
-                match (picture, cache) {
-                    (Some(info), Some(cache)) => {
-                        let [width, height] = info.upright_size.unwrap_or(info.encoded_size);
-                        if u64::from(width) * u64::from(height) > MOST_PIXELS {
-                            Member::Not("This picture is too large to show.")
-                        } else {
-                            let limits = ImageLimits::new().with_first_frame_only(true);
-                            let bytes = Arc::<[u8]>::from(bytes);
-                            let image =
-                                cache.load_scaled_with_limits(bytes, SIDE, DENSITY, limits);
-                            Member::Picture(image, (width, height))
-                        }
-                    }
-                    _ => text_of(&bytes).unwrap_or(Member::Not(OTHER)),
-                }
-            }
-            Err(Refused::EntryTooLarge) => {
-                Member::Not("This file is too large to open inside an archive.")
-            }
-            Err(_) => Member::Not("This file could not be read from the archive."),
+        let link = { archive.entries.get(index) }.and_then(|entry| entry.link.as_deref());
+        let member = match link {
+            // A link is only said: what it points to is not read.
+            Some(to) => Member::Not(format!("A link to {to}. It is not followed.").into()),
+            None => shown_of(archive.member(index), cache),
         };
         held.member = Some((listed, member));
         held.waiting = !held.ready();
