@@ -506,8 +506,9 @@ fn the_word_timing_model_is_not_deleted_while_something_is_read() {
     settle(&mut runtime);
     offered(&mut runtime, "installed");
     click(&mut runtime, "reader-preview");
-    let found = runtime.find("reader-timing-delete").expect("the button");
-    assert!(found.disabled);
+    let button = (runtime.elements().into_iter())
+        .find(|element| element.key.as_deref() == Some("reader-timing-delete"));
+    assert!(button.expect("the button").disabled);
     let main = runtime.state.main_mut().expect("the main screen");
     main.delete_word_timing();
     assert!(posted(&runtime).is_empty());
