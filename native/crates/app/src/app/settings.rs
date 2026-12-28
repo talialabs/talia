@@ -453,6 +453,7 @@ impl Main {
         self.close_choice();
         self.links_left();
         self.close_sign_in();
+        self.close_add_provider();
         self.sync_scheduled();
         self.sync_providers();
         self.sync_codex_setup();

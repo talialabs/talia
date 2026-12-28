@@ -806,8 +806,8 @@ impl Main {
         if self.own_settings_page() != Some(Page::Providers) {
             self.providers.editor = None;
             self.providers.asking = None;
-            self.providers.sign_in_next = None;
             if !welcome {
+                self.providers.sign_in_next = None;
                 self.providers.adding = None;
                 self.providers.open_select = None;
             }
@@ -820,6 +820,8 @@ impl Main {
             }
             self.leave_generators();
             self.leave_usage_sources();
+            // An agent that the welcome added goes on to its sign-in there.
+            self.open_next_sign_in();
             return;
         }
         let picked = self.picked_provider();
@@ -858,6 +860,11 @@ impl Main {
                 ));
             }
         }
+        self.open_next_sign_in();
+    }
+
+    /// The sign-in of an agent that was just added, once the server tells of it.
+    fn open_next_sign_in(&mut self) {
         let next = self.providers.sign_in_next.clone();
         if let Some(id) = next.filter(|id| self.sign_in_subject(id).is_some()) {
             self.providers.sign_in_next = None;
@@ -1720,6 +1727,12 @@ impl Main {
     pub fn close_add_provider(&mut self) {
         self.providers.adding = None;
         self.providers.open_select = None;
+    }
+
+    /// Nothing that was begun over the welcome comes back once it is gone.
+    pub(super) fn welcome_left(&mut self) {
+        self.close_add_provider();
+        self.providers.sign_in_next = None;
     }
 
     pub fn choose_driver(&mut self, driver: &'static Driver) {

@@ -1275,7 +1275,8 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
             rows.extend(crate::acp_registry_view::search(look, main));
         }
     }
-    if chosen == "codex" {
+    // The welcome does not draw that account's dialog.
+    if chosen == "codex" && !main.welcome_shown() {
         let other = button(
             look,
             "add-chatgpt-account",

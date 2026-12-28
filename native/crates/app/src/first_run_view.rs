@@ -112,17 +112,21 @@ pub(crate) fn welcome(
     } else {
         "Add more agents"
     };
-    let more = row()
-        .key("add")
-        .child(small(look, toggle, Variant::Ghost, on_main(Main::welcome_more)).key("more"));
+    // An organization's policy can leave no registry.
+    let allowed = main.registry_allowed();
+    let more = (allowed || others.iter().any(|one| !found(&one))).then(|| {
+        row()
+            .key("add")
+            .child(small(look, toggle, Variant::Ghost, on_main(Main::welcome_more)).key("more"))
+    });
     let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
     let agents = col()
         .key("agents")
         .gap(8.0)
         .child(agents_head(look, welcome, config))
         .children(shown.map(|one| agent(look, main, one, config)))
-        .child(more)
-        .children(welcome.more.then(|| registry(look, main)));
+        .children(more)
+        .children((welcome.more && allowed).then(|| registry(look, main)));
     let projects = match &welcome.listing.result {
         // Also when no agent is ready any more.
         Some(came) => Some(projects_part(look).child(sessions_view::result(look, came))),
