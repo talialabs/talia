@@ -227,6 +227,7 @@ impl Main {
             let mut whole = std::mem::take(&mut self.file_tools.whole);
             whole.leave(|key| self.is_file_shown(key));
             self.file_tools.whole = whole;
+            crate::browse_view::forget_painted();
             if let Some(key) = &key {
                 self.hold_file(key);
                 self.refresh_file(key);

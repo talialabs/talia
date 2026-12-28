@@ -812,13 +812,15 @@ impl Main {
     /// The line of the pane's file to scroll to now, once.
     pub(super) fn take_jump(&mut self) -> Option<u32> {
         let key = self.file.clone()?;
-        let Some(Opened::Ready { truncated, .. }) = self.file_tools.files.get(&key) else {
+        let Some(Opened::Ready {
+            lines, truncated, ..
+        }) = self.file_tools.files.get(&key)
+        else {
             return None;
         };
         // A line past the beginning of a large file waits for the whole of it.
         let line = *self.file_tools.jumps.get(&key)?;
-        let here = self.all_lines(&key).map_or(0, |lines| lines.len());
-        if *truncated && line as usize > here && self.whole_of(&key.1).is_none() {
+        if *truncated && line as usize > lines.len() && !self.whole_is_fresh(&key.1) {
             return None;
         }
         self.file_tools.jumps.remove(&key)

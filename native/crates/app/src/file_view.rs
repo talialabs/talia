@@ -49,14 +49,18 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
             lines, truncated, ..
         }) => {
             let cut = truncated.then(|| match main.whole_of(path) {
-                Some(Whole::Got { .. }) => None,
-                Some(Whole::Failed { .. }) => {
+                Some(Whole::Got { lines: Some(_), .. }) if main.whole_is_fresh(path) => None,
+                Some(Whole::Got { lines: None, .. } | Whole::Failed { .. })
+                    if main.whole_is_fresh(path) =>
+                {
                     Some("The file is large. Only its beginning is shown.")
                 }
-                None => Some("The file is large. Loading the rest of it..."),
+                _ => Some("The file is large. Loading the rest of it..."),
             });
             let lines = match main.whole_of(path) {
-                Some(Whole::Got { lines: all, .. }) if *truncated => Arc::clone(all),
+                Some(Whole::Got {
+                    lines: Some(all), ..
+                }) if *truncated => Arc::clone(all),
                 _ => Arc::clone(lines),
             };
             let note = cut.flatten().map(|words| {

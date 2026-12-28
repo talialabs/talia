@@ -16,11 +16,16 @@ use crate::app::conversation::Opened;
 const KEPT: usize = 4;
 /// A file this small stays when its tab is left, so that it is there on the way back.
 const SMALL: usize = 8 * 1024 * 1024;
+/// A file with a longer line, or with more lines (`RENDERED_MAX_LINES`), is not listed: a row is
+/// shaped as one on the window's thread, and each line is kept by itself. It is still copied.
+const LONGEST: usize = 1_000_000;
+const MOST_LINES: usize = 1_200_000;
 
 pub(crate) enum Whole {
     Got {
         text: Arc<str>,
-        lines: Arc<[String]>,
+        /// None where they are too long or too many to be listed.
+        lines: Option<Arc<[String]>>,
     },
     /// The server does not give it, or it is longer than the app takes.
     Failed { too_large: bool },
@@ -34,6 +39,8 @@ struct Fetched {
     number: u64,
     /// The file is to be got again.
     stale: bool,
+    /// The newest request was answered, and the file was not read again since.
+    fresh: bool,
 }
 
 #[derive(Default)]
@@ -58,6 +65,14 @@ impl Main {
         self.file_tools.whole.files.get(&key)?.shown.as_ref()
     }
 
+    /// Whether what [`Self::whole_of`] gives is the file as it was last read.
+    pub(crate) fn whole_is_fresh(&self, path: &str) -> bool {
+        let held = self
+            .key_of(path)
+            .and_then(|key| self.file_tools.whole.files.get(&key));
+        held.is_some_and(|held| held.fresh)
+    }
+
     /// The lines of a file that is here: all of them where the whole of a cut one has come.
     pub(crate) fn all_lines(&self, key: &Key) -> Option<Arc<[String]>> {
         let Opened::Ready {
@@ -68,7 +83,9 @@ impl Main {
         };
         let held = self.file_tools.whole.files.get(key);
         match held.and_then(|held| held.shown.as_ref()) {
-            Some(Whole::Got { lines: all, .. }) if *truncated => Some(Arc::clone(all)),
+            Some(Whole::Got {
+                lines: Some(all), ..
+            }) if *truncated => Some(Arc::clone(all)),
             _ => Some(Arc::clone(lines)),
         }
     }
@@ -107,6 +124,7 @@ impl Main {
         let held = whole.files.entry(key.clone()).or_default();
         held.number = number;
         held.stale = false;
+        held.fresh = false;
         let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
@@ -121,8 +139,10 @@ impl Main {
                     |_| None,
                     move |main, file| match file {
                         Ok(file) => {
+                            // The read of a text file leaves the mark of its encoding out.
                             let text = String::from_utf8_lossy(&file.bytes);
-                            let lines = text.lines().map(str::to_owned).collect();
+                            let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+                            let lines = listed(text);
                             let text = text.into();
                             main.keep_whole(&key, number, Whole::Got { text, lines });
                         }
@@ -135,9 +155,19 @@ impl Main {
     }
 
     fn keep_whole(&mut self, key: &Key, number: u64, whole: Whole) {
+        // A large one that no pane shows any more is not kept.
+        let large = matches!(&whole, Whole::Got { text, .. } if text.len() > SMALL);
+        if large && !self.is_file_shown(key) {
+            let files = &mut self.file_tools.whole.files;
+            if files.get(key).is_some_and(|held| held.number == number) {
+                files.remove(key);
+            }
+            return;
+        }
         let held = self.file_tools.whole.files.get_mut(key);
         if let Some(held) = held.filter(|held| held.number == number) {
             held.shown = Some(whole);
+            held.fresh = true;
             // What is looked for is looked for in all of it.
             self.file_read_again(key);
         }
@@ -162,6 +192,17 @@ impl Main {
     pub(in crate::app) fn forget_whole(&mut self, key: &Key) {
         if let Some(held) = self.file_tools.whole.files.get_mut(key) {
             held.stale = true;
+            held.fresh = false;
         }
     }
+}
+
+/// The lines of `text`, where they can be listed.
+fn listed(text: &str) -> Option<Arc<[String]>> {
+    let mut count = 0;
+    let fits = text.lines().all(|line| {
+        count += 1;
+        line.len() <= LONGEST && count <= MOST_LINES
+    });
+    fits.then(|| text.lines().map(str::to_owned).collect())
 }

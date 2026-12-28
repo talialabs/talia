@@ -739,3 +739,17 @@ fn a_large_file_is_shown_and_copied_whole() {
     // It is still not written to: the editor holds no part of it.
     assert!(main.editing(path).is_none());
 }
+
+#[test]
+fn a_line_too_long_to_list_leaves_the_beginning_and_is_still_copied() {
+    let runtime = scene("file-large-line");
+    let main = main_of(&runtime);
+    let path = "logs/foghorn.log";
+    assert!(
+        main.whole_file(path)
+            .is_some_and(|text| text.len() == 1_100_000)
+    );
+    assert!((runtime.elements().iter()).any(|one| {
+        one.text.as_deref() == Some("The file is large. Only its beginning is shown.")
+    }));
+}

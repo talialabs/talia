@@ -18,8 +18,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-markdown-dark", |app| markdown(app, true)),
     ("file-tasks", |app| tasks(app, false)),
     ("file-tasks-dark", |app| tasks(app, true)),
-    ("file-large", |app| large(app, false)),
-    ("file-large-dark", |app| large(app, true)),
+    ("file-large", |app| large(app, false, &horns(12))),
+    ("file-large-dark", |app| large(app, true, &horns(12))),
+    // One line longer than is listed.
+    ("file-large-line", |app| {
+        large(app, false, &"x".repeat(1_100_000))
+    }),
     ("file-notebook", |app| notebook(app, false, &tides())),
     ("file-notebook-dark", |app| notebook(app, true, &tides())),
     ("file-table", |app| table(app, false, TABLE)),
@@ -247,13 +251,19 @@ fn tasks(app: &mut App, dark: bool) {
     }
 }
 
+/// The first `count` lines of a made-up log.
+fn horns(count: usize) -> String {
+    (1..=count)
+        .map(|at| format!("{at:04} the horn sounded\n"))
+        .collect()
+}
+
 /// A log longer than the read of a text file, of which the whole has come.
-fn large(app: &mut App, dark: bool) {
+fn large(app: &mut App, dark: bool, whole: &str) {
     tools(app, dark);
     let Some(main) = app.main_mut() else { return };
     let path = "logs/foghorn.log";
-    let line = |at| format!("{at:04} the horn sounded\n");
-    let beginning: String = (1..=3).map(line).collect();
+    let beginning = horns(3);
     main.open_surface(Surface::File(path.to_owned()));
     answer(
         main,
@@ -266,7 +276,7 @@ fn large(app: &mut App, dark: bool) {
         "assets.createUrl",
         json!({"relativeUrl": "/api/assets/token/foghorn.log", "expiresAt": 0}),
     );
-    fetched(main, &(1..=12).map(line).collect::<String>());
+    fetched(main, whole);
 }
 
 fn notebook(app: &mut App, dark: bool, contents: &str) {
