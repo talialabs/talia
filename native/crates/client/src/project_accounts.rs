@@ -133,6 +133,10 @@ pub(crate) fn config(whole: &Value, held: &Value, project: &str) -> Value {
         // It has not come yet.
         return config;
     }
+    if !held.is_object() {
+        // Without settings what the server tells counts, as in `spread::on`.
+        return config;
+    }
     config["settings"] = settings(held, project);
     for one in config["providers"].as_array_mut().into_iter().flatten() {
         one["enabled"] = spread::enabled(held, project, one).into();
@@ -140,10 +144,20 @@ pub(crate) fn config(whole: &Value, held: &Value, project: &str) -> Value {
     config
 }
 
-/// Whether the project switched off an account that its server has on.
+/// Whether `project` can use just the accounts that the server tells of as on. It tells so of one
+/// that is on in any project, too.
+#[must_use]
+pub fn as_told(whole: &Value, held: &Value, project: &str) -> bool {
+    let providers = whole["providers"].as_array();
+    let mut providers = providers.into_iter().flatten();
+    !held.is_object()
+        || providers.all(|one| (one["enabled"] == true) == spread::enabled(held, project, one))
+}
+
+/// Whether an account that the server tells of as on is off for the project.
 #[must_use]
 pub fn is_off(held: &Value, project: &str, provider: &Value) -> bool {
-    provider["enabled"] == true && !spread::enabled(held, project, provider)
+    held.is_object() && provider["enabled"] == true && !spread::enabled(held, project, provider)
 }
 
 #[cfg(test)]

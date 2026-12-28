@@ -267,7 +267,8 @@ impl Main {
     pub fn scoped_config(&self) -> Config {
         match self.settings_scope() {
             Some(project) => self.project_config(project),
-            None => self.server_config().clone(),
+            // An account that only a project has on is not one for all.
+            None => self.project_config(""),
         }
     }
 

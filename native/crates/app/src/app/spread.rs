@@ -1069,7 +1069,7 @@ impl Main {
             self.make_thumbnail(&picture);
         }
         if model.is_some() || chosen_several.is_some() || access.is_some() {
-            let model = self.keep_models(&id, model, chosen_several);
+            let model = self.keep_models(project, &id, model, chosen_several);
             let chosen = crate::field::Chosen {
                 model,
                 access,
@@ -1090,24 +1090,36 @@ impl Main {
 
 impl Main {
     /// The chosen model, or the several, of a new thread that came from another machine: those
-    /// this one has. A model it does not have is named, so that the message does not go out with
-    /// another one unseen. Returns the model that is chosen alone.
+    /// this one has. One it does not have, or whose account the project has off here, is named, so
+    /// that the message does not go out with another in its place unseen. One that is chosen alone
+    /// stays the choice where only its account is off: another account of its program then has it
+    /// ([`Main::moved`]). Returns the model that is chosen alone.
     fn keep_models(
         &mut self,
+        project: &str,
         id: &str,
         model: Option<ModelSelection>,
         several: Option<Vec<ModelSelection>>,
     ) -> Option<ModelSelection> {
         // Nothing is known of the models of a server that has not told them yet.
         let known = !self.catalog().providers.is_empty();
-        let has = |one: &ModelSelection| !known || self.catalog().has(one);
-        let gone: Vec<&ModelSelection> = match &several {
-            Some(several) => several.iter().filter(|one| !has(one)).collect(),
-            None => model.iter().filter(|one| !has(one)).collect(),
+        let config = self.server_config().value();
+        let told = config["providers"].as_array().filter(|all| !all.is_empty());
+        let is_there = |one: &ModelSelection| {
+            told.is_none_or(|all| all.iter().any(|it| it["instanceId"] == *one.instance_id))
         };
-        let gone: Vec<&str> = gone.into_iter().map(|one| self.model_name(one)).collect();
-        let gone = gone.join(", ");
-        let mut model = model.filter(|one| has(one));
+        let listed = |one: &ModelSelection| is_there(one) && (!known || self.catalog().has(one));
+        let on = |one: &ModelSelection| spread::offers(config, project, &one.instance_id);
+        let has = |one: &ModelSelection| listed(one) && on(one);
+        let wanted = several.as_deref().unwrap_or(model.as_slice());
+        let names = |which: &dyn Fn(&ModelSelection) -> bool| {
+            let which = wanted.iter().filter(|one| which(one));
+            let names: Vec<&str> = which.map(|one| self.model_name(one)).collect();
+            names.join(", ")
+        };
+        let gone = names(&|one| !listed(one));
+        let off = names(&|one| listed(one) && !on(one));
+        let mut model = model.filter(|one| listed(one));
         let several = several.map(|several| {
             let left = several.into_iter().filter(|one| has(one));
             left.collect::<Vec<_>>()
@@ -1122,8 +1134,17 @@ impl Main {
         if let Some(draft) = self.threads.draft_mut(id) {
             draft.several = several;
         }
+        let mut said = Vec::new();
         if !gone.is_empty() {
-            let text = format!("This machine does not have {gone}.");
+            said.push(format!("This machine does not have {gone}."));
+        }
+        if !off.is_empty() {
+            said.push(format!(
+                "The account of {off} is off for this project here."
+            ));
+        }
+        if !said.is_empty() {
+            let text = said.join(" ");
             self.notify(Notice::warning("Check the model before sending").text(text));
         }
         model

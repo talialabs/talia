@@ -211,10 +211,10 @@ impl Main {
             return;
         };
         let targets = many::submitted(&chosen, self.selection().as_deref());
-        let config = self.server_config().value();
+        let config = self.project_config(&project);
         let targets: Result<Vec<_>, _> = targets
             .iter()
-            .map(|one| many::target(config, one))
+            .map(|one| many::target(config.value(), one))
             .collect();
         let targets = match targets {
             Ok(targets) => targets,

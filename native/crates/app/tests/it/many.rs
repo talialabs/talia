@@ -360,6 +360,24 @@ fn nothing_goes_to_several_models_before_the_server_has_told_its_settings() {
     assert_eq!(calls(&runtime, LAUNCH).len(), 2);
 }
 
+/// The server would start the one and refuse the other.
+#[test]
+fn none_is_sent_while_the_project_has_one_of_the_accounts_off() {
+    let mut runtime = writing();
+    let project = main_of(&runtime).thread_row().expect("a thread");
+    let project = project.project_id.clone();
+    let mut config = config();
+    config["settings"]["projectSettingsOverrides"][project]["providerInstances"]["codex"] =
+        json!({"enabled": false});
+    main_mut(&mut runtime).set_config(&config);
+    settle(&mut runtime);
+    type_in(&mut runtime, "Trim the wick");
+    press(&mut runtime, "send");
+    assert!(calls(&runtime, LAUNCH).is_empty());
+    let why = main_of(&runtime).notice.clone().expect("a sentence");
+    assert_eq!(why, "Provider for gpt-6 is unavailable.");
+}
+
 /// The words of the field after a prompt was held, `meanwhile` happened, the app quit and it
 /// was started again.
 fn words_after_a_quit_with_a_held_prompt(meanwhile: fn(&mut Runtime<App>)) -> String {

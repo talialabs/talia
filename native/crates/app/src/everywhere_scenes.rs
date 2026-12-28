@@ -17,6 +17,9 @@ fn page(app: &mut App, dark: bool, page: Page) {
     if let Some(providers) = config["providers"].as_array_mut() {
         providers.push(spare);
     }
+    // As a server has it for every account that a person added.
+    config["settings"]["providerInstances"]["claude_spare"] =
+        json!({"driver": "claudeAgent", "enabled": true});
     let model = |account: &str| json!({"instanceId": account, "model": "claude-opus-5-5"});
     config["settings"]["defaultModelSelection"] = model("claudeAgent");
     config["settings"]["storageCleanup"] = json!({"worktreeOnMerge": false});

@@ -38,6 +38,9 @@ fn two_accounts(app: &mut App, dark: bool) {
     if let Some(all) = config["providers"].as_array_mut() {
         all.push(work);
     }
+    // As the server has it for every account that a person added.
+    config["settings"]["providerInstances"]["claude_work"] =
+        json!({"driver": "claudeAgent", "enabled": true});
     main.set_config(&config);
     let mut shell = (*main.view.shell).clone();
     for row in &mut shell.threads {
