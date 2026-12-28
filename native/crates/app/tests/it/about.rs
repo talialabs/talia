@@ -3,6 +3,7 @@
 use rune::Runtime;
 use talia_native::app::App;
 use talia_native::app::about::Computer;
+use talia_native::app::settings::Page;
 
 use crate::window::toasted;
 use crate::{enter, enter_text, scene, settle};
@@ -113,6 +114,22 @@ fn the_palette_leads_to_the_command() {
     assert!(has(&runtime, "command-press"));
     let link = home.path().join(".local/bin/talia");
     assert!(link.symlink_metadata().is_err(), "nothing is made unasked");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_settings_search_lists_the_command_only_where_there_is_a_program() {
+    let home = tempfile::tempdir().expect("a home");
+    for (mut runtime, listed) in [(about(home.path()), true), (scene("update-about"), false)] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a screen");
+            main.open_settings(Page::Home);
+        });
+        settle(&mut runtime);
+        press(&mut runtime, "settings-search");
+        enter_text(&mut runtime, "talia command");
+        assert_eq!(has(&runtime, "found-talia-command"), listed);
+    }
 }
 
 /// No home was said, as in every other test and in a picture: there is no row.
