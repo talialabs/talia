@@ -25,6 +25,7 @@ use tokio::sync::{Notify, broadcast, mpsc};
 use super::fake::{Place, open, policy, selection, start_turn};
 
 mod again;
+mod attachments;
 mod beside;
 mod goals;
 mod left;
@@ -72,6 +73,8 @@ struct World {
     /// What waits for an answer.
     permissions: Vec<Value>,
     forms: Vec<Value>,
+    /// The approvals it saved itself.
+    saved: Value,
     /// Every read, with what it asks for.
     reads: Vec<String>,
 }
@@ -339,6 +342,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         ("GET", "/api/model") => {
             let models = server.world().models.clone();
             json(StatusCode::OK, json!({ "data": models }))
+        }
+        ("GET", "/api/permission/saved") if !server.world().saved.is_null() => {
+            let saved = server.world().saved.clone();
+            json(StatusCode::OK, json!({ "data": saved }))
         }
         ("GET", "/api/skill") => json(StatusCode::OK, json!({"data": [{"id": "parity-review"}]})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),

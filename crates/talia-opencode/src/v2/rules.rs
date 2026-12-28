@@ -66,11 +66,12 @@ pub(crate) fn session_rules(
     };
     if !full {
         rules.extend_from_slice(grants);
-        // After an allowed shell command the folder is asked for again: a
-        // command that runs in it would need no question at all.
-        let shell = grants.iter().any(|it| it["action"] == "shell");
-        if let Some(pattern) = attachments.filter(|_| !shell).and_then(attachments_pattern) {
-            rules.push(rule("external_directory", &pattern, "allow"));
+        if let Some(pattern) = attachments.and_then(attachments_pattern) {
+            // After an allowed shell command the folder is asked for again: a
+            // command that runs in it would need no question at all.
+            if !grants.iter().any(|it| it["action"] == "shell") {
+                rules.push(rule("external_directory", &pattern, "allow"));
+            }
             // Read, not changed, even where edits need no question.
             rules.push(rule("edit", &pattern, "ask"));
         }
@@ -106,6 +107,16 @@ pub(crate) fn session_rules(
             .map(|name| rule("skill", name, "deny")),
     );
     rules
+}
+
+/// Whether an approval that OpenCode saved itself may answer for an edit or a
+/// command: it does so over an "ask" of the session, wherever that stands.
+pub(crate) fn saved_for_changes(saved: &[Value]) -> bool {
+    saved.iter().any(|it| {
+        it["action"]
+            .as_str()
+            .is_none_or(|action| matches!(action, "edit" | "shell") || action.contains(['*', '?']))
+    })
 }
 
 /// `agentPaths`, of several agents and each path once.
@@ -282,10 +293,8 @@ mod tests {
             assert_eq!(allowed[6], rule("edit", "*", "deny"));
             // A command that is allowed could run in the folder.
             let shell = [rule("shell", "rm *", "allow")];
-            assert_eq!(
-                rules(mode, false, folder, &shell),
-                rules(mode, false, None, &shell)
-            );
+            let commands = rules(mode, false, folder, &shell);
+            assert!(!commands.contains(&read) && commands.contains(&edit));
             assert!(!rules(mode, false, None, &[]).contains(&read));
             let glob = Some(Path::new("/st?te/attachments"));
             assert_eq!(rules(mode, false, glob, &[]), rules(mode, false, None, &[]));

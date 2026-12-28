@@ -1119,6 +1119,20 @@ impl Shared {
         }
     }
 
+    /// The folder of the attachments, where it may be read without a question:
+    /// not on a server somebody else runs, which may not share it, and not
+    /// where nothing would ask before a file in it is changed.
+    async fn readable(&self) -> Option<&std::path::Path> {
+        if self.external {
+            return None;
+        }
+        let api = self.api();
+        let read = api.list("/api/permission/saved", None);
+        let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
+        let saved = read.and_then(Result::ok)?;
+        (!rules::saved_for_changes(&saved)).then_some(&*self.instance.host.attachments_dir)
+    }
+
     /// The rules of a thread's session under `policy` (`rulesFor`).
     async fn rules(
         &self,
@@ -1153,9 +1167,11 @@ impl Shared {
             .filter(|name| !user.contains(name))
             .collect();
         let disabled = tools.map_or(&[][..], |it| &it.disabled_skills);
-        // A server somebody else runs may not share the attachments' folder.
-        let attachments = &self.instance.host.attachments_dir;
-        let attachments = (!self.external).then_some(attachments.as_path());
+        let attachments = if policy.runtime_mode == RuntimeMode::FullAccess {
+            None
+        } else {
+            self.readable().await
+        };
         rules::session_rules(
             policy,
             attachments,

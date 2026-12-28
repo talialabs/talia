@@ -45,11 +45,15 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
   of the attachments (that one only) is read without a question, since a message
   or an answer names files there. Changing a file in it is asked for each time.
   Not for a server somebody else runs, and not where nothing may be asked.
-  OpenCode 1 with edits accepted asks as upstream does: it does not say where a
-  patch moves a file. OpenCode 2 asks again once a shell command is allowed for
-  the session, which could run in the folder. A command that names the folder
-  has its own question, but no second one for the folder. OpenCode follows a
-  link in it without a question.
+  Where nothing would ask before such a change, the folder is asked for as
+  upstream does: OpenCode 1 with edits accepted (it does not say where a patch
+  moves a file; the card of such a patch shows only the old place), and
+  OpenCode 2 once a shell command is allowed for the session, or when it has
+  saved an approval of edits or commands itself, of any project, which answers
+  over the session's rules. A client that sends OpenCode 1 `acceptAlways` for an
+  edit or a command opens the folder to it too; no app of ours offers that. A
+  command that names the folder has its own question, but no second one for the
+  folder. OpenCode follows a link in it without a question.
 - A question or request that no turn takes is refused, so that OpenCode does not
   wait for ever.
 - talia writes none of OpenCode's own files. It reads two, only in `go.rs` and

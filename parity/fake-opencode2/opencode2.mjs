@@ -1129,6 +1129,11 @@ const server = createServer((request, response) => {
       log({ method: request.method, path: url.pathname, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined });
       return;
     }
+    // Only talia asks for these, so that is not told.
+    if (request.method === "GET" && url.pathname === "/api/permission/saved") {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [] }));
+      return;
+    }
     const directory = url.searchParams.get("location[directory]") ?? process.cwd();
     const text = Buffer.concat(chunks).toString("utf8");
     // A client may send what it leaves unset as null.
