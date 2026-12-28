@@ -46,7 +46,7 @@ const ROWS: usize = 200;
 const KEPT: usize = 8;
 
 /// A file, by the thread's folder and its path.
-type Key = (String, String);
+pub(crate) type Key = (String, String);
 
 #[derive(Default)]
 pub struct State {
@@ -244,8 +244,9 @@ impl Main {
                 .cloned()
                 .collect();
             self.file_tools.archives.keep(|key| shown.contains(key));
+            // A file of a message stays as long as its tab does.
             let shown: HashSet<Key> = (self.file_tools.databases.keys())
-                .filter(|key| self.is_file_shown(key))
+                .filter(|key| key.0.is_empty() || self.is_file_shown(key))
                 .cloned()
                 .collect();
             self.file_tools.databases.keep(|key| shown.contains(key));

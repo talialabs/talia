@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use talia_native_client::attached::{self, Source};
+use talia_native_client::file_tools::sqlite::is_sqlite;
 use talia_native_client::{NOT_REACHED, Refusal, approval_text};
 
 use crate::app::Main;
@@ -109,6 +110,7 @@ impl Main {
 
     pub(super) fn forget_attachment(&mut self, id: &str) {
         self.file_tools.attachments.remove(id);
+        self.forget_sqlite(id);
     }
 
     pub fn retry_attachment(&mut self, id: &str) {
@@ -118,6 +120,9 @@ impl Main {
 
     /// Gets the file of the tab that is shown, if it is not here.
     pub(super) fn load_attachment(&mut self, id: String, name: String) {
+        if is_sqlite(&name) {
+            return self.follow_sqlite(&(String::new(), id), false);
+        }
         if self.follow_attached_player(&id, &name) || self.file_tools.attachments.contains_key(&id)
         {
             return;

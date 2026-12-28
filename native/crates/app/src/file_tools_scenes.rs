@@ -24,6 +24,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-database-damaged", |app| {
         database(app, false, Sample::Broken)
     }),
+    ("file-database-large", |app| {
+        database(app, false, Sample::Large)
+    }),
+    ("file-database-attachment", |app| {
+        database(app, false, Sample::Attached)
+    }),
     ("file-archive", |app| archive(app, false, None)),
     ("file-archive-dark", |app| archive(app, true, None)),
     ("file-archive-text", |app| {
@@ -265,6 +271,10 @@ enum Sample {
     Whole,
     Logged,
     Broken,
+    /// Longer than is read unasked.
+    Large,
+    /// A file of a message.
+    Attached,
 }
 
 /// The tab of a database.
@@ -272,13 +282,16 @@ fn database(app: &mut App, dark: bool, sample: Sample) {
     tools(app, dark);
     app.downloads = Some("/home/keeper/Downloads".into());
     let Some(main) = app.main_mut() else { return };
-    main.open_surface(Surface::File("data/tides.db".to_owned()));
+    match sample {
+        Sample::Attached => main.open_attachment("sent-tides", "tides.db"),
+        _ => main.open_surface(Surface::File("data/tides.db".to_owned())),
+    }
     let url = json!({"relativeUrl": "/api/assets/token/tides.db", "expiresAt": 1});
     answer(main, "assets.createUrl", url);
     let bytes = base64::engine::general_purpose::STANDARD.decode(TIDE_LOG);
     let mut bytes = bytes.unwrap_or_default();
     match sample {
-        Sample::Whole => {}
+        Sample::Whole | Sample::Attached => {}
         // The header of a database that keeps a log beside it.
         Sample::Logged => {
             if let Some(versions) = bytes.get_mut(18..20) {
@@ -286,8 +299,27 @@ fn database(app: &mut App, dark: bool, sample: Sample) {
             }
         }
         Sample::Broken => bytes = b"Not a database.".to_vec(),
+        Sample::Large => return too_long(main),
     }
     fetched_bytes(main, &bytes);
+}
+
+/// The file that was asked for last is longer than the app reads.
+fn too_long(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        let file = Err(Refusal {
+            tag: String::new(),
+            text: "length limit exceeded".to_owned(),
+        });
+        main.heard(Event::Fetched { number, file });
+    }
 }
 
 /// The tab of a font file: the app's own Inter, or bytes that are no font.

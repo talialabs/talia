@@ -1,14 +1,18 @@
 //! A SQLite database of the File tab: its bytes, the table and the page that are shown.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::json;
 use talia_native_client::Call;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::file_tools::sqlite::{Database, Limits, Refused, View};
+use talia_native_client::file_tools::sqlite::{
+    Database, LARGE_BYTES, Limits, MAX_BYTES, Refused, View,
+};
+use talia_native_client::first_run::loopback;
 
 use super::Key;
-use crate::app::{Main, PaneId};
+use crate::app::{Main, PaneId, pull_sharing};
 
 const UNREAD: &str = "This database could not be loaded.";
 
@@ -28,14 +32,27 @@ struct Held {
     picking: Option<PaneId>,
     /// The table and page that were shown before this read.
     place: Option<(String, u64)>,
+    /// A file over [`MAX_BYTES`] is read too.
+    large: bool,
+}
+
+const fn largest(large: bool) -> usize {
+    if large { LARGE_BYTES } else { MAX_BYTES }
 }
 
 /// What the view draws.
 pub(crate) enum Shown {
     Loading,
     Failed(&'static str),
-    Refused(Refused),
-    Open { view: View, picking: bool },
+    /// With `anyway` it is too large only until a person asks for it all the same.
+    Refused {
+        why: Refused,
+        anyway: bool,
+    },
+    Open {
+        view: View,
+        picking: bool,
+    },
 }
 
 #[derive(Default)]
@@ -70,8 +87,9 @@ impl State {
 }
 
 impl Main {
-    /// Reads the database that is shown, as far as it is not here.
-    pub(super) fn follow_sqlite(&mut self, key: &Key, changed: bool) {
+    /// Reads the database that is shown, as far as it is not here. A file of a message has no
+    /// folder: its key is `("", id)`.
+    pub(in crate::app) fn follow_sqlite(&mut self, key: &Key, changed: bool) {
         // Read again each time it is shown, and on Refresh: it may have changed since.
         if changed || !self.file_tools.databases.held.contains_key(key) {
             self.get_sqlite(key.clone());
@@ -88,17 +106,28 @@ impl Main {
             Got::Read(database) => database.place().or_else(|| held.place.clone()),
             _ => held.place.clone(),
         });
+        // As in the web app: a file of a message and one of this computer's have no limit to ask
+        // about. Over SSH the address that was saved says that the server is elsewhere.
+        let large = key.0.is_empty()
+            || databases.held.get(&key).is_some_and(|held| held.large)
+            || loopback(pull_sharing::address(self));
+        let databases = &mut self.file_tools.databases;
         let held = Held {
             number,
             got: Got::Loading,
             seen: 0,
             picking: None,
             place,
+            large,
         };
         databases.held.insert(key.clone(), held);
-        let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
-            "disposition": "attachment"});
-        let call = Call::read("assets.createUrl", json!({ "resource": resource }));
+        let call = if key.0.is_empty() {
+            attached::ask(&key.1)
+        } else {
+            let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
+                "disposition": "attachment"});
+            Call::read("assets.createUrl", json!({ "resource": resource }))
+        };
         self.call(call, move |main, answer| {
             let address = answer
                 .as_ref()
@@ -108,11 +137,15 @@ impl Main {
                 main.keep_sqlite(&key, number, Got::Failed);
                 return;
             };
+            let source = Source::Sized {
+                path: address,
+                largest: largest(large),
+            };
             main.get_file(
-                Source::Path(address),
+                source,
                 |_| None,
                 move |main, file| match file {
-                    Ok(file) => main.open_sqlite(&key, number, file.bytes.to_vec()),
+                    Ok(file) => main.open_sqlite(&key, number, file.bytes),
                     // An answer longer than the app reads is told as one that did not arrive.
                     Err(refusal) if refusal.text.contains("length limit") => {
                         main.keep_sqlite(&key, number, Got::Refused(Refused::TooLarge));
@@ -123,7 +156,7 @@ impl Main {
         });
     }
 
-    fn open_sqlite(&mut self, key: &Key, number: u64, bytes: Vec<u8>) {
+    fn open_sqlite(&mut self, key: &Key, number: u64, bytes: Arc<[u8]>) {
         // Nothing is read for a tab that is gone or has asked again.
         let held = self.file_tools.databases.held.get(key);
         if held.is_none_or(|held| held.number != number) {
@@ -132,7 +165,11 @@ impl Main {
         let waker = self.file_tools.waker.clone();
         let waker = waker.map(|waker| Box::new(move || waker()) as Box<dyn Fn() + Send>);
         let place = held.and_then(|held| held.place.clone());
-        let database = Database::open(bytes, Limits::default(), waker, place);
+        let limits = Limits {
+            largest: largest(held.is_some_and(|held| held.large)),
+            ..Limits::default()
+        };
+        let database = Database::open(bytes, limits, waker, place);
         self.keep_sqlite(key, number, Got::Read(Box::new(database)));
     }
 
@@ -144,22 +181,30 @@ impl Main {
         }
     }
 
-    fn held_sqlite(&mut self, path: &str) -> Option<&mut Held> {
-        let key = self.key_of(path)?;
-        self.file_tools.databases.held.get_mut(&key)
+    /// The key of the database at `path` in the thread's folder.
+    pub(crate) fn sqlite_key(&self, path: &str) -> Key {
+        self.key_of(path).unwrap_or_default()
     }
 
-    pub(crate) fn sqlite_shown(&self, path: &str) -> Shown {
-        let held = self
-            .key_of(path)
-            .and_then(|key| self.file_tools.databases.held.get(&key));
-        let Some(held) = held else {
+    /// The bytes of the database, once it is read.
+    pub(crate) fn sqlite_size(&self, key: &Key) -> Option<u64> {
+        match &self.file_tools.databases.held.get(key)?.got {
+            Got::Read(database) => Some(database.view().size),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn sqlite_shown(&self, key: &Key) -> Shown {
+        let Some(held) = self.file_tools.databases.held.get(key) else {
             return Shown::Loading;
         };
         match &held.got {
             Got::Loading => Shown::Loading,
             Got::Failed => Shown::Failed(UNREAD),
-            Got::Refused(refused) => Shown::Refused(*refused),
+            Got::Refused(why) => Shown::Refused {
+                why: *why,
+                anyway: *why == Refused::TooLarge && !held.large,
+            },
             Got::Read(database) => Shown::Open {
                 view: database.view(),
                 picking: held.picking == Some(self.pane()),
@@ -168,15 +213,27 @@ impl Main {
     }
 
     /// Reads it anew, after it could not be loaded.
-    pub(crate) fn sqlite_again(&mut self, path: &str) {
-        if let Some(key) = self.key_of(path) {
-            self.get_sqlite(key);
+    pub(crate) fn sqlite_again(&mut self, key: &Key) {
+        self.get_sqlite(key.clone());
+    }
+
+    /// Reads a file that is over the limit all the same.
+    pub(crate) fn sqlite_anyway(&mut self, key: &Key) {
+        if let Some(held) = self.file_tools.databases.held.get_mut(key) {
+            held.large = true;
+            self.get_sqlite(key.clone());
         }
     }
 
-    pub(crate) fn pick_sqlite_tables(&mut self, path: &str, open: bool) {
+    /// Lets go of the database of a file of a message, as its tab is closed.
+    pub(in crate::app) fn forget_sqlite(&mut self, id: &str) {
+        let key = (String::new(), id.to_owned());
+        self.file_tools.databases.held.remove(&key);
+    }
+
+    pub(crate) fn pick_sqlite_tables(&mut self, key: &Key, open: bool) {
         let pane = self.pane();
-        if let Some(held) = self.held_sqlite(path) {
+        if let Some(held) = self.file_tools.databases.held.get_mut(key) {
             if open {
                 held.picking = Some(pane);
             } else if held.picking == Some(pane) {
@@ -185,8 +242,8 @@ impl Main {
         }
     }
 
-    pub(crate) fn show_sqlite(&mut self, path: &str, table: usize, page: u64) {
-        if let Some(held) = self.held_sqlite(path) {
+    pub(crate) fn show_sqlite(&mut self, key: &Key, table: usize, page: u64) {
+        if let Some(held) = self.file_tools.databases.held.get_mut(key) {
             held.picking = None;
             if let Got::Read(database) = &held.got {
                 database.show(table, page);

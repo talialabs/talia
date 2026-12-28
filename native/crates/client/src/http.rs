@@ -371,6 +371,15 @@ async fn web_answer(
 
 /// A file of the server's by the path it gave for it, which says who may have it: no token.
 pub(crate) async fn file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> {
+    file_up_to(keys, path, LARGEST_ANSWER).await
+}
+
+/// [`file`] with a limit of its own.
+pub(crate) async fn file_up_to(
+    keys: &Keys,
+    path: &str,
+    largest: usize,
+) -> Result<Vec<u8>, HttpError> {
     let request = Request::builder().uri(path);
     let answer = tokio::time::timeout(PATIENCE, keys.request(request, Bytes::new(), false))
         .await
@@ -380,19 +389,23 @@ pub(crate) async fn file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> 
             Unanswered::Lost(why) => HttpError::Unreachable(keys.origin(), why),
         })?;
     let status = answer.status();
-    let body = as_long_as_it_comes(answer.into_body(), PATIENCE).await?;
+    let body = as_long_as_it_comes(answer.into_body(), PATIENCE, largest).await?;
     Ok(read_status(status, body)?.to_vec())
 }
 
 /// All of a body, however long that takes over a slow line, as in a browser: it is given up only when
 /// nothing of it has come for `quiet`. With a limit for the whole, large pictures that came side by
 /// side were thrown away unfinished and got again from their beginning.
-async fn as_long_as_it_comes<B>(body: B, quiet: Duration) -> Result<Bytes, HttpError>
+async fn as_long_as_it_comes<B>(
+    body: B,
+    quiet: Duration,
+    largest: usize,
+) -> Result<Bytes, HttpError>
 where
     B: Body<Data = Bytes> + Unpin,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    let mut body = Limited::new(body, LARGEST_ANSWER);
+    let mut body = Limited::new(body, largest);
     let mut all = Vec::new();
     loop {
         let piece = tokio::time::timeout(quiet, body.frame()).await;
@@ -716,10 +729,12 @@ mod tests {
     async fn a_file_may_take_long_and_only_a_silent_server_is_given_up() {
         // Ten times as long as the server may be silent.
         let slow = Slow::new(20, PATIENCE / 2);
-        let got = as_long_as_it_comes(slow, PATIENCE).await.unwrap();
+        let got = as_long_as_it_comes(slow, PATIENCE, LARGEST_ANSWER)
+            .await
+            .unwrap();
         assert_eq!(got.len(), 20);
         let silent = Slow::new(1, PATIENCE * 2);
-        let got = as_long_as_it_comes(silent, PATIENCE).await;
+        let got = as_long_as_it_comes(silent, PATIENCE, LARGEST_ANSWER).await;
         assert!(matches!(got, Err(HttpError::Silent)));
     }
 
