@@ -26,6 +26,7 @@ tooling = ["rune/devtools", "rune/tooling"]
 contract-check = ["dep:talia-native-contract"]
 
 [dependencies]
+base64.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 arboard.workspace = true
@@ -55,7 +56,6 @@ talia-native-display.workspace = true
 rune-host.workspace = true
 
 [dev-dependencies]
-base64.workspace = true
 # Even trackpad steps (tests/it/even_scroll.rs).
 rune-host.workspace = true
 # The stand-in for the services of Talia Connect (tests/it/connect.rs).
