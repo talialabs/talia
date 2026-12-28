@@ -32,6 +32,7 @@ use crate::tracker::{
 use crate::tracker_store;
 
 mod agent;
+mod together;
 
 const LIST_LIMIT: u64 = 50;
 const CONCURRENCY: usize = 4;
@@ -134,6 +135,7 @@ pub struct IssueService {
     bindable: Option<Bindable>,
     clock: Arc<dyn Clock>,
     details: Mutex<IndexMap<String, Cached>>,
+    together: Mutex<together::Held>,
 }
 
 fn object(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Map<String, Value> {
@@ -161,6 +163,7 @@ impl IssueService {
             bindable: None,
             clock,
             details: Mutex::default(),
+            together: Mutex::default(),
         }
     }
 
@@ -591,6 +594,8 @@ impl IssueService {
     fn forget(&self, key: &str) {
         let mut details = self.details.lock().unwrap_or_else(PoisonError::into_inner);
         details.shift_remove(key);
+        drop(details);
+        self.forget_together(key);
     }
 
     fn detail_key(served: &Served, issue: &str) -> String {
@@ -623,6 +628,8 @@ impl IssueService {
                 return cached.read.clone();
             }
         }
+        // What was read of it with others is older than this one.
+        self.forget_together(&key);
         let ended = Arc::new(OnceLock::new());
         let done = Arc::clone(&ended);
         let clock = Arc::clone(&self.clock);
@@ -718,7 +725,7 @@ impl IssueService {
             return Err(IssueError::unsupported("summaries", what));
         }
         let keys: Vec<_> = input.keys.iter().map(|key| key.as_str()).collect();
-        let items = served.api.summaries(served.scope(), &keys).await;
+        let items = self.read_together(&served, &keys).await;
         let items = items.map_err(|error| served.error("summaries", &error))?;
         let items = items.into_iter().map(|item| {
             let mut entry = object([

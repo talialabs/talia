@@ -16,7 +16,7 @@ the screen again; the native app what was lost, the lists on the screen, and the
 | Server's word (`pullRequests.subscribeRefreshes`: turn, push, change, checks run again) | followed | the open page and the list follow it | | same |
 | List of pull requests | shown 30 s, 5 min*, return, server's word | same (`app/lists_watch.rs`); shown: each time the page is opened | 30 s | same |
 | List of issues | shown 30 s, 5 min*, return; the pages of "Load more" too | same; shown: each time the page is opened | none | same |
-| Linked issue: row, card, list, tab | shown 30 s | shown 30 s, and 1 min (closed 10 min) where read together | 30 s, together: none | wanted difference |
+| Linked issue: row, card, list, tab | shown 30 s | shown 30 s, and 1 min (closed 10 min) where read together | 30 s, together too | wanted difference |
 | Pull request in the details card | detail 10 min*, checks 45/60 s*, return | same, and on the server's word; also when the thread list says something new of it: at once if the last read is 65 s old, and once more a minute later, as the server may hold an older answer | as above | wanted difference |
 | Linked pull requests in rows | server's sync: 1 min, quiet ones 5 min | same | | same |
 | Pull request known by its branch, in rows | 60 s, rows in sight | 60 s, all rows, hidden too | answers from what it holds | same cost at GitHub (none) |

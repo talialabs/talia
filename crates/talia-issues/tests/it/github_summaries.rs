@@ -2,6 +2,7 @@
 //! issue read whole, and what is not there left out.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_issues::{IssueError, IssueService, github_issues};
@@ -127,4 +128,62 @@ async fn a_limit_says_until_when() {
     let error = read.err().unwrap().to_value();
     assert_eq!(error["reason"], "rate-limited", "{error}");
     assert!(error["retryAt"].is_number(), "{error}");
+}
+
+/// Every issue that is asked for, open.
+fn all_open(seen: &Seen) -> Option<Answer> {
+    let asked = seen.body["variables"].as_object()?;
+    let found = asked.iter().filter_map(|(name, number)| {
+        let at = name.strip_prefix('n')?.parse::<usize>().ok()?;
+        Some((format!("i{at}"), issue(number.as_i64()?, "OPEN", None)))
+    });
+    let found: serde_json::Map<String, Value> = found.collect();
+    Some(Answer::ok(&json!({"data": {"repository": found}})))
+}
+
+fn wanted<T: serde::de::DeserializeOwned>(more: &Value) -> T {
+    let mut input = json!({
+        "projectId": "app", "tracker": "github", "host": "github.com", "scope": "Acme/App",
+    });
+    for (key, value) in more.as_object().unwrap() {
+        input[key] = value.clone();
+    }
+    serde_json::from_value(input).unwrap()
+}
+
+#[tokio::test]
+async fn two_apps_that_look_every_minute_cost_what_one_does() {
+    let fake = Fake::start().await.expect("a fake GitHub");
+    fake.server.handle(all_open);
+    let service = IssueService::new(
+        Arc::new(projects()),
+        vec![github_issues(Arc::new(client(&fake)))],
+        Arc::new(fake.clock.clone()),
+    );
+    let read = async |keys: &[&str]| {
+        let read = service.summaries(wanted(&json!({"keys": keys}))).await;
+        let read = read.ok().expect("an answer");
+        let keys = { read.as_array().unwrap().iter() }.map(|one| one["key"].clone());
+        keys.collect::<Vec<_>>()
+    };
+    let asked = || {
+        let numbers = |seen: &Seen| {
+            let sent = seen.body["variables"].as_object().unwrap().clone();
+            { sent.values() }
+                .filter_map(Value::as_i64)
+                .collect::<Vec<_>>()
+        };
+        fake.server.seen().iter().map(numbers).collect::<Vec<_>>()
+    };
+    assert_eq!(read(&["7", "8"]).await, ["7", "8"]);
+    // The other app has one more in sight, which alone is asked for.
+    fake.clock.advance(Duration::from_secs(20)).await;
+    assert_eq!(read(&["9", "8", "7"]).await, ["9", "8", "7"]);
+    assert_eq!(asked(), [vec![7, 8], vec![9]]);
+    // A minute after the first look the first app finds nothing it could take.
+    fake.clock.advance(Duration::from_secs(40)).await;
+    read(&["7", "8"]).await;
+    fake.clock.advance(Duration::from_secs(20)).await;
+    read(&["7", "8"]).await;
+    assert_eq!(asked(), [vec![7, 8], vec![9], vec![7, 8]]);
 }
