@@ -171,9 +171,9 @@ export function better({ cells: [one, two], more, write }, names) {
   if (write(one.middle) === write(two.middle)) return "no clear difference";
   const by = middles.map(([x, y]) => (second ? x / y : y / x));
   const name = names[second ? 1 : 0];
+  if (middle(by) < 1.05) return "no clear difference";
   // Nothing at all is better than something, but not so many times.
   if (!by.every(Number.isFinite)) return name;
-  if (middle(by) < 1.05) return "no clear difference";
   const written = (t) => `${t.toFixed(1)}×`;
   const range = [Math.min(...by), Math.max(...by)].map(written);
   return `${name} **${written(middle(by))}**${range[0] === range[1] ? "" : ` (${range.join(" to ")})`}`;

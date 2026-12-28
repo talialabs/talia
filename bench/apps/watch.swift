@@ -353,7 +353,7 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     if steps.contains(where: { $0["scroll"] != nil }) {
       // The recording can bring the same picture twice.
       var drawn: [(at: UInt64, grey: [UInt8])] = []
-      for frame in later where drawn.last.map({ $0.grey != frame.grey }) ?? true { drawn.append(frame) }
+      for frame in later where (drawn.last?.grey ?? first.grey) != frame.grey { drawn.append(frame) }
       // Only while the wheel turns, from its first to its last moment: a window that stands still is one long pause.
       let edges = [start] + drawn.map(\.at).filter { $0 < done } + [done]
       let gaps = zip(edges.dropFirst(), edges).map { ms($1, $0) }
