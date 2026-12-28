@@ -322,6 +322,7 @@ impl Main {
             files: shared.files.clone(),
             context: shared.context.clone(),
             group: shared.group.clone(),
+            reuse: false,
         };
         let title = shared.title.clone();
         if shared.pictures.is_empty() {

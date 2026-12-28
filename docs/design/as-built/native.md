@@ -7300,8 +7300,12 @@ points on, else the list. The choice of the list is not kept over a start.
 `persistComposerContextStrip`, kept on this device. When on, a started thread has a strip under the
 line of the message field: the machine where there are several, the checkout, and the branch with its
 list (`choose::context`). The line then has no branch button. `menu_under` says which button opened
-the branches' list, as the details card has a branch's row too. The checkout is words only: the web
-app's choice between checkout and new worktree for a thread without a message yet is not there.
+the branches' list, as the details card has a branch's row too. The checkout is words, but for a thread without a message yet: there it is a button,
+here and on the card, between "Current checkout" and "New worktree" (`app/started_workspace.rs`).
+The first message then makes the worktree from the thread's branch, which the branch list then only
+chooses, without a checkout. A launch takes no access or mode of a thread that is there, so those are
+set first. Not as the web app: a message held for its files is not sent once the thread is left, and
+a project of several repositories leaves them to the server.
 
 ## Scheduled tasks with none yet
 
