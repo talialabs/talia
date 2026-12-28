@@ -2030,8 +2030,8 @@ impl Main {
 
     /// And after it.
     fn tick(&mut self, now: Millis, still: bool, wakes: &mut Wakes, tx: &mut Tx) -> bool {
-        wakes.at(file_tools::whole::WAKE, self.tick_whole(now));
-        let mut synced = false;
+        let (mut synced, due) = self.tick_whole(now);
+        wakes.at(file_tools::whole::WAKE, due);
         self.each_pane(|main| {
             let (turned, due) = main.sync_line_tick(now);
             synced |= turned;
@@ -2652,6 +2652,7 @@ impl Main {
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.every_pane(Self::players_reconnected);
+            self.whole_reconnected();
             self.scan_unanswered();
             self.handoff.connections += 1;
             // What was asked before there was a connection failed, and is asked again.

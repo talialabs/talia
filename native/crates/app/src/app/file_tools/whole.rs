@@ -46,8 +46,6 @@ pub(crate) enum Why {
     TooLarge,
     /// The server does not give it.
     Refused,
-    /// It did not arrive.
-    Broken,
 }
 
 #[derive(Default)]
@@ -58,8 +56,10 @@ struct Fetched {
     number: u64,
     /// The file is to be got again.
     stale: bool,
-    /// The newest request was answered, and the file was not read again since.
+    /// The newest request brought an answer, and the file was not read again since.
     fresh: bool,
+    /// The newest request did not arrive. What came before it stays.
+    lost: bool,
     /// How often in a row it did not arrive.
     broken: usize,
     /// Not to be asked for before this is over.
@@ -93,6 +93,14 @@ impl Main {
     pub(crate) fn whole_of(&self, path: &str) -> Option<&Whole> {
         let key = self.key_of(path)?;
         self.file_tools.whole.files.get(&key)?.shown.as_ref()
+    }
+
+    /// Whether the newest try for the whole did not arrive, and none is under way.
+    pub(crate) fn whole_is_lost(&self, path: &str) -> bool {
+        let held = self
+            .key_of(path)
+            .and_then(|key| self.file_tools.whole.files.get(&key));
+        held.is_some_and(|held| held.lost)
     }
 
     /// Whether what [`Self::whole_of`] gives is the file as it was last read.
@@ -155,6 +163,7 @@ impl Main {
         held.number = number;
         held.stale = false;
         held.fresh = false;
+        held.lost = false;
         let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
@@ -196,9 +205,7 @@ impl Main {
         }
         let held = self.file_tools.whole.files.get_mut(key);
         if let Some(held) = held.filter(|held| held.number == number) {
-            if !matches!(whole, Whole::Failed(Why::Broken)) {
-                held.broken = 0;
-            }
+            held.broken = 0;
             held.shown = Some(whole);
             held.fresh = true;
             // What is looked for is looked for in all of it.
@@ -215,18 +222,31 @@ impl Main {
         } else if refusal.tag != NOT_REACHED {
             self.keep_whole(key, number, Whole::Failed(Why::Refused));
         } else {
-            self.keep_whole(key, number, Whole::Failed(Why::Broken));
             let held = self.file_tools.whole.files.get_mut(key);
             if let Some(held) = held.filter(|held| held.number == number) {
                 held.wait = PAUSES.get(held.broken).copied().map(Wait::For);
                 held.stale = held.wait.is_some();
                 held.broken += 1;
+                held.lost = true;
             }
         }
     }
 
-    /// Asks again for what has waited long enough. When the next one has.
-    pub(in crate::app) fn tick_whole(&mut self, now: Millis) -> Option<Millis> {
+    /// The server is heard again: what did not arrive is asked for anew, also where the tries
+    /// were used up, which without a line they are at once.
+    pub(in crate::app) fn whole_reconnected(&mut self) {
+        for held in self.file_tools.whole.files.values_mut() {
+            if held.lost {
+                held.stale = true;
+                held.broken = 0;
+                held.wait = None;
+            }
+        }
+        self.every_pane(Self::follow_whole);
+    }
+
+    /// Asks again for what has waited long enough. Whether it did, and when the next one has.
+    pub(in crate::app) fn tick_whole(&mut self, now: Millis) -> (bool, Option<Millis>) {
         let (mut due, mut next) = (false, None);
         for held in self.file_tools.whole.files.values_mut() {
             let at = match held.wait {
@@ -245,7 +265,7 @@ impl Main {
         if due {
             self.every_pane(Self::follow_whole);
         }
-        next
+        (due, next)
     }
 
     /// The file was read again, so it may have changed: the whole of it is asked for anew.

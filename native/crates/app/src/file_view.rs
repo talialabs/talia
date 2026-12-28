@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rune::{El, col, row, text};
 
 use crate::app::conversation::Opened;
-use crate::app::file_tools::whole::{Whole, Why};
+use crate::app::file_tools::whole::Whole;
 use crate::app::{App, Main};
 use crate::file_tools_view;
 use crate::look::{Look, SMALL, TINY};
@@ -49,10 +49,10 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
             lines, truncated, ..
         }) => {
             let cut = truncated.then(|| match main.whole_of(path) {
-                Some(Whole::Got { lines: Some(_), .. }) if main.whole_is_fresh(path) => None,
-                Some(Whole::Failed(Why::Broken)) => {
+                _ if main.whole_is_lost(path) => {
                     Some("The file is large. The rest of it could not be loaded.")
                 }
+                Some(Whole::Got { lines: Some(_), .. }) if main.whole_is_fresh(path) => None,
                 Some(Whole::Got { lines: None, .. } | Whole::Failed(_))
                     if main.whole_is_fresh(path) =>
                 {

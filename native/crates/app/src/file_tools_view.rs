@@ -198,7 +198,8 @@ fn whole_notebook(look: &Look, main: &Main, path: &str) -> El {
         Some(Whole::Got { .. } | Whole::Failed(Why::TooLarge)) => {
             "This notebook is too large to preview. Save it to read it in another app."
         }
-        Some(Whole::Failed(Why::Refused | Why::Broken)) => "Unable to read this notebook.",
+        Some(Whole::Failed(Why::Refused)) => "Unable to read this notebook.",
+        None if main.whole_is_lost(path) => "Unable to read this notebook.",
         None => "Loading...",
     };
     said_of_notebook(look, said)

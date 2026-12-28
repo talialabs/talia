@@ -12,7 +12,7 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, close_requested, quit_requested};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::file_tools::Views;
-use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
+use talia_native_client::{Action, Connection, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -835,4 +835,24 @@ fn a_rest_that_did_not_arrive_is_asked_for_after_pauses_and_then_on_refresh_only
     });
     settle(&mut runtime);
     assert_eq!(asked(&runtime).len(), first + 3, "after Refresh");
+    // Without a line the tries are used up without being sent: the server's return brings one.
+    breaks(&mut runtime);
+    pass(&mut runtime, 0);
+    pass(&mut runtime, 5_000);
+    breaks(&mut runtime);
+    pass(&mut runtime, 30_000);
+    breaks(&mut runtime);
+    let before = asked(&runtime).len();
+    let shows = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    shows(&mut runtime, Connection::Connecting { failures: 1 });
+    shows(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(asked(&runtime).len(), before + 1, "after the return");
 }
