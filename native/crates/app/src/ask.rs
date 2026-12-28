@@ -2,9 +2,7 @@
 //! line in the thread (refurnish's `ComposerPendingUserInputPanel.tsx`). A side chat, which has no
 //! pill, asks over its message field, and that is the answer of one's own there.
 
-use rune::{
-    ClipboardContent, El, FileDialogOptions, Key, KeyEvent, Mods, Tx, col, el, icon, row, text,
-};
+use rune::{ClipboardContent, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::attached;
 use talia_native_client::preferences::Return;
@@ -21,8 +19,7 @@ use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
 use crate::writing_view::{files_of, picture_of, words_of};
 use crate::{
-    attachments, composer, dialogs, dictation_view, icons, keys, pane_view, pasted_view, pill_view,
-    tables,
+    attachments, composer, dictation_view, icons, keys, pane_view, pasted_view, pill_view, tables,
 };
 
 /// The key of the answer's own field.
