@@ -1456,6 +1456,45 @@ fn a_model_whose_account_the_project_has_off_on_the_other_machine_is_named() {
     }
 }
 
+/// As the web app, which takes the chosen model of the other account (`requestedDraft`).
+#[test]
+fn a_chosen_model_moves_to_the_account_of_its_program_that_the_project_has_on_there() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    runtime.update(|app, _| {
+        let tower = main_of(app, "env-tower");
+        let mut config = tower.server_config().value().clone();
+        let providers = config["providers"].as_array_mut().expect("providers");
+        let mut work = providers[0].clone();
+        assert_eq!(work["instanceId"], "claudeAgent");
+        work["instanceId"] = json!("claude_work");
+        providers.push(work);
+        let settings = &mut config["settings"];
+        settings["providerInstances"]["claude_work"] =
+            json!({"driver": "claudeAgent", "enabled": true});
+        settings["defaultModelSelection"] =
+            json!({"instanceId": "claudeAgent", "model": "claude-sonnet-5-5"});
+        for project in &tower.view.shell.projects {
+            settings["projectSettingsOverrides"][&project.id]["providerInstances"] =
+                json!({"claudeAgent": {"enabled": false}});
+        }
+        tower.set_config(&config);
+        let main = app.main_mut().expect("main");
+        main.choose_model("claudeAgent", "claude-opus-5-5");
+        main.choose_option("effort", "high".into());
+    });
+    run_on_tower(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let shown = main.selection().expect("a model").into_owned();
+    assert_eq!(shown.instance_id, "claude_work");
+    assert_eq!(shown.model, "claude-opus-5-5");
+    let effort = shown.options.iter().find(|one| one.id == "effort");
+    assert_eq!(effort.map(|one| &one.value), Some(&json!("high")));
+    let said = said(&runtime);
+    let named = |one: &String| one.contains("is off for this project here");
+    assert!(said.iter().any(named), "{said:?}");
+}
+
 /// As in the web app, where the draft keeps what its words link to.
 #[test]
 fn comments_and_linked_things_go_along_to_the_other_machine() {

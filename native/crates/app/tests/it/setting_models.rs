@@ -940,6 +940,23 @@ fn another_server_has_to_reach_the_same_generator_and_write_with_the_model() {
         stroke(&mut runtime, Key::Escape);
     }
 
+    // Its server tells of the account as on, as some project there has it on.
+    runtime.update(|app, _| {
+        let tower = app.scripted_aside(TOWER).expect("the tower");
+        change(tower, |config| {
+            let settings = &mut config["settings"];
+            settings["providerInstances"]["claudeAgent"] =
+                json!({"driver": "claudeAgent", "enabled": false});
+            settings["projectSettingsOverrides"]["pier"]["providerInstances"]["claudeAgent"] =
+                json!({"enabled": true});
+        });
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "default-model-trigger");
+    take(&mut runtime, "models-tab:claudeAgent");
+    assert!(row_is_off(&runtime, "claude-sonnet-5-5"));
+    stroke(&mut runtime, Key::Escape);
+
     // The model writes here and not there.
     runtime.update(|app, _| {
         let tower = app.scripted_aside(TOWER).expect("the tower");

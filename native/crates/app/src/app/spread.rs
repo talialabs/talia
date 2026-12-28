@@ -1090,8 +1090,10 @@ impl Main {
 
 impl Main {
     /// The chosen model, or the several, of a new thread that came from another machine: those
-    /// this one has and the project may use here. Another is named, so that the message does not go
-    /// out with one that takes its place unseen. Returns the model that is chosen alone.
+    /// this one has. One it does not have, or whose account the project has off here, is named, so
+    /// that the message does not go out with another in its place unseen. One that is chosen alone
+    /// stays the choice where only its account is off: another account of its program then has it
+    /// ([`Main::moved`]). Returns the model that is chosen alone.
     fn keep_models(
         &mut self,
         project: &str,
@@ -1101,8 +1103,12 @@ impl Main {
     ) -> Option<ModelSelection> {
         // Nothing is known of the models of a server that has not told them yet.
         let known = !self.catalog().providers.is_empty();
-        let listed = |one: &ModelSelection| !known || self.catalog().has(one);
         let config = self.server_config().value();
+        let told = config["providers"].as_array().filter(|all| !all.is_empty());
+        let is_there = |one: &ModelSelection| {
+            told.is_none_or(|all| all.iter().any(|it| it["instanceId"] == *one.instance_id))
+        };
+        let listed = |one: &ModelSelection| is_there(one) && (!known || self.catalog().has(one));
         let on = |one: &ModelSelection| spread::offers(config, project, &one.instance_id);
         let has = |one: &ModelSelection| listed(one) && on(one);
         let wanted = several.as_deref().unwrap_or(model.as_slice());
@@ -1113,7 +1119,7 @@ impl Main {
         };
         let gone = names(&|one| !listed(one));
         let off = names(&|one| listed(one) && !on(one));
-        let mut model = model.filter(|one| has(one));
+        let mut model = model.filter(|one| listed(one));
         let several = several.map(|several| {
             let left = several.into_iter().filter(|one| has(one));
             left.collect::<Vec<_>>()

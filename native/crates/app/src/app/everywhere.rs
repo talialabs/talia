@@ -60,7 +60,7 @@ pub(crate) struct Elsewhere {
     cannot: Vec<(Job, String)>,
     /// The single models that write no text, each with its account.
     mute: Vec<(String, String)>,
-    /// The accounts that the page's project has switched off there.
+    /// The accounts that are off there for the page's project, or for all.
     off: Vec<String>,
     /// It can clone a folder, as only a Mac can.
     clones: bool,
@@ -81,7 +81,7 @@ impl Elsewhere {
                 }
             }
             mute.extend(writers::mute(one));
-            if project.is_some_and(|project| project_accounts::is_off(&held, project, one)) {
+            if project_accounts::is_off(&held, project.unwrap_or_default(), one) {
                 off.extend(one["instanceId"].as_str().map(str::to_owned));
             }
         }

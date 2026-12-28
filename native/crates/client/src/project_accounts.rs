@@ -154,10 +154,10 @@ pub fn as_told(whole: &Value, held: &Value, project: &str) -> bool {
         || providers.all(|one| (one["enabled"] == true) == spread::enabled(held, project, one))
 }
 
-/// Whether the project switched off an account that its server has on.
+/// Whether an account that the server tells of as on is off for the project.
 #[must_use]
 pub fn is_off(held: &Value, project: &str, provider: &Value) -> bool {
-    provider["enabled"] == true && !spread::enabled(held, project, provider)
+    held.is_object() && provider["enabled"] == true && !spread::enabled(held, project, provider)
 }
 
 #[cfg(test)]
