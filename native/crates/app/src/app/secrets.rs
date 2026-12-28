@@ -81,6 +81,9 @@ pub struct Secrets {
     changes: u64,
     /// Takes what is typed for a card that has just gone.
     gone: Option<TextEdit>,
+    /// A card has gone, and the person has not typed into the message field since: what they
+    /// type beside it may still be meant for the card.
+    went: bool,
 }
 
 impl Secrets {
@@ -100,10 +103,27 @@ impl Secrets {
         open.any(|form| form.typed().any(|words| !words.is_empty()))
     }
 
+    /// Whether what is typed while no field has the keyboard must not go to the message: a secret
+    /// is asked for, or was a moment ago.
+    pub(crate) fn takes_stray_keys(&self) -> bool {
+        self.went || !self.forms.is_empty()
+    }
+
+    /// The person typed into the message field.
+    pub(crate) fn message_typed(&mut self) {
+        self.went = false;
+    }
+
+    /// Whether a card can be answered.
+    pub(crate) fn any(&self) -> bool {
+        !self.forms.is_empty()
+    }
+
     /// Wipes all that is typed.
     pub(super) fn clear(&mut self) {
         self.forms.clear();
         self.gone = None;
+        self.went = false;
     }
 }
 
@@ -168,7 +188,9 @@ impl Main {
                 _ => None,
             })
             .collect();
+        let before = self.secrets.forms.len();
         (self.secrets.forms).retain(|item, _| open.iter().any(|(one, _)| one == item));
+        self.secrets.went |= self.secrets.forms.len() < before;
         for (item, form) in open {
             if let Some(form) = form {
                 self.secrets.forms.insert(item, form);

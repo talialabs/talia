@@ -9,7 +9,7 @@ use talia_native_client::Action;
 use crate::forks::side_faults::{hear, item, side_scene};
 use crate::mcp_sign_in::press;
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{scene, settle, stands};
 
 /// The path of what ends like this in a pane. Parts without a name are left out of the ending.
 fn path_in(runtime: &Runtime<App>, pane: PaneId, holds: &str, end: &str) -> String {
@@ -100,6 +100,8 @@ fn every_card_that_waits_can_be_answered_after_another_server_was_shown() {
         runtime
     };
     let mut runtime = back("secret");
+    // What asks over the message field hears the pointer once it stands still.
+    stands(&mut runtime);
     press(&mut runtime, "Decline");
     assert_eq!(sent(&runtime, "secrets.answerRequest").len(), 1);
 

@@ -26,7 +26,8 @@ use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
 use crate::select_all::SelectAll as _;
 use crate::{
-    attachments, choose, composer, icons, media, mentions, pane_view, pasted_view, thread,
+    attachments, choose, composer, icons, link_card, media, mentions, pane_view, pasted_view,
+    secret_card, thread,
 };
 
 mod agent;
@@ -218,10 +219,30 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread, app.in_field))
+        .children(asked_for(app, look, main, chat, thread))
         .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
         .children(under)
+}
+
+/// The cards of this thread that ask for a secret or a link, above its field.
+fn asked_for(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> Vec<El> {
+    if !main.writes_beside(thread) {
+        return Vec::new();
+    }
+    let items = chat.view().into_iter().flat_map(|view| &view.items);
+    let cards = items.filter_map(|item| {
+        secret_card::above(main, item, look, false)
+            .or_else(|| link_card::above(app, main, item, look, false))
+            .map(|card| {
+                col()
+                    .key(format!("asked:{}", item.id))
+                    .px(INSET)
+                    .child(card)
+            })
+    });
+    cards.collect()
 }
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.

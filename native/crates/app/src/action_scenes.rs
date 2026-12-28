@@ -233,7 +233,7 @@ fn scene(app: &mut App, tasks: &[Runs], dark: bool, open: bool) {
     });
     view.details = Arc::new(details.collect::<HashMap<_, _>>());
     main.show_at_once(view);
-    if open {
+    {
         let about = match tasks
             .iter()
             .any(|runs| (runs.more)()["needsUserAction"] == true)
@@ -241,6 +241,9 @@ fn scene(app: &mut App, tasks: &[Runs], dark: bool, open: bool) {
             true => About::ForUser,
             false => About::Work,
         };
-        main.turn_pill(about);
+        // What the user has to do opens by itself.
+        if main.pill_is_open(about) != open {
+            main.turn_pill(about);
+        }
     }
 }

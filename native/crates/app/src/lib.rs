@@ -1063,7 +1063,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // approve what nobody chose.
     // Nor when the last of them has just gone, answered here or on another device.
     // Nor from a card that is answered, in whichever pane it is.
-    let asked = main.is_asked();
+    let asked = main.is_asked() || main.secrets.any() || main.link_cards.any();
     let just_asked = app.asked.replace(asked);
     // Nor within the settings or the usage: a control of the next page would have it unasked.
     // Nor when the usage has just gone: the message field has it next.

@@ -150,6 +150,7 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
     let child = main.pill_ask_of(shown);
     let what = match shown.waits.about {
         About::Approval => "approval",
+        About::Card => "request",
         _ => "question",
     };
     if child.is_none() && shown.count < 2 {

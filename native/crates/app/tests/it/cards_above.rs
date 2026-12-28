@@ -1,0 +1,106 @@
+//! A card that asks for a secret or a link stands above the message field, and what is typed for
+//! it is no message. What the user has to do for something that runs opens there by itself.
+
+use std::sync::Arc;
+
+use rune::{Key, Runtime};
+use talia_native::app::App;
+use talia_native_client::secret::State;
+use talia_native_client::thread::{Item, Kind, ThreadView};
+
+use crate::mcp_sign_in::press;
+use crate::window::main_of;
+use crate::{scene, settle};
+
+fn path(runtime: &Runtime<App>, holds: &str, end: &str) -> Option<String> {
+    let found = runtime.elements().into_iter().find(|element| {
+        !element.exiting && element.path.contains(holds) && element.path.ends_with(end)
+    });
+    found.map(|element| element.path)
+}
+
+fn field(runtime: &Runtime<App>) -> Option<String> {
+    path(runtime, "/secret/fields/field-0/", "/input")
+}
+
+fn type_in(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(Key::Text(letter.to_string()).into());
+    }
+    settle(runtime);
+}
+
+/// The request is over without an answer, as when the run that waits for it ends.
+fn runs_out(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        let items = thread.items.iter().map(|item| {
+            let mut item = Item::clone(item);
+            if let Kind::Secret(asked) = &mut item.kind
+                && asked.open()
+            {
+                asked.state = State::Ended;
+            }
+            Arc::new(item)
+        });
+        thread.items = items.collect();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_secret_is_asked_for_over_the_message_field() {
+    let mut runtime = scene("secret");
+    let typed = field(&runtime).expect("a field");
+    assert!(typed.contains("pill:"), "{typed}");
+    assert!(path(&runtime, "", "/card-waits").is_some(), "its line");
+
+    // Closed, its line stays there and brings it back.
+    press(&mut runtime, "Secret needed");
+    assert!(field(&runtime).is_none());
+    press(&mut runtime, "Secret needed");
+    assert!(field(&runtime).is_some());
+}
+
+#[test]
+fn what_is_typed_for_a_secret_is_never_a_message() {
+    let mut runtime = scene("secret");
+    // Beside every field, while the card waits.
+    type_in(&mut runtime, "hush");
+    assert_eq!(&*main_of(&runtime).draft.text, "");
+
+    // And after the card has gone from under the keyboard.
+    runtime.click(&field(&runtime).expect("a field"));
+    type_in(&mut runtime, "hush");
+    runs_out(&mut runtime);
+    assert!(field(&runtime).is_none());
+    type_in(&mut runtime, "4471");
+    assert_eq!(&*main_of(&runtime).draft.text, "");
+
+    // The message field takes what is typed into it, as ever.
+    runtime.click("message");
+    type_in(&mut runtime, "Done");
+    assert_eq!(&*main_of(&runtime).draft.text, "Done");
+}
+
+#[test]
+fn what_the_user_has_to_do_opens_once() {
+    let mut runtime = scene("action-open");
+    let done = |runtime: &Runtime<App>| runtime.find("action-done").is_some();
+    assert!(done(&runtime));
+    let close = path(&runtime, "pill:", "/pill-line").expect("its line");
+    runtime.click(&close);
+    settle(&mut runtime);
+    assert!(!done(&runtime));
+    // Closed by the user, it stays so, also when the thread is said again.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_at_once(main.view.clone());
+    });
+    settle(&mut runtime);
+    assert!(!done(&runtime));
+}
