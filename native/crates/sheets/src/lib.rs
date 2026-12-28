@@ -11,8 +11,8 @@ use std::collections::HashSet;
 use std::io::Cursor;
 
 use betteroffice_xlsx::{
-    CellPosition, CellRef, ChartAnchor, PngTarget, RangeAddress, RangeTarget, ReadRequest,
-    RenderOptions, SheetId, Viewport, Workbook, XlsxSheetVisibility,
+    CalculationOptions, CellPosition, CellRef, ChartAnchor, Op, PngTarget, RangeAddress,
+    RangeTarget, ReadRequest, RenderOptions, SheetId, Viewport, Workbook, XlsxSheetVisibility,
 };
 
 pub use check::{MAX_COLUMNS, MAX_ROWS, MAX_SHEETS, Refused};
@@ -34,6 +34,8 @@ const REACH: [f32; 2] = [1024.0, 512.0];
 const EDGE: f32 = 8.0;
 /// Ranges of merged cells that are told about.
 const MAX_MERGED: usize = 20_000;
+/// The engine copies all cells to change something: only up to this many are worth that.
+const MAX_THAWED: u64 = 200_000;
 
 /// A range of cells: the first row and column and the last ones, counted from 0.
 pub type Cells = [u32; 4];
@@ -66,6 +68,10 @@ struct Sheet {
     /// What the engine calls it.
     key: String,
     name: String,
+    /// How many rows and columns stay in place.
+    frozen: [u32; 2],
+    /// Where the file says that it is scrolled to.
+    start: [f32; 2],
 }
 
 pub struct Book {
@@ -78,9 +84,9 @@ impl Book {
     /// # Errors
     /// When the file is no workbook, is locked, or is over a limit.
     pub fn open(bytes: &[u8]) -> Result<Self, Refused> {
-        check::file(bytes)?;
+        let cells = check::file(bytes)?;
         fonts::install();
-        let workbook = Workbook::open_for_read(bytes).map_err(|_| Refused::Damaged)?;
+        let mut workbook = Workbook::open_for_read(bytes).map_err(|_| Refused::Damaged)?;
         let catalog = workbook.read_cells(&ReadRequest::default());
         let Ok(Ok(catalog)) = catalog else {
             return Err(Refused::Damaged);
@@ -98,14 +104,39 @@ impl Book {
         let sheets: Vec<Sheet> = (0..)
             .zip(catalog.sheets)
             .filter(|(_, sheet)| !hidden(sheet.visibility))
-            .map(|(index, sheet)| Sheet {
-                id: SheetId(index),
-                key: sheet.sheet_id,
-                name: sheet.name,
+            .map(|(index, sheet)| {
+                let id = SheetId(index);
+                let info = workbook.sheet_info_for(id).ok();
+                let (frozen, start) = info.map_or_else(Default::default, |info| {
+                    (
+                        [info.frozen_rows, info.frozen_cols],
+                        [info.initial_scroll_x, info.initial_scroll_y],
+                    )
+                });
+                Sheet {
+                    id,
+                    key: sheet.sheet_id,
+                    name: sheet.name,
+                    frozen,
+                    start,
+                }
             })
             .collect();
         if sheets.is_empty() {
             return Err(Refused::NoSheets);
+        }
+        // The engine cuts words where the frozen cells end, a title over all columns too. The app
+        // keeps these cells in place itself, so the engine need not know of them. No value depends
+        // on it, and when it cannot be done the words are cut.
+        let frozen = sheets.iter().filter(|sheet| sheet.frozen != [0, 0]);
+        let thaw: Vec<Op> = frozen
+            .map(|sheet| Op::SetFreezePane {
+                sheet: sheet.id,
+                pane: None,
+            })
+            .collect();
+        if cells <= MAX_THAWED && !thaw.is_empty() {
+            let _ = workbook.apply_ops(thaw, CalculationOptions::default());
         }
         let active = workbook.active_sheet();
         let active = sheets.iter().position(|sheet| sheet.id == active);
@@ -171,11 +202,12 @@ impl Book {
     /// None when there is no such sheet.
     #[must_use]
     pub fn layout(&self, sheet: usize) -> Option<Layout> {
-        let id = self.sheets.get(sheet)?.id;
+        let &Sheet {
+            id, frozen, start, ..
+        } = self.sheets.get(sheet)?;
         let [rows, columns] = self.extent(id)?;
         let is_cut = columns > MAX_COLUMNS + AFTER;
         let (rows, columns) = (rows.min(MAX_ROWS), columns.min(MAX_COLUMNS));
-        let info = self.workbook.sheet_info_for(id).ok()?;
         let merged = { self.workbook.sheet(id).ok()?.merges.iter() }
             .filter(|range| range.start.row < rows && range.start.col < columns)
             .take(MAX_MERGED)
@@ -191,9 +223,9 @@ impl Book {
             rows: (0..=rows)
                 .map(|row| Some(self.corner(id, row, 0)?[1]))
                 .collect::<Option<_>>()?,
-            frozen: [info.frozen_rows.min(rows), info.frozen_cols.min(columns)],
+            frozen: [frozen[0].min(rows), frozen[1].min(columns)],
             merged,
-            start: [info.initial_scroll_x, info.initial_scroll_y],
+            start,
             is_cut,
         })
     }
@@ -208,6 +240,7 @@ impl Book {
         scale: f32,
     ) -> Option<Picture> {
         let id = self.sheets.get(sheet)?.id;
+        // None are, unless the engine still knows of them.
         let info = self.workbook.sheet_info_for(id).ok()?;
         let frozen = self.corner(id, info.frozen_rows, info.frozen_cols)?;
         let tries = [

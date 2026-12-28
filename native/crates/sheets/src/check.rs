@@ -66,7 +66,8 @@ impl Refused {
     ];
 }
 
-pub(crate) fn file(bytes: &[u8]) -> Result<(), Refused> {
+/// Gives how many cells there are.
+pub(crate) fn file(bytes: &[u8]) -> Result<u64, Refused> {
     if bytes.starts_with(&COMPOUND) {
         // The name of the stream that holds a locked document.
         let name: Vec<u8> = "EncryptedPackage"
@@ -117,7 +118,7 @@ pub(crate) fn file(bytes: &[u8]) -> Result<(), Refused> {
     if sheets > MAX_SHEETS {
         return Err(Refused::NoSheets);
     }
-    Ok(())
+    Ok(cells)
 }
 
 /// The number that is the value of an attribute.

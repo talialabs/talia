@@ -167,6 +167,32 @@ fn long_words_go_on_in_the_next_part() {
     assert!(ink(&far) > 50, "{}", ink(&far));
 }
 
+/// A title over all columns goes on after the frozen ones, and the cells are what they were.
+#[test]
+fn a_title_goes_on_after_the_frozen_cells() {
+    let sheet = |pane: &str| {
+        let title = words(1, &["The lamps of the harbour in winter"]);
+        let sum = r#"<row r="2"><c><v>14</v></c><c><f>A2*2</f><v>28</v></c></row>"#;
+        let sheet = format!(
+            r#"<sheetViews><sheetView workbookViewId="0">{pane}</sheetView></sheetViews><sheetData>{title}{sum}</sheetData><mergeCells count="1"><mergeCell ref="A1:D1"/></mergeCells>"#
+        );
+        Book::open(&book(&[("Lamps", false, &sheet)])).expect("it opens")
+    };
+    let plain = sheet("");
+    let frozen = sheet(r#"<pane xSplit="1" ySplit="1" topLeftCell="C4" state="frozen"/>"#);
+    let layout = frozen.layout(0).expect("the sheet");
+    assert_eq!(layout.frozen, [1, 1]);
+    // From the first cell after the frozen ones, B2, to C4.
+    let right = layout.columns[2] - layout.columns[1];
+    let down = layout.rows[3] - layout.rows[1];
+    assert_eq!(layout.start, [right, down]);
+    let after = [layout.columns[1].ceil() as u32 + 2, 0, 100, 20];
+    let picture = frozen.draw(0, after, 1.0).expect("a part");
+    assert!(ink(&picture) > 50, "{}", ink(&picture));
+    assert_eq!(Some(picture), plain.draw(0, after, 1.0));
+    assert_eq!(frozen.words(0, [0, 0, 1, 3]), plain.words(0, [0, 0, 1, 3]));
+}
+
 #[test]
 fn cells_are_copied_as_other_apps_paste_them() {
     let sheet = format!(

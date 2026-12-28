@@ -1445,6 +1445,9 @@ draws no base: it is in the row's help and read out with the exact counts, which
   and is cut: else words that run over from an earlier cell would be missing. Frozen rows and columns
   are the same pictures again, in parts that stick; an axis on which they would fill more than 70% of
   the view is not frozen.
+- The engine cuts words where its frozen cells end, a merged title too. It is told after reading that
+  nothing is frozen (`Op::SetFreezePane`), up to 200,000 cells: it copies them all for that. Above it the
+  title is cut.
 - Fonts: a font of the computer under its own name, or one as wide; else the engine's Carlito, which is
   as wide as Calibri. No others are brought along.
 - Up to 50 MB is read unasked, up to 100 MB after "Load anyway"; a file of this computer or of a
