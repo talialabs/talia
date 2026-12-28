@@ -179,6 +179,7 @@ fn head(
     let reset = Button::new(format!("{}%", open.size))
         .variant(Variant::Ghost)
         .size(Size::Xs)
+        .unavailable(!is_other)
         .build(look.paint())
         .key("book-size")
         .label("Reset text size")

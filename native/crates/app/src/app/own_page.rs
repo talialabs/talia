@@ -737,6 +737,10 @@ impl Main {
     /// A strip of a page came onto the screen or left it.
     pub fn own_page_seen(&mut self, key: &Key, strip: u32, on: bool, now: Millis) {
         let own = &mut self.html.own;
+        // One that was let go says last that it has left the screen: it does not come back for that.
+        if !on && !own.pages.contains_key(key) {
+            return;
+        }
         own.clock += 1;
         let used = own.clock;
         let one = own
