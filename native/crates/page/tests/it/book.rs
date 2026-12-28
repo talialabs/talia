@@ -108,7 +108,10 @@ fn a_link_within_a_chapter_is_told_and_its_place_is_found() {
 #[test]
 fn a_mark_with_nothing_in_it_is_where_the_text_after_it_is() {
     let html = PAGE.replace("text", "text <span><i id='within'/></span> more");
-    let html = html.replace("<a id='empty'/>", "<a id='empty'/> <a id='second'/>");
+    let html = html.replace(
+        "<a id='empty'/>",
+        "<a id='empty'/> <!-- a --> <a id='second'/>",
+    );
     for name in ["empty", "second", "within"] {
         let mut page = chapter(&html, xhtml(), &[], 400.0);
         let there = place(&mut page, "p")[1];
@@ -121,6 +124,25 @@ fn a_mark_with_nothing_in_it_is_where_the_text_after_it_is() {
         assert!(
             (f64::from(top) - there).abs() <= 1.0,
             "{name} {top} {there}"
+        );
+    }
+}
+
+#[test]
+fn a_mark_is_looked_for_wherever_it_stands() {
+    let head = "<title id='in-head'/><!-- a -->";
+    let html = PAGE.replace("<title/>", head).replace(
+        "</body>",
+        "loose <a id='in-text'/> words <!-- a --><a id='before-comment'/><!-- a --> \
+         <div style='display:none'>x<a id='hidden'/>y</div><a id='last'/></body>",
+    );
+    let mut page = chapter(&html, xhtml(), &[], 400.0);
+    for name in ["in-head", "in-text", "before-comment", "hidden", "last"] {
+        page.input(Input::Find(name.to_owned()), Duration::from_millis(30));
+        let told = page.told();
+        assert!(
+            matches!(told[..], [Told::Found(Some(_))]),
+            "{name}: {told:?}"
         );
     }
 }

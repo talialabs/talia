@@ -159,6 +159,8 @@ pub struct Page {
 /// where the next element with a place is, else where the one is that it stands in.
 fn place_of(doc: &BaseDocument, of: NodeId) -> Option<BoundingRect> {
     let place = |id| {
+        // Blitz panics when it is asked where a text or a comment is.
+        doc.get_node(id).filter(|node| node.is_element())?;
         let rect = doc.get_client_bounding_rect(id)?;
         (rect.width > 0.0 || rect.height > 0.0).then_some(rect)
     };
@@ -172,7 +174,8 @@ fn place_of(doc: &BaseDocument, of: NodeId) -> Option<BoundingRect> {
         let after = beside.iter().skip_while(|one| **one != at).skip(1);
         let after = after.filter_map(|one| doc.get_node(*one));
         // Another mark may be between them; a text is part of what they stand in.
-        let mut after = after.take_while(|node| node.is_element() || node.is_whitespace_node());
+        let mut after =
+            after.take_while(|node| node.text_data().is_none() || node.is_whitespace_node());
         if let Some(rect) = after.find_map(|node| place(node.id)) {
             return Some(rect);
         }
