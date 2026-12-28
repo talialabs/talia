@@ -3,8 +3,8 @@
 //! presentation are shown in the same way, each with its notes under it (`office/Presentation.tsx`).
 
 use rune::{
-    Color, El, Key, KeyEvent, Phase, ScrollPos, ScrollSource, SurfaceFit, TextEdit, Tx, col, el,
-    hex, icon, row, text,
+    Color, El, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon, row,
+    text,
 };
 use rune_kit::TextInput;
 use talia_native_client::approval_text;
@@ -552,7 +552,11 @@ fn caption(look: &Look, main: &Main, index: usize, slide: &Slide, width: f32) ->
             }
         })
         // What is copied is what was marked last.
-        .on_any_press(move |app: &mut App, _, _, _: &mut Tx| {
+        .on_any_press(move |app: &mut App, _, at, _: &mut Tx| {
+            // It hears of every press in the window.
+            if !(0.0..=at.w).contains(&at.x) || !(0.0..=at.h).contains(&at.y) {
+                return;
+            }
             pane_view::act_in(app, pane, |app| {
                 if let Some(main) = app.main_mut() {
                     main.pdf_unmark();
@@ -646,9 +650,8 @@ fn pages(look: &Look, main: &Main, open: &Open, name: &str) -> El {
         // The walk that gives handlers their pane does not reach this one.
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             pane_view::act_in(app, pane, |app| {
-                let by_hand = !matches!(at.source, ScrollSource::None | ScrollSource::Programmatic);
                 act(app, tx, |main| {
-                    main.pdf_viewed(at.viewport[0], at.viewport[1], at.offset[1], by_hand)
+                    main.pdf_viewed(at.viewport[0], at.viewport[1], at.offset[1], at.source)
                 });
             });
         })

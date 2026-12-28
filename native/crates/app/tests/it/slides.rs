@@ -264,6 +264,20 @@ fn a_slide_after_long_notes_stays_where_it_is_when_the_width_changes() {
             top(runtime)
         );
     }
+    // A screen reader's scroll is none of the app's, and is not taken back.
+    runtime.update(|app, tx| {
+        let place = app.main_mut().expect("the main screen").place();
+        tx.scroll_by_f64(format!("pdf-pages:{place}"), None, Some(-60.0));
+    });
+    settle(runtime);
+    assert!(
+        (top(runtime) - before - 60.0).abs() < 2.0,
+        "{}",
+        top(runtime)
+    );
+    click(runtime, "pdf-next");
+    assert!(shows(runtime, "8 / 12 slides"), "{:?}", texts(runtime));
+    assert!((top(runtime) - before).abs() < 2.0, "{}", top(runtime));
     // It is read again and comes back to the same slide.
     asks_again(runtime);
     arrive(runtime, &made(&slides));

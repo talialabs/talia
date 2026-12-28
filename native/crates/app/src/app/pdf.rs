@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
 
-use rune::{Pixels, TextEdit, WakeKey, Waker};
+use rune::{Pixels, ScrollSource, TextEdit, WakeKey, Waker};
 use talia_native_client::Refusal;
 use talia_native_client::approval_text;
 use talia_native_client::attached::{self, Source};
@@ -297,6 +297,10 @@ pub struct Open {
     /// How much room the words under each slide take, once they are laid out.
     below: Vec<f64>,
     held: Held,
+    /// How far the view said last that it is scrolled.
+    seen: f32,
+    /// The app told it to scroll elsewhere, and it has not said yet that it did.
+    is_sent: bool,
 }
 
 impl Open {
@@ -323,6 +327,8 @@ impl Open {
             below: vec![0.0; slides.len()],
             slides,
             held,
+            seen: 0.0,
+            is_sent: false,
         }
     }
 
@@ -376,6 +382,10 @@ impl Open {
 
     /// The slides were scrolled to `top` by hand.
     fn hold(&mut self, top: f32) {
+        // A scroll to the side.
+        if (top - self.top).abs() <= 0.5 {
+            return;
+        }
         self.top = top;
         let offsets = self.offsets();
         let width = self.width().1;
@@ -402,6 +412,7 @@ impl Open {
         #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
         let top = top.max(0.0) as f32;
         self.top = top;
+        self.is_sent = (top - self.seen).abs() > 0.5;
         top
     }
 
@@ -1119,19 +1130,27 @@ impl Main {
         }
     }
 
-    /// The view was laid out or scrolled, `by_hand` or not: `top` is how far.
+    /// The view was laid out or scrolled, by what `source` says: `top` is how far.
     pub(crate) fn pdf_viewed(
         &mut self,
         width: f32,
         height: f32,
         top: f32,
-        by_hand: bool,
+        source: ScrollSource,
     ) -> Option<f32> {
         let open = self.pdf_open_mut()?;
         if open.kind() == Kind::Slides {
             open.view = (width, height);
             let mut go = None;
-            if by_hand {
+            open.seen = top;
+            let is_ours = std::mem::take(&mut open.is_sent);
+            // A screen reader's scroll is told as one of the app.
+            let is_by_hand = match source {
+                ScrollSource::None => false,
+                ScrollSource::Programmatic => !is_ours,
+                _ => true,
+            };
+            if is_by_hand {
                 open.hold(top);
             } else {
                 go = Some(open.go_to_held()).filter(|to| (to - top).abs() > 0.5);
