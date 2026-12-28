@@ -480,7 +480,7 @@ fn a_row_of_the_tree_dragged_to_the_field_is_mentioned_there() {
     drag(&mut runtime, "src");
     let words = main_of(&runtime).draft_words();
     assert!(
-        words.ends_with("[README.md](README.md) [src](src) "),
+        words.ends_with("[README.md](README.md) [src](./src) "),
         "{words}"
     );
     assert!(runtime.find("takes-path").is_none());
