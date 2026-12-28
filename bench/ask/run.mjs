@@ -168,7 +168,7 @@ async function play(rpc, setup, task, time) {
   mkdirSync(project, { recursive: true });
   for (const [name, text] of Object.entries(FILES)) writeFileSync(join(project, name), text);
   for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "Tides"]]) execFileSync("git", args, { cwd: project, env });
-  const command = (kind) => `${kind}-${id}-${Date.now()}`;
+  const command = (kind) => `${kind}-${id}-${crypto.randomUUID()}`;
   const dispatch = (body) => rpc.call("orchestration.dispatchCommand", { commandId: command("command"), threadId: id, ...body });
   await rpc.call("projects.mutate", { type: "project.create", commandId: command("project"), projectId: id, title: id, workspaceRoot: project });
   await dispatch({
@@ -179,6 +179,14 @@ async function play(rpc, setup, task, time) {
   });
 
   const seen = { card: undefined, words: "", run: undefined, status: undefined, declined: 0, guess: 0, last: 0, told: 0 };
+  /** The row of the request is told a moment before the server knows the request itself. */
+  const decline = async (requestId) => {
+    for (let i = 0; i < 20; i += 1) {
+      const taken = await dispatch({ type: "runtime-request.respond", requestId, decision: "decline" }).then(() => true, () => false);
+      if (taken || over()) return;
+      await delay(250);
+    }
+  };
   let wake = () => {};
   const stop = rpc.follow("orchestration.subscribeThread", { threadId: id }, (item) => {
     if (item.kind !== "event") return;
@@ -188,7 +196,7 @@ async function play(rpc, setup, task, time) {
     if (type === "turn-item.updated" && payload.type === "user_input_request") seen.card ??= payload.questions.map(({ question }) => question);
     if (type === "turn-item.updated" && payload.type === "approval_request" && payload.status === "waiting") {
       seen.declined += 1;
-      dispatch({ type: "runtime-request.respond", requestId: payload.requestId, decision: "decline" }).catch(() => {});
+      decline(payload.requestId);
     }
     if (type === "provider-turn.updated") {
       // While it runs only the size of the context is told: each new size is one more request of the model that read all of it.
