@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use rune::{El, col, el, row, text};
 use rune_kit::{Menu, MenuItem};
+use talia_native_client::attached::bytes;
 use talia_native_client::file_tools::sqlite::{PAGE, Page, Table, View};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
+use crate::app::file_tools::Key;
 use crate::app::file_tools::sqlite::Shown;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
@@ -21,12 +23,13 @@ const LETTER: f32 = 6.6;
 /// The letters of a table's name that are drawn.
 const NAME: usize = 120;
 
-pub(super) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
+/// The database of `key`: a folder and a path in it, or `("", id)` for a file of a message.
+pub(crate) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
     let look = app.look(dark);
-    match main.sqlite_shown(path) {
+    match main.sqlite_shown(key) {
         Shown::Loading => said("sqlite-said", look, "Loading...".to_owned()),
         Shown::Failed(why) => {
-            let of = path.to_owned();
+            let of = key.clone();
             let again = Button::new("Try again")
                 .variant(Variant::Outline)
                 .size(Size::Xs)
@@ -39,8 +42,25 @@ pub(super) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
                 });
             said("sqlite-said", look, why.to_owned()).child(row().pt(8.0).child(again))
         }
-        Shown::Refused(refused) => said("sqlite-said", look, refused.to_string()),
-        Shown::Open { view, picking } => opened(look, main, path, &view, picking),
+        Shown::Refused { why, anyway } => {
+            let refused = said("sqlite-said", look, why.to_string());
+            if !anyway {
+                return refused;
+            }
+            let of = key.clone();
+            let load = Button::new("Load anyway")
+                .variant(Variant::Outline)
+                .size(Size::Xs)
+                .build(look.paint())
+                .key("sqlite-anyway")
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.sqlite_anyway(&of);
+                    }
+                });
+            refused.child(row().pt(8.0).child(load))
+        }
+        Shown::Open { view, picking } => opened(look, main, key, &view, picking),
     }
 }
 
@@ -67,7 +87,23 @@ fn named(table: &Table) -> String {
     }
 }
 
-fn opened(look: &Look, main: &Main, path: &str, view: &View, picking: bool) -> El {
+/// The rows and columns of the table that is shown, and the size of the file.
+fn counts(table: &Table, read: Option<&Arc<Page>>, size: u64) -> String {
+    let columns = match read.map(|read| read.columns.len()) {
+        Some(1) => "1 column".to_owned(),
+        Some(count) => format!("{count} columns"),
+        None => "\u{2026} columns".to_owned(),
+    };
+    let rows = table.count.map(counted);
+    let words = [rows, Some(columns), Some(bytes(size))];
+    words
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
+fn opened(look: &Look, main: &Main, key: &Key, view: &View, picking: bool) -> El {
     let tables = match &view.tables {
         None => return said("sqlite-said", look, "Loading...".to_owned()),
         Some(Err(refused)) => return said("sqlite-said", look, refused.to_string()),
@@ -96,13 +132,24 @@ fn opened(look: &Look, main: &Main, path: &str, view: &View, picking: bool) -> E
     // Where the list of the tables is drawn when it is open.
     let mut layer = Vec::new();
     let head = head(
-        look, main, path, tables, table, view, read, picking, &mut layer,
+        look, main, key, tables, table, view, read, picking, &mut layer,
     );
+    let counts = counts(table, read, view.size);
     col()
         .key("sqlite")
         .grow(1.0)
         .min_h(0.0)
         .child(head)
+        .child(el().key("sqlite-head-line").h(1.0).fill(look.line))
+        .child(
+            col()
+                .key("sqlite-counts")
+                .role("status")
+                .px(12.0)
+                .py(6.0)
+                .child(text(counts).font(TINY).color(look.muted).wrap()),
+        )
+        .child(el().key("sqlite-counts-line").h(1.0).fill(look.line))
         .child(
             col()
                 .key("sqlite-note")
@@ -121,7 +168,7 @@ fn opened(look: &Look, main: &Main, path: &str, view: &View, picking: bool) -> E
 fn head(
     look: &Look,
     main: &Main,
-    path: &str,
+    key: &Key,
     tables: &Arc<Vec<Table>>,
     table: &Table,
     view: &View,
@@ -138,7 +185,7 @@ fn head(
         .label("Table")
         .shrink()
         .min_w(0.0);
-    let (toggled, closed) = (path.to_owned(), path.to_owned());
+    let (toggled, closed) = (key.clone(), key.clone());
     let mut menu = Menu::new(pane_view::way_back(main, "sqlite-tables"))
         .label("Table")
         .trigger(trigger)
@@ -154,7 +201,7 @@ fn head(
             }
         });
     for (index, one) in tables.iter().enumerate() {
-        let of = path.to_owned();
+        let of = key.clone();
         let item = MenuItem::new(named(one))
             .key(format!("table:{index}"))
             .radio(index == at)
@@ -178,13 +225,13 @@ fn head(
         }
     });
     let turn =
-        |key: &'static str, name: &'static str, sign: &'static rune::Icon, on: bool, to: u64| {
-            let of = path.to_owned();
+        |id: &'static str, name: &'static str, sign: &'static rune::Icon, on: bool, to: u64| {
+            let of = key.clone();
             IconButton::new(sign, name)
                 .size(Square::Xs)
                 .unavailable(!on)
                 .build(look.paint())
-                .key(key)
+                .key(id)
                 .on_press(move |app: &mut App| {
                     if on && let Some(main) = app.main_mut() {
                         main.show_sqlite(&of, at, to);
@@ -238,17 +285,23 @@ fn rows(look: &Look, main: &Main, table: usize, page: u64, read: &Page) -> El {
         .collect();
     let total: f32 = widths.iter().sum();
     let cell = |words: &str, width: f32, role: &'static str| {
-        let words = words.to_owned();
         row()
             .role(role)
-            .label(words.clone())
+            .label(words.to_owned())
             .w(width)
             .px(12.0)
             .py(5.0)
-            .child(text(words).font(TINY).color(look.text).wrap().min_w(0.0))
     };
-    let names = (read.columns.iter().zip(&widths).enumerate())
-        .map(|(at, (name, width))| cell(name, *width, "columnheader").key(format!("h{at}")));
+    // A text is as wide as its words unless it is told to give way.
+    let drawn = |words: &str| {
+        let words = text(words.to_owned()).font(TINY).color(look.text);
+        words.shrink().min_w(0.0)
+    };
+    let names = (read.columns.iter().zip(&widths).enumerate()).map(|(at, (name, width))| {
+        cell(name, *width, "columnheader")
+            .key(format!("h{at}"))
+            .child(drawn(name).truncate())
+    });
     let head = row()
         .key("sqlite-columns")
         .role("row")
@@ -257,8 +310,11 @@ fn rows(look: &Look, main: &Main, table: usize, page: u64, read: &Page) -> El {
         .w(total)
         .children(names);
     let lines = read.rows.iter().enumerate().map(|(index, cells)| {
-        let cells = (cells.iter().zip(&widths).enumerate())
-            .map(|(at, (words, width))| cell(words, *width, "cell").key(format!("c{at}")));
+        let cells = (cells.iter().zip(&widths).enumerate()).map(|(at, (words, width))| {
+            cell(words, *width, "cell")
+                .key(format!("c{at}"))
+                .child(drawn(words).wrap_anywhere())
+        });
         col()
             .key(format!("r{index}"))
             .role("row")

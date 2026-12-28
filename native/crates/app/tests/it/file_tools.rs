@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::time::Duration;
 
+use base64::Engine as _;
 use rune::{
     CloseResponse, Env, Key, KeyEvent, QuitReason, QuitResponse, Runtime, Shell, WheelEvent,
 };
@@ -11,8 +12,10 @@ use talia_native::app::file_tools::Picture;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, close_requested, quit_requested};
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::attached::{File, Source};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools::Views;
+use talia_native_client::file_tools::sqlite::{LARGE_BYTES, MAX_BYTES};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
@@ -1187,4 +1190,161 @@ fn a_file_that_is_no_database_says_so_and_refresh_reads_it_again() {
     runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
     settle(&mut runtime);
     assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 1);
+}
+
+/// How long a file the last one that was asked for may be.
+fn largest_of_last_fetch(runtime: &Runtime<App>) -> usize {
+    let talia_native::app::Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scene has no server");
+    };
+    let largest = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch {
+            source: Source::Sized { largest, .. },
+            ..
+        } => Some(*largest),
+        _ => None,
+    });
+    largest.expect("a database is asked for")
+}
+
+/// Answers the last request for a file with `bytes`.
+fn arrive(runtime: &mut Runtime<App>, bytes: &[u8]) {
+    let number = last_fetch(runtime);
+    let file = Ok(File {
+        bytes: bytes.into(),
+        decoded: None,
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(runtime);
+}
+
+/// A database of one table with one row: a sentence that is longer than a column is wide.
+const LOG: &str = "U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAAAgAAAAIAAAAAAAAAAAAAAAEAAAAEAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAC52iQ0AAAABAdAAAdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAuAQYXExMBRXRhYmxlbG9nbG9nAkNSRUFURSBUQUJMRSBsb2coZW50cnkgVEVYVCkNAAAAAQF6AAF6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBAwEDgg1UaGUgZm9nIGNhbWUgaW4gZnJvbSB0aGUgd2VzdCBhbmQgdGhlIGxhbXAgd2FzIGxpdCBlYXJseSwgc28gdGhlIGJvYXRzIHRoYXQgd2VyZSBzdGlsbCBvdXQgaGFkIGl0IHRvIHN0ZWVyIGJ5IG9uIHRoZWlyIHdheSBob21lLg==";
+
+const SENTENCE: &str = "The fog came in from the west and the lamp was lit early, so the boats \
+                        that were still out had it to steer by on their way home.";
+
+/// Signs the address that was asked for last.
+fn signs(runtime: &mut Runtime<App>) {
+    let (number, _) = calls(runtime, "assets.createUrl").pop().expect("asked for");
+    let url = json!({"relativeUrl": "/api/assets/token/tides.db", "expiresAt": 1});
+    answered(runtime, number, url);
+}
+
+fn asks_again(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
+    settle(runtime);
+    signs(runtime);
+}
+
+#[test]
+fn a_long_cell_of_a_database_is_wrapped() {
+    let mut runtime = scene("file-database");
+    asks_again(&mut runtime);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(LOG);
+    arrive(&mut runtime, &bytes.expect("the database"));
+    let [_, _, wide, high] = (runtime.elements().into_iter())
+        .find(|one| one.text.as_deref() == Some(SENTENCE))
+        .expect("the cell")
+        .rect;
+    assert!(wide <= 320.0, "{wide}");
+    assert!(high > 40.0, "{high}");
+}
+
+#[test]
+fn a_database_of_a_message_shows_its_table() {
+    let mut runtime = scene("file-database-attachment");
+    assert!(reads(&runtime, "tides.db"));
+    assert!(reads(&runtime, "readings (60 rows)"));
+    assert!(reads(&runtime, "60 rows \u{b7} 5 columns \u{b7} 3.50 KB"));
+    runtime.click("sqlite-after");
+    settle(&mut runtime);
+    assert!(reads(&runtime, "51\u{2013}60 of 60"));
+    // It is kept, and not asked for again.
+    let asked = calls(&runtime, "assets.createUrl");
+    let asked = { asked.iter() }.filter(|one| one.1["resource"]["_tag"] == "attachment");
+    assert_eq!(asked.count(), 1);
+    assert!(runtime.find("attachment-save").is_some());
+}
+
+#[test]
+fn a_database_of_a_message_that_did_not_reach_the_server_is_asked_for_again() {
+    let mut runtime = scene("file-database-attachment");
+    let asked = |runtime: &Runtime<App>| calls(runtime, "assets.createUrl").len();
+    let open = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_attachment("sent-log", "log.db");
+        });
+        settle(runtime);
+    };
+    let loses = |runtime: &mut Runtime<App>| {
+        let (number, _) = calls(runtime, "assets.createUrl").pop().expect("asked for");
+        runtime.update(move |app, _| {
+            let refusal = Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: String::new(),
+            };
+            app.main_mut()
+                .expect("the main screen")
+                .heard(Event::Answered {
+                    number,
+                    answer: Err(refusal),
+                });
+        });
+        settle(runtime);
+        assert!(reads(runtime, "This database could not be loaded."));
+    };
+    open(&mut runtime);
+    loses(&mut runtime);
+    // Its card, pressed again.
+    let before = asked(&runtime);
+    open(&mut runtime);
+    assert_eq!(asked(&runtime), before + 1);
+    loses(&mut runtime);
+    // And the server's return.
+    for connection in [
+        Connection::Connecting { failures: 1 },
+        Connection::Connected { failures: 0 },
+    ] {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+    }
+    signs(&mut runtime);
+    assert_eq!(largest_of_last_fetch(&runtime), LARGE_BYTES);
+}
+
+#[test]
+fn a_database_over_the_limit_is_read_when_a_person_asks_for_it() {
+    let mut runtime = scene("file-database-large");
+    assert!(reads(&runtime, "This database is too large to preview."));
+    assert_eq!(largest_of_last_fetch(&runtime), MAX_BYTES);
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.click("sqlite-anyway");
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 1);
+    signs(&mut runtime);
+    assert_eq!(largest_of_last_fetch(&runtime), LARGE_BYTES);
+    // Once asked for, a new read does not ask again.
+    asks_again(&mut runtime);
+    assert_eq!(largest_of_last_fetch(&runtime), LARGE_BYTES);
+}
+
+#[test]
+fn a_database_of_this_computer_is_read_however_large_it_is() {
+    let mut runtime = scene("file-database");
+    assert_eq!(largest_of_last_fetch(&runtime), MAX_BYTES);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").origin = "http://127.0.0.1:3000".to_owned();
+    });
+    asks_again(&mut runtime);
+    assert_eq!(largest_of_last_fetch(&runtime), LARGE_BYTES);
 }

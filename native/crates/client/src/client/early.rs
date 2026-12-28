@@ -16,6 +16,7 @@ pub(super) fn waits(action: &Action) -> bool {
         Action::Fetch { source, .. } => matches!(
             source,
             Source::Path(_)
+                | Source::Sized { .. }
                 | Source::Played { .. }
                 | Source::Shown { .. }
                 | Source::Own(_)

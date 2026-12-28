@@ -2,6 +2,7 @@
 //! one of them. The bytes are a copy in memory that is only read, so SQLite never sees the file
 //! itself: nothing is created beside it and nothing locks it.
 
+use std::io::Read as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -12,8 +13,11 @@ use rusqlite::limits::Limit;
 use rusqlite::types::{Null, ValueRef};
 use rusqlite::{Connection, ErrorCode, MAIN_DB, PrepFlags, Statement};
 
-/// The largest database that is opened (`BINARY_PREVIEW_MAX_BYTES`).
+/// The largest database that is opened unasked (`BINARY_PREVIEW_MAX_BYTES`).
 pub const MAX_BYTES: usize = 50 * 1024 * 1024;
+/// The largest of this computer's, or of one that a person asks for all the same. The web app has
+/// no limit then; this one leaves room under the cap of SQLite's memory.
+pub const LARGE_BYTES: usize = 256 * 1024 * 1024;
 /// A database with more tables is not opened.
 pub const MAX_TABLES: usize = 100;
 /// The rows of a page (`SQLITE_PAGE_SIZE`).
@@ -25,7 +29,7 @@ pub const CELL: usize = 1024;
 pub const GENERATED: &str = "[generated]";
 /// Stands for the value of a column whose name is not proper text, which no statement can say.
 pub const UNNAMED: &str = "[not read]";
-/// All that SQLite may hold, for every database that is open together.
+/// All that SQLite may hold, for every database that is open together. The copies are in it.
 const HEAP: u64 = 512 * 1024 * 1024;
 /// The functions of SQLite that the reader's statements call; `like`, and every other one, is not
 /// there.
@@ -33,11 +37,16 @@ const CALLED: [&str; 4] = ["count", "length", "substr", "typeof"];
 /// How long a value may be while the schema is loaded, and how long a program of SQLite.
 const LOAD_LENGTH: i32 = 200_000;
 const LOAD_OPS: i32 = 5_000;
+/// After how many steps of SQLite the time is looked at, as the schema is loaded and afterwards.
+const LOAD_LOOKS: i32 = 10;
+const LOOKS: i32 = 1_000;
 const HEADER: &[u8] = b"SQLite format 3\0";
 
 /// How long the steps may take.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
+    /// The largest file that is opened.
+    pub largest: usize,
     /// Opening it and listing its tables.
     pub open: Duration,
     /// Reading one page.
@@ -50,6 +59,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
+            largest: MAX_BYTES,
             open: Duration::from_secs(30),
             page: Duration::from_secs(15),
             count: Duration::from_secs(5),
@@ -93,6 +103,8 @@ pub struct Page {
 /// What there is to show.
 #[derive(Clone, Debug, Default)]
 pub struct View {
+    /// The bytes of the file.
+    pub size: u64,
     /// The file says that it has a log beside it, whose changes are not in what is read.
     pub wal: bool,
     /// None while it is opened.
@@ -150,7 +162,7 @@ struct Reader {
     watch: Arc<Watch>,
     limits: Limits,
     /// The bytes until they are opened.
-    bytes: Option<Vec<u8>>,
+    bytes: Option<Arc<[u8]>>,
     connection: Option<Connection>,
     /// The table and page to show once it is open, where that table is still there.
     place: Option<(String, u64)>,
@@ -228,7 +240,26 @@ fn load(connection: &Connection) -> Result<(), rusqlite::Error> {
     Ok(())
 }
 
+/// Stops what runs when its time is up, or something else is wished for.
+fn watching(
+    connection: &mut Connection,
+    every: i32,
+    watch: &Arc<Watch>,
+    shared: &Arc<Shared>,
+) -> Result<(), rusqlite::Error> {
+    let (watch, shared) = (Arc::clone(watch), Arc::clone(shared));
+    connection.progress_handler(
+        every,
+        Some(move || {
+            let until = *watch.until.lock().unwrap_or_else(PoisonError::into_inner);
+            Instant::now() >= until
+                || shared.wish.load(Ordering::Acquire) != watch.wish.load(Ordering::Acquire)
+        }),
+    )
+}
+
 /// A connection to a copy of `bytes` that can do nothing but read it, and trusts nothing in it.
+/// `bytes` are those of [`prepared`].
 fn connect(
     bytes: &[u8],
     watch: &Arc<Watch>,
@@ -238,16 +269,7 @@ fn connect(
     // First: the load of the schema already needs the cap. It answers with a row.
     let heap = format!("PRAGMA hard_heap_limit={HEAP}");
     connection.query_row(&heap, [], |_| Ok(()))?;
-    let (watch, shared) = (Arc::clone(watch), Arc::clone(shared));
-    // Stops what runs: its time is up, or something else is wished for.
-    connection.progress_handler(
-        1_000,
-        Some(move || {
-            let until = *watch.until.lock().unwrap_or_else(PoisonError::into_inner);
-            Instant::now() >= until
-                || shared.wish.load(Ordering::Acquire) != watch.wish.load(Ordering::Acquire)
-        }),
-    )?;
+    watching(&mut connection, LOAD_LOOKS, watch, shared)?;
     connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, 50 * 1024 * 1024)?;
     connection.set_limit(Limit::SQLITE_LIMIT_SQL_LENGTH, 100_000)?;
     connection.set_limit(Limit::SQLITE_LIMIT_EXPR_DEPTH, 100)?;
@@ -259,30 +281,33 @@ fn connect(
     // A name that is no column is an error, not a text.
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DQS_DML, false)?;
     silence(&connection)?;
-    connection.deserialize_read_exact(MAIN_DB, bytes, bytes.len(), true)?;
+    // A copy in memory has no log beside it, so the header of ours says that it keeps none.
+    let mut header = [0; 100];
+    header.copy_from_slice(&bytes[..100]);
+    if header[18] == 2 || header[19] == 2 {
+        header[18] = 1;
+        header[19] = 1;
+    }
+    let copy = header.as_slice().chain(&bytes[100..]);
+    connection.deserialize_read_exact(MAIN_DB, copy, bytes.len(), true)?;
     // Not before: reading the copy in attaches it.
     connection.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
     // Before any statement that would load it without them.
     load(&connection)?;
+    watching(&mut connection, LOOKS, watch, shared)?;
     connection.execute_batch("PRAGMA cell_size_check=ON; PRAGMA query_only=ON;")?;
     Ok(connection)
 }
 
-/// `bytes` of a database, checked, and whether it keeps a log. A copy in memory has none, so the
-/// header of ours says so.
-fn prepared(mut bytes: Vec<u8>) -> Result<(Vec<u8>, bool), Refused> {
-    if bytes.len() > MAX_BYTES {
+/// Checks that `bytes` can be opened. True when the file says that it keeps a log.
+fn prepared(bytes: &[u8], largest: usize) -> Result<bool, Refused> {
+    if bytes.len() > largest {
         return Err(Refused::TooLarge);
     }
     if bytes.len() < 100 || !bytes.starts_with(HEADER) {
         return Err(Refused::NotSqlite);
     }
-    let wal = bytes[18] == 2 || bytes[19] == 2;
-    if wal {
-        bytes[18] = 1;
-        bytes[19] = 1;
-    }
-    Ok((bytes, wal))
+    Ok(bytes[18] == 2 || bytes[19] == 2)
 }
 
 /// A statement that names what the file holds. It finds no virtual table: the code of one runs
@@ -407,9 +432,10 @@ impl Reader {
         }
     }
 
-    fn open(&mut self, bytes: Vec<u8>, wish: u64) {
+    fn open(&mut self, bytes: Arc<[u8]>, wish: u64) {
         self.allow(wish, self.limits.open);
-        let opened = prepared(bytes).and_then(|(bytes, wal)| {
+        self.shared.lock().view.size = bytes.len() as u64;
+        let opened = prepared(&bytes, self.limits.largest).and_then(|wal| {
             self.shared.lock().view.wal = wal;
             let connection =
                 connect(&bytes, &self.watch, &self.shared).map_err(|error| refused(&error))?;
@@ -417,6 +443,8 @@ impl Reader {
             self.connection = Some(connection);
             Ok(Arc::new(tables))
         });
+        // The connection has a copy of its own.
+        drop(bytes);
         let place = self.place.take();
         let mut inner = self.shared.lock();
         inner.wanted = matches!(&opened, Ok(tables) if !tables.is_empty());
@@ -447,6 +475,12 @@ impl Reader {
         let mut inner = self.shared.lock();
         // Something else was asked for meanwhile: this answers nobody.
         if self.shared.wish.load(Ordering::Acquire) != wish {
+            return;
+        }
+        // A page from before a new read, past what the table has now: the first one.
+        if page > 0 && matches!(&read, Ok(read) if read.rows.is_empty()) {
+            inner.view.shown = (table, 0);
+            inner.wanted = true;
             return;
         }
         inner.view.page = Some(read.map(Arc::new).map_err(|error| refused(&error)));
@@ -549,7 +583,7 @@ impl Database {
     /// all is read before this returns.
     #[must_use]
     pub fn open(
-        bytes: Vec<u8>,
+        bytes: impl Into<Arc<[u8]>>,
         limits: Limits,
         waker: Option<Waker>,
         place: Option<(String, u64)>,
@@ -563,7 +597,7 @@ impl Database {
                 until: Mutex::new(Instant::now() + limits.open),
             }),
             limits,
-            bytes: Some(bytes),
+            bytes: Some(bytes.into()),
             connection: None,
             place,
             uncounted: 0,
@@ -703,6 +737,44 @@ mod tests {
         assert_eq!(row[3].len(), CELL);
         database.show(1, 0);
         assert_eq!(page(&database).columns.len(), MAX_COLUMNS);
+    }
+
+    #[test]
+    fn a_page_from_before_that_the_table_has_no_more_gives_the_first_one() {
+        let place = Some(("t".to_owned(), 2));
+        let database = Database::open(numbers(60), Limits::default(), None, place);
+        assert_eq!(database.view().shown, (0, 0));
+        assert_eq!(page(&database).rows.len(), 50);
+        // A page that the table still has is kept.
+        let place = Some(("t".to_owned(), 1));
+        let database = Database::open(numbers(60), Limits::default(), None, place);
+        assert_eq!(database.view().shown, (0, 1));
+        assert_eq!(page(&database).rows.len(), 10);
+    }
+
+    #[test]
+    fn the_time_is_looked_at_while_a_small_schema_is_loaded() {
+        let limits = Limits {
+            open: Duration::ZERO,
+            ..Limits::default()
+        };
+        let view = opened(numbers(1), limits).view();
+        assert_eq!(view.tables, Some(Err(Refused::TooSlow)));
+    }
+
+    #[test]
+    fn a_file_over_the_limit_is_opened_under_a_higher_one() {
+        let bytes = numbers(1);
+        let size = bytes.len();
+        let under = |largest| Limits {
+            largest,
+            ..Limits::default()
+        };
+        let view = opened(bytes.clone(), under(size - 1)).view();
+        assert_eq!(view.tables, Some(Err(Refused::TooLarge)));
+        let database = opened(bytes, under(size));
+        assert_eq!(tables(&database), [("t".to_owned(), Some(1))]);
+        assert_eq!(database.view().size, size as u64);
     }
 
     #[test]
@@ -1006,7 +1078,7 @@ mod tests {
                 until: Mutex::new(Instant::now()),
             }),
             limits: Limits::default(),
-            bytes: Some(numbers(5_000)),
+            bytes: Some(numbers(5_000).into()),
             connection: None,
             place: None,
             uncounted: 0,

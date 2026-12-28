@@ -1388,6 +1388,10 @@ draws no base: it is in the row's help and read out with the exact counts, which
   `count`, `length`, `substr` and `typeof` is replaced by one that does nothing, and the schema is
   loaded under a small limit of values and of program size. `LIKE` is such a function: the reader's
   own statements cannot use it either.
+- Up to 50 MB is read unasked. A file of this computer's server, a file of a message, and one
+  whose "Load anyway" was pressed are read up to 256 MB (`Source::Sized`; other files stop at
+  64 MB). Upstream has no limit there: here the copy lies in memory, under the 512 MB that all
+  open databases share.
 
 ## The archive
 
