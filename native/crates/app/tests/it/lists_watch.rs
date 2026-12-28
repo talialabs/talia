@@ -202,6 +202,7 @@ fn two_pages() -> (Runtime<App>, Value) {
     let mut second = both.clone();
     second["entries"].as_array_mut().expect("rows").truncate(1);
     second["entries"][0]["number"] = json!(12);
+    second["entries"][0]["url"] = json!("https://github.com/Harbour/Lighthouse/pull/12");
     let last = second["entries"][0].clone();
     both["entries"].as_array_mut().expect("rows").push(last);
     let known = count(&runtime, PULLS) - 1;
@@ -275,6 +276,8 @@ fn a_row_goes_on_asking_when_the_list_is_what_it_was() {
 
     // Another list may say something else of that row.
     pass(&mut runtime, 5 * MINUTE);
+    // For the pointer too, or this press belongs to the one before.
+    crate::double_press::wait(&mut runtime, 2.0);
     press(&mut runtime, merge);
     assert!(says(&runtime, "Confirm merge #42?"));
     let mut changed = pulls_scenes::ready_listing("all");
