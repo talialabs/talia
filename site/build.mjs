@@ -120,7 +120,7 @@ names["bench.example"] = ["talia", "T3 Code"].map((name) => {
   const image = (when, alt) => `<img src="/app/${file}-${when}.webp" width="640" height="400" loading="lazy" decoding="async" alt="${alt}">`;
   return `<div class="film ${name === "talia" ? "us" : ""}"><h3>${name} <b>${shown} ms</b></h3>
 <div>${image("before", `${name}: the page of the thread is still empty`)}${image("shown", `${name}: the messages of the thread are there`)}<span>The last picture before</span><span>The picture that counts</span></div>
-<svg viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="How much of the window still changes: it falls under a fifth after ${shown} ms"><path class="z" d="M0 ${y(changed * 0.2)}H100"/><path class="c" d="${steps}H100"/><path class="s" d="M${x(shown)} 0V60"/></svg>
+<svg viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="How much of the conversation still changes: it falls under a fifth after ${shown} ms"><path class="z" d="M0 ${y(changed * 0.2)}H100"/><path class="c" d="${steps}H100"/><path class="s" d="M${x(shown)} 0V60"/></svg>
 <p class="note"><span>Key pressed</span><span>${names["bench.until"]}</span></p></div>`;
 }).join("\n");
 

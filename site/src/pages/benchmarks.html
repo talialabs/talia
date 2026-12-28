@@ -36,8 +36,8 @@ name: Benchmarks
 <h2>The finer rules</h2>
 <div>
 <ul>
-<li><strong>The right words have to be there.</strong> Where a step has words of its own, the window’s text is read at the end. An error page is quick too, so a round without those words has failed and is left out, and the row says so. Opening the palette, a new thread, the terminal or the changed files, and scrolling, are not checked in this way.</li>
-<li><strong>A start is stricter.</strong> Only a hundredth of the screen may still change, because the empty window alone is most of a start.</li>
+<li><strong>The right words have to be there.</strong> Where a step has words of its own, the window’s text is read at the end. An error page is quick too, so a round without those words has failed and is left out, and the row says so. Opening the palette, a new thread or the changed files, scrolling, and opening the terminal on a Mac are not checked in this way.</li>
+<li><strong>A start is stricter.</strong> Only a hundredth of the screen may still change, because the empty window alone is most of a start. The row “until nothing changes any more” of a start allows only a thousandth.</li>
 <li><strong>A very small change is looser.</strong> Differences under a hundredth of what is looked at don’t count. So for a short message or one line of a list, up to half of the change may still be missing.</li>
 <li><strong>Some things have no “nearly”.</strong> The command palette, a new thread, the terminal, and pictures in a thread count when nothing changes any more, which here means less than 0.4 % of what is looked at.</li>
 <li><strong>How exact it is.</strong> 17 ms on a Mac, which is one picture of a 60 Hz display, and about 10 ms on Linux.</li>
@@ -97,7 +97,7 @@ name: Benchmarks
 <li>It wins at least 8 of 10 when each of its rounds is held against each round of the other on the same machine.</li>
 <li>The difference is at least 5 %.</li>
 </ul>
-<p>“4×” is then the middle of what the machines say, and the small numbers below it are the lowest and the highest. A row also has no winner when an app failed on a whole machine, or when there were fewer than four good rounds.</p>
+<p>“4×” is then the middle of what the machines say, and the small numbers below it are the lowest and the highest. A row also has no winner when an app failed on a whole machine, when there were fewer than four good rounds, or when both numbers would be written the same.</p>
 </div>
 </section>
 <section class="part">

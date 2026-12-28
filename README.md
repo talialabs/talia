@@ -21,6 +21,7 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 | --- | ---: | ---: |
 | Memory while four agents answer | **153 MB** | 877 MB |
 | Start, until the list and a page show | **1.02 s** | 4.87 s |
+| Start, until nothing changes any more | **1.75 s** | 5.95 s |
 | Open a thread of 30,000 items | **234 ms** | 693 ms |
 | Processor at rest | **0.5 %** | 2.4 % |
 | Words found in a thread of 30,000 items | 4.36 s | **2.50 s** |

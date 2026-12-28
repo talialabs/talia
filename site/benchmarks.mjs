@@ -17,7 +17,7 @@ const files = (app) => app.replace(" ", "");
 const parts = (where) => readdirSync(folder).filter((name) => /^bench-part-\d+-/.test(name) && name.replace(/^bench-part-\d+-/, "") === where).sort().map((name) => join(folder, name));
 const RECEIVED = {
   "Received from the other machine until those in sight are whole, first time": "Received for 20 screenshots, first time, until those in sight are whole",
-  "Received after ten seconds more, in which nobody scrolls": "Received for 20 screenshots, first time, ten seconds after that",
+  "Received after ten seconds more, in which nobody scrolls": "Received for 20 screenshots, first time, ten seconds after those in sight are whole",
   "Received from the other machine, first time": "Received for 20 screenshots, first time, at the end of the step",
   "Received, again": "Received for 20 screenshots, again",
   "Received when it is opened after such a start": "Received for 20 screenshots, after the app was quit and started",
