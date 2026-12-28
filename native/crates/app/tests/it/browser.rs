@@ -9,9 +9,12 @@ use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, PointerButton, Runtime, WheelEvent};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server, poll};
+use talia_native::menu;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::{SET_UP_THE_HOST, Seen};
 use talia_native_client::browser_settings::address_for;
+use talia_native_client::shortcuts;
+use talia_native_client::window_frame::Zoom;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, Server as Talia, ask};
 
@@ -349,6 +352,102 @@ fn a_pinch_is_one_wheel_with_control_for_the_page() {
         assert_eq!(sent[0]["modifiers"], bits);
         assert_eq!(sent[0]["deltaY"].as_f64(), Some(-12.0));
     }
+}
+
+/// The zooms that the server was asked to give a page, one after the other.
+pub(crate) fn page_zooms(runtime: &Runtime<App>) -> Vec<f64> {
+    let zoom = |action: &Action| match action {
+        Action::Call { call, .. } if call.method == "preview.adjust" => {
+            call.payload["zoomFactor"].as_f64()
+        }
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(zoom).collect()
+}
+
+/// ⌘ on a Mac and Ctrl elsewhere, with this sign.
+pub(crate) fn press_with_command(runtime: &mut Runtime<App>, sign: char) {
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Command(sign),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    });
+    settle(runtime);
+}
+
+/// `preview.zoomIn`, `zoomOut` and `resetZoom` while the page or its address has the keyboard.
+/// From the message field the same keys are the window's.
+#[test]
+fn the_zoom_keys_are_the_pages_while_the_browser_has_the_keyboard() {
+    let mut runtime = scene("browser");
+    let window = |runtime: &Runtime<App>| runtime.state.window_frame.zoom();
+    for place in ["browser-page", "browser-address"] {
+        let before = page_zooms(&runtime).len();
+        runtime.click(place);
+        settle(&mut runtime);
+        for sign in ['=', '+', '-', '0'] {
+            press_with_command(&mut runtime, sign);
+        }
+        let asked = page_zooms(&runtime).split_off(before);
+        assert_eq!(asked, [1.1, 1.1, 0.9, 1.0], "{place}");
+        assert_eq!(window(&runtime), 1.0, "{place}");
+    }
+    // The page itself gets none of them.
+    let keys = { told(&runtime).into_iter() }.filter(|message| message["type"] == "key");
+    let signs: Vec<Value> = keys
+        .filter(|key| ["=", "+", "-", "0"].iter().any(|sign| key["key"] == *sign))
+        .collect();
+    assert_eq!(signs, Vec::<Value>::new());
+
+    let before = page_zooms(&runtime).len();
+    runtime.click("message");
+    settle(&mut runtime);
+    press_with_command(&mut runtime, '=');
+    assert!(window(&runtime) > 1.0);
+    press_with_command(&mut runtime, '0');
+    assert_eq!(window(&runtime), 1.0);
+    assert_eq!(page_zooms(&runtime).len(), before);
+}
+
+/// A press on "Zoom In" in the menu bar is for the window wherever the keyboard is, as in
+/// `DesktopApplicationMenu.ts`. Its key asks what has the keyboard first.
+#[test]
+fn the_menu_bars_zoom_is_the_windows_also_over_a_page() {
+    let mut runtime = scene("browser");
+    runtime.click("browser-page");
+    settle(&mut runtime);
+    let items = menu::items(true, false, shortcuts::defaults());
+    for (title, steps) in [("Zoom In", 1), ("Actual Size", 0), ("Zoom Out", -1)] {
+        let item = { items.iter() }.find(|item| item.title() == title);
+        let item = item.expect("an entry");
+        assert!(item.is_keys_first(), "{title}");
+        runtime.update(|app, tx| assert!(item.invoke(app, tx), "{title} is off"));
+        settle(&mut runtime);
+        let now = runtime.state.window_frame.zoom();
+        assert_eq!(now, Zoom::new(steps).factor(), "{title}");
+    }
+    assert_eq!(page_zooms(&runtime), Vec::<f64>::new());
+}
+
+#[test]
+fn the_users_own_key_zooms_the_page() {
+    let mut runtime = scene("browser");
+    let own = json!({"command": "preview.zoomIn", "shortcut": {"key": "e", "metaKey": false,
+        "ctrlKey": false, "shiftKey": false, "altKey": false, "modKey": true}});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({ "keybindings": [own] }));
+    });
+    runtime.click("browser-page");
+    settle(&mut runtime);
+    press_with_command(&mut runtime, 'e');
+    assert_eq!(page_zooms(&runtime), [1.1]);
+    assert_eq!(runtime.state.window_frame.zoom(), 1.0);
 }
 
 #[test]

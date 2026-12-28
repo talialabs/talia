@@ -21,6 +21,7 @@ use talia_native_client::browser::host::Host;
 use talia_native_client::{Action, Event, NOT_REACHED, News as Said, Refusal, Store};
 use tempfile::TempDir;
 
+use crate::browser::{page_zooms, press_with_command};
 use crate::{enter, goes_on, later, scene_timed, settle};
 
 mod boxes;
@@ -829,6 +830,25 @@ fn zoom_words_and_what_is_cleared_reach_the_engine() {
         .pop()
         .expect("asked");
     assert_eq!(zoom["zoomFactor"], 1.25);
+}
+
+/// Also with a page that runs in the app, which has the keyboard itself.
+#[test]
+fn the_zoom_keys_are_for_a_page_that_runs_here_too() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_5");
+    for place in [PAGE, "browser-address"] {
+        let before = page_zooms(&trial.runtime).len();
+        trial.runtime.click(place);
+        settle(&mut trial.runtime);
+        assert!(trial.has_keys(place), "{:?}", trial.focused());
+        for sign in ['=', '+', '-', '0'] {
+            press_with_command(&mut trial.runtime, sign);
+        }
+        let asked = page_zooms(&trial.runtime).split_off(before);
+        assert_eq!(asked, [1.1, 1.1, 0.9, 1.0], "{place}");
+    }
+    assert_eq!(trial.runtime.state.window_frame.zoom(), 1.0);
 }
 
 impl Trial {
