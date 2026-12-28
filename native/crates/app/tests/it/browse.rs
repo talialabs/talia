@@ -461,6 +461,31 @@ fn expanding_all_ends_at_a_link_to_a_folder_above() {
     assert!(shows(&runtime, "Collapse all folders"));
 }
 
+#[test]
+fn a_row_of_the_tree_dragged_to_the_field_is_mentioned_there() {
+    let mut runtime = timed("project-files");
+    let drag = |runtime: &mut Runtime<App>, from: &str| {
+        let (x, y) = runtime.find(from).unwrap_or_else(|| panic!("no {from}"));
+        let (to_x, to_y) = runtime.find("message").expect("the message field");
+        runtime.pointer_down(x, y);
+        runtime.pointer_move(x + 20.0, y);
+        runtime.pointer_move(to_x, to_y);
+        settle(runtime);
+        // The field shows that it takes it.
+        assert!(runtime.find("takes-path").is_some());
+        runtime.pointer_up(to_x, to_y);
+        settle(runtime);
+    };
+    drag(&mut runtime, "README.md");
+    drag(&mut runtime, "src");
+    let words = main_of(&runtime).draft_words();
+    assert!(
+        words.ends_with("[README.md](README.md) [src](./src) "),
+        "{words}"
+    );
+    assert!(runtime.find("takes-path").is_none());
+}
+
 /// The scene "files" with `src/lamp.rs` open and read.
 fn reading() -> Runtime<App> {
     reading_of(true)
