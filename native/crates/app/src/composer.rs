@@ -362,6 +362,7 @@ fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
+        main.secrets.moved_on();
         main.pill_typed(now);
         main.recall_typed();
         main.chips_for_links();
@@ -392,10 +393,15 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     let Some(main) = main.filter(|main| main.has_focus()) else {
         return false;
     };
+    // Never a letter of a secret: its field, in this pane or beside, may have lost the keyboard.
+    if main.secrets.takes_stray_keys() {
+        return false;
+    }
     // Beside a diff or a page it is the message of the same thread.
     let pane = main.talk_pane();
     let written = main.with_pane(pane, |main| {
-        let takes = main.is_drawn();
+        // Never a letter of a secret: its field may have lost the keyboard, or gone.
+        let takes = main.is_drawn() && !main.secrets.takes_stray_keys();
         main.thread_id().filter(|_| takes).map(str::to_owned)
     });
     let Some(thread) = written.flatten() else {

@@ -5,21 +5,31 @@ use rune::{El, Icon, Link, Span, Tx, col, el, icon, rich, row, text};
 use rune_kit::TextInput;
 use talia_native_client::approval_text;
 use talia_native_client::secret::{Input, Request, State};
-use talia_native_client::thread::Item;
+use talia_native_client::thread::{Item, Kind};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::secrets::Form;
-use crate::app::{App, PaneId};
+use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::pill_view::still_where;
 use crate::rows::Shown;
 
 pub fn view(item: &Item, asked: &Request, shown: &Shown) -> El {
     let form = shown.secrets.form(&item.id);
     match form {
-        Some(form) if asked.open() => card(shown.pane, &item.id, asked, form, shown.look),
+        Some(form) if asked.open() => card(shown.pane, &item.id, asked, form, shown.look, false),
         _ => line(asked, shown.look),
     }
+}
+
+/// The card of an item that asks and can be answered, above the message field.
+pub(crate) fn above(main: &Main, item: &Item, look: &Look, in_pill: bool) -> Option<El> {
+    let Kind::Secret(asked) = &item.kind else {
+        return None;
+    };
+    let form = main.secrets.form(&item.id).filter(|_| asked.open())?;
+    Some(card(main.pane(), &item.id, asked, form, look, in_pill))
 }
 
 /// An answered card, or one that only the thread it came from can answer.
@@ -45,16 +55,19 @@ fn line(asked: &Request, look: &Look) -> El {
         )
 }
 
-fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look) -> El {
+fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool) -> El {
+    // With little room the note on privacy goes under the name, which keeps its words whole.
     let title = row()
         .gap(8.0)
         .items_center()
+        .flex_wrap()
         .child(icon(&icons::KEY, 16.0).color(look.waiting))
         .child(
             text(approval_text::named(&asked.label))
                 .font(TITLE)
                 .color(look.text)
                 .grow(1.0)
+                .min_w(140.0)
                 .wrap_anywhere(),
         )
         .child(
@@ -73,9 +86,15 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look) -> 
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });
+    let held = item.to_owned();
     col().py(6.0).child(
         col()
             .key("secret")
+            .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.secret_held(&held, within);
+                }
+            })
             .role("group")
             .label(approval_text::named(&asked.label))
             .padding(12.0)
@@ -86,7 +105,7 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look) -> 
             .child(title)
             .children(reason(asked, look))
             .child(col().key("fields").gap(8.0).children(fields))
-            .child(actions(item, asked, form, look))
+            .child(actions(item, asked, form, look, in_pill))
             .children(error),
     )
 }
@@ -205,7 +224,7 @@ fn field(
         )
 }
 
-fn actions(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
+fn actions(item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool) -> El {
     let button =
         |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Micro);
     let save = item.to_owned();
@@ -233,10 +252,10 @@ fn actions(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
                 .disabled(form.busy)
                 .build(look.paint())
                 .key("decline")
-                .on_press(move |app: &mut App| {
+                .on_press(still_where(in_pill, move |app: &mut App, _: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.decline_secret(&decline);
                     }
-                }),
+                })),
         )
 }

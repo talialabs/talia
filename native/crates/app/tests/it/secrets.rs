@@ -11,7 +11,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::until;
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, settle, stands};
 
 /// The path of the button a person would press by this name.
 fn button(runtime: &Runtime<App>, name: &str) -> String {
@@ -218,7 +218,7 @@ fn a_real_server_gets_what_is_typed_and_the_agent_goes_on() {
     until(&mut runtime, "the second card", |runtime| {
         cards(runtime) == [State::Saved, State::Pending]
     });
-    runtime.frame(FRAME);
+    stands(&mut runtime);
     let decline = button(&runtime, "Decline");
     runtime.click(&decline);
     until(&mut runtime, "the card to be declined", |runtime| {

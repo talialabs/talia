@@ -1163,6 +1163,7 @@ impl Main {
     pub(crate) fn found_keyboard(&mut self) {
         self.tabs.came = None;
         self.tabs.gone_from_front = false;
+        self.every_pane(|main| main.secrets.moved_on());
     }
 
     /// [`Main::rearrange`], which leaves a page that covers the thread where it is.

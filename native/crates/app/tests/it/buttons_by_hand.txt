@@ -118,7 +118,7 @@ recording_view.rs 2
 release_view.rs 2
 report_box_view.rs 4
 row_layout_view.rs 1
-rows.rs 6
+rows.rs 7
 saved_views_view.rs 1
 schedule_form_view.rs 1
 scheduled_view.rs 1

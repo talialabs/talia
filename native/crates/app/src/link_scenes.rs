@@ -99,8 +99,8 @@ pub(crate) fn beside(app: &mut App, dark: bool) {
     let card = |id: &str, kind| item(id, "r0", Status::Running, kind);
     let items = vec![
         user("ask", "r0", "Publish from the studio machine."),
-        card("link-beside", Kind::Link(Box::new(asked))),
         card("secret-beside", Kind::Secret(Box::new(secret))),
+        card("link-beside", Kind::Link(Box::new(asked))),
     ];
     show(app, dark, thread_of(items, &[("r0", RunStatus::Running)]));
 }

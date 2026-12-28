@@ -12,6 +12,7 @@ use talia_native_client::secret::{self, Request};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, Refusal, commits};
 
+use crate::app::right::Surface;
 use crate::app::{Main, Pane};
 
 const UNANSWERED: &str = "Could not answer the request. Try again.";
@@ -24,6 +25,10 @@ pub struct Form {
     pub shown: Vec<bool>,
     pub busy: bool,
     pub error: Option<String>,
+    /// Saved or declined here: the card is going by the person's own hand.
+    answered: bool,
+    /// The keyboard is in the card.
+    held: bool,
     revision: u64,
 }
 
@@ -42,6 +47,8 @@ impl Form {
             shown,
             busy: false,
             error: None,
+            answered: false,
+            held: false,
             revision: 0,
         }
     }
@@ -54,6 +61,11 @@ impl Form {
     #[must_use]
     pub fn complete(&self, asked: &Request) -> bool {
         asked.complete(self.typed())
+    }
+
+    /// Whether the card has the keyboard, or words.
+    fn begun(&self) -> bool {
+        self.held || self.typed().any(|words| !words.is_empty())
     }
 
     fn empty(&mut self) {
@@ -81,6 +93,9 @@ pub struct Secrets {
     changes: u64,
     /// Takes what is typed for a card that has just gone.
     gone: Option<TextEdit>,
+    /// A card that was being filled in has gone, and nobody here answered it. Until the person presses somewhere or
+    /// types into a field, what they type beside every field may still be meant for it.
+    went: bool,
 }
 
 impl Secrets {
@@ -100,10 +115,32 @@ impl Secrets {
         open.any(|form| form.typed().any(|words| !words.is_empty()))
     }
 
+    /// Whether the card of this item is being filled in: it has the keyboard, or words.
+    pub(super) fn begun(&self, item: &str) -> bool {
+        self.form(item).is_some_and(Form::begun)
+    }
+
+    /// A card went from under the person, and what they type may be the rest of a secret.
+    pub(crate) fn gone_under_hand(&self) -> bool {
+        self.went
+    }
+
+    /// Whether what is typed while no field has the keyboard must not go to the message: a secret
+    /// is asked for, or was a moment ago.
+    pub(crate) fn takes_stray_keys(&self) -> bool {
+        self.went || !self.forms.is_empty()
+    }
+
+    /// The person has gone on to something else.
+    pub(crate) fn moved_on(&mut self) {
+        self.went = false;
+    }
+
     /// Wipes all that is typed.
     pub(super) fn clear(&mut self) {
         self.forms.clear();
         self.gone = None;
+        self.went = false;
     }
 }
 
@@ -168,11 +205,31 @@ impl Main {
                 _ => None,
             })
             .collect();
-        (self.secrets.forms).retain(|item, _| open.iter().any(|(one, _)| one == item));
+        // A pane that shows something else now has not lost a card: the person went elsewhere.
+        let talks = matches!(self.surface(), None | Some(Surface::Side(_)));
+        let mut went = false;
+        (self.secrets.forms).retain(|item, form| {
+            let stays = open.iter().any(|(one, _)| one == item);
+            // An answer that is on its way is the person's own.
+            // A card nobody touched takes no words with it.
+            went |= talks && !stays && !form.busy && !form.answered && form.begun();
+            stays
+        });
+        self.secrets.went |= went;
         for (item, form) in open {
             if let Some(form) = form {
                 self.secrets.forms.insert(item, form);
             }
+        }
+    }
+
+    /// The keyboard came into a card, or left it.
+    pub(crate) fn secret_held(&mut self, item: &str, held: bool) {
+        self.change_secret(item, |form| form.held = held);
+        // What waited behind the card while it had the keyboard may come forward.
+        // A side chat's pane holds no requests of its own: the thread's are settled where it is shown.
+        if !held && self.held().is_none() {
+            self.settle_requests();
         }
     }
 
@@ -231,7 +288,10 @@ impl Main {
             form.busy = false;
             match answer {
                 // The card goes when the server says so.
-                Ok(_) => form.empty(),
+                Ok(_) => {
+                    form.empty();
+                    form.answered = true;
+                }
                 Err(refusal) => form.error = Some(told(refusal)),
             }
         });

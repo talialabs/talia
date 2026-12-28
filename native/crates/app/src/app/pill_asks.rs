@@ -8,6 +8,7 @@ use std::sync::Arc;
 use talia_native_client::requests::{Answer, Approval, Reply, verdict};
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::time::Millis;
+use talia_native_client::{link_request, secret};
 
 use super::pasted::Place;
 use super::pill::{About, Face};
@@ -34,8 +35,9 @@ struct Said {
 /// One request that waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Waits {
-    /// [`About::Approval`] or [`About::Asked`].
+    /// [`About::Approval`], [`About::Asked`] or [`About::Card`].
     pub about: About,
+    /// For a card, its item.
     pub request: String,
     /// The thread under the open one that asks, where it is not that itself.
     pub child: Option<String>,
@@ -70,6 +72,12 @@ impl Main {
         let mut all: Vec<Waits> = self.approvals().map(|of| approval(of, None)).collect();
         let own = self.question();
         all.extend(own.map(|of| one(About::Asked, &of.request, None, of.waiting.reply)));
+        all.extend(self.open_cards().map(|item| Waits {
+            about: About::Card,
+            request: item.id.clone(),
+            child: None,
+            lost: false,
+        }));
         // What the panel beside the thread asks is answered there.
         let below = { self.child_approvals().into_iter() }
             .filter(|(thread, _)| !self.is_answered_beside(thread));
@@ -84,6 +92,29 @@ impl Main {
                 .map(|(thread, of)| one(About::Asked, &of.request, Some(thread), of.waiting.reply)),
         );
         all
+    }
+
+    /// The thread's own cards that ask for a secret or a link.
+    fn open_cards(&self) -> impl Iterator<Item = &Arc<Item>> {
+        let items = self
+            .thread()
+            .into_iter()
+            .flat_map(|thread| thread.items.iter());
+        items.filter(|item| match &item.kind {
+            Kind::Secret(asked) => asked.open(),
+            Kind::Link(asked) => asked.state == link_request::State::Pending,
+            _ => false,
+        })
+    }
+
+    /// The card in the pill, in its item.
+    #[must_use]
+    pub fn pill_card(&self) -> Option<&Arc<Item>> {
+        let shown = self
+            .pill_ask()
+            .filter(|one| one.waits.about == About::Card)?;
+        self.open_cards()
+            .find(|item| item.id == shown.waits.request)
     }
 
     /// The request in the pill, none while it says what was just answered.
@@ -149,6 +180,10 @@ impl Main {
                 Kind::Approval(approval) => approval.title().to_owned(),
                 _ => return None,
             },
+            (About::Card, _) => match &self.pill_card()?.kind {
+                Kind::Secret(_) => "Secret needed".to_owned(),
+                _ => "Link requested".to_owned(),
+            },
             (_, Some(child)) => format!("Question from {}", child.title),
             _ if { self.asked_in_pill() }.is_some_and(|(_, asked)| asked.questions.len() > 1) => {
                 "Questions waiting".to_owned()
@@ -202,6 +237,10 @@ impl Main {
             let place = Place::answer(thread, &question.request);
             !self.keys_at(&place).is_empty()
         };
+        if question.about == About::Card {
+            // An approval does not take the place of a card that is being filled in.
+            return self.secrets.begun(&question.request) || self.link_cards.dialog().is_some();
+        }
         self.pill.answering || !self.answer_field.text.is_empty() || self.dictating_answer() || {
             self.asks.get(&question.request)
         }
@@ -214,6 +253,29 @@ impl Main {
 
     /// What to say of a request that has gone, if it was answered here.
     fn answered_here(&self, request: &str) -> Option<&'static str> {
+        let items = self
+            .thread()
+            .into_iter()
+            .flat_map(|thread| thread.items.iter());
+        for item in items.filter(|item| item.id == request) {
+            match &item.kind {
+                Kind::Secret(asked) => {
+                    return match asked.state {
+                        secret::State::Saved => Some("Saved"),
+                        secret::State::Declined => Some("Declined"),
+                        secret::State::Pending | secret::State::Ended => None,
+                    };
+                }
+                Kind::Link(asked) => {
+                    return match asked.state {
+                        link_request::State::Linked { .. } => Some("Linked"),
+                        link_request::State::Declined => Some("Declined"),
+                        _ => None,
+                    };
+                }
+                _ => {}
+            }
+        }
         if let Some(decision) = self.decided.get(request) {
             return Some(verdict(Some(*decision), true).0);
         }

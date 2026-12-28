@@ -11,8 +11,10 @@ use talia_native_client::wire::{Choice, Question};
 
 use crate::app::pill::About;
 use crate::app::pill_asks::Shown as Asks;
+use crate::app::right::Surface;
 use crate::app::{App, Ask, Main};
 use crate::broadcast_view::Mask;
+use crate::forks_view::SIDE_FIELD;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
 use crate::writing_view::words_of;
@@ -150,6 +152,7 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
     let child = main.pill_ask_of(shown);
     let what = match shown.waits.about {
         About::Approval => "approval",
+        About::Card => "request",
         _ => "question",
     };
     if child.is_none() && shown.count < 2 {
@@ -201,9 +204,29 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
             .radius(6.0)
             .hover_fill(look.hover)
             .child(text(words).font(TINY_MEDIUM).color(look.text))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_subagent(&thread);
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let Some(main) = app.main_mut() else {
+                    return;
+                };
+                let beside = main.subagent_is_shown(&thread);
+                main.open_subagent(&thread);
+                // Open beside already, nothing more comes: the keyboard goes there.
+                if beside {
+                    // Its field, or where it takes no messages the way back to the subagents.
+                    let key = match main.writes_beside(&thread) {
+                        true => format!("{SIDE_FIELD}{thread}"),
+                        false => "agent-back".to_owned(),
+                    };
+                    let surface = Surface::Side(thread.clone()).id();
+                    let pane =
+                        (main.thread_id()).and_then(|open| main.pane_showing(open, &surface));
+                    // Of that pane: another one may have the same.
+                    match pane {
+                        Some(pane) => {
+                            main.in_pane(pane, |main| pane_view::focus(main, tx, &key));
+                        }
+                        None => pane_view::focus(main, tx, &key),
+                    }
                 }
             })
     });
@@ -825,6 +848,11 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(digit) = digit_of(typed) else {
         return false;
     };
+    // It may be one of a secret whose card has just gone.
+    let gone = |main: &Main| main.secrets.gone_under_hand();
+    if tx.focused().is_none() && app.main().is_some_and(gone) {
+        return false;
+    }
     // The details card over a narrow window hides the choices.
     let chooses = |main: &Main| {
         main.takes_thread_keys() && !main.card_floats() && chosen(main, digit).is_some()
