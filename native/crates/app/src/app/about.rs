@@ -57,6 +57,11 @@ impl App {
         true
     }
 
+    /// The app knows a program of talia to make the command for.
+    pub(crate) fn offers_command(&self) -> bool {
+        cfg!(unix) && self.about.computer.is_some()
+    }
+
     fn read_command(&mut self) {
         self.about.command = (self.about.computer.as_ref())
             .filter(|_| cfg!(unix))
