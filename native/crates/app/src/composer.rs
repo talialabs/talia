@@ -25,6 +25,7 @@ use crate::app::pasted::Place;
 use crate::app::right::Surface;
 use crate::app::threads::Stage;
 use crate::app::{App, Main, PaneId};
+use crate::browse_view::TreeDrag;
 use crate::dialogs;
 use crate::field::Menu;
 use crate::look::{Look, TINY};
@@ -39,6 +40,15 @@ pub const FIELD: &str = "message";
 
 /// Escape in the field comes after every menu, card and dialog.
 pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
+
+/// The border of a message field while a row of a file tree is on the pointer.
+pub(crate) fn takes_path(look: &Look, corners: [f32; 4]) -> El {
+    el().key("takes-path")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .corners(corners)
+        .border(2.0, look.link)
+        .inert()
+}
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
@@ -98,6 +108,8 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
     } else if link.ends_with("never print it)") {
         // A saved key.
         Some(&icons::KEY)
+    } else if link.contains("](t3-context://v1/response/") {
+        Some(&icons::REPLY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
     } else if link.contains("](t3-context://v1/image/") {
@@ -203,6 +215,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let written = look
         .composer_face(written)
         .children(crate::banners_view::lines(look, main))
+        .children(crate::reply_view::bar(look, main))
         .children(queue_view::view(look, main))
         .children(attachments::kept(look, main))
         .children(
@@ -272,6 +285,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
             crate::pane_view::act_in(app, pane, |app| app.drop_on_message(row, pane));
         })
+        .on_payload_drop_as(move |app: &mut App, dragged: &TreeDrag, _, _: &mut Tx| {
+            crate::pane_view::act_in(app, pane, |app| {
+                app.dragging.path = false;
+                if let Some(main) = app.main_mut() {
+                    main.drop_path(dragged, None);
+                }
+            });
+        })
         .child(written)
         .child(
             // The strip below has the branch where it stays.
@@ -288,6 +309,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             let room = pane_view::way_back(main, "room");
             mentions::view(look, main, &shown, over, room)
         }))
+        // Lit while a file of a tree is on the pointer.
+        .children(app.dragging.path.then(|| takes_path(look, corners)))
         .on_key(choose::key);
     let card = if main.draft.focused {
         card.on_escape(escape).escape_band(LAST)

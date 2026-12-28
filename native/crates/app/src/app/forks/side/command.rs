@@ -15,6 +15,8 @@ pub struct First {
     message: Outgoing,
     /// As it goes back into the field it was written in, when it cannot go.
     typed: Outgoing,
+    /// The pending reply it took, which goes back with it.
+    reply: Option<serde_json::Value>,
 }
 
 impl Main {
@@ -95,7 +97,10 @@ impl Main {
             return true;
         }
         let attached = !self.pictures().is_empty() || !self.files().is_empty();
-        let first = (!prompt.is_empty() || attached).then(|| {
+        // A pending reply leads the side chat's first message, and is enough to send one.
+        let reply = self.pending_reply().cloned();
+        let first = (!prompt.is_empty() || attached || reply.is_some()).then(|| {
+            let prompt = self.take_reply(&parent, prompt);
             let context = self.with_thread_context(self.message_context(&parent, &prompt), &prompt);
             let (pictures, files) = (self.field.take(&parent), self.take_files(&parent));
             let typed = Outgoing {
@@ -117,7 +122,11 @@ impl Main {
                 files,
                 ..Outgoing::default()
             };
-            First { message, typed }
+            First {
+                message,
+                typed,
+                reply,
+            }
         });
         self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
@@ -135,10 +144,13 @@ impl Main {
 
     /// The words of a side chat that will not be made go back where they were written.
     pub(super) fn side_give_back(&mut self, parent: &str, first: Option<First>) {
-        let Some(First { typed, .. }) = first else {
+        let Some(First { typed, reply, .. }) = first else {
             return;
         };
         self.sending_ended(parent, &typed);
+        if let Some(reply) = reply {
+            self.field.replies.entry(parent.to_owned()).or_insert(reply);
+        }
         self.field.give_back(parent, typed.pictures);
         self.give_files_back(parent, typed.files);
         self.put_back(parent, typed.text);
@@ -146,7 +158,9 @@ impl Main {
 
     /// The side chat is there: its first message goes to it.
     pub(super) fn side_send_first(&mut self, parent: &str, child: &str, first: First) {
-        let First { mut message, typed } = first;
+        let First {
+            mut message, typed, ..
+        } = first;
         self.sending_ended(parent, &typed);
         let row = self.view.shell.thread(child).cloned();
         (message.model, message.access) = self.take_changes(row.as_deref());

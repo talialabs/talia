@@ -5,6 +5,7 @@
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
 use talia_native_client::details_card::change_total;
 use talia_native_client::media_reference;
+use talia_native_client::shell::ThreadRow;
 use talia_native_client::threads::Mode;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;

@@ -378,7 +378,12 @@ pub(crate) fn context(look: &Look, app: &App, main: &Main, narrow: bool) -> Opti
             .key("context-checkout")
             .label(words.to_owned())
             .min_w(0.0)
-            .child(text(words).font(TINY_MEDIUM).color(look.muted).truncate())
+            .child(
+                text(words.to_owned())
+                    .font(TINY_MEDIUM)
+                    .color(look.muted)
+                    .truncate(),
+            )
     });
     let branch = main.branch_of(thread).filter(|_| repository).map(|words| {
         let shown = if narrow { "" } else { words };

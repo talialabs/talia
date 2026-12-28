@@ -48,6 +48,8 @@ pub struct Unsent {
     pub sending: Vec<Message>,
     /// The records of what any of these words have a link to.
     pub records: Vec<Value>,
+    /// The record of the answer that the written words reply to.
+    pub reply: Option<Value>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
     /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
@@ -128,6 +130,7 @@ impl Unsent {
             && self.sending.is_empty()
             && self.editing.is_none()
             && self.answering.is_empty()
+            && self.reply.is_none()
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
@@ -463,6 +466,9 @@ impl Shelf {
         if !draft.records.is_empty() {
             value.insert("records".into(), draft.records.clone().into());
         }
+        if let Some(reply) = &draft.reply {
+            value.insert("reply".into(), reply.clone());
+        }
         if !draft.comments.is_empty() {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
@@ -580,6 +586,7 @@ impl Shelf {
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
             records: value["records"].as_array().cloned().unwrap_or_default(),
+            reply: some(&value["reply"]),
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),

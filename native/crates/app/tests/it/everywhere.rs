@@ -1257,3 +1257,61 @@ fn who_overrides_a_setting_is_shown_and_reset_on_the_picked_machine_alone() {
     });
     assert_eq!(scope, Some(there));
 }
+
+/// "Fast worktree checkout" would be set on every server: one that cannot clone takes it away.
+#[test]
+fn fast_worktree_checkout_is_not_offered_where_a_server_cannot_clone() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let clones = |main: &mut Main, can: bool| {
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["fastWorktreeCheckout"] = json!(can);
+        main.set_config(&config);
+    };
+    change(&mut runtime, |main| {
+        clones(main, true);
+        main.open_settings(Page::Labs);
+    });
+    tower(&mut runtime, |main| clones(main, true));
+    settle(&mut runtime);
+    click(&mut runtime, "labs-accept");
+    assert!(runtime.find("set-worktree-fast-checkout").is_some());
+
+    tower(&mut runtime, |main| clones(main, false));
+    settle(&mut runtime);
+    assert!(runtime.find("set-worktree-fast-checkout").is_none());
+
+    // The desk alone is a Mac.
+    pick(&mut runtime, DESK);
+    assert!(runtime.find("set-worktree-fast-checkout").is_some());
+}
+
+/// The search does not find the switch for a picked server that cannot clone, by the shown one's
+/// word.
+#[test]
+fn the_search_does_not_find_fast_worktree_checkout_for_a_server_that_cannot_clone() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let clones = |main: &mut Main, can: bool| {
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["fastWorktreeCheckout"] = json!(can);
+        main.set_config(&config);
+    };
+    change(&mut runtime, |main| clones(main, true));
+    tower(&mut runtime, |main| clones(main, false));
+    let found = |runtime: &mut Runtime<App>, machine: &str| {
+        change(runtime, |main| main.open_settings(Page::Labs));
+        pick(runtime, machine);
+        change(runtime, |main| main.open_settings(Page::Home));
+        click(runtime, "settings-search");
+        for letter in "Fast worktree".chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(runtime);
+        let found = runtime.find("found-worktree-fast-checkout").is_some();
+        change(runtime, Main::leave_search);
+        found
+    };
+    assert!(found(&mut runtime, DESK), "the desk can");
+    assert!(!found(&mut runtime, TOWER));
+}
