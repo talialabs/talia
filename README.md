@@ -22,7 +22,7 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 | Memory while four agents answer | **154 MB** | 872 MB |
 | Start, until the list and a page show | **1.1 s** | 4.6 s |
 | Open a thread of 30,000 items | **0.32 s** | 0.54 s |
-| Processor at rest, after the start | **0.5 %** | 6.6 % |
+| Processor at rest | **0.7 %** | 2.5 % |
 | Words found in a thread of 30,000 items | 4.7 s | **2.1 s** |
 
 T3 Code is still faster at a few things. We promise: everything in talia will become faster and smoother than in T3 Code.
