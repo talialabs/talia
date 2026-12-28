@@ -4682,7 +4682,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   nowhere). The git fetch interval is in the dialog of background activity.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
   settings); Devices, the whole page; SnapShots: no row, not built.
-- Labs: only workflows, MCP gateway and guest links have something here to switch.
+- Labs: only workflows, MCP gateway, guest links and fast worktree checkout (where every server it
+  would be set on is a Mac) have something here to switch.
 - About: not drawn: update track (talia's releases have one track), mobile app,
   privacy policy (talia has no text of one).
 - Connections: local and remote environments, load balancing (78).

@@ -456,3 +456,22 @@ fn a_threads_row_says_its_status_and_its_machine() {
         assert_eq!(found, 1, "{row}: {listed:?}");
     }
 }
+
+#[test]
+fn fast_worktree_checkout_is_listed_only_for_a_server_that_can_clone() {
+    let mut runtime = opened();
+    typed(&mut runtime, "fast worktree checkout");
+    let listed = |runtime: &Runtime<App>| {
+        let mut rows = rows(runtime).into_iter();
+        rows.any(|row| row.1 == "Fast worktree checkout")
+    };
+    assert!(!listed(&runtime));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["fastWorktreeCheckout"] = json!(true);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(listed(&runtime));
+}
