@@ -210,7 +210,7 @@ impl Shared {
             let id = fork["id"].as_str().unwrap_or_default().to_owned();
             // The copy takes the session's place, and needs its rules.
             let disabled = self.disabled_skills(retained.app_thread_id.as_ref());
-            let permission = permissions::rules(&self.policy, &disabled);
+            let permission = permissions::rules(&self.policy, self.attachments(), &disabled);
             let body = json!({"permission": permission});
             self.client.patch(&format!("/session/{id}"), &body).await?;
             retained.native_thread_ref = Some(record(
