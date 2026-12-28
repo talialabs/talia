@@ -377,6 +377,64 @@ fn a_part_in_other_signs_than_it_seems_is_looked_at_all_the_same() {
     }
 }
 
+/// However a good file is written, its pages are the same.
+#[test]
+fn a_document_in_any_usual_signs_gives_the_same_pages() {
+    let body = format!(
+        "{}{NEXT_PAGE}{}{}",
+        plain("Caf\u{e9} \u{2013} the lamp \u{1f6e2}"),
+        plain("The second page"),
+        section(12_240, 15_840)
+    );
+    let text = parts(&body)[2].1.clone();
+    let with_first_line = |encoding: &str| {
+        format!(r#"<?xml version="1.0" encoding="{encoding}" standalone="yes"?>{text}"#)
+    };
+    let little =
+        |words: &str| -> Vec<u8> { words.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    let big =
+        |words: &str| -> Vec<u8> { words.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    let marked = |mark: &[u8], part: Vec<u8>| [mark.to_vec(), part].concat();
+    let in_utf16 = with_first_line("UTF-16");
+    let seen = |part: Vec<u8>| {
+        let mut parts: Vec<(String, Vec<u8>)> = { parts(&body).into_iter() }
+            .map(|(path, words)| (path, words.into_bytes()))
+            .collect();
+        parts[2].1 = part;
+        let file = ooxml_opc::rezip_parts(&parts).expect("a file");
+        let document = Document::open(&file).expect("it opens");
+        assert!(!document.is_cut());
+        (
+            sizes(&document),
+            lines(&document, 0),
+            lines(&document, 1),
+            draw(&document, 0, 1.0),
+        )
+    };
+    let usual = seen(with_first_line("UTF-8").into_bytes());
+    assert_eq!(usual.0, (vec![[816.0, 1056.0]; 2], 2));
+    assert_eq!(
+        words(&usual.1).trim_end(),
+        "Caf\u{e9} \u{2013} the lamp \u{1f6e2}"
+    );
+    assert_eq!(words(&usual.2), "The second page\n");
+    for (name, part) in [
+        ("no first line", text.clone().into_bytes()),
+        ("utf-8", with_first_line("utf-8").into_bytes()),
+        ("UTF8", with_first_line("UTF8").into_bytes()),
+        (
+            "a UTF-8 mark",
+            marked(b"\xef\xbb\xbf", with_first_line("UTF-8").into_bytes()),
+        ),
+        ("UTF-16", marked(b"\xff\xfe", little(&in_utf16))),
+        ("UTF-16 without a mark", little(&in_utf16)),
+        ("big UTF-16", marked(b"\xfe\xff", big(&in_utf16))),
+        ("big UTF-16 without a mark", big(&in_utf16)),
+    ] {
+        assert!(seen(part) == usual, "{name}");
+    }
+}
+
 #[test]
 fn a_second_body_and_a_part_under_another_name_are_no_way_around() {
     let whole = |text: &str| {
