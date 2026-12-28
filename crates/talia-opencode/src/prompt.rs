@@ -40,7 +40,8 @@ pub(crate) fn orchestration(device: bool, browser: bool, missing: &BTreeSet<&str
         }
     }
     let text = talia_agent_names::text(&text);
-    format!("{}\n\n{text}", talia_agent_names::WHOSE_TOOLS)
+    let whose = talia_agent_names::WHOSE_TOOLS;
+    format!("{whose}\n\n{}\n\n{text}", talia_agent_names::ASK_ANY)
 }
 
 /// The largest file OpenCode takes as a part.

@@ -438,6 +438,9 @@ impl Shared {
             instructions.push('\n');
             instructions.push_str(talia_agent_names::WHOSE_TOOLS);
             instructions.push('\n');
+            instructions.push('\n');
+            instructions.push_str(talia_agent_names::ASK_ANY);
+            instructions.push('\n');
         }
         if has_browser {
             instructions.push('\n');

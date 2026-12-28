@@ -28,10 +28,10 @@ const CHANGES: [(&str, &str); 4] = [
         r#""mcp__talia__" + part.name.slice(ALIAS_PREFIX.length)"#,
         r#""mcp__talia__" + currentName(part.name.slice(ALIAS_PREFIX.length))"#,
     ),
-    // `WHOSE_TOOLS`, beside the names of the tools.
+    // `WHOSE_TOOLS`, beside the names of the tools, and `ASK_ANY`.
     (
         "    const instructions =\n      orchestration +",
-        "    const instructions =\n      piWhoseTools +\n      \"\\n\\n\" +\n      orchestration +",
+        "    const instructions =\n      piWhoseTools +\n      \"\\n\\n\" +\n      piAsking +\n      \"\\n\\n\" +\n      orchestration +",
     ),
 ];
 
@@ -46,8 +46,10 @@ static EXTENSION: LazyLock<String> = LazyLock::new(|| {
         .collect();
     let renamed = talia_json::stringify(&renamed.into());
     source.push_str(&format!(
-        "\nconst piOldToolNames: Record<string, string> = {renamed};\nconst piWhoseTools = {};\n",
+        "\nconst piOldToolNames: Record<string, string> = {renamed};\nconst piWhoseTools = {};\n\
+         const piAsking = {};\n",
         talia_json::stringify(&talia_agent_names::WHOSE_TOOLS.into()),
+        talia_json::stringify(&talia_agent_names::ASK_ANY.into()),
     ));
     source
 });

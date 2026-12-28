@@ -261,6 +261,20 @@ pub fn recorded(json: &str) -> serde_json::Result<Value> {
 /// model no server's name.
 pub const WHOSE_TOOLS: &str = "The tools of the MCP server `talia` are talia's own, also those without talia in their name, such as `thread_list`, `preview_open`, `html_preview` or `delegate_task`. When the user says \"talia\", \"the talia tool\" or \"in talia\", they mean these. If they are not loaded yet, search for them with \"talia\".";
 
+// When an agent is to ask, by what it can ask with: one is told only of a tool that it has. A
+// person sees a card in the thread list and is notified, and a question in a reply reads as "Done".
+// Upstream has none of these sentences. Each begins the same way, by which parity takes them out.
+
+pub const ASK_CLAUDE: &str = "When you cannot go on without an answer that only the user can give, ask with `AskUserQuestion`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+
+/// Codex lists `request_user_input` in every mode and refuses it outside Plan mode.
+pub const ASK_CODEX_PLAN: &str = "When you cannot go on without an answer that only the user can give, ask with `request_user_input`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+
+pub const ASK_CODEX: &str = "When you cannot go on without an answer that only the user can give, end your turn with the question as its last line: `request_user_input` works only in Plan mode. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+
+/// For the agents of which talia does not know whether they can ask.
+pub const ASK_ANY: &str = "When you cannot go on without an answer that only the user can give, ask with your question tool if you have one, not in your reply; without one, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report.";
+
 /// For the agent of a thread that called tools by their old names: they are in
 /// what it remembers, and it would call them again.
 pub const OLD_NAMES_NOTE: &str = "<renamed_tools>Earlier in this thread talia's tools had other names, which no longer exist. The MCP server `t3-code` is now `talia`, and the tools lost the prefix `t3_`: `mcp__t3-code__t3_thread_send` is now `mcp__talia__thread_send`, `mcp__t3-code__preview_open` is now `mcp__talia__preview_open`. Three got another name: `t3_queue` is `thread_queue`, `t3_workflow` is `workflow_runs`, `t3_feedback` is `send_feedback`. Call the new names only.</renamed_tools>";
