@@ -24,7 +24,7 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
     let machines = app.listed_machines(main);
     // Where a new task goes, as the web app: the shown machine where it takes one, else the first
     // listed that does, with None inside for the shown one; none where no machine takes a task.
-    let scope = app.scheduled_scope(main);
+    let scope = app.scheduled_scope();
     let shown = app.shown_server();
     let scope = Scope {
         projects: scope.as_deref(),

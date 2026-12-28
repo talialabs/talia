@@ -445,11 +445,19 @@ pub(crate) struct TaskMachine {
 
 impl App {
     /// The machines of "Runs on" (`connectedEnvironments`): the one that is shown, and every
-    /// other one that is connected.
+    /// other one that is connected. With a project chosen over the page, those that have it.
     pub(crate) fn task_machines(&self, main: &Main) -> Vec<TaskMachine> {
         let shown = self.shown_server();
+        let scope = self.scheduled_scope();
+        let has = |environment: &str| {
+            let has = |all: &Vec<(String, String)>| all.iter().any(|(id, _)| id == environment);
+            scope.as_ref().is_none_or(has)
+        };
         let known = self.machines.known.iter().filter_map(|known| {
             let environment = known.environment_id.as_str();
+            if environment != shown && !has(environment) {
+                return None;
+            }
             let screen = if environment == shown {
                 main
             } else {
@@ -472,8 +480,7 @@ impl App {
             return;
         }
         // The project the page is about, as the other machine has it.
-        let scope = self.main().and_then(|main| self.scheduled_scope(main));
-        let chosen = scope.and_then(|scope| {
+        let chosen = self.scheduled_scope().and_then(|scope| {
             let there = scope.into_iter().find(|(server, _)| server == environment);
             there.map(|(_, project)| project)
         });

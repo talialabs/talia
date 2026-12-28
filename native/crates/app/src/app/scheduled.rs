@@ -365,25 +365,36 @@ impl App {
     }
 
     /// The projects the page is about, each with the server that has it: the copies of the one
-    /// that is chosen over the page. None while it is about all of them.
-    pub(crate) fn scheduled_scope(&self, main: &Main) -> Option<Vec<(String, String)>> {
-        let project = main.settings_scope()?;
-        let shown = self.shown_server();
-        let lists: Vec<(&str, &Main)> = self.every_screen(main).collect();
+    /// that is chosen over the page. None while it is about all of them. The page is the screen's
+    /// with the keyboard, also while a dialog on it is given to another machine.
+    pub(crate) fn scheduled_scope(&self) -> Option<Vec<(String, String)>> {
+        let home = self.window.lender.as_deref().unwrap_or(self.fronted());
+        let page = if home == self.fronted() {
+            self.front_main()
+        } else {
+            self.machines.parked(home)
+        }?;
+        if page.settings_page() != Some(Page::Scheduled) {
+            return None;
+        }
+        let shown = page.settings_scope()?;
+        // As it was chosen: the shown machine need not have it.
+        let chosen = page.everywhere.chosen_project();
+        let (server, project) = chosen.map_or((home, shown), |of| (&of.server, &of.project));
+        let lists: Vec<(&str, &Main)> = self.all_screens().collect();
         let projects = lists
             .iter()
             .map(|(id, main)| (*id, &main.view.shell.projects[..]));
-        let groups = groups(projects, shown, &main.grouping_rules());
-        let is_chosen = |server: &str, id: &str| server == shown && id == project;
+        let groups = groups(projects, server, &page.grouping_rules());
         let group = groups.iter().find(|group| {
             let mut members = group.members.iter();
-            members.any(|one| is_chosen(one.server, &one.project.id))
+            members.any(|one| one.server == server && one.project.id == *project)
         });
         Some(match group {
             Some(group) => (group.members.iter())
                 .map(|one| (one.server.to_owned(), one.project.id.clone()))
                 .collect(),
-            None => vec![(shown.to_owned(), project.to_owned())],
+            None => vec![(server.to_owned(), project.to_owned())],
         })
     }
 

@@ -1316,3 +1316,38 @@ fn the_tasks_of_the_chosen_project_are_listed_and_a_new_one_starts_in_it() {
     };
     assert_eq!(payload["projectId"], json!(other));
 }
+
+#[test]
+fn a_project_that_only_another_machine_has_can_be_chosen() {
+    let mut runtime = two_machines();
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    let mut project = (*shell.projects[0]).clone();
+    project.id = "buoys".to_owned();
+    project.title = "Buoys".to_owned();
+    project.workspace_root = "/tower/buoys".to_owned();
+    project.repository_identity = None;
+    shell.projects = vec![std::sync::Arc::new(project)];
+    tower.view.shell = std::sync::Arc::new(shell);
+    let mut task = list()["tasks"][1].clone();
+    task["id"] = "paint".into();
+    task["title"] = "Paint the buoys".into();
+    task["projectId"] = "buoys".into();
+    tower.set_scheduled(&json!({"timeZone": "Etc/UTC", "tasks": [task]}));
+    settle(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, "settings-scope-option-buoys");
+    let shown = said(&runtime);
+    assert!(shown.contains("Paint the buoys"), "{shown}");
+    assert!(!shown.contains("Triage new issues"), "{shown}");
+    assert!(!shown.contains("Unavailable project"), "{shown}");
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    click(&mut runtime, "task-form-save");
+    let tower = calls_of(aside(&mut runtime, "env-tower"));
+    let [(_, _, payload)] = &tower[..] else {
+        panic!("one call: {tower:?}");
+    };
+    assert_eq!(payload["projectId"], json!("buoys"));
+}
