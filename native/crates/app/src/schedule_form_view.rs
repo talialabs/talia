@@ -47,41 +47,52 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .child(labelled(
-            look,
-            "Name",
-            input(
+        // Each field has a key: "Delivery" comes and goes between them.
+        .child(
+            labelled(
                 look,
-                editor,
-                Field::Title,
                 "Name",
-                "e.g. Check for Sentry issues",
-            ),
-        ))
-        .child(labelled(
-            look,
-            "Destination",
-            destination(look, app, main, editor, &mut layer),
-        ))
-        .children(delivery(look, main, editor, &mut layer))
-        .child(labelled(look, "Prompt", prompt(look, editor)))
-        .child(labelled(
-            look,
-            "Project",
-            project(look, main, editor, &mut layer),
-        ))
-        .child(labelled(
-            look,
-            "Runs on",
-            runs_on(look, app, main, editor, &mut layer),
-        ))
-        .child(workspace(look, editor))
-        .child(labelled(
-            look,
-            "Model",
-            model(look, main, editor, &mut layer),
-        ))
-        .child(schedule(look, main, editor, &mut layer, now));
+                input(
+                    look,
+                    editor,
+                    Field::Title,
+                    "Name",
+                    "e.g. Check for Sentry issues",
+                ),
+            )
+            .key("task-form-name-field"),
+        )
+        .child(
+            labelled(
+                look,
+                "Destination",
+                destination(look, app, main, editor, &mut layer),
+            )
+            .key("task-form-destination-field"),
+        )
+        .children(
+            delivery(look, main, editor, &mut layer)
+                .map(|field| field.key("task-form-delivery-field")),
+        )
+        .child(labelled(look, "Prompt", prompt(look, editor)).key("task-form-prompt-field"))
+        .child(
+            labelled(look, "Project", project(look, main, editor, &mut layer))
+                .key("task-form-project-field"),
+        )
+        .child(
+            labelled(
+                look,
+                "Runs on",
+                runs_on(look, app, main, editor, &mut layer),
+            )
+            .key("task-form-machine-field"),
+        )
+        .child(workspace(look, editor).key("task-form-workspace-field"))
+        .child(
+            labelled(look, "Model", model(look, main, editor, &mut layer))
+                .key("task-form-model-field"),
+        )
+        .child(schedule(look, main, editor, &mut layer, now).key("task-form-schedule-field"));
     let gone = main.edited_task_is_gone();
     let problem = gone
         .then_some("This scheduled task no longer exists.")
@@ -360,7 +371,9 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
                 main.choose_task_runs(runs.unwrap_or_default());
             },
         );
-        row().child(picker.build(&look.kit, layer))
+        row()
+            .key("task-form-mode")
+            .child(picker.build(&look.kit, layer))
     });
     let shell = &main.view.shell;
     let thread = (form.runs != Runs::NewThread).then(|| {
@@ -382,7 +395,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             (others.into_iter()).map(|row| ComboboxOption::new(row.id.clone(), title(&row.title)));
         let options: Vec<ComboboxOption> = current.into_iter().chain(others).collect();
         let server: Arc<str> = app.shown_server().into();
-        Combobox::new(
+        let list = Combobox::new(
             "task-form-thread",
             &editor.thread_search,
             &options,
@@ -402,7 +415,8 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
                 main.choose_task_thread(id);
             }
         })
-        .build(&look.kit, layer)
+        .build(&look.kit, layer);
+        col().key("task-form-thread-list").child(list)
     });
     let says = match (form.runs, form.thread.is_some()) {
         (Runs::NewThread, _) => "Each run starts a new thread with the workspace and model below.",
@@ -421,14 +435,15 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             "Each run starts a fresh session in this thread, without earlier runs' context."
         }
     };
-    let deletes = (form.runs != Runs::NewThread)
-        .then(|| hint(look, "Deleting the thread also deletes this task."));
+    let deletes = (form.runs != Runs::NewThread).then(|| {
+        hint(look, "Deleting the thread also deletes this task.").key("task-form-deletes")
+    });
     col()
         .key("task-form-destination")
         .gap(6.0)
         .children(mode)
         .children(thread)
-        .child(hint(look, says))
+        .child(hint(look, says).key("task-form-says"))
         .children(deletes)
 }
 
