@@ -223,7 +223,8 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
         .font(SMALL)
         .color(look.text)
         .truncate()
-        .min_w(0.0);
+        .min_w(0.0)
+        .grow(1.0);
     let date = entry.modified.map_or_else(
         || "-".to_owned(),
         |(year, month, day)| format!("{year}-{month:02}-{day:02}"),
@@ -231,7 +232,7 @@ fn line(look: &Look, of: &str, under: usize, entry: &Row) -> El {
     let size = attached::bytes(entry.size);
     let shown = columns(
         look,
-        row().gap(6.0).min_w(0.0).child(sign).child(words),
+        row().grow(1.0).gap(6.0).min_w(0.0).child(sign).child(words),
         size,
         date,
     )

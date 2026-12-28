@@ -939,3 +939,59 @@ fn a_font_file_shows_a_sample_and_bytes_that_are_none_say_so() {
     assert!((runtime.elements().iter()).any(|one| one.text.as_deref()
         == Some("The font is damaged or unsupported. Save it to open in another app.")));
 }
+
+#[test]
+fn a_long_link_of_an_archive_stays_left_of_the_size() {
+    let mut runtime = scene("file-archive");
+    // A tar of one link, the header by hand.
+    let mut tar = vec![0u8; 1536];
+    let mut put = |at: usize, bytes: &[u8]| tar[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0, b"outside");
+    put(124, b"00000000000");
+    put(136, b"00000000000");
+    put(148, b"        ");
+    put(156, b"2");
+    put(157, "../".repeat(30).as_bytes());
+    put(257, b"ustar  ");
+    let sum: u32 = tar[..512].iter().map(|byte| u32::from(*byte)).sum();
+    tar[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("data/far.tar".to_owned()));
+    });
+    settle(&mut runtime);
+    let number = calls(&runtime, "assets.createUrl")[before].0;
+    let url = json!({"relativeUrl": "/api/assets/token/far.tar", "expiresAt": 1});
+    answered(&mut runtime, number, url);
+    let Server::Scripted(actions) = &main_of(&runtime).server else {
+        panic!("a scene has no server");
+    };
+    let fetched = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = fetched.expect("the archive is asked for");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let file = Ok(talia_native_client::attached::File {
+            bytes: tar.into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let name = (elements.iter())
+        .find(|one| one.key.as_deref() == Some("entry:outside"))
+        .expect("the link");
+    let size = (elements.iter())
+        .find(|one| one.text.as_deref() == Some("Size"))
+        .expect("the column");
+    assert!(
+        name.rect[0] + name.rect[2] <= size.rect[0],
+        "{:?} {:?}",
+        name.rect,
+        size.rect
+    );
+}
