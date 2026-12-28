@@ -1295,7 +1295,11 @@ fn a_session_that_may_not_operate_changes_nothing() {
 fn the_tasks_of_the_chosen_project_are_listed_and_a_new_one_starts_in_it() {
     let mut runtime = shown();
     let main = runtime.state.main_mut().expect("the main screen");
-    let project = main.scheduled_task("dependencies").expect("listed").project.clone();
+    let project = main
+        .scheduled_task("dependencies")
+        .expect("listed")
+        .project
+        .clone();
     let other = (main.view.shell.projects.iter())
         .find(|one| one.id != project)
         .map(|one| one.id.clone())
