@@ -4419,6 +4419,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   at 1.5 Mbit/s (a video of 1.75). With the waiting on and `playImmediately` it stopped once, but for 6 to 35 s. With
   rare key frames (one a minute) a jump takes 4 to 5 s until its first picture, in T3 Code too, and nothing of that is
   this wait.
+- Never start that player with nothing loaded: in 4 of 34 tries with the line or the server away for 8 s its clock then
+  ran on for 12 to 14 s without a picture. After a connection broke it asks again only when told to play or to seek, so
+  after 10 s without data the copy seeks to where the video stands. In 3 of 13 tries with the server away that seek
+  asked nothing, and it took 30 to 36 s (12 to 16 s else; 23 to 30 s before). After 45 s away it is not back within
+  40 s, as before.
 - On Linux without a graphics chip, with the server on the same machine, the first video ever takes 2.4 s, the first
   after a later start 1.0 to 1.1 s (one to four runs each), and each one after that 0.15 s. The processor draws such a window until a video needs
   Rune's renderer for a graphics chip, which then runs in software. The first time 1.1 s go into compiling: the
