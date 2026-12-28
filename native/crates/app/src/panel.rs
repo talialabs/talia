@@ -121,17 +121,22 @@ impl Kind {
     }
 }
 
+/// Where a started thread works, in words.
+pub(crate) fn checkout_words(thread: &ThreadRow) -> &str {
+    if !thread.worktree {
+        return "Local checkout";
+    }
+    (thread.cwd.rsplit(['/', '\\']))
+        .find(|part| !part.is_empty())
+        .unwrap_or("Worktree")
+}
+
 /// The blocks that are on the card, in the chosen order.
 fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     // A worktree goes by its folder's name (`resolveLockedWorkspaceLabel`).
     let thread = main.thread_row();
     let draft = main.new_draft();
-    let checkout = match thread.filter(|thread| thread.worktree) {
-        Some(thread) => (thread.cwd.rsplit(['/', '\\']))
-            .find(|part| !part.is_empty())
-            .unwrap_or("Worktree"),
-        None => "Local checkout",
-    };
+    let checkout = thread.map_or("Local checkout", checkout_words);
     // As the web app: a folder that is no repository has no branch and no changes, and its Git
     // row is there only to make it one.
     let ours = !main.git_is_not_ours();
@@ -337,6 +342,7 @@ fn of_branch(
     if branch.is_some() {
         // Its list opens under it.
         let open = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
+        let open = open && !main.menu_under;
         all.extend(open.then(|| choose::card_branches(look, main, now)));
     }
     all
@@ -439,7 +445,7 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
         .focusable(true)
         .label(format!("Branch: {branch}"))
         .opens_list(
-            main.menu() == Some(Menu::Branch) && main.menu_of().is_none(),
+            main.menu() == Some(Menu::Branch) && main.menu_of().is_none() && !main.menu_under,
             "menu",
             crate::choose::close,
         )

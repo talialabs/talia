@@ -60,6 +60,7 @@ pub const BUILT: &[&str] = &[
     "html-preview-width",
     "thread-details-items",
     DETAILS_OPEN_ID,
+    "composer-context",
     "interface-font",
     "prompt-font",
     "code-font",
@@ -314,7 +315,7 @@ pub const JOIN_REQUESTS: &str = "talia-connect-join-requests";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 9]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 10]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -342,6 +343,16 @@ fn own() -> &'static [Item] {
                 title: "Open thread details by default".to_owned(),
                 page: "appearance".to_owned(),
                 terms: vec!["hide hidden closed collapsed panel card start".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            // The web app has it; the recording of its search is older.
+            Item {
+                id: "composer-context".to_owned(),
+                title: "Composer context".to_owned(),
+                page: "appearance".to_owned(),
+                terms: vec!["branch worktree checkout machine below under message".to_owned()],
                 secondary: false,
                 mac: false,
                 windows: false,
@@ -635,6 +646,10 @@ pub const HIDE_WINDOW_CONTROLS: &str = "hideWindowControlsWhenSidebarCollapsed";
 /// Whether a thread's details card is there until the person puts it away.
 pub const DETAILS_OPEN: &str = "threadDetailsStartOpen";
 
+/// Whether the machine, the checkout and the branch stay under the message field of a thread that
+/// has started.
+pub const COMPOSER_CONTEXT: &str = "persistComposerContextStrip";
+
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
     Setting {
@@ -648,6 +663,19 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset thread details to open by default",
         control: Control::Switch,
         default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "composer-context",
+        page: "appearance",
+        section: "Interface",
+        key: COMPOSER_CONTEXT,
+        held: Held::Device,
+        about: "Keep branch and worktree controls below the composer after a thread starts.",
+        label: "Keep composer context visible in active threads",
+        reset: "Reset composer context to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
         with: None,
     },
     Setting {
@@ -2107,7 +2135,7 @@ mod tests {
                 continue;
             }
             // The redesigned web app has this one; the pin does not yet.
-            if one.key == "resizeImageAttachments" {
+            if ["resizeImageAttachments", COMPOSER_CONTEXT].contains(&one.key) {
                 assert_eq!(held[one.key], Value::Null);
                 continue;
             }
