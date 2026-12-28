@@ -14,6 +14,9 @@ pub const MAX_BYTES: usize = 50 * 1024 * 1024;
 pub const ENTRY_MAX_BYTES: usize = 10 * 1024 * 1024;
 /// The most entries of one archive (`ARCHIVE_MAX_ENTRIES`).
 pub const MAX_ENTRIES: usize = 2048;
+/// The longest name of an entry, and of what a link points to, in bytes (`archive-path-too-long`).
+/// A tar and a zip can name far more, and every name is sorted and drawn.
+pub const MAX_NAME: usize = 1024;
 /// The most a gzipped file may hold for each byte of it (`ARCHIVE_MAX_RATIO`).
 const MAX_RATIO: usize = 200;
 
@@ -21,6 +24,8 @@ const MAX_RATIO: usize = 200;
 pub enum Refused {
     #[error("This archive is too large to preview.")]
     TooLarge,
+    #[error("This archive has a name that is too long to preview.")]
+    LongName,
     #[error("This archive has too many entries to preview.")]
     TooMany,
     #[error("This archive holds too much to preview.")]
@@ -146,17 +151,22 @@ impl Archive {
                 let skip = 30 + usize::from(u16_at(header, 26)?) + usize::from(u16_at(header, 28)?);
                 let held = header.get(skip..skip.saturating_add(packed));
                 let held = held.ok_or(Refused::Damaged)?;
-                match method {
+                let all = match method {
                     // Stored, whatever length the list of entries gave.
-                    0 if held.len() > ENTRY_MAX_BYTES => Err(Refused::EntryTooLarge),
-                    0 => Ok(held.to_vec()),
+                    0 if held.len() > ENTRY_MAX_BYTES => return Err(Refused::EntryTooLarge),
+                    0 => held.to_vec(),
                     8 => within(
                         DeflateDecoder::new(held),
                         ENTRY_MAX_BYTES,
                         Refused::EntryTooLarge,
-                    ),
-                    _ => Err(Refused::Damaged),
+                    )?,
+                    _ => return Err(Refused::Damaged),
+                };
+                // Data that ends early must not show as a whole, shorter file.
+                if all.len() as u64 != entry.size {
+                    return Err(Refused::Damaged);
                 }
+                Ok(all)
             }
             Stored::None => Err(Refused::Damaged),
         }
@@ -223,6 +233,9 @@ fn zip(bytes: Vec<u8>) -> Result<Archive, Refused> {
         let name = usize::from(u16_at(record, 28)?);
         let extra = usize::from(u16_at(record, 30)?);
         let comment = usize::from(u16_at(record, 32)?);
+        if name > MAX_NAME {
+            return Err(Refused::LongName);
+        }
         let path = record.get(46..46 + name).ok_or(Refused::Damaged)?;
         let path = String::from_utf8_lossy(path).into_owned();
         let directory = path.ends_with('/');
@@ -299,6 +312,10 @@ fn tar(bytes: Vec<u8>) -> Result<Archive, Refused> {
         for member in reader.entries().map_err(|_| Refused::Damaged)? {
             let member = member.map_err(|_| Refused::Damaged)?;
             let kind = member.header().entry_type();
+            let long = |name: &[u8]| name.len() > MAX_NAME;
+            if long(&member.path_bytes()) || member.link_name_bytes().is_some_and(|to| long(&to)) {
+                return Err(Refused::LongName);
+            }
             let path = String::from_utf8_lossy(&member.path_bytes()).into_owned();
             let link = kind
                 .is_symlink()
@@ -440,19 +457,20 @@ pub fn rows(entries: &[Entry], folder: &str) -> Vec<Row> {
 }
 
 /// What a name sorts by: case aside, and a run of digits as its number.
-fn natural(name: &str) -> Vec<(u8, u128, String)> {
+fn natural(name: &str) -> Vec<(u8, u64, char)> {
     let mut parts = Vec::new();
     let mut rest = name;
     while let Some(first) = rest.chars().next() {
         let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
         if digits > 0 {
-            let number = rest[..digits].parse().unwrap_or(u128::MAX);
-            parts.push((1, number, String::new()));
+            let number = rest[..digits].parse().unwrap_or(u64::MAX);
+            parts.push((1, number, '0'));
             rest = &rest[digits..];
         } else {
             // Signs before digits before letters, as the web app's collator has them.
             let rank = if first.is_alphabetic() { 2 } else { 0 };
-            parts.push((rank, 0, first.to_lowercase().collect()));
+            let lower = first.to_lowercase().next().unwrap_or(first);
+            parts.push((rank, 0, lower));
             rest = &rest[first.len_utf8()..];
         }
     }

@@ -3,7 +3,7 @@ use std::io::Write;
 use flate2::Compression;
 use flate2::write::{DeflateEncoder, GzEncoder};
 use talia_native_client::file_tools::archive::{
-    Archive, ENTRY_MAX_BYTES, Entry, Refused, is_archive, rows,
+    Archive, ENTRY_MAX_BYTES, Entry, MAX_NAME, Refused, is_archive, rows,
 };
 
 /// A zip of the files given, each stored or deflated; a name that ends in `/` is a folder.
@@ -244,4 +244,26 @@ fn a_link_is_listed_and_a_name_that_leads_out_stays_inside() {
     let top = rows(&archive.entries, "");
     assert_eq!(top.len(), 1);
     assert_eq!((top[0].path.as_str(), top[0].directory), ("..", true));
+}
+
+#[test]
+fn a_name_too_long_to_show_is_refused_in_a_tar_and_in_a_zip() {
+    let long = "n".repeat(MAX_NAME + 1);
+    let read = |name: &str, bytes: Vec<u8>| Archive::read(name, bytes).map(|_| ());
+    // A tar writes a longer name than its header holds as a member of its own.
+    let tar = tar_of(&[(&long, b"x")]);
+    assert_eq!(read("a.tar", tar), Err(Refused::LongName));
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(tar::EntryType::Symlink);
+    header.set_size(0);
+    builder
+        .append_link(&mut header, "out", &long)
+        .expect("a link");
+    let tar = builder.into_inner().expect("a tar");
+    assert_eq!(read("a.tar", tar), Err(Refused::LongName));
+    let bytes = zip(&[(&long, b"x", false)], false);
+    assert_eq!(read("a.zip", bytes), Err(Refused::LongName));
+    let fits = "n".repeat(MAX_NAME);
+    assert_eq!(read("a.tar", tar_of(&[(&fits, b"x")])), Ok(()));
 }

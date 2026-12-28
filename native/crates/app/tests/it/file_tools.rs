@@ -919,3 +919,13 @@ fn an_archive_that_did_not_arrive_is_asked_for_again_on_a_press_only() {
     settle(&mut runtime);
     assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 2);
 }
+
+#[test]
+fn refresh_reads_an_archive_again_and_it_can_still_be_saved() {
+    let mut runtime = scene("file-archive");
+    assert!(runtime.find("file-download").is_some());
+    let before = calls(&runtime, "assets.createUrl").len();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").refresh_files());
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "assets.createUrl").len(), before + 1);
+}

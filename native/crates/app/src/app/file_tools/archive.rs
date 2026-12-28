@@ -1,7 +1,9 @@
 //! An archive of the File tab: its bytes, the folder that is open in it, and the file of it that
 //! is shown.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use rune::ImageCache;
@@ -9,7 +11,7 @@ use rune::image::{Image, ImageLimits};
 use serde_json::json;
 use talia_native_client::Call;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::file_tools::archive::{Archive, Refused};
+use talia_native_client::file_tools::archive::{Archive, Refused, Row, rows};
 
 use super::Key;
 use crate::app::Main;
@@ -50,6 +52,8 @@ struct Held {
     got: Got,
     /// The folder that is listed, empty or ending in `/`.
     folder: String,
+    /// Its rows, sorted once: every entry is looked at for them.
+    rows: OnceCell<Rc<Vec<Row>>>,
     /// The entry that is shown, by its index, and the path it is listed under.
     member: Option<(String, Member)>,
     /// The window is to be drawn again once the archive is unpacked or its picture decoded.
@@ -71,8 +75,8 @@ pub(crate) enum Shown<'a> {
     Failed(&'static str),
     Refused(Refused),
     Open {
-        archive: &'a Archive,
         folder: &'a str,
+        rows: &'a Rc<Vec<Row>>,
         member: Option<(&'a str, &'a Member)>,
     },
 }
@@ -151,9 +155,10 @@ fn shown_of(bytes: Result<Vec<u8>, Refused>, cache: Option<&ImageCache>) -> Memb
 
 impl Main {
     /// Reads the archive that is shown, as far as it is not here.
-    pub(super) fn follow_archive(&mut self, key: &Key) {
+    pub(super) fn follow_archive(&mut self, key: &Key, changed: bool) {
         self.picture_cache();
-        if !self.file_tools.archives.held.contains_key(key) {
+        // Read again each time it is shown, and on Refresh: it may have changed since.
+        if changed || !self.file_tools.archives.held.contains_key(key) {
             self.get_archive(key.clone());
         }
     }
@@ -162,10 +167,13 @@ impl Main {
         let archives = &mut self.file_tools.archives;
         archives.asked += 1;
         let number = archives.asked;
+        // The folder that was open stays open.
+        let folder = { archives.held.get(&key) }.map(|held| held.folder.clone());
         let held = Held {
             number,
             got: Got::Loading,
-            folder: String::new(),
+            folder: folder.unwrap_or_default(),
+            rows: OnceCell::new(),
             member: None,
             waiting: false,
         };
@@ -187,6 +195,12 @@ impl Main {
                 |_| None,
                 move |main, file| match file {
                     Ok(file) => main.unpack(&key, number, file.bytes.to_vec()),
+                    // An answer longer than the app reads is told as one that did not arrive.
+                    Err(refusal) if refusal.text.contains("length limit") => {
+                        let large = Parsed::default();
+                        let _ = large.set(Err(Refused::TooLarge));
+                        main.keep_archive(&key, number, Got::Read(large));
+                    }
                     Err(_) => main.keep_archive(&key, number, Got::Failed),
                 },
             );
@@ -199,7 +213,8 @@ impl Main {
         let into = Arc::clone(&parsed);
         let waker = self.file_tools.waker.clone();
         match waker {
-            Some(waker) if bytes.len() > AT_ONCE => {
+            // A small gzipped file may hold a great deal.
+            Some(waker) if bytes.len() > AT_ONCE || bytes.starts_with(&[0x1f, 0x8b]) => {
                 std::thread::spawn(move || {
                     let _ = into.set(Archive::read(&name, bytes));
                     waker();
@@ -235,8 +250,10 @@ impl Main {
                 None => Shown::Loading,
                 Some(Err(refused)) => Shown::Refused(*refused),
                 Some(Ok(archive)) => Shown::Open {
-                    archive,
                     folder: &held.folder,
+                    rows: held
+                        .rows
+                        .get_or_init(|| Rc::new(rows(&archive.entries, &held.folder))),
                     member: { held.member.as_ref() }.map(|(path, member)| (path.as_str(), member)),
                 },
             },
@@ -256,6 +273,7 @@ impl Main {
         };
         if let Some(held) = self.file_tools.archives.held.get_mut(&key) {
             held.folder = folder;
+            held.rows = OnceCell::new();
             held.member = None;
         }
     }

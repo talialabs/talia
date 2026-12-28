@@ -252,7 +252,7 @@ impl Main {
         self.follow_pdf(None);
         // Nor is an archive, of which what it holds is listed.
         if talia_native_client::file_tools::archive::is_archive(&key.1) {
-            self.follow_archive(&key);
+            self.follow_archive(&key, changed);
             return true;
         }
         // Nor is what a player plays, which gets it in parts.

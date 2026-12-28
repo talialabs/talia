@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use rune::{El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
 use talia_native_client::attached;
-use talia_native_client::file_tools::archive::{Row, rows};
+use talia_native_client::file_tools::archive::Row;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::file_tools::archive::{Member, Shown};
@@ -44,11 +44,12 @@ pub(super) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
         }
         Shown::Refused(refused) => said(look, refused.to_string()),
         Shown::Open {
-            archive,
             folder,
+            rows,
             member: None,
+            ..
         } => {
-            let listed = Rc::new(rows(&archive.entries, folder));
+            let listed = Rc::clone(rows);
             let heading = match folder.trim_end_matches('/') {
                 "" => "Archive contents",
                 folder => folder,
