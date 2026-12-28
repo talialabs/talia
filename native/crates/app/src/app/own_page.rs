@@ -1553,6 +1553,7 @@ mod tests {
     #[test]
     fn a_page_gets_no_more_files_than_there_is_room_for() {
         let mut folder = Folder {
+            book: None,
             address: "/api/assets/a.b/index.html".to_owned(),
             beside: Beside::default(),
             queue: VecDeque::new(),

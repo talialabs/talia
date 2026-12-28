@@ -515,7 +515,10 @@ impl Main {
             place: Place::File,
         };
         let held = self.file_tools.books.held.get(key);
-        let rests = |held: &&Held| held.wanted.is_none() && !held.scroll.contains_key(&spot.pane);
+        let rests = |held: &&Held| {
+            let is_other = |(pane, _): &(PaneId, String)| *pane != spot.pane;
+            held.wanted.as_ref().is_none_or(is_other) && !held.scroll.contains_key(&spot.pane)
+        };
         let Some(held) = held.filter(rests) else {
             return;
         };

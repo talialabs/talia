@@ -108,9 +108,10 @@ fn a_link_within_a_chapter_is_told_and_its_place_is_found() {
 #[test]
 fn a_mark_with_nothing_in_it_is_where_the_text_after_it_is() {
     let html = PAGE.replace("text", "text <span><i id='within'/></span> more");
-    for (name, line) in [("empty", "p"), ("within", "p")] {
+    let html = html.replace("<a id='empty'/>", "<a id='empty'/> <a id='second'/>");
+    for name in ["empty", "second", "within"] {
         let mut page = chapter(&html, xhtml(), &[], 400.0);
-        let there = place(&mut page, line)[1];
+        let there = place(&mut page, "p")[1];
         assert!(there > 10.0, "{there}");
         page.input(Input::Find(name.to_owned()), Duration::from_millis(30));
         let told = page.told();
@@ -140,7 +141,7 @@ fn a_wide_panel_leaves_a_column_and_a_page_of_its_own_size_has_no_margins() {
 
 #[test]
 fn a_long_chapter_is_there_to_its_end_and_an_endless_one_is_not() {
-    let html = |tall: u32| format!("<html><body><p style='height:{tall}px'>x</p></body></html>");
+    let html = |tall: u32| PAGE.replace("height:900px", &format!("height:{tall}px"));
     let page = chapter(&html(200_000), xhtml(), &[], 400.0);
     assert!(page.pixels().1 > 200_000);
     let page = chapter(&html(90_000_000), xhtml(), &[], 400.0);

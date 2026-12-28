@@ -7,10 +7,10 @@ use blitz_html::DocumentHtmlParser;
 use crate::host::Chapter;
 use crate::source::Look;
 
-/// A column that can be read, whatever the panel's width. The chapter's own styles go before it.
+/// A column that can be read, whatever the panel's width: Blitz gives the root itself no largest
+/// width, so what is beside the column is its padding. The chapter's own styles go before it.
 const COLUMN: &str = "
-    html { box-sizing: border-box; max-width: 720px; margin: 0 auto; padding: 24px;
-        line-height: 1.6 }
+    html { box-sizing: border-box; padding: 24px max(24px, calc(50% - 336px)); line-height: 1.6 }
     body { margin: 0; overflow-wrap: break-word }
     img, svg { max-width: 100% }
     img { height: auto }

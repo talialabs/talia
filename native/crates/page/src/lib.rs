@@ -156,7 +156,7 @@ pub struct Page {
 }
 
 /// Where an element is. An empty one, as books have them to mark a place, has none of its own: it is
-/// where the element right after it is, else where the one is that it stands in.
+/// where the next element with a place is, else where the one is that it stands in.
 fn place_of(doc: &BaseDocument, of: NodeId) -> Option<BoundingRect> {
     let place = |id| {
         let rect = doc.get_client_bounding_rect(id)?;
@@ -170,12 +170,10 @@ fn place_of(doc: &BaseDocument, of: NodeId) -> Option<BoundingRect> {
         let above = doc.get_node(at)?.parent?;
         let beside = &doc.get_node(above)?.children;
         let after = beside.iter().skip_while(|one| **one != at).skip(1);
-        let mut after = after.filter_map(|one| doc.get_node(*one));
-        let next = after.find(|node| !node.is_whitespace_node());
-        if let Some(rect) = next
-            .filter(|node| node.is_element())
-            .and_then(|node| place(node.id))
-        {
+        let after = after.filter_map(|one| doc.get_node(*one));
+        // Another mark may be between them; a text is part of what they stand in.
+        let mut after = after.take_while(|node| node.is_element() || node.is_whitespace_node());
+        if let Some(rect) = after.find_map(|node| place(node.id)) {
             return Some(rect);
         }
         at = above;

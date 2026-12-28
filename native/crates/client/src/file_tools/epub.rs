@@ -615,7 +615,7 @@ fn uuid(id: &str) -> Option<Vec<u8>> {
 /// Its text: what it is written in is said by its first bytes, else it is UTF-8.
 fn text_of(bytes: &[u8]) -> String {
     let wide = |bytes: &[u8], from: fn([u8; 2]) -> u16| {
-        let pairs = bytes.chunks_exact(2).map(|two| from([two[0], two[1]]));
+        let pairs = bytes.as_chunks::<2>().0.iter().map(|two| from(*two));
         String::from_utf16_lossy(&pairs.collect::<Vec<_>>())
     };
     match bytes {
