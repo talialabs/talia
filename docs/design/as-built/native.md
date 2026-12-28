@@ -465,6 +465,12 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - For the panel it is a tab like the others. What its page asks and hands out is put into the words of
   the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
   and the address row are drawn by the same code.
+- A pinch is for a page what it is in Chromium: `wheel` with `ctrlKey`, `deltaY` = -100 * ln(scale). To the server's browser
+  the app sends that (`browser_view.rs`); the server keeps it from scrolling (`talia-preview/data/control_wheel.js`), and a page
+  that does nothing with it is not magnified. On a Mac's own page `vendor/wry/src/wkwebview/pinch.js` makes it of WebKit's
+  gesture events. WebKit decides with `gesturestart` whose the pinch is, so the page is asked there with a wheel of almost
+  nothing, and once the other way: one that goes a fixed step for every wheel takes a step too many. A page that stops the
+  wheel on its way without preventing it is scrolled in the server's browser. In WebKitGTK a pinch does nothing: it would scroll the page.
 - It is on for whoever has chosen nothing (`browser_settings::starts_on`), but not before macOS 14, whose WebKit keeps no
   sign-ins for a profile. Off was the default once, and then a switch that was put back left nothing in `preferences.json`.
   So the first start of a version with the new default settles it, once and before a page can run

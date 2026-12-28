@@ -1325,6 +1325,14 @@ impl Main {
         self.tell_browser(&Input::Wheel { at, by, modifiers });
     }
 
+    /// Two fingers were moved apart or together over the page: for it that is the wheel with Control.
+    pub fn browser_pinch(&mut self, at: (f32, f32), by: f32, modifiers: u8) {
+        // Over a page of this computer's own only the marking is asked here, which would scroll.
+        if by != 0.0 && !self.page.live.as_ref().is_some_and(|live| live.here) {
+            self.browser_wheel(at, (0.0, by), modifiers);
+        }
+    }
+
     /// The page lost the keyboard: what is still held down is let go.
     pub fn leave_browser_page(&mut self) {
         let picking = self.mark_sent(Act::Up);
