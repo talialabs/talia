@@ -169,7 +169,11 @@ impl Service {
 /// otherwise a busy machine would look like a service that does not answer. A
 /// request is known by how long it may take, in seconds.
 #[derive(Clone)]
-pub struct Patient(pub ManualClock, pub &'static [u64]);
+pub struct Patient(pub ManualClock, pub &'static [u64], pub Waits);
+
+/// Every wait that was asked of a clock, so that a test can wait until one has begun before it
+/// moves the time: a timer that is set afterwards never comes.
+pub type Waits = Arc<Mutex<Vec<Duration>>>;
 
 /// What the server asks. It has a wait of 40 seconds too, which ends.
 const OF_SERVER: &[u64] = &[10, 120];
@@ -187,7 +191,10 @@ impl Clock for Patient {
         if self.1.iter().any(|it| Duration::from_secs(*it) == duration) {
             return Box::pin(std::future::pending());
         }
-        self.0.sleep(duration)
+        // Noted once it waits.
+        let sleep = self.0.sleep(duration);
+        self.2.lock().unwrap().push(duration);
+        sleep
     }
 }
 
@@ -254,6 +261,8 @@ pub struct Linked {
     pub program: Arc<Mutex<Option<Program>>>,
     /// Whether it does not end when it should.
     pub lingers: watch::Sender<bool>,
+    /// What the server has waited for.
+    pub waits: Waits,
     /// What the webhooks get, once it runs.
     pub hooks: Option<Arc<dyn RelayHooks>>,
     /// What the notices on phones get.
@@ -292,6 +301,7 @@ impl Linked {
             dir,
             program: Arc::default(),
             lingers: watch::channel(false).0,
+            waits: Waits::default(),
             hooks: None,
             signatures: None,
             rights: None,
@@ -332,6 +342,25 @@ impl Linked {
         self.script.uuids.lock().unwrap().extend(ids);
     }
 
+    /// How often it has begun to wait this long.
+    pub fn waited(&self, duration: Duration) -> usize {
+        let waits = self.waits.lock().unwrap();
+        waits.iter().filter(|it| **it == duration).count()
+    }
+
+    /// Moves the time on by `step` until `holds`: for where the timer that leads there cannot be
+    /// told from others.
+    pub async fn moves_until(&self, step: Duration, what: &str, holds: impl Fn() -> bool) {
+        let moving = async {
+            while !holds() {
+                self.clock.advance(step).await;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let waited = tokio::time::timeout(PATIENCE, moving).await;
+        assert!(waited.is_ok(), "{what}");
+    }
+
     pub fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join("userdata").join(name)
     }
@@ -343,7 +372,11 @@ impl Linked {
     pub async fn start(&mut self) {
         let surroundings = Surroundings {
             script: self.script.clone(),
-            clock: Arc::new(Patient(self.clock.clone(), OF_SERVER)),
+            clock: Arc::new(Patient(
+                self.clock.clone(),
+                OF_SERVER,
+                Arc::clone(&self.waits),
+            )),
             options: options(self.dir.path()),
             lent: Arc::clone(&self.lent),
         };

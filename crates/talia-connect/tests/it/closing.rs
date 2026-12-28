@@ -231,9 +231,13 @@ async fn a_tunnel_that_does_not_end_is_never_called_closed() {
     server.lingers.send_replace(true);
     let mut config = server.config("user_1");
     config["endpointRuntime"] = Value::Null;
+    let before = server.waited(20 * SECOND);
     let link = tokio::spawn(server.asks("relay-config", &config));
     soon("the tunnel is to end", || server.loan().is_none()).await;
-    a_moment().await;
+    soon("its end is waited for", || {
+        server.waited(20 * SECOND) > before
+    })
+    .await;
     server.clock.advance(20 * SECOND).await;
     let answer = link.await.unwrap();
     assert_eq!(answer.status, 500, "{answer:?}");
@@ -241,8 +245,12 @@ async fn a_tunnel_that_does_not_end_is_never_called_closed() {
     // The link there was is still the one.
     assert_eq!(server.state().await["managedTunnelActive"], true);
 
+    let before = server.waited(20 * SECOND);
     let unlink = tokio::spawn(server.asks("unlink", &Value::Null));
-    a_moment().await;
+    soon("its end is waited for", || {
+        server.waited(20 * SECOND) > before
+    })
+    .await;
     server.clock.advance(20 * SECOND).await;
     let told = server.says("failed").await;
     assert!(said(&told).contains("may still be open"), "{told}");

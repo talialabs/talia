@@ -107,7 +107,7 @@ pub async fn told(
 ) -> Result<String, String> {
     let variables = variables(service);
     let requests = if person.hurries { &[] } else { OF_COMMAND };
-    let clock = Arc::new(Patient(clock.clone(), requests));
+    let clock = Arc::new(Patient(clock.clone(), requests, Arc::default()));
     let (say, browse) = (person.clone(), person.clone());
     let mut around = Around {
         host: &person,
