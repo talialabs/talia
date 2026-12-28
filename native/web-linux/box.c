@@ -72,28 +72,25 @@ static void ended(WebKitWebView *of, WebKitWebProcessTerminationReason why, gpoi
 /* Where the box fails the engine ends by a signal: nobody wants to be told of a crash. */
 static void quiet(void) { setrlimit(RLIMIT_CORE, &(struct rlimit){0, 0}); }
 
-static guint waits;
-
 static void checked(WebKitWebView *of, WebKitLoadEvent event, gpointer then) {
   if (event != WEBKIT_LOAD_FINISHED) return;
   if (!is_boxed()) {
     g_printerr("talia: the engine left the sandbox out\n");
     _exit(4);
   }
-  g_source_remove(waits);
+  alarm(0);
   g_signal_handlers_disconnect_by_func(of, G_CALLBACK(checked), then);
   g_signal_handlers_disconnect_by_func(of, G_CALLBACK(ended), NULL);
   ((void (*)(void))then)();
 }
 
-static gboolean stuck(gpointer data) {
-  g_printerr("talia: the sandbox does not start\n");
-  _exit(5);
+void asks_for_box(void) {
+  quiet();
+  /* A box that hangs ends the program. No timer of GLib's: in a container the engine waits for one where no loop runs. */
+  alarm(20);
 }
 
 void needs_box(WebKitWebView *view, void (*then)(void)) {
-  quiet();
-  waits = g_timeout_add_seconds(20, stuck, NULL);
   g_signal_connect(view, "load-changed", G_CALLBACK(checked), then);
   g_signal_connect(view, "web-process-terminated", G_CALLBACK(ended), NULL);
   webkit_web_view_load_html(view, "<!doctype html>", NULL);

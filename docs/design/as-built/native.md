@@ -600,7 +600,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     a word in its title. It waits for the trial. Once a sandbox works, "Start it again" puts it in one; not by itself, as
     that would lose what the app holds. Its title line says it too, since the app says itself how tall it is.
   - The trial can be long ago, and in some containers (`/run/.containerenv`) WebKit leaves the sandbox out in one program and not
-    in another. So each program looks for itself before its first page (`needs_box`) and ends where there is none. The app then
+    in another. So each program looks for itself before its first page (`needs_box`) and ends where there is none, or where that
+    takes 20 seconds (`asks_for_box`). The app then
     says that the sandbox did not start, and has it tried anew with the next press (`not_started` in `web_engine/linux.rs`).
     Tabs that run go on meanwhile, those of agents too (`has_tried_tabs`). If the answer is "no" then, those of the server on
     this computer go to its browser, since no new one could start here; a tab of another server runs on (`has_page_here`).

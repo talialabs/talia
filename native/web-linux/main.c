@@ -336,13 +336,14 @@ int main(int count, char **words) {
   cut_kind(GTK_TYPE_POPOVER, &bubbles);
   if (count < 2 || out < 0) return 2;
   if (!strcmp(words[1], "box")) return box();
-  if (!strcmp(words[1], "tabs")) return tabs(count, words);
   its_script = words[1];
   is_app = count > 2 && !strcmp(words[2], "app");
+  /* The app has tried whether there is a sandbox (box.c). Only an MCP app runs without, and the person is told. */
+  gboolean is_bare = is_app && count > 3 && !strcmp(words[3], "bare");
+  if (!is_bare) asks_for_box();
+  if (!strcmp(words[1], "tabs")) return tabs(count, words);
 
   WebKitWebContext *context = webkit_web_context_new_ephemeral();
-  /* The app has tried whether there is one (box.c). Only an MCP app runs without, and the person is told. */
-  gboolean is_bare = is_app && count > 3 && !strcmp(words[3], "bare");
   webkit_web_context_set_sandbox_enabled(context, !is_bare);
   g_signal_connect(context, "download-started", G_CALLBACK(no_download), NULL);
 
