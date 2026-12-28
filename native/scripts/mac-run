@@ -224,6 +224,8 @@ look() {
       error "$name: the app ended by itself"
     fi
   fi
+  # By this folder the app knows who had browser tabs on this computer: neither a file nor an MCP app may make it.
+  if [ -e "$home/Library/Application Support/talia desktop/browser/profiles" ]; then error "$name: it has made the folder of the browser's profiles"; fi
   kill "$pid" 2>/dev/null
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
   kill -9 "$pid" 2>/dev/null
@@ -370,6 +372,15 @@ paste_these() {
   return 0
 }
 
+# Whether pages run on this computer is not chosen in any of these runs: what is tried is what everybody has.
+nothing_chosen() { # nothing_chosen <home> <when>
+  local folder="$1/Library/Application Support/talia desktop"
+  for _ in $(seq 40); do [ -e "$folder/browser-settled" ] && break; sleep 0.25; done
+  if ! [ -e "$folder/browser-settled" ]; then error "tab: $2 it was not settled where pages run"
+  elif grep -qs '"browserOnThisComputer":' "$folder/preferences.json"; then error "tab: $2 somebody has chosen where pages run: $(cat "$folder/preferences.json")"
+  else note "ok      tab: $2 nobody has chosen where pages run"; fi
+}
+
 # A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
 # of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
 # is asked for by the machine's own address, and then as localhost, which is the server's computer for the app.
@@ -377,7 +388,6 @@ browser_tab() {
   local home=$dir/tab log=$out/tab.log at port x y width height room
   mkdir -p "$home/Library/Application Support/talia desktop"
   cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
-  echo '{"browserOnThisComputer":true}' > "$home/Library/Application Support/talia desktop/preferences.json"
   at=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { error "tab: this machine has no address"; return; }
   python3 -u "$here/web-linux/tabs-serve.py" 0.0.0.0 > "$dir/site" 2> "$out/tab-site.log" &
   site=$!
@@ -433,6 +443,7 @@ SWIFT
     error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
     return 1
   }
+  nothing_chosen "$home" "at the first start"
   shows "a page of a site without https is there" "/ \"Home\" loading=false back=false failure=None.* seen=true" || { picture tab-failed; cat "$log"; return; }
   in_front
   sleep 2
@@ -605,6 +616,8 @@ SWIFT
   sleep 1; kill -9 "$pid" 2>/dev/null
   # What WebKit keeps of the profile is there again, and is not to have the way of the time before.
   starts || return
+  # The page has made its folder by now, which must not count as somebody's who had switched this off.
+  nothing_chosen "$home" "at the second start"
   shows "the app starts again" "/ \"Home\" loading=false .*seen=true" || { picture tab-again; return; }
   in_front; sleep 2
   keys 'keystroke "l" using command down'; sleep 1
@@ -624,7 +637,6 @@ agent_tab() {
   mkdir -p "$home/Library/Application Support/talia desktop"
   # Its own: for a server of this computer the app makes itself another one and ends this.
   cp "$dir/agent-session.json" "$home/Library/Application Support/talia desktop/session.json"
-  echo '{"browserOnThisComputer":true}' > "$home/Library/Application Support/talia desktop/preferences.json"
   # So the server is the one of this computer for the app, which finds it by what it wrote down there.
   base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' "$dir/world")
   ln -s "$base" "$home/.talia"
@@ -637,6 +649,7 @@ agent_tab() {
   for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
   if [ -z "$pid" ] || ! said "$log" "talia: a thread is open"; then error "agent: the app shows no thread"; return; fi
   # If not, the line says why. The app has just signed in anew here, as at everybody's first start.
+  nothing_chosen "$home" "with the server on this computer"
   shows "the app draws the tabs that agents open" '^host open=true'
   in_front
   press_field

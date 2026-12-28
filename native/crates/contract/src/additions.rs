@@ -144,6 +144,8 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ),
     // talia's own: the content a save expects to replace (`talia-files`)
     ("ProjectWriteFileInput", "expected", TEXT),
+    // talia's own: a tab that stays with the server's browser (`talia-preview`)
+    ("PreviewOpenInput", "headless", FLAG),
     // talia's own: when a project's icon file last changed (`talia-files`)
     ("AssetCreateUrlResult", "sourceChangedAt", NUMBER),
 ];

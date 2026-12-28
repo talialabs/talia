@@ -546,6 +546,10 @@ fn host_in(
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
         app.clips = notify.then(clips::machine);
+        // Only the app itself, and before it has an engine that could run a page.
+        if notify {
+            app.settle_browser();
+        }
         app.web_engine = notify.then(web_engine::machine).flatten();
         app.sweep_pages();
         app.pages_here = notify;

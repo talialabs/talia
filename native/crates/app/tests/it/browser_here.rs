@@ -25,6 +25,7 @@ use crate::{enter, goes_on, later, scene_timed, settle};
 
 mod boxes;
 mod marks;
+mod usual;
 
 struct Trial {
     runtime: Runtime<App>,
@@ -49,16 +50,25 @@ fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
 }
 
 fn on() -> Trial {
+    with(|store| {
+        let on = |_| json!(true);
+        let kept = store.change_device("browserOnThisComputer", on);
+        kept.expect("it is kept");
+    })
+}
+
+/// With what `keeps` has put into the app's folder before it starts.
+fn with(keeps: impl FnOnce(&Store)) -> Trial {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = scene_timed("browser", goes_on);
     let engine = Scripted::default();
     let store = Store::new(folder.path().join("talia"));
+    keeps(&store);
     let mine = engine.clone();
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
         main.load_preferences(store);
         main.set_web_engine(Some(Rc::new(mine)), None);
-        main.keep_preference("browserOnThisComputer", json!(true));
     });
     settle(&mut runtime);
     Trial {
@@ -96,9 +106,12 @@ impl Trial {
             || json!({"_tag": "Idle"}),
             |url| json!({"_tag": "Loading", "url": url, "title": ""}),
         );
-        let snapshot = json!({"tabId": id, "threadId": asked["threadId"], "runtime":
+        let mut snapshot = json!({"tabId": id, "threadId": asked["threadId"], "runtime":
             asked["runtime"], "navStatus": status, "profileId": asked["profileId"],
             "canGoBack": false, "canGoForward": false});
+        if asked["headless"] == true {
+            snapshot["headless"] = json!(true);
+        }
         self.runtime.update(move |app, _| {
             let main = app.main_mut().expect("the main screen");
             main.heard(Event::Answered {

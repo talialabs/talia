@@ -6,6 +6,7 @@ use std::sync::mpsc;
 
 use serde_json::json;
 use talia_native_client::access::Extent;
+use talia_native_client::browser::host::is_here;
 use talia_native_client::connect::over_connect;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
@@ -1095,6 +1096,12 @@ impl App {
             && known
                 .find(|one| one.environment_id == environment_id)
                 .is_none_or(|one| first_run::loopback(&one.origin))
+    }
+
+    /// The same before the server on this computer has said who it is: by what it wrote down there.
+    pub(super) fn is_state_here(&self, environment_id: &str, origin: &str) -> bool {
+        let state = { self.here.config.as_ref() }.map(|local| local.base_dir.join("userdata"));
+        first_run::loopback(origin) && state.is_some_and(|state| is_here(&state, environment_id))
     }
 
     /// Has the servers on the window know which of them is this computer's.

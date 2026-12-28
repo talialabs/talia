@@ -58,6 +58,8 @@ pub struct Tab {
     pub is_servers: bool,
     /// An app on the server's computer may draw it ([`host`]): the server's browser never had it.
     for_app: bool,
+    /// The tab whose page opened it.
+    opener: Option<String>,
 }
 
 impl Tab {
@@ -90,8 +92,15 @@ impl Tab {
             hidden: snapshot["reveal"] == false,
             reveal: snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
             forced: snapshot["revealRequest"]["force"] == true,
+            opener: snapshot["openerTabId"].as_str().map(str::to_owned),
             shown: Shown::read(snapshot),
         })
+    }
+
+    /// The server's own browser has its page, and what that is signed in to.
+    #[must_use]
+    pub fn is_of_servers_browser(&self) -> bool {
+        self.is_servers && !self.for_app
     }
 
     /// What its tab in the panel says (`surfaceTabLabels.ts`).
@@ -175,6 +184,14 @@ impl Tabs {
     }
 
     fn settle(&mut self) {
+        // What a page of the server's browser opens is there already, before the server says so.
+        for at in 0..self.tabs.len() {
+            let opener = self.tabs[at].opener.as_deref();
+            let opener = opener.and_then(|id| self.get(id));
+            if opener.is_some_and(Tab::is_of_servers_browser) {
+                self.tabs[at].for_app = false;
+            }
+        }
         for tab in self.tabs.iter_mut().filter(|tab| tab.is_servers) {
             if !tab.for_app {
                 self.places.remove(&tab.id);

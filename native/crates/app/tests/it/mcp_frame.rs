@@ -17,7 +17,7 @@ use talia_native_client::client::View;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::{Item, Kind};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Store};
 
 use crate::{scene_timed, settle};
 
@@ -195,6 +195,19 @@ fn wait(runtime: &mut Runtime<App>) {
     settle(runtime);
     LATER.set(LATER.get() + 1_000);
     runtime.frame(1.0);
+}
+
+/// By that folder it is known who had browser's tabs on this computer (`Store::settle_browser`).
+#[test]
+fn an_app_makes_no_folder_of_the_browsers() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("talia"));
+    store.settle_browser().expect("settled");
+    let mut runtime = scene_timed("mcp-app", clock);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_preferences(store.clone());
+    run(&mut runtime, &mut Asked::default());
+    assert!(!store.browser_folder().exists());
 }
 
 #[test]

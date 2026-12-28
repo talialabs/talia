@@ -1152,6 +1152,7 @@ impl ServerBrowser {
             color_scheme: Some(opener.color_scheme()),
             zoom_factor: None,
             reveal: agent.is_some().then_some(false),
+            headless: false,
             automation_owner: agent.clone(),
             opener_tab_id: Some(opener.tab_id.clone()),
         };

@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use serde_json::json;
-use talia_native_client::browser_settings::{CUSTOM_URL, ENGINE, ON_THIS_COMPUTER, VIEWPORT};
+use talia_native_client::browser_settings::{CUSTOM_URL, ENGINE, SETTLED, VIEWPORT};
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -18,6 +18,8 @@ fn page(app: &mut App, dark: bool) {
         let mut config = main.server_config().value().clone();
         config["environment"]["capabilities"]["serverBrowser"] = json!(true);
         main.set_config(&config);
+        // As after any start of the app.
+        main.keep_preference(SETTLED, json!(true));
     }
 }
 
@@ -67,7 +69,6 @@ fn boxless(app: &mut App, dark: bool) {
     page(app, dark);
     if let Some(main) = app.main_mut() {
         main.set_web_engine(Some(without_sandbox()), None);
-        main.keep_preference(ON_THIS_COMPUTER, json!(true));
     }
 }
 

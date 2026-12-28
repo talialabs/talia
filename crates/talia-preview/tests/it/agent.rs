@@ -181,6 +181,7 @@ async fn a_page_held_out_of_sight_is_no_agents_opens_no_tab_and_ends_unwatched()
         color_scheme: None,
         zoom_factor: None,
         reveal: Some(false),
+        headless: false,
         automation_owner: None,
         opener_tab_id: None,
     })?;
