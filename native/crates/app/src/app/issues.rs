@@ -151,6 +151,10 @@ pub struct Opened {
     pub moving: bool,
     /// The threads it is linked to.
     pub threads: Option<Vec<LinkedThread>>,
+    /// How often they were asked for: an answer to an earlier asking is dropped.
+    threads_asked: u64,
+    /// The server said since the last asking that links have changed.
+    links_told: bool,
     pub linking: bool,
     /// What could not be done, in the web app's words.
     pub problem: Option<String>,
@@ -368,6 +372,10 @@ impl State {
                 entry.state.clone_from(state);
             }
         }
+    }
+
+    pub(super) fn links_changed(&self, id: &str) -> bool {
+        self.opened(id).is_some_and(|opened| opened.links_told)
     }
 
     #[must_use]
@@ -1072,17 +1080,29 @@ impl Main {
         self.load_linked_threads(id);
     }
 
-    fn load_linked_threads(&mut self, id: &str) {
-        let Some(opened) = self.issues.opened.get(id) else {
+    pub(super) fn load_linked_threads(&mut self, id: &str) {
+        let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
+        opened.links_told = false;
+        opened.threads_asked += 1;
+        let number = opened.threads_asked;
         let of = id.to_owned();
         let call = issues::linked_threads(&opened.reference);
         self.call(call, move |main, answer| {
-            if let (Some(opened), Ok(answer)) = (main.issues.opened.get_mut(&of), answer) {
+            if let (Some(opened), Ok(answer)) = (main.issues.opened.get_mut(&of), answer)
+                && opened.threads_asked == number
+            {
                 opened.threads = Some(issues::read_linked_threads(&answer));
             }
         });
+    }
+
+    /// Links have changed: each list is asked for again when its issue is on the screen.
+    pub(super) fn issue_links_told(&mut self) {
+        for opened in self.issues.opened.values_mut() {
+            opened.links_told = true;
+        }
     }
 
     pub fn older_issue_comments(&mut self, id: &str) {

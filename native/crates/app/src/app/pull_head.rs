@@ -146,6 +146,8 @@ struct Linked {
     /// What was read last; it stays while it is asked again.
     threads: Vec<LinkedThread>,
     failed: bool,
+    /// The server said since the last asking that links have changed.
+    told: bool,
 }
 
 /// The threads of the list that are linked from it.
@@ -275,11 +277,9 @@ impl Main {
         self.pull_head.tries += 1;
         let number = self.pull_head.tries;
         let page = shown.key.clone();
-        self.pull_head
-            .linked
-            .entry(page.clone())
-            .or_default()
-            .number = number;
+        let linked = self.pull_head.linked.entry(page.clone()).or_default();
+        linked.number = number;
+        linked.told = false;
         let call = Call::read("pullRequests.linkedThreads", shown.payload.clone());
         self.call(call, move |main, answer| {
             let Some(linked) = main.pull_head.linked.get_mut(&page) else {
@@ -293,6 +293,18 @@ impl Main {
                 linked.threads = issues::read_linked_threads(&answer);
             }
         });
+    }
+
+    /// Links have changed: each list is asked for again when its page is on the screen.
+    pub(super) fn pull_links_told(&mut self) {
+        for linked in self.pull_head.linked.values_mut() {
+            linked.told = true;
+        }
+    }
+
+    /// Whether links have changed since the threads of this page were asked for.
+    pub(super) fn pull_links_changed(&self, page: &str) -> bool {
+        { self.pull_head.linked.get(page) }.is_some_and(|linked| linked.told)
     }
 
     /// What the header says of them: on the page of all pull requests, where some are known or

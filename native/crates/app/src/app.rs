@@ -103,6 +103,7 @@ pub mod link_menu;
 pub(crate) mod link_one;
 mod link_seek;
 pub mod link_several;
+mod link_watch;
 pub mod linked;
 pub mod linking;
 pub mod links;
@@ -724,6 +725,7 @@ pub struct Main {
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
     pub pull_head: pull_head::State,
+    link_watch: link_watch::State,
     pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
@@ -2271,6 +2273,7 @@ impl Main {
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
             pull_head: pull_head::State::default(),
+            link_watch: link_watch::State::default(),
             pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),

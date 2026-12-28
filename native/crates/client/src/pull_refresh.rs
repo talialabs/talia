@@ -13,11 +13,19 @@ use crate::{Call, Follow};
 
 pub const CHECKS: &str = "pullRequests.checks";
 const REFRESHES: &str = "pullRequests.subscribeRefreshes";
+const LINK_REFRESHES: &str = "pullRequests.subscribeLinkedThreadRefreshes";
 
 /// The server's word on what may have changed, as long as it is followed.
 #[must_use]
 pub fn follow() -> Follow {
     Follow::always(REFRESHES, json!({"scoped": true}))
+}
+
+/// A number that grows whenever a thread is linked to a pull request or an issue, or no longer is.
+/// For a server with the capability `linkedThreadRefreshes`.
+#[must_use]
+pub fn follow_links() -> Follow {
+    Follow::always(LINK_REFRESHES, json!({}))
 }
 
 /// The checks of the pull request of this [`crate::commits::pulls::reference`].

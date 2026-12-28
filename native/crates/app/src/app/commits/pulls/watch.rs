@@ -279,6 +279,9 @@ impl Main {
             return None;
         }
         self.follow_pull_refreshes();
+        if shown.iter().any(|(_, at)| *at == Where::Page) {
+            self.follow_linked_threads();
+        }
         let can = &self.server_config().value()["environment"]["capabilities"];
         let alone = can["pullRequestChecks"] == true;
         let keys = shown.iter().map(|(one, at)| (one.key.clone(), *at));
@@ -296,7 +299,7 @@ impl Main {
             let number = page.number;
             let due = page.due(now, look, at, appears, alone);
             next = Some(next.map_or(due.next, |next| next.min(due.next)));
-            if due.threads {
+            if due.threads || at == Where::Page && self.pull_links_changed(&one.key) {
                 self.load_pull_threads(&one);
             }
             if due.activity {

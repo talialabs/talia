@@ -602,6 +602,9 @@ const FIRST: &[(&str, Scene)] = &[
         thread_pulls_scenes::card(app, false)
     }),
     ("pull-fix", |app| pullwork_scenes::fix(app, false)),
+    ("pull-fix-two-servers", |app| {
+        crate::beside_scenes::both(app, |app| pullwork_scenes::fix(app, false), |_| {});
+    }),
     ("pull-ready", |app| pullwork_scenes::ready(app, false)),
     ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
     ("pull-watch", |app| pullwork_scenes::watch(app, false)),
