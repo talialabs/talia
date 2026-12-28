@@ -1555,6 +1555,8 @@ impl Shared {
                 &session.missing_tools,
             )
         });
+        // Without talia's tools there is still a person to ask.
+        let orchestration = orchestration.or_else(|| Some(talia_agent_names::ASK_ANY.to_owned()));
         let wait = available.then(|| {
             let words = format!(
                 "{BACKGROUND_WAIT} {}",

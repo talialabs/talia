@@ -169,6 +169,9 @@ const WHOSE_TOOLS = new RegExp(`\n\n${WHOSE}|\n${WHOSE}\n|${WHOSE}\n\n`, "g");
 const inTalias = (text) =>
   text
     .replace(WHOSE_TOOLS, "")
+    // talia says how to ask, where upstream says only that the user is to be asked.
+    .replace(/\botherwise ask the user(?=[,.])/g, "otherwise ask the user with your question tool if you have one")
+    .replace(/\bOtherwise ask the user first(?=\.)/g, "Otherwise ask the user first, with your question tool if you have one")
     .replace(/\bmcp__t3-code(?=(?:-direct)?__)|\bmcp_servers\.t3-code\b/g, (name) => name.replace("t3-code", "talia"))
     .replace(/\bt3_[a-z_]+/g, (name) => TOOLS.get(name) ?? (name.endsWith("_") ? name.slice(3) : name))
     .replace(/\bt3_code_(?=\w+)/g, "talia_")

@@ -534,6 +534,19 @@ impl Second {
 }
 
 #[tokio::test]
+async fn an_agent_on_a_server_of_the_persons_own_is_told_how_to_ask() {
+    let mut second = Second::open().await;
+    second.start("one").await;
+    let calls = second.calls();
+    let told = { calls.iter() }.find(|(call, _)| call.contains("/instructions/entries/"));
+    let told = told.expect("instructions").1["value"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(told.contains(talia_agent_names::ASK_ANY), "{told}");
+    assert!(!told.contains(talia_agent_names::WHOSE_TOOLS), "{told}");
+}
+
+#[tokio::test]
 async fn a_session_deleted_by_somebody_else_breaks_the_thread() {
     let mut second = Second::open().await;
     second.server.deleted.store(true, Ordering::Relaxed);
