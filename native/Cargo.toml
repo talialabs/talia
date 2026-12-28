@@ -215,6 +215,9 @@ rune-host = { path = "vendor/rune-host" }
 # Long words, line numbers and unknown rests in diffs, and room under a line of the editor. Delete
 # when Rune has the repairs.
 rune-kit-core = { path = "vendor/rune-kit-core" }
+# A video plays on sooner after a jump, and on Linux begins before all of it is there. Delete when
+# Rune has both repairs.
+rune-media-av = { path = "vendor/rune-media-av" }
 
 # No window of a page's without a press, which `wry` has no word for. Delete when it has one.
 [patch.crates-io]
