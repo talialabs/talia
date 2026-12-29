@@ -109,23 +109,28 @@ impl Sender {
 
     /// `{repository, perDay, left, more, reports}`, the newest report first.
     pub async fn list(&self) -> Result<Value, Cause> {
-        let names = self.names.get().names().await?;
         let (folder, now) = (self.folder(), self.now());
+        let kept = tokio::task::spawn_blocking(move || folder.list()).await;
+        let reports = kept.map_err(cause)?.map_err(cause)?.reports;
+        // Asking for the names waits for linked machines, up to seconds for one
+        // that is off. Without a report there is nothing to look for them in.
+        let mut names = Vec::new();
+        if !reports.is_empty() {
+            names = self.names.get().names().await?;
+        }
         let listed = tokio::task::spawn_blocking(move || {
-            let mut names = names;
             names.extend(scrub::machine());
-            let reports = folder.list()?.reports;
             let left = SENT_PER_DAY.saturating_sub(sent_lately(&reports, now));
             let shown = reports.iter().take(LISTED);
-            Ok::<_, std::io::Error>(json!({
+            json!({
                 "repository": format!("{}/{}", REPOSITORY.0, REPOSITORY.1),
                 "perDay": SENT_PER_DAY,
                 "left": left,
                 "more": reports.len().saturating_sub(LISTED),
                 "reports": shown.map(|report| entry(report, &names)).collect::<Vec<_>>(),
-            }))
+            })
         });
-        listed.await.map_err(cause)?.map_err(cause)
+        listed.await.map_err(cause)
     }
 
     /// What became of it: `{sent, issue?, why?, page?}`.
