@@ -1,0 +1,35 @@
+# TEMPORARY, never on main: a release build of a branch with its symbols, and where the time of its frames goes.
+name: Scroll try
+on:
+  push:
+    branches: ["ci-cmd/scroll-*"]
+permissions: { contents: read, actions: read }
+concurrency: { group: "scroll-${{ github.ref }}", cancel-in-progress: true }
+env:
+  CARGO_TERM_COLOR: never
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1"
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      # The same folder as linux-app.yml has: cargo's notes are of that path.
+      - uses: actions/checkout@v4
+        with: { path: src }
+      - run: rustup show
+        working-directory: src
+      - name: The build folder of the last version
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/linux.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          src/native/scripts/cut/fetch "$run" warm-linux-app "$RUNNER_TEMP/warm"
+          src/native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"
+          rm -f "$RUNNER_TEMP/warm/warm.tar.zst"
+      # `strip` for the last step alone: as a profile it would build everything anew.
+      - run: CARGO_INCREMENTAL=1 cargo rustc --release --locked -p talia-native --bin talia-native -- -C strip=none
+        working-directory: src/native
+      - run: zstd -q -T0 -6 src/native/target/release/talia-native -o talia-native.zst && ls -la talia-native.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: scroll-app, path: talia-native.zst, compression-level: 0, retention-days: 5 }
