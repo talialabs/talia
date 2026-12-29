@@ -136,6 +136,12 @@ What `native/` does with a thread. The layout of the workspace is in
   Rune waited one screen interval after each finished frame: 8 ms of work made 25 ms from frame to frame, so about
   40 a second while scrolling. `rune-host` now counts the wait from when the frame began (`next_frame_at`,
   `tests/it/frame_rhythm.rs`). Wayland says itself when a frame is due, and with a graphics chip the screen does.
+- What a frame of scrolling costs: `node native/scripts/scroll-frames.mjs <build> [<other build>] --cases flick,plain,panes`
+  plays the same input into one or two release builds without a window (scenes in `scroll_scenes.rs`, times written by
+  `frame_costs.rs` when `TALIA_FRAMES` names a file). With two it also fails when anything stands elsewhere in any
+  frame: a change that makes scrolling cheaper must not change how it feels. It says nothing of the graphics chip.
+- While one scrolls the view is made anew each time other rows come in sight. So nothing in it goes through all rows
+  of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
 
 ## Keys and the menu bar
 
