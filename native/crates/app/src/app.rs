@@ -98,6 +98,7 @@ mod keeping;
 mod kept_list;
 pub mod keyboard;
 mod label_times;
+pub(crate) mod last_work;
 pub mod layout_page;
 mod limits_clock;
 pub mod limits_panel;
@@ -545,6 +546,8 @@ pub struct App {
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
     pub(crate) connect: connect::State,
+    /// What a quit waits for once the window is gone.
+    last_work: last_work::LastWork,
 }
 
 pub enum Screen {
@@ -1050,6 +1053,7 @@ impl App {
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             updater: updater::State::default(),
+            last_work: last_work::LastWork::default(),
             presence: presence::Presence::default(),
             everything: everything::State::default(),
             in_use: in_use::InUse::default(),
@@ -1689,8 +1693,8 @@ impl App {
     }
 }
 
-/// Before the app is gone: what was typed last is written, and each server's copy; the server the
-/// app started ends.
+/// Before the app is gone: what was typed last is written, and each server's copy. What takes time
+/// is left to [`last_work`], which ends the server the app started.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
@@ -1720,12 +1724,16 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     // Before the copies, which are written only for a server that is saved.
     app.finish_keeping();
     app.keep_before_quit();
-    app.ssh.shut();
+    app.ssh.leave(&mut app.last_work);
     app.leave_connect();
-    app.stop_here();
+    app.leave_here();
     app.keep_run();
-    // Last: from here on nothing is written.
+    // Last: from here on this thread writes nothing. An update waits for the end of the process.
     app.updater.leaves();
+    // Nobody asks for the rest then, and the process is ended right after this.
+    if rune::session_ending() {
+        app.last_work.finish();
+    }
 }
 
 /// The web app's "Font smoothing", which is `-webkit-font-smoothing: antialiased` while it is on.
@@ -1779,6 +1787,10 @@ impl App {
 
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
+    // The window is gone and everything is written: nothing is started or told any more.
+    if app.last_work.begun() {
+        return false;
+    }
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }

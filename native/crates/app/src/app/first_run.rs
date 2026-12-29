@@ -1077,9 +1077,16 @@ impl App {
         }
     }
 
-    /// The app closes: the server it started ends with it.
+    /// The server the app started ends, and is waited for.
     pub(crate) fn stop_here(&mut self) {
         self.here.supervisor = None;
+    }
+
+    /// The app closes: the server it started ends with it.
+    pub(super) fn leave_here(&mut self) {
+        if let Some(supervisor) = self.here.supervisor.take() {
+            self.last_work.add(move || drop(supervisor));
+        }
     }
 
     pub(super) fn ask_to_replace(&mut self, was: String, session: Session) {

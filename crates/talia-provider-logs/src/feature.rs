@@ -26,8 +26,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(1);
 
 type Follower = Arc<Mutex<Option<JoinHandle<()>>>>;
 
-/// Provides [`NativeSink`]. Register it before the sessions: the stop hooks run
-/// in reverse, so the log closes after the agents have.
+/// Provides [`NativeSink`]. At a stop the log closes after the agents have
+/// (`talia-server`'s `stopping.rs`).
 pub struct ProviderLogsFeature;
 
 impl Feature for ProviderLogsFeature {

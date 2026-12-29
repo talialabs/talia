@@ -23,6 +23,7 @@ use talia_native_client::ssh::{
 use talia_native_client::time::Millis;
 use talia_native_client::{Pairing as Code, Session};
 
+use super::last_work::LastWork;
 use super::notices::Notice;
 use super::server_ways::gives_way;
 use super::ssh_many::{How, Many};
@@ -370,13 +371,16 @@ impl State {
         }
     }
 
-    /// Every connection and door ends.
-    pub(crate) fn shut(&mut self) {
+    /// The app closes: every connection and door ends.
+    pub(super) fn leave(&mut self, last: &mut LastWork) {
         self.attempts.clear();
         self.pending = None;
         self.due.clear();
         self.replaced.clear();
-        self.held.clear();
+        let held = std::mem::take(&mut self.held);
+        if !held.is_empty() {
+            last.add(move || drop(held));
+        }
     }
 }
 

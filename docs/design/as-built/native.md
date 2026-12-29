@@ -5278,6 +5278,13 @@ computer's (`local-server.json`). The program is `talia` beside the app's, else
 stopped, also one left by an app that was killed. An installed service of that folder is waited
 for, never doubled. What the started server prints is in `local-server.log` (0600).
 
+A quit does not keep the window for it (`app/last_work.rs`, as upstream destroys its windows first): what was
+typed is written on the window's thread, the windows go, and then a thread of its own ends the server (5 s, then
+it is killed), waits for a sign-in that is being renewed (2 s) and closes the ways over SSH, side by side. Rune's
+`on_quit_cleanup` keeps the process until then, 7 s at most. A second start meanwhile waits for the lock and opens
+(Linux); a Mac's Dock does nothing until the app is gone. At a logout Rune gives no such time, so the quit waits
+itself.
+
 Its sign-in there has every scope, as upstream's desktop app has at its own server
 (`AuthAdministrativeClientScopes`): the standard ones and `relay:configure`, without which Talia Connect
 cannot be turned on for this computer. That goes for this one sign-in alone. What is paired by a link, over

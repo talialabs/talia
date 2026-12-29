@@ -4,7 +4,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use rune::{Env, Runtime};
+use rune::{Env, QuitCleanupStatus, QuitReason, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connect::pair_by_address_blocking;
@@ -118,6 +118,68 @@ fn the_app_starts_a_server_and_brings_it_back() {
     let origin = record(&base).expect("its record").origin;
     drop(runtime);
     assert!(!answers(&origin));
+}
+
+/// The app with a program for a server that writes `asked` when it is asked to end, and ends once
+/// there is a file `go`.
+fn with_a_slow_server(home: &Home) -> Runtime<App> {
+    let script = home.path().join("talia");
+    let text = format!(
+        "#!/bin/sh\ncd '{}' || exit 1\n\
+         [ \"$1\" = serve ] || exit 1\n\
+         trap 'touch asked; while ! [ -e go ]; do sleep 0.01; done; touch ended; exit 0' TERM\n\
+         touch up\nwhile :; do sleep 0.01; done\n",
+        home.path().display()
+    );
+    std::fs::write(&script, text).expect("the script");
+    let run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&script, run).expect("a program");
+    let mut runtime = start(home, script);
+    let up = home.path().join("up");
+    until(&mut runtime, "the server's program", |_| up.exists());
+    runtime
+}
+
+/// Waits for a file without drawing: a frame moves the clock of the quit, which gives up after 7 s.
+fn written(file: &std::path::Path) {
+    let begun = std::time::Instant::now();
+    while !file.exists() {
+        assert!(begun.elapsed() < PATIENCE, "{} is missing", file.display());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_quit_takes_the_window_away_before_the_server_has_ended() {
+    let home = Home::new();
+    let mut runtime = with_a_slow_server(&home);
+    runtime.request_quit(QuitReason::User);
+    // The window's thread is free again, and what it waits for has not happened.
+    assert_eq!(runtime.quit_cleanup_status(), QuitCleanupStatus::Waiting);
+    let mut seen = true;
+    runtime.update(|_, tx| seen = tx.window_visible());
+    assert!(!seen);
+    written(&home.path().join("asked"));
+    runtime.frame(FRAME);
+    assert_eq!(runtime.quit_cleanup_status(), QuitCleanupStatus::Waiting);
+    // Nothing starts another one meanwhile.
+    assert!(!runtime.state.runs_here());
+
+    std::fs::write(home.path().join("go"), "").expect("a file");
+    written(&home.path().join("ended"));
+    until(&mut runtime, "the end of the app", |runtime| {
+        runtime.quit_cleanup_status() == QuitCleanupStatus::Completed
+    });
+}
+
+/// The computer goes off: nothing runs after the quit, so all of it is done in it.
+#[test]
+fn at_the_end_of_the_session_the_quit_waits_for_the_server() {
+    let home = Home::new();
+    let mut runtime = with_a_slow_server(&home);
+    std::fs::write(home.path().join("go"), "").expect("a file");
+    runtime.request_quit(QuitReason::SessionEnd);
+    assert!(home.path().join("ended").exists());
 }
 
 #[test]

@@ -633,6 +633,7 @@ fn host_in(
     .on_close_request(app::close_requested)
     .on_close(app::closing::closed)
     .on_quit(app::quit)
+    .on_quit_cleanup(app::last_work::PATIENCE, app::last_work::clean_up)
     .titlebar(Titlebar::new(44.0))
     .on_placement(app::window_frame::placed)
     .on_quit_key(app::window_frame::quit_key);
