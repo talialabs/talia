@@ -10,7 +10,7 @@ use talia_claude_cli::{
     ToolPermissionRequest,
 };
 use talia_model::ProviderApprovalDecision;
-use talia_prims::js;
+use talia_prims::{answer_files, js};
 
 pub const CANCELLED: &str = "User cancelled tool execution.";
 
@@ -282,6 +282,17 @@ pub fn answers(given: &Value) -> Map<String, Value> {
 pub const COMPACT: &str = "Compact and continue";
 pub const NEVER_ASK: &str = "Don't ask again";
 
+/// What Claude's `resume_return` dialog is answered with. Files that were
+/// attached to the choice stand under it.
+#[must_use]
+pub fn resume_choice(answer: Option<&str>) -> &'static str {
+    match answer.map(|answer| answer_files::split(answer).0) {
+        Some(COMPACT) => "compact",
+        Some(NEVER_ASK) => "never",
+        _ => "continue",
+    }
+}
+
 /// The question for Claude's `resume_return` dialog, as `AskUserQuestion` input,
 /// and its text.
 pub fn resume_question(payload: &Value) -> (Value, String) {
@@ -322,4 +333,19 @@ pub fn resume_question(payload: &Value) -> (Value, String) {
         "multiSelect": false,
     }] });
     (input, question)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_choice_itself_is_one() {
+        for (choice, chosen) in [(COMPACT, "compact"), (NEVER_ASK, "never"), ("", "continue")] {
+            assert_eq!(resume_choice(Some(choice)), chosen);
+        }
+        assert_eq!(resume_choice(None), "continue");
+        let typed = format!("{NEVER_ASK}\n\nabout this");
+        assert_eq!(resume_choice(Some(&typed)), "continue");
+    }
 }

@@ -1,13 +1,14 @@
 //! Pictures and files beside the answer to a question, in the pill and in a side chat. They are
 //! kept as those of a message are, under a key of their own for each question, so that they have
-//! the same limits, uploads and drafts on the disk. The answer names them (`questionAttachments.ts`).
+//! the same limits, uploads and drafts on the disk. The answer names them (`questionAttachments.ts`),
+//! also when it is a choice: the web app moves them to the message then.
 
 use std::collections::{BTreeMap, HashMap};
 
 use talia_native_client::answering::Attached;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::requests::{Answer, Asked};
-use talia_native_client::send::{MOST_PICTURES, Picture};
+use talia_native_client::send::Picture;
 use talia_native_client::thread::{Kind, Status};
 use talia_native_client::wire::Question;
 
@@ -370,10 +371,11 @@ impl Main {
         }
     }
 
-    /// The thread is gone, and its questions with it.
+    /// The thread is gone, and its questions with it. So is the message that an answer from here to
+    /// a subagent would have come back to.
     pub(super) fn forget_answer_files_of(&mut self, thread: &str) {
         self.sent_answer_files()
-            .retain(|_, sent| sent.thread != thread);
+            .retain(|_, sent| sent.thread != thread && sent.message != thread);
         self.drop_attached(&format!("{thread}{MARK}"));
     }
 
@@ -403,26 +405,5 @@ impl Main {
             self.move_attached(key, to);
         }
         !keys.is_empty()
-    }
-
-    /// A choice takes the place of the answer of one's own: its files go to the message of `to`.
-    /// None, and nothing moves, where that has no room for them. Else whether there were any.
-    pub(super) fn set_answer_files_aside(
-        &mut self,
-        (thread, request, question): (&str, &str, &str),
-        to: &str,
-    ) -> Option<bool> {
-        let from = key(thread, request, question);
-        let moving = self.count_attached(&from);
-        if moving == 0 {
-            return Some(false);
-        }
-        if moving + self.count_attached(to) > MOST_PICTURES {
-            self.notify(Notice::error("The attachment limit has been reached."));
-            return None;
-        }
-        self.take_back_held(to, ADDED);
-        self.move_attached(&from, to);
-        Some(true)
     }
 }

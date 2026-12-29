@@ -405,7 +405,7 @@ pub(crate) fn files(payload: &Value) -> Vec<Value> {
 
 /// An answer without the lines that tell the agent where the server keeps its files
 /// (`appendUserInputAttachmentPaths`): those stand under it by themselves.
-fn without_paths(answer: String, files: &[Value]) -> String {
+fn without_paths(answer: &str, files: &[Value]) -> String {
     let starts: Vec<String> = (files.iter())
         .filter_map(|file| {
             let kind = file["type"].as_str()?;
@@ -413,7 +413,7 @@ fn without_paths(answer: String, files: &[Value]) -> String {
         })
         .collect();
     if starts.is_empty() {
-        return answer;
+        return answer.to_owned();
     }
     let tells = |line: &str| starts.iter().any(|start| line.starts_with(start.as_str()));
     let kept: Vec<&str> = answer.lines().filter(|line| !tells(line)).collect();
@@ -425,13 +425,18 @@ pub(crate) fn given(questions: &[Question], payload: &Value) -> Vec<(String, Str
     let Some(answers) = payload["answers"].as_object() else {
         return Vec::new();
     };
-    let said = |question: Option<&Question>, value: &Value| {
-        let label = |value: &str| {
+    let said = |question: Option<&Question>, value: &Value, files: &[Value]| {
+        // They stand under a choice, and after several as one more.
+        let label = |given: &str| {
+            let value = without_paths(given, files);
+            if value.is_empty() && !given.is_empty() {
+                return value;
+            }
             let choice = question
                 .iter()
                 .flat_map(|question| &question.options)
                 .find(|one| value_of(one) == value);
-            choice.map_or_else(|| value.to_owned(), |choice| choice.label.clone())
+            choice.map_or(value, |choice| choice.label.clone())
         };
         match value {
             Value::Array(values) if values.is_empty() => "None selected".to_owned(),
@@ -439,6 +444,7 @@ pub(crate) fn given(questions: &[Question], payload: &Value) -> Vec<(String, Str
                 .iter()
                 .filter_map(Value::as_str)
                 .map(label)
+                .filter(|said| !said.is_empty())
                 .collect::<Vec<_>>()
                 .join(", "),
             value => value.as_str().map(label).unwrap_or_default(),
@@ -451,7 +457,7 @@ pub(crate) fn given(questions: &[Question], payload: &Value) -> Vec<(String, Str
             let question = questions.iter().find(|question| question.id == *id);
             let asked = payload["questionTextById"][id].as_str();
             let asked = asked.or_else(|| question.map(|question| question.question.as_str()));
-            let said = without_paths(said(question, value), files(id).map_or(&[], Vec::as_slice));
+            let said = said(question, value, files(id).map_or(&[], Vec::as_slice));
             (asked.unwrap_or_default().to_owned(), said)
         })
         .collect()

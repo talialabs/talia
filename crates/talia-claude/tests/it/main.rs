@@ -15,6 +15,7 @@ mod manifest;
 mod only_reads;
 mod own_questions;
 mod ratings;
+mod resume_files;
 mod routes;
 mod scope;
 mod selections;

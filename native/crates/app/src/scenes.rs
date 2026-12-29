@@ -1293,6 +1293,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("question-dark", |app| question(app, true)),
     ("question-files", |app| question_with_files(app, false)),
     ("question-files-dark", |app| question_with_files(app, true)),
+    ("question-files-choice", |app| {
+        question_with_a_choice(app, false)
+    }),
+    ("question-files-choice-dark", |app| {
+        question_with_a_choice(app, true);
+    }),
     ("question-files-side", |app| {
         question_with_files_aside(app, false);
     }),
@@ -2592,7 +2598,20 @@ fn question_with_files(app: &mut App, dark: bool) {
     }
 }
 
-/// The same in a side chat.
+/// A choice is picked, and the picture beside it goes along.
+fn question_with_a_choice(app: &mut App, dark: bool) {
+    question(app, dark);
+    if let Some(files) = app.main().and_then(Main::answer_files) {
+        attach_picture_to(app, &files);
+    }
+    if let Some(main) = app.main_mut() {
+        main.pick("500 m", NOW);
+        // It does not go on by itself here.
+        main.write_own();
+    }
+}
+
+/// The same as [`question_with_files`] in a side chat.
 fn question_with_files_aside(app: &mut App, dark: bool) {
     const ASIDE: &str = "aside";
     tools(app, dark);

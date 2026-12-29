@@ -315,10 +315,6 @@ impl Main {
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
-        let request = ask.request.clone();
-        let Some(files) = self.set_answer_files_aside((thread, &request, &id), thread) else {
-            return;
-        };
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
@@ -330,9 +326,6 @@ impl Main {
             if !typed.is_empty() {
                 ask.kept = under(&ask.kept, &typed);
                 self.say_set_aside();
-            } else if files {
-                let after = "They will be back in the field once the question is answered.";
-                self.notify(Notice::info("Your files were set aside").text(after));
             }
         }
     }
