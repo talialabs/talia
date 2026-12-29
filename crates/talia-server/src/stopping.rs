@@ -155,7 +155,7 @@ impl Stopping {
     fn start_all(&self, hooks: &[(&'static str, StopHook)], of: Turn) -> Vec<Running> {
         let hooks = hooks.iter().filter(|(name, _)| turn(name) == of);
         hooks
-            .map(|(feature, hook)| self.start(*feature, Arc::clone(hook)))
+            .map(|(feature, hook)| self.start(feature, Arc::clone(hook)))
             .collect()
     }
 
