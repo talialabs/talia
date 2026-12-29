@@ -233,7 +233,9 @@ const sentTo = async (rest, waits, another = false, service = { status: 404 }, r
     await page.getByText("Could not reach Talia Connect").waitFor();
     await page.screenshot({ path: join(pictures, "laptop-app-unreached.png") });
   }
-  for (let waited = 0; !target && waited < 6_000; waited += 250) await page.waitForTimeout(250);
+  // Where no way on is expected, less has to do.
+  const most = refused || service.status === 503 ? 6_000 : 20_000;
+  for (let waited = 0; !target && waited < most; waited += 250) await page.waitForTimeout(250);
   await context.close();
   return target;
 };
