@@ -105,9 +105,16 @@ does a method the contract does not have, or has as the other kind.
   off only the route that still leads here. The https address is one more of the
   config's `directEndpoints` while it answers as this server, and the address
   `serve` prints; the print waits for it (five tries, a second apart).
-- **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001, stop
-  hooks run, the hooks' token is cancelled, the store closes. A second signal
+- **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001 while the
+  stop hooks run, the hooks' token is cancelled, the store closes. A second signal
   ends the process at once. Exit 78 when another server has the folder.
+  The order of the hooks is a table (`stopping.rs`), not that of the features:
+  most run side by side; what gives the agents work ends first, then the workers,
+  then the agents, then what the agents used. After 4 s nobody waits any more,
+  because the desktop app kills its server after 5 s and the store has to be
+  closed by then. A hook past its time goes on beside the rest and is named in the
+  log, as is each that took longer than 500 ms. An agent that ignores `SIGTERM` is
+  then left to the watcher in its process group, which kills it.
 - `reclaim_free_pages` and `owns_database` at the store's intervals.
 - `Env` (real clock and ids), `Store` and `ServerOptions` as services.
 - **The login shell's `PATH`** (`login_path.rs`, upstream's `os-jank.ts`): before

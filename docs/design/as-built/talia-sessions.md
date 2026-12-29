@@ -6,8 +6,8 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
 
 ## What exists
 
-- `SessionsFeature` provides `Sessions`. Register it before the feature that runs turns: stop hooks
-  run in reverse, and the runs must stop before their sessions close.
+- `SessionsFeature` provides `Sessions`. At a stop the runs end before their
+  sessions close (`talia-server`'s `stopping.rs`).
 - `manager.rs`: opens (one at a time per id), attach, detach, release, shutdown. Opens and releases run
   in tasks of their own, so a caller that goes away cannot leave one half done. An open nobody waits
   for undoes itself; a release always finishes. Before it opens one it asks `SignInGate`

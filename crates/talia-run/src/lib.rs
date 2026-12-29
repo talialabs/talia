@@ -39,9 +39,9 @@ use executor::Executor;
 use ingest::Ingestor;
 use job::Services;
 
-/// Register it after the feature that provides [`Sessions`]: the stop hooks
-/// run in reverse, and closing the sessions first would look to the running
-/// turns like agents that died.
+/// Its stop hook runs before that of [`Sessions`] (`talia-server`'s
+/// `stopping.rs`): closing those first would look to the running turns like
+/// agents that died.
 pub struct RunFeature;
 
 impl Feature for RunFeature {

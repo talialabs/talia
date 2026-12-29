@@ -613,8 +613,7 @@ impl Feature for DeviceFeature {
                 } else {
                     devices.local().await
                 };
-                // Every stop hook after this one waits for it, and a host that
-                // does not answer is not worth the server's leaving.
+                // A host that does not answer is not worth the server's leaving.
                 applying.close();
                 let stopping = futures_util::future::join(service.stop_helpers(), applying.wait());
                 if tokio::time::timeout(STOP_LIMIT, stopping).await.is_err() {

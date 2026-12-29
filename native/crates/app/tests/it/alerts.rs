@@ -562,7 +562,8 @@ fn what_ended_while_the_app_was_closed_is_not_posted() {
     runtime.click("message");
     enter(&mut runtime, "stream Done | .");
     until(&mut runtime, "the answer under way", status("running"));
-    runtime.request_quit(rune::QuitReason::User);
+    // Only what a quit writes: this app is looked at for a while yet.
+    runtime.update(talia_native::app::quit);
     // The computer as it was left, while the turn was under way.
     let kept = own.path().join("kept");
     copy(&folder, &kept);
