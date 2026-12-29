@@ -25,6 +25,7 @@ use talia_app::{
 };
 use talia_kernel::{Env, EnvironmentThemes, SettingsReader, SettingsWriter, ThemeRefusal};
 use talia_prims::DateTimeUtc;
+use talia_watch::WatchThread;
 use tokio::sync::{Mutex, mpsc, watch};
 
 const INVALID_ID: &str =
@@ -321,9 +322,9 @@ fn watch(
 /// stays with the folder it was made on.
 type Standing = Option<(u64, u64, Option<SystemTime>, Option<PathBuf>)>;
 
-fn standing(folder: &Path) -> Standing {
-    let info = std::fs::metadata(folder).ok()?;
-    let link = std::fs::read_link(folder).ok();
+async fn standing(folder: &Path) -> Standing {
+    let info = tokio::fs::metadata(folder).await.ok()?;
+    let link = tokio::fs::read_link(folder).await.ok();
     Some((info.dev(), info.ino(), info.created().ok(), link))
 }
 
@@ -331,25 +332,29 @@ fn standing(folder: &Path) -> Standing {
 /// its place.
 async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationToken) {
     let folder = themes.folder();
-    if let Err(error) = std::fs::create_dir_all(&folder) {
+    if let Err(error) = tokio::fs::create_dir_all(&folder).await {
         tracing::warn!(%error, "the themes folder could not be made");
     }
     themes.refresh().await;
     let (sender, mut changed) = mpsc::channel(1);
+    let watcher = WatchThread::new(themes.env.get().clock.clone());
     let arm = || {
-        let sender = sender.clone();
-        let watched = watch(&folder, move |_| {
-            // One that waits already is enough.
-            let _ = sender.try_send(());
+        let (folder, sender) = (folder.clone(), sender.clone());
+        let made = watcher.put(move || {
+            watch(&folder, move |_| {
+                // One that waits already is enough.
+                let _ = sender.try_send(());
+            })
         });
-        if watched.is_err() {
-            tracing::warn!("the themes folder is not watched");
+        async move {
+            if let Err(error) = made.await {
+                tracing::warn!(%error, "the themes folder is not watched");
+            }
         }
-        watched.ok()
     };
     // Looked at first, so that a folder put there meanwhile is seen as new.
-    let mut seen = standing(&folder);
-    let mut watcher = arm();
+    let mut seen = standing(&folder).await;
+    arm().await;
     // Nothing tells of the folder itself, or of what a link leads to.
     let mut look = tokio::time::interval(Duration::from_secs(1));
     loop {
@@ -361,13 +366,16 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
                 let _ = changed.try_recv();
             }
             _ = look.tick() => {
-                let now = standing(&folder);
+                let now = standing(&folder).await;
                 if now == seen {
                     continue;
                 }
                 seen = now;
-                drop(watcher.take());
-                watcher = seen.is_some().then(&arm).flatten();
+                if seen.is_some() {
+                    arm().await;
+                } else {
+                    watcher.clear();
+                }
             }
         }
         themes.refresh().await;

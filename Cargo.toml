@@ -62,10 +62,9 @@ multer = "3.1.0"
 neo_frizbee = { version = "=0.13.3", features = ["match_end_col"] }
 # The network interfaces and the user's name, which Node's `os` tells upstream (talia-config).
 nix = { version = "0.32.0", default-features = false, features = ["net", "user"] }
-# Tells talia-vcs when HEAD or the index of a repository moves. Held back: fff-search 0.11.0 only builds with this one.
-# Tells when HEAD or the index of a repository moves, and holds the version
-# fff-search builds against: 0.11.0 does not compile with a later one.
-notify = "=9.0.0-rc.4"
+# Tells when a file changes. Its calls can hang: use it through talia-watch. Not before 9.0.1: on a Mac to watch or
+# leave a folder could wait for good.
+notify = "9.0.1"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 percent-encoding = "2.3.2"
 portable-pty = "0.9.0"
@@ -158,6 +157,10 @@ debug = false
 
 [profile.release.package."*"]
 opt-level = 3
+
+# fff-search 0.11.0 asks for this one, which as published does not compile with notify 9.0.1 (its README says more).
+[patch.crates-io]
+fff-notify-debouncer-full = { path = "native/vendor/fff-notify-debouncer-full" }
 
 # talia-pages draws with native/crates/page, and that with Blitz as native/ has it: the same lines as at the end of
 # native/Cargo.toml.

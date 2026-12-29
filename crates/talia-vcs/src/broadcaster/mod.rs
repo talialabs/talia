@@ -718,10 +718,10 @@ impl Broadcaster {
         let (changes, branch_changes) = mpsc::unbounded_channel();
         Self(Arc::new(Inner {
             workflow,
+            folders: Folders::new(Arc::clone(&clock)),
             clock,
             policy,
             leases,
-            folders: Folders::default(),
             state: Mutex::new(State::followed_by(changes)),
             branch_changes: Mutex::new(Some(branch_changes)),
             local_locks: Locks::default(),

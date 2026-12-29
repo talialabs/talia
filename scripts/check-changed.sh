@@ -75,6 +75,9 @@ for path in changed:
     # The server draws pages with these.
     if path.startswith(("native/Cargo.toml", "native/crates/page/src/", "native/crates/page/Cargo.toml", "native/vendor/blitz-", "native/vendor/parley_web/")):
         picked.update(p["id"] for p in packages if p["name"] == "talia-pages")
+    # The file search is built with it.
+    if path.startswith("native/vendor/fff-notify-debouncer-full/"):
+        picked.update(p["id"] for p in packages if p["name"] == "talia-files")
 if os.environ["DEPENDENTS"] == "1" and picked:
     by_dir = {os.path.dirname(p["manifest_path"]): p["id"] for p in packages}
     users = {}

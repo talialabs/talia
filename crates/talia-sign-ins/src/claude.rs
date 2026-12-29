@@ -18,6 +18,7 @@ use talia_claude_cli::command::Command;
 use talia_claude_cli::process::ProcessSpawner;
 use talia_claude_cli::transport::{Connection, Spawner};
 use talia_prims::{Clock, js};
+use talia_watch::WatchThread;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 use url::Url;
@@ -189,16 +190,22 @@ impl Browser {
         text.lines().find_map(sign_in_url).map(str::to_owned)
     }
 
-    /// Tells each time something changes in the directory, as long as the
-    /// watcher is kept.
-    fn watch(
+    /// Tells each time something changes in the directory, as long as `keeper`
+    /// is there.
+    async fn watch(
         &self,
         new: NewWatcher,
-    ) -> notify::Result<(notify::RecommendedWatcher, mpsc::Receiver<()>)> {
+        keeper: &WatchThread<Option<notify::RecommendedWatcher>>,
+    ) -> notify::Result<mpsc::Receiver<()>> {
         let (sender, receiver) = mpsc::channel(1);
-        let mut watcher = new(sender)?;
-        watcher.watch(self.directory.path(), RecursiveMode::NonRecursive)?;
-        Ok((watcher, receiver))
+        let directory = self.directory.path().to_owned();
+        let made = keeper.put(move || {
+            let mut watcher = new(sender)?;
+            watcher.watch(&directory, RecursiveMode::NonRecursive)?;
+            Ok(watcher)
+        });
+        made.await?;
+        Ok(receiver)
     }
 }
 
@@ -321,14 +328,17 @@ impl ClaudeSignIn {
         // The person's browser runs here, so the page can send it back to the
         // CLI. Others are shown the page with a code.
         let on_this_machine = attempt.callback.mode == Some(CallbackMode::Server);
-        let (_watcher, mut changes) = match on_this_machine.then(|| browser.watch(self.watcher)) {
-            Some(Ok((watcher, told))) => (Some(watcher), Some(Changes::Told(told))),
-            Some(Err(error)) => {
-                tracing::warn!(%error, "a sign-in link is looked for at intervals, as it cannot be watched for");
-                (None, Some(Changes::Looked))
-            }
-            None => (None, None),
-        };
+        let keeper = WatchThread::new(self.clock.clone());
+        let mut changes = None;
+        if on_this_machine {
+            changes = Some(match browser.watch(self.watcher, &keeper).await {
+                Ok(told) => Changes::Told(told),
+                Err(error) => {
+                    tracing::warn!(%error, "a sign-in link is looked for at intervals, as it cannot be watched for");
+                    Changes::Looked
+                }
+            });
+        }
         let (sender, printed) = oneshot::channel();
         let output = std::mem::replace(&mut cli.stdout, Box::new(tokio::io::empty()));
         let reading = tokio::spawn(read_output(output, sender));

@@ -1,0 +1,2 @@
+# Its code keeps its layout: `cargo fmt --all` reaches path dependencies.
+disable_all_formatting = true

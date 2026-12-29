@@ -1,0 +1,20 @@
+[package]
+name = "talia-watch"
+version = "0.0.0"
+description = "The system's file watcher on a thread of its own, where a call that never returns holds up nobody"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+notify.workspace = true
+talia-prims = { path = "../talia-prims" }
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

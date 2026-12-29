@@ -2,7 +2,8 @@
 //! this server's back. The home is watched for it (`CodexDriver.ts:480-560`,
 //! `watchDirectoryReplacements.ts`), and each rewrite starts a new [`Login`]:
 //! what a check or a session learned about the one before is no longer told.
-//! Where no watcher can be made, `auth.json` is looked at at intervals.
+//! Where no watcher can be made, or it no longer answers, `auth.json` is looked
+//! at at intervals.
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use notify::{Config, Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher as _};
 use serde_json::Value;
 use talia_prims::clock::{Clock, Sleep};
+use talia_watch::WatchThread;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -160,28 +162,45 @@ fn watch_by(
     let task = tokio::spawn(async move {
         first.await;
         let home = std::path::absolute(&home).unwrap_or(home);
-        let Some(mut folders) = Folders::new(home.clone(), new) else {
-            look(&home.join("auth.json"), &*clock, &logins, &helper, &tell).await;
-            return;
+        let auth = home.join("auth.json");
+        let mut folders = match Folders::new(home, new, clock.clone()).await {
+            Ok(folders) => folders,
+            Err(error) => {
+                tracing::warn!(%error, "a Codex login is looked for at intervals, as it cannot be watched for");
+                look(&auth, &*clock, &logins, &helper, &tell).await;
+                return;
+            }
         };
         let mut due: Option<Sleep> = None;
         loop {
             let watched = folders.watched;
             let rewritten = tokio::select! {
                 seen = folders.events.recv() => match seen {
-                    Some(seen) => folders.saw(&seen),
+                    Some(seen) => folders.saw(&seen).await,
                     None => break,
                 },
                 // Made only when polled: the sleep is not started while the
                 // home is watched.
-                () = async { clock.sleep(MISSING).await }, if !watched => folders.arm(),
+                () = async { clock.sleep(MISSING).await }, if !watched => folders.arm().await,
                 () = async { if let Some(due) = &mut due { due.await } }, if due.is_some() => {
                     due = None;
                     // A running app-server can keep the login it started with.
                     helper.invalidate().await;
                     // One that waits already is enough.
                     let _ = tell.try_send(());
-                    false
+                    Ok(false)
+                }
+            };
+            let rewritten = match rewritten {
+                Ok(rewritten) => rewritten,
+                Err(error) => {
+                    tracing::warn!(%error, "a Codex login is looked for at intervals from now on");
+                    // What the watcher did not tell any more is not known.
+                    logins.renew();
+                    helper.invalidate().await;
+                    let _ = tell.try_send(());
+                    look(&auth, &*clock, &logins, &helper, &tell).await;
+                    return;
                 }
             };
             if rewritten {
@@ -202,15 +221,15 @@ async fn look(
     helper: &Helper,
     tell: &mpsc::Sender<()>,
 ) {
-    let state = || {
-        let file = std::fs::metadata(auth).ok()?;
+    let state = || async {
+        let file = tokio::fs::metadata(auth).await.ok()?;
         let changed = (file.mtime(), file.mtime_nsec());
         Some((file.dev(), file.ino(), changed, file.len()))
     };
-    let mut before = state();
+    let mut before = state().await;
     loop {
         clock.sleep(LOOK_AGAIN).await;
-        let now = state();
+        let now = state().await;
         if now != before {
             before = now;
             logins.renew();
@@ -220,21 +239,27 @@ async fn look(
     }
 }
 
-/// The watches on a home and on the folder it is in.
+/// The watches on a home and on the folder it is in. An error of theirs says
+/// that the watcher no longer answers.
 struct Folders {
+    thread: WatchThread<Option<Armed>>,
+    events: mpsc::UnboundedReceiver<Seen>,
+    /// Whether the home is watched.
+    watched: bool,
+}
+
+/// What of it is on the watcher's own thread.
+struct Armed {
     home: PathBuf,
     watcher: RecommendedWatcher,
-    events: mpsc::UnboundedReceiver<Seen>,
     /// The folder that was last seen at the home's path.
     identity: Identity,
-    /// Whether that folder is watched.
-    watched: bool,
     /// Whether the folder the home is in is watched.
     parent: bool,
 }
 
 impl Folders {
-    fn new(home: PathBuf, new: NewWatcher) -> Option<Self> {
+    async fn new(home: PathBuf, new: NewWatcher, clock: Arc<dyn Clock>) -> notify::Result<Self> {
         let (sender, events) = mpsc::unbounded_channel();
         let (own, auth) = (home.clone(), home.join("auth.json"));
         // Reading a file must not count: every check reads `auth.json`.
@@ -255,26 +280,50 @@ impl Folders {
                 let _ = sender.send(seen);
             }
         };
-        let watcher = new(Box::new(received), config)
-            .inspect_err(|error| {
-                tracing::warn!(%error, "a Codex login is looked for at intervals, as it cannot be watched for");
-            })
-            .ok()?;
-        let mut folders = Self {
-            home,
-            watcher,
+        let thread = WatchThread::new(clock);
+        let made = thread.ask(move |armed: &mut Option<Armed>| {
+            let mut first = Armed {
+                home,
+                watcher: new(Box::new(received), config)?,
+                identity: None,
+                parent: false,
+            };
+            // What is there now is checked anyway, so this first one tells nothing.
+            let watched = first.arm();
+            *armed = Some(first);
+            Ok(watched)
+        });
+        let watched = made.await?;
+        Ok(Self {
+            thread,
             events,
-            identity: None,
-            watched: false,
-            parent: false,
-        };
-        // What is there now is checked anyway, so this first one tells nothing.
-        folders.arm();
-        Some(folders)
+            watched,
+        })
     }
 
     /// Watches the home if it is there. True when it is watched from now on: a
     /// login written before has no event, so it counts as rewritten.
+    async fn arm(&mut self) -> notify::Result<bool> {
+        let arm = |armed: &mut Option<Armed>| Ok(armed.as_mut().is_some_and(Armed::arm));
+        self.watched = self.thread.ask(arm).await?;
+        Ok(self.watched)
+    }
+
+    /// Whether the login may have been rewritten.
+    async fn saw(&mut self, seen: &Seen) -> notify::Result<bool> {
+        if seen.home {
+            let again = |armed: &mut Option<Armed>| Ok(armed.as_mut().and_then(Armed::follow));
+            if let Some(watched) = self.thread.ask(again).await? {
+                self.watched = watched;
+                return Ok(watched);
+            }
+        }
+        Ok(seen.auth && self.watched)
+    }
+}
+
+impl Armed {
+    /// Whether the home is watched now.
     fn arm(&mut self) -> bool {
         if !self.parent
             && let Some(parent) = self.home.parent()
@@ -283,22 +332,21 @@ impl Folders {
             self.parent = watched.is_ok();
         }
         self.identity = identity(&self.home);
-        self.watched = self.identity.is_some()
+        self.identity.is_some()
             && self
                 .watcher
                 .watch(&self.home, RecursiveMode::NonRecursive)
-                .is_ok();
-        self.watched
+                .is_ok()
     }
 
-    /// Whether the login may have been rewritten.
-    fn saw(&mut self, seen: &Seen) -> bool {
-        // A watch follows the folder it opened, so a new one gets its own.
-        if seen.home && identity(&self.home) != self.identity {
-            let _ = self.watcher.unwatch(&self.home);
-            return self.arm();
+    /// Watches the home anew if it is another folder than before: a watch
+    /// follows the folder it opened. Whether it is watched then.
+    fn follow(&mut self) -> Option<bool> {
+        if identity(&self.home) == self.identity {
+            return None;
         }
-        seen.auth && self.watched
+        let _ = self.watcher.unwatch(&self.home);
+        Some(self.arm())
     }
 }
 
@@ -362,12 +410,14 @@ mod tests {
             logins,
             helper,
         );
-        while clock.sleepers() == 0 && !told.is_closed() {
-            tokio::task::yield_now().await;
+        // Each time another one, as it is not known when the first look was.
+        let mut login = String::new();
+        while let Err(mpsc::error::TryRecvError::Empty) = told.try_recv() {
+            login.push(' ');
+            std::fs::write(temp.path().join("auth.json"), &login).unwrap();
+            clock.advance(LOOK_AGAIN).await;
         }
-        std::fs::write(temp.path().join("auth.json"), "{}").unwrap();
-        clock.advance(LOOK_AGAIN).await;
-        told.recv().await.expect("the login that was written");
+        assert!(!told.is_closed());
         assert!(opened.replaced.is_cancelled());
     }
 
@@ -377,7 +427,9 @@ mod tests {
         let home = temp.path().join("codex");
         std::fs::create_dir(&home).unwrap();
         std::fs::write(home.join("auth.json"), "{}").unwrap();
-        let mut folders = Folders::new(home.clone(), system).unwrap();
+        let clock = Arc::new(ManualClock::at(0));
+        let made = Folders::new(home.clone(), system, clock);
+        let mut folders = made.await.unwrap();
         assert!(folders.watched);
         std::fs::read(home.join("auth.json")).unwrap();
         std::fs::write(home.join("history.jsonl"), "").unwrap();

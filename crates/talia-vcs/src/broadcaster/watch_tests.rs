@@ -11,12 +11,13 @@ use async_trait::async_trait;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::CountingUuids;
 use talia_prims::clock::Sleep;
-use talia_prims::{Clock, SystemClock};
+use talia_prims::{Clock, ManualClock, SystemClock};
 use tokio::sync::mpsc;
 
 use super::state::BranchChange;
 use super::{Broadcaster, Policy};
 use crate::leases::Leases;
+use crate::watch::hanging;
 use crate::workflow::Workflow;
 
 /// Far beyond what an event and a read of a checkout take.
@@ -217,6 +218,122 @@ async fn a_git_folder_deleted_while_events_were_lost_is_seen() {
     checkout.sh("rm -rf .git");
     checkout.broadcaster.0.folders.lose();
     checkout.shows(None).await;
+}
+
+/// A checkout whose watcher can be made to hang.
+struct Gated {
+    checkout: Checkout,
+    gate: Arc<hanging::Gate>,
+    /// Of the watcher: how long it is waited for.
+    patience: ManualClock,
+    /// Of everything else.
+    clock: ManualClock,
+}
+
+impl Gated {
+    fn new() -> Self {
+        let mut checkout = Checkout::new();
+        checkout.sh(INIT);
+        let gate = Arc::new(hanging::Gate::default());
+        let (patience, clock) = (ManualClock::default(), ManualClock::default());
+        let inner = Arc::get_mut(&mut checkout.broadcaster.0).unwrap();
+        inner.folders = hanging::folders(&gate, Arc::new(patience.clone()));
+        inner.clock = Arc::new(clock.clone());
+        Self {
+            checkout,
+            gate,
+            patience,
+            clock,
+        }
+    }
+
+    fn is_watched(&self) -> bool {
+        let state = self.checkout.broadcaster.0.state();
+        let folder = state.folders.get(self.checkout.cwd());
+        folder.is_some_and(|it| it.watch.as_ref().is_some_and(|watch| watch.watching))
+    }
+
+    /// Waits, while time passes, until everything is watched.
+    async fn gets_watched(&self) {
+        while !self.is_watched() {
+            self.clock.advance(Duration::from_secs(60)).await;
+        }
+    }
+
+    /// Switches to a new branch and waits, while time passes, until it shows.
+    async fn switches_to(&mut self, name: &str) {
+        let clock = self.clock.clone();
+        self.checkout.sh(&format!("git switch -qc {name}"));
+        tokio::select! {
+            () = self.checkout.shows(Some(name)) => {}
+            () = async { loop { clock.advance(Duration::from_secs(60)).await } } => {}
+        }
+    }
+}
+
+/// As on a Mac when the watcher waits for a thread that never ends: without
+/// live updates, but with everything else. They come back with the watcher, for
+/// one who has followed the folder all the time.
+#[test]
+fn a_status_is_read_while_the_watcher_hangs() {
+    hanging::on_one_thread(|| async {
+        let mut gated = Gated::new();
+        gated.gate.shut(true);
+        let _hold = tokio::select! {
+            hold = gated.checkout.broadcaster.0.hold_watch(gated.checkout.cwd()) => hold,
+            () = async { loop { gated.patience.advance(talia_watch::LIMIT).await } } => unreachable!(),
+        };
+        gated.checkout.sh("git switch -qc first");
+        let broadcaster = &gated.checkout.broadcaster;
+        let read = broadcaster.refresh_status(gated.checkout.cwd(), false);
+        assert!(read.await.is_ok());
+        gated.checkout.shows(Some("first")).await;
+
+        gated.gate.shut(false);
+        // The first may be found by the look that follows a late watch.
+        gated.switches_to("second").await;
+        gated.switches_to("third").await;
+    });
+}
+
+/// Events were lost and the folder is to be watched anew, which hangs: what was
+/// watched before is still heard.
+#[test]
+fn a_watch_that_works_is_kept_while_the_next_one_hangs() {
+    hanging::on_one_thread(|| async {
+        let mut gated = Gated::new();
+        let inner = Arc::clone(&gated.checkout.broadcaster.0);
+        let _hold = inner.hold_watch(gated.checkout.cwd()).await;
+        gated.gate.shut(true);
+        inner.folders.lose();
+        gated.switches_to("first").await;
+        // Given up, and tried again.
+        gated.patience.advance(talia_watch::LIMIT).await;
+        gated.switches_to("second").await;
+        gated.gate.shut(false);
+        gated.switches_to("third").await;
+        gated.switches_to("fourth").await;
+        gated.gets_watched().await;
+    });
+}
+
+/// As when the system has room for all folders but the last.
+#[test]
+fn a_folder_of_the_refs_that_is_refused_does_not_hold_up_the_others() {
+    hanging::on_one_thread(|| async {
+        let mut gated = Gated::new();
+        let refs = gated.checkout.git_dir().join("reftable");
+        std::fs::create_dir(&refs).unwrap();
+        gated.gate.refuse(Some(&refs));
+        let inner = Arc::clone(&gated.checkout.broadcaster.0);
+        let _hold = inner.hold_watch(gated.checkout.cwd()).await;
+        // No time passes: it is told of, not found with a further try.
+        gated.checkout.sh("git switch -qc first");
+        gated.checkout.shows(Some("first")).await;
+        assert!(!gated.is_watched());
+        gated.gate.refuse(None);
+        gated.gets_watched().await;
+    });
 }
 
 /// One who asked during the refresh that panics, and the next to ask.

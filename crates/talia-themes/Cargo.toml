@@ -24,6 +24,7 @@ talia-app = { path = "../talia-app" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-watch = { path = "../talia-watch" }
 
 [dev-dependencies]
 tempfile.workspace = true
