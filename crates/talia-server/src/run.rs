@@ -752,7 +752,9 @@ mod tests {
     async fn the_features_fit_together() {
         let home = tempfile::tempdir().unwrap();
         let (assembled, store) = every_feature(&home, true).await;
-        crate::stopping::tests::every_hook_has_a_turn(&assembled.app.stop);
+        let every = features(false, Serves::Nobody);
+        let names: Vec<_> = every.iter().map(|feature| feature.name()).collect();
+        crate::stopping::tests::every_hook_has_a_turn(&assembled.app.stop, &names);
         store.close().await;
     }
 

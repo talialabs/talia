@@ -52,7 +52,8 @@ const END: Duration = Duration::from_secs(4);
 /// A hook that takes longer is named in the log.
 const SLOW: Duration = Duration::from_millis(500);
 
-/// Every feature that has a stop hook (a test compares).
+/// Every feature that has a stop hook. One that is missing here runs beside the
+/// others; a test and the log name it.
 const TURNS: &[(&str, Turn)] = &[
     ("handoff", Step(0)),
     ("schedules", Step(0)),
@@ -95,9 +96,15 @@ const TURNS: &[(&str, Turn)] = &[
     ("web", Beside),
 ];
 
+fn named(feature: &str) -> Option<Turn> {
+    let mut turns = TURNS.iter();
+    turns
+        .find(|(name, _)| *name == feature)
+        .map(|(_, turn)| *turn)
+}
+
 fn turn(feature: &str) -> Turn {
-    let named = TURNS.iter().find(|(name, _)| *name == feature);
-    named.map_or(Beside, |(_, turn)| *turn)
+    named(feature).unwrap_or(Beside)
 }
 
 /// A hook under way. It is never dropped half done: only the waiting ends.
@@ -161,6 +168,9 @@ impl Stopping {
 
     /// Runs the hooks. Returns when all have ended, or at the end of the time.
     pub async fn run(&self, hooks: &[(&'static str, StopHook)]) {
+        for (feature, _) in hooks.iter().filter(|(name, _)| named(name).is_none()) {
+            tracing::warn!(feature, "has no turn among the stop hooks");
+        }
         let mut running = self.start_all(hooks, Beside);
         for (step, limit) in STEPS.into_iter().enumerate() {
             let begun = running.len();
@@ -187,15 +197,23 @@ pub mod tests {
 
     use super::*;
 
-    /// The features that have a stop hook and those that have a turn are the
-    /// same: whoever adds a hook decides what it waits for.
-    pub fn every_hook_has_a_turn(hooks: &[(&'static str, StopHook)]) {
-        let mut hooked: Vec<_> = hooks.iter().map(|(name, _)| *name).collect();
-        hooked.sort_unstable();
-        hooked.dedup();
-        let mut named: Vec<_> = TURNS.iter().map(|(name, _)| *name).collect();
-        named.sort_unstable();
-        assert_eq!(hooked, named);
+    /// Whoever adds a hook decides what it waits for. Some features have theirs
+    /// only with some settings, so a turn without a hook is no fault; one of a
+    /// feature that is not among `features` is.
+    pub fn every_hook_has_a_turn(hooks: &[(&'static str, StopHook)], features: &[&str]) {
+        for (name, _) in hooks {
+            assert!(named(name).is_some(), "{name} needs a line in TURNS");
+        }
+        for (name, _) in TURNS {
+            assert!(features.contains(name), "no feature is called {name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_hook_without_a_turn_runs_too() {
+        let bench = Bench::default();
+        let said = bench.stop(vec![bench.hook("a new one", Some(1))]).await;
+        assert_eq!(said, ["0 a new one begins", "1 a new one ends", "1 closed"]);
     }
 
     #[derive(Clone, Default)]
