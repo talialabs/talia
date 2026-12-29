@@ -274,6 +274,17 @@ pub fn turn_in_sight(row: usize, next: Option<usize>, seen: &Range<usize>) -> bo
     !seen.is_empty() && row < seen.end && next.is_none_or(|next| next > seen.start)
 }
 
+/// The turns of which part is in sight, by their first rows, which go up: those for which
+/// [`turn_in_sight`] holds, without a look at every one.
+#[must_use]
+pub fn turns_in_sight(turns: &[usize], seen: &Range<usize>) -> Range<usize> {
+    if seen.is_empty() {
+        return 0..0;
+    }
+    let begun = turns.partition_point(|&row| row <= seen.start);
+    begun.saturating_sub(1)..turns.partition_point(|&row| row < seen.end)
+}
+
 /// The longest preview, in letters (`1_500`).
 const PREVIEW_MAX: usize = 1_500;
 

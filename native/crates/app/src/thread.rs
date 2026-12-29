@@ -13,7 +13,7 @@ use talia_native_client::timeline::Row;
 use crate::app::guest_share::MISSING;
 use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
 use crate::broadcast_view;
-use crate::group_box::{self, Lines, Places};
+use crate::group_box::{self, Lines};
 use crate::guest_share_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
@@ -228,7 +228,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         |entry| matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. })),
     );
     let pane = main.pane();
-    let places = Places::of(main.rows.iter().map(|entry| &entry.row));
+    let places = main.whole().places.clone();
     let version = look.versioned(broadcast_view::version(app, main.revision));
     let (of_key, of_row, of_height, of_seen) = (
         places.clone(),

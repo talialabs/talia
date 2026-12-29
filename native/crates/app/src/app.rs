@@ -2931,23 +2931,18 @@ impl Main {
     /// When the open thread's running turn began, unless it waits for the user.
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
-        let turn = |entry: &Entry| match entry.row {
-            Row::Working { since, paused, .. } => Some(since.filter(|_| paused.is_none())),
+        match self.rows.get(self.whole().working?)?.row {
+            Row::Working { since, paused, .. } => since.filter(|_| paused.is_none()),
             _ => None,
-        };
-        self.rows.iter().rev().find_map(turn)?
+        }
     }
 
     #[must_use]
     pub fn is_running(&self) -> bool {
-        let listed = self.thread_row().is_some_and(|row| row.is_running());
-        // A compaction has its own line instead of the "Working" one.
-        let working = |entry: &Entry| match &entry.row {
-            Row::Working { .. } => true,
-            Row::Item(item) => matches!(item.kind, Kind::Compaction { running: true, .. }),
-            _ => false,
-        };
-        listed || self.rows.iter().rev().any(working)
+        let whole = self.whole();
+        self.thread_row().is_some_and(|row| row.is_running())
+            || whole.working.is_some()
+            || whole.compacting.is_some()
     }
 }
 
