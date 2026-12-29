@@ -43,8 +43,9 @@ const CASES = {
   dark: { scene: "scroll-dark", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
   diff: { scene: "diff-long", input: over(1000, 500, 0.4, minus(flick(40))), seconds: 2.8 },
   // The pane without the keyboard; the list of threads; and nothing at all, which says what the app costs at rest.
-  panes: { scene: "scroll-panes", input: over(1000, 400, 0.4, minus(flick(90))), seconds: 2.8 },
-  list: { scene: "scroll-list", input: over(130, 500, 0.4, flick(60)), seconds: 2.8 },
+  panes: { scene: "scroll-panes", input: over(1000, 400, 0.4, flick(90)), seconds: 2.8 },
+  // At the edge, not over a thread: its card would open by the clock on the wall, in another frame each time.
+  list: { scene: "scroll-list", input: over(9, 500, 0.4, minus(flick(60))), seconds: 2.8 },
   rest: { scene: "scroll", input: [], seconds: 3 },
   plain: { scene: "very-long", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
 };
@@ -127,6 +128,14 @@ function say(name, results) {
   });
 }
 
+/** How far the element that went furthest is from where it first stood, in points. */
+function moved(frames) {
+  const first = {};
+  let most = 0;
+  for (const line of frames) for (const [id, , y] of JSON.parse(line).e ?? []) most = Math.max(most, Math.abs(y - (first[id] ??= y)));
+  return most;
+}
+
 /** Where everything stands in every frame, without what a frame cost. */
 async function places(name) {
   const [one, two] = await Promise.all(builds.map(async (build, n) => {
@@ -135,6 +144,7 @@ async function places(name) {
     await play(build, name, ["--trace", file], { TALIA_FRAMES: `${file}.jsonl` });
     return readFileSync(file, "utf8").trim().split("\n").map((line) => { const { quality, ...rest } = JSON.parse(line); return JSON.stringify(rest); });
   }));
+  if (CASES[name].input.length && moved(one) < 200) { process.exitCode = 1; return `${name}: NOTHING scrolled, so this says nothing`; }
   if (!two) return `${name}: ${one.length} frames written down`;
   let other = one.length === two.length ? 0 : Math.abs(one.length - two.length), first;
   for (let at = 0; at < Math.min(one.length, two.length); at += 1) if (one[at] !== two[at]) { other += 1; first ??= at; }
@@ -142,7 +152,8 @@ async function places(name) {
   return `${name}: ${other ? `NOT the same place in ${other} of ${one.length} frames, first in ${first}` : `the same place in all ${one.length} frames`}`;
 }
 
-if (values.places !== "no") for (const line of await Promise.all(cases.map(places))) console.log(line);
+// One case after the other, its two builds beside each other: a build uses every core it finds.
+if (values.places !== "no") for (const name of cases) console.log(await places(name));
 if (values.places !== "only") for (const name of cases) {
   const results = await costs(name);
   say(name, results);
