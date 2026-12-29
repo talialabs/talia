@@ -221,15 +221,15 @@ async fn look(
     helper: &Helper,
     tell: &mpsc::Sender<()>,
 ) {
-    let state = || {
-        let file = std::fs::metadata(auth).ok()?;
+    let state = || async {
+        let file = tokio::fs::metadata(auth).await.ok()?;
         let changed = (file.mtime(), file.mtime_nsec());
         Some((file.dev(), file.ino(), changed, file.len()))
     };
-    let mut before = state();
+    let mut before = state().await;
     loop {
         clock.sleep(LOOK_AGAIN).await;
-        let now = state();
+        let now = state().await;
         if now != before {
             before = now;
             logins.renew();

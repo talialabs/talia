@@ -192,11 +192,10 @@ impl Folders {
         self.add(folder, false).await
     }
 
-    /// The same after `Gone`, or with `lost` after `Changed`: then nobody was
-    /// taken off the folder, and what has its name now is watched although
-    /// others still listen.
-    pub async fn watch_again(&self, folder: &Path, lost: bool) -> notify::Result<FolderWatch> {
-        self.add(folder, lost).await
+    /// The same after `Changed`: then nobody was taken off the folder, and what
+    /// has its name now is watched although others still listen.
+    pub async fn watch_again(&self, folder: &Path) -> notify::Result<FolderWatch> {
+        self.add(folder, true).await
     }
 
     async fn add(&self, folder: &Path, anew: bool) -> notify::Result<FolderWatch> {

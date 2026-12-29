@@ -50,6 +50,10 @@ fn watched(
     Ok(watcher)
 }
 
+async fn is_there(folder: &Path) -> bool {
+    tokio::fs::try_exists(folder).await.unwrap_or(false)
+}
+
 pub(crate) async fn watch(definitions: Arc<Definitions>, env: Arc<Env>) {
     let (send, mut events) = mpsc::unbounded_channel();
     let watcher = WatchThread::new(env.clock.clone());
@@ -69,7 +73,7 @@ pub(crate) async fn watch(definitions: Arc<Definitions>, env: Arc<Env>) {
                     }
                 }
                 // A folder that was taken away is watched again once it is back.
-                if !definitions.folder.directory.exists() {
+                if !is_there(&definitions.folder.directory).await {
                     watcher.clear();
                     watching = false;
                 }
@@ -79,7 +83,7 @@ pub(crate) async fn watch(definitions: Arc<Definitions>, env: Arc<Env>) {
                 }
             }
             () = env.clock.sleep(RETRY) => {
-                let lost = !watching || !definitions.folder.directory.exists();
+                let lost = !watching || !is_there(&definitions.folder.directory).await;
                 if lost || definitions.retries().await {
                     definitions.reload().await;
                 }

@@ -17,7 +17,7 @@ use notify::RecommendedWatcher;
 use talia_prims::clock::{Clock, timeout};
 use tokio::sync::oneshot;
 
-/// How long an answer is waited for. A watcher answers within milliseconds.
+/// How long the thread may take for one job. A watcher answers within milliseconds.
 pub const LIMIT: Duration = Duration::from_secs(5);
 
 type Job<S> = Box<dyn FnOnce(&mut S) + Send>;
@@ -38,8 +38,12 @@ struct Progress {
 }
 
 impl Progress {
+    fn done(&self) -> u64 {
+        self.done.load(Ordering::SeqCst)
+    }
+
     fn hangs(&self) -> bool {
-        self.done.load(Ordering::SeqCst) < self.overdue.load(Ordering::SeqCst)
+        self.done() < self.overdue.load(Ordering::SeqCst)
     }
 
     /// Whether this is news.
@@ -80,7 +84,8 @@ impl<S: Default + 'static> WatchThread<S> {
         }
     }
 
-    /// Has `job` done and waits for what it gives, at most [`LIMIT`]. While an
+    /// Has `job` done and waits for what it gives, until the thread has ended no
+    /// job for [`LIMIT`]: behind many others it only takes longer. While an
     /// earlier job hangs the answer is an error at once.
     ///
     /// Of a caller that has gone away the job is not begun, or what it gave is
@@ -93,24 +98,29 @@ impl<S: Default + 'static> WatchThread<S> {
         if self.progress.hangs() {
             return Err(silent());
         }
-        let (answer, answered) = oneshot::channel();
+        let (answer, mut answered) = oneshot::channel();
         let number = self.send(Box::new(move |state| {
             if !answer.is_closed() {
                 let _ = answer.send(job(state));
             }
         }))?;
-        match timeout(&*self.clock, LIMIT, answered).await {
-            // Without an answer the job panicked.
-            Some(answered) => answered.unwrap_or_else(|_| Err(silent())),
-            None => {
-                if self.progress.give_up(number) {
-                    tracing::warn!(
-                        "the file watcher does not answer: until it does, changes on disk are not noticed at once"
-                    );
-                }
-                Err(silent())
+        let mut done = self.progress.done();
+        loop {
+            if let Some(answered) = timeout(&*self.clock, LIMIT, &mut answered).await {
+                // Without an answer the job panicked.
+                return answered.unwrap_or_else(|_| Err(silent()));
+            }
+            let before = std::mem::replace(&mut done, self.progress.done());
+            if done == before {
+                break;
             }
         }
+        if self.progress.give_up(number) {
+            tracing::warn!(
+                "the file watcher does not answer: until it does, changes on disk are not noticed at once"
+            );
+        }
+        Err(silent())
     }
 
     /// Has `job` done some time, after those that were sent before.
@@ -135,7 +145,9 @@ impl<S: Default + 'static> WatchThread<S> {
 
 /// One watcher, for those who only make it and let go of it.
 impl WatchThread<Option<RecommendedWatcher>> {
-    /// Has what `make` gives in the place of the watcher there was.
+    /// Has what `make` gives in the place of the watcher there was. After an
+    /// error because no answer came, the watcher is still put there if it is
+    /// made in the end.
     pub async fn put(
         &self,
         make: impl FnOnce() -> notify::Result<RecommendedWatcher> + Send + 'static,
@@ -259,6 +271,33 @@ mod tests {
         // What was given up was not done later.
         let done = world.thread.ask(|done| Ok(done.clone())).await.unwrap();
         assert!(done.is_empty());
+    }
+
+    /// Each job is quick enough, all together are not.
+    #[tokio::test]
+    async fn a_thread_that_is_slow_but_goes_on_loses_no_job() {
+        let world = world();
+        let slow = world.hang().await;
+        let others = async {
+            let ask = || world.thread.ask(|_| Ok(()));
+            tokio::join!(ask(), ask(), ask())
+        };
+        // At work behind the first, before the others.
+        let (go_on, wait) = mpsc::channel::<()>();
+        let (begun, mut beginning) = unbounded_channel();
+        world.thread.tell(move |_| {
+            let _ = begun.send(());
+            let _ = wait.recv();
+        });
+        let time = async {
+            world.clock.advance(LIMIT * 3 / 4).await;
+            drop(slow);
+            beginning.recv().await.unwrap();
+            world.clock.advance(LIMIT * 3 / 4).await;
+            drop(go_on);
+        };
+        let ((one, two, three), ()) = tokio::join!(others, time);
+        assert!(one.is_ok() && two.is_ok() && three.is_ok());
     }
 
     #[tokio::test]

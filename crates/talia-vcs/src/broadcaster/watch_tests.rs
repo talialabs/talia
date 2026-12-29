@@ -220,28 +220,86 @@ async fn a_git_folder_deleted_while_events_were_lost_is_seen() {
     checkout.shows(None).await;
 }
 
-/// As on a Mac when the watcher waits for a thread that never ends: without
-/// live updates, but with everything else.
-#[test]
-fn a_status_is_read_while_the_watcher_hangs() {
-    hanging::on_one_thread(|| async {
+/// A checkout whose watcher can be made to hang.
+struct Gated {
+    checkout: Checkout,
+    gate: Arc<hanging::Gate>,
+    /// Of the watcher: how long it is waited for.
+    patience: ManualClock,
+    /// Of everything else.
+    clock: ManualClock,
+}
+
+impl Gated {
+    fn new() -> Self {
         let mut checkout = Checkout::new();
         checkout.sh(INIT);
         let gate = Arc::new(hanging::Gate::default());
-        gate.shut(true);
-        let clock = ManualClock::default();
-        let folders = hanging::folders(&gate, Arc::new(clock.clone()));
-        Arc::get_mut(&mut checkout.broadcaster.0).unwrap().folders = folders;
+        let (patience, clock) = (ManualClock::default(), ManualClock::default());
+        let inner = Arc::get_mut(&mut checkout.broadcaster.0).unwrap();
+        inner.folders = hanging::folders(&gate, Arc::new(patience.clone()));
+        inner.clock = Arc::new(clock.clone());
+        Self {
+            checkout,
+            gate,
+            patience,
+            clock,
+        }
+    }
 
-        let hold = tokio::select! {
-            hold = checkout.broadcaster.0.hold_watch(checkout.cwd()) => hold,
-            () = async { loop { clock.advance(talia_watch::LIMIT).await } } => unreachable!(),
+    /// Switches to a new branch and waits, while time passes, until it shows.
+    async fn switches_to(&mut self, name: &str) {
+        let clock = self.clock.clone();
+        self.checkout.sh(&format!("git switch -qc {name}"));
+        tokio::select! {
+            () = self.checkout.shows(Some(name)) => {}
+            () = async { loop { clock.advance(Duration::from_secs(60)).await } } => {}
+        }
+    }
+}
+
+/// As on a Mac when the watcher waits for a thread that never ends: without
+/// live updates, but with everything else. They come back with the watcher, for
+/// one who has followed the folder all the time.
+#[test]
+fn a_status_is_read_while_the_watcher_hangs() {
+    hanging::on_one_thread(|| async {
+        let mut gated = Gated::new();
+        gated.gate.shut(true);
+        let _hold = tokio::select! {
+            hold = gated.checkout.broadcaster.0.hold_watch(gated.checkout.cwd()) => hold,
+            () = async { loop { gated.patience.advance(talia_watch::LIMIT).await } } => unreachable!(),
         };
-        checkout.sh("git switch -qc first");
-        let read = checkout.broadcaster.refresh_status(checkout.cwd(), false);
+        gated.checkout.sh("git switch -qc first");
+        let broadcaster = &gated.checkout.broadcaster;
+        let read = broadcaster.refresh_status(gated.checkout.cwd(), false);
         assert!(read.await.is_ok());
-        checkout.shows(Some("first")).await;
-        drop(hold);
+        gated.checkout.shows(Some("first")).await;
+
+        gated.gate.shut(false);
+        // The first may be found by the look that follows a late watch.
+        gated.switches_to("second").await;
+        gated.switches_to("third").await;
+    });
+}
+
+/// Events were lost and the folder is to be watched anew, which hangs: what was
+/// watched before is still heard.
+#[test]
+fn a_watch_that_works_is_kept_while_the_next_one_hangs() {
+    hanging::on_one_thread(|| async {
+        let mut gated = Gated::new();
+        let inner = Arc::clone(&gated.checkout.broadcaster.0);
+        let _hold = inner.hold_watch(gated.checkout.cwd()).await;
+        gated.gate.shut(true);
+        inner.folders.lose();
+        gated.switches_to("first").await;
+        // Given up, and tried again.
+        gated.patience.advance(talia_watch::LIMIT).await;
+        gated.switches_to("second").await;
+        gated.gate.shut(false);
+        gated.switches_to("third").await;
+        gated.switches_to("fourth").await;
     });
 }
 

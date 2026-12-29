@@ -14,7 +14,8 @@ hang: a folder on a network disk that is gone holds it on every system.
 
 ## How
 
-- `WatchThread::ask` waits for the answer without a thread, at most five seconds by the injected clock. Then it is an
+- `WatchThread::ask` waits for the answer without a thread, until the thread has ended no job for five seconds of
+  the injected clock (settings: real time). Then it is an
   error, and as long as the job hangs every further `ask` is one at once. When the job ends after all, all works again.
 - `tell`, and to drop the `WatchThread`, only send word. A thread that hangs is left behind; the end of the program does not wait for
   it, as it would for one of `spawn_blocking`.
@@ -23,7 +24,13 @@ hang: a folder on a network disk that is gone holds it on every system.
 
 ## What a person sees when it hangs
 
-- A repository's status and branch are read as ever; what a terminal changes shows with the next refresh. A folder that
-  was followed meanwhile gets its live updates when somebody follows it again.
+- A repository's status and branch are read as ever; what a terminal changes shows with the next refresh. The watch of
+  a followed folder is tried again after one second, then after twice as long up to 30, and the branch is read when it works. A
+  watch that is only to be renewed is heard until the new one is there.
 - `settings.json`, `keybindings.json` and Codex's `auth.json` are looked at every two seconds, the sign-in link of Claude five
   times a second. Workflow definitions are read again with each look for a lost folder. Theme files put there by hand are not noticed.
+
+## Not covered
+
+Only the watcher's own calls. talia-settings still looks at its two files and their folders with calls that block a thread of the
+runtime (`Watched`, `Folders::arm`), as many other places read files of the state folder.

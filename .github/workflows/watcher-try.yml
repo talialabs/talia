@@ -5,7 +5,7 @@ on:
     branches: [fix/watcher-cannot-freeze-server]
 concurrency:
   group: watcher-try
-  cancel-in-progress: false
+  cancel-in-progress: true
 permissions:
   contents: read
 env:
@@ -18,19 +18,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - name: rc.4 and 9.0.1
-        run: |
-          for version in 9.0.0-rc.4 9.0.1; do
-            mkdir -p "$RUNNER_TEMP/$version" && cp -R .github/watcher-try/. "$RUNNER_TEMP/$version"
-            sed -i '' "s/VERSION/$version/" "$RUNNER_TEMP/$version/Cargo.toml"
-            (cd "$RUNNER_TEMP/$version" && cargo build -q --release)
-          done
-          for try in 1 2 3; do
-            echo "rc.4, try $try"; "$RUNNER_TEMP/9.0.0-rc.4/target/release/watcher-try" || break
-          done
-          for try in 1 2; do
-            echo "9.0.1, try $try"; "$RUNNER_TEMP/9.0.1/target/release/watcher-try"
-          done
       - name: The tests on a Mac
         run: >-
           cargo test --locked --no-fail-fast --lib -p talia-watch -p talia-vcs -p talia-settings -p talia-codex
@@ -42,9 +29,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show
       - run: python3 .github/watcher-try/inline.py
-      - name: Both tests have to fail
+      - name: These tests have to fail
         run: |
           cargo test --locked --lib -p talia-vcs --no-run
-          for test in a_watcher_that_hangs_holds_up_nobody a_status_is_read_while_the_watcher_hangs; do
+          for test in a_watcher_that_hangs_holds_up_nobody a_status_is_read_while_the_watcher_hangs a_watch_that_works_is_kept; do
             if cargo test --locked --lib -p talia-vcs -- "$test"; then echo "$test passed"; exit 1; fi
           done

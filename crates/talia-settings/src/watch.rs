@@ -98,6 +98,7 @@ impl Folders {
             files,
             names: Vec::new(),
             standing: Vec::new(),
+            // The real time, as everywhere in this file.
             watcher: WatchThread::new(Arc::new(SystemClock::new())),
             told: Arc::default(),
         }

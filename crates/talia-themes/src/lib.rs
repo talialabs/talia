@@ -322,9 +322,9 @@ fn watch(
 /// stays with the folder it was made on.
 type Standing = Option<(u64, u64, Option<SystemTime>, Option<PathBuf>)>;
 
-fn standing(folder: &Path) -> Standing {
-    let info = std::fs::metadata(folder).ok()?;
-    let link = std::fs::read_link(folder).ok();
+async fn standing(folder: &Path) -> Standing {
+    let info = tokio::fs::metadata(folder).await.ok()?;
+    let link = tokio::fs::read_link(folder).await.ok();
     Some((info.dev(), info.ino(), info.created().ok(), link))
 }
 
@@ -332,7 +332,7 @@ fn standing(folder: &Path) -> Standing {
 /// its place.
 async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationToken) {
     let folder = themes.folder();
-    if let Err(error) = std::fs::create_dir_all(&folder) {
+    if let Err(error) = tokio::fs::create_dir_all(&folder).await {
         tracing::warn!(%error, "the themes folder could not be made");
     }
     themes.refresh().await;
@@ -353,7 +353,7 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
         }
     };
     // Looked at first, so that a folder put there meanwhile is seen as new.
-    let mut seen = standing(&folder);
+    let mut seen = standing(&folder).await;
     arm().await;
     // Nothing tells of the folder itself, or of what a link leads to.
     let mut look = tokio::time::interval(Duration::from_secs(1));
@@ -366,7 +366,7 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
                 let _ = changed.try_recv();
             }
             _ = look.tick() => {
-                let now = standing(&folder);
+                let now = standing(&folder).await;
                 if now == seen {
                     continue;
                 }

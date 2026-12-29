@@ -3,7 +3,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use talia_git::refresh::{checkout_retry_delay, head_event, reftable_event};
@@ -16,6 +16,10 @@ use crate::watch::{FolderEvent, FolderWatch, is_missing};
 
 const INIT_PROBE_INTERVAL: Duration = Duration::from_millis(100);
 const INIT_PROBES: usize = 51;
+/// How soon a folder that could not be watched is tried again; twice as long
+/// each time.
+const WATCH_AGAIN: Duration = Duration::from_secs(1);
+const WATCH_AGAIN_AT_MOST: Duration = Duration::from_secs(30);
 
 /// One subscriber's share of the folder's watch.
 pub(super) struct WatchHold {
@@ -99,23 +103,59 @@ struct Watching {
     cwd: String,
     id: u64,
     /// Dropped once subscribers need not wait any longer.
-    ready: Option<watch::Sender<()>>,
+    ready: Mutex<Option<watch::Sender<()>>>,
+}
+
+/// The watches of a git folder.
+struct GitWatch {
+    head: FolderWatch,
+    reftables: Vec<FolderWatch>,
+    /// It took more than one try, and `HEAD` may have moved meanwhile.
+    late: bool,
 }
 
 impl Watching {
-    /// Waits for `git init` in a plain folder. `None` when the folder is gone.
-    async fn wait_for_repository(&mut self) -> Option<PathBuf> {
-        let folder = PathBuf::from(&self.cwd);
-        let mut watch = match self.inner.folders.watch(&folder).await {
-            Ok(watch) => watch,
-            Err(error) => {
-                if !is_missing(&error) {
-                    tracing::warn!(%error, "could not watch a folder for a repository");
+    /// Subscribers need not wait any longer.
+    fn release(&self) {
+        let mut ready = self.ready.lock().unwrap_or_else(PoisonError::into_inner);
+        *ready = None;
+    }
+
+    /// Watches `folder`, with `lost` after events were lost.
+    /// Refused or not answered it tries again for as long as somebody follows
+    /// the folder, who is not kept waiting for it: true when it had to. `None`
+    /// when the folder is gone.
+    async fn watched(&self, folder: &Path, lost: bool) -> Option<(FolderWatch, bool)> {
+        let mut late = false;
+        let mut gap = WATCH_AGAIN;
+        loop {
+            let folders = &self.inner.folders;
+            let made = if lost {
+                folders.watch_again(folder).await
+            } else {
+                folders.watch(folder).await
+            };
+            match made {
+                Ok(watch) => return Some((watch, late)),
+                Err(error) if is_missing(&error) => return None,
+                Err(error) => {
+                    if !late {
+                        tracing::warn!(%error, "could not watch a folder of a repository, trying again");
+                    }
+                    late = true;
+                    self.release();
                 }
-                return None;
             }
-        };
-        self.ready = None;
+            self.inner.clock.sleep(gap).await;
+            gap = (gap * 2).min(WATCH_AGAIN_AT_MOST);
+        }
+    }
+
+    /// Waits for `git init` in a plain folder. `None` when the folder is gone.
+    async fn wait_for_repository(&self) -> Option<PathBuf> {
+        let folder = PathBuf::from(&self.cwd);
+        let (mut watch, _) = self.watched(&folder, false).await?;
+        self.release();
         // One made before the watch began sent no event, and may be unfinished.
         let mut look = tokio::fs::try_exists(folder.join(".git"))
             .await
@@ -139,7 +179,7 @@ impl Watching {
             if !is_folder(&folder).await {
                 return None;
             }
-            watch = self.inner.folders.watch_again(&folder, lost).await.ok()?;
+            (watch, _) = self.watched(&folder, lost).await?;
             look = tokio::fs::try_exists(folder.join(".git"))
                 .await
                 .unwrap_or(false);
@@ -147,34 +187,24 @@ impl Watching {
     }
 
     /// Watches the git folder, and where it keeps reftables those folders too.
-    /// `None` when `HEAD` cannot be watched. `lost` as for
-    /// [`crate::watch::Folders::watch_again`].
-    async fn watch_git_dir(
-        &self,
-        git_dir: &Path,
-        lost: bool,
-    ) -> Option<(FolderWatch, Vec<FolderWatch>)> {
-        let folders = &self.inner.folders;
-        let head = match folders.watch_again(git_dir, lost).await {
-            Ok(watch) => watch,
-            Err(error) => {
-                if !is_missing(&error) {
-                    tracing::warn!(%error, "could not watch HEAD");
-                }
-                return None;
-            }
-        };
+    /// `None` when there is no git folder. `lost` as for [`Self::watched`].
+    async fn watch_git_dir(&self, git_dir: &Path, lost: bool) -> Option<GitWatch> {
+        let (head, mut late) = self.watched(git_dir, lost).await?;
         let mut reftables = Vec::new();
         for folder in reftable_folders(git_dir).await {
-            match folders.watch_again(&folder, lost).await {
-                Ok(watch) => reftables.push(watch),
-                Err(error) => tracing::warn!(%error, "could not watch the refs"),
+            if let Some((watch, was_late)) = self.watched(&folder, lost).await {
+                reftables.push(watch);
+                late |= was_late;
             }
         }
-        Some((head, reftables))
+        Some(GitWatch {
+            head,
+            reftables,
+            late,
+        })
     }
 
-    async fn run(mut self) {
+    async fn run(self) {
         let folder = Path::new(&self.cwd).to_owned();
         let existing = match self.inner.workflow.git.head_path(&folder).await {
             Ok(head) => head,
@@ -191,44 +221,74 @@ impl Watching {
         let Some(git_dir) = head.parent() else {
             return;
         };
-        let Some((mut head, mut reftables)) = self.watch_git_dir(git_dir, false).await else {
+        let Some(found) = self.watch_git_dir(git_dir, false).await else {
             return;
         };
+        let GitWatch {
+            mut head,
+            mut reftables,
+            late,
+        } = found;
         self.mark(|watch| watch.watching = true);
-        self.ready = None;
+        self.release();
 
         // Room for one: a rebase moves `HEAD` many times, and what arrives
         // during a read is answered by one more.
         let (moved, mut moves) = mpsc::channel::<()>(1);
         let (published, mut publications) = mpsc::channel::<()>(1);
-        // It may have moved before the watch of a new repository began.
-        if is_new {
+        // It may have moved before the watch of a new repository, or a late one, began.
+        if is_new || late {
             self.head_moved();
             let _ = moved.try_send(());
         }
         let watching = &self;
         let events = async {
-            while let Some(heard) = next_event(&mut head, &mut reftables).await {
-                let (relevant, ended) = match heard {
-                    Heard::File(relevant) => (relevant, false),
-                    // Upstream goes on as long as the folder is there
-                    // (`watchHead`); one that was made again is another to the
-                    // system.
-                    Heard::Folder { lost } => match watching.watch_git_dir(git_dir, lost).await {
-                        Some(again) => {
-                            (head, reftables) = again;
-                            (true, false)
+            let mut open = true;
+            // The watch that takes the place of this one, with whether events
+            // were lost. This one is heard until it is there.
+            let mut next = None;
+            let mut any_lost = false;
+            while open || next.is_some() {
+                let relevant = tokio::select! {
+                    heard = next_event(&mut head, &mut reftables), if open => match heard {
+                        Some(Heard::File(relevant)) => relevant,
+                        // Upstream goes on as long as the folder is there
+                        // (`watchHead`); one that was made again is another to
+                        // the system.
+                        Some(Heard::Folder { lost }) => {
+                            watching.mark(|watch| watch.watching = false);
+                            any_lost |= lost;
+                            next = Some(Box::pin(watching.watch_git_dir(git_dir, any_lost)));
+                            false
                         }
-                        // Lost events may have told of the removal.
-                        None => (lost, true),
+                        None => {
+                            open = false;
+                            false
+                        }
                     },
+                    found = async {
+                        match &mut next {
+                            Some(next) => next.await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        next = None;
+                        if let Some(found) = found {
+                            (head, reftables) = (found.head, found.reftables);
+                            any_lost = false;
+                            open = true;
+                            watching.mark(|watch| watch.watching = true);
+                            true
+                        } else {
+                            open = false;
+                            // Lost events may have told of the removal.
+                            any_lost
+                        }
+                    }
                 };
                 if relevant {
                     watching.head_moved();
                     let _ = moved.try_send(());
-                }
-                if ended {
-                    break;
                 }
             }
             drop(moved);
@@ -341,7 +401,7 @@ impl Inner {
                     inner: Arc::clone(self),
                     cwd: cwd.to_owned(),
                     id,
-                    ready: Some(sender),
+                    ready: Mutex::new(Some(sender)),
                 };
                 let task = tokio::spawn(watching.run()).abort_handle();
                 if let Some(watch) = &mut folder.watch {
