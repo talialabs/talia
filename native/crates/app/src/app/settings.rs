@@ -694,6 +694,7 @@ impl Main {
             .as_str()
             .map(str::to_owned);
         if self.settings.config.apply(event) {
+            self.config_is_new();
             self.settings.reread();
             self.heard_name(before);
             // The card offers to allow usage access only to a session that may.

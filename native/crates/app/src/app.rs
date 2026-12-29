@@ -428,6 +428,8 @@ pub struct App {
     pub menu_bar: Option<MenuBar>,
     /// This computer's bindings as every screen holds them ([`App::follow_bindings`]).
     bindings_here: Option<Rc<serde_json::Value>>,
+    /// Of which configuration of this computer's server they are.
+    bindings_from: Option<Rc<()>>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
     pub(crate) pointer: pointer::Pointer,
@@ -1010,6 +1012,7 @@ impl App {
             downloads: None,
             menu_bar: None,
             bindings_here: None,
+            bindings_from: None,
             pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
