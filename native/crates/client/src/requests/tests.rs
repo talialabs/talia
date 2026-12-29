@@ -156,3 +156,22 @@ fn a_file_alone_is_an_answer_where_words_would_be_one() {
     let given = answers_with(&[one], &drafts, |id| id == "q").expect("an answer");
     assert_eq!(given["q"], "");
 }
+
+#[test]
+fn a_choice_with_files_is_said_by_its_label() {
+    let questions = [choice(true)];
+    let image = json!({"type": "image", "name": "lamp.png"});
+    let path = "Attached image \"lamp.png\": \"/files/1.png\"";
+    for (answer, said) in [
+        (json!(format!("fog-1\n\n{path}")), "Fog"),
+        (json!(["fog-1", "Tides", path]), "Fog,  Tides "),
+        (json!(path), ""),
+        (json!([path]), ""),
+        (json!([]), "None selected"),
+    ] {
+        let payload = json!({"answers": {"q": answer},
+            "attachmentsByQuestionId": {"q": [image]}});
+        let all = given(&questions, &payload);
+        assert_eq!(all, [("Which?".to_owned(), said.to_owned())], "{answer}");
+    }
+}

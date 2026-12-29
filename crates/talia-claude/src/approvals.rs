@@ -282,6 +282,17 @@ pub fn answers(given: &Value) -> Map<String, Value> {
 pub const COMPACT: &str = "Compact and continue";
 pub const NEVER_ASK: &str = "Don't ask again";
 
+/// What Claude's `resume_return` dialog is answered with. Files that were
+/// attached to the choice stand under it.
+#[must_use]
+pub fn resume_choice(answer: Option<&str>) -> &'static str {
+    match answer.and_then(|answer| answer.split("\n\n").next()) {
+        Some(COMPACT) => "compact",
+        Some(NEVER_ASK) => "never",
+        _ => "continue",
+    }
+}
+
 /// The question for Claude's `resume_return` dialog, as `AskUserQuestion` input,
 /// and its text.
 pub fn resume_question(payload: &Value) -> (Value, String) {
@@ -322,4 +333,19 @@ pub fn resume_question(payload: &Value) -> (Value, String) {
         "multiSelect": false,
     }] });
     (input, question)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_with_a_file_resumes_as_the_choice_alone() {
+        for (choice, chosen) in [(COMPACT, "compact"), (NEVER_ASK, "never"), ("", "continue")] {
+            assert_eq!(resume_choice(Some(choice)), chosen);
+            let with_file = format!("{choice}\n\nAttached file \"a.txt\": \"/files/a.txt\"");
+            assert_eq!(resume_choice(Some(&with_file)), chosen);
+        }
+        assert_eq!(resume_choice(None), "continue");
+    }
 }

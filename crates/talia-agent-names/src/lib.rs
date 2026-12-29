@@ -289,16 +289,16 @@ pub const WHOSE_TOOLS: &str = "The tools of the MCP server `talia` are talia's o
 // person sees a card in the thread list and is notified, and a question in a reply reads as "Done".
 // Upstream has none of these sentences. Each begins the same way, by which parity takes them out.
 
-pub const ASK_CLAUDE: &str = "When you cannot go on without a decision that only the user can make, ask with `AskUserQuestion`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
+pub const ASK_CLAUDE: &str = "When you cannot go on without a decision that only the user can make, ask with `AskUserQuestion`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report. If you need a file or picture, ask for it in the question: the person can attach it to the answer, which gives its path to read.";
 
 /// Codex lists `request_user_input` in every mode and refuses it outside Plan mode. There some
 /// models have `request_user_input_async`, which is a card too and does not wait.
-pub const ASK_CODEX_PLAN: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
+pub const ASK_CODEX_PLAN: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input`, not in your reply. Not for a choice that has an obvious default (take it and say so), nor for a status report. If you need a file or picture, ask for it in the question: the person can attach it to the answer, which gives its path to read.";
 
-pub const ASK_CODEX: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input_async` if you have it, not in your reply, then end your turn; without it, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
+pub const ASK_CODEX: &str = "When you cannot go on without a decision that only the user can make, ask with `request_user_input_async` if you have it, not in your reply, then end your turn; without it, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report. If you need a file or picture, ask for it in the question: the person can attach it to the answer, which gives its path to read.";
 
 /// For the agents of which talia does not know whether they can ask.
-pub const ASK_ANY: &str = "When you cannot go on without a decision that only the user can make, ask with your question tool if you have one, not in your reply; without one, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report. An answer can name attached files by their path: read them.";
+pub const ASK_ANY: &str = "When you cannot go on without a decision that only the user can make, ask with your question tool if you have one, not in your reply; without one, end your turn with the question as its last line. Not for a choice that has an obvious default (take it and say so), nor for a status report. If you need a file or picture, ask for it in the question: the person can attach it to the answer, which gives its path to read.";
 
 /// For the agent of a thread that called tools by their old names: they are in
 /// what it remembers, and it would call them again.

@@ -6988,8 +6988,10 @@ at its end while a pill stands there.
   it as in a message (`Place::answer`). Pictures and files beside an answer (`app/answer_files.rs`) are kept as a
   message's are, under a key of their own for each question, with the message field's code, limits and
   drafts on disk; the limit of 100 counts all questions of a request. They are rows over the answer's
-  field, never chips in its words. The answer waits until they are uploaded. They go where its words go:
-  to the message when a choice is picked or the question is gone, away when it is dismissed. Those of an
+  field, never chips in its words. The answer waits until they are uploaded. They go with a choice too, where the web
+  app moves them to the message: agents offer "I'll attach it here" as one. The server puts their paths under
+  the choice, and after several as one more; every provider that takes words of one's own takes that, but for a plain
+  `select` of a Pi extension, which knows its choice only alone. They go to the message when the question is gone, away when it is dismissed. Those of an
   answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
   which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
   secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question

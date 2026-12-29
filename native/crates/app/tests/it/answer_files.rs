@@ -16,6 +16,7 @@ use crate::forks::side_faults::{ASIDE, asked, hear, hear_of, request, side_scene
 use crate::many::{answer, calls};
 use crate::providers::sized;
 use crate::requests::{ANSWER, change, resolve};
+use crate::threads::{ask_delete, say_to};
 use crate::window::{actions, main_of};
 use crate::{scene, settle, stands};
 
@@ -429,13 +430,123 @@ fn a_file_that_was_not_uploaded_holds_the_answer_until_it_is_removed() {
 }
 
 #[test]
-fn a_choice_moves_the_files_to_the_message() {
+fn files_go_with_a_choice_and_with_several() {
     let mut runtime = scene("question");
     let first = beside(&runtime);
     attach_picture(&mut runtime, &first, "lamp.png");
+    // Words make way for a choice, and what is attached does not.
+    runtime.click(ANSWER);
+    write(&mut runtime, "800 m");
+    with_main(&mut runtime, |main| {
+        main.pick("200 m", 0);
+        main.pick("500 m", 0);
+        assert_eq!(main.pictures_for(&first).len(), 1);
+        main.advance();
+    });
+    assert_eq!(main_of(&runtime).draft_words(), "800 m");
+    let second = beside(&runtime);
+    attach_file(&mut runtime, &second, "log.txt");
+    press(&mut runtime, "choice:0");
     press(&mut runtime, "choice:1");
-    assert!(names(&runtime, &first).is_empty());
+    uploaded(&mut runtime, "upload-1");
+    press(&mut runtime, "answer");
+
+    let all = sent(&runtime);
+    let [(words, attached)] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+    let words: Value = serde_json::from_str(words).expect("the answers");
+    assert_eq!(
+        words,
+        json!({"limit": "500 m", "stations": ["Fog", "Tides"]})
+    );
+    assert_eq!(attached["limit"].pictures[0].name, "lamp.png");
+    assert_eq!(attached["stations"].files[0].name, "log.txt");
+    assert!(names(&runtime, "t1").is_empty());
+}
+
+#[test]
+fn a_choice_waits_for_a_file_that_is_on_its_way() {
+    let mut runtime = scene("question");
+    let first = beside(&runtime);
+    attach_file(&mut runtime, &first, "log.txt");
+    let index = |runtime: &Runtime<App>| main_of(runtime).ask().expect("a question").index;
+    // As a digit, or the moment after a press, goes on.
+    with_main(&mut runtime, |main| {
+        main.pick("200 m", 0);
+        main.advance();
+    });
+    assert_eq!(index(&runtime), 0);
+    let chosen = main_of(&runtime).answer().expect("an answer");
+    assert_eq!(chosen.selected, ["200 m"]);
+    uploaded(&mut runtime, "upload-1");
+    press(&mut runtime, "answer");
+    assert_eq!(index(&runtime), 1);
+    assert_eq!(names(&runtime, &first), ["log.txt"]);
+}
+
+#[test]
+fn a_choice_in_a_side_chat_takes_its_files_along() {
+    let mut runtime = side_scene("tools");
+    let question = [asked(&[("station", ["Fog", "Tides"])])];
+    hear(&mut runtime, &question, &waits());
+    let key = main_of(&runtime).side_files(ASIDE);
+    attach_picture(&mut runtime, &key, "lamp.png");
+    with_main(&mut runtime, |main| {
+        main.side_pick(ASIDE, "Fog", 0);
+        main.side_advance(ASIDE);
+    });
+    let all = sent(&runtime);
+    let [(words, attached)] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+    assert_eq!(words, r#"{"station":"Fog"}"#);
+    assert_eq!(attached["station"].pictures[0].name, "lamp.png");
+    assert!(names(&runtime, ASIDE).is_empty());
+}
+
+/// The question of a subagent, answered in the pill of the thread above with a choice and a
+/// picture, and closed before the server's word.
+fn subagent_answered() -> Runtime<App> {
+    let mut runtime = scene("pill-question-below");
+    let key = beside(&runtime);
+    attach_picture(&mut runtime, &key, "lamp.png");
+    with_main(&mut runtime, |main| {
+        main.pick("The gauge", 0);
+        main.advance();
+    });
+    let all = sent(&runtime);
+    let [(words, attached)] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+    assert_eq!(words, r#"{"gauge":"The gauge"}"#);
+    assert_eq!(attached["gauge"].pictures[0].name, "lamp.png");
+    let mut closed = asked(&[("gauge", ["The gauge", "The stick"])]);
+    closed["requestId"] = json!(OIL);
+    closed["status"] = json!("cancelled");
+    let requests = json!([request(OIL, "user_input", "cancelled")]);
+    hear_of(&mut runtime, "oil-thread", &[closed], &requests);
+    runtime
+}
+
+const OIL: &str = "request-oil-question";
+
+#[test]
+fn files_for_a_subagent_do_not_come_back_to_a_thread_that_is_gone() {
+    let mut runtime = subagent_answered();
+    refuse(&mut runtime, "oil-thread", OIL, "It is closed.");
     assert_eq!(names(&runtime, "t1"), ["lamp.png"]);
+
+    let mut runtime = subagent_answered();
+    ask_delete(&mut runtime, "t1");
+    say_to(&mut runtime, "delete-confirm");
+    crate::threads::answer(
+        &mut runtime,
+        "orchestration.dispatchCommand",
+        Ok(json!({"sequence": 1})),
+    );
+    refuse(&mut runtime, "oil-thread", OIL, "It is closed.");
+    assert!(names(&runtime, "t1").is_empty());
 }
 
 #[test]
