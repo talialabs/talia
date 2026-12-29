@@ -3,12 +3,13 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_kernel::{DriverFactory, DriverList};
-use talia_prims::clock::ManualClock;
+use talia_prims::clock::{Clock, ManualClock, Sleep};
 use talia_providers::{Providers, Timeouts};
 
 use crate::codex::{Codex, factory_with, session};
@@ -36,9 +37,43 @@ async fn answers(codex: &mut Codex, home: &Path, email: Option<&str>) {
         .await;
 }
 
+/// How long a rewrite has to settle.
+const SETTLED: Duration = Duration::from_millis(250);
+
+/// The clock in hand, but the watcher, which is a real one, has the time it
+/// takes. Counts the rewrites that were noticed.
+struct Hand {
+    clock: Arc<ManualClock>,
+    rewrites: Arc<AtomicUsize>,
+}
+
+impl Clock for Hand {
+    fn now_millis(&self) -> i64 {
+        self.clock.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.clock.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        if duration == talia_watch::LIMIT {
+            return Box::pin(std::future::pending());
+        }
+        let sleep = self.clock.sleep(duration);
+        if duration == SETTLED {
+            self.rewrites.fetch_add(1, Ordering::SeqCst);
+        }
+        sleep
+    }
+}
+
 struct World {
     home: tempfile::TempDir,
     clock: Arc<ManualClock>,
+    rewrites: Arc<AtomicUsize>,
+    /// As many of them were checked.
+    checked: usize,
     driver: Arc<Listed>,
     providers: Arc<Providers>,
     codexes: std::vec::IntoIter<Codex>,
@@ -47,8 +82,12 @@ struct World {
 fn world(starts: usize) -> World {
     let home = tempfile::tempdir().unwrap();
     let clock = Arc::new(ManualClock::at(0));
+    let rewrites = Arc::new(AtomicUsize::new(0));
     let (factory, codexes) = factory_with(home.path(), starts, |host| {
-        host.env.clock = clock.clone();
+        host.env.clock = Arc::new(Hand {
+            clock: clock.clone(),
+            rewrites: rewrites.clone(),
+        });
     });
     let driver = Arc::new(Listed(factory));
     let listed: Arc<dyn DriverFactory> = driver.clone();
@@ -75,6 +114,8 @@ fn world(starts: usize) -> World {
     World {
         home,
         clock,
+        rewrites,
+        checked: 0,
         driver,
         providers,
         codexes: codexes.into_iter(),
@@ -125,7 +166,15 @@ impl World {
     async fn checked_again(&mut self, email: Option<&str>) {
         let mut codex = self.codexes.next().unwrap();
         let home = self.home.path().to_owned();
-        self.clock.advance(Duration::from_millis(250)).await;
+        // The watcher answers from a thread of its own.
+        soon(async {
+            while self.rewrites.load(Ordering::SeqCst) == self.checked {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        self.checked = self.rewrites.load(Ordering::SeqCst);
+        self.clock.advance(SETTLED).await;
         let shown = async {
             while !self.is_shown(email) {
                 tokio::task::yield_now().await;
@@ -193,6 +242,7 @@ async fn a_home_that_is_made_or_replaced_later_is_watched() {
     let catalogs = world.home.path().to_owned();
     world.first_check(None).await;
     // The home is looked for.
+    world.noticed(|| {}).await;
     assert_eq!(world.clock.sleepers(), 1);
     std::fs::create_dir(&home).unwrap();
     world.clock.advance(Duration::from_secs(1)).await;

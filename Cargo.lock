@@ -1459,8 +1459,6 @@ dependencies = [
 [[package]]
 name = "fff-notify-debouncer-full"
 version = "0.9.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29a4ebea7b8a2840cd59358bbf396f6f04313ce8eae84ac79703ce80298b8731"
 dependencies = [
  "file-id",
  "log",
@@ -2907,9 +2905,9 @@ dependencies = [
 
 [[package]]
 name = "notify"
-version = "9.0.0-rc.4"
+version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b44b771d4dd781ef14c84078693e67495da6b47f609f72e8a4da8420a861240e"
+checksum = "e881f5cf1b314c98756a76a7e169f7108228ab74654c749b1c7bcf9127ce257f"
 dependencies = [
  "bitflags 2.13.2",
  "inotify",
@@ -2921,7 +2919,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-services",
  "walkdir",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "xxhash-rust",
 ]
 
@@ -5198,6 +5196,7 @@ dependencies = [
  "talia-providers",
  "talia-rules",
  "talia-speech",
+ "talia-watch",
  "talia-web",
  "tempfile",
  "thiserror 2.0.21",
@@ -5443,7 +5442,6 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "fff-search",
- "notify",
  "pulldown-cmark",
  "regex",
  "rustix",
@@ -7101,6 +7099,7 @@ dependencies = [
  "talia-schema",
  "talia-secrets",
  "talia-store",
+ "talia-watch",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7199,6 +7198,7 @@ dependencies = [
  "talia-providers",
  "talia-terminal",
  "talia-tls",
+ "talia-watch",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7403,6 +7403,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-prims",
+ "talia-watch",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -7616,6 +7617,7 @@ dependencies = [
  "talia-provider",
  "talia-settings",
  "talia-store",
+ "talia-watch",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7623,6 +7625,16 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "url",
+]
+
+[[package]]
+name = "talia-watch"
+version = "0.0.0"
+dependencies = [
+ "notify",
+ "talia-prims",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -7719,6 +7731,7 @@ dependencies = [
  "talia-shell",
  "talia-store",
  "talia-timeline",
+ "talia-watch",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -8658,6 +8671,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]

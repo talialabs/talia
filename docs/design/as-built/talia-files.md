@@ -85,7 +85,8 @@ for a hit while the file is there, 1 for a miss. When the file last changed
   ours with `ignore`. They differ on `.git/info/exclude`, global excludes and
   submodules' `.git` files; talia hides those, but equally ranked entries of a
   short page can then swap.
-- `fff-search` 0.11.0 does not build with a `notify` later than `9.0.0-rc.4`,
+- `fff-search` 0.11.0 builds with `notify` 9.0.1 only through the repaired
+  `native/vendor/fff-notify-debouncer-full` (its README says when it can go),
   and depends on a vendored libgit2 with no feature to leave it out. It adds
   about 17 s, 210 MB and 68 crates to a clean debug build of this crate (8
   jobs, no compiler cache, one run).

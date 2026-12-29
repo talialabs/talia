@@ -25,6 +25,7 @@ use talia_app::{
 };
 use talia_kernel::{Env, EnvironmentThemes, SettingsReader, SettingsWriter, ThemeRefusal};
 use talia_prims::DateTimeUtc;
+use talia_watch::WatchThread;
 use tokio::sync::{Mutex, mpsc, watch};
 
 const INVALID_ID: &str =
@@ -336,20 +337,24 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
     }
     themes.refresh().await;
     let (sender, mut changed) = mpsc::channel(1);
+    let watcher = WatchThread::new(themes.env.get().clock.clone());
     let arm = || {
-        let sender = sender.clone();
-        let watched = watch(&folder, move |_| {
-            // One that waits already is enough.
-            let _ = sender.try_send(());
+        let (folder, sender) = (folder.clone(), sender.clone());
+        let made = watcher.put(move || {
+            watch(&folder, move |_| {
+                // One that waits already is enough.
+                let _ = sender.try_send(());
+            })
         });
-        if watched.is_err() {
-            tracing::warn!("the themes folder is not watched");
+        async move {
+            if let Err(error) = made.await {
+                tracing::warn!(%error, "the themes folder is not watched");
+            }
         }
-        watched.ok()
     };
     // Looked at first, so that a folder put there meanwhile is seen as new.
     let mut seen = standing(&folder);
-    let mut watcher = arm();
+    arm().await;
     // Nothing tells of the folder itself, or of what a link leads to.
     let mut look = tokio::time::interval(Duration::from_secs(1));
     loop {
@@ -366,8 +371,11 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
                     continue;
                 }
                 seen = now;
-                drop(watcher.take());
-                watcher = seen.is_some().then(&arm).flatten();
+                if seen.is_some() {
+                    arm().await;
+                } else {
+                    watcher.clear();
+                }
             }
         }
         themes.refresh().await;

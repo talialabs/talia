@@ -11,12 +11,13 @@ use async_trait::async_trait;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::CountingUuids;
 use talia_prims::clock::Sleep;
-use talia_prims::{Clock, SystemClock};
+use talia_prims::{Clock, ManualClock, SystemClock};
 use tokio::sync::mpsc;
 
 use super::state::BranchChange;
 use super::{Broadcaster, Policy};
 use crate::leases::Leases;
+use crate::watch::hanging;
 use crate::workflow::Workflow;
 
 /// Far beyond what an event and a read of a checkout take.
@@ -217,6 +218,31 @@ async fn a_git_folder_deleted_while_events_were_lost_is_seen() {
     checkout.sh("rm -rf .git");
     checkout.broadcaster.0.folders.lose();
     checkout.shows(None).await;
+}
+
+/// As on a Mac when the watcher waits for a thread that never ends: without
+/// live updates, but with everything else.
+#[test]
+fn a_status_is_read_while_the_watcher_hangs() {
+    hanging::on_one_thread(|| async {
+        let mut checkout = Checkout::new();
+        checkout.sh(INIT);
+        let gate = Arc::new(hanging::Gate::default());
+        gate.shut(true);
+        let clock = ManualClock::default();
+        let folders = hanging::folders(&gate, Arc::new(clock.clone()));
+        Arc::get_mut(&mut checkout.broadcaster.0).unwrap().folders = folders;
+
+        let hold = tokio::select! {
+            hold = checkout.broadcaster.0.hold_watch(checkout.cwd()) => hold,
+            () = async { loop { clock.advance(talia_watch::LIMIT).await } } => unreachable!(),
+        };
+        checkout.sh("git switch -qc first");
+        let read = checkout.broadcaster.refresh_status(checkout.cwd(), false);
+        assert!(read.await.is_ok());
+        checkout.shows(Some("first")).await;
+        drop(hold);
+    });
 }
 
 /// One who asked during the refresh that panics, and the next to ask.

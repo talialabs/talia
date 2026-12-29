@@ -12,6 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher as _};
+use talia_prims::SystemClock;
+use talia_watch::WatchThread;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
@@ -86,7 +88,7 @@ struct Folders {
     files: [PathBuf; 2],
     names: Vec<OsString>,
     standing: Vec<Standing>,
-    watcher: Option<RecommendedWatcher>,
+    watcher: WatchThread<Option<RecommendedWatcher>>,
     told: Arc<Notify>,
 }
 
@@ -96,13 +98,13 @@ impl Folders {
             files,
             names: Vec::new(),
             standing: Vec::new(),
-            watcher: None,
+            watcher: WatchThread::new(Arc::new(SystemClock::new())),
             told: Arc::default(),
         }
     }
 
     /// Watches the folders the files are in now, and are linked to.
-    fn arm(&mut self) {
+    async fn arm(&mut self) {
         let mut names: Vec<OsString> = Vec::new();
         let mut standing: Vec<Standing> = Vec::new();
         let linked = self
@@ -127,9 +129,12 @@ impl Folders {
             return;
         }
         // Tried once for each set of folders: what cannot be watched is looked at.
-        self.watcher = watched(&standing, names.clone(), self.told.clone())
-            .inspect_err(|error| tracing::warn!(%error, "the settings files are not watched"))
-            .ok();
+        let (folders, wanted) = (standing.clone(), names.clone());
+        let told = self.told.clone();
+        let made = self.watcher.put(move || watched(&folders, wanted, told));
+        if let Err(error) = made.await {
+            tracing::warn!(%error, "the settings files are not watched");
+        }
         self.standing = standing;
         self.names = names;
     }
@@ -201,7 +206,7 @@ async fn watch_every(
     let look = async {
         loop {
             // Before the look, so that no edit falls between the two.
-            folders.arm();
+            folders.arm().await;
             if keybindings_file.changed(keybindings.path()).await {
                 let changed = keybindings.clone();
                 if let Err(error) = tokio::task::spawn_blocking(move || changed.revalidate()).await

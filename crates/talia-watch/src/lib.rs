@@ -1,0 +1,295 @@
+//! The system's file watcher on a thread of its own.
+//!
+//! To watch a folder, to leave it and to drop a watcher are calls that wait for
+//! the system: on a Mac each ends a thread and starts another, and a folder on
+//! a network disk that is gone can hold any of them for good. On a thread of
+//! the async runtime one such call takes that thread away, and with a lock held
+//! soon all of them. So the watcher lives on a [`WatchThread`]: who wants
+//! something of it waits without a thread and not for ever, and who is done
+//! with it does not wait at all.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::time::Duration;
+
+use notify::RecommendedWatcher;
+use talia_prims::clock::{Clock, timeout};
+use tokio::sync::oneshot;
+
+/// How long an answer is waited for. A watcher answers within milliseconds.
+pub const LIMIT: Duration = Duration::from_secs(5);
+
+type Job<S> = Box<dyn FnOnce(&mut S) + Send>;
+
+/// The jobs are numbered in the order they are done.
+struct Queue<S> {
+    jobs: Option<mpsc::Sender<Job<S>>>,
+    sent: u64,
+}
+
+/// By the numbers of the jobs, so that a job that ends just as it is given up
+/// does not count as one that hangs.
+#[derive(Default)]
+struct Progress {
+    done: AtomicU64,
+    /// The last job that was given up.
+    overdue: AtomicU64,
+}
+
+impl Progress {
+    fn hangs(&self) -> bool {
+        self.done.load(Ordering::SeqCst) < self.overdue.load(Ordering::SeqCst)
+    }
+
+    /// Whether this is news.
+    fn give_up(&self, job: u64) -> bool {
+        let hung = self.hangs();
+        self.overdue.fetch_max(job, Ordering::SeqCst);
+        !hung && self.hangs()
+    }
+
+    fn finished(&self) {
+        let hung = self.hangs();
+        self.done.fetch_add(1, Ordering::SeqCst);
+        if hung && !self.hangs() {
+            tracing::info!("the file watcher answers again");
+        }
+    }
+}
+
+/// `S`, which holds the watcher, on a thread that does one job after another.
+/// The thread starts with the first job. It ends some time after this is
+/// dropped, and `S` is dropped on it; nobody waits for that, the end of the
+/// program neither.
+pub struct WatchThread<S> {
+    clock: Arc<dyn Clock>,
+    queue: Mutex<Queue<S>>,
+    progress: Arc<Progress>,
+}
+
+impl<S: Default + 'static> WatchThread<S> {
+    pub fn new(clock: Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
+            queue: Mutex::new(Queue {
+                jobs: None,
+                sent: 0,
+            }),
+            progress: Arc::default(),
+        }
+    }
+
+    /// Has `job` done and waits for what it gives, at most [`LIMIT`]. While an
+    /// earlier job hangs the answer is an error at once.
+    ///
+    /// Of a caller that has gone away the job is not begun, or what it gave is
+    /// dropped: a job that leaves something behind returns what takes it back
+    /// when dropped.
+    pub async fn ask<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut S) -> notify::Result<T> + Send + 'static,
+    ) -> notify::Result<T> {
+        if self.progress.hangs() {
+            return Err(silent());
+        }
+        let (answer, answered) = oneshot::channel();
+        let number = self.send(Box::new(move |state| {
+            if !answer.is_closed() {
+                let _ = answer.send(job(state));
+            }
+        }))?;
+        match timeout(&*self.clock, LIMIT, answered).await {
+            // Without an answer the job panicked.
+            Some(answered) => answered.unwrap_or_else(|_| Err(silent())),
+            None => {
+                if self.progress.give_up(number) {
+                    tracing::warn!(
+                        "the file watcher does not answer: until it does, changes on disk are not noticed at once"
+                    );
+                }
+                Err(silent())
+            }
+        }
+    }
+
+    /// Has `job` done some time, after those that were sent before.
+    pub fn tell(&self, job: impl FnOnce(&mut S) + Send + 'static) {
+        if let Err(error) = self.send(Box::new(job)) {
+            tracing::warn!(%error, "the file watcher is gone");
+        }
+    }
+
+    fn send(&self, job: Job<S>) -> notify::Result<u64> {
+        // Never held during a job.
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let jobs = match &mut queue.jobs {
+            Some(jobs) => jobs,
+            none => none.insert(start(Arc::clone(&self.progress))?),
+        };
+        jobs.send(job).map_err(|_| silent())?;
+        queue.sent += 1;
+        Ok(queue.sent)
+    }
+}
+
+/// One watcher, for those who only make it and let go of it.
+impl WatchThread<Option<RecommendedWatcher>> {
+    /// Has what `make` gives in the place of the watcher there was.
+    pub async fn put(
+        &self,
+        make: impl FnOnce() -> notify::Result<RecommendedWatcher> + Send + 'static,
+    ) -> notify::Result<()> {
+        self.ask(move |watcher| {
+            // First, as a user has only so many.
+            *watcher = None;
+            *watcher = Some(make()?);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Lets go of the watcher.
+    pub fn clear(&self) {
+        self.tell(|watcher| *watcher = None);
+    }
+}
+
+fn silent() -> notify::Error {
+    notify::Error::generic("the file watcher does not answer")
+}
+
+fn start<S: Default + 'static>(progress: Arc<Progress>) -> std::io::Result<mpsc::Sender<Job<S>>> {
+    let (sender, jobs) = mpsc::channel::<Job<S>>();
+    // Not one of the runtime's threads for blocking work: the runtime waits for those when it ends.
+    std::thread::Builder::new()
+        .name("file watcher".into())
+        .spawn(move || {
+            let mut state = S::default();
+            for job in jobs {
+                if catch_unwind(AssertUnwindSafe(|| job(&mut state))).is_err() {
+                    tracing::error!("the file watcher panicked");
+                }
+                progress.finished();
+            }
+        })?;
+    Ok(sender)
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_prims::{ManualClock, SystemClock};
+    use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+    use super::*;
+
+    /// A thread whose jobs note what was done, and the clock it waits by.
+    struct World {
+        clock: ManualClock,
+        thread: WatchThread<Vec<u32>>,
+    }
+
+    /// Tells when it is dropped.
+    struct Kept(UnboundedSender<()>);
+
+    impl Drop for Kept {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+        }
+    }
+
+    fn world() -> World {
+        let clock = ManualClock::default();
+        World {
+            thread: WatchThread::new(Arc::new(clock.clone())),
+            clock,
+        }
+    }
+
+    impl World {
+        /// Sends a job that hangs until the sender is dropped, and waits until
+        /// it is at work.
+        async fn hang(&self) -> mpsc::Sender<()> {
+            let (go_on, wait) = mpsc::channel::<()>();
+            let (begun, mut beginning) = unbounded_channel();
+            self.thread.tell(move |_| {
+                let _ = begun.send(());
+                let _ = wait.recv();
+            });
+            beginning.recv().await.unwrap();
+            go_on
+        }
+
+        /// Asks while the time runs out.
+        async fn asks_in_vain(&self) {
+            let ask = self.thread.ask(|done| {
+                done.push(1);
+                Ok(())
+            });
+            let (answer, ()) = tokio::join!(ask, self.clock.advance(LIMIT));
+            assert!(answer.is_err());
+        }
+    }
+
+    async fn heard(told: &mut UnboundedReceiver<()>) {
+        let told = tokio::time::timeout(Duration::from_secs(20), told.recv()).await;
+        told.expect("in time").expect("told");
+    }
+
+    #[tokio::test]
+    async fn jobs_are_done_in_order() {
+        let thread = WatchThread::<Vec<u32>>::new(Arc::new(SystemClock::new()));
+        thread.tell(|done| done.push(1));
+        thread.tell(|done| done.push(2));
+        let done = thread.ask(|done| Ok(done.clone())).await.unwrap();
+        assert_eq!(done, [1, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_job_that_hangs_is_given_up_and_the_next_are_refused_until_it_ends() {
+        let world = world();
+        let go_on = world.hang().await;
+        world.asks_in_vain().await;
+        // No time passes.
+        assert!(world.thread.ask(|_| Ok(())).await.is_err());
+        let (ended, mut end) = unbounded_channel();
+        world.thread.tell(move |_| drop(Kept(ended)));
+        drop(go_on);
+        heard(&mut end).await;
+        // What was given up was not done later.
+        let done = world.thread.ask(|done| Ok(done.clone())).await.unwrap();
+        assert!(done.is_empty());
+    }
+
+    #[tokio::test]
+    async fn what_a_job_gives_to_nobody_is_dropped() {
+        let world = world();
+        let (go_on, wait) = mpsc::channel::<()>();
+        let (dropped, mut drops) = unbounded_channel();
+        let ask = world.thread.ask(move |_| {
+            let _ = wait.recv();
+            Ok(Kept(dropped))
+        });
+        let (answer, ()) = tokio::join!(ask, world.clock.advance(LIMIT));
+        assert!(answer.is_err());
+        drop(go_on);
+        heard(&mut drops).await;
+    }
+
+    #[tokio::test]
+    async fn a_job_that_panics_is_an_error_and_the_next_is_done() {
+        let world = world();
+        let panics = world
+            .thread
+            .ask(|_| -> notify::Result<()> { panic!("asked to") });
+        assert!(panics.await.is_err());
+        assert!(world.thread.ask(|_| Ok(())).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn dropping_it_does_not_wait_for_a_job_that_hangs() {
+        let world = world();
+        let _go_on = world.hang().await;
+        drop(world);
+    }
+}

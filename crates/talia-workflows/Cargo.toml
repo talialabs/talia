@@ -40,6 +40,7 @@ talia-schedules = { path = "../talia-schedules" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
+talia-watch = { path = "../talia-watch" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

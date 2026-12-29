@@ -25,6 +25,7 @@ talia-prims = { path = "../talia-prims" }
 talia-schema = { path = "../talia-schema" }
 talia-secrets = { path = "../talia-secrets" }
 talia-store = { path = "../talia-store" }
+talia-watch = { path = "../talia-watch" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

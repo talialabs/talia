@@ -106,7 +106,7 @@ impl Watching {
     /// Waits for `git init` in a plain folder. `None` when the folder is gone.
     async fn wait_for_repository(&mut self) -> Option<PathBuf> {
         let folder = PathBuf::from(&self.cwd);
-        let mut watch = match self.inner.folders.watch(&folder) {
+        let mut watch = match self.inner.folders.watch(&folder).await {
             Ok(watch) => watch,
             Err(error) => {
                 if !is_missing(&error) {
@@ -139,7 +139,7 @@ impl Watching {
             if !is_folder(&folder).await {
                 return None;
             }
-            watch = self.inner.folders.watch_again(&folder, lost).ok()?;
+            watch = self.inner.folders.watch_again(&folder, lost).await.ok()?;
             look = tokio::fs::try_exists(folder.join(".git"))
                 .await
                 .unwrap_or(false);
@@ -154,8 +154,8 @@ impl Watching {
         git_dir: &Path,
         lost: bool,
     ) -> Option<(FolderWatch, Vec<FolderWatch>)> {
-        let watch = |folder: &Path| self.inner.folders.watch_again(folder, lost);
-        let head = match watch(git_dir) {
+        let folders = &self.inner.folders;
+        let head = match folders.watch_again(git_dir, lost).await {
             Ok(watch) => watch,
             Err(error) => {
                 if !is_missing(&error) {
@@ -166,7 +166,7 @@ impl Watching {
         };
         let mut reftables = Vec::new();
         for folder in reftable_folders(git_dir).await {
-            match watch(&folder) {
+            match folders.watch_again(&folder, lost).await {
                 Ok(watch) => reftables.push(watch),
                 Err(error) => tracing::warn!(%error, "could not watch the refs"),
             }

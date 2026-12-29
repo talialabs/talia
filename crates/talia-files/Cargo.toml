@@ -13,8 +13,6 @@ workspace = true
 [dependencies]
 async-trait.workspace = true
 fff-search.workspace = true
-# Only to hold the version fff-search builds against.
-notify.workspace = true
 pulldown-cmark.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["fs"] }
