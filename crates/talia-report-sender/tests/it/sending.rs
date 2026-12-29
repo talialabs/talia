@@ -100,6 +100,17 @@ async fn without_all_names_nothing_is_shown_or_sent() {
     assert_eq!(server.count(), 0);
 }
 
+/// The names come from linked machines too, and one that is off takes seconds.
+#[tokio::test]
+async fn an_empty_list_shows_without_waiting_for_the_names() {
+    let server = Server::new();
+    // Whoever asks for them now gets an error.
+    *server.names.0.lock().unwrap() = None;
+    let list = server.sender.list().await.unwrap();
+    assert_eq!(list["reports"], json!([]));
+    assert_eq!(list["left"], SENT_PER_DAY);
+}
+
 #[tokio::test]
 async fn a_day_has_a_limit() {
     let server = Server::new();
