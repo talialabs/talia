@@ -5,7 +5,7 @@ on:
     branches: [fix/watcher-cannot-freeze-server]
 concurrency:
   group: watcher-try
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: read
 env:

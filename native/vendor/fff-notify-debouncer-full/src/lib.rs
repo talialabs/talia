@@ -672,21 +672,25 @@ impl<T: Watcher, C: FileIdCache> Debouncer<T, C> {
         ops: impl IntoIterator<Item = Op>,
     ) -> std::result::Result<(), UpdatePathsError> {
         let mut paths = Vec::new();
-        let ops: Vec<_> = ops
-            .into_iter()
-            .map(Into::into)
-            .inspect(|op| {
-                paths.push((
-                    op.as_path().to_path_buf(),
-                    match op {
-                        PathOp::Watch(_, config) => Some(config.recursive_mode()),
-                        PathOp::Unwatch(_) => None,
-                    },
-                ));
-            })
-            .collect();
+        let mut known: Vec<PathOp> = Vec::new();
+        let mut ops = ops.into_iter().map(Into::into);
+        let mut unknown = None;
+        for op in ops.by_ref() {
+            let watch_mode = match &op {
+                PathOp::Watch(_, config) => Some(config.recursive_mode()),
+                PathOp::Unwatch(_) => None,
+                // One of a later notify: what it does to the roots is not known.
+                _ => {
+                    unknown = Some(op);
+                    break;
+                }
+            };
+            paths.push((op.as_path().to_path_buf(), watch_mode));
+            known.push(op);
+        }
+        let not_attempted: Vec<PathOp> = ops.collect();
 
-        let res = self.watcher.update_paths(ops);
+        let res = self.watcher.update_paths(known);
         let updated_len = match res.as_ref() {
             Ok(()) => paths.len(),
             Err(e) => {
@@ -701,7 +705,19 @@ impl<T: Watcher, C: FileIdCache> Debouncer<T, C> {
                 None => self.remove_root(path),
             }
         }
-        res
+        match (res, unknown) {
+            (Ok(()), Some(op)) => Err(UpdatePathsError::new(
+                Error::generic("the debouncer does not know this operation"),
+                Some(op),
+                not_attempted,
+            )),
+            (Err(mut error), Some(op)) => {
+                error.remaining.push(op);
+                error.remaining.extend(not_attempted);
+                Err(error)
+            }
+            (res, None) => res,
+        }
     }
 
     pub fn configure(&mut self, option: notify::Config) -> notify::Result<bool> {

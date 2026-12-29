@@ -12,6 +12,7 @@ which can hang for good on a Mac when a folder is watched or left.
 ## What differs
 
 - `src/lib.rs`: `watched_paths` makes its pairs of the `WatchedPath`s that notify gives since 9.0.0-rc.9.
+- `src/lib.rs`: `update_paths` ends with an error at an operation it does not know, as `PathOp` may get more.
 - `Cargo.toml` asks for notify 9.0.1, and allows all warnings, as cargo does for a crate from the
   registry; `rustfmt.toml` keeps `cargo fmt --all` off this code.
 - The tests and what only they need are gone.
