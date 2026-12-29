@@ -17,7 +17,7 @@ use talia_native_client::shortcuts;
 use crate::escape::run_a_turn;
 use crate::walk::{STACK, controls, name};
 use crate::window::{actions, main_of};
-use crate::{scene, scene_in, settle, still};
+use crate::{is_long, scene, scene_in, settle, still};
 
 /// ⌘ on a Mac and Ctrl elsewhere.
 pub(crate) fn with(key: Key, shift: bool, alt: bool, primary: bool) -> KeyEvent {
@@ -475,7 +475,7 @@ fn screens() -> Vec<&'static str> {
     };
     { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
-        .filter(|screen| !light(screen) && *screen != "very-long")
+        .filter(|screen| !light(screen) && !is_long(screen))
         .collect()
 }
 

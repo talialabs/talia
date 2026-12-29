@@ -14,7 +14,7 @@ use crate::panes::{both, main_mut};
 use crate::threads::{choose, right_click};
 use crate::walk::{STACK, controls, name};
 use crate::window::main_of;
-use crate::{scene, scene_in, settle, still};
+use crate::{is_long, scene, scene_in, settle, still};
 
 fn press(runtime: &mut Runtime<App>, key: Key) {
     runtime.key(KeyEvent::from(key));
@@ -188,7 +188,7 @@ fn a_digit_answers_no_question_under_a_menu_or_a_dialog() {
     let next = &AtomicUsize::new(0);
     let screens: Vec<_> = { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+        .filter(|screen| !screen.ends_with("dark") && !is_long(screen))
         .collect();
     let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
     let found: Vec<_> = std::thread::scope(|scope| {

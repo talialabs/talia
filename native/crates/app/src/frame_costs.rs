@@ -16,6 +16,10 @@ use crate::scroll_scenes::write_on;
 #[derive(Default)]
 struct Frame {
     spent: Vec<(FrameStage, f64)>,
+    /// Of work between two frames, which counts for the one that follows.
+    ahead: Vec<(FrameStage, f64)>,
+    /// What runs now is such work.
+    between: bool,
     /// The stages that are open, the innermost last.
     open: Vec<FrameStage>,
     since: Option<Instant>,
@@ -29,14 +33,19 @@ impl Frame {
             return;
         };
         let spent = at.saturating_duration_since(since).as_secs_f64() * 1e6;
-        match self.spent.iter_mut().find(|(one, _)| *one == stage) {
+        let all = if self.between {
+            &mut self.ahead
+        } else {
+            &mut self.spent
+        };
+        match all.iter_mut().find(|(one, _)| *one == stage) {
             Some((_, sum)) => *sum += spent,
-            None => self.spent.push((stage, spent)),
+            None => all.push((stage, spent)),
         }
     }
 
     fn line(&mut self, number: u64) -> String {
-        let spent = std::mem::take(&mut self.spent);
+        let spent = std::mem::replace(&mut self.spent, std::mem::take(&mut self.ahead));
         let stages: Vec<_> = { spent.iter() }
             .map(|(stage, us)| format!("\"{stage:?}\":{us:.1}"))
             .collect();
@@ -58,7 +67,6 @@ pub(crate) fn recorded(host: Host<App>) -> Host<App> {
     let handle = host.handle();
     let (mut frame, mut number, mut current) = (Frame::default(), 0, None);
     host.on_frame_stage(move |event| {
-        // Work between two frames counts for the one that follows.
         if event.seq().is_some() && event.seq() != current {
             if current.is_some() {
                 let written = writeln!(out, "{}", frame.line(number));
@@ -72,7 +80,9 @@ pub(crate) fn recorded(host: Host<App>) -> Host<App> {
                 }
             }
             current = event.seq();
-            frame.since = None;
+        }
+        if frame.open.is_empty() {
+            frame.between = event.seq().is_none();
         }
         frame.passed(event.at());
         match event.boundary() {

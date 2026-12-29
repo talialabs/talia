@@ -131,7 +131,8 @@ function say(name, results) {
 async function places(name) {
   const [one, two] = await Promise.all(builds.map(async (build, n) => {
     const file = join(work, `${name}-${n}.trace`);
-    await play(build, name, ["--trace", file]);
+    // With the frames written down too: without that the agent does not write in `writes`.
+    await play(build, name, ["--trace", file], { TALIA_FRAMES: `${file}.jsonl` });
     return readFileSync(file, "utf8").trim().split("\n").map((line) => { const { quality, ...rest } = JSON.parse(line); return JSON.stringify(rest); });
   }));
   if (!two) return `${name}: ${one.length} frames written down`;
