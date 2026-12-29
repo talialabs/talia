@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
+use talia_prims::answer_files::split;
 
 use crate::forks::lineage::Transfer;
 use crate::rewind::ThreadRecord;
@@ -267,14 +268,18 @@ fn forked<'a>(source: &Source<'a>) -> Option<(Millis, &'a crate::wire::TokenUsag
     Some((millis(&usage.updated_at)?, usage))
 }
 
+/// The choice of the provider's question that ends the asking.
+const NEVER: &str = "Don't ask again";
+
 /// Whether an answer to the provider's question said to stop asking (`hasDismissedResumeCompaction`).
 fn never_ask(request: &RuntimeRequest) -> bool {
     request.kind == "user_input"
         && request.status == "resolved"
         && request.answers.as_object().is_some_and(|answers| {
-            answers
-                .iter()
-                .any(|(question, answer)| is_question(question) && answer == "Don't ask again")
+            // Files that went with the choice stand under it.
+            let chosen = |answer: &Value| answer.as_str().map(|answer| split(answer).0 == NEVER);
+            { answers.iter() }
+                .any(|(question, answer)| is_question(question) && chosen(answer) == Some(true))
         })
 }
 
@@ -444,6 +449,24 @@ mod tests {
                 let over = hands_over(&facts, &recorded["providers"], to);
                 assert_eq!(over, chosen[1], "{name} to {to}");
             }
+        }
+    }
+
+    #[test]
+    fn never_with_a_file_is_never() {
+        let file = talia_prims::answer_files::line("file", "a.txt", "/files/a.txt", None).unwrap();
+        for (answer, never) in [
+            (NEVER.to_owned(), true),
+            (format!("{NEVER}\n\n{file}"), true),
+            (format!("{NEVER}\n\nabout this"), false),
+            (format!("Keep full history\n\n{file}"), false),
+        ] {
+            let question = "This session is 2h 5m old and uses 212,345 tokens. \
+                Compact it before continuing?";
+            let request = json!({"id": "r", "kind": "user_input", "status": "resolved",
+                "answers": {question: answer}});
+            let request: RuntimeRequest = serde_json::from_value(request).unwrap();
+            assert_eq!(never_ask(&request), never, "{answer:?}");
         }
     }
 

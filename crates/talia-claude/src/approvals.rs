@@ -10,7 +10,7 @@ use talia_claude_cli::{
     ToolPermissionRequest,
 };
 use talia_model::ProviderApprovalDecision;
-use talia_prims::js;
+use talia_prims::{answer_files, js};
 
 pub const CANCELLED: &str = "User cancelled tool execution.";
 
@@ -286,7 +286,7 @@ pub const NEVER_ASK: &str = "Don't ask again";
 /// attached to the choice stand under it.
 #[must_use]
 pub fn resume_choice(answer: Option<&str>) -> &'static str {
-    match answer.and_then(|answer| answer.split("\n\n").next()) {
+    match answer.map(|answer| answer_files::split(answer).0) {
         Some(COMPACT) => "compact",
         Some(NEVER_ASK) => "never",
         _ => "continue",
@@ -340,12 +340,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_choice_with_a_file_resumes_as_the_choice_alone() {
+    fn only_a_choice_itself_is_one() {
         for (choice, chosen) in [(COMPACT, "compact"), (NEVER_ASK, "never"), ("", "continue")] {
             assert_eq!(resume_choice(Some(choice)), chosen);
-            let with_file = format!("{choice}\n\nAttached file \"a.txt\": \"/files/a.txt\"");
-            assert_eq!(resume_choice(Some(&with_file)), chosen);
         }
         assert_eq!(resume_choice(None), "continue");
+        let typed = format!("{NEVER_ASK}\n\nabout this");
+        assert_eq!(resume_choice(Some(&typed)), "continue");
     }
 }

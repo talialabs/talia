@@ -25,6 +25,7 @@ use talia_model::{
     RunStatus, ThreadId, ThreadRecords, TurnItem,
 };
 
+use talia_prims::answer_files;
 use tokio_util::sync::CancellationToken;
 
 use crate::claims;
@@ -649,17 +650,10 @@ async fn reference(
             return Err(refused(message, Some(cause(error))));
         }
     }
-    let quoted = |text: &str| talia_json::to_string(text).map_err(unusable);
-    let text = match documents.ensure(&path).await {
-        Some(text) => format!(" (text extracted to: {})", quoted(&text.to_string_lossy())?),
-        None => String::new(),
-    };
-    Ok(format!(
-        "Attached {} {}: {}{text}",
-        file["type"].as_str().unwrap_or_default(),
-        quoted(name)?,
-        quoted(&path.to_string_lossy())?,
-    ))
+    let text = documents.ensure(&path).await;
+    let text = text.as_ref().map(|text| text.to_string_lossy());
+    let kind = file["type"].as_str().unwrap_or_default();
+    answer_files::line(kind, name, &path.to_string_lossy(), text.as_deref()).map_err(unusable)
 }
 
 /// `AttachmentClaimError`
