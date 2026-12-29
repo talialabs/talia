@@ -9,7 +9,7 @@ use rune::{
 use rune_kit::TextInput;
 use talia_native_client::glance::Mark;
 use talia_native_client::short_list;
-use talia_native_client::shortcuts::{self, Shortcut, rules};
+use talia_native_client::shortcuts::{self, Shortcut};
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread_menu::Item;
 use talia_native_client::threads::actions::RowAction;
@@ -449,7 +449,7 @@ pub(crate) fn keys_while(
     command: &str,
     context: shortcuts::Context,
 ) -> Option<String> {
-    let all = rules(main.keybindings());
+    let all = main.rules();
     Some(label_of(
         &*shortcuts::shown_while(&all, command, context)?,
         context.mac,
@@ -458,7 +458,7 @@ pub(crate) fn keys_while(
 
 /// The keys bound to `command`, the last rule winning.
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
-    let all = rules(main.keybindings());
+    let all = main.rules();
     let mac = cfg!(target_os = "macos");
     Some(label_of(&*shortcuts::shown(&all, command, mac)?, mac))
 }

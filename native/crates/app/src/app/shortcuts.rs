@@ -15,6 +15,7 @@
 mod commands;
 pub mod settings;
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
@@ -47,8 +48,9 @@ use crate::{
 
 #[derive(Default)]
 pub struct State {
-    /// The rules in effect, with the server's list they were made from.
-    rules: Option<(Value, Rc<[Rule]>)>,
+    /// The rules in effect, with the server's list they were made from. The view reads them too, for
+    /// the keys it shows beside things, several times each time it is made.
+    rules: RefCell<Option<(Value, Rc<[Rule]>)>>,
     /// When the key that runs now went down.
     now: Millis,
     /// The sheet of every shortcut is over the window.
@@ -980,16 +982,17 @@ impl Main {
     }
 
     /// The rules in effect now.
-    pub(crate) fn rules(&mut self) -> Rc<[Rule]> {
+    pub(crate) fn rules(&self) -> Rc<[Rule]> {
         let sent = self.keybindings();
-        if let Some((of, rules)) = &self.shortcuts.rules
+        if let Some((of, rules)) = &*self.shortcuts.rules.borrow()
             && of == sent
         {
             return rules.clone();
         }
-        let sent = sent.clone();
-        let rules: Rc<[Rule]> = shortcuts::rules(&sent).into();
-        self.shortcuts.rules = Some((sent, rules.clone()));
+        let rules: Rc<[Rule]> = shortcuts::rules(sent).into();
+        self.shortcuts
+            .rules
+            .replace(Some((sent.clone(), rules.clone())));
         rules
     }
 

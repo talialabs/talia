@@ -7,7 +7,6 @@ use std::sync::Arc;
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::shortcuts;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
 use talia_native_parts::button::{Button, Size, Variant};
 
@@ -208,7 +207,7 @@ fn header_item(
     }
     // These keys act on the open thread only.
     if main.thread_id() == Some(thread.id.as_str()) {
-        let all = shortcuts::rules(main.keybindings());
+        let all = main.rules();
         if let Some(keys) = rules::keys(item, &all, cfg!(target_os = "macos")) {
             drawn = drawn.shortcut(keys);
         }
