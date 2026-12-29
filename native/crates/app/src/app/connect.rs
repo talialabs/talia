@@ -988,7 +988,9 @@ impl App {
     pub(super) fn leave_connect(&mut self) {
         if let Some(account) = self.connect.account.take() {
             // What it could not write is asked for again by a sign-in: nothing can be done here.
-            let _ = account.finish(LAST_WRITE);
+            self.last_work.add(move || {
+                let _ = account.finish(LAST_WRITE);
+            });
         }
     }
 }

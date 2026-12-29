@@ -173,7 +173,9 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `saved.rs`, `rol
   takes it up; it stays.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
-  longer. A stopping server waits up to 10 s for it.
+  longer. A stopping server waits up to 4 s for it, a service
+  too; what is not done by then the next start finishes, unless somebody has
+  changed those files meanwhile.
 
 What goes wrong with git is a checkpoint with the status `error` or `missing`,
 not a failed effect: the effect fails only when its run is missing or not over,

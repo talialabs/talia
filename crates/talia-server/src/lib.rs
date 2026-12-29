@@ -27,6 +27,7 @@ pub mod service;
 pub mod service_env;
 mod serving;
 pub mod shell;
+mod stopping;
 mod test_session;
 mod tracefile;
 mod tunnel;

@@ -291,8 +291,9 @@ impl Registry {
         self.socket_closed.push(Arc::new(hook));
     }
 
-    /// Runs at shutdown, in reverse feature order, before the start hooks' token
-    /// is cancelled.
+    /// Runs at shutdown, before the start hooks' token is cancelled. What it
+    /// waits for and how long it may take is in `talia-server`'s `stopping.rs`.
+    /// One that takes longer goes on, but the store is closed meanwhile.
     pub fn on_stop<F, Fut>(&mut self, hook: F)
     where
         F: Fn() -> Fut + Send + Sync + 'static,

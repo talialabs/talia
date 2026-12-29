@@ -5284,6 +5284,13 @@ computer's (`local-server.json`). The program is `talia` beside the app's, else
 stopped, also one left by an app that was killed. An installed service of that folder is waited
 for, never doubled. What the started server prints is in `local-server.log` (0600).
 
+A quit does not keep the window for it (`app/last_work.rs`, as upstream destroys its windows first): what was
+typed is written on the window's thread, the windows go, and then a thread of its own ends the server (5 s, then
+it is killed), waits for a sign-in that is being renewed (2 s) and closes the ways over SSH, side by side. Rune's
+`on_quit_cleanup` keeps the process until then, 7 s at most. A second start meanwhile waits for the lock and opens
+(Linux); a Mac's Dock does nothing until the app is gone. At a logout Rune gives no such time, so the quit waits
+itself.
+
 Its sign-in there has every scope, as upstream's desktop app has at its own server
 (`AuthAdministrativeClientScopes`): the standard ones and `relay:configure`, without which Talia Connect
 cannot be turned on for this computer. That goes for this one sign-in alone. What is paired by a link, over
@@ -6994,8 +7001,10 @@ at its end while a pill stands there.
   it as in a message (`Place::answer`). Pictures and files beside an answer (`app/answer_files.rs`) are kept as a
   message's are, under a key of their own for each question, with the message field's code, limits and
   drafts on disk; the limit of 100 counts all questions of a request. They are rows over the answer's
-  field, never chips in its words. The answer waits until they are uploaded. They go where its words go:
-  to the message when a choice is picked or the question is gone, away when it is dismissed. Those of an
+  field, never chips in its words. The answer waits until they are uploaded. They go with a choice too, where the web
+  app moves them to the message: agents offer "I'll attach it here" as one. The server puts their paths under
+  the choice, and after several as one more; every provider that takes words of one's own takes that, but for a plain
+  `select` of a Pi extension, which knows its choice only alone. They go to the message when the question is gone, away when it is dismissed. Those of an
   answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
   which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
   secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question

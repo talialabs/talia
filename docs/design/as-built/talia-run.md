@@ -22,9 +22,9 @@ a turn and it refused every later message of the thread.
 `tests/it/ends.rs` makes every call into the rest of the server panic, fail or hang, at every place
 where it is made.
 
-A stopping server writes nothing: the recovery at the next start settles those runs. **Register
-`RunFeature` after the feature that provides `Sessions`.** Stop hooks run in reverse, and sessions
-that close first look like agents that died.
+A stopping server writes nothing: the recovery at the next start settles those runs. Its stop hook
+runs before that of the sessions (`talia-server`'s `stopping.rs`): sessions that close first look like
+agents that died.
 
 ## Files
 

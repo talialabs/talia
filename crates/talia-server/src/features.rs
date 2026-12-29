@@ -4,22 +4,21 @@ use talia_app::Feature;
 use talia_service::Serves;
 
 /// Every feature crate, one line each: `Box::new(talia_x::X)`. The order is the
-/// order of the start hooks within a phase; stop hooks run in reverse, so
-/// whoever runs turns comes after the sessions they run in.
+/// order of the start hooks within a phase. The order of the stop hooks is in
+/// `stopping.rs`.
 ///
 /// `private_network_only` is `--lan`: the config then offers no address of a
 /// cloud machine's private network. `serves`: the server is the user's service,
 /// which can update itself.
 pub fn features(private_network_only: bool, serves: Serves) -> Vec<Box<dyn Feature>> {
     vec![
-        // The first to start and the last to stop: it holds the agents of all others.
+        // The first to start: it holds the agents of all others.
         Box::new(talia_agent_scope::AgentScopeFeature),
         Box::new(talia_auth::AuthFeature::default()),
         Box::new(talia_settings::Settings),
         Box::new(talia_secrets::SecretsFeature::default()),
         Box::new(talia_fold::Fold),
         Box::new(talia_log::LogFeature),
-        // Stops after the sessions, whose agents it records.
         Box::new(talia_provider_logs::ProviderLogsFeature),
         Box::new(talia_reads::ReadsFeature),
         Box::new(talia_projects::ProjectsFeature),
@@ -38,7 +37,6 @@ pub fn features(private_network_only: bool, serves: Serves) -> Vec<Box<dyn Featu
         Box::new(talia_providers::ProvidersFeature),
         // What `/mcp` lets clients outside a thread follow.
         Box::new(talia_milestones::MilestonesFeature),
-        // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
         Box::new(talia_mcp::McpSignInFeature::default()),
         Box::new(talia_mcp::AgentToolsFeature),
@@ -48,7 +46,6 @@ pub fn features(private_network_only: bool, serves: Serves) -> Vec<Box<dyn Featu
         Box::new(talia_install::InstallFeature),
         // Its start hook must have run when the recovery starts turns again.
         Box::new(talia_launch_slots::LaunchSlotsFeature),
-        // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),
         Box::new(talia_checkpoints::CheckpointsFeature),
@@ -60,12 +57,9 @@ pub fn features(private_network_only: bool, serves: Serves) -> Vec<Box<dyn Featu
         Box::new(talia_cmd_fork::CmdFork),
         Box::new(talia_cmd_queue::CmdQueue),
         Box::new(talia_cmd_delegation::CmdDelegation),
-        // Stop hooks run in reverse: effect workers end before the sessions they use.
         Box::new(talia_engine::EngineFeature),
-        // Its preparations dispatch, so it ends before the engine does.
         Box::new(talia_launch::LaunchFeature),
         Box::new(talia_web::IntakeFeature),
-        // Its runs dispatch and launch, so it ends before those do.
         Box::new(talia_schedules::SchedulesFeature::default()),
         Box::new(talia_shell::ShellFeature),
         Box::new(talia_search::SearchFeature),

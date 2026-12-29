@@ -43,8 +43,9 @@ const READINESS: Duration = Duration::from_secs(30);
 const METRICS_TIMEOUT: Duration = Duration::from_secs(5);
 const NOT_READY_CHECKS: u32 = 6;
 const NOT_READY_CHECKS_MOST: u32 = 60;
-/// A stuck connector can ignore `SIGTERM` for minutes.
-const KILL_AFTER: Duration = Duration::from_secs(5);
+/// A stuck connector can ignore `SIGTERM` for minutes. Longer than its
+/// `--grace-period`, and short enough for a server that stops.
+const KILL_AFTER: Duration = Duration::from_secs(3);
 /// How long a server that stops waits for the end of the program: longer than
 /// both signals take.
 pub(crate) const GIVES_UP: Duration = Duration::from_secs(15);

@@ -32,6 +32,7 @@ use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
 use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
 use crate::serving::{self, Capacity};
+use crate::stopping::Stopping;
 use crate::test_session::TestSession;
 use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
@@ -589,11 +590,13 @@ impl Running {
             true = &mut lost => Err(Error::OwnershipLost),
         };
         serve_stop.cancel();
-        self.stop(&app).await;
-        if let Some(served) = served
-            && let Err(error) = served.await
-        {
-            tracing::warn!(%error, "Tailscale Serve did not end");
+        let stopping = self.stop(&app).await;
+        if let Some(served) = served {
+            match stopping.wait(served).await {
+                Some(Ok(_)) => {}
+                Some(Err(error)) => tracing::warn!(%error, "Tailscale Serve did not end"),
+                None => tracing::warn!("Tailscale Serve did not end in time"),
+            }
         }
         if let Some(published) = published {
             published.clear();
@@ -676,19 +679,18 @@ impl Running {
 
     /// Upstream closes the sockets and ends the running work side by side,
     /// while the port and the database are still there.
-    async fn stop(&self, app: &App) {
+    async fn stop(&self, app: &App) -> Stopping {
         tracing::info!("stopping");
+        let stopping = Stopping::begin(Arc::clone(&self.env.clock));
         self.stage.send_replace(Stage::Stopping);
         self.sockets_stop.cancel();
-        for (feature, hook) in &app.stop {
-            tracing::debug!(feature, "stop");
-            if let Err(error) = hook().await {
-                tracing::error!(feature, %error, "stopping failed");
-            }
-        }
-        self.stop.cancel();
         self.sockets.close();
-        timeout(&*self.env.clock, SOCKETS_CLOSE, self.sockets.wait()).await;
+        tokio::join!(
+            stopping.run(&app.stop),
+            timeout(&*self.env.clock, SOCKETS_CLOSE, self.sockets.wait()),
+        );
+        self.stop.cancel();
+        stopping
     }
 }
 
@@ -749,7 +751,10 @@ mod tests {
     #[tokio::test]
     async fn the_features_fit_together() {
         let home = tempfile::tempdir().unwrap();
-        let (_, store) = every_feature(&home, true).await;
+        let (assembled, store) = every_feature(&home, true).await;
+        let every = features(false, Serves::Nobody);
+        let names: Vec<_> = every.iter().map(|feature| feature.name()).collect();
+        crate::stopping::tests::every_hook_has_a_turn(&assembled.app.stop, &names);
         store.close().await;
     }
 

@@ -193,7 +193,7 @@ async fn a_lent_tunnel_is_held_until_its_program_is_gone() {
     })
     .await;
     assert_eq!(server.held(), open);
-    bench.clock.advance(Duration::from_secs(5)).await;
+    bench.clock.advance(Duration::from_secs(3)).await;
     until("its end", || server.held().is_none()).await;
     for (_, hook) in &server.app.stop {
         hook().await.unwrap();

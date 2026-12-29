@@ -11,8 +11,8 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use crate::manager::{SessionDeps, SessionManager};
 
-/// Provides [`Sessions`]. Register it before the feature that runs turns: the
-/// stop hooks run in reverse, and the runs have to stop first.
+/// Provides [`Sessions`]. At a stop the runs have to end first (`talia-server`'s
+/// `stopping.rs`).
 pub struct SessionsFeature;
 
 impl Feature for SessionsFeature {

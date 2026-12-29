@@ -4,6 +4,7 @@
 //! whatever starts a program needs, and [`stack`], which whatever starts a
 //! runtime does.
 
+pub mod answer_files;
 pub mod app_image;
 pub mod clock;
 pub mod collate;

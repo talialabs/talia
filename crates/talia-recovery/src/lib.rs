@@ -356,9 +356,8 @@ fn continues(settings: &ServerSettings, project_id: &ProjectId) -> bool {
         .unwrap_or(settings.continue_threads_after_server_update)
 }
 
-/// Needs a place in the server's list after the sessions and before whatever
-/// runs turns, the engine included: stop hooks run in reverse, so the workers
-/// have stopped by then and the sessions have not.
+/// Its stop hook ends the sessions, so it has its turn after whatever runs turns,
+/// the engine included (`talia-server`'s `stopping.rs`).
 pub struct RecoveryFeature;
 
 impl Feature for RecoveryFeature {

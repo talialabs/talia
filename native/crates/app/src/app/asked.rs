@@ -449,24 +449,17 @@ impl Main {
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
-        let (thread, request) = (ask.thread.clone(), self.asking.clone().unwrap_or_default());
-        let message = self.thread_id().unwrap_or(&thread).to_owned();
-        let Some(files) = self.set_answer_files_aside((&thread, &request, &id), &message) else {
-            return;
-        };
         if let Some(ask) = self.ask_mut() {
             ask.answers.insert(id, answer);
         }
         self.answer_field.replace_text("");
         self.advance_at = one.then_some(now + ADVANCE_AFTER);
-        // The choice takes the place of the words, which are the person's all the same.
+        // The choice takes the place of the words, which are the person's all the same. What is
+        // attached goes with the choice.
         if !typed.is_empty() {
             self.append_to_draft(&typed);
             let after = "It is in the message field now.";
             self.notify(Notice::info("Your typed text was set aside").text(after));
-        } else if files {
-            let after = "They are with the message now.";
-            self.notify(Notice::info("Your files were set aside").text(after));
         }
     }
 

@@ -22,6 +22,7 @@ use talia_contracts::{
 };
 use talia_kernel::{Decide, DispatchError, EffectRequest, RecordFilter};
 use talia_model::*;
+use talia_prims::answer_files;
 use talia_rules::{TurnItemFields, resolve_project_provider_instance_enabled};
 
 use crate::Services;
@@ -406,14 +407,17 @@ fn is_answer(value: &Value) -> bool {
 }
 
 /// The chosen options' labels, or the text as typed (`formatQuestionReplyText`).
+/// Upstream does not find the label of a choice with files under it.
 fn reply_text(question: &Question, answer: &Value) -> String {
     let label = |entry: &Value| {
         let entry = entry.as_str().unwrap_or_default();
+        let (given, files) = answer_files::split(entry);
         let chosen = question.options.iter();
-        let chosen = { chosen }.find(|o| value(&o.value).map(String::as_str) == Some(entry));
-        chosen
-            .map_or(entry, |option| option.label.as_str())
-            .to_owned()
+        let chosen = { chosen }.find(|o| value(&o.value).map(String::as_str) == Some(given));
+        chosen.map_or_else(
+            || entry.to_owned(),
+            |option| format!("{}{files}", option.label.as_str()),
+        )
     };
     let text = match answer {
         Value::Array(entries) => entries.iter().map(label).collect::<Vec<_>>().join(", "),
@@ -810,4 +814,34 @@ pub(crate) async fn delivery_failed(
         .instance(Some(&thread.provider_instance_id));
     scope.item(cx, item);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_is_recorded_by_its_label_with_its_files_under_it() {
+        let question: Question = serde_json::from_value(json!({
+            "id": "color", "header": "Color", "question": "Which one?", "multiSelect": false,
+            "options": [
+                {"label": "Red", "description": "Red", "value": "option_1"},
+                {"label": "Blue", "description": "Blue"},
+            ],
+        }))
+        .unwrap();
+        let file = answer_files::line("image", "a.png", "/files/a.png", None).unwrap();
+        let said = |answer: Value| reply_text(&question, &answer);
+        for (given, label) in [
+            ("option_1", "Red"),
+            ("Blue", "Blue"),
+            ("My\n\nown", "My\n\nown"),
+            ("option_1\n\nor not", "option_1\n\nor not"),
+        ] {
+            assert_eq!(said(json!(given)), label);
+            let with_file = json!(format!("{given}\n\n{file}"));
+            assert_eq!(said(with_file), format!("{label}\n\n{file}"));
+        }
+        assert_eq!(said(json!(["option_1", file])), format!("Red, {file}"));
+    }
 }

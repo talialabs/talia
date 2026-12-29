@@ -429,12 +429,7 @@ impl Shared {
             .as_ref()
             .and_then(|input| input.get("answers")?.get(&question)?.as_str());
         Ok(UserDialogResult::Completed(
-            match answer {
-                Some(approvals::COMPACT) => "compact",
-                Some(approvals::NEVER_ASK) => "never",
-                _ => "continue",
-            }
-            .into(),
+            approvals::resume_choice(answer).into(),
         ))
     }
 }

@@ -14,8 +14,8 @@ After a stop, a crash or a restart no thread looks as if it still ran, and each 
 ## Its place in the server
 
 Between `SessionsFeature` and everything that runs turns, **the engine included**. The feature
-announces `threadRestartContinuation`, by which an older client offers the setting. Stop hooks run in
-reverse, so the workers and the readers of turns are done when it begins. Its hook notes which runs to
+announces `threadRestartContinuation`, by which an older client offers the setting. At a stop
+its hook has its turn after the workers and the readers of turns (`talia-server`'s `stopping.rs`). Its hook notes which runs to
 carry on, shuts the sessions down, then ends the work. (`talia-sessions` shuts down again afterwards; that
 does nothing.) `talia-server` has the line, and tests that kill or stop the real server while a command runs
 and a message waits.
