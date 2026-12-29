@@ -151,16 +151,19 @@ impl Stopping {
         Running { feature, ended }
     }
 
+    fn start_all(&self, hooks: &[(&'static str, StopHook)], of: Turn) -> Vec<Running> {
+        let hooks = hooks.iter().filter(|(name, _)| turn(name) == of);
+        hooks
+            .map(|(feature, hook)| self.start(*feature, Arc::clone(hook)))
+            .collect()
+    }
+
     /// Runs the hooks. Returns when all have ended, or at the end of the time.
     pub async fn run(&self, hooks: &[(&'static str, StopHook)]) {
-        let start = |of: Turn| {
-            let hooks = hooks.iter().filter(move |(name, _)| turn(name) == of);
-            hooks.map(|(feature, hook)| self.start(feature, Arc::clone(hook)))
-        };
-        let mut running: Vec<Running> = start(Beside).collect();
+        let mut running = self.start_all(hooks, Beside);
         for (step, limit) in STEPS.into_iter().enumerate() {
             let begun = running.len();
-            running.extend(start(Step(step)));
+            running.extend(self.start_all(hooks, Step(step)));
             self.wait_until(limit, all(&running[begun..])).await;
         }
         self.wait(all(&running)).await;
@@ -178,7 +181,7 @@ async fn all(running: &[Running]) {
 pub mod tests {
     use std::sync::{Mutex, PoisonError};
 
-    use talia_app::HookFuture;
+    use talia_app::{HookError, HookFuture};
     use talia_prims::ManualClock;
 
     use super::*;
@@ -226,7 +229,7 @@ pub mod tests {
                         None => std::future::pending().await,
                     }
                     bench.say(format!("{feature} ends"));
-                    Ok(())
+                    Ok::<_, HookError>(())
                 }) as HookFuture
             };
             (feature, Arc::new(hook))
@@ -330,8 +333,9 @@ pub mod tests {
     #[tokio::test]
     async fn a_hook_that_fails_or_panics_stops_nothing() {
         let bench = Bench::default();
-        let fails: StopHook = Arc::new(|| Box::pin(async { Err("no".into()) }));
-        let panics: StopHook = Arc::new(|| panic!("a broken hook"));
+        let fails: StopHook =
+            Arc::new(|| Box::pin(async { Err(HookError::from("no")) }) as HookFuture);
+        let panics: StopHook = Arc::new(|| -> HookFuture { panic!("a broken hook") });
         let hooks = vec![
             ("engine", fails),
             ("run", panics),
