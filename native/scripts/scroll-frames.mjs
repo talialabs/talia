@@ -24,6 +24,8 @@ const hz = Number(values.fps);
 
 /** Wheel events, one each 120th of a second. `dy` above 0 goes back in the thread. */
 const events = (key, start, steps) => steps.map((dy, n) => ({ t: +(start + n / 120).toFixed(5), type: "wheel", key, dy: +dy.toFixed(3) }));
+/** The same at a place of the window, where the list has no key of its own. */
+const over = (x, y, start, steps) => events("", start, steps).map(({ key, ...event }) => ({ ...event, x, y }));
 /** Fingers for a tenth of a second, then a glide that gets slower as macOS's does. */
 const flick = (fast, count = 260) => [...Array(12)].map((_, n) => fast * (n + 1) / 12).concat([...Array(count)].map((_, n) => fast * 0.985 ** n));
 const steady = (by, count) => Array(count).fill(by);
@@ -39,6 +41,7 @@ const CASES = {
   open: { scene: "scroll-open", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
   writes: { scene: "scroll-writes", input: events("timeline", 0.4, steady(12, 240)), seconds: 2.5, env: { TALIA_WRITES: "1" } },
   dark: { scene: "scroll-dark", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
+  diff: { scene: "diff-long", input: over(1000, 500, 0.4, minus(flick(40))), seconds: 2.8 },
   plain: { scene: "very-long", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
 };
 const cases = values.cases.split(",");
