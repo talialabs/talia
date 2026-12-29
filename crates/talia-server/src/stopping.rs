@@ -68,6 +68,8 @@ const TURNS: &[(&str, Turn)] = &[
     ("recovery", Step(6)),
     ("antigravity", Step(7)),
     ("mcp", Step(7)),
+    // An agent may still have one renewed.
+    ("mcp-sign-ins", Step(7)),
     ("opencode", Step(7)),
     ("provider-logs", Step(7)),
     ("sessions", Step(7)),
@@ -77,7 +79,6 @@ const TURNS: &[(&str, Turn)] = &[
     ("devices", Beside),
     ("host", Beside),
     ("install", Beside),
-    ("mcp-sign-ins", Beside),
     ("notices", Beside),
     ("pages", Beside),
     ("preview", Beside),

@@ -53,8 +53,9 @@ pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
 pub use undo::Folders;
 
-/// How long a stopping server waits for folders that are being put back.
-const RESTORES_LIMIT: Duration = Duration::from_secs(10);
+/// How long a stopping server waits for folders that are being put back: it is
+/// gone after that (`talia-server`'s `stopping.rs`).
+const RESTORES_LIMIT: Duration = Duration::from_secs(4);
 /// How long a checkpoint may take to be made ready (`CheckpointStore.ts`).
 const PREPARATION_LIMIT: Duration = Duration::from_secs(3);
 

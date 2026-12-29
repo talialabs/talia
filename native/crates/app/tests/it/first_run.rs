@@ -140,6 +140,15 @@ fn with_a_slow_server(home: &Home) -> Runtime<App> {
     runtime
 }
 
+/// Waits for a file without drawing: a frame moves the clock of the quit, which gives up after 7 s.
+fn written(file: &std::path::Path) {
+    let begun = std::time::Instant::now();
+    while !file.exists() {
+        assert!(begun.elapsed() < PATIENCE, "{} is missing", file.display());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn a_quit_takes_the_window_away_before_the_server_has_ended() {
     let home = Home::new();
@@ -150,17 +159,17 @@ fn a_quit_takes_the_window_away_before_the_server_has_ended() {
     let mut seen = true;
     runtime.update(|_, tx| seen = tx.window_visible());
     assert!(!seen);
-    let asked = home.path().join("asked");
-    until(&mut runtime, "the word to the server", |_| asked.exists());
+    written(&home.path().join("asked"));
+    runtime.frame(FRAME);
     assert_eq!(runtime.quit_cleanup_status(), QuitCleanupStatus::Waiting);
     // Nothing starts another one meanwhile.
     assert!(!runtime.state.runs_here());
 
     std::fs::write(home.path().join("go"), "").expect("a file");
+    written(&home.path().join("ended"));
     until(&mut runtime, "the end of the app", |runtime| {
         runtime.quit_cleanup_status() == QuitCleanupStatus::Completed
     });
-    assert!(home.path().join("ended").exists());
 }
 
 /// The computer goes off: nothing runs after the quit, so all of it is done in it.
