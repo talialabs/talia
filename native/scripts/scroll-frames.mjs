@@ -42,6 +42,10 @@ const CASES = {
   writes: { scene: "scroll-writes", input: events("timeline", 0.4, steady(12, 240)), seconds: 2.5, env: { TALIA_WRITES: "1" } },
   dark: { scene: "scroll-dark", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
   diff: { scene: "diff-long", input: over(1000, 500, 0.4, minus(flick(40))), seconds: 2.8 },
+  // The pane without the keyboard; the list of threads; and nothing at all, which says what the app costs at rest.
+  panes: { scene: "scroll-panes", input: over(1000, 400, 0.4, minus(flick(90))), seconds: 2.8 },
+  list: { scene: "scroll-list", input: over(130, 500, 0.4, flick(60)), seconds: 2.8 },
+  rest: { scene: "scroll", input: [], seconds: 3 },
   plain: { scene: "very-long", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
 };
 const cases = values.cases.split(",");
@@ -62,10 +66,15 @@ async function play(build, name, more, env = {}) {
   const script = join(work, `${name}.json`);
   writeFileSync(script, JSON.stringify(input));
   const home = mkdtempSync(join(work, "home-"));
-  await run(build, ["--scene", scene, "--script", script, "--fps", String(hz), "--frames", String(Math.round(seconds * hz)), ...more], {
+  const used = join(home, "used"), mac = process.platform === "darwin";
+  await run("/usr/bin/time", [mac ? "-l" : "-v", "-o", used, build, "--scene", scene, "--script", script, "--fps", String(hz), "--frames", String(Math.round(seconds * hz)), ...more], {
     env: { HOME: home, PATH: "/usr/bin:/bin", TZ: "UTC", LANG: "C.UTF-8", ...CASES[name].env, ...env }, maxBuffer: 1e8, timeout: 120_000,
   });
+  // Processor time of all threads with the start of the app in it, and the most memory it had.
+  const said = readFileSync(used, "utf8"), read = (words) => Number(words.exec(said)?.[1] ?? NaN);
+  const cpu = mac ? read(/([\d.]+) user/) + read(/([\d.]+) sys/) : read(/User time.*: ([\d.]+)/) + read(/System time.*: ([\d.]+)/);
   rmSync(home, { recursive: true, force: true });
+  return { cpu, mb: mac ? read(/(\d+)\s+maximum resident/) / 2 ** 20 : read(/Maximum resident.*: (\d+)/) / 1024 };
 }
 
 const middle = (all) => { const sorted = [...all].sort((a, b) => a - b); return sorted[sorted.length >> 1]; };
@@ -74,17 +83,17 @@ const ms = (us) => (us / 1000).toFixed(2).padStart(6);
 
 /** The frames of one case: for each build a list of runs, each a list of frames. */
 async function costs(name) {
-  const all = builds.map(() => []);
+  const all = builds.map(() => []), used = builds.map(() => []);
   for (let at = 0; at < Number(values.runs); at += 1) {
     const order = builds.map((_, n) => (n + at) % builds.length);
     for (const n of order) {
       const file = join(work, `${name}-${n}-${at}.jsonl`);
-      await play(builds[n], name, ["--snap", join(work, `${name}-${n}-${at}.png`)], { TALIA_FRAMES: file });
+      used[n].push(await play(builds[n], name, ["--snap", join(work, `${name}-${n}-${at}.png`)], { TALIA_FRAMES: file }));
       all[n].push(lines(file));
     }
   }
-  const from = Math.round((CASES[name].from ?? CASES[name].input[0].t) * hz);
-  return all.map((runs) => {
+  const from = Math.round((CASES[name].from ?? CASES[name].input[0]?.t ?? 0.4) * hz);
+  return all.map((runs, n) => {
     const count = Math.min(...runs.map((one) => one.length));
     const sum = ({ frame, ...stages }) => Object.values(stages).reduce((a, b) => a + b, 0);
     const frames = [];
@@ -97,12 +106,12 @@ async function costs(name) {
     // The middle frame of each run by itself: how far the runs are apart is the noise.
     const each = runs.map((one) => middle(one.slice(from).map(sum)));
     const tail = runs.map((one) => part(one.slice(from).map(sum).sort((a, b) => a - b), 0.95));
-    return { frames, each, tail };
+    return { frames, each, tail, cpu: middle(used[n].map((one) => one.cpu)), mb: middle(used[n].map((one) => one.mb)) };
   });
 }
 
 function say(name, results) {
-  results.forEach(({ frames, each, tail }, n) => {
+  results.forEach(({ frames, each, tail, cpu, mb }, n) => {
     const sorted = frames.map((frame) => frame.us).sort((a, b) => a - b);
     const over = (limit) => sorted.filter((us) => us > limit).length;
     const spread = (all) => `${ms(Math.min(...all)).trim()}-${ms(Math.max(...all)).trim()}`;
@@ -114,7 +123,7 @@ function say(name, results) {
       for (const { stages } of some) for (const [stage, us] of Object.entries(stages)) sums[stage] = (sums[stage] ?? 0) + us / some.length;
       return Object.entries(sums).sort((a, b) => b[1] - a[1]).filter(([, us]) => us > 30).map(([stage, us]) => `${stage} ${ms(us).trim()}`).join(", ");
     };
-    console.log(`          all frames: ${shares(frames)}\n          slowest 5%: ${shares(slow)}`);
+    console.log(`          all frames: ${shares(frames)}\n          slowest 5%: ${shares(slow)}\n          the whole run: processor ${cpu.toFixed(2)} s, most memory ${mb.toFixed(0)} MB`);
   });
 }
 

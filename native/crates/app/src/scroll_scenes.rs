@@ -1,12 +1,17 @@
-//! A long thread with everything that costs something to draw, for `examples/scroll_frames.rs`: code, tables, pictures,
+//! A long thread with everything that costs something to draw, for `scripts/scroll-frames.mjs`: code, tables, pictures,
 //! long prose, and steps folded and open. All of it is invented, and the same every time.
 
 use std::sync::Arc;
 
+use serde_json::json;
+use talia_native_client::Beside;
 use talia_native_client::output::{Detail, Fetch, Styled};
+use talia_native_client::shell::ShellFold;
+use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, Tool, ToolKind};
+use talia_native_client::wire::ShellItem;
 
-use crate::app::App;
+use crate::app::{App, Main};
 use crate::scenes::{Scene, answer, invented, item, show, thread_of, tool, user};
 
 pub const ALL: &[(&str, Scene)] = &[
@@ -14,6 +19,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("scroll-dark", |app| mixed(app, true, false, false)),
     ("scroll-open", |app| mixed(app, false, true, false)),
     ("scroll-writes", |app| mixed(app, false, false, true)),
+    ("scroll-panes", panes),
+    ("scroll-list", list),
 ];
 
 const TURNS: usize = 80;
@@ -192,7 +199,7 @@ fn asked(dice: &mut Dice, turn: usize, run: &str) -> Arc<Item> {
         (picture_of(turn), &mut Arc::make_mut(&mut asked).kind)
     {
         attachments.push(
-            serde_json::json!({"type": "image", "id": id, "name": format!("{id}.png"),
+            json!({"type": "image", "id": id, "name": format!("{id}.png"),
             "mimeType": "image/png", "sizeBytes": 20_000}),
         );
     }
@@ -238,6 +245,7 @@ fn mixed(app: &mut App, dark: bool, open: bool, writes: bool) {
         .collect();
     show(app, dark, thread_of(items, &of_runs));
     let Some(main) = app.main_mut() else { return };
+    keys_as_sent(main);
     for turn in 0..TURNS {
         if let Some(id) = picture_of(turn)
             && let Some(file) = invented(720, 440, u16::try_from(turn * 37 % 360).unwrap_or(0))
@@ -271,6 +279,77 @@ fn mixed(app: &mut App, dark: bool, open: bool, writes: bool) {
         details.insert(format!("step-{turn}-0"), Arc::new(printed));
     }
     main.view.details = Arc::new(details);
+}
+
+/// A server sends every binding, also those that are the defaults.
+fn keys_as_sent(main: &mut Main) {
+    let sent = include_str!("../../client/src/shortcuts_defaults.json");
+    let sent: serde_json::Value = serde_json::from_str(sent).unwrap_or_default();
+    main.set_config(&json!({"keybindings": sent}));
+}
+
+/// The same thread in two panes beside each other, as two threads.
+fn panes(app: &mut App) {
+    mixed(app, false, false, false);
+    let Some(main) = app.main_mut() else { return };
+    let left = main.pane();
+    main.open_beside("t2", Direction::Right);
+    main.focus_pane(left);
+    let mut view = main.view.clone();
+    let Some(mut thread) = view.thread.as_deref().cloned() else {
+        return;
+    };
+    thread.id = "t2".into();
+    let one = Beside {
+        thread: Arc::new(thread),
+        changes: None,
+        no_repository: false,
+        details: Arc::default(),
+    };
+    view.beside = Arc::new([("t2".to_owned(), one)].into());
+    main.show_at_once(view);
+}
+
+/// Three hundred threads in the list beside the long one.
+fn list(app: &mut App) {
+    mixed(app, false, false, false);
+    let mut dice = Dice(3);
+    let threads: Vec<_> = (0..300)
+        .map(|at| {
+            let id = if at == 0 {
+                "t1".to_owned()
+            } else {
+                format!("list-{at}")
+            };
+            let made = format!("2026-12-21T{:02}:{:02}:00Z", 10 - at / 60, 59 - at % 60);
+            json!({
+                "id": id, "projectId": format!("p{}", at % 3 + 1), "title": dice.line(4 + at % 4),
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+                "runtimeMode": "full-access", "branch": format!("feat/{}", dice.word()),
+                "status": "completed", "latestRunId": "r",
+                "latestRunStartedAt": made, "latestRunCompletedAt": made,
+                "lastVisitedAt": "2026-12-21T11:55:00Z", "createdAt": made, "updatedAt": made,
+            })
+        })
+        .collect();
+    let projects: Vec<_> = { ["Lighthouse", "Harbour", "Tides"].into_iter().zip(1..) }
+        .map(|(title, at)| {
+            json!({"id": format!("p{at}"), "title": title, "workspaceRoot": format!("/work/{at}")})
+        })
+        .collect();
+    let sent = json!({"kind": "snapshot", "snapshot": {
+        "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+        "projects": projects, "threads": threads,
+    }});
+    let Ok(sent) = serde_json::from_value::<ShellItem>(sent) else {
+        return;
+    };
+    let mut fold = ShellFold::default();
+    fold.apply(sent);
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    view.shell = Arc::new(fold.view());
+    main.show_at_once(view);
 }
 
 /// The agent writes on, for a measurement: a few more words at the end of the last answer.
