@@ -16,11 +16,8 @@ pub(crate) const CLIENT: &str = "TALIA_CONNECT_CLI_CLIENT_ID";
 const BUILT_IN: [(&str, &str); 4] = [
     (SERVICE, "https://relay.talialabs.dev"),
     (PAGE, "https://app.talialabs.dev"),
-    (
-        SIGN_IN,
-        "pk_test_Y29oZXJlbnQtaW5zZWN0LTMxNDQuY2xlcmsuYWNjb3VudHMuZGV2JA",
-    ),
-    (CLIENT, "aSdimmnruTIIkiJ6"),
+    (SIGN_IN, "pk_live_Y2xlcmsudGFsaWFsYWJzLmRldiQ"),
+    (CLIENT, "R8LlaahSP6lZcOM9"),
 ];
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -150,10 +147,7 @@ mod tests {
         let own = read(&[(SERVICE, " ")]).unwrap();
         assert_eq!(own.service, "https://relay.talialabs.dev");
         assert_eq!(own.page, "https://app.talialabs.dev");
-        assert_eq!(
-            own.sign_in,
-            "https://coherent-insect-3144.clerk.accounts.dev"
-        );
+        assert_eq!(own.sign_in, "https://clerk.talialabs.dev");
         let other = (SERVICE, "https://relay.example.org");
         assert_eq!(read(&[other]), Err(NoPlace::Missing(PAGE)));
         assert_eq!(read(&[(CLIENT, "x")]), Err(NoPlace::Missing(SERVICE)));

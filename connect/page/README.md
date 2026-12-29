@@ -61,7 +61,7 @@ Any program on the person's computer can open this address in the app's name, an
 
 The wire is upstream's, also where it says `t3`.
 
-After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, and signs an app out under "Apps", with a small stand-in for Clerk's script.
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/`. The page is served from this machine and opened at its own address (`at-its-address.mjs`), because a live key of Clerk is used nowhere else. It also looks where `/connect` sends somebody who is signed in, and signs an app out under "Apps", with a small stand-in for Clerk's script.
 
 ### The install line
 
@@ -116,9 +116,9 @@ Done on 25 December 2026 with a development instance, before anything was online
 - Serve that copy over HTTPS on 127.0.0.1 and start the browser with `--host-resolver-rules=MAP app.talialabs.dev:443 127.0.0.1:<port>`: Clerk then sees the page's real address, which the service checks in each token. The same rule leads `*.connect.test` to the `edgeUrl` of `connect/service/local --tls`.
 - Give `connect/service/src/main.ts`, in a copy too, the real keys instead of the stand-in's, and let its `fetch` through to `https://api.clerk.com`. The secret key comes from a file, never from an argument.
 - talia trusts the certificate through `SSL_CERT_FILE`, with the system's own certificates in the same file.
-- An address with `+clerk_test` in it signs in with the code 424242 and gets no mail.
+- On a development instance with test mode on, an address with `+clerk_test` in it signs in with the code 424242 and gets no mail. The live one has no test mode.
 
-Besides our addresses and Clerk's own (`<instance>.clerk.accounts.dev`, later `clerk.talialabs.dev`), Clerk's code in the page asks `img.clerk.com`, `cdn.protect.clerk.com` and `*.client.protect.clerk.com`, the last also on the ports 992, 2082, 8443 and 18443. A content security policy has to allow these, and a privacy page has to name them.
+Besides our addresses and Clerk's own (`clerk.talialabs.dev`), Clerk's code in the page asks `img.clerk.com`, `cdn.protect.clerk.com` and `*.client.protect.clerk.com`, the last also on the ports 992, 2082, 8443 and 18443. A content security policy has to allow these, and a privacy page has to name them.
 
 ## Signing in on one machine, with a stand-in for Clerk
 

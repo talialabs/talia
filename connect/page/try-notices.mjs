@@ -14,14 +14,13 @@
 // The pairing codes are three of `talia auth pairing create --json`, with commas between them, of a
 // talia with a home of its own. try-notices.sh starts one, and does all of this. TALIA_CONNECT_RELAY_URL is the
 // one that the page was built with.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { createServer, request as ask } from "node:http";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { request as ask } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { certificateFor, serveAtItsAddress } from "./at-its-address.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [talia, pictures, codes, threadPath = "/made-up/thread", dist = join(here, "dist")] = process.argv.slice(2);
@@ -31,24 +30,17 @@ const { chromium } = createRequire(join(process.env.TALIA_UPSTREAM, "apps/web/pa
 const TYPES = { ".css": "text/css", ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json",
   ".mjs": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml", ".wasm": "application/wasm",
   ".webmanifest": "application/manifest+json", ".woff2": "font/woff2" };
-const server = createServer((request, response) => {
+const { base, args, close } = await serveAtItsAddress((request, response) => {
   let file = join(dist, normalize(decodeURIComponent(new URL(request.url, "http://x").pathname)));
   if (!existsSync(file) || !statSync(file).isFile()) file = join(dist, "index.html");
   response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
   response.end(readFileSync(file));
-});
-await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
-const base = `http://127.0.0.1:${server.address().port}`;
+}, ["studio.talia.invalid"]);
 mkdirSync(pictures, { recursive: true });
 
 // The way to the machine that the account service would have made: https outside, this talia behind it.
-const certificates = mkdtempSync(join(tmpdir(), "try-notices-"));
-execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
-  "-subj", "/CN=studio.talia.invalid", "-keyout", join(certificates, "key"), "-out", join(certificates, "certificate")], { stdio: "ignore" });
-const tls = { key: readFileSync(join(certificates, "key")), cert: readFileSync(join(certificates, "certificate")) };
-rmSync(certificates, { recursive: true });
 const onward = ({ method, url, headers }) => ask(new URL(url, talia), { method, headers: { ...headers, "x-forwarded-proto": "https" } });
-const tunnel = createSecureServer(tls, (request, response) => {
+const tunnel = createSecureServer(certificateFor("studio.talia.invalid"), (request, response) => {
   const inner = onward(request);
   inner.on("response", (answer) => { response.writeHead(answer.statusCode, answer.headers); answer.pipe(response); });
   inner.on("error", () => response.destroy());
@@ -77,7 +69,7 @@ const check = (what, right) => {
 };
 const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: ANDROID, ignoreHTTPSErrors: true };
-const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP studio.talia.invalid 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
+const browser = await chromium.launch({ args });
 const context = await browser.newContext(PHONE);
 
 // As much of Clerk's script as the page asks of it, with somebody signed in who can sign out.
@@ -112,7 +104,7 @@ const CLERK = `(() => {
   };
   window.Clerk = new Proxy(clerk, { get: (all, name) => (name in all ? all[name] : typeof name === "string" && /^(mount|unmount|open|close|off|__internal)/.test(name) ? nothing : undefined) });
 })();`;
-const outside = (url) => url.hostname !== "127.0.0.1" && url.hostname !== "studio.talia.invalid";
+const outside = (url) => url.origin !== base && url.hostname !== "127.0.0.1" && url.hostname !== "studio.talia.invalid";
 await context.route(outside, (route) =>
   new URL(route.request().url()).pathname.startsWith("/npm/@clerk/")
     ? route.fulfill({ contentType: "text/javascript", body: CLERK })
@@ -334,7 +326,7 @@ await alone.close();
 for (const [name, version, text] of [["iphone-in-safari", "18_1", "Add to Home Screen"], ["old-iphone", "16_2", "This needs iOS 16.4 or later."]]) {
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     userAgent: `Mozilla/5.0 (iPhone; CPU iPhone OS ${version} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version.replace("_", ".")} Mobile/15E148 Safari/604.1` });
-  await phone.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
+  await phone.route((url) => url.origin !== base, (route) => route.abort());
   const view = await phone.newPage();
   await view.goto(`${base}/settings/general`);
   await view.getByRole("switch", { name: "Notify me on this phone" }).waitFor({ timeout: 20_000 });
@@ -349,7 +341,7 @@ for (const [name, version, text] of [["iphone-in-safari", "18_1", "Add to Home S
   await phone.close();
 }
 await browser.close();
-server.close();
+close();
 tunnel.close();
 tunnel.closeAllConnections();
 if (problems.length > 0) {

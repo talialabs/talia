@@ -18,11 +18,8 @@ const COMMAND: &str = "TALIA_CONNECT_CLI_CLIENT_ID";
 const BUILT_IN: [(&str, &str); 4] = [
     (SERVICE, "https://relay.talialabs.dev"),
     (PAGE, "https://app.talialabs.dev"),
-    (
-        SIGN_IN,
-        "pk_test_Y29oZXJlbnQtaW5zZWN0LTMxNDQuY2xlcmsuYWNjb3VudHMuZGV2JA",
-    ),
-    (CLIENT, "3Gnsnwm9Y8H1yJoW"),
+    (SIGN_IN, "pk_live_Y2xlcmsudGFsaWFsYWJzLmRldiQ"),
+    (CLIENT, "tv8TzWSrhqkxRBYH"),
 ];
 
 /// The account service, the page for signing in, and the sign-in behind it. All addresses are
@@ -148,10 +145,7 @@ mod tests {
         assert_eq!(own.service, "https://relay.talialabs.dev");
         assert_eq!(own.manage(), "https://app.talialabs.dev/settings");
         assert_eq!(own.page, Place::usual_page());
-        assert_eq!(
-            own.sign_in,
-            "https://coherent-insect-3144.clerk.accounts.dev"
-        );
+        assert_eq!(own.sign_in, "https://clerk.talialabs.dev");
     }
 
     #[test]
