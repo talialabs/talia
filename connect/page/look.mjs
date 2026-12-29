@@ -233,7 +233,9 @@ const sentTo = async (rest, waits, another = false, service = { status: 404 }, r
     await page.getByText("Could not reach Talia Connect").waitFor();
     await page.screenshot({ path: join(pictures, "laptop-app-unreached.png") });
   }
-  for (let waited = 0; !target && waited < 6_000; waited += 250) await page.waitForTimeout(250);
+  // Where no way on is expected, less has to do.
+  const most = refused || service.status === 503 ? 6_000 : 20_000;
+  for (let waited = 0; !target && waited < most; waited += 250) await page.waitForTimeout(250);
   await context.close();
   return target;
 };
@@ -352,8 +354,12 @@ const ourTexts = async () => {
     await context.addInitScript((settings) => localStorage.setItem("t3code:client-settings:v1", settings), JSON.stringify({ language }));
     const page = await context.newPage();
     await page.goto(`${base}/connect#state=abc&challenge=abc&${rest}`);
-    await page.waitForTimeout(4_000);
-    const words = await page.evaluate(() => document.body.innerText);
+    // As long as it takes beside all the rest.
+    let words = "";
+    for (let waited = 0; waited < 20_000 && !texts.every((text) => words.includes(text)); waited += 250) {
+      await page.waitForTimeout(250);
+      words = await page.evaluate(() => document.body.innerText);
+    }
     console.log(`--- ${language}, ${rest}\n${words}`);
     for (const text of texts) if (!words.includes(text)) problems.push(`${language}, ${rest}: it does not say: ${text}`);
     await context.close();
