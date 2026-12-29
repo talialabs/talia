@@ -1,7 +1,7 @@
 //! One file watcher for the server, shared by whoever wants to know when a
 //! file directly in some folder changes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
@@ -32,6 +32,9 @@ type Listener = (u64, mpsc::UnboundedSender<FolderEvent>);
 struct Listeners {
     next: u64,
     folders: HashMap<PathBuf, Vec<Listener>>,
+    /// Those of them that could not be watched anew: they are listened to, but
+    /// the system tells nothing.
+    refused: HashSet<PathBuf>,
 }
 
 /// Apart from the watcher itself: it calls in from its own thread, on which
@@ -86,14 +89,16 @@ impl Shared {
         }
     }
 
-    /// Whether the folder has to be watched because nobody else listens yet.
+    /// Whether the folder has to be watched because nobody else listens yet, or
+    /// in vain.
     fn listen(&self, folder: &Path, events: mpsc::UnboundedSender<FolderEvent>) -> (u64, bool) {
         let mut listeners = self.lock();
         listeners.next += 1;
         let id = listeners.next;
+        let refused = listeners.refused.contains(folder);
         let known = listeners.folders.entry(folder.to_owned()).or_default();
         known.push((id, events));
-        (id, known.len() == 1)
+        (id, refused || known.len() == 1)
     }
 
     /// Whether nobody listens to the folder any more.
@@ -108,6 +113,7 @@ impl Shared {
         let last = known.is_empty();
         if last {
             listeners.folders.remove(folder);
+            listeners.refused.remove(folder);
         }
         last
     }
@@ -215,13 +221,16 @@ impl Folders {
                 id,
                 owner,
             };
-            if (first || anew)
-                && let Err(error) = begin(watcher, &shared, &new, &watch.folder)
-            {
-                // Now, not with its drop: the next to add the folder would take
-                // it for a watched one.
-                shared.leave(&watch.folder, id);
-                return Err(error);
+            if first || anew {
+                if let Err(error) = begin(watcher, &shared, &new, &watch.folder) {
+                    // Now, not with its drop: the next to add the folder would
+                    // take it for a watched one.
+                    if !shared.leave(&watch.folder, id) {
+                        shared.lock().refused.insert(watch.folder.clone());
+                    }
+                    return Err(error);
+                }
+                shared.lock().refused.remove(&watch.folder);
             }
             Ok(watch)
         });
@@ -297,12 +306,18 @@ pub(crate) mod hanging {
     pub(crate) struct Gate {
         shut: Mutex<bool>,
         moved: Condvar,
+        /// The folder whose watch is refused.
+        refused: Mutex<Option<PathBuf>>,
     }
 
     impl Gate {
         pub fn shut(&self, shut: bool) {
             *self.shut.lock().unwrap() = shut;
             self.moved.notify_all();
+        }
+
+        pub fn refuse(&self, folder: Option<&Path>) {
+            *self.refused.lock().unwrap() = folder.map(Path::to_owned);
         }
 
         fn pass(&self) {
@@ -320,6 +335,9 @@ pub(crate) mod hanging {
 
         fn watch(&mut self, path: &Path, mode: RecursiveMode) -> notify::Result<()> {
             self.0.pass();
+            if self.0.refused.lock().unwrap().as_deref() == Some(path) {
+                return Err(notify::Error::generic("refused"));
+            }
             self.1.watch(path, mode)
         }
 
@@ -477,6 +495,23 @@ mod tests {
                 assert!(!folders.deafen(left), "{left:?} is still watched");
             }
         });
+    }
+
+    /// One still listens, but the system lost the folder: the next to come has
+    /// it watched.
+    #[tokio::test]
+    async fn a_folder_that_was_refused_anew_is_watched_for_the_next() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        let gate = Arc::new(hanging::Gate::default());
+        let folders = hanging::folders(&gate, Arc::new(ManualClock::default()));
+        let _one = folders.watch(&folder).await.unwrap();
+        gate.refuse(Some(&folder));
+        assert!(folders.watch_again(&folder).await.is_err());
+        gate.refuse(None);
+        let mut two = folders.watch(&folder).await.unwrap();
+        std::fs::write(folder.join("index"), "x").unwrap();
+        assert!(matches!(next(&mut two).await, FolderEvent::File { .. }));
     }
 
     /// The one who comes next is not told that a folder is watched when it is

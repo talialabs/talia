@@ -112,6 +112,8 @@ struct GitWatch {
     reftables: Vec<FolderWatch>,
     /// It took more than one try, and `HEAD` may have moved meanwhile.
     late: bool,
+    /// Why a folder of the reftables is not among them.
+    refused: Option<notify::Error>,
 }
 
 impl Watching {
@@ -122,20 +124,23 @@ impl Watching {
     }
 
     /// Watches `folder`, with `lost` after events were lost.
-    /// Refused or not answered it tries again for as long as somebody follows
+    async fn watch_once(&self, folder: &Path, lost: bool) -> notify::Result<FolderWatch> {
+        let folders = &self.inner.folders;
+        if lost {
+            folders.watch_again(folder).await
+        } else {
+            folders.watch(folder).await
+        }
+    }
+
+    /// The same until it works. Refused or not answered it tries again for as long as somebody follows
     /// the folder, who is not kept waiting for it: true when it had to. `None`
     /// when the folder is gone.
     async fn watched(&self, folder: &Path, lost: bool) -> Option<(FolderWatch, bool)> {
         let mut late = false;
         let mut gap = WATCH_AGAIN;
         loop {
-            let folders = &self.inner.folders;
-            let made = if lost {
-                folders.watch_again(folder).await
-            } else {
-                folders.watch(folder).await
-            };
-            match made {
+            match self.watch_once(folder, lost).await {
                 Ok(watch) => return Some((watch, late)),
                 Err(error) if is_missing(&error) => return None,
                 Err(error) => {
@@ -189,19 +194,37 @@ impl Watching {
     /// Watches the git folder, and where it keeps reftables those folders too.
     /// `None` when there is no git folder. `lost` as for [`Self::watched`].
     async fn watch_git_dir(&self, git_dir: &Path, lost: bool) -> Option<GitWatch> {
-        let (head, mut late) = self.watched(git_dir, lost).await?;
+        let (head, late) = self.watched(git_dir, lost).await?;
         let mut reftables = Vec::new();
+        let mut refused = None;
         for folder in reftable_folders(git_dir).await {
-            if let Some((watch, was_late)) = self.watched(&folder, lost).await {
-                reftables.push(watch);
-                late |= was_late;
+            // Once: what is watched is to be heard meanwhile.
+            match self.watch_once(&folder, lost).await {
+                Ok(watch) => reftables.push(watch),
+                Err(error) if is_missing(&error) => {}
+                Err(error) => refused = Some(error),
             }
         }
         Some(GitWatch {
             head,
             reftables,
             late,
+            refused,
         })
+    }
+
+    /// The same after `gap`, for the folders that were refused. Those that are
+    /// watched already cost nothing.
+    async fn watch_rest(
+        &self,
+        git_dir: &Path,
+        lost: bool,
+        gap: Option<Duration>,
+    ) -> Option<GitWatch> {
+        if let Some(gap) = gap {
+            self.inner.clock.sleep(gap).await;
+        }
+        self.watch_git_dir(git_dir, lost).await
     }
 
     async fn run(self) {
@@ -228,8 +251,12 @@ impl Watching {
             mut head,
             mut reftables,
             late,
+            refused,
         } = found;
-        self.mark(|watch| watch.watching = true);
+        if let Some(error) = &refused {
+            tracing::warn!(%error, "could not watch the refs, trying again");
+        }
+        self.mark(|watch| watch.watching = refused.is_none());
         self.release();
 
         // Room for one: a rebase moves `HEAD` many times, and what arrives
@@ -248,6 +275,10 @@ impl Watching {
             // were lost. This one is heard until it is there.
             let mut next = None;
             let mut any_lost = false;
+            let mut gap = WATCH_AGAIN;
+            if refused.is_some() {
+                next = Some(Box::pin(watching.watch_rest(git_dir, false, Some(gap))));
+            }
             while open || next.is_some() {
                 let relevant = tokio::select! {
                     heard = next_event(&mut head, &mut reftables), if open => match heard {
@@ -258,7 +289,7 @@ impl Watching {
                         Some(Heard::Folder { lost }) => {
                             watching.mark(|watch| watch.watching = false);
                             any_lost |= lost;
-                            next = Some(Box::pin(watching.watch_git_dir(git_dir, any_lost)));
+                            next = Some(Box::pin(watching.watch_rest(git_dir, any_lost, None)));
                             false
                         }
                         None => {
@@ -277,7 +308,17 @@ impl Watching {
                             (head, reftables) = (found.head, found.reftables);
                             any_lost = false;
                             open = true;
-                            watching.mark(|watch| watch.watching = true);
+                            let refused = found.refused.is_some();
+                            watching.mark(|watch| watch.watching = !refused);
+                            if refused {
+                                gap = (gap * 2).min(WATCH_AGAIN_AT_MOST);
+                                let rest = watching.watch_rest(git_dir, false, Some(gap));
+                                next = Some(Box::pin(rest));
+                            } else {
+                                gap = WATCH_AGAIN;
+                            }
+                            // With a folder missing too: it is all that tells
+                            // of its changes.
                             true
                         } else {
                             open = false;

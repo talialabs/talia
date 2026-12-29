@@ -247,6 +247,19 @@ impl Gated {
         }
     }
 
+    fn is_watched(&self) -> bool {
+        let state = self.checkout.broadcaster.0.state();
+        let folder = state.folders.get(self.checkout.cwd());
+        folder.is_some_and(|it| it.watch.as_ref().is_some_and(|watch| watch.watching))
+    }
+
+    /// Waits, while time passes, until everything is watched.
+    async fn gets_watched(&self) {
+        while !self.is_watched() {
+            self.clock.advance(Duration::from_secs(60)).await;
+        }
+    }
+
     /// Switches to a new branch and waits, while time passes, until it shows.
     async fn switches_to(&mut self, name: &str) {
         let clock = self.clock.clone();
@@ -300,6 +313,26 @@ fn a_watch_that_works_is_kept_while_the_next_one_hangs() {
         gated.gate.shut(false);
         gated.switches_to("third").await;
         gated.switches_to("fourth").await;
+        gated.gets_watched().await;
+    });
+}
+
+/// As when the system has room for all folders but the last.
+#[test]
+fn a_folder_of_the_refs_that_is_refused_does_not_hold_up_the_others() {
+    hanging::on_one_thread(|| async {
+        let mut gated = Gated::new();
+        let refs = gated.checkout.git_dir().join("reftable");
+        std::fs::create_dir(&refs).unwrap();
+        gated.gate.refuse(Some(&refs));
+        let inner = Arc::clone(&gated.checkout.broadcaster.0);
+        let _hold = inner.hold_watch(gated.checkout.cwd()).await;
+        // No time passes: it is told of, not found with a further try.
+        gated.checkout.sh("git switch -qc first");
+        gated.checkout.shows(Some("first")).await;
+        assert!(!gated.is_watched());
+        gated.gate.refuse(None);
+        gated.gets_watched().await;
     });
 }
 
