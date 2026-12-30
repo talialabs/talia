@@ -4227,6 +4227,23 @@ rows and the question in `access_view.rs`, the switch in `access_extras_view.rs`
   was heard of, as with links.
 - The question about "Revoke others" says both what pairing links and what Talia Connect devices do.
 
+### While Talia Connect is out (`connect/outage.rs`)
+
+The machine's half and all of the limits are in `talia-auth.md`. The app asks the service first at every
+renewal, for 15 of the 30 seconds that all of it may take, and the machine only after no answer or a 5xx,
+at the address that the last session is from, and only a machine that announces `connectOutageRenewal`.
+The account's own address (the tunnel) is left out on purpose.
+
+- What it goes by is the last session that the service vouched for, one for each address. It lies beside
+  the sign-in with the same protection (`connect.json`, on a Mac the Keychain's `talia-connect-sessions …`)
+  and is not written anew during an outage. It goes with the sign-in, with "Remove", and with every no.
+- A no: of the service to this machine or to this device (also in the middle of the day), a list of the
+  account without the machine, a service that says that it was closed (503 `managed_endpoint_not_configured`),
+  and the machine's own 401. It ends an open connection too (`Machine::over`). A 4xx in nobody's words, a
+  redirect or an unreadable page is neither a no nor an outage: nothing is asked and nothing forgotten.
+- It is said without opening anything: in the machine's row under Environments and in the account's list
+  ("This machine lets this device in without it until …"), and at the machine in its list of clients.
+
 ## Settings, Tools: MCP servers
 
 `client/src/tools.rs`, `app/src/app/tools.rs`, `app/src/tools_view.rs`. The web app's

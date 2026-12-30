@@ -106,6 +106,32 @@ that does not renew. Whoever calls it must have checked the service's signature;
 - The label of the code becomes the session's in the list of clients, so the
   caller gives it: upstream's is its product's name.
 
+### While the account service is out (`outage.rs`)
+
+Not upstream's. A device that the service vouched for asks `POST /oauth/token` with its last
+session, over or not, and `connect_outage=1`; the same session row then goes on for ten minutes.
+All of it has to hold each time: the proof is new and by the session's key, neither session nor
+device was revoked, the link with Talia Connect is the one the service vouched by, the request did
+not come through the tunnel, less than 24 hours passed since the service asked for the code, and
+`ConnectOutage::is_out` finds the service out (`talia-connect` asks it). What the app says of the
+service does not count. The answer has `connect_outage_ends_in` in seconds.
+
+- `talia_connect_yes` has the time of the yes for each session. Only another code of the service
+  makes another one: no renewal, restart or short return of the service moves it.
+- A no that reaches this server (unlinked, taken out of the account, linked anew) ends all that goes
+  on so, at once (`ConnectCodes::linked_by`). Revoking here is as it always was.
+- The service answers: 409 `TaliaConnectIsThereError`, nothing gets longer, and the session ends at
+  its own time.
+- The day is counted on a clock that does not go back (`Steady`, written down at every use). Steps
+  back of up to two minutes are added to the age. After a larger one every yes is forgotten and what
+  went on by it ends: nobody can say how long the machine slept.
+
+**Two limits.** (1) This server does not hear that one device was signed out; only the app does. An
+app that was changed to ignore that no is refused while the service answers, but gets in again if
+the service goes out once more within the 24 hours. (2) A clock that is set back while talia is off,
+or the machine asleep, to a time after the last one that was written down cannot be noticed. Whoever
+can do that controls the machine already.
+
 ## Left out
 
 Each of these is refused, never half accepted:
