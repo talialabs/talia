@@ -307,6 +307,12 @@ impl Files {
         self.set_link(link)
     }
 
+    /// Whether the run token that is kept is `token`.
+    pub(crate) fn holds_token(&self, token: &str) -> bool {
+        let held = std::fs::read_to_string(self.tunnel_token());
+        held.is_ok_and(|held| held.trim_end() == token)
+    }
+
     /// The link first, so that nothing starts with a token that is going.
     pub(crate) fn forget_link(&self) -> Result<(), FileError> {
         self.make_room()?;

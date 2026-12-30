@@ -16,6 +16,7 @@ use tokio::sync::Notify;
 use crate::dead::Dead;
 use crate::files::{Files, Link};
 use crate::guide::Section;
+use crate::overdue::{Asks, Since};
 use crate::uptime::Uptime;
 
 /// Of Cloudflare, where `cloudflared` connects to.
@@ -31,6 +32,11 @@ const EVERY: Duration = Duration::from_mins(5);
 /// Cloudflare can know the tunnel, and the network be back, a little after the
 /// program says so, and nothing changes at the tunnel then.
 const AGAIN: Duration = Duration::from_secs(15);
+/// The program is started anew after this long without a connection, so one
+/// that still has none then is stuck, not starting (`STALLED_CONNECTOR_AFTER`).
+const STUCK_AFTER: Duration = Duration::from_mins(3);
+/// How long a name has to be missing before it is asked for.
+const NAMELESS_AFTER: Duration = Duration::from_mins(5);
 
 /// What came of a request to this server the way a phone goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +129,17 @@ struct Facts {
     program: Option<Program>,
     endpoint: Option<Endpoint>,
     edge: Option<bool>,
+    /// The edge has been reachable without a connection for [`STUCK_AFTER`].
+    stuck: bool,
+}
+
+/// What the service is to be asked, after a check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    /// Public DNS lost the name of the tunnel.
+    Name,
+    /// The tunnel does not get through.
+    Tunnel,
 }
 
 pub(crate) const RESTART: &str = "Restart talia. If it stays, run `talia connect` again.";
@@ -178,6 +195,21 @@ fn why(facts: &Facts) -> Option<(Cause, String, &'static str, Option<&'static st
             "Restart talia so the tunnel uses the port the server listens on.",
         );
     }
+    if facts.stuck {
+        return Some((
+            Cause::ConnectorNotReady,
+            format!(
+                "cloudflared can reach Cloudflare's tunnel port ({EDGE_PORT}), but has not \
+                 connected for over 3 minutes."
+            ),
+            "talia asks Talia Connect for the tunnel again. If it stays, check the server log, \
+             and any antivirus or proxy that inspects TLS.",
+            Some(
+                "Cloudflare may be rejecting the tunnel, or this machine may be stuck verifying \
+                 Cloudflare's certificate.",
+            ),
+        ));
+    }
     let Some(endpoint) = facts.endpoint.filter(|_| program.connections > 0) else {
         return said(
             Cause::ConnectorNotReady,
@@ -219,7 +251,8 @@ fn why(facts: &Facts) -> Option<(Cause, String, &'static str, Option<&'static st
         Endpoint::NoName(Some(false)) => said(
             Cause::DnsFailed,
             "The Talia Connect address is missing from public DNS. The relay did not publish it.",
-            RESTART,
+            "Wait. talia asks Talia Connect to publish it again after 5 minutes, and it can take \
+             30 more to appear. If it stays, run `talia connect unlink` and then `talia connect`.",
         ),
         Endpoint::NoName(None) => said(
             Cause::DnsFailed,
@@ -278,6 +311,13 @@ struct Memory {
     /// The number of the check, and what it was about.
     latest: Option<(u64, Checked, Reached)>,
     dead: Dead,
+    /// Since when the program of a tunnel has its name missing in public DNS,
+    /// and since when the tunnel does not get through.
+    nameless: Since<u32>,
+    unconnected: Since<String>,
+    asks: Asks,
+    /// What the service is to be asked about the host.
+    wanted: Option<(String, Wanted)>,
     /// Once more, if no other check has begun by then.
     again: Option<Later>,
     /// Whether Cloudflare still does not know the program.
@@ -340,6 +380,32 @@ impl Reach {
             .map(|(_, _, found)| found)
     }
 
+    /// What the service is to be asked about the tunnel at `host`; once for
+    /// each time that a check says so.
+    pub(crate) fn take_wanted(&self, host: Option<&str>) -> Option<Wanted> {
+        let (about, wanted) = self.memory().wanted.take()?;
+        (host == Some(about.as_str())).then_some(wanted)
+    }
+
+    /// Whether the tunnel of `link` has not got through for long, though the
+    /// edge answers. The program that is started anew does not end that.
+    fn is_stuck(&self, link: Option<&Link>, facts: &Facts) -> bool {
+        let tunnel = link.and_then(|link| link.tunnel.as_ref());
+        // Between two programs nothing is learned.
+        if tunnel.is_some() && facts.program.is_none() {
+            return false;
+        }
+        let not_through = facts
+            .program
+            .as_ref()
+            .is_some_and(|program| program.connections == 0)
+            && facts.edge == Some(true);
+        let about = tunnel.filter(|_| not_through).map(|it| it.since.clone());
+        let now = self.env.clock.monotonic();
+        let lasted = self.memory().unconnected.lasted(about, now);
+        lasted.is_some_and(|lasted| lasted >= STUCK_AFTER)
+    }
+
     /// Waits for a new name, though not for long: the public DNS too can have
     /// heard of it too early.
     async fn is_known(&self, program: &Program, host: &str) {
@@ -371,6 +437,7 @@ impl Reach {
             program: program.clone(),
             endpoint: None,
             edge: None,
+            stuck: false,
         };
         let Some(program) = program else {
             return facts;
@@ -402,7 +469,8 @@ impl Reach {
             memory.begun
         };
         let link = self.link().await;
-        let facts = self.facts(link.as_ref()).await;
+        let mut facts = self.facts(link.as_ref()).await;
+        facts.stuck = self.is_stuck(link.as_ref(), &facts);
         let about = checked(link.as_ref(), facts.program.as_ref());
         let now = DateTimeUtc::now(self.env.clock.as_ref());
         let found = classified(&facts, now, &*self.name);
@@ -417,6 +485,7 @@ impl Reach {
             let mut memory = self.memory();
             if reached {
                 memory.dead.reached(number);
+                memory.asks.reached();
             }
             // A slow older one does not take the place of a newer.
             if memory.latest.as_ref().is_some_and(|it| it.0 > number) {
@@ -430,6 +499,22 @@ impl Reach {
             let dead = dead.map(|program| program.pid);
             let restart = |pid| self.lent.restart(pid);
             let after = number;
+            let missing = facts.program.as_ref().filter(|program| {
+                program.connections > 0 && facts.endpoint == Some(Endpoint::NoName(Some(false)))
+            });
+            let missing = missing.map(|program| program.pid);
+            let nameless = memory.nameless.lasted(missing, now);
+            let wanted = if nameless.is_some_and(|lasted| lasted >= NAMELESS_AFTER) {
+                Some(Wanted::Name)
+            } else {
+                facts.stuck.then_some(Wanted::Tunnel)
+            };
+            let host = link.as_ref().and_then(|link| link.host.clone());
+            if let Some(asked) = host.zip(wanted)
+                && memory.asks.may(now)
+            {
+                memory.wanted = Some(asked);
+            }
             if let Some(at) = memory.dead.found(dead, number, now, restart) {
                 memory.confirm = Some(Later { after, at });
             }
@@ -595,6 +680,7 @@ mod tests {
                     program,
                     endpoint: endpoint(&facts["endpoint"]),
                     edge: facts["edgeReachable"].as_bool(),
+                    stuck: false,
                 },
                 at,
                 &str::to_owned,

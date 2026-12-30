@@ -48,6 +48,8 @@ pub enum Cause {
     ProofRejected,
     NotLinked,
     ServiceError,
+    /// The machine answered that something went wrong in it.
+    ServerError,
     TunnelPending,
     TunnelNotEnabled,
     ApprovalPending,
