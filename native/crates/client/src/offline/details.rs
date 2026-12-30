@@ -184,6 +184,12 @@ fn steps(host: &str, failure: &Failure) -> Vec<String> {
         Cause::TunnelNotEnabled => vec![turn_on],
         Cause::TunnelPending => vec!["Wait a minute. talia retries on its own.".to_owned(), check],
         Cause::ServiceError => service_error(),
+        Cause::ServerError => vec![
+            format!("Retry. If it keeps failing, restart talia on {host}."),
+            format!(
+                "If that doesn't help, copy the diagnostics and check talia's log on {host} for the trace ID."
+            ),
+        ],
         Cause::TunnelDown => vec![
             format!("Make sure {host} is awake and talia is running on it."),
             check,

@@ -2,7 +2,7 @@
 //! starts, what it takes for the result, and what a restart or a cancel does
 //! to the turn.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -616,6 +616,9 @@ struct Far {
     /// How it now fails: with this code, or `blank` for an answer that names
     /// no thread.
     fails: Mutex<&'static str>,
+    /// What the next waits for the turn say, before the others hold: `down`,
+    /// or `works` for a turn still at work.
+    waits: Mutex<VecDeque<&'static str>>,
 }
 
 impl Far {
@@ -624,6 +627,7 @@ impl Far {
             calls: Mutex::default(),
             over: watch::Sender::new(false),
             fails: Mutex::default(),
+            waits: Mutex::default(),
         })
     }
 
@@ -665,6 +669,19 @@ impl LinkedEnvironments for Far {
             "t3_project_create" => json!({ "id": "p9" }),
             "t3_thread_launch" => json!({ "threadId": "far:1", "runId": "r1" }),
             "t3_thread_wait" => {
+                let said = self.waits.lock().unwrap().pop_front();
+                match said {
+                    Some("works") => {
+                        return Ok(json!({ "timedOut": true, "runId": "r1", "status": "running" }));
+                    }
+                    Some(_) => {
+                        return Err(AgentToolFailure {
+                            code: "orchestration_error",
+                            message: "no route".to_owned(),
+                        });
+                    }
+                    None => {}
+                }
                 let mut over = self.over.subscribe();
                 over.wait_for(|over| *over).await.unwrap();
                 json!({ "timedOut": false, "runId": "r1", "status": "completed" })
@@ -721,7 +738,11 @@ export default workflow(
 "#;
 
 async fn with_far(fake: &Arc<Fake>, far: &Arc<Far>) -> Option<World> {
-    let mut world = with_agents(FAR, fake).await?;
+    with_source(FAR, fake, far).await
+}
+
+async fn with_source(source: &str, fake: &Arc<Fake>, far: &Arc<Far>) -> Option<World> {
+    let mut world = with_agents(source, fake).await?;
     world.outside.agents = Some(Agents {
         linked: Some(far.clone()),
         ..fake.agents()
@@ -757,6 +778,45 @@ async fn an_agent_in_a_linked_environment_is_started_once_and_seen_out_after_a_r
         [json!({ "title": "app", "workspaceRoot": "/there/app" })]
     );
     assert!(fake.launches.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_step_waits_for_a_machine_out_of_reach_and_its_turn_never_runs_twice() {
+    const ROUND: usize = 6;
+    let source = FAR.replace("agent(", "agent.try(").replace(
+        r#"far.value + " on " + far.thread.environment"#,
+        "far.value ?? far.reason",
+    );
+    let down = |rounds: usize| vec!["down"; rounds * ROUND];
+    let lost = "the agent's turn was cut short: Environment laptop refused t3_thread_wait: \
+                no route; its turn may still be running";
+    for (waits, said) in [
+        (down(3), "Done there"),
+        // Seen at work in between: a new drop, not the same one.
+        ([down(3), vec!["works"], down(3)].concat(), "Done there"),
+        (down(4), lost),
+    ] {
+        let (fake, far) = (Fake::new(), Far::new());
+        let count = waits.len();
+        *far.waits.lock().unwrap() = waits.into();
+        far.over.send_replace(true);
+        let Some(world) = with_source(&source, &fake, &far).await else {
+            return;
+        };
+        let run = world.start("k").await;
+        // The tries of one round take a minute, more than `ends` lets pass.
+        for _ in 0..500 {
+            if far.waits.lock().unwrap().is_empty() {
+                break;
+            }
+            world.clock.advance(Duration::from_secs(2)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        world.ends(&run, "completed").await;
+        assert_eq!(world.log(), said, "{count}");
+        assert_eq!(far.calls("t3_thread_launch").len(), 1, "{count}");
+        assert!(far.calls("t3_thread_interrupt").is_empty(), "{count}");
+    }
 }
 
 #[tokio::test]

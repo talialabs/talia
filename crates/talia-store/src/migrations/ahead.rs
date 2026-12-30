@@ -1,7 +1,7 @@
-//! Indexes of upstream's migrations after [`super::HEAD`] that talia has
-//! already, without a row in the ledger.
+//! Indexes that upstream's schema at [`super::HEAD`] does not have: those of its
+//! migrations after it, and one of talia's own. They have no row in the ledger.
 //!
-//! Only what upstream's own migration may still run over later, and what a
+//! Only what upstream's own migrations may still run over later, and what a
 //! talia that does not know it can work with: the ledger ends at `HEAD`, so a
 //! version from before, put back after an update that failed, opens the
 //! database as ever, and needs no copy to go back to.
@@ -33,10 +33,10 @@ const LONGEST: Duration = Duration::from_secs(5);
 const INTERRUPTS: Duration = Duration::from_millis(50);
 
 struct Index {
-    /// The migration of upstream that makes it.
-    id: u32,
+    /// The migration of upstream that makes it. None is talia's own.
+    id: Option<u32>,
     name: &'static str,
-    /// Upstream's statement, byte for byte: the schema keeps it.
+    /// Upstream's statement, byte for byte, where it has one: the schema keeps it.
     sql: &'static str,
     /// The last row of its table.
     last: &'static str,
@@ -59,10 +59,10 @@ const READ_DROPPED: &str = "SELECT aggregate_kind, stream_id, sequence FROM (
     ORDER BY aggregate_kind, stream_id, sequence LIMIT ?4)
   ORDER BY aggregate_kind DESC, stream_id DESC, sequence DESC LIMIT 1";
 
-/// Of upstream's 18a057ef4 and 46297a77e.
-const INDEXES: [Index; 2] = [
+/// The first two are of upstream's 18a057ef4 and 46297a77e.
+const INDEXES: [Index; 3] = [
     Index {
-        id: 185,
+        id: Some(185),
         name: "idx_orch_events_command_id",
         sql: "CREATE INDEX idx_orch_events_command_id
     ON orchestration_events(command_id)
@@ -77,7 +77,7 @@ const INDEXES: [Index; 2] = [
         WHERE command_id IS NULL AND sequence > ?1 AND sequence <= ?2)",
     },
     Index {
-        id: 186,
+        id: Some(186),
         name: "orchestration_v2_projection_messages_resuming_idx",
         sql: "CREATE INDEX orchestration_v2_projection_messages_resuming_idx
     ON orchestration_v2_projection_messages(thread_id, updated_at DESC, message_id DESC)
@@ -92,10 +92,31 @@ const INDEXES: [Index; 2] = [
     FROM orchestration_v2_projection_messages NOT INDEXED
     WHERE rowid > ?1 AND rowid <= ?2 AND role = 'user'",
     },
+    // For the archive, which counts the messages of all its threads: without it
+    // the row of each message is read, all over the file.
+    Index {
+        id: None,
+        name: "talia_messages_counted_idx",
+        sql: "CREATE INDEX talia_messages_counted_idx
+    ON orchestration_v2_projection_messages(thread_id)
+    WHERE streaming = 0 AND role IN ('user', 'assistant')",
+        last: "SELECT IFNULL(MAX(rowid), 0) FROM orchestration_v2_projection_messages",
+        read: "SELECT COUNT(thread_id)
+    FROM orchestration_v2_projection_messages NOT INDEXED
+    WHERE rowid > ?1 AND rowid <= ?2 AND streaming = 0 AND role IN ('user', 'assistant')",
+    },
 ];
 
 // At a pin that has these migrations they run by themselves: take them out here.
-const _: () = assert!(INDEXES[0].id > super::HEAD);
+const _: () = {
+    let mut at = 0;
+    while at < INDEXES.len() {
+        if let Some(id) = INDEXES[at].id {
+            assert!(id > super::HEAD);
+        }
+        at += 1;
+    }
+};
 
 impl Index {
     fn is_there(&self, conn: &Connection) -> rusqlite::Result<bool> {

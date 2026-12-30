@@ -56,7 +56,7 @@ use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
 use crate::store::idle::{Checked, Idle};
 use crate::store::{Direct, Session};
-use crate::transport::{self, Over, Trust};
+use crate::transport::{self, Cut, Over, Trust};
 use crate::wire::{Capabilities, Environment};
 
 /// Said when something else answers at the saved address.
@@ -165,6 +165,11 @@ impl Route {
 
     pub(crate) fn via(&self) -> Via {
         self.account().map_or(Via::Direct, |_| Via::Connect)
+    }
+
+    /// Whether it leads to this computer or stays in this network: a live server answers at once.
+    pub(crate) fn is_near(&self) -> bool {
+        matches!(self.kind, routes::Kind::Loopback | routes::Kind::Lan)
     }
 
     pub(crate) fn is_found(&self) -> bool {
@@ -329,6 +334,7 @@ pub(crate) struct Landed {
     pub(crate) capabilities: Capabilities,
     /// Which release of the server it is ([`Environment::release`]).
     pub(crate) release: Option<String>,
+    pub(crate) cut: Cut,
 }
 
 /// The client's side: it holds the ways to the server and says when the connection is up.
@@ -478,6 +484,7 @@ impl Gate {
             idle: None,
             trust: self.trust.clone(),
             up: self.up.subscribe(),
+            beside: false,
         }
     }
 
@@ -492,7 +499,10 @@ impl Gate {
         &self,
         plan: Plan,
     ) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
-        let dialing = self.dialing();
+        let mut dialing = self.dialing();
+        for (_, keys) in &mut dialing.0 {
+            keys.beside = plan.beside;
+        }
         async move {
             let kinds: Vec<_> = { dialing.0.iter() }.map(|(route, _)| route.kind).collect();
             let (landed, tried) = routes::connect(&dialing, &kinds, &plan).await;
@@ -905,6 +915,8 @@ pub(crate) struct Keys {
     idle: Option<Idle>,
     trust: Trust,
     up: watch::Receiver<u64>,
+    /// See [`Plan::beside`].
+    beside: bool,
 }
 
 #[derive(Clone)]
@@ -1035,8 +1047,9 @@ impl Keys {
             by_key.drop_pass(pass);
         }
         let (Way::Connect(machine), Opens::ByKey(pass)) = (&route.way, &pass) else {
-            let (socket, environment) = opened?;
+            let (socket, environment, cut) = opened?;
             return Ok(Landed {
+                cut,
                 route,
                 socket,
                 release: environment.release(),
@@ -1044,8 +1057,12 @@ impl Keys {
             });
         };
         let opened = opened.map_err(|why| {
-            // The machine may have another address by now, which the next try asks for.
-            machine.drop_pass(pass);
+            // The machine may have another address by now, which the next try asks for. Beside a
+            // connection that may only be slow that is no reason: what goes on there uses it too.
+            let is_bad = matches!(why, Unopened::SignIn(_) | Unopened::OtherServer);
+            if is_bad || !self.beside {
+                machine.drop_pass(pass);
+            }
             // Pairing it anew is not the way out.
             match why {
                 Unopened::SignIn(_) if !machine.is_direct() => {
@@ -1059,8 +1076,9 @@ impl Keys {
                 why => why,
             }
         });
-        let (socket, environment) = opened?;
+        let (socket, environment, cut) = opened?;
         Ok(Landed {
+            cut,
             route,
             socket,
             release: environment.release(),
@@ -1128,7 +1146,7 @@ impl Keys {
     async fn checked(
         &self,
         origin: &str,
-    ) -> Result<(SendRequest<Full<Bytes>>, Environment), Unopened> {
+    ) -> Result<(SendRequest<Full<Bytes>>, Environment, Cut), Unopened> {
         let failed = |error: &dyn std::fmt::Display| {
             let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
             Unopened::Failed(error.into())
@@ -1136,7 +1154,7 @@ impl Keys {
         let url = Url::parse(origin).map_err(|error| failed(&error))?;
         let trust = self.way().trust(&self.trust);
         let checking = async {
-            let socket = transport::open(&url, &trust)
+            let (socket, cut) = transport::open_to_cut(&url, &trust)
                 .await
                 .map_err(|error| failed(&error))?;
             let (mut sender, connection) =
@@ -1178,7 +1196,7 @@ impl Keys {
             if environment.environment_id != self.environment_id() {
                 return Err(Unopened::OtherServer);
             }
-            Ok((sender, environment))
+            Ok((sender, environment, cut))
         };
         tokio::time::timeout(CHECK_PATIENCE, checking)
             .await
@@ -1190,7 +1208,7 @@ impl Keys {
         let origin = self.origin();
         let checked = tokio::time::timeout(CHECK, self.checked(&origin)).await;
         let checked = checked.unwrap_or_else(|_| Err(Unopened::Failed(silent())));
-        checked.map(|(_, environment)| environment)
+        checked.map(|(_, environment, _)| environment)
     }
 
     /// Sends on the connection that was checked. `while_up` says whether the client's own connection
@@ -1201,12 +1219,13 @@ impl Keys {
         mut request: Request<Full<Bytes>>,
         version: Option<i64>,
         while_up: bool,
-    ) -> Result<(Response<Incoming>, Environment, Checked), Unsent> {
+    ) -> Result<(Response<Incoming>, Environment, Checked, Cut), Unsent> {
         for _ in 0..TRIES {
             if while_up {
                 self.up().map_err(Unsent::Words)?;
             }
-            let (sender, environment) = self.checked(origin).await.map_err(Unsent::Unopened)?;
+            let checked = self.checked(origin).await;
+            let (sender, environment, cut) = checked.map_err(Unsent::Unopened)?;
             let mut one = Checked::now(origin, sender);
             let theirs = environment.orchestration_protocol_version;
             if let Some(ours) = version
@@ -1225,7 +1244,7 @@ impl Keys {
             }
             self.way().may_be_sent().map_err(Unsent::Words)?;
             match one.sender.try_send_request(request).await {
-                Ok(answer) => return Ok((answer, environment, one)),
+                Ok(answer) => return Ok((answer, environment, one, cut)),
                 Err(mut error) => match error.take_message() {
                     Some(unsent) => request = unsent,
                     None => return Err(Unsent::Lost(error.into_error().to_string())),
@@ -1341,7 +1360,7 @@ impl Keys {
                     opened = keys.checked(&origin) => opened,
                     () = keys.lost_after(up) => return,
                 };
-                if let Ok((sender, _)) = opened {
+                if let Ok((sender, ..)) = opened {
                     coming.arrive(Checked::now(&origin, sender)).await;
                 }
             });
@@ -1411,7 +1430,7 @@ impl Keys {
         request: Request<Full<Bytes>>,
     ) -> Result<Response<Incoming>, Unanswered> {
         let sent = self.on_checked(origin, request, None, true).await;
-        let (answer, _, one) = sent.map_err(|error| match error {
+        let (answer, _, one, _) = sent.map_err(|error| match error {
             Unsent::Words(why) => Unanswered::NotSent(why),
             Unsent::Unopened(why) => Unanswered::NotSent(why.words()),
             Unsent::Lost(why) => Unanswered::Lost(why),
@@ -1501,7 +1520,7 @@ impl Keys {
         let keys = self.pinned();
         // `http` to `ws`, `https` to `wss`.
         let address = format!("{}{path}", keys.origin().replacen("http", "ws", 1));
-        let (socket, _) = { keys.upgrade_while(&address, signed, None, true, false) }.await?;
+        let (socket, ..) = { keys.upgrade_while(&address, signed, None, true, false) }.await?;
         Ok(socket)
     }
 
@@ -1558,7 +1577,7 @@ impl Keys {
         &self,
         address: &str,
         packed: bool,
-    ) -> Result<(Socket, Environment), Unopened> {
+    ) -> Result<(Socket, Environment, Cut), Unopened> {
         let version = Some(PROTOCOL);
         { self.upgrade_while(address, true, version, false, packed) }.await
     }
@@ -1570,7 +1589,7 @@ impl Keys {
         version: Option<i64>,
         while_up: bool,
         packed: bool,
-    ) -> Result<(Socket, Environment), Unopened> {
+    ) -> Result<(Socket, Environment, Cut), Unopened> {
         let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string().into());
         let (mut parts, ()) = address
             .into_client_request()
@@ -1591,7 +1610,7 @@ impl Keys {
         let request = Request::from_parts(parts, Full::<Bytes>::default());
         let mut opens = self.pass().await?;
         let mut again = signed;
-        let (mut answer, environment) = loop {
+        let (mut answer, environment, cut) = loop {
             let mut request = request.clone();
             let headers = request.headers_mut();
             // The session may have another address than when `address` was written.
@@ -1606,7 +1625,7 @@ impl Keys {
             signing.map_err(|why| Unopened::Failed(Failure::new(why, Stop::at(Hop::Device))))?;
             let origin = opens.origin();
             let answered = self.on_checked(origin, request, version, while_up).await;
-            let (answer, environment, _) = answered.map_err(|error| match error {
+            let (answer, environment, _, cut) = answered.map_err(|error| match error {
                 Unsent::Words(why) => Unopened::Failed(why.into()),
                 Unsent::Lost(why) => Unopened::Failed(Failure::new(why, Stop::UNREACHABLE)),
                 Unsent::Unopened(why) => why,
@@ -1618,7 +1637,7 @@ impl Keys {
                 opens = another?;
                 continue;
             }
-            break (answer, environment);
+            break (answer, environment, cut);
         };
         let says = |name| answer.headers().contains_key(name);
         match answer.status() {
@@ -1646,7 +1665,7 @@ impl Keys {
             Box::new(stream)
         };
         let socket = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
-        Ok((socket, environment))
+        Ok((socket, environment, cut))
     }
 
     /// Why the server did not take the session. One that is bound to this device's key ends without
@@ -1816,7 +1835,7 @@ mod tests {
                     !header || NAMES_IT.contains(&name.as_str()),
                     "{name} writes the header itself"
                 );
-                if text.contains("transport::open(") {
+                if text.contains("transport::open") {
                     found.push(name);
                 }
             }

@@ -20,6 +20,8 @@ const EVENT_OVERHEAD: usize = 128;
 /// Output within this long of a batch joins the next one, so a keystroke's echo
 /// goes at once and a burst is not framed piece by piece.
 const WINDOW: Duration = Duration::from_millis(10);
+/// Less than this is soon with the client, so nobody waits for it.
+const WORTH_SKIPPING: usize = 256 * 1024;
 
 /// What an event costs in the queue: every field whose size varies.
 #[must_use]
@@ -59,6 +61,15 @@ struct Queue {
     overflowed: bool,
     /// When output may next go out without waiting.
     deadline: Duration,
+}
+
+impl Queue {
+    fn drop_all(&mut self) {
+        self.events.clear();
+        self.bytes = 0;
+        self.urgent = 0;
+        self.overflowed = true;
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -129,15 +140,25 @@ impl OutputQueue {
         // One snapshot must fit even when its history fills the budget.
         let first = queue.events.front().map_or(0, |(_, size)| *size);
         if queue.bytes - first > self.limit {
-            queue.events.clear();
-            queue.bytes = 0;
-            queue.urgent = 0;
-            queue.overflowed = true;
+            queue.drop_all();
         }
         let kept = !queue.overflowed;
         drop(queue);
         self.ready.notify_one();
         kept
+    }
+
+    /// Drops what waits when a snapshot of `snapshot` bytes tells it sooner.
+    /// The reader then hears of it as if the queue had overflowed.
+    pub fn skip(&self, snapshot: usize) -> bool {
+        let mut queue = self.lock();
+        if queue.overflowed || queue.bytes < WORTH_SKIPPING || queue.bytes / 2 < snapshot {
+            return false;
+        }
+        queue.drop_all();
+        drop(queue);
+        self.ready.notify_one();
+        true
     }
 
     /// The next events for the client. Safe to drop while waiting.

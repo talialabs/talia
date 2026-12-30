@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Instant;
 
 use base64::Engine as _;
 use serde_json::{Map, Value};
@@ -155,10 +156,11 @@ impl ShellReader {
                 ids: Some(part),
                 ..Select::default()
             };
-            let read = self
-                .store
-                .read(move |conn| read::shells(conn, &part).map(drop));
-            async move { read.await.is_ok() }
+            let read = self.store.read(move |conn| {
+                let begun = Instant::now();
+                read::shells(conn, &part).map(|_| begun.elapsed())
+            });
+            async move { read.await.ok() }
         })
         .await
     }

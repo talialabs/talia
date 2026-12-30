@@ -48,7 +48,7 @@ async fn slow(moves: bool) -> (Link, Server) {
 }
 
 /// The next request that is not for the thread list: its id, method and payload.
-async fn asked(server: &mut Server) -> (String, String, Value) {
+pub(in crate::client) async fn asked(server: &mut Server) -> (String, String, Value) {
     while let Some(Ok(frame)) = server.next().await {
         let mut said: Value = serde_json::from_str(&frame.into_text().unwrap()).unwrap();
         if said["_tag"] == "Request" && said["tag"] != "orchestration.subscribeShell" {
@@ -61,7 +61,7 @@ async fn asked(server: &mut Server) -> (String, String, Value) {
     panic!("the client has gone");
 }
 
-async fn say(server: &mut Server, frame: Value) {
+pub(in crate::client) async fn say(server: &mut Server, frame: Value) {
     server.send(Frame::text(frame.to_string())).await.unwrap();
 }
 
@@ -83,6 +83,8 @@ fn large() -> Action {
 #[tokio::test(start_paused = true)]
 async fn a_picture_on_a_slow_link_stops_neither_reading_nor_stop_and_is_given_its_time() {
     let (mut worker, actions, mut said) = worker();
+    // It moves: nothing else is opened beside it.
+    worker.spares.forbid();
     let (mut link, mut server) = slow(true).await;
     let (_pages, mut incoming) = mpsc::unbounded_channel();
     let follow = Follow::always("subscribeServerConfig", json!({}));
@@ -143,7 +145,7 @@ async fn a_long_message_that_no_longer_moves_holds_the_connection_no_longer() {
     let ended = worker.converse(&mut link, &mut incoming).await;
     assert!(matches!(ended, Ended::Lost(reason) if reason == "The server stopped answering."));
     assert!(
-        began.elapsed() < Duration::from_secs(40),
+        began.elapsed() < Duration::from_secs(20),
         "{:?}",
         began.elapsed()
     );

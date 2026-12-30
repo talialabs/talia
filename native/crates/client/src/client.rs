@@ -17,6 +17,7 @@ mod outbox;
 mod posted;
 mod receive;
 mod run;
+mod silence;
 mod wake;
 mod ways;
 
@@ -27,6 +28,7 @@ use opened::Opened;
 use outbox::{Outbox, Wrote};
 use run::Run;
 pub use run::{RunView, Script};
+use silence::{Doubt, Spares};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
@@ -37,8 +39,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use futures_util::StreamExt as _;
 use futures_util::stream::SplitStream;
-use futures_util::{FutureExt as _, StreamExt as _};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
@@ -79,10 +81,6 @@ use crate::vcs::{self, Changes};
 use crate::wire::{HistoryPage, ShellItem, ThreadItem, VcsEvent};
 use details::Details;
 
-/// The web app's: a `Ping` after this long without a frame…
-const PING_AFTER: Duration = Duration::from_secs(10);
-/// …and no answer for this long is the end of the socket.
-const PING_TIMEOUT: Duration = Duration::from_secs(15);
 /// As long as upstream waits for a message to be taken.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 /// Upstream gives the pictures of a message no time limit: a slow link takes what it takes, and a
@@ -583,6 +581,7 @@ impl Client {
             kept,
             watches: Watches::default(),
             wakes: Wakes::default(),
+            spares: Spares::default(),
             ways: Ways::default(),
             posting: Arc::default(),
             hurried: false,
@@ -748,6 +747,7 @@ struct Worker {
     kept: Option<Keeper>,
     watches: Watches,
     wakes: Wakes,
+    spares: Spares,
     ways: Ways,
     /// Held by every request beside the socket that is not asked again when that ends.
     posting: Arc<()>,
@@ -769,10 +769,14 @@ struct Link {
     conversation: Conversation,
     shell: RequestId,
     heard: Instant,
-    /// A ping is out: something has to arrive until then.
-    answer_by: Option<Instant>,
-    /// The ping was sent for a [`Wake`].
-    woken: bool,
+    /// The server has said something on it.
+    proven: bool,
+    /// The first request since something was heard.
+    asked: Option<Instant>,
+    /// A ping is out.
+    doubt: Option<Doubt>,
+    /// How many wakes there were on it.
+    wakes: u64,
     /// The server can stream what a command prints.
     follows_output: bool,
     pages: mpsc::UnboundedSender<Page>,
@@ -1168,8 +1172,9 @@ impl Worker {
         loop {
             match self.stay(landed, tried.take()).await? {
                 Stayed::Ended(event) => return Ok(event),
-                Stayed::Switch(next) => {
+                Stayed::Switch(next, how) => {
                     landed = *next;
+                    tried = how;
                     // Nothing failed: the waiting times begin anew.
                     self.state = State::START;
                 }
@@ -1178,7 +1183,7 @@ impl Worker {
     }
 
     /// Stays connected until the socket ends. `tried`: the attempt that opened it, none for one
-    /// that takes the place of another.
+    /// over a better way that takes the place of another.
     async fn stay(&mut self, landed: Landed, tried: Option<Tried>) -> Result<Stayed, Closed> {
         let since = Instant::now();
         let failures = match &self.state {
@@ -1191,6 +1196,7 @@ impl Worker {
             socket,
             capabilities,
             release,
+            cut,
         } = landed;
         if let Some(kept) = &mut self.kept {
             kept.reached(release.map(|release| format!("{release} {}", opened::subscription(""))));
@@ -1209,6 +1215,15 @@ impl Worker {
         link.follows_output = capabilities.command_output_streaming == Some(true);
         self.installation = capabilities.server_installation;
         let ended = self.converse(&mut link, &mut incoming).await;
+        // Only an attempt that follows at once goes on with it.
+        if !matches!(ended, Ended::Stale) {
+            self.spares.give_up();
+        }
+        // What was pressed is told as lost, or asked once more on the next one. The system would
+        // still send it, and a "Stop" that comes a minute late ends another turn.
+        if !matches!(ended, Ended::Closed | Ended::Switch(_)) {
+            cut.cut();
+        }
         self.gate.close();
         drop(fresh);
         if let Some(kept) = &mut self.kept {
@@ -1248,8 +1263,12 @@ impl Worker {
             Ended::Switch(next) => {
                 // What was written last still leaves.
                 tokio::spawn(link.out.close());
-                Ok(Stayed::Switch(next))
+                Ok(Stayed::Switch(next, None))
             }
+            // What may be asked twice is asked on the new one. The old one is thrown away with what
+            // the system holds of it; what a program in between has (ssh, a tunnel) or the network
+            // cannot be called back.
+            Ended::Replaced(next, tried) => Ok(Stayed::Switch(next, Some(tried))),
         }
     }
 
@@ -1271,7 +1290,7 @@ impl Worker {
             // While a long message goes out, what was pressed since has not left yet.
             let deadline = self.commands.iter().map(|command| command.deadline).min();
             let deadline = deadline.filter(|_| !link.out.busy());
-            let silence = link.answer_by.unwrap_or(link.heard + PING_AFTER);
+            let silence = self.silence(link);
             let write = self.kept.as_ref().and_then(Keeper::due);
             let settling = self.settling();
             // Streams that failed.
@@ -1286,7 +1305,7 @@ impl Worker {
                         self.start_over();
                         Ok(())
                     }
-                    Wrote::Broke(reason) => Err(Ended::Lost(reason)),
+                    Wrote::Broke(reason) => Err(self.broke(link, reason)),
                 },
                 action = self.inbox.recv() => match action {
                     Some(action) => self.act(link, action).await,
@@ -1296,24 +1315,16 @@ impl Worker {
                     self.turn_page(page);
                     Ok(())
                 }
-                () = tokio::time::sleep_until(silence) => {
-                    // What has arrived meanwhile counts first.
-                    if let Some(frame) = link.socket.next().now_or_never() {
-                        self.hear(link, frame).await
-                    } else if link.answer_by.is_none() {
-                        link.answer_by = Some(Instant::now() + PING_TIMEOUT);
-                        link.send(Conversation::ping()).await
-                    } else if link.out.holds() > Instant::now() {
-                        link.answer_by = Some(link.out.holds());
-                        Ok(())
-                    } else if link.woken {
-                        Err(Ended::Stale)
-                    } else {
-                        Err(Ended::Lost("The server stopped answering.".to_owned()))
-                    }
+                () = tokio::time::sleep_until(silence) => self.mind_silence(link).await,
+                dialed = self.spares.came() => {
+                    self.take_spare(link, dialed);
+                    Ok(())
                 }
                 // The next try says so.
-                () = self.gate.over() => Err(Ended::Stale),
+                () = self.gate.over() => {
+                    self.spares.give_up();
+                    Err(Ended::Stale)
+                }
                 came = self.ways.came() => match came {
                     Came::Looked(looked, there) => {
                         self.take_looked(looked);
@@ -1365,16 +1376,23 @@ impl Worker {
         link: &mut Link,
         frame: Option<Result<Frame, SocketError>>,
     ) -> Result<(), Ended> {
-        link.heard = Instant::now();
-        link.answer_by = None;
-        link.woken = false;
         match frame {
-            Some(Ok(Frame::Text(text))) => self.receive(link, &text).await,
-            Some(Ok(Frame::Close(_))) | None => {
-                Err(Ended::Lost("The server closed the connection.".to_owned()))
+            Some(Ok(Frame::Text(text))) => {
+                self.settle_doubt(link, None);
+                self.receive(link, &text).await
             }
-            Some(Ok(_)) => Ok(()),
-            Some(Err(error)) => Err(Ended::Lost(error.to_string())),
+            Some(Ok(Frame::Close(_))) | None => {
+                Err(self.broke(link, "The server closed the connection.".to_owned()))
+            }
+            Some(Ok(other)) => {
+                let mark = match &other {
+                    Frame::Pong(mark) => Some(&**mark),
+                    _ => None,
+                };
+                self.settle_doubt(link, mark);
+                Ok(())
+            }
+            Some(Err(error)) => Err(self.broke(link, error.to_string())),
         }
     }
 
@@ -1659,13 +1677,15 @@ enum Ended {
     Stale,
     /// Another one is open over a better way.
     Switch(Box<Landed>),
+    /// This one is silent, and another one is open.
+    Replaced(Box<Landed>, Tried),
 }
 
 /// What comes after a connection.
 enum Stayed {
     Ended(connection::Event),
-    /// The next one, which is open.
-    Switch(Box<Landed>),
+    /// The next one, which is open. With the attempt that opened it, where the one before was dead.
+    Switch(Box<Landed>, Option<Tried>),
 }
 
 impl Link {
@@ -1677,8 +1697,10 @@ impl Link {
             conversation,
             shell: 0,
             heard: Instant::now(),
-            answer_by: None,
-            woken: false,
+            proven: false,
+            asked: None,
+            doubt: None,
+            wakes: 0,
             follows_output: false,
             pages,
         }
@@ -1698,6 +1720,7 @@ impl Link {
     async fn request(&mut self, method: &str, payload: &Value) -> Result<RequestId, Ended> {
         let (id, text) = self.conversation.request(method, payload);
         self.send(text).await?;
+        self.asked.get_or_insert_with(Instant::now);
         Ok(id)
     }
 

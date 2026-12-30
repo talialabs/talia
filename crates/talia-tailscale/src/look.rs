@@ -90,7 +90,7 @@ async fn publishable(
              talia to the whole internet, so nothing is published."
         )
     };
-    let (holder, funnel) = { tailscale.port(port, target).await }.map_err(|_| unread())?;
+    let (holder, funnel, _) = { tailscale.port(port, target).await }.map_err(|_| unread())?;
     if holder == RootHolder::Other {
         return Err(format!(
             "Tailscale already serves something else on port {port}. Choose another port."

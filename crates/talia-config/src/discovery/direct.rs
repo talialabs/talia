@@ -2,12 +2,11 @@
 //! (`environment/DirectEndpoints.ts`). They are only told; the server listens
 //! where its options say.
 //!
-//! The address `tailscale serve` gives is not here: the option for it is not
-//! built.
+//! The address `tailscale serve` gives is added in `config.rs`.
 
 use std::collections::HashSet;
 use std::fs;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -88,6 +87,31 @@ pub fn bound_endpoints(bound: &Bound<'_>) -> Vec<Value> {
             json!({ "kind": kind, "httpBaseUrl": url })
         })
         .collect()
+}
+
+/// Leaves out the addresses at which Tailscale Serve answers in the server's
+/// place. Serve at the server's own `port` takes every connection from the
+/// tailnet there and wants TLS, so plain http gets a 400.
+pub fn drop_shadowed(endpoints: &mut Vec<Value>, served: &str, port: u16) {
+    if !served.trim_end_matches('/').ends_with(&format!(":{port}")) {
+        return;
+    }
+    let known = endpoints.iter().any(|e| e["kind"] == "tailnet");
+    let of_tailnet = |url: &str| {
+        let host = url
+            .strip_prefix("http://")
+            .and_then(|rest| rest.split_once(':'));
+        host.and_then(|(host, _)| host.parse::<Ipv4Addr>().ok())
+            .is_some_and(|ip| ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
+    };
+    endpoints.retain(|endpoint| {
+        if known {
+            return endpoint["kind"] != "tailnet";
+        }
+        // Tailscale's interface was not told apart (on a Mac without IPv6):
+        // only the number is left. Other networks use these numbers too.
+        !endpoint["httpBaseUrl"].as_str().is_some_and(of_tailnet)
+    });
 }
 
 /// Whether `name` leads to a network card, itself or through the devices under

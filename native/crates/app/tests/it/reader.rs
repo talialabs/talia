@@ -392,6 +392,34 @@ fn a_keybindings_file_that_cannot_be_read_is_warned_of_once() {
     assert_eq!(told(&mut runtime, broken("expected a list")), 2);
 }
 
+#[test]
+fn a_server_that_was_frozen_says_so_once() {
+    let folder = folder();
+    let mut runtime = window(&folder, "tools");
+    let connected = |runtime: &mut Runtime<App>, freeze: Option<&str>, version: &str| {
+        let mut config = json!({"environment": {"label": "Workshop", "version": version}});
+        if let Some(at) = freeze {
+            config["lastEventLoopStall"] =
+                json!({"detectedAt": at, "durationMs": 7000, "cpuCount": 8});
+        }
+        let event = json!({"type": "snapshot", "config": config});
+        runtime.update(move |app, _| app.main_mut().expect("a window").configured(&event));
+        pass(runtime, 0);
+        let said = runtime.state.main().expect("a window").notices_said();
+        said.into_iter()
+            .filter(|(_, title, _)| title == "Workshop froze for 7s")
+            .count()
+    };
+    assert_eq!(connected(&mut runtime, None, "1"), 0);
+    let first = Some("2026-06-01T12:04:00.000Z");
+    assert_eq!(connected(&mut runtime, first, "1"), 1);
+    // The next connections within five minutes hear of the same one.
+    assert_eq!(connected(&mut runtime, None, "1"), 1);
+    assert_eq!(connected(&mut runtime, first, "2"), 1, "not twice");
+    let second = Some("2026-06-01T12:08:00.000Z");
+    assert_eq!(connected(&mut runtime, second, "2"), 2);
+}
+
 fn focused(runtime: &Runtime<App>) -> Option<String> {
     let mut path = None;
     let elements = runtime.elements().into_iter();

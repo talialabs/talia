@@ -6,12 +6,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use futures_util::{SinkExt as _, StreamExt as _};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep};
+use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as Frame;
+use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::*;
-use crate::client::calls::tests::{Server, link, worker};
+use crate::client::calls::tests::{link, worker};
 use crate::connection::Event as Connection;
 
 /// The clock on the wall, which the returned number sets forward by seconds.
@@ -25,7 +28,7 @@ pub(in crate::client) fn wall(worker: &mut Worker) -> Arc<AtomicU64> {
 }
 
 /// Reads until a ping arrives.
-async fn pinged(server: &mut Server) {
+async fn pinged<S: AsyncRead + AsyncWrite + Unpin>(server: &mut WebSocketStream<S>) {
     while let Some(Ok(frame)) = server.next().await {
         if frame
             .into_text()
@@ -87,7 +90,10 @@ async fn a_machine_that_slept_without_saying_so_is_seen_by_its_clocks() {
 async fn a_socket_that_is_silent_after_a_wake_is_given_up_soon() {
     let (mut worker, actions, _said) = worker();
     let _ahead = wall(&mut worker);
-    let (mut link, mut server) = link().await;
+    let (mut link, server) = link().await;
+    // It hears all and what it says goes nowhere: the library answers a socket's own ping by itself.
+    let silent = tokio::io::join(server.into_inner(), tokio::io::sink());
+    let mut server = WebSocketStream::from_raw_socket(silent, Role::Server, None).await;
     let (_pages, mut incoming) = mpsc::unbounded_channel();
     let began = Instant::now();
     actions.send(Action::Wake(Wake::Slept)).unwrap();

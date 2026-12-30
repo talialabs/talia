@@ -16,8 +16,9 @@ mod probe;
 pub mod serve;
 mod serving;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use talia_prims::Clock;
@@ -41,6 +42,8 @@ const SERVE_TIMEOUT: Duration = Duration::from_secs(10);
 pub struct Tailscale {
     program: PathBuf,
     pub(crate) clock: Arc<dyn Clock>,
+    /// The former names of the machine that the log has named.
+    told: Arc<Mutex<HashSet<String>>>,
 }
 
 impl Tailscale {
@@ -53,7 +56,12 @@ impl Tailscale {
     /// Another program in its place.
     #[must_use]
     pub fn with_program(program: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { program, clock }
+        let told = Arc::default();
+        Self {
+            program,
+            clock,
+            told,
+        }
     }
 
     async fn output(
@@ -65,10 +73,22 @@ impl Tailscale {
         command::run(&*self.clock, &self.program, subcommand, arguments, limit).await
     }
 
-    /// `tailscale status --json`.
+    /// `tailscale status --json`, without the other machines: on a large
+    /// tailnet that list alone can outlast the limit.
     pub async fn status(&self) -> Result<parse::Status, Error> {
-        let arguments = ["status", "--json"].map(str::to_owned);
-        let text = self.output("status", &arguments, STATUS_TIMEOUT).await?;
+        let arguments = ["status", "--json", "--peers=false"].map(str::to_owned);
+        let text = match self.output("status", &arguments, STATUS_TIMEOUT).await {
+            // A program from before the option says so and ends; no pattern of
+            // ours knows the words.
+            Err(Error::Exit {
+                diagnostic: None | Some(Diagnostic::Unknown),
+                ..
+            }) => {
+                let plain = &arguments[..2];
+                self.output("status", plain, STATUS_TIMEOUT).await?
+            }
+            said => said?,
+        };
         parse::status(&text).ok_or(Error::Status)
     }
 
@@ -133,29 +153,32 @@ impl Tailscale {
         parse::funnel_on(&text, &format!("{name}:{serve_port}")).ok_or(Error::Status)
     }
 
-    /// `readTailscaleServeRootHolder`; but where a route of ours and another, live
-    /// or dead, hold the port, as after the machine got a new name, ours counts
-    /// only under the current name. Upstream takes the port for ours and
-    /// overwrites a live one. [`Error::Unnamed`] if that name cannot be asked.
+    /// `readTailscaleServeRootHolder`: a route of ours counts only under the name
+    /// the machine has now. One under a former name serves nobody, so where it is
+    /// alone the port is [`RootHolder::Nobody`]'s. Upstream still takes it for
+    /// ours where another, live or dead, holds the port, and overwrites a live
+    /// one. Where the name cannot be had, a route of ours alone counts;
+    /// [`Error::Unnamed`] if there is another and `tailscale status` fails.
     pub async fn root_holder(
         &self,
         serve_port: u16,
         target: &parse::Target,
     ) -> Result<RootHolder, Error> {
         let text = self.serve_status().await?;
-        self.holder_in(&text, serve_port, target).await
+        Ok(self.holder_in(&text, serve_port, target).await?.0)
     }
 
-    /// The same, and whether Funnel is on for the port: None if that cannot be
-    /// read.
+    /// The same, whether Funnel is on for the port (None if that cannot be
+    /// read), and the status if it was asked for.
     async fn port(
         &self,
         serve_port: u16,
         target: &parse::Target,
-    ) -> Result<(RootHolder, Option<bool>), Error> {
+    ) -> Result<(RootHolder, Option<bool>, Option<parse::Status>), Error> {
         let text = self.serve_status().await?;
         let funnel = parse::funnel_on_port(&text, serve_port);
-        Ok((self.holder_in(&text, serve_port, target).await?, funnel))
+        let (holder, status) = self.holder_in(&text, serve_port, target).await?;
+        Ok((holder, funnel, status))
     }
 
     async fn holder_in(
@@ -163,10 +186,10 @@ impl Tailscale {
         text: &str,
         serve_port: u16,
         target: &parse::Target,
-    ) -> Result<RootHolder, Error> {
+    ) -> Result<(RootHolder, Option<parse::Status>), Error> {
         let holders = parse::root_holders(text, serve_port, target).ok_or(Error::Status)?;
         if holders.is_empty() {
-            return Ok(RootHolder::Nobody);
+            return Ok((RootHolder::Nobody, None));
         }
         let mut dead = Vec::new();
         let (mut ours, mut taken) = (false, false);
@@ -188,39 +211,47 @@ impl Tailscale {
                 }
             }
         }
-        let mixed = taken || !dead.is_empty();
-        if ours && (!mixed || self.ours_by_name(text, serve_port, target).await?) {
-            return Ok(RootHolder::Ours);
+        let mut status = None;
+        if ours {
+            status = self.status().await.ok();
+            let name = status.as_ref().and_then(|it| it.magic_dns_name.as_deref());
+            match name {
+                Some(name) => {
+                    let (current, former): (Vec<_>, Vec<_>) = our_names(text, serve_port, target)
+                        .into_iter()
+                        .partition(|host| host.eq_ignore_ascii_case(name));
+                    self.tell_former(serve_port, former);
+                    if !current.is_empty() {
+                        return Ok((RootHolder::Ours, status));
+                    }
+                }
+                None if !taken && dead.is_empty() => return Ok((RootHolder::Ours, status)),
+                None if status.is_none() => return Err(Error::Unnamed),
+                None => {}
+            }
         }
-        Ok(if taken {
+        let holder = if taken {
             RootHolder::Other
+        } else if dead.is_empty() {
+            RootHolder::Nobody
         } else {
             RootHolder::Dead(dead.join(", "))
-        })
+        };
+        Ok((holder, status))
     }
 
-    /// Whether a route of ours sits under the name the machine has now, which
-    /// is the one a visitor uses.
-    async fn ours_by_name(
-        &self,
-        routes: &str,
-        serve_port: u16,
-        target: &parse::Target,
-    ) -> Result<bool, Error> {
-        let status = self.status().await.map_err(|_| Error::Unnamed)?;
-        let (Some(name), Some(routes)) = (status.magic_dns_name, parse::routes_to(routes, target))
-        else {
-            return Ok(false);
-        };
-        Ok(routes.iter().any(|route| {
-            route.serve_port == i64::from(serve_port)
-                && route.mount.as_deref() == Some("/")
-                && route.owner.is_none()
-                && route
-                    .host
-                    .as_deref()
-                    .is_some_and(|host| host.eq_ignore_ascii_case(&name))
-        }))
+    /// Says once of each route of ours that a former name of the machine left.
+    fn tell_former(&self, serve_port: u16, names: Vec<String>) {
+        let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        for name in names {
+            if told.insert(name.clone()) {
+                tracing::warn!(
+                    serve_port,
+                    "A Tailscale Serve route of talia's is still there under {name}, not the name \
+                     this machine has now; it is left as it is"
+                );
+            }
+        }
     }
 
     /// `NetService.hasListenerOnHost`.
@@ -246,6 +277,18 @@ impl Tailscale {
         };
         talia_prims::timeout(&*self.clock, Duration::from_secs(3), asked).await?
     }
+}
+
+/// The names under which a route of ours sits at the root of `serve_port`. A
+/// visitor uses only the one the machine has now.
+fn our_names(routes: &str, serve_port: u16, target: &parse::Target) -> Vec<String> {
+    let routes = parse::routes_to(routes, target).unwrap_or_default();
+    let at_root = routes.into_iter().filter(|route| {
+        route.serve_port == i64::from(serve_port)
+            && route.mount.as_deref() == Some("/")
+            && route.owner.is_none()
+    });
+    at_root.filter_map(|route| route.host).collect()
 }
 
 /// Who answers at the root of a Serve port.

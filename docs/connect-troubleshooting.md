@@ -23,7 +23,9 @@ Talia Connect knows the machine, but no tunnel comes from it. Most often it is a
 1. Wake the machine, and look whether it is on the internet.
 2. Run `talia connect status` there. If it says that talia does not run, start it: `talia service restart`, or open
    the app.
-3. If talia runs and the tunnel does not come up, read the next heading.
+3. If talia runs and the tunnel does not come up, read the next heading. A tunnel that has not connected for some
+   minutes although the port is open is called stuck: talia then asks Talia Connect for it again by itself. If it
+   stays, look in `~/.talia/userdata/logs/talia.log`, and at any antivirus or proxy that inspects TLS.
 
 A tunnel that was only just switched on takes a minute or two.
 
@@ -40,8 +42,8 @@ web pages still open.
 
 ## The tunnel works, but talia does not answer
 
-The request came as far as the machine, and talia there gave no answer, or one that makes no sense. It may be
-starting, or it has stopped.
+The request came as far as the machine, and talia there gave no answer, one that makes no sense, or said that
+something went wrong in it. It may be starting, or it has stopped.
 
 1. Restart it: `talia service restart`, or quit the app on that machine and open it again.
 2. Run `talia connect status`.
@@ -55,7 +57,9 @@ Talia Connect gives each machine an address of its own. It was not found, or nob
 2. A new address can take some minutes. A network that asked for it too early may remember for about 30 minutes that
    there is none.
 3. If only this one network has the trouble, its DNS, VPN or proxy is the likely reason.
-4. If the address no longer leads to the machine, link it again: switch Talia Connect off and on in
+4. An address that public DNS no longer has is published again: the machine notices after some minutes and asks
+   for it. That can take half an hour more.
+5. If the address no longer leads to the machine, link it again: switch Talia Connect off and on in
    **Settings > Sharing & access**, or run `talia connect` there.
 
 ## This device can't reach Talia Connect

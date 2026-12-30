@@ -134,19 +134,20 @@ fn older_page(
 }
 
 /// `countArchivedThreadMessages`: the settled user and assistant messages of
-/// each archived thread that has any.
+/// each archived thread that has any. What it asks of a message is what the
+/// store's `talia_messages_counted_idx` is made for.
+const MESSAGE_COUNTS: &str = "SELECT message.thread_id, COUNT(*)
+ FROM orchestration_v2_projection_messages AS message
+ INNER JOIN orchestration_v2_projection_threads AS thread
+   ON thread.thread_id = message.thread_id
+ WHERE thread.archived_at IS NOT NULL
+   AND thread.deleted_at IS NULL
+   AND message.streaming = 0
+   AND message.role IN ('user', 'assistant')
+ GROUP BY message.thread_id";
+
 fn message_counts(conn: &Connection) -> Result<HashMap<String, i64>, ReadError> {
-    let mut statement = conn.prepare_cached(
-        "SELECT message.thread_id, COUNT(*)
-         FROM orchestration_v2_projection_messages AS message
-         INNER JOIN orchestration_v2_projection_threads AS thread
-           ON thread.thread_id = message.thread_id
-         WHERE thread.archived_at IS NOT NULL
-           AND thread.deleted_at IS NULL
-           AND message.streaming = 0
-           AND message.role IN ('user', 'assistant')
-         GROUP BY message.thread_id",
-    )?;
+    let mut statement = conn.prepare_cached(MESSAGE_COUNTS)?;
     let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<talia_store::rusqlite::Result<_>>()?)
 }
@@ -340,6 +341,22 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+
+    /// Without it the archive of a large home reads each message's row.
+    #[test]
+    fn the_messages_are_counted_in_their_index() {
+        let conn = talia_store::empty_at_head().unwrap();
+        let mut plan = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {MESSAGE_COUNTS}"))
+            .unwrap();
+        let steps: Vec<String> = plan
+            .query_map([], |row| row.get(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let index = "talia_messages_counted_idx";
+        assert!(steps.iter().any(|step| step.contains(index)), "{steps:?}");
+    }
 
     /// `tests/upstream/message-counts.mjs` records what the redesign's query
     /// counts over these rows.
