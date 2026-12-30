@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::Event;
 use talia_native_client::wire::ContextUsage;
 
 use crate::app::App;
@@ -28,6 +29,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("limits-unknown-dark", |app| unknown(app, true)),
     ("limits-never", |app| never(app, false)),
     ("limits-never-dark", |app| never(app, true)),
+    ("limits-kept", |app| kept(app, false)),
+    ("limits-kept-dark", |app| kept(app, true)),
     ("limits-access", |app| access(app, false)),
     ("limits-access-dark", |app| access(app, true)),
 ];
@@ -86,6 +89,22 @@ fn plain(app: &mut App, dark: bool, used: u8, weekly: u8) {
     let provider = claude(limits(&[session(used), week(weekly)]));
     let context = Some(u64::from(used) * 2_000);
     card(app, dark, provider, json!([]), context);
+}
+
+/// A start before the server has spoken, with what this device kept: the effort is there and cannot
+/// be changed, and the limits, one of which runs short, say when they were read.
+fn kept(app: &mut App, dark: bool) {
+    let mut provider = claude(limits(&[session(38), week(92)]));
+    provider["models"][0]["capabilities"] = json!({"optionDescriptors": [
+        {"id": "effort", "label": "Effort", "type": "select", "options": [
+            {"id": "low", "label": "Low"},
+            {"id": "high", "label": "High", "isDefault": true}]}]});
+    card(app, dark, provider, json!([]), Some(76_000));
+    let Some(main) = app.main_mut() else { return };
+    let config = main.server_config().value().clone();
+    main.set_config(&Value::Null);
+    main.view.catalog = Arc::default();
+    main.heard(Event::KeptConfig(config));
 }
 
 /// A hub that serves the model from two providers: a folding row for each.
