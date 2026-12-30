@@ -259,6 +259,15 @@ async fn it_ends_with_the_24th_hour_however_often_it_is_used() {
     }
     // This machine looked for the service itself each time.
     assert_eq!(i64::try_from(stage.asked()).unwrap(), passed / 9);
+    assert!(!socket.ended.is_cancelled());
+    // The time was moved on above while the socket's task was still reading, so it may look late. One
+    // that begins now has looked before the time moves.
+    drop(socket);
+    while stage.server.clock.sleepers() > 0 {
+        stage.server.settled().await;
+    }
+    let socket = stage.server.sessions.connected(&parts).await;
+    watched(&stage.server).await;
     stage.minutes(DAY - passed - 1).await;
     assert!(stage.is_in(&token).await);
     assert!(!socket.ended.is_cancelled());
