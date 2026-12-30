@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::Runtime;
+use talia_native::SIZE;
 use talia_native::app::App;
 use talia_native::viewer_scenes::serve;
 use talia_native_client::client::InUse;
@@ -11,7 +12,7 @@ use talia_native_client::thread::{Item, Kind};
 
 use crate::conversation::{pictures_asked, sent_in, twelve_pictures};
 use crate::window::main_of;
-use crate::{goes_on, later, scene_timed, settle};
+use crate::{goes_on, later, scene_in, settle};
 
 /// Another computer in the home network, and a server on this one.
 const FAR: &str = "http://192.168.1.20:3773";
@@ -20,13 +21,23 @@ const NEAR: &str = "http://127.0.0.1:3773";
 /// So many messages with a picture each, `shot-0` the oldest.
 const PICTURES: usize = 24;
 
+/// A message is 299 points tall, its picture 192 of them, and the last one ends 113 points above the
+/// window's end. So in this window the three last pictures show, and the next one up ends 137 points
+/// above the conversation: within the margin. The one above that ends 436 above it. In a window
+/// of [`SIZE`] the next one up is 277 points off.
+const TALL: (f32, f32) = (SIZE.0, 1000.0);
+
 fn place(id: &str) -> usize {
     id["shot-".len()..].parse().expect("its place")
 }
 
 /// A thread of [`PICTURES`] pictures from a server at `origin`, opened at its end.
 fn opened(origin: &str) -> Runtime<App> {
-    let mut runtime = scene_timed("sent-pictures", goes_on);
+    opened_in(origin, TALL)
+}
+
+fn opened_in(origin: &str, size: (f32, f32)) -> Runtime<App> {
+    let mut runtime = scene_in("sent-pictures", size, goes_on);
     let sent: Item = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -89,37 +100,49 @@ fn wheel(runtime: &mut Runtime<App>, by: f32) {
     settle(runtime);
 }
 
+/// Those that were asked for, the lowest first.
+fn sorted(runtime: &Runtime<App>) -> Vec<usize> {
+    let mut seen = asked(runtime);
+    seen.sort_unstable();
+    seen
+}
+
 /// Opened and left alone. Returns those that were asked for, the lowest first.
 fn left_alone(origin: &str) -> (Runtime<App>, Vec<usize>) {
-    let mut runtime = opened(origin);
+    left_alone_in(opened(origin))
+}
+
+fn left_alone_in(mut runtime: Runtime<App>) -> (Runtime<App>, Vec<usize>) {
     all_served(&mut runtime);
     later(10.0);
     served(&mut runtime);
-    let mut seen = asked(&runtime);
-    seen.sort_unstable();
+    let seen = sorted(&runtime);
     (runtime, seen)
 }
 
 #[test]
 fn from_another_computer_only_what_is_just_beyond_the_screen_is_got_ahead() {
-    // While those on the screen are on their way.
-    let first = asked(&opened(FAR));
+    // While those on the screen are on their way, nothing else is.
+    assert_eq!(sorted(&opened(FAR)), [21, 22, 23]);
+    // Then the one within the margin, and no more.
     let (_, far) = left_alone(FAR);
+    assert_eq!(far, [20, 21, 22, 23]);
+    // A server on this computer: eight above what is on the screen follow.
     let (_, near) = left_alone(NEAR);
-    let (top, count) = (far[0], far.len());
-    assert!(count < 8, "{far:?}");
-    assert_eq!(far, (top..PICTURES).collect::<Vec<_>>());
-    // The highest of them is off the screen, and waited for those on it.
-    assert!(!first.is_empty() && !first.contains(&top), "{first:?}");
-    // A server on this computer: more above what is on the screen follow.
-    assert!(near.len() >= count + 6, "{near:?}");
+    assert!(near.len() >= far.len() + 6, "{near:?}");
     assert_eq!(near, (near[0]..PICTURES).collect::<Vec<_>>());
+}
+
+#[test]
+fn what_lies_further_off_than_the_margin_waits() {
+    let (_, far) = left_alone_in(opened_in(FAR, SIZE));
+    assert_eq!(far, [21, 22, 23]);
 }
 
 #[test]
 fn a_first_small_scroll_from_rest_shows_no_empty_box() {
     let (mut runtime, _) = left_alone(FAR);
-    // Less than the margin, and the server says nothing more.
+    // Further than to the next picture and less than the margin; the server says nothing more.
     wheel(&mut runtime, 200.0);
     // The boxes that wait, by the height of their middle: under -60 none of them shows.
     let shown: Vec<f32> = (0..PICTURES)
