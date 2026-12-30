@@ -3,19 +3,22 @@
 //!
 //! "Out" is what this machine finds itself, by a question that needs no sign-in: no answer, or one
 //! that says that the service is broken (5xx). Any other answer is one: a no too, a redirect, and
-//! the page of a hotel's network, which has no certificate for the service's name.
+//! the page of a hotel's network, which has no certificate for the service's name. A proxy that
+//! refuses the way is no silence either, whatever its reason is.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use hyper::{Method, StatusCode};
+use hyper::StatusCode;
 use sha2::{Digest as _, Sha256};
 use talia_auth::ConnectOutage;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::Shared;
 use crate::files::{FileError, Files, Link};
-use crate::web::{Answer, NoAnswer, Sent};
+use crate::web::{NoAnswer, Web};
 
 /// That this server can do it, for the app.
 pub(crate) const CAPABILITY: &str = "connectOutageRenewal";
@@ -57,6 +60,40 @@ fn says_out(answer: &Result<StatusCode, NoAnswer>) -> bool {
     }
 }
 
+/// The question that is under way. Whoever asks in the meantime gets its answer, so that many
+/// devices, or one that asks again and again, are one request at a time.
+#[derive(Default)]
+pub(crate) struct Question(Mutex<Option<(String, watch::Receiver<Option<bool>>)>>);
+
+impl Question {
+    async fn is_out(&self, web: &Web, address: String) -> bool {
+        let mut said = self.under_way(web, address);
+        let said = said.wait_for(Option::is_some).await;
+        said.is_ok_and(|is_out| *is_out == Some(true))
+    }
+
+    fn under_way(&self, web: &Web, address: String) -> watch::Receiver<Option<bool>> {
+        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((of, said)) = &*asked
+            && *of == address
+            && said.borrow().is_none()
+            && said.has_changed().is_ok()
+        {
+            return said.clone();
+        }
+        let (says, said) = watch::channel(None);
+        *asked = Some((address.clone(), said.clone()));
+        let web = web.clone();
+        // By itself: the one who asked first may leave.
+        tokio::spawn(async move {
+            // Its first line is enough, whatever becomes of the rest.
+            let answer = web.begin(&address, PATIENCE).await;
+            says.send_replace(Some(says_out(&answer.map(|answer| answer.status()))));
+        });
+        said
+    }
+}
+
 async fn read(files: &Files) -> Option<Link> {
     let link = files.aside(current).await;
     link.unwrap_or_else(|error| {
@@ -80,10 +117,7 @@ impl ConnectOutage for Shared {
             return false;
         };
         let address = format!("{}/health", link.service.trim_end_matches('/'));
-        let web = &clients.afresh;
-        let answer = web.ask(Method::GET, &address, None, Sent::Nothing, PATIENCE);
-        let answer = answer.await.map(|answer: Answer| answer.status);
-        says_out(&answer)
+        clients.outage.is_out(&clients.afresh, address).await
     }
 }
 

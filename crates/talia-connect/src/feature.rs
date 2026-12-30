@@ -162,6 +162,7 @@ fn clients(
         desk: Arc::default(),
         reach: Arc::new(reach),
         afresh,
+        outage: crate::outage::Question::default(),
         preferring: tokio::sync::Mutex::default(),
         here,
         service,

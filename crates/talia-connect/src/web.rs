@@ -97,7 +97,7 @@ fn unresolved(error: &std::io::Error) -> Option<NoAnswer> {
 }
 
 fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
-    if matches!(error, talia_net::RequestError::ProxyAuthentication) {
+    if error.is_refused_by_proxy() {
         return NoAnswer::Stranger(error.to_string());
     }
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
@@ -112,6 +112,12 @@ fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
             // Its certificate, or what it speaks, is not that of who was asked: how `rustls` says it.
             if io.kind() == ErrorKind::InvalidData {
                 return NoAnswer::Stranger(io.to_string());
+            }
+            // The TLS connector wraps the error of the handshake in one of these, whose
+            // `source` leaves out what it holds.
+            if let Some(held) = io.get_ref() {
+                cause = Some(held);
+                continue;
             }
         }
         if one
@@ -250,7 +256,18 @@ pub(crate) async fn read(body: Incoming) -> Result<Bytes, NoAnswer> {
 mod tests {
     use std::net::ToSocketAddrs as _;
 
+    use hyper_util::client::legacy;
+    use hyper_util::rt::TokioExecutor;
+    use talia_net::Proxies;
+    use talia_prims::SystemClock;
     use talia_tls::Extra;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio_rustls::TlsAcceptor;
+    use tokio_rustls::rustls::ServerConfig;
+    use tokio_rustls::rustls::crypto::ring;
+    use tokio_rustls::rustls::pki_types::pem::PemObject as _;
+    use tokio_rustls::rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 
     use super::*;
 
@@ -279,9 +296,95 @@ mod tests {
         assert!(matches!(unresolved(&away), Some(NoAnswer::NoLookup)));
         let refused = said(|| ErrorKind::ConnectionRefused.into());
         assert!(matches!(refused.await, NoAnswer::Unreachable(_)));
-        // What a connection says whose certificate is another's.
-        let stranger =
-            said(|| std::io::Error::new(ErrorKind::InvalidData, "invalid peer certificate"));
-        assert!(matches!(stranger.await, NoAnswer::Stranger(_)));
+    }
+
+    /// What `server` does with the one connection it gets.
+    async fn listening<F>(server: impl FnOnce(TcpStream) -> F + Send + 'static) -> u16
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            server(stream).await;
+        });
+        port
+    }
+
+    /// Trusts nobody.
+    fn tls() -> tokio_rustls::rustls::ClientConfig {
+        talia_tls::trusting(Vec::new(), Extra::default())
+    }
+
+    async fn asked(proxies: Proxies, address: &str) -> NoAnswer {
+        let proxies = Arc::new(proxies);
+        let builder = legacy::Client::builder(TokioExecutor::new());
+        let client = proxies.client(&builder, proxies.connector(tls(), None));
+        let web = Web::with(client, Arc::new(SystemClock::new()));
+        let patience = Duration::from_secs(30);
+        web.begin(address, patience).await.unwrap_err()
+    }
+
+    #[tokio::test]
+    #[allow(deprecated, reason = "ring, as the client uses")]
+    async fn another_certificate_is_a_stranger_and_not_silence() {
+        // Made up (`talia-tls/tests/fixtures`).
+        const CERTIFICATE: &[u8] = include_bytes!("../../talia-tls/tests/fixtures/host.pem");
+        const KEY: &[u8] = include_bytes!("../../talia-tls/tests/fixtures/host.key.der");
+        let port = listening(|stream| async move {
+            let certificate = CertificateDer::from_pem_slice(CERTIFICATE).unwrap();
+            let provider = Arc::new(ring::default_provider());
+            let config = ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![certificate], PrivatePkcs8KeyDer::from(KEY).into())
+                .unwrap();
+            let acceptor = TlsAcceptor::from(Arc::new(config));
+            assert!(acceptor.accept(stream).await.is_err(), "nobody trusts it");
+        });
+        let said = asked(Proxies::default(), &format!("https://127.0.0.1:{}/", port.await)).await;
+        assert!(
+            matches!(&said, NoAnswer::Stranger(why) if why.contains("certificate")),
+            "{said:?}"
+        );
+
+        // One that hangs up in the middle of the handshake says nothing.
+        let port = listening(|mut stream| async move {
+            stream.read_u8().await.unwrap();
+        });
+        let said = asked(Proxies::default(), &format!("https://127.0.0.1:{}/", port.await)).await;
+        assert!(matches!(said, NoAnswer::Unreachable(_)), "{said:?}");
+    }
+
+    #[tokio::test]
+    async fn a_proxy_that_refuses_is_a_stranger_and_not_silence() {
+        let through = |port: u16| {
+            let variables = move |name: &str| match name {
+                "NODE_USE_ENV_PROXY" => Some("1".to_owned()),
+                "HTTPS_PROXY" => Some(format!("http://127.0.0.1:{port}")),
+                _ => None,
+            };
+            Proxies::from_variables(variables, Arc::new(SystemClock::new()))
+        };
+        for status in ["403 Forbidden", "407 Proxy Authentication Required"] {
+            let port = listening(move |mut stream| async move {
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    head.push(stream.read_u8().await.unwrap());
+                }
+                assert!(head.starts_with(b"CONNECT service.test:443 "));
+                let answer = format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\n\r\n");
+                stream.write_all(answer.as_bytes()).await.unwrap();
+            });
+            let said = asked(through(port.await), "https://service.test/").await;
+            assert!(matches!(said, NoAnswer::Stranger(_)), "{status}: {said:?}");
+        }
+
+        // No proxy at all is silence.
+        let port = listening(|stream| async move { drop(stream) });
+        let said = asked(through(port.await), "https://service.test/").await;
+        assert!(matches!(said, NoAnswer::Unreachable(_)), "{said:?}");
     }
 }

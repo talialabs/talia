@@ -63,6 +63,17 @@ async fn only_silence_and_a_broken_service_count_as_out() {
         assert_eq!(got[0].authorization, None, "it is told of nobody");
     }
 
+    // Many who ask at once are one question, and the next one is another.
+    server.service.answers([json!({ "status": 503, "held": true }), json!({})]);
+    let (one, two, ()) = tokio::join!(outage.is_out(), outage.is_out(), async {
+        assert_eq!(server.service.hears(1).await.len(), 1);
+        server.service.let_go();
+    });
+    assert!(one && two);
+    assert_eq!(server.service.count(), 0, "nobody asked a second time");
+    assert!(!outage.is_out().await);
+    assert_eq!(server.service.got().len(), 1);
+
     // Nobody listens there.
     let link = server.files.link().unwrap().unwrap();
     let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -115,7 +126,7 @@ async fn a_link_has_one_name_until_it_ends() {
     let ahead = Duration::from_millis(ahead.try_into().unwrap());
     server.clock.advance(ahead).await;
     sent(&server, &recorded, "mint: good").await;
-    assert_eq!(*server.script.asked_by.lock().unwrap(), [name.clone()]);
+    assert_eq!(*server.script.asked_by.lock().unwrap(), std::slice::from_ref(&name));
 
     // Another tunnel is the same link.
     for (other, is_same) in [

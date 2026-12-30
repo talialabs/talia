@@ -30,6 +30,17 @@ fn too_long() -> BoxError {
     "the proxy took too long to answer".into()
 }
 
+/// Why a proxy gave no tunnel.
+type NoTunnel = <Tunnel<Hop> as Service<Uri>>::Error;
+
+/// Whether the proxy itself said no, and not the way to it.
+pub(crate) fn is_refusal(why: &NoTunnel) -> bool {
+    matches!(
+        why,
+        NoTunnel::ProxyAuthRequired | NoTunnel::TunnelUnsuccessful | NoTunnel::ProxyHeadersTooLong
+    )
+}
+
 trait Io: Read + Write + Unpin + Send {}
 
 impl<T: Read + Write + Unpin + Send> Io for T {}
