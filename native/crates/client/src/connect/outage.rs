@@ -66,8 +66,6 @@ fn is_for_same(one: &Lasting, other: &Lasting) -> bool {
 /// That a session was given without the service.
 #[derive(Clone, Copy)]
 pub(super) struct Without {
-    /// When the machine lets this device in no longer.
-    pub(super) until: Millis,
     /// How many noes there had been before it was asked for.
     pub(super) since: u64,
 }

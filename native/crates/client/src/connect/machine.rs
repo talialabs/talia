@@ -581,7 +581,7 @@ impl Machine {
             Ok((mut given, ends_in)) => {
                 let left = ends_in.map(|seconds| seconds.saturating_mul(1000));
                 let until = left.map_or(session.until, |left| given.given_at.saturating_add(left));
-                given.without = Some(Without { until, since });
+                given.without = Some(Without { since });
                 if self.holds(&given) {
                     inner.goes_on(turn, id, Some(until));
                 }

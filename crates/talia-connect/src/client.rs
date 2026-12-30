@@ -30,6 +30,7 @@ use crate::link::{Endpoint, Linker, Provider};
 use crate::place::{is_here, secure};
 use crate::reach::{Reach, Reached};
 use crate::service::{Kind, Service, ServiceError};
+use crate::web::Web;
 
 const READ: &str = "relay:read";
 const WRITE: &str = "relay:write";

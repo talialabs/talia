@@ -30,7 +30,6 @@ use rusqlite::{Connection, Row, params};
 use talia_prims::DateTimeUtc;
 use talia_store::{FromRow, Query, WriteTx};
 
-use crate::changes::Change;
 use crate::connect::CONNECT_SUBJECT;
 use crate::core::{Core, Issued, MINUTE, later};
 use crate::dpop;
@@ -39,6 +38,8 @@ use crate::rows::{self, Session};
 
 /// How long a yes of the service is good for, whatever happens.
 const MOST: i64 = 24 * 60 * MINUTE;
+/// Two clocks that are read within this were read at one moment.
+const AT_ONCE: Duration = Duration::from_secs(1);
 /// How long a session lasts from each renewal: so soon the service is looked for again.
 const LASTS: i64 = 10 * MINUTE;
 /// A clock may be put right by this much.
@@ -157,13 +158,29 @@ fn yes_of(conn: &Connection, id: &str) -> Result<Option<Yes>> {
 }
 
 impl Core {
+    /// What both clocks say at one moment. When this process stood still between the two, one would
+    /// seem to have gone back.
+    fn both_clocks(&self) -> (i64, Duration) {
+        let clock = &self.env.clock;
+        let mut before = clock.monotonic();
+        loop {
+            let wall = self.now().millis();
+            let after = clock.monotonic();
+            if after.saturating_sub(before) < AT_ONCE {
+                return (wall, after);
+            }
+            before = after;
+        }
+    }
+
     fn look(&self, conn: &Connection) -> Result<Time> {
         let noted: Option<Noted> = conn.first(
             "SELECT seen, ahead FROM talia_connect_clock WHERE one = 1",
             [],
         )?;
-        let (wall, since) = (self.now().millis(), self.env.clock.monotonic());
+        // In turns, so that nobody comes with an earlier time after a later one was seen.
         let mut seen = self.steady.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (wall, since) = self.both_clocks();
         let ahead = noted.as_ref().map_or(0, |noted| noted.ahead);
         let shown = wall.saturating_add(ahead);
         let ran = seen.last.map(|last| {

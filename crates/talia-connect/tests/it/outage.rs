@@ -9,7 +9,7 @@ use talia_auth::ConnectOutage;
 use talia_connect::command::Command;
 use talia_connect::{ConnectFeature, Link};
 use talia_prims::{DateTimeUtc, SystemRandom};
-use talia_store::{StateDir, Store};
+use talia_store::Store;
 
 use crate::apps::{HOST, MINUTE, server as machine};
 use crate::commands::Person;
@@ -191,9 +191,7 @@ fn an_app_is_told_that_this_server_can_do_it() {
 }
 
 /// A session that goes on without the service, as `talia-auth` writes it down.
-async fn goes_on(server: &Linked, minutes: i64) {
-    let state = StateDir::new(server.path(""));
-    let store = Store::open(talia_store::Options::new(state)).await.unwrap();
+async fn goes_on(store: &Store, minutes: i64) {
     let time = |millis: i64| DateTimeUtc::from_millis(millis).unwrap().format_iso();
     let (issued, expires) = (time(START), time(START + minutes * 60_000));
     let ends_at = START + minutes * 60_000;
@@ -211,7 +209,6 @@ async fn goes_on(server: &Linked, minutes: i64) {
         Ok(())
     });
     done.await.unwrap();
-    store.close().await;
 }
 
 #[tokio::test]
@@ -224,7 +221,7 @@ async fn the_status_says_who_is_let_in_without_the_service_and_until_when() {
         "revoked": false,
     });
     server.write("secrets/connect-link.bin", &link);
-    let _listens = started(&mut server).await;
+    let listens = started(&mut server).await;
     let status = async |json| {
         let said = run(&server, Person::default(), Command::Status { json }).await;
         said.unwrap()
@@ -233,7 +230,7 @@ async fn the_status_says_who_is_let_in_without_the_service_and_until_when() {
     assert_eq!(none["letInWithoutConnect"], json!([]));
     assert!(!status(false).await.contains("lets them in by itself"));
 
-    goes_on(&server, 60 * 12).await;
+    goes_on(&listens.store, 60 * 12).await;
     let until = DateTimeUtc::from_millis(START + 24 * 3_600_000).unwrap();
     let some: Value = serde_json::from_str(&status(true).await).unwrap();
     let expected = json!([{ "device": "A laptop", "until": until.format_iso() }]);

@@ -9,13 +9,15 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
-use talia_app::{Feature, Registry, ViaTunnel};
+use talia_app::{Feature, Registry, RpcRequest, ViaTunnel};
 use talia_auth::ConnectOutage;
 use talia_prims::DateTimeUtc;
+use tokio::sync::mpsc::unbounded_channel;
 
 use crate::devices::{ends, gets_in_with, minutes, revoke, watched};
 use crate::proofs::{Phone, renewing};
-use crate::support::{Answer, START, Server, SignedIn, get_with, post};
+use crate::replay::{Chan, next_events};
+use crate::support::{Answer, START, Server, SignedIn, post};
 
 /// The link that the codes of these tests are made for (`devices.rs`).
 const LINK: &str = "a link";
@@ -158,15 +160,25 @@ impl Stage {
 
     /// Until when the owner sees that the phone is let in without the service.
     async fn shown(&self, owner: &SignedIn, session: &str) -> Option<String> {
-        let list = get_with("/api/auth/clients", &[("cookie", &owner.cookie)]);
-        let list = self.server.send(list).await;
-        assert_eq!(list.status, 200, "{}", list.body);
-        let list: Value = serde_json::from_str(&list.body).unwrap();
+        let list = clients(&self.server, owner).await;
         let mut list = list.as_array().unwrap().iter();
         let one = list.find(|one| one["sessionId"] == session)?;
         let until = one.get("connectOutageUntil")?;
         Some(until.as_str().unwrap().to_owned())
     }
+}
+
+/// The devices, as the owner's app is told of them.
+async fn clients(server: &Server, owner: &SignedIn) -> Value {
+    let (sender, mut events) = unbounded_channel();
+    let mut request = RpcRequest::local("subscribeAuthAccess", json!({}));
+    request.session = Arc::new(Server::session(&owner.id));
+    let rpc = server.app.rpc.clone();
+    let stream = tokio::spawn(async move { rpc.stream(request, &mut Chan(sender)).await });
+    let first = next_events(&mut events, 1).await.remove(0);
+    stream.abort();
+    assert_eq!(first["type"], "snapshot", "{first}");
+    first["payload"]["clientSessions"].clone()
 }
 
 fn asks(token: &str, proof: &str, is_outage: bool) -> Request<Body> {
@@ -195,7 +207,8 @@ async fn a_device_stays_in_while_the_service_is_out_and_goes_back_to_it() {
     let stage = Stage::new().await;
     let owner = stage.server.sign_in().await;
     let (session, token) = stage.gets_in().await;
-    let socket = stage.server.sessions.connected(&Server::session(&session));
+    let parts = Server::session(&session);
+    let socket = stage.server.sessions.connected(&parts);
     let socket = socket.await;
     watched(&stage.server).await;
     assert_eq!(stage.shown(&owner, &session).await, None);
@@ -232,7 +245,8 @@ async fn a_device_stays_in_while_the_service_is_out_and_goes_back_to_it() {
 async fn it_ends_with_the_24th_hour_however_often_it_is_used() {
     let stage = Stage::new().await;
     let (session, mut token) = stage.gets_in().await;
-    let socket = stage.server.sessions.connected(&Server::session(&session));
+    let parts = Server::session(&session);
+    let socket = stage.server.sessions.connected(&parts);
     let socket = socket.await;
     let mut passed = 0;
     while passed + 9 < DAY {
@@ -399,7 +413,8 @@ async fn whoever_is_revoked_here_is_out_at_once_also_during_an_outage() {
         let stage = Stage::new().await;
         let owner = stage.server.sign_in().await;
         let (session, token) = stage.gets_in().await;
-        let socket = stage.server.sessions.connected(&Server::session(&session));
+        let parts = Server::session(&session);
+        let socket = stage.server.sessions.connected(&parts);
         let socket = socket.await;
         stage.minutes(55).await;
         let (token, ..) = stage.went_on(&token).await;
@@ -426,7 +441,8 @@ async fn a_clear_no_that_this_machine_hears_ends_it_at_once() {
     for now in [None, Some("another link")] {
         let stage = Stage::new().await;
         let (session, token) = stage.gets_in().await;
-        let socket = stage.server.sessions.connected(&Server::session(&session));
+        let parts = Server::session(&session);
+        let socket = stage.server.sessions.connected(&parts);
         let socket = socket.await;
         stage.minutes(55).await;
         let (token, ..) = stage.went_on(&token).await;
@@ -499,7 +515,6 @@ async fn who_does_not_ask_for_it_gets_what_was_always_there() {
     assert_eq!(answer.status, 401, "{}", answer.body);
     server.clock.advance(Duration::from_mins(61)).await;
     let owner = server.sign_in().await;
-    let list = get_with("/api/auth/clients", &[("cookie", &owner.cookie)]);
-    let list = server.send(list).await;
-    assert!(!list.body.contains("connectOutage"), "{}", list.body);
+    let list = clients(&server, &owner).await.to_string();
+    assert!(!list.contains("connectOutage"), "{list}");
 }
