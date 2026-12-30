@@ -43,7 +43,10 @@ pub struct Agent {
     /// When it began, and ended where it has; none for one whose time is not said.
     pub times: Option<(Millis, Option<Millis>)>,
     pub stop: Option<Target>,
-    /// Its hover card; none for one that the thread has no record of, or that is elsewhere.
+    /// It has a hover card: the thread has a record of it, and it is not elsewhere.
+    pub has_card: bool,
+    /// That card, only from [`Main::lineage_row`]: what an agent said is long, and the list is made
+    /// anew with every view.
     pub card: Option<Card>,
     /// It is not over.
     active: bool,
@@ -114,9 +117,22 @@ fn finished(status: &str) -> bool {
     )
 }
 
+/// One at rest that waits to be spoken to again.
+fn shown_of(record: &Record) -> Doing {
+    match panel::status(&record.status) {
+        Doing::Idle if record.parked == Some(true) => Doing::Waiting,
+        state => state,
+    }
+}
+
 impl Main {
-    /// Every subagent of the open thread, the newest first.
-    fn lineage_rows(&self, elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>) -> Vec<Agent> {
+    /// Every subagent of the open thread, the newest first; the one with the key `carded` with its
+    /// hover card.
+    fn lineage_rows(
+        &self,
+        elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>,
+        carded: Option<&str>,
+    ) -> Vec<Agent> {
         let Some(thread) = self.thread() else {
             return Vec::new();
         };
@@ -124,7 +140,7 @@ impl Main {
         let own =
             |line: &&Line| line.depth == 0 && (line.thread.is_some() || line.remote.is_some());
         let mut rows: Vec<Agent> = (lines.iter().filter(own))
-            .map(|line| self.of_line(line))
+            .map(|line| self.of_line(line, carded))
             .collect();
         // The web app lists every thread under this one, also those the panel keeps under a
         // workflow's row, or leaves out with a run that was taken back.
@@ -162,6 +178,7 @@ impl Main {
                 failed: status_word == "Failed",
                 times: None,
                 stop: None,
+                has_card: false,
                 card: None,
                 active: !finished(status),
                 created: row.kin.created,
@@ -176,7 +193,9 @@ impl Main {
         rows.extend(
             (latest.iter())
                 .filter(|(child, _)| unlisted(child))
-                .map(|(child, record)| self.of_record(child, record, archived.get(child).copied())),
+                .map(|(child, record)| {
+                    self.of_record(child, record, archived.get(child).copied(), carded)
+                }),
         );
         let unrecorded = archived.values().filter(|one| {
             under(&one.kin) && unlisted(&one.id) && !latest.contains_key(one.id.as_str())
@@ -203,6 +222,7 @@ impl Main {
                 failed: status_word == "Failed",
                 times: None,
                 stop: None,
+                has_card: false,
                 card: None,
                 active: !finished(status),
                 created: one.kin.created,
@@ -222,7 +242,7 @@ impl Main {
         agent_sign::plain(&self.catalog().list, instance).map(Account::keep)
     }
 
-    fn of_line(&self, line: &Line) -> Agent {
+    fn of_line(&self, line: &Line, carded: Option<&str>) -> Agent {
         let row = line
             .thread
             .as_deref()
@@ -256,12 +276,15 @@ impl Main {
                 || record.is_some() && line.started.is_some() && line.active
         });
         let child = line.thread.as_deref();
-        let card = record.filter(|_| line.remote.is_none()).map(|record| {
+        let known = record.filter(|_| line.remote.is_none());
+        let of_card = known.filter(|_| carded == Some(line.key.as_str()));
+        let card = of_card.map(|record| {
             let archived =
                 { self.forks.lineage.archived.iter() }.find(|one| Some(one.id.as_str()) == child);
             self.card_of(record, shown, row.map(AsRef::as_ref), archived)
         });
         Agent {
+            has_card: known.is_some(),
             card,
             key: line.key.clone(),
             thread: line.thread.clone(),
@@ -284,12 +307,18 @@ impl Main {
     }
 
     /// A child that is neither on the panel nor in the list: archived, or at rest and left out.
-    fn of_record(&self, child: &str, record: &Record, archived: Option<&Archived>) -> Agent {
+    fn of_record(
+        &self,
+        child: &str,
+        record: &Record,
+        archived: Option<&Archived>,
+        carded: Option<&str>,
+    ) -> Agent {
+        let key = format!("thread:{child}");
+        let card = (carded == Some(key.as_str()))
+            .then(|| self.card_of(record, shown_of(record), None, archived));
         let state = panel::status(&record.status);
-        let shown = match state {
-            Doing::Idle if record.parked == Some(true) => Doing::Waiting,
-            state => state,
-        };
+        let shown = shown_of(record);
         let selection = { archived.map(|one| &one.selection) }.or(record.model_selection.as_ref());
         let slug = match selection {
             Some(_) => "",
@@ -312,7 +341,7 @@ impl Main {
             .zip(at(&record.completed_at))
             .map(|(from, to)| (from, Some(to)));
         Agent {
-            key: format!("thread:{child}"),
+            key,
             thread: Some(child.to_owned()),
             remote: None,
             title: title.map_or_else(|| child.to_owned(), agent::title),
@@ -325,7 +354,8 @@ impl Main {
             failed: shown == Doing::Failed,
             times,
             stop: None,
-            card: Some(self.card_of(record, shown, None, archived)),
+            has_card: true,
+            card,
             active: state.is_live(),
             created: archived.and_then(|one| one.kin.created),
         }
@@ -410,7 +440,7 @@ impl Main {
     /// The row whose hover card is up.
     #[must_use]
     pub fn lineage_row(&self, key: &str) -> Option<Agent> {
-        self.lineage_rows(&|_| None)
+        self.lineage_rows(&|_| None, Some(key))
             .into_iter()
             .find(|one| one.key == key)
     }
@@ -429,7 +459,7 @@ impl Main {
             more.map_or(FIRST, |(_, shown)| *shown).min(rows.len())
         };
         let (active, previous): (Vec<Agent>, Vec<Agent>) =
-            (self.lineage_rows(elsewhere).into_iter()).partition(|one| one.active);
+            (self.lineage_rows(elsewhere, None).into_iter()).partition(|one| one.active);
         let preparing = (thread.subagents.iter())
             .filter(|record| {
                 record.child_thread_id.is_none()
@@ -530,7 +560,7 @@ impl Main {
         }
         let counts = self.lineage_counts();
         debug_assert_eq!(counts, {
-            let rows = self.lineage_rows(&|_| None);
+            let rows = self.lineage_rows(&|_| None, None);
             rows.iter().any(|one| one.active && one.times.is_some())
         });
         counts.then(|| now - now % 1_000 + 1_000)

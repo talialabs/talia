@@ -750,6 +750,21 @@ fn a_card_is_drawn_as_the_row_layout_says() {
     assert!(!drawn(&runtime, "m0/card/branch"));
 }
 
+#[test]
+fn the_place_of_a_card_in_the_list_follows_the_row_layout() {
+    let mut runtime = scene("marks");
+    let middle = |runtime: &Runtime<App>, card| runtime.find(card).expect("the card").1;
+    let apart =
+        |runtime: &Runtime<App>| (middle(runtime, "m1/card") - middle(runtime, "m0/card")).abs();
+    let before = apart(&runtime);
+    // The title goes to the first line, and the second folds.
+    edit(&mut runtime, &Edit::Move("title".into(), Line::Top, 0));
+    let folded = apart(&runtime);
+    assert!(before - folded > 23.0, "{before} {folded}");
+    edit(&mut runtime, &Edit::Reset);
+    assert!((apart(&runtime) - before).abs() < 1.0);
+}
+
 /// Where the first draft's card writes these words, and the card's height; none where the card
 /// does not write them.
 fn in_draft(runtime: &Runtime<App>, words: &str) -> (Option<[f32; 4]>, f32) {

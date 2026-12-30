@@ -27,6 +27,9 @@ fn same(layout: &Layout, said: &Value, what: &str) {
         "{what}"
     );
     assert_eq!(layout.stored(), said["stored"], "{what}");
+    // Compared without writing both down, but as if they were.
+    let as_written = layout.lines_stored() == Layout::default().lines_stored();
+    assert_eq!(layout.is_default(), as_written, "{what}");
 }
 
 /// Whether a draft's card holds what the web app says.
