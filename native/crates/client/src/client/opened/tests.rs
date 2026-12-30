@@ -404,6 +404,67 @@ async fn a_thread_on_the_disk_is_asked_only_for_what_is_new() {
     .await;
 }
 
+/// What the app asks of the list at a start after one in which the server said this.
+async fn list_asked_after(news: &[Value]) -> Value {
+    const LIST: &str = "orchestration.subscribeShell";
+    let row = |id: &str| {
+        json!({"id": id, "projectId": "p", "title": "A thread", "status": "idle",
+            "createdAt": "2026-12-21T09:00:00.000Z"})
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let session = Session {
+        origin: "http://127.0.0.1:1".into(),
+        environment_id: "environment".into(),
+        label: "A machine".into(),
+        token: "made-up token".into(),
+    };
+    Store::new(folder.path()).save(&session).unwrap();
+    let start = async |says: &[Value]| {
+        let (mut worker, actions, _said) = worker();
+        let mut keeper = Keeper::new(Store::new(folder.path()), &session);
+        keeper.reached(Some("one".to_owned()));
+        worker.kept = Some(keeper);
+        worker.show_kept_list().await;
+        let (mut link, mut server) = link().await;
+        let (_pages, mut incoming) = mpsc::unbounded_channel();
+        let mut view = worker.publisher.subscribe();
+        let (ended, payload) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+            let (request, payload) = asked(&mut server, LIST).await;
+            if !says.is_empty() {
+                chunk(&mut server, &request, says.into()).await;
+                view.wait_for(|view| view.shell.sequence == Some(9))
+                    .await
+                    .unwrap();
+            }
+            actions.send(Action::Close).unwrap();
+            payload
+        });
+        assert!(matches!(ended, Ended::Closed));
+        let (done, written) = std::sync::mpsc::channel();
+        worker.keep_now(done);
+        written.recv().unwrap();
+        payload
+    };
+    let mut says = vec![json!({"kind": "snapshot", "snapshot":
+        {"snapshotSequence": 7, "projects": [], "threads": [row("one")]}})];
+    says.extend_from_slice(news);
+    says.push(
+        json!({"kind": "thread.updated", "sequence": 9, "location": "active",
+        "thread": row("two")}),
+    );
+    start(&says).await;
+    start(&[]).await
+}
+
+#[tokio::test]
+async fn a_start_asks_for_the_whole_list_after_a_row_that_could_not_be_read() {
+    assert_eq!(list_asked_after(&[]).await["afterSequence"], 9);
+    let unread = json!({"kind": "thread.updated", "sequence": 8, "location": "active",
+        "thread": {"id": "one", "title": 7}});
+    let payload = list_asked_after(&[unread]).await;
+    assert!(payload.get("afterSequence").is_none(), "{payload}");
+}
+
 /// Beside the open one, and before anybody opens it.
 #[tokio::test]
 async fn a_thread_beside_or_ahead_goes_on_from_its_copy_too() {

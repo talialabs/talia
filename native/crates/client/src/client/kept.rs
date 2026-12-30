@@ -13,11 +13,12 @@ impl Worker {
 
     pub(super) async fn show_kept_list(&mut self) {
         self.read_found().await;
-        let Some(kept) = &self.kept else {
+        let Some(kept) = &mut self.kept else {
             return;
         };
         let (config, list, way) =
             tokio::join!(kept.read_config(), kept.read_list(), kept.read_way());
+        let list = list.map(|list| kept.go_on_with_list(list));
         self.ways.recall(way);
         // Before the list, whose rows are drawn with it.
         if let Some(config) = config {

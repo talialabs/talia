@@ -1426,7 +1426,10 @@ impl Worker {
     }
 
     async fn subscribe_shell(&mut self, link: &mut Link) -> Result<(), Ended> {
-        let mut payload = json!({"requestCompletionMarker": true, "omitIdleSubagents": true});
+        let mut payload = list_subscription();
+        let kept = self.kept.as_ref();
+        self.shell
+            .can_go_on(kept.is_some_and(|kept| kept.list_goes_on(wall())));
         if let Some(sequence) = self.shell.resume_after() {
             payload["afterSequence"] = sequence.into();
         }
@@ -1668,6 +1671,11 @@ impl Worker {
         let left = self.shell.due()? - wall();
         Some(Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or_default()))
     }
+}
+
+/// How the list is asked for.
+pub(crate) fn list_subscription() -> Value {
+    json!({"requestCompletionMarker": true, "omitIdleSubagents": true})
 }
 
 enum Ended {
