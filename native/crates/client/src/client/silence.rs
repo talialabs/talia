@@ -35,6 +35,10 @@ const SPARE_AFTER_SLEEP: Duration = Duration::from_millis(150);
 /// Beyond the network at home one lost packet can hold up a live socket for a second
 /// (`REMOTE_SILENT_SOCKET_AFTER`).
 const FAR_SILENT: Duration = Duration::from_millis(2_500);
+/// A spare that needed longer than [`SPARE_AFTER`] says that the server was held up, not only the
+/// line: what it was sent before may be answered in the same moment. The socket has this long for it,
+/// or what was asked on it would be lost to a server that is back. Upstream does not wait here.
+const CAUGHT_UP: Duration = Duration::from_secs(2);
 /// A spare that did not open is tried again after this long (`SILENT_SOCKET_RECHECK_EVERY`), and
 /// then after twice that and so on: where upstream only asks the host who it is, this may ask the
 /// account service.
@@ -64,6 +68,8 @@ pub(super) struct Doubt {
     old_until: Option<(Instant, [u8; 8])>,
     /// How many spares did not open.
     failed: u32,
+    /// When the first of them was begun.
+    dialed: Option<Instant>,
 }
 
 impl Doubt {
@@ -76,6 +82,7 @@ impl Doubt {
             sure_at: None,
             old_until: None,
             failed: 0,
+            dialed: None,
         }
     }
 }
@@ -216,6 +223,7 @@ impl Worker {
         if doubt.spare_at.is_some_and(|at| at <= now) {
             doubt.spare_at = held;
             if held.is_none() {
+                doubt.dialed.get_or_insert(now);
                 self.spares.now = Some(Spare::Dialing(self.dial_spare()));
             }
         }
@@ -272,6 +280,7 @@ impl Worker {
             doubt.sure_at = Some(now + sure);
             doubt.old_until = Some((now + SPARE_AFTER, mark));
             doubt.failed = 0;
+            doubt.dialed = None;
             link.out.ping(Bytes::copy_from_slice(&mark));
             // One that was begun before may be stuck as well.
             self.spares.give_up();
@@ -328,7 +337,14 @@ impl Worker {
         self.spares.now = None;
         let now = Instant::now();
         match (landed, &mut link.doubt) {
-            (Ok(landed), Some(_)) => {
+            (Ok(landed), Some(doubt)) => {
+                let took = doubt.dialed.map(|at| now.duration_since(at));
+                // After a sleep or on another network it is the network that was not up yet.
+                if doubt.old_until.is_none() && took.is_some_and(|took| took > SPARE_AFTER) {
+                    let caught_up = now + CAUGHT_UP;
+                    doubt.sure_at = doubt.sure_at.map(|at| at.max(caught_up));
+                    doubt.by = doubt.by.max(caught_up);
+                }
                 self.spares.now = Some(Spare::Open(Box::new(landed), tried, now));
             }
             // The network may still be coming up.

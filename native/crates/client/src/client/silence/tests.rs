@@ -187,6 +187,39 @@ async fn after_a_request_a_dead_line_is_replaced_in_seconds() {
     }
 }
 
+/// A server that was held up answers everybody at once when it goes on, the new connection perhaps
+/// first. What was asked on the old one is not lost for that.
+#[tokio::test(start_paused = true)]
+async fn a_server_that_goes_on_may_still_answer_on_the_old_connection() {
+    for saved in [NEAR, FAR] {
+        for answers in [true, false] {
+            let (mut worker, actions, _said) = worker_at(saved);
+            let (_opened, _new) = opens_in(&mut worker, Some(Duration::from_secs(8))).await;
+            let (mut link, mut server) = link().await;
+            let (_pages, mut incoming) = mpsc::unbounded_channel();
+            server.send(Frame::text(PONG)).await.unwrap();
+            let began = Instant::now();
+            let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+                sleep(Duration::from_millis(10)).await;
+                actions.send(read(1)).unwrap();
+                if answers {
+                    // The new one opens 9.5 s after the request.
+                    sleep(Duration::from_millis(9_800)).await;
+                    server.send(Frame::text(PONG)).await.unwrap();
+                    sleep(Duration::from_secs(5)).await;
+                    actions.send(Action::Close).unwrap();
+                }
+            });
+            if answers {
+                assert!(matches!(ended, Ended::Closed), "{saved}");
+            } else {
+                assert!(matches!(ended, Ended::Replaced(..)), "{saved}");
+                assert_eq!(millis(began), 11_510, "{saved}");
+            }
+        }
+    }
+}
+
 /// The window is seen, its ping has no answer yet, and the person sends something.
 #[tokio::test(start_paused = true)]
 async fn a_ping_that_is_out_does_not_hide_a_request_without_an_answer() {
