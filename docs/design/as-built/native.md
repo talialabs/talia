@@ -5306,8 +5306,13 @@ not taken into account.
 ## Small pictures and signs (row 42, `favicons`)
 
 - A project's icon file (row 73's `project_setup/pictures.rs`) is kept on this device
-  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger ones as a
-  thumbnail, at most 128 and 1 MiB), so it is there at the next start. It is asked for again after
+  (`client/src/favicons.rs`, `project-icons.json`: pictures up to 2 KiB and SVGs up to 24 KiB,
+  larger ones as a thumbnail if that is smaller, at most 1024 and 4 MiB for all servers together), so it is there at the next
+  start. With the web app's limits (128 and 1 MiB, there for one server) the icons of several machines pushed
+  each other out at every start. All of it is written at once, so it is written a second after the first
+  change, by a thread of its own, and when the app closes. A kept icon is made into pixels when it is first drawn
+  (`pictures::Icon`): with 300 of them the frame with the list came 27 ms later when all were made at once. A
+  removed machine's icons go with it. It is asked for again after
   30 minutes, on a new connection and when a clone moves on; the answer's file name carries the
   version, so an unchanged file is not got again.
 - Other sites (links in the conversation, the browser's tabs): the public service the web app asks

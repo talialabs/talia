@@ -1727,6 +1727,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     // Before the copies, which are written only for a server that is saved.
     app.finish_keeping();
     app.keep_before_quit();
+    app.keep_icons();
     app.ssh.leave(&mut app.last_work);
     app.leave_connect();
     app.leave_here();
@@ -1814,7 +1815,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.hear_parked();
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
-    changed |= app.icons_tick(app.time());
     changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
@@ -1822,6 +1822,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    // After every list was heard: one that was just read from the disk is drawn with its icons.
+    changed |= app.icons_tick(heard);
+    if let Some(due) = app.icons.write_due(heard) {
+        tx.wake_at_unix_key(favicons::WAKE, due);
+    }
     changed |= app.share_project_icons();
     // After what a restart waits for was heard.
     let (due, told) = app.versions_tick(app.time());

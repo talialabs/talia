@@ -21,7 +21,7 @@ use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Opened, Session, Store};
 
 use super::server_ways::Ways;
-use super::{App, Main, Pairing, Phase, Screen, Server};
+use super::{App, Main, Pairing, Phase, Screen, Server, pull_sharing};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
 /// question.
@@ -1162,7 +1162,14 @@ impl App {
         let id = environment_id.to_owned();
         let removed = id.clone();
         let made = self.machines.times_paired(&id);
+        // Its projects' icons are kept under where it is.
+        let place = { self.screen_of(&id) }.map(|main| pull_sharing::address(main).to_owned());
         let mut known = self.machines.known.iter();
+        let place = place.or_else(|| {
+            { known.clone() }
+                .find(|one| one.environment_id == id)
+                .map(|one| one.origin.clone())
+        });
         let label = known
             .find(|one| one.environment_id == id)
             .map_or_else(|| "it".to_owned(), |one| format!("“{}”", one.label));
@@ -1187,6 +1194,9 @@ impl App {
                     return;
                 }
                 app.forget(&id, Goes::Removed, tx);
+                if let Some(place) = place {
+                    app.icons.change_kept(|all| all.forget(&place));
+                }
             },
         );
     }
