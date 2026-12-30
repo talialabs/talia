@@ -307,6 +307,7 @@ impl Asked {
             key: device,
             label: DEVICE,
             ask,
+            link: &crate::outage::name_of(&good.link),
         };
         let code = self.codes.get().connect_code(device).await?;
         let claims = MintedClaims {

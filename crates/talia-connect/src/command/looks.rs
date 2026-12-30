@@ -36,23 +36,37 @@ struct Asks {
     session: CommandSession,
 }
 
+/// None where no server has run with this data.
+async fn sessions(around: &Around<'_>) -> Option<CommandSessions> {
+    let state_dir = &around.state_dir;
+    let options = ServerOptions {
+        host: None,
+        port: 0,
+        base_dir: state_dir.parent().unwrap_or(Path::new("/")).to_owned(),
+        state_dir: state_dir.clone(),
+        cwd: state_dir.clone(),
+        static_dir: None,
+        no_browser: true,
+        auto_bootstrap_project_from_cwd: false,
+    };
+    let (env, random) = (around.env.clone(), Arc::clone(&around.random));
+    CommandSessions::open(env, random, &options).await.ok()
+}
+
+/// The devices that this machine lets in although the account service is out, and until when each at
+/// most (`talia_auth::ConnectOutage`).
+pub(super) async fn let_in(around: &Around<'_>) -> Vec<(String, DateTimeUtc)> {
+    let Some(sessions) = sessions(around).await else {
+        return Vec::new();
+    };
+    sessions.without_connect().await.unwrap_or_default()
+}
+
 impl Asks {
     /// None if the server does not say where it is, or lets nobody in.
     async fn open(around: &Around<'_>, running: &Running) -> Option<Self> {
         let origin = running.origin.as_deref()?.trim_end_matches('/');
-        let state_dir = &around.state_dir;
-        let options = ServerOptions {
-            host: None,
-            port: 0,
-            base_dir: state_dir.parent().unwrap_or(Path::new("/")).to_owned(),
-            state_dir: state_dir.clone(),
-            cwd: state_dir.clone(),
-            static_dir: None,
-            no_browser: true,
-            auto_bootstrap_project_from_cwd: false,
-        };
-        let (env, random) = (around.env.clone(), Arc::clone(&around.random));
-        let sessions = CommandSessions::open(env, random, &options).await.ok()?;
+        let sessions = sessions(around).await?;
         let web = Web::new(Arc::clone(&around.env.clock)).ok()?;
         let session = sessions.client("talia connect", &[Scope::RelayRead]).await;
         Some(Self {

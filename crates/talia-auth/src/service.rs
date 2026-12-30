@@ -9,7 +9,7 @@ use axum::response::Response;
 use rusqlite::Connection;
 use serde_json::Value;
 use talia_app::{BodyDeadline, ClientSession, HookError, Refusals, RpcError, Sender};
-use talia_prims::{DateTimeUtc, Random};
+use talia_prims::Random;
 use talia_store::{Store, WriteTx};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -17,9 +17,11 @@ use url::Url;
 
 use crate::changes::Change;
 use crate::check::{Connection as Socket, SessionCheck, TicketUse};
+use crate::connect::CONNECT_SUBJECT;
 use crate::core::{Core, Verified};
 use crate::dpop::{Failure, Looks};
 use crate::error::{AuthError, Result};
+use crate::outage::ConnectOutage;
 use crate::{answer, request, rows, scopes};
 
 /// Makes the address a starting server prints. `talia-auth` provides it.
@@ -81,13 +83,29 @@ impl Auth {
     /// a credential was refused.
     fn checked(&self, parts: &Parts, checked: Result<Verified>) -> Result<Verified> {
         match &checked {
-            Ok(_) => BodyDeadline::vouch_for(&parts.extensions),
+            Ok(session) => {
+                BodyDeadline::vouch_for(&parts.extensions);
+                if session.subject == CONNECT_SUBJECT {
+                    self.keep_time();
+                }
+            }
             // Whoever shows nothing, as every page does before it is paired, is
             // not worth a line.
             Err(AuthError::Missing) => {}
             Err(error) => self.note(&self.core.refused, parts, error),
         }
         checked
+    }
+
+    /// Writes down the time once in a while (`outage.rs`). Nobody waits for it.
+    fn keep_time(&self) {
+        if self.core.time_is_due() {
+            let core = Arc::clone(&self.core);
+            drop(self.store.write(move |tx| -> Result<()> {
+                core.keep_time(tx)
+                    .inspect_err(|error| tracing::error!(%error, "could not note the time"))
+            }));
+        }
     }
 
     fn note(&self, refusals: &Refusals, parts: &Parts, error: &AuthError) {
@@ -206,7 +224,7 @@ impl Auth {
         let mut chain = vec![id];
         loop {
             let sessions = chain.clone();
-            let read = self.read(move |core, conn| going_by(conn, &sessions, core.now()));
+            let read = self.read(move |core, conn| going_by(core, conn, &sessions));
             let left = match read.await {
                 Ok(Some(GoingBy::For(left))) => left,
                 Ok(Some(GoingBy::Another(id))) => {
@@ -238,7 +256,8 @@ enum GoingBy {
 
 /// `None` when the socket that went by `sessions`, the first of which opened
 /// it, has to close.
-fn going_by(conn: &Connection, sessions: &[String], now: DateTimeUtc) -> Result<Option<GoingBy>> {
+fn going_by(core: &Core, conn: &Connection, sessions: &[String]) -> Result<Option<GoingBy>> {
+    let now = core.now();
     let mut rows = Vec::with_capacity(sessions.len());
     for id in sessions {
         match rows::session(conn, id)?.filter(|row| row.revoked_at.is_none()) {
@@ -250,7 +269,7 @@ fn going_by(conn: &Connection, sessions: &[String], now: DateTimeUtc) -> Result<
         return Ok(None);
     };
     let left = u64::try_from(last.expires_at.millis() - now.millis()).unwrap_or_default();
-    if left > 0 {
+    if left > 0 && !(last.subject == CONNECT_SUBJECT && core.is_outlasted(conn, &last.id)?) {
         let left = std::time::Duration::from_millis(left);
         return Ok(Some(GoingBy::For(left)));
     }
@@ -296,6 +315,8 @@ impl Drop for Open {
 pub(crate) struct Service {
     pub auth: OnceLock<Auth>,
     pub random: Arc<dyn Random>,
+    /// Missing in a server that has no Talia Connect.
+    pub outage: OnceLock<Arc<dyn ConnectOutage>>,
 }
 
 impl Service {

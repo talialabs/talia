@@ -55,16 +55,17 @@ impl Internet {
             NoAnswer::NoNetwork => Endpoint::NoNetwork,
             NoAnswer::NoSuchName => Endpoint::NoName(self.has_name(host).await),
             NoAnswer::NoLookup => Endpoint::NoName(None),
-            NoAnswer::NoCertificates | NoAnswer::Request | NoAnswer::Unreachable(_) => {
-                Endpoint::Failed
-            }
+            NoAnswer::NoCertificates
+            | NoAnswer::Request
+            | NoAnswer::Unreachable(_)
+            | NoAnswer::Stranger(_) => Endpoint::Failed,
         }
     }
 }
 
 /// Connects for each request: a connection that is kept can be dead after the
 /// network changed, and leads to the same server of Cloudflare as before.
-fn afresh(connector: Connector) -> Client<Full<Bytes>> {
+pub(crate) fn afresh(connector: Connector) -> Client<Full<Bytes>> {
     let mut builder = legacy::Client::builder(TokioExecutor::new());
     builder.pool_max_idle_per_host(0);
     talia_net::client_with(&builder, connector)

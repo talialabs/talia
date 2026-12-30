@@ -23,6 +23,7 @@ async fn asks(server: &Server, phone: &Phone, id: &str, ask: bool) -> Answer {
         key: &key,
         label: "Talia Connect",
         ask,
+        link: "a link",
     };
     let code = server.connect.connect_code(device).await.unwrap();
     let proof = phone.proof(server, id, TOKEN, None);

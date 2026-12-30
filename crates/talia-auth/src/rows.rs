@@ -98,6 +98,8 @@ pub(crate) struct Session {
     pub expires_at: DateTimeUtc,
     pub last_connected_at: Option<DateTimeUtc>,
     pub revoked_at: Option<DateTimeUtc>,
+    /// In the list of clients only: it goes on while the account service is out, until then at most.
+    pub without_service_until: Option<DateTimeUtc>,
 }
 
 const SESSION: &str = "SELECT session_id, subject, scopes, method, client_label, \
@@ -131,6 +133,7 @@ impl FromRow for Session {
             expires_at: row.get::<_, Time>(11)?.0,
             last_connected_at: time(12)?,
             revoked_at: time(13)?,
+            without_service_until: None,
         })
     }
 }

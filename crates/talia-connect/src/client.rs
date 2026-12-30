@@ -52,6 +52,9 @@ pub(crate) struct Clients {
     pub linker: Arc<Linker>,
     pub desk: Arc<Desk>,
     pub reach: Arc<Reach>,
+    /// Asks whether the service is there, on a new connection each time: one that is kept can be
+    /// dead without the service being out.
+    pub afresh: Web,
     /// Two changes take turns, each with its way back.
     pub preferring: tokio::sync::Mutex<()>,
     /// The account service of a test is on this machine.

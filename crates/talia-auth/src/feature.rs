@@ -15,6 +15,7 @@ use crate::connect::ConnectCodes;
 use crate::connect_right::ConnectRights;
 use crate::core::{Core, Descriptor};
 use crate::links::LinkSessions;
+use crate::outage::{self, ConnectOutage};
 use crate::owners::SessionOwners;
 use crate::request::{CookieNames, is_remote_reachable};
 use crate::service::{Auth, Service, StartupPairing};
@@ -40,7 +41,7 @@ impl Setup {
 /// Provides [`SessionCheck`], [`StartupPairing`], [`ConnectCodes`], [`SessionOwners`] and
 /// [`ConnectRights`], the routes under `/api/auth/`, `/oauth/token` and
 /// `/api/talia/connect-right`, and `subscribeAuthAccess`. Needs a [`Store`], an [`Env`] and the
-/// [`ServerOptions`]; takes a [`DevWeb`] and a [`Desktop`] if there are.
+/// [`ServerOptions`]; takes a [`DevWeb`], a [`Desktop`] and a [`ConnectOutage`] if there are.
 ///
 /// It reads the signing key in the first phase of the start; until then every
 /// request is refused.
@@ -71,6 +72,7 @@ impl Feature for AuthFeature {
         let service = Arc::new(Service {
             auth: OnceLock::new(),
             random: Arc::clone(&self.random),
+            outage: OnceLock::new(),
         });
         app.provides::<dyn SessionCheck>(service.clone());
         app.provides::<dyn StartupPairing>(service.clone());
@@ -85,17 +87,20 @@ impl Feature for AuthFeature {
         // A client pairs with a key of its own, and renews, only when told it can.
         app.slot::<EnvironmentCapabilities>()
             .announce(&["accessTokenRenewal", "sessionKeyPairing"]);
+        let outage = app.wants::<dyn ConnectOutage>();
 
         let store = app.needs::<Store>();
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
         let dev = app.wants::<DevWeb>();
         let desktop = app.wants::<Desktop>();
+        let stopping = Arc::clone(&service);
         app.on_start(Phase::Configure, move |_| {
             let service = Arc::clone(&service);
             let store = Store::clone(store.get());
             let env = Env::clone(env.get());
             let options = Arc::clone(options.get());
+            let outage = outage.get().cloned();
             let setup = Setup {
                 dev: dev.get().cloned(),
                 desktop: desktop.get().cloned(),
@@ -105,7 +110,21 @@ impl Feature for AuthFeature {
                 let core = tokio::task::spawn_blocking(move || open(env, random, &options, setup))
                     .await??;
                 let core = Arc::new(core);
+                store.write(|tx| outage::prepare(tx)).await?;
+                if let Some(outage) = outage {
+                    let _ = service.outage.set(outage);
+                }
                 let _ = service.auth.set(Auth { store, core });
+                Ok(())
+            }
+        });
+        // So that a clock that is set back while this is off is noticed.
+        app.on_stop(move || {
+            let service = Arc::clone(&stopping);
+            async move {
+                if let Some(auth) = service.auth.get() {
+                    auth.write(|core, tx| core.keep_time(tx)).await?;
+                }
                 Ok(())
             }
         });
@@ -180,6 +199,7 @@ pub(crate) fn core(
         cookies,
         descriptor,
         changes: Changes::default(),
+        steady: Default::default(),
         secrets: options.state_dir.join("secrets"),
         pruned: Default::default(),
         revocations: Default::default(),

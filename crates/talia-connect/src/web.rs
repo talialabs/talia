@@ -25,6 +25,9 @@ pub enum NoAnswer {
     Request,
     #[error("it could not be reached ({0})")]
     Unreachable(String),
+    /// Something else is in its place: a proxy, or a network that wants a sign-in first.
+    #[error("it could not be reached ({0})")]
+    Stranger(String),
     #[error("it could not be reached (its name does not exist)")]
     NoSuchName,
     #[error("it could not be reached (its name could not be looked up)")]
@@ -94,6 +97,9 @@ fn unresolved(error: &std::io::Error) -> Option<NoAnswer> {
 }
 
 fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
+    if matches!(error, talia_net::RequestError::ProxyAuthentication) {
+        return NoAnswer::Stranger(error.to_string());
+    }
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(one) = cause {
         if let Some(io) = one.downcast_ref::<std::io::Error>() {
@@ -103,6 +109,16 @@ fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
             if let Some(unresolved) = unresolved(io) {
                 return unresolved;
             }
+            // Its certificate, or what it speaks, is not that of who was asked: how `rustls` says it.
+            if io.kind() == ErrorKind::InvalidData {
+                return NoAnswer::Stranger(io.to_string());
+            }
+        }
+        if one
+            .downcast_ref::<hyper::Error>()
+            .is_some_and(hyper::Error::is_parse)
+        {
+            return NoAnswer::Stranger(one.to_string());
         }
         cause = one.source();
     }
@@ -263,5 +279,9 @@ mod tests {
         assert!(matches!(unresolved(&away), Some(NoAnswer::NoLookup)));
         let refused = said(|| ErrorKind::ConnectionRefused.into());
         assert!(matches!(refused.await, NoAnswer::Unreachable(_)));
+        // What a connection says whose certificate is another's.
+        let stranger =
+            said(|| std::io::Error::new(ErrorKind::InvalidData, "invalid peer certificate"));
+        assert!(matches!(stranger.await, NoAnswer::Stranger(_)));
     }
 }

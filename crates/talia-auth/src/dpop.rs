@@ -83,6 +83,7 @@ pub(crate) struct Expected<'a> {
 
 /// A proof that is good but for one thing not looked at yet: whether it was
 /// used before.
+#[derive(Clone)]
 pub(crate) struct Proof {
     /// The thumbprint of the key that signed it (RFC 7638).
     pub thumbprint: String,

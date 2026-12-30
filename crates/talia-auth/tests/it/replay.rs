@@ -228,6 +228,7 @@ async fn replay(name: &str) {
                     key: step["key"].as_str().unwrap(),
                     label: "T3 Connect",
                     ask: step["ask"].as_bool().unwrap(),
+                    link: "a link",
                 };
                 let made = server.connect.connect_code(device).await.unwrap();
                 assert_eq!(made.credential, step["credential"], "{at}");
