@@ -29,6 +29,8 @@ const LINE_BYTES: usize = if cfg!(target_os = "linux") {
 const RAW_WAIT: Duration = Duration::from_secs(60);
 const RAW_SPACING: Duration = Duration::from_millis(250);
 const RAW_QUIET: Duration = Duration::from_secs(1);
+/// Ctrl+C, Ctrl+Z and Ctrl+\, each typed alone.
+const STOPS: [&str; 3] = ["\u{3}", "\u{1a}", "\u{1c}"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WritePhase {
@@ -539,6 +541,11 @@ impl Terminals {
                             return Err(write.failed("Missing start of bracketed paste"));
                         }
                         write.send(&mut state, &request.data, request.binary)?;
+                        if let Some(viewer) = viewer
+                            && STOPS.contains(&&*request.data)
+                        {
+                            state.skip_ahead(&write.key, viewer);
+                        }
                         if let Some(owner) = split {
                             let finished = CancellationToken::new();
                             let inputs = state.inputs.entry(write.key.clone()).or_default();

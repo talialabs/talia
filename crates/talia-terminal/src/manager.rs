@@ -28,6 +28,7 @@ use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::output::OutputQueue;
 use crate::shell::Environment;
 
 pub use attach::{AttachRequest, ObserveRequest, OutputStream};
@@ -113,6 +114,8 @@ struct Listener {
     /// A viewer that is behind once this listener overflows.
     viewer: Option<(String, Arc<std::sync::atomic::AtomicBool>)>,
     listen: Listen,
+    /// What waits for a client, and the longest history it takes.
+    queue: Option<(Arc<OutputQueue>, Option<usize>)>,
 }
 
 #[derive(Debug, Default)]

@@ -91,6 +91,22 @@ impl State {
         self.viewers.get_mut(key)?.get_mut(id)
     }
 
+    /// A viewer stopped the program: it sees where the terminal is now, not
+    /// first all the output that waits for its line.
+    pub(super) fn skip_ahead(&self, key: &Key, id: &str) {
+        let Some(session) = self.sessions.get(key) else {
+            return;
+        };
+        let history = session.history.value().len();
+        for listener in self.listeners.values().filter(|l| l.key == *key) {
+            if let (Some((viewer, _)), Some((queue, max))) = (&listener.viewer, &listener.queue)
+                && viewer == id
+            {
+                queue.skip(max.map_or(history, |max| history.min(max)));
+            }
+        }
+    }
+
     /// The first viewer to answer a terminal query goes on answering until it
     /// leaves or falls behind.
     pub(super) fn accepts_query_reply(&mut self, key: &Key, id: Option<&str>) -> bool {
@@ -336,12 +352,15 @@ impl OutputStream {
         }
 
         let queue = Arc::clone(&self.queue);
+        // Still there when the queue was skipped and nothing came since.
+        state.listeners.remove(&self.listener);
         self.listener = state.next_id();
         state.listeners.insert(
             self.listener,
             Listener {
                 key: self.key.clone(),
                 viewer: Some((self.viewer.clone(), Arc::clone(&self.behind))),
+                queue: Some((Arc::clone(&self.queue), cursor.0)),
                 listen: Box::new(move |event| {
                     let mut event = event.clone();
                     retain(&mut event, cursor);

@@ -18,6 +18,7 @@
 
 - Closing a terminal also ends what is left in the shell's session, except processes that ignore `SIGHUP`. Upstream ends the shell and leaves the rest to it.
 - `portable-pty` adds `SHELL` from the password database if the environment has none.
+- Ctrl+C, Ctrl+Z or Ctrl+\ typed alone drops the output that still waits for the client who typed it, if that is over 256 KiB and at least twice the history. The client gets a new snapshot, as after an overflow, so it sees the prompt at once and not after up to 8 MiB. Upstream sends all of it first.
 - Terminals are listed in byte order, upstream uses `localeCompare`.
 - The settlement reactor trusts the event's payload; upstream reads the thread again.
 
