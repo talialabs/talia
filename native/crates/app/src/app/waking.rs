@@ -27,7 +27,7 @@ impl App {
         });
         if !estimates {
             self.woke(Wake::Network);
-            self.limits_on_new_network();
+            self.limits_on_new_network(status.online);
         }
     }
 }

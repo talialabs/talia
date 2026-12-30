@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
+use talia_native_client::limits::Checks;
 use talia_native_client::usage::{self, Provider, SUMMARY, iso, pools};
 use talia_native_client::{Action, Event};
 
@@ -330,6 +331,7 @@ pub fn part(app: &mut App, dark: bool) {
             id: "",
             label: "",
             config,
+            checks: Checks::default(),
         };
         let found = pools::read(&[place], &[], NOW).pools.into_iter().next();
         let part = found.and_then(|pool| {

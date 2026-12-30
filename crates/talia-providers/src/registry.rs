@@ -988,6 +988,7 @@ impl Providers {
             _ => slot.status(),
         };
         self.retire_rotated(slot).await;
+        let cause = self.overdue(slot);
         if let Some(status) = status {
             if let Some(changes) = status.outside_changes() {
                 self.follow(slot.instance.id.to_string(), changes);
@@ -1009,7 +1010,7 @@ impl Providers {
             {
                 // Not counted: who waits for a check gets one of their own.
                 slot.recheck.store(true, Ordering::Release);
-                self.tried(slot, false);
+                self.tried(slot, cause, false);
                 return;
             }
             let probed = limits_of(&checked);
@@ -1053,7 +1054,7 @@ impl Providers {
             *lock(&slot.snapshot) = self.unchecked(&self.latest(slot), &slot.answers);
         }
         self.keep(slot).await;
-        self.tried(slot, false);
+        self.tried(slot, cause, false);
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
         if slot.status().is_some() {
@@ -1374,19 +1375,20 @@ impl Providers {
         if slot.readings.load(Ordering::Acquire) != seen {
             return;
         }
+        let cause = self.overdue(slot);
         let limits = match fresh {
             true => status.limits(self.now()).await,
             false => status.recent_limits(self.now()).await,
         };
         let Some(mut limits) = limits else {
-            self.tried(slot, fresh);
+            self.tried(slot, cause, fresh);
             return;
         };
         let account = limits
             .as_object_mut()
             .and_then(|limits| limits.shift_remove("auth"));
         let Some(limits) = read_limits(limits) else {
-            self.tried(slot, false);
+            self.tried(slot, cause, false);
             return;
         };
         {
@@ -1400,7 +1402,7 @@ impl Providers {
             *snapshot = next;
         }
         self.keep(slot).await;
-        self.tried(slot, false);
+        self.tried(slot, cause, false);
         slot.readings.fetch_add(1, Ordering::Release);
         self.changed();
     }

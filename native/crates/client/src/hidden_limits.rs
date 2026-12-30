@@ -73,6 +73,8 @@ mod tests {
             label: label.to_owned(),
             left: 9,
             resets_at,
+            passed: false,
+            checks: false,
         }
     }
 

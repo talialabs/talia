@@ -10,6 +10,7 @@ use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::usage::pools::REFRESH;
+use talia_native_client::usage::{Provider, iso};
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::settle;
@@ -90,7 +91,8 @@ fn done(runtime: &mut Runtime<App>) {
 }
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
-    { runtime.elements().iter() }.any(|one| one.text.as_deref() == Some(words))
+    let all = runtime.elements();
+    all.iter().any(|one| one.text.as_deref() == Some(words))
 }
 
 /// Codex's session was read again: this much is used, until then.
@@ -163,13 +165,7 @@ fn a_server_that_reads_again_by_itself_is_left_to_it() {
     static PASSED: AtomicI64 = AtomicI64::new(0);
     let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
     answer_reads(&mut runtime);
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let mut config = main.server_config().value().clone();
-        config["environment"]["capabilities"]["limitsReadAfterReset"] = json!(true);
-        main.set_config(&config);
-    });
-    settle(&mut runtime);
+    set_capability(&mut runtime);
     PASSED.store(96 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
     PASSED.store(97 * MINUTE + 30_000, SeqCst);
@@ -209,18 +205,165 @@ fn a_machine_that_is_there_again_is_asked_at_once() {
         settle(runtime);
     };
     connect(&mut runtime, Connection::Connecting { failures: 1 });
-    PASSED.fetch_add(1_000, SeqCst);
+    PASSED.fetch_add(20_000, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 4, "it cannot be asked");
     connect(&mut runtime, Connection::Connected { failures: 0 });
     assert_eq!(asked(main_of(&runtime)), 5);
     done(&mut runtime);
-    // And so when the computer is on another network.
-    runtime.update(|app, _| {
-        app.network_changed(NetworkStatus::new(true, false, false, NetworkKind::Wifi));
-    });
+    // And so when the computer is on another network, but not each time that one comes and goes.
+    let wifi = NetworkStatus::new(true, false, false, NetworkKind::Wifi);
+    for _ in 0..5 {
+        runtime.state.network_changed(NetworkStatus::OFFLINE);
+        runtime.state.network_changed(wifi);
+        PASSED.fetch_add(2_000, SeqCst);
+        settle(&mut runtime);
+    }
+    assert_eq!(asked(main_of(&runtime)), 5);
+    PASSED.fetch_add(5_000, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 6);
+    // What the server refuses it is not asked again for that.
+    answer(
+        &mut runtime,
+        REFRESH,
+        refused("EnvironmentAuthorizationError"),
+    );
+    runtime.state.network_changed(wifi);
+    PASSED.fetch_add(5 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 6);
+}
+
+fn refused(tag: &str) -> Result<Value, Refusal> {
+    Err(Refusal {
+        tag: tag.to_owned(),
+        text: "no".to_owned(),
+    })
+}
+
+fn set_capability(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["limitsReadAfterReset"] = json!(true);
+    main.set_config(&config);
+    settle(runtime);
+}
+
+/// How often the page asks within an hour in which `each` ends every reading: from one moment at
+/// which something is due to the next.
+fn hour(runtime: &mut Runtime<App>, passed: &AtomicI64, each: impl Fn(&mut Runtime<App>)) -> usize {
+    let start = passed.load(SeqCst);
+    let first = asked(main_of(runtime));
+    let mut seen = first;
+    loop {
+        settle(runtime);
+        let count = asked(main_of(runtime));
+        if count > seen {
+            seen = count;
+            assert!(seen - first < 100, "it goes round");
+            each(runtime);
+            continue;
+        }
+        let wait = next(runtime, true).expect("the page is seen");
+        let wait = i64::try_from(wait.as_millis())
+            .expect("a short time")
+            .max(1);
+        if passed.load(SeqCst) + wait - start >= 60 * MINUTE {
+            return seen - first;
+        }
+        passed.fetch_add(wait, SeqCst);
+    }
+}
+
+/// An hour in which every reading comes to nothing: the bound of what one account costs, as each
+/// may start a program on the machine.
+#[test]
+fn an_hour_of_readings_that_bring_nothing_has_a_bound() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    for named_again in [false, true] {
+        PASSED.store(0, SeqCst);
+        let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+        answer_reads(&mut runtime);
+        runtime
+            .state
+            .main_mut()
+            .expect("the main screen")
+            .hide_usage_providers(vec![Provider::Claude]);
+        PASSED.store(96 * MINUTE + 1_000, SeqCst);
+        let count = hour(&mut runtime, &PASSED, |runtime| {
+            done(runtime);
+            if named_again {
+                let now = iso(scenes::NOW + PASSED.load(SeqCst));
+                reported(runtime, |provider: &mut Value| {
+                    provider["usageLimits"]["checkedAt"] = json!(now);
+                });
+            }
+        });
+        assert_eq!(count, 17, "the provider names the old one: {named_again}");
+    }
+}
+
+#[test]
+fn a_hidden_provider_does_not_make_the_shown_one_asked_more_often() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let start = || {
+        PASSED.store(0, SeqCst);
+        let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+        answer_reads(&mut runtime);
+        // Claude's own reset passes half an hour after that of Codex.
+        runtime
+            .state
+            .main_mut()
+            .expect("the main screen")
+            .hide_usage_providers(vec![Provider::Claude]);
+        PASSED.store(133 * MINUTE, SeqCst);
+        runtime
+    };
+    let mut runtime = start();
+    assert_eq!(hour(&mut runtime, &PASSED, done), 17);
+    let mut runtime = start();
+    let count = hour(&mut runtime, &PASSED, |runtime| {
+        answer(runtime, REFRESH, refused("EnvironmentAuthorizationError"));
+    });
+    assert_eq!(count, 1);
+}
+
+/// A read of a hub makes a call for every account of it.
+#[test]
+fn a_hub_is_asked_after_every_five_minutes_at_most() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["usageLimitSources"] = json!([{"id": "hub", "kind": "cliproxy", "label": "Hub",
+            "checkedAt": "2026-12-21T11:59:00.000Z", "accounts": [{"id": "h", "driver": "codex",
+                "email": "hub@example.com", "usageLimits": {
+                    "checkedAt": "2026-12-21T11:59:00.000Z", "windows": [
+                        {"id": "primary", "kind": "session", "label": "Session",
+                            "usedPercent": 100, "resetsAt": "2026-12-21T12:10:00.000Z",
+                            "windowDurationMins": 300}]}}]}]);
+        main.set_config(&config);
+    });
+    set_capability(&mut runtime);
+    PASSED.store(10 * MINUTE + 1_000, SeqCst);
+    assert_eq!(hour(&mut runtime, &PASSED, done), 12);
+}
+
+#[test]
+fn it_says_checking_only_where_something_checks() {
+    let mut runtime = scene_timed("limits-reset", || scenes::NOW);
+    runtime.click("limits-fold-0");
+    settle(&mut runtime);
+    // The usage page is not open, and this server does not see to it by itself.
+    assert!(says(&runtime, "not read yet") && !says(&runtime, "checking…"));
+    set_capability(&mut runtime);
+    assert!(says(&runtime, "checking…") && !says(&runtime, "not read yet"));
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    settle(&mut runtime);
+    assert!(says(&runtime, "not read yet"));
 }
 
 #[test]
@@ -288,9 +431,15 @@ fn a_quota_of_a_source_is_asked_after() {
         main.set_config(&config);
     });
     settle(&mut runtime);
+    // No server sees to its sources by itself.
+    set_capability(&mut runtime);
     PASSED.store(10 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 1);
+    done(&mut runtime);
+    PASSED.fetch_add(15_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 2);
 }
 
 #[test]
@@ -300,12 +449,6 @@ fn a_reset_is_asked_after_again_when_the_server_was_not_reached() {
     answer_reads(&mut runtime);
     PASSED.store(96 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
-    let refused = |tag: &str| {
-        Err(Refusal {
-            tag: tag.to_owned(),
-            text: "no".to_owned(),
-        })
-    };
     answer(&mut runtime, REFRESH, refused(NOT_REACHED));
     PASSED.store(97 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);

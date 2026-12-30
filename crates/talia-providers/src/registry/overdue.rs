@@ -27,6 +27,8 @@ const QUIET: i64 = 300_000;
 /// Resets nearer to each other than this are one: a provider that names another
 /// moment each time is not asked as if there were ever new ones.
 const SAME: i64 = 600_000;
+/// Between a reading and the one because of another network.
+const AGAIN: i64 = 15_000;
 
 /// Where the machine is on the network: its own address there, none while no way
 /// leads out.
@@ -55,8 +57,11 @@ pub(super) struct Tries {
 }
 
 impl Tries {
+    /// Whether these go on for `reset`. A new one has passed since the last
+    /// reading, and well after the one before: whatever times a provider names,
+    /// the readings begin anew at most once in [`SAME`].
     fn is_of(&self, reset: i64) -> bool {
-        self.count > 0 && (reset - self.reset).abs() < SAME
+        self.count > 0 && (reset <= self.last || reset - self.reset < SAME)
     }
 
     /// When the next reading is due, or none.
@@ -67,19 +72,32 @@ impl Tries {
         if self.none {
             return None;
         }
-        // Another network, or a clock that was set back.
-        if self.network.as_deref() != Some(network) || self.last > now {
+        // The clock was set back.
+        if self.last > now {
             return Some(now);
+        }
+        if self.network.as_deref() != Some(network) {
+            return Some(self.last + AGAIN);
         }
         let wait = WAITS[self.count.min(WAITS.len()) - 1];
         Some(self.last + wait)
     }
 
     fn ended(&mut self, reset: i64, now: i64, network: Option<String>, none: bool) {
-        let goes_on = self.is_of(reset) && self.network == network;
+        let goes_on = self.is_of(reset);
+        let count = match goes_on {
+            false => 1,
+            true if self.network == network => self.count + 1,
+            // Soon again on the new one, but not as after a reset.
+            true => 2,
+        };
         *self = Self {
-            reset,
-            count: if goes_on { self.count + 1 } else { 1 },
+            reset: if goes_on {
+                reset.max(self.reset)
+            } else {
+                reset
+            },
+            count,
             last: now,
             network,
             none,
@@ -87,8 +105,7 @@ impl Tries {
     }
 }
 
-/// The latest reset that has passed without a reading since, and the next to
-/// come.
+/// The latest reset that has passed and is still named, and the next to come.
 #[derive(Default)]
 struct Resets {
     passed: Option<i64>,
@@ -104,8 +121,9 @@ fn pause(millis: i64) -> Duration {
 }
 
 impl Slot {
+    /// A window that names a reset in the past was not read since, or the
+    /// provider has not reset it yet: either way its number is an old one.
     fn resets(&self, now: i64) -> Resets {
-        let usage = lock(&self.usage);
         let Some(limits) = limits_of(&lock(&self.snapshot)) else {
             return Resets::default();
         };
@@ -114,10 +132,9 @@ impl Slot {
             let Some(at) = window.resets_at.as_deref().and_then(millis) else {
                 continue;
             };
-            let read = millis(usage.read_at(&limits, &window.id)).unwrap_or(i64::MIN);
             if at > now {
                 found.next = Some(found.next.map_or(at, |next| next.min(at)));
-            } else if read < at.saturating_add(crate::usage::LATE) {
+            } else {
                 found.passed = found.passed.max(Some(at));
             }
         }
@@ -137,11 +154,18 @@ impl Providers {
         self.network.get().map_or(Some(String::new()), |ask| ask())
     }
 
+    /// The reset that a reading which begins now is for, if there is one.
+    pub(super) fn overdue(&self, slot: &Slot) -> Option<i64> {
+        slot.resets(self.now()).passed
+    }
+
     /// A reading of the slot's limits has ended, however it was asked for.
+    /// `cause`: what was [`overdue`](Self::overdue) when it began, which counts
+    /// too where the provider now names a moment that is still to come.
     /// `none`: the driver has no such reading.
-    pub(super) fn tried(&self, slot: &Slot, none: bool) {
+    pub(super) fn tried(&self, slot: &Slot, cause: Option<i64>, none: bool) {
         let now = self.now();
-        if let Some(reset) = slot.resets(now).passed {
+        if let Some(reset) = cause.max(slot.resets(now).passed) {
             lock(&slot.tries).ended(reset, now, self.on_network(), none);
         }
     }
@@ -195,9 +219,12 @@ impl Providers {
                 }
             };
             let looked = async {
-                match &mut looks {
-                    Some(looks) if looks.changed().await.is_ok() => {}
-                    _ => std::future::pending().await,
+                let heard = match &mut looks {
+                    Some(looks) => looks.changed().await.is_ok(),
+                    None => false,
+                };
+                if !heard {
+                    std::future::pending::<()>().await;
                 }
             };
             tokio::select! {
@@ -229,13 +256,56 @@ mod tests {
         }
         assert_eq!(asked[..8], [5, 10, 25, 55, 115, 175, 295, 595]);
         assert_eq!(asked.len(), 18);
-        // Another network is no failure of this one's.
-        assert_eq!(tries.due(reset, now - 1, "train"), Some(now - 1));
+        // Another network is no failure of this one's, but no reason to hurry each time.
+        let last = tries.last;
+        assert_eq!(tries.due(reset, now, "train"), Some(last + AGAIN));
         // A provider that always names a moment ago is asked no more often for that.
         let again = tries.due(reset + 300_000, now, "home").unwrap();
         assert!(again >= now);
         // The next window's reset is another.
         let next = reset + 5 * 3_600_000;
         assert_eq!(tries.due(next, next, "home"), Some(next + AFTER));
+    }
+
+    /// The readings of an hour that all name the reset `names` says.
+    fn hour(names: impl Fn(i64) -> i64) -> usize {
+        let start = 100 * 3_600_000;
+        let mut tries = Tries::default();
+        let (mut now, mut reset, mut count) = (start, start, 0);
+        while now < start + 3_600_000 {
+            if reset > now {
+                now = reset;
+                continue;
+            }
+            let due = tries.due(reset, now, "home").unwrap();
+            if due > now {
+                now = due;
+                continue;
+            }
+            count += 1;
+            assert!(count < 1_000, "it goes round");
+            let cause = reset;
+            reset = names(now);
+            let passed = Some(reset).filter(|at| *at <= now);
+            let reset = passed.unwrap_or(cause).max(cause);
+            tries.ended(reset, now, Some("home".to_owned()), false);
+        }
+        count
+    }
+
+    #[test]
+    fn no_time_a_provider_names_makes_it_go_round() {
+        assert_eq!(hour(|_| 100 * 3_600_000), 18, "ever the old one");
+        assert!(hour(|now| now + 3_000) <= 19, "a moment ahead");
+        assert!(hour(|now| now - 3_000) <= 19, "a moment ago");
+        // Now one, now the other.
+        let swings = |now: i64| {
+            now - if now / 1_000 % 2 == 0 {
+                60_000
+            } else {
+                1_500_000
+            }
+        };
+        assert!(hour(swings) <= 19, "to and fro");
     }
 }

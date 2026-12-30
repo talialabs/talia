@@ -158,7 +158,7 @@ fn window(look: &Look, (app, main): (&App, &Main), group: &Group, one: &Row, now
         )
         .child(
             text(if one.passed {
-                limits::CHECKING_ONLY
+                limits::not_read(one.checks)
             } else {
                 used_word()
             })
@@ -224,7 +224,7 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
         }
         // The word is drawn once, so it is read once, behind the last share.
         let word = match group.shut.shares.last() {
-            Some(one) if one.passed => limits::CHECKING_ONLY,
+            Some(one) if one.passed => limits::not_read(one.checks),
             _ => used_word(),
         };
         if let Some(last) = spoken.last_mut() {

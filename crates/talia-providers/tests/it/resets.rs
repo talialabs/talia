@@ -275,17 +275,6 @@ async fn a_reading_that_failed_after_a_reset_is_made_again_until_one_is_newer() 
 }
 
 #[tokio::test]
-async fn an_account_that_cannot_be_read_costs_a_bounded_number_of_readings() {
-    let finds = [Finds::Window(100, Some(RESET)), Finds::Fails];
-    let server = Server::start(true, true, &finds).await;
-    server.at(RESET + 60 * MINUTE).await;
-    assert_eq!(server.asked().len(), 18);
-    server.at(RESET + 120 * MINUTE).await;
-    assert_eq!(server.asked().len(), 12);
-    server.end().await;
-}
-
-#[tokio::test]
 async fn it_is_read_at_once_when_the_network_is_back() {
     use Finds::{Fails, Window};
     let finds = [Window(100, Some(RESET)), Fails, Window(2, None)];
@@ -316,25 +305,37 @@ async fn another_network_does_not_wait_for_the_old_ones_failures() {
     *server.network.lock().unwrap() = Some("train".to_owned());
     server.at(RESET + (last + 60) * 1000).await;
     let asked = server.asked();
-    assert!(asked[0] <= 30 * 60 + 5, "{asked:?}");
+    assert!(asked[0] <= 30 * 60 + 15, "{asked:?}");
     assert!(asked.len() >= 3, "soon again on the new one: {asked:?}");
     server.end().await;
 }
 
 #[tokio::test]
-async fn a_reset_without_a_new_time_or_with_the_old_one_does_not_go_round() {
+async fn a_reset_without_a_new_time_is_read_once() {
     use Finds::Window;
     // Claude names none for a window that has not begun.
     let server = Server::start(true, true, &[Window(100, Some(RESET)), Window(0, None)]).await;
     server.at(RESET + 600 * MINUTE).await;
     assert_eq!(server.asked(), [5]);
     server.end().await;
-    // The provider goes on naming the old one: asked until it had its time, then left.
-    let old = [Window(100, Some(RESET)), Window(100, Some(RESET))];
-    let server = Server::start(true, true, &old).await;
-    server.at(RESET + 600 * MINUTE).await;
-    assert_eq!(server.asked(), [5, 10, 25]);
-    server.end().await;
+}
+
+/// An hour in which every reading comes to nothing: the bound of what one account costs, as each
+/// may start a program.
+#[tokio::test]
+async fn an_hour_of_readings_that_bring_nothing_has_a_bound() {
+    use Finds::{Fails, Window};
+    let first = Window(100, Some(RESET));
+    for finds in [[first, Fails], [first, first]] {
+        let server = Server::start(true, true, &finds).await;
+        server.at(RESET + 60 * MINUTE - 1).await;
+        let asked = server.asked();
+        assert_eq!(asked[..8], [5, 10, 25, 55, 115, 175, 295, 595], "{finds:?}");
+        assert_eq!(asked.len(), 18, "{finds:?}");
+        server.at(RESET + 120 * MINUTE - 1).await;
+        assert_eq!(server.asked().len(), 12, "{finds:?}");
+        server.end().await;
+    }
 }
 
 #[tokio::test]

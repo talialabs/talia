@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
-use crate::limits::{self, Kind, Pace, Window};
+use crate::limits::{self, Checks, Kind, Pace, Window};
 use crate::time::{Millis, millis};
 
 pub mod panel;
@@ -32,6 +32,8 @@ pub struct Place<'a> {
     pub id: &'a str,
     pub label: &'a str,
     pub config: &'a Value,
+    /// What is read again there after a reset.
+    pub checks: Checks,
 }
 
 /// One login's share of a window.
@@ -84,7 +86,10 @@ impl Segment {
     pub fn spoken(&self) -> String {
         let name = { self.name.as_deref().or(self.initials.as_deref()) }.unwrap_or(&self.driver);
         let mut parts = if self.window.passed {
-            vec![format!("{name}: {}", limits::CHECKING)]
+            vec![format!(
+                "{name}: {}",
+                limits::after_reset(self.window.checks)
+            )]
         } else {
             let share = format!("{name}: {}", limits::share_words(self.remaining));
             [Some(share), self.resets.clone()]
@@ -132,6 +137,8 @@ pub struct PoolWindow {
     pub remaining: u8,
     /// Every login's window was reset and not read since: nothing is known of what is left.
     pub passed: bool,
+    /// And one of them is read again by itself.
+    pub checks: bool,
     pub pace: Option<Pace>,
     /// What the next reset brings back to the pool, and how long until then: `(12, "2h 5m")`.
     pub refill: Option<(u8, String)>,
@@ -253,6 +260,8 @@ struct Account {
     /// Where it is signed in: each environment's id and name.
     places: Vec<(String, String)>,
     source: Option<String>,
+    /// It is read again after a reset, on one machine or another.
+    checks: bool,
     report: Report,
 }
 
@@ -554,6 +563,7 @@ impl Accounts {
         } else {
             None
         };
+        previous.checks |= next.checks;
         if checked > previous.report.limits.checked_at {
             previous.report = next.report;
         }
@@ -589,6 +599,7 @@ fn accounts(places: &[Place<'_>], hidden: &[&str]) -> Vec<Account> {
                 accent: some(text(provider, "accentColor")),
                 places: vec![(place.id.to_owned(), place.label.to_owned())],
                 source: None,
+                checks: place.checks.of(text(provider, "driver")),
                 report,
             };
             all.merge(row, account);
@@ -637,6 +648,7 @@ fn accounts(places: &[Place<'_>], hidden: &[&str]) -> Vec<Account> {
                     accent: None,
                     places: Vec::new(),
                     source: some(&label),
+                    checks: place.checks.sources,
                     report,
                 };
                 all.merge(row, one);
@@ -656,10 +668,10 @@ fn accounts(places: &[Place<'_>], hidden: &[&str]) -> Vec<Account> {
 /// be from before a reset.
 fn drawn(mut accounts: Vec<Account>, now: Millis) -> Vec<Account> {
     for account in &mut accounts {
+        let checks = account.checks;
         let limits = &mut account.report.limits;
-        let checked = limits.checked_at;
         let windows = std::mem::take(&mut limits.windows).into_iter();
-        limits.windows = windows.map(|one| one.drawn(checked, now)).collect();
+        limits.windows = windows.map(|one| one.drawn(now, checks)).collect();
     }
     accounts
 }
@@ -798,6 +810,7 @@ fn member<'a>(account: &'a Account, reported: &Window, now: Millis) -> Member<'a
         // Being held back is no spending of the session, so it has no pace.
         minutes: None,
         passed: false,
+        checks: false,
         ..reported.clone()
     };
     let mut refills = 0.0;
@@ -939,7 +952,7 @@ fn pool_window(
             let resets_text = limits::resets_in(window, now);
             let refill = window.resets_at.map(|at| {
                 if window.passed {
-                    limits::CHECKING_ONLY.to_owned()
+                    limits::not_read(window.checks).to_owned()
                 } else if at - now >= 60_000 {
                     format!("↻ {}", timed(at, now))
                 } else {
@@ -988,6 +1001,7 @@ fn pool_window(
         description: None,
         remaining: round(100.0 - used.clamp(0.0, 100.0)),
         passed: pooled.members.iter().all(|one| one.window.passed),
+        checks: pooled.members.iter().any(|one| one.window.checks),
         pace,
         refill,
         columns,
@@ -1276,6 +1290,7 @@ fn links(places: &[Place<'_>], hidden: &[&str]) -> Vec<Link> {
 }
 
 fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
+    let checks = places.iter().any(|place| place.checks.sources);
     // Each hub once, as last read, and the environments that have it.
     let mut all: Vec<(String, &Value, Vec<&str>)> = Vec::new();
     for place in places {
@@ -1301,7 +1316,6 @@ fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
     all.into_iter()
         .map(|(_, source, labels)| {
             let label = text(source, "label");
-            let read = millis(text(source, "checkedAt")).unwrap_or(Millis::MAX);
             Quotas {
                 label: match labels.as_slice() {
                     [one] if places.len() > 1 => format!("{one} · {label}"),
@@ -1313,7 +1327,7 @@ fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
                         let windows = list(account, "windows")
                             .iter()
                             .filter_map(limits::window)
-                            .map(|one| one.drawn(read, now))
+                            .map(|one| one.drawn(now, checks))
                             .map(|one| {
                                 let resets = limits::resets_in(&one, now);
                                 (one.label.clone(), limits::left(&one), resets)
@@ -1326,7 +1340,7 @@ fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
         .collect()
 }
 
-/// A window on the tab whose reset has passed and that this server has not read since.
+/// A window on the tab whose reset has passed and that still names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overdue {
     pub reset: Millis,
@@ -1338,10 +1352,10 @@ pub struct Overdue {
 /// is spent.
 #[must_use]
 pub fn overdue(config: &Value, hidden: &[&str], now: Millis) -> Vec<Overdue> {
-    let of = |instance: Option<String>, checked: Millis, windows: Vec<Window>| {
+    let of = |instance: Option<String>, windows: Vec<Window>| {
         windows
             .into_iter()
-            .map(move |one| one.drawn(checked, now))
+            .map(move |one| one.drawn(now, true))
             .filter(|one| one.passed)
             .filter_map(move |one| {
                 Some(Overdue {
@@ -1354,26 +1368,32 @@ pub fn overdue(config: &Value, hidden: &[&str], now: Millis) -> Vec<Overdue> {
     let providers = providers(config, hidden).filter_map(|one| {
         let read = theirs(one)?;
         let instance = text(one, "instanceId").to_owned();
-        Some(of(Some(instance), read.checked_at, read.windows))
+        Some(of(Some(instance), read.windows))
     });
     let sources = { sources(config, hidden).into_iter() }
         .flat_map(|(_, all)| all)
         .filter_map(theirs)
-        .map(|read| of(None, read.checked_at, read.windows));
+        .map(|read| of(None, read.windows));
     let quotas = { list(config, "usageLimitSources").iter() }
         .filter(|source| source["kind"] == "http")
-        .flat_map(|source| {
-            let read = millis(text(source, "checkedAt")).unwrap_or(Millis::MAX);
-            { list(source, "quotaAccounts").iter() }.map(move |account| (read, account))
-        })
-        .map(|(read, account)| {
+        .flat_map(|source| list(source, "quotaAccounts"))
+        .map(|account| {
             let windows = list(account, "windows").iter().filter_map(limits::window);
-            of(None, read, windows.collect())
+            of(None, windows.collect())
         });
     { providers.flatten() }
         .chain(sources.flatten())
         .chain(quotas.flatten())
         .collect()
+}
+
+/// When a hub was read last, if this machine has one: a read of it makes a call for every account.
+#[must_use]
+pub fn hub_read(config: &Value) -> Option<Millis> {
+    let hubs = list(config, "usageLimitSources").iter();
+    hubs.filter(|source| source["kind"] == "cliproxy")
+        .map(|source| millis(text(source, "checkedAt")).unwrap_or_default())
+        .max()
 }
 
 /// When each login that is shown was read last, by its [`Offer::login`].
@@ -1429,6 +1449,12 @@ pub fn read(places: &[Place<'_>], hidden: &[&str], now: Millis) -> View {
         links: links(places, hidden),
         quotas: quotas(places, now),
     }
+}
+
+/// The pools by what was read, also where a reset has passed since: for what decides something.
+#[must_use]
+pub(crate) fn as_read(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Pool> {
+    pools(accounts(places, hidden), now)
 }
 
 #[cfg(test)]
@@ -1527,6 +1553,10 @@ mod tests {
                 id,
                 label: id,
                 config,
+                checks: Checks {
+                    instances: true,
+                    sources: false,
+                },
             })
             .collect();
         read(&places, &[], now).pools.remove(0).windows.remove(0)
@@ -1555,13 +1585,19 @@ mod tests {
         let window = shown(&[&old, &other], now);
         assert!(!window.passed);
         assert_eq!(window.remaining, 80);
-        // A reading after the reset is shown as it is, also where it names the old one.
-        let read = config("a@example.com", "2026-12-21T07:59:00.000Z", 3, &reset);
-        assert_eq!(shown(&[&read], now).remaining, 97);
-        assert_eq!(overdue(&read, &[], now), []);
-        // One at the moment of the reset may be of what was before it.
-        let same = config("a@example.com", "2026-12-21T03:00:05.000Z", 100, &reset);
-        assert!(shown(&[&same], now).passed);
+        // A reading after it that still names the old one is no newer number.
+        let read = config("a@example.com", "2026-12-21T07:59:00.000Z", 100, &reset);
+        assert!(shown(&[&read], now).passed);
+        assert_eq!(overdue(&read, &[], now).len(), 1);
+        // What decides something takes the reading.
+        let place = Place {
+            id: "here",
+            label: "here",
+            config: &old,
+            checks: Checks::default(),
+        };
+        let real = as_read(&[place], &[], now).remove(0).windows.remove(0);
+        assert_eq!((real.remaining, real.passed), (0, false));
     }
 
     #[test]
@@ -1589,6 +1625,7 @@ mod tests {
                 id: "env",
                 label: "This machine",
                 config: &case["config"],
+                checks: Checks::default(),
             };
             let view = read(&[place], &[], now);
             assert_eq!(whole(&written(&view)), whole(&case["said"]), "{name}");
@@ -1600,6 +1637,7 @@ mod tests {
                     id: text(one, "id"),
                     label: text(one, "label"),
                     config: &one["config"],
+                    checks: Checks::default(),
                 })
                 .collect();
             let view = read(&places, &[], now);
@@ -1846,6 +1884,7 @@ mod offer_tests {
             id: "here",
             label: "Here",
             config: &config,
+            checks: Checks::default(),
         }];
         let found = offers(&places, &[], now);
         assert_eq!(found.len(), 1);
@@ -1866,6 +1905,7 @@ mod offer_tests {
             id: "here",
             label: "Here",
             config: &second,
+            checks: Checks::default(),
         }];
         let two = offers(&places, &[], now);
         assert_eq!(two.len(), 2);

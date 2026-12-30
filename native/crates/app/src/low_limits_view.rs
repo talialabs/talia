@@ -2,7 +2,7 @@
 //! `SidebarUsageLimitWarning.tsx`).
 
 use rune::{El, el, icon, row, text};
-use talia_native_client::limits::{duration, share_shown, share_words, shows_used};
+use talia_native_client::limits::{after_reset, duration, share_shown, share_words, shows_used};
 use talia_native_parts::list;
 
 use crate::app::{App, Main};
@@ -15,8 +15,12 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
     let name = low.name();
     let resets = { low.resets_at }.filter(|&at| at > app.now);
     let resets = resets.map(|at| duration(at - app.now));
-    let words = share_words(low.left);
-    let figure = if shows_used() {
+    let words = if low.passed {
+        after_reset(low.checks).to_owned()
+    } else {
+        share_words(low.left)
+    };
+    let figure = if low.passed || shows_used() {
         words.clone()
     } else {
         format!("{}%", share_shown(low.left))

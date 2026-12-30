@@ -59,7 +59,13 @@ impl Main {
     pub fn limits_report(&self, now: Millis) -> Option<Report> {
         let config = self.server_config();
         let (instance, model) = self.usage_account().filter(|_| config.loaded())?;
-        panel::read(config.value(), &instance, model.as_deref(), now)
+        panel::read(
+            config.value(),
+            &instance,
+            model.as_deref(),
+            now,
+            self.limits_checks(false),
+        )
     }
 
     /// Whether there is anything to show of them.

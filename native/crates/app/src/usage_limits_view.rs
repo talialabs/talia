@@ -537,7 +537,7 @@ fn window_row(
         "{}: {}{}",
         label.unwrap_or(limits::driver_name(&pool.driver)),
         if window.passed {
-            limits::CHECKING.to_owned()
+            limits::after_reset(window.checks).to_owned()
         } else {
             limits::share_words(window.remaining)
         },
@@ -554,7 +554,7 @@ fn window_row(
                 .color(look.muted)
         }));
     let (share, word) = if window.passed {
-        (limits::RESET.to_owned(), limits::CHECKING_ONLY)
+        (limits::RESET.to_owned(), limits::not_read(window.checks))
     } else {
         let word = if limits::shows_used() { "used" } else { "left" };
         (format!("{}%", limits::share_shown(window.remaining)), word)
@@ -740,7 +740,8 @@ fn link_words(link: &pools::Link) -> String {
 fn quota_card(look: &Look, at: usize, source: &pools::Quotas) -> El {
     let accounts = source.accounts.iter().map(|(label, windows)| {
         let lines = windows.iter().map(|(name, left, resets)| {
-            let passed = resets.as_deref() == Some(limits::CHECKING);
+            let passed = { resets.as_deref() }
+                .is_some_and(|words| [true, false].map(limits::after_reset).contains(&words));
             let share = (!passed).then(|| limits::share_words(*left));
             let said = [share, resets.clone()];
             let said: Vec<_> = said.into_iter().flatten().collect();
@@ -845,6 +846,7 @@ pub fn body(
                 id: &one.id,
                 label: &one.label,
                 config: screen.server_config().value(),
+                checks: screen.limits_checks(true),
             });
         }
         // Of one machine the window itself says that it is not connected.

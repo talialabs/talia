@@ -139,7 +139,7 @@ fn contents(app: &App, look: &Look, main: &Main, one: &Segment, window: &str, pa
     let word = if limits::shows_used() { "Used" } else { "Left" };
     let passed = one.window.passed;
     let share = if passed {
-        limits::CHECKING.to_owned()
+        limits::after_reset(one.window.checks).to_owned()
     } else {
         format!("{}%", limits::share_shown(one.remaining))
     };

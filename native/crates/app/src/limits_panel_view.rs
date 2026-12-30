@@ -90,7 +90,7 @@ impl<'a> Shown<'a> {
         let time = limits::time_left(window, self.now);
         let resets = limits::resets_in(window, self.now).filter(|_| !window.passed);
         let words = if window.passed {
-            limits::CHECKING.to_owned()
+            limits::after_reset(window.checks).to_owned()
         } else {
             limits::share_words(left)
         };

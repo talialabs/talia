@@ -152,6 +152,8 @@ pub struct State {
     /// they are on the screen (`limits_clock.rs`).
     pub(super) limits_now: Millis,
     pub(super) limits_refreshing: bool,
+    /// How many answers of it are still to come.
+    limits_awaited: usize,
     /// What was asked for because of a reset.
     pub(super) resets: super::limits_clock::Resets,
     pub(super) reads: super::limits_clock::Reads,
@@ -204,6 +206,7 @@ impl Default for State {
             checking: false,
             limits_now: 0,
             limits_refreshing: false,
+            limits_awaited: 0,
             resets: super::limits_clock::Resets::default(),
             reads: super::limits_clock::Reads::default(),
             limits_before: HashMap::new(),
@@ -539,6 +542,7 @@ impl Main {
             id: "",
             label: "",
             config: self.server_config().value(),
+            checks: talia_native_client::limits::Checks::default(),
         };
         usage::pools::read_at(&[place], &[])
     }
@@ -552,16 +556,16 @@ impl Main {
 
     /// Has the server read the limits again: `fresh` when the user asked.
     pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
-        self.read_limits(now, !automatic, !automatic, None);
+        self.read_limits(now, !automatic, !automatic, Vec::new());
     }
 
     /// The same because a window was reset: a recent read is from before that and does not do.
-    /// `instance`: where it is that one's alone.
-    pub(super) fn refresh_after_reset(&mut self, now: Millis, instance: Option<String>) {
-        self.read_limits(now, true, false, instance);
+    /// `instances`: of these alone, or of all and of the sources too where there are none.
+    pub(super) fn refresh_after_reset(&mut self, now: Millis, instances: Vec<String>) {
+        self.read_limits(now, true, false, instances);
     }
 
-    fn read_limits(&mut self, now: Millis, fresh: bool, by_hand: bool, instance: Option<String>) {
+    fn read_limits(&mut self, now: Millis, fresh: bool, by_hand: bool, instances: Vec<String>) {
         // The look at the session that failed is made again.
         self.check_session();
         if self.usage.limits_refreshing {
@@ -570,7 +574,7 @@ impl Main {
         self.usage.limits_refreshing = true;
         self.usage.limits_now = now;
         self.usage.limits_before = self.limits_read_at();
-        self.limits_asked(now);
+        self.usage.resets.asked(now, instances.is_empty());
         // Only what the person asked for says anything about a credit that may be used.
         let due = if by_hand {
             self.credit_refresh_begins(now)
@@ -578,32 +582,44 @@ impl Main {
             Vec::new()
         };
         // Where a lock may open, the answer has to list the providers, as a full check's does.
-        let mut payload = if due.is_empty() {
+        let payload = if due.is_empty() {
             json!({"limitsOnly": true, "fresh": fresh})
         } else {
             json!({"fresh": true, "workspaceSnapshotsOnDemand": true})
         };
-        if let Some(instance) = instance {
-            payload["instanceId"] = instance.into();
+        let payloads: Vec<Value> = if instances.is_empty() {
+            vec![payload]
+        } else {
+            let one = |id: String| json!({"limitsOnly": true, "fresh": fresh, "instanceId": id});
+            instances.into_iter().map(one).collect()
+        };
+        self.usage.limits_awaited = payloads.len();
+        let mut due = Some(due);
+        for payload in payloads {
+            let due = due.take().unwrap_or_default();
+            let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
+            self.call(call, move |main, answer| {
+                match answer {
+                    Ok(answer) => {
+                        main.credit_refreshed(&due, &answer);
+                        main.usage.resets.answered();
+                        main.usage.limits_rest = now + LIMITS_AGAIN;
+                    }
+                    // The server never heard it, or could not say what came of it.
+                    Err(refusal) if refusal.tag == NOT_REACHED => {}
+                    Err(_) => {
+                        main.usage.resets.refused();
+                        main.usage.limits_rest = now + LIMITS_AGAIN;
+                    }
+                }
+                main.usage.limits_awaited = main.usage.limits_awaited.saturating_sub(1);
+                if main.usage.limits_awaited == 0 {
+                    // What it read arrives with the configuration.
+                    main.usage.limits_refreshing = false;
+                    main.usage.resets.stirred();
+                }
+            });
         }
-        let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
-        self.call(call, move |main, answer| {
-            match answer {
-                Ok(answer) => {
-                    main.credit_refreshed(&due, &answer);
-                    main.usage.limits_rest = now + LIMITS_AGAIN;
-                }
-                // The server never heard it, or could not say what came of it.
-                Err(refusal) if refusal.tag == NOT_REACHED => {}
-                Err(_) => {
-                    main.usage.resets.refused();
-                    main.usage.limits_rest = now + LIMITS_AGAIN;
-                }
-            }
-            // What it read arrives with the configuration.
-            main.usage.limits_refreshing = false;
-            main.usage.resets.stirred();
-        });
     }
 
     pub fn show_usage_days(&mut self, days: u16, now: Millis) {

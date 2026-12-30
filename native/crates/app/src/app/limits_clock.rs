@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use rune::{Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::limits::Checks;
 use talia_native_client::time::Millis;
+use talia_native_client::upkeep::background::{Activity, Interval};
 use talia_native_client::usage::pools::{self, Overdue, Segment};
 
 use super::pages::Page;
@@ -22,6 +24,11 @@ const WAITS: [Millis; 6] = [15_000, 30_000, 60_000, 60_000, 120_000, 300_000];
 const LEFT_TO_SERVER: Millis = 90_000;
 /// Resets nearer to each other than this are one.
 const SAME: Millis = 600_000;
+/// Between any reading and the next one that nobody asked for.
+const APART: Millis = 15_000;
+/// The same where a hub is read with it, which costs a call for every account: the server's own
+/// timer waits that long.
+const HUB_APART: Millis = 300_000;
 /// How far the configuration may come behind the answer to a reading.
 const BEHIND: Millis = 1_500;
 /// How long it is said that a reading brought nothing.
@@ -164,12 +171,18 @@ impl App {
     }
 
     /// The network is another one: what could not be read on the old one is read now.
-    pub(super) fn limits_on_new_network(&mut self) {
+    pub(super) fn limits_on_new_network(&mut self, online: bool) {
+        let tell = |main: &mut Main| {
+            main.usage.resets.offline = !online;
+            if online {
+                main.limits_reconnected();
+            }
+        };
         if let Some(main) = self.main_mut() {
-            main.limits_reconnected();
+            tell(main);
         }
         for main in self.machines.every_parked() {
-            main.limits_reconnected();
+            tell(main);
         }
     }
 
@@ -198,20 +211,79 @@ pub(super) struct Reads {
     pub(super) by_hand: Option<HashMap<String, Millis>>,
 }
 
-/// The readings this app has asked one machine for because of a reset. The server sees to that by
-/// itself and knows better which one failed; an older one does not.
+/// The readings this app has asked one machine for because of a reset.
 #[derive(Debug, Default)]
 pub(super) struct Resets {
-    reset: Millis,
-    /// When it was first seen that it has passed without a reading.
-    seen: Millis,
-    count: usize,
-    last: Millis,
+    /// Of the accounts the machine is signed in to. The server sees to them by itself and knows
+    /// better which reading failed; an older one does not.
+    own: Ladder,
+    /// Of those of its usage limit sources, which no server sees to.
+    sources: Ladder,
     /// The server refuses to read.
     refused: bool,
     /// Something was heard since the last look.
     stirred: bool,
     due: Option<Millis>,
+    /// The computer has no network.
+    offline: bool,
+}
+
+/// The readings of one kind of accounts since a reset.
+#[derive(Debug, Default)]
+struct Ladder {
+    reset: Millis,
+    /// When it was first seen that it has passed.
+    seen: Millis,
+    count: usize,
+    /// When they were read last, whatever for.
+    last: Option<Millis>,
+    /// The machine or the network is there again: the next one does not wait its time.
+    woken: bool,
+}
+
+impl Ladder {
+    /// Whether this is another reset than the one before: it has passed since the last reading, and
+    /// well after that one. So whatever times a provider names, the readings begin anew at most
+    /// once in [`SAME`].
+    fn saw(&mut self, reset: Millis, now: Millis) -> bool {
+        // A clock that was set back.
+        if self.last.is_some_and(|last| last > now) || self.seen > now {
+            *self = Self::default();
+        }
+        let since = self.last.is_none_or(|last| reset > last);
+        let new = self.seen == 0 || (since && reset - self.reset >= SAME);
+        if new {
+            *self = Self {
+                reset,
+                seen: now,
+                last: self.last,
+                ..Self::default()
+            };
+        } else {
+            self.reset = self.reset.max(reset);
+        }
+        new
+    }
+
+    fn asked(&mut self, now: Millis) {
+        self.count += 1;
+        self.last = Some(now);
+        self.woken = false;
+    }
+
+    /// When to ask, never sooner than `apart` after the last reading. Where the server itself
+    /// (`by_server`) does so only as a last resort: it does not while its own periodic checks are
+    /// off.
+    fn next(&self, by_server: bool, apart: Millis) -> Option<Millis> {
+        let at = match self.count {
+            0 if by_server => self.seen + LEFT_TO_SERVER,
+            _ if by_server => return None,
+            0 => self.seen,
+            _ if self.woken => self.seen,
+            count => self.last.unwrap_or(self.seen) + WAITS[count.min(WAITS.len()) - 1],
+        };
+        Some(self.last.map_or(at, |last| at.max(last + apart)))
+    }
 }
 
 impl Resets {
@@ -219,8 +291,22 @@ impl Resets {
         self.refused = true;
     }
 
+    pub(super) fn answered(&mut self) {
+        self.refused = false;
+    }
+
     pub(super) fn stirred(&mut self) {
         self.stirred = true;
+    }
+
+    /// A reading is asked for, whatever for: of the accounts the machine is signed in to, or of
+    /// `all`.
+    pub(super) fn asked(&mut self, now: Millis, all: bool) {
+        self.due = None;
+        self.own.asked(now);
+        if all {
+            self.sources.asked(now);
+        }
     }
 
     fn looked(&mut self) {
@@ -230,34 +316,6 @@ impl Resets {
 
     fn wants(&self, now: Millis) -> bool {
         self.stirred || self.due.is_some_and(|at| at <= now)
-    }
-
-    fn saw(&mut self, reset: Millis, now: Millis) {
-        // A provider may name the same one a little otherwise each time.
-        if self.seen == 0 || (reset - self.reset).abs() >= SAME || self.seen > now {
-            *self = Self {
-                reset,
-                seen: now,
-                ..Self::default()
-            };
-        }
-    }
-
-    fn asked(&mut self, now: Millis) {
-        self.count += 1;
-        self.last = now;
-    }
-
-    /// When to ask, where the server itself (`by_server`) does so only as a last resort: it does
-    /// not while its own periodic checks are off.
-    fn next(&self, by_server: bool) -> Option<Millis> {
-        match self.count {
-            _ if self.refused => None,
-            0 if by_server => Some(self.seen + LEFT_TO_SERVER),
-            0 => Some(self.seen),
-            _ if by_server => None,
-            count => Some(self.last + WAITS[count.min(WAITS.len()) - 1]),
-        }
     }
 }
 
@@ -292,6 +350,7 @@ impl Main {
             id: "",
             label: "",
             config: self.server_config().value(),
+            checks: Checks::default(),
         };
         self.usage.reads = Reads {
             by_hand: Some(pools::read_at(&[place], &[])),
@@ -300,46 +359,79 @@ impl Main {
         };
     }
 
+    /// The server reads by itself what is due after a reset, as far as it reads anything so.
+    fn reads_after_reset(&self) -> bool {
+        self.server_config().value()["environment"]["capabilities"]["limitsReadAfterReset"] == true
+    }
+
+    /// What is read again here after a reset: on the usage `page` also by this app.
+    pub(crate) fn limits_checks(&self, page: bool) -> Checks {
+        let resets = &self.usage.resets;
+        let there = !resets.offline && matches!(self.view.connection, Connection::Connected { .. });
+        let app = page && !resets.refused;
+        let server = self.reads_after_reset();
+        let settings = &self.server_config().value()["settings"];
+        let by_server = server && Activity::read(settings).seconds(Interval::ProviderHealth) > 0;
+        Checks {
+            instances: there && (by_server || app && (!server || resets.own.count == 0)),
+            sources: there && app,
+        }
+    }
+
     /// Has them read again when it is time for it.
     fn follow_resets(&mut self, overdue: &[Overdue], now: Millis) {
-        let Some(reset) = overdue.iter().map(|one| one.reset).max() else {
-            return;
+        let by_server = self.reads_after_reset();
+        let hub = pools::hub_read(self.server_config().value());
+        let latest = |own: bool| {
+            let theirs = overdue.iter().filter(|one| one.instance.is_some() == own);
+            theirs.map(|one| one.reset).max()
         };
-        let can = &self.server_config().value()["environment"]["capabilities"];
-        let by_server = can["limitsReadAfterReset"] == true;
-        self.usage.resets.saw(reset, now);
-        let Some(at) = self.usage.resets.next(by_server) else {
-            return;
-        };
-        if at > now {
-            self.usage.resets.due = Some(at);
-            return;
-        }
-        // Where it is one account's alone, the others are not read with it.
-        let first = overdue[0].instance.clone();
-        let alone = first.filter(|_| {
-            overdue
-                .iter()
-                .all(|one| one.instance == overdue[0].instance)
+        let resets = &mut self.usage.resets;
+        let own = latest(true).and_then(|reset| {
+            if resets.own.saw(reset, now) {
+                resets.refused = false;
+            }
+            resets.own.next(by_server, APART)
         });
-        self.refresh_after_reset(now, alone);
-    }
-
-    /// A reading is asked for, whatever for: one of what is overdue counts as such.
-    pub(super) fn limits_asked(&mut self, now: Millis) {
-        let overdue = pools::overdue(self.server_config().value(), &[], now);
-        self.usage.resets.due = None;
-        if let Some(reset) = overdue.iter().map(|one| one.reset).max() {
-            self.usage.resets.saw(reset, now);
-            self.usage.resets.asked(now);
+        let sources = latest(false).and_then(|reset| {
+            if resets.sources.saw(reset, now) {
+                resets.refused = false;
+            }
+            let apart = if hub.is_some() { HUB_APART } else { APART };
+            let at = resets.sources.next(false, apart)?;
+            Some(match hub {
+                // A clock of another machine that is ahead does not hold it up for long.
+                Some(read) => at.max(read.min(now) + HUB_APART),
+                None => at,
+            })
+        });
+        if resets.refused {
+            return;
+        }
+        let is_due = |at: Option<Millis>| at.is_some_and(|at| at <= now);
+        if is_due(sources) {
+            // There is no way to ask for the sources alone.
+            self.refresh_after_reset(now, Vec::new());
+        } else if is_due(own) {
+            // Only these: each reading may start a program.
+            let mut instances: Vec<String> = Vec::new();
+            for id in overdue.iter().filter_map(|one| one.instance.as_ref()) {
+                if !instances.contains(id) {
+                    instances.push(id.clone());
+                }
+            }
+            self.refresh_after_reset(now, instances);
+        } else {
+            resets.due = own.into_iter().chain(sources).min();
         }
     }
 
-    /// The machine is there again: what is overdue there is not left to wait.
+    /// The machine is there again: what is overdue there does not wait its time, but goes on being
+    /// counted, as this may happen over and over.
     pub(super) fn limits_reconnected(&mut self) {
-        self.usage.resets = Resets {
-            stirred: true,
-            ..Resets::default()
-        };
+        let resets = &mut self.usage.resets;
+        resets.own.woken = true;
+        resets.sources.woken = true;
+        resets.stirred = true;
     }
 }

@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::{Choice, Keys, Place, choices, compare, hub_name, list, providers, report, some, text};
-use crate::limits::{self, Window};
+use crate::limits::{self, Checks, Window};
 use crate::time::Millis;
 
 /// The command's name, without its slash.
@@ -72,7 +72,10 @@ impl Report {
         if window.passed {
             let name = limits::driver_name(driver);
             let label = window.label.to_lowercase();
-            return Some(format!("{name} {label}: {}", limits::CHECKING));
+            return Some(format!(
+                "{name} {label}: {}",
+                limits::after_reset(window.checks)
+            ));
         }
         Some(format!(
             "{} at {}% of the {} window",
@@ -119,11 +122,10 @@ fn checked(value: &Value) -> Option<Millis> {
 }
 
 /// The windows of an account, in the provider's order.
-fn windows(driver: &str, value: &Value, now: Millis) -> Vec<Window> {
+fn windows(driver: &str, value: &Value, now: Millis, checks: bool) -> Vec<Window> {
     let mut windows = report(value).map_or_else(Vec::new, |one| {
-        let checked = one.limits.checked_at;
         let windows = one.limits.windows.into_iter();
-        windows.map(|one| one.drawn(checked, now)).collect()
+        windows.map(|one| one.drawn(now, checks)).collect()
     });
     if driver == "antigravity" {
         windows.sort_by(|a, b| compare(driver, a, b));
@@ -132,7 +134,13 @@ fn windows(driver: &str, value: &Value, now: Millis) -> Vec<Window> {
 }
 
 /// What an account shows of its own report.
-fn account(id: String, driver: &str, label: String, value: &Value, now: Millis) -> Account {
+fn account(
+    id: String,
+    driver: &str,
+    label: String,
+    value: &Value,
+    (now, checks): (Millis, bool),
+) -> Account {
     let unsupported = value["unavailable"]["reason"] == "unsupported";
     Account {
         id,
@@ -148,7 +156,7 @@ fn account(id: String, driver: &str, label: String, value: &Value, now: Millis) 
         } else {
             report(value).and_then(|one| one.notice())
         },
-        windows: windows(driver, value, now),
+        windows: windows(driver, value, now, checks),
         manage: some(text(&value["externalUsage"], "url")),
         credits: Vec::new(),
     }
@@ -310,7 +318,13 @@ fn pool_notice(config: &Value, selected: &Value) -> Option<String> {
 /// The accounts that the instance's requests with `model` may use up. None where nothing is known
 /// of their limits.
 #[must_use]
-pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) -> Option<Report> {
+pub fn read(
+    config: &Value,
+    instance: &str,
+    model: Option<&str>,
+    now: Millis,
+    checks: Checks,
+) -> Option<Report> {
     let selected =
         { list(config, "providers").iter() }.find(|one| one["instanceId"] == instance)?;
     let driver = text(selected, "driver");
@@ -347,6 +361,7 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
         id: "",
         label: "",
         config,
+        checks,
     };
     let keys = Keys::read(&[place], &[]);
     let routed: Option<HashSet<String>> =
@@ -370,7 +385,7 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
                 driver,
                 label,
                 usage,
-                now,
+                (now, checks.of(driver)),
             )
         });
     }
@@ -402,7 +417,7 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
                     driver,
                     label,
                     usage,
-                    now,
+                    (now, checks.sources),
                 )
             });
         }
@@ -468,7 +483,7 @@ mod tests {
             for asked in list(case, "asked") {
                 let instance = text(asked, "instance");
                 let model = asked["model"].as_str();
-                let found = read(config, instance, model, now);
+                let found = read(config, instance, model, now, Checks::default());
                 let found = found.as_ref().map_or(Value::Null, written);
                 assert_eq!(found, asked["said"], "{name}: {instance} {model:?}");
             }
