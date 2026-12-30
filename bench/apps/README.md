@@ -65,7 +65,9 @@ is exact to one picture of a 60 Hz display, 17 ms.
   A page with nothing on it cannot be seen to move, so such a time counts as standing still and as empty, in both rows. When a
   turn comes later than the next one is due (17 ms), a pause could be the wheel's and not the app's: that round has failed, and the table says how many
   of each app did. The wheel goes before everything else that wants the processor, but the app's own load can still make it late, so the rounds that are
-  left may be the calmer ones of that app. When the apps lost a different number of rounds in this way on a machine, no better one is named. A page
+  left may be the calmer ones of that app. So when one app lost more rounds in this way on a machine than the
+  other, each one more counts as its worst there, the late round's own value looked at too, and an app is named as better only if it is so with and without that,
+  with the smaller of the two differences; else the row says "not told". The middle and the range are those of the good rounds. A page
   is half empty when no text stands in half the height of that part: what was scrolled to and had not been drawn yet. How far the
   same wheel goes each app decides, so that is not compared.
 - **The command palette and a new thread** are timed until nothing changes any more. Until 28 December 2026 a fifth of the change was

@@ -22,7 +22,25 @@ const said = (results, label) => better(rows(results).get(label), APPS);
 const machine = { apps: APPS.map((name) => ({ name, version: "0" })), rounds: 6, chip: "none" };
 assert.equal(said(rounds([0, 0]), "Processor time while it scrolls"), "talia **2.0×**");
 assert.equal(said(rounds([1, 1]), "Processor time while it scrolls"), "talia **2.0×**");
-assert.equal(said(rounds([2, 0]), "Processor time while it scrolls"), "not told: the wheel failed unequally");
+// One that lost a round still wins when even its worst is better than the other, and no longer when that decided it. One that
+// was not better before is not made so by a round that nobody saw, and the other gains nothing by it either.
+const cpu = "Processor time while it scrolls";
+const each = (t3, talia, spoiled) => [t3, talia].flatMap((all, i) => all.map((cpu_ms, n) => round(APPS[i], n + 1, { cpu_ms, ...(n < spoiled[i] && late) })));
+assert.equal(said(rounds([0, 1]), cpu), "talia **2.0×**");
+assert.equal(said(rounds([2, 0]), cpu), "talia **2.0×**");
+const close = [[1100, 1100, 1100, 1100, 1100, 1100], [1000, 1000, 1000, 1000, 1000, 1200]];
+assert.equal(said(each(...close, [0, 0]), cpu), "talia **1.1×**");
+assert.equal(said(each(...close, [0, 1]), cpu), "not told: the wheel failed unequally");
+assert.equal(said(each(...close, [1, 1]), cpu), "talia **1.1×**");
+assert.equal(said(each(close[1], close[0], [1, 0]), cpu), "not told: the wheel failed unequally");
+// What the spoiled round itself had counts, when that is worse than the good ones.
+assert.equal(said(each(close[0], [5000, 1000, 1000, 1000, 1000], [0, 1]), cpu), "talia **1.1×**");
+assert.equal(said(each(close[0], [5000, 5000, 1000, 1000, 1000, 1000], [0, 2]), cpu), "not told: the wheel failed unequally");
+assert.equal(said(each([1000, 1000, 1000, 1000, 1000], [1000, 1020, 1000, 1500, 1000], [0, 1]), cpu), "not told: the wheel failed unequally");
+// Fewer is not always better, and an app that lost a whole machine is not compared.
+const moves = "Times the page moves, a second (more is better)";
+assert.equal(said(rounds([0, 1]).map((r) => (r.app === "talia" && !r.error ? { ...r, page_moves: 140 } : r)), moves), "T3 Code **2.0×**");
+assert.equal(said(rounds([0, 6]), cpu), "-");
 assert.equal(said(rounds([0, 0]), "Latest turn of the wheel"), "not of the apps");
 assert.match(report(machine, rounds([2, 0])), /came too late: 2 of T3 Code and 0 of talia\./);
 assert.doesNotMatch(report(machine, rounds([0, 0])), /came too late/);

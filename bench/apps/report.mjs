@@ -145,8 +145,8 @@ export function summary(results, apps) {
     heading,
     rows: rows.map(([label, test, value, write, more]) => ({
       label, write, more,
-      // Rounds that the wheel spoiled, on each machine
-      wheel: apps.map((app) => Map.groupBy(results.filter((r) => r.app === app && r.test === test && wheelLate(r)), (r) => r.on ?? 1)),
+      // What the rounds that the wheel spoiled had here, on each machine
+      wheel: apps.map((app) => new Map([...Map.groupBy(results.filter((r) => r.app === app && r.test === test && wheelLate(r)), (r) => r.on ?? 1)].map(([on, all]) => [on, all.map(value)]))),
       cells: apps.map((app) => {
         const all = results.filter((r) => r.app === app && r.test === test);
         const right = all.filter((r) => !r.error && r.ok !== false).map((r) => [r.on ?? 1, value(r)]).filter(([, v]) => typeof v === "number" && Number.isFinite(v));
@@ -162,15 +162,35 @@ export function summary(results, apps) {
 /**
  * Which of two apps is better in a row, and how many times. Only values of one machine are compared with each other. It counts
  * as clear when on every machine the same app is better, in at least 8 of 10 pairs of rounds too, and by at least 5 %.
+ *
+ * An app that keeps the machine so busy that the wheel is late would lose its own worst rounds. So where one lost more of them
+ * than the other, each round more counts as its worst there, the spoiled ones looked at too. An app is then named only if it is
+ * better with and without that, and with the smaller of the two differences.
  */
-export function better({ cells: [one, two], more, write, wheel: [spoiled, too] }, names) {
+export function better(row, names) {
+  const { cells, more, wheel } = row;
   if (more === NOBODY) return "not of the apps";
-  if (!one.good.length || !two.good.length) return "-";
+  const plain = compare(row, names);
+  const lost = (i, machine) => wheel[i].get(machine) ?? [];
+  const harder = cells.map((cell, i) => ({ ...cell, on: new Map([...cell.on].map(([machine, all]) => {
+    const values = [...all.map(([, v]) => v), ...lost(i, machine).filter(Number.isFinite)];
+    const worst = more ? Math.min(...values) : Math.max(...values);
+    return [machine, [...all, ...Array(Math.max(0, lost(i, machine).length - lost(1 - i, machine).length)).fill([machine, worst])]];
+  })) }));
+  if (harder.every((cell, i) => [...cell.on].every(([machine, all]) => all.length === cells[i].on.get(machine).length))) return plain.said;
+  const strict = compare({ ...row, cells: harder }, names);
+  // What cannot be compared at all says so itself.
+  if (!plain.middles) return plain.said;
+  if (!plain.name || plain.name !== strict.name) return "not told: the wheel failed unequally";
+  return (strict.by ?? Infinity) < (plain.by ?? Infinity) ? strict.said : plain.said;
+}
+
+/** `middles` are there when the rounds could be compared, and `name` when an app is better. */
+function compare({ cells: [one, two], more, write }, names) {
+  if (!one.good.length || !two.good.length) return { said: "-" };
   // An app that failed on a whole machine does not win on those that are left.
-  if (one.on.size !== two.on.size || [...one.on.keys()].some((machine) => !two.on.has(machine))) return "not on every machine";
-  // An app that keeps the machine so busy that the wheel is late would else lose its own worst rounds.
-  if ([...one.on.keys()].some((machine) => (spoiled.get(machine)?.length ?? 0) !== (too.get(machine)?.length ?? 0))) return "not told: the wheel failed unequally";
-  if (Math.min(one.good.length, two.good.length) < 4) return "too few rounds";
+  if (one.on.size !== two.on.size || [...one.on.keys()].some((machine) => !two.on.has(machine))) return { said: "not on every machine" };
+  if (Math.min(one.good.length, two.good.length) < 4) return { said: "too few rounds" };
   const middles = [];
   let pairs = 0, won = 0;
   for (const [machine, a] of one.on) {
@@ -179,19 +199,20 @@ export function better({ cells: [one, two], more, write, wheel: [spoiled, too] }
     middles.push(more ? [y, x] : [x, y]);
     for (const [, v] of a) for (const [, w] of b) { pairs++; won += v === w ? 0.5 : (more ? w > v : w < v) ? 1 : 0; }
   }
-  if (middles.every(([x, y]) => x === y)) return "the same";
+  const none = { said: "no clear difference", middles };
+  if (middles.every(([x, y]) => x === y)) return { said: "the same", middles };
   const second = middles.every(([x, y]) => x > y);
-  if ((!second && !middles.every(([x, y]) => x < y)) || (second ? won : pairs - won) < pairs * 0.8) return "no clear difference";
+  if ((!second && !middles.every(([x, y]) => x < y)) || (second ? won : pairs - won) < pairs * 0.8) return none;
   // A reader sees the same number twice.
-  if (write(one.middle) === write(two.middle)) return "no clear difference";
+  if (write(one.middle) === write(two.middle)) return none;
   const by = middles.map(([x, y]) => (second ? x / y : y / x));
   const name = names[second ? 1 : 0];
-  if (middle(by) < 1.05) return "no clear difference";
+  if (middle(by) < 1.05) return none;
   // Nothing at all is better than something, but not so many times.
-  if (!by.every(Number.isFinite)) return name;
+  if (!by.every(Number.isFinite)) return { said: name, middles, name };
   const written = (t) => `${t.toFixed(1)}×`;
   const range = [Math.min(...by), Math.max(...by)].map(written);
-  return `${name} **${written(middle(by))}**${range[0] === range[1] ? "" : ` (${range.join(" to ")})`}`;
+  return { said: `${name} **${written(middle(by))}**${range[0] === range[1] ? "" : ` (${range.join(" to ")})`}`, middles, name, by: middle(by) };
 }
 
 /** What has to stand at the rows of a scrolling in which the wheel was late in some rounds. */
@@ -199,7 +220,7 @@ export function wheelNote(rows, names) {
   const spoiled = rows.find(({ wheel }) => wheel.some((on) => on.size))?.wheel;
   if (!spoiled) return "";
   const rounds = spoiled.map((on, i) => `${[...on.values()].flat().length} of ${names[i]}`).join(" and ");
-  return `Rounds left out because a turn of the wheel came too late: ${rounds}. The app's own load can be the cause, so the rounds that are left may be the calmer ones.`;
+  return `Rounds left out because a turn of the wheel came too late: ${rounds}. The app's own load can be the cause, so the rounds that are left may be the calmer ones. Where one app lost more of them on a machine, each one more counts as its worst there when the two are compared; the values shown are those of the good rounds.`;
 }
 
 /** `machine` is one, or all that measured the same two versions in the same setup. */
