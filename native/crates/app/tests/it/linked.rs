@@ -278,6 +278,32 @@ fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
     assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
 }
 
+#[test]
+fn a_linked_thread_asks_for_the_page_before_its_first_row_is_in_sight() {
+    let (mut runtime, number) = opened();
+    let mut snapshot = snapshot();
+    let items = readings(20, 200);
+    let visible: Vec<Value> = items.iter().map(listed).collect();
+    snapshot["projection"]["turnItems"] = items.into();
+    snapshot["projection"]["visibleTurnItems"] = visible.into();
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    frames(&mut runtime);
+    assert!(calls(&runtime, "peerLinks.threadHistoryPage").is_empty());
+    let (x, y) = runtime.find("linked-timeline").expect("the thread");
+    let asks = (0..400).any(|_| {
+        runtime.wheel(x, y, 60.0);
+        runtime.frame(FRAME);
+        !calls(&runtime, "peerLinks.threadHistoryPage").is_empty()
+    });
+    assert!(asks);
+    let elements = runtime.elements();
+    let first = { elements.iter() }.find(|one| {
+        let text = one.text.as_deref();
+        text.is_some_and(|text| text.contains("Reading number 20."))
+    });
+    assert!(first.is_none_or(|one| one.rect[1] < 0.0), "out of sight");
+}
+
 /// The steps of a finished turn are one line, so no row tells that a page of them has come.
 #[test]
 fn a_long_turn_of_a_linked_thread_loads_on_by_itself() {

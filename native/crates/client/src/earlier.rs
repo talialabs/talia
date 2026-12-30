@@ -1,15 +1,22 @@
 //! When the page of earlier messages is asked for by itself: ahead of a reader who scrolls up, the
-//! further ahead the faster they go. After the web app's `state/threadHistoryAutoLoad.ts`.
+//! further ahead the faster they go. After the web app's `state/threadHistoryAutoLoad.ts`, with two
+//! wanted differences, since at 7,000 points a second its rule was a quarter of a second late: how
+//! far ahead goes by how long the last page took and not by 0.6 s and 2,400 points at most, and rows
+//! that turn out higher or lower than was thought do not make the reader count as standing still.
 
 use crate::time::Millis;
 
 /// What is asked for ahead of the reader, in heights of the conversation and in points.
 const AHEAD: (f32, f32) = (1.25, 700.0);
-const AHEAD_MOST: (f32, f32) = (3.0, 2_400.0);
+/// Never more than this, however fast the scroll and slow the line: what is loaded for nobody stays
+/// below that and one page.
+const AHEAD_MOST: (f32, f32) = (3.0, 12_000.0);
 /// So much of a short conversation at most, or its end would be ahead of its start.
 const AHEAD_PART: f32 = 0.65;
-/// How far a scroll goes on, in seconds of its speed.
-const AHEAD_SECONDS: f32 = 0.6;
+/// How long a page is taken to need until one has come.
+const ANSWER: Millis = 1_000;
+/// The next one may take half as long again as the last. The least is the web app's.
+const ANSWER_WITHIN: (Millis, Millis) = (600, 2_000);
 const FASTEST: f32 = 8_000.0;
 /// A pause after which a scroll starts anew.
 const PAUSE: Millis = 400;
@@ -45,19 +52,26 @@ pub struct Earlier {
     asked: Option<String>,
     /// When that was, until the page is on its way.
     since: Option<Millis>,
+    /// When it was asked for, until it is there.
+    at: Option<Millis>,
+    /// How long the last page took that came while the scroll went on.
+    took: Option<Millis>,
     in_a_row: u32,
     /// The reader has not turned back since then, and the page has not been seen to come.
     goes_on: bool,
 }
 
-/// How far from the top a page is asked for (`resolveThreadHistoryPrefetchDistance`).
-fn ahead(height: f32, speed: f32, max: f32) -> f32 {
+/// How far from the top a page is asked for (`resolveThreadHistoryPrefetchDistance`), when it is
+/// there `answer` later.
+fn ahead(height: f32, speed: f32, max: f32, answer: Millis) -> f32 {
     let mut base = (height * AHEAD.0).max(AHEAD.1);
     if max > 0.0 {
         base = base.min(max * AHEAD_PART);
     }
     let most = (height * AHEAD_MOST.0).max(AHEAD_MOST.1);
-    (base + speed.clamp(0.0, FASTEST) * AHEAD_SECONDS).min(most)
+    #[expect(clippy::cast_precision_loss, reason = "at most ANSWER_WITHIN")]
+    let seconds = answer as f32 / 1_000.0;
+    (base + speed.clamp(0.0, FASTEST) * seconds).min(most)
 }
 
 impl Earlier {
@@ -68,16 +82,30 @@ impl Earlier {
         let before = self.seen.take();
         let mut speed = 0.0;
         let mut moved = 0.0;
-        // Where a page came in, the place moves by the height of the page.
-        if let Some(before) = before.filter(|before| by_hand && before.first == first) {
-            moved = place.offset - before.place.offset;
+        if let Some(before) = before {
             let took = place.now - before.place.now;
-            let grown = (place.max + place.height) - (before.place.max + before.place.height);
-            if (1..=PAUSE).contains(&took) && grown.abs() <= 2.0 {
-                #[expect(clippy::cast_precision_loss, reason = "at most PAUSE")]
-                let now = moved / took.max(8) as f32 * 1_000.0;
-                speed = before.speed * 0.6 + now.clamp(-FASTEST, FASTEST) * 0.4;
+            let without_pause = (0..=PAUSE).contains(&took);
+            // Where a page came in or a row got its height, the place moves by that too: the reader
+            // goes on as fast as before.
+            if without_pause {
+                speed = before.speed;
             }
+            if before.first != first {
+                if without_pause && self.asked.as_ref() == Some(&before.first) {
+                    self.took = self.at.map(|at| place.now - at).or(self.took);
+                }
+            } else if by_hand {
+                moved = place.offset - before.place.offset;
+                let grown = (place.max + place.height) - (before.place.max + before.place.height);
+                if without_pause && took > 0 && grown.abs() <= 2.0 {
+                    #[expect(clippy::cast_precision_loss, reason = "at most PAUSE")]
+                    let now = moved / took.max(8) as f32 * 1_000.0;
+                    speed = before.speed * 0.6 + now.clamp(-FASTEST, FASTEST) * 0.4;
+                }
+            }
+        }
+        if self.asked.as_deref() != Some(first) {
+            self.at = None;
         }
         self.seen = Some(Seen {
             place,
@@ -99,7 +127,7 @@ impl Earlier {
             }
         }
         moved < -1.0
-            && place.offset <= ahead(place.height, -speed, place.max)
+            && place.offset <= ahead(place.height, -speed, place.max, self.answer())
             && self.ask(first, place.now, 1)
     }
 
@@ -110,9 +138,20 @@ impl Earlier {
         asks
     }
 
+    /// The first row is in sight and its list asks by itself: after this page the reader goes on.
+    pub fn arrived(&mut self) {
+        self.goes_on = false;
+    }
+
     /// The page asked for is on its way: once there is one before it, that is another.
     pub fn loading(&mut self) {
         self.since = None;
+    }
+
+    /// How long the next page is taken to need.
+    fn answer(&self) -> Millis {
+        let (least, most) = ANSWER_WITHIN;
+        { self.took }.map_or(ANSWER, |took| (took + took / 2).clamp(least, most))
     }
 
     fn ask(&mut self, first: &str, now: Millis, in_a_row: u32) -> bool {
@@ -123,6 +162,7 @@ impl Earlier {
         }
         self.asked = Some(first.to_owned());
         self.since = Some(now);
+        self.at = Some(now);
         self.in_a_row = in_a_row;
         self.goes_on = true;
         true
@@ -145,11 +185,13 @@ mod tests {
     #[test]
     fn a_page_is_asked_for_ahead_and_the_further_the_faster() {
         // `resolveThreadHistoryPrefetchDistance` of the web app.
-        assert!((ahead(600.0, 0.0, 10_000.0) - 750.0).abs() < 0.1);
-        assert!((ahead(400.0, 0.0, 10_000.0) - 700.0).abs() < 0.1);
-        assert!((ahead(600.0, 0.0, 1_000.0) - 650.0).abs() < 0.1);
-        assert!((ahead(600.0, 1_000.0, 10_000.0) - 1_350.0).abs() < 0.1);
-        assert!((ahead(600.0, 9_000.0, 10_000.0) - 2_400.0).abs() < 0.1);
+        assert!((ahead(600.0, 0.0, 10_000.0, 600) - 750.0).abs() < 0.1);
+        assert!((ahead(400.0, 0.0, 10_000.0, 2_000) - 700.0).abs() < 0.1);
+        assert!((ahead(600.0, 0.0, 1_000.0, 600) - 650.0).abs() < 0.1);
+        assert!((ahead(600.0, 1_000.0, 10_000.0, 600) - 1_350.0).abs() < 0.1);
+        // Not the web app's any more: it stops at 2,400.
+        assert!((ahead(600.0, 9_000.0, 10_000.0, 600) - 5_550.0).abs() < 0.1);
+        assert!((ahead(600.0, 9_000.0, 10_000.0, 2_000) - 12_000.0).abs() < 0.1);
 
         let mut slow = Earlier::default();
         assert!(!slow.scrolled(at(1_000.0, 0), false, "a", true));
@@ -200,5 +242,89 @@ mod tests {
         assert!(earlier.at_top("b", 200));
         // Nobody scrolled, so the one after it does not come by itself.
         assert!(!earlier.scrolled(at(300.0, 300), false, "a", true));
+    }
+
+    /// A reader goes up `speed` points a second from the end of a conversation, a frame each 16 ms,
+    /// for `seconds`. A page of `page` points comes `answer` ms after it was asked for. Every fifth
+    /// frame a row turns out 90 points higher than was thought. How many ms they stood at the top,
+    /// how many pages were asked for, and how many points were loaded and not seen at the end.
+    fn scrolls(speed: f32, seconds: Millis, page: f32, answer: Millis) -> (Millis, usize, f32) {
+        let mut earlier = Earlier::default();
+        let (mut offset, mut max) = (9_400.0_f32, 9_400.0_f32);
+        let (mut stood, mut pages, mut comes) = (0, 0, None);
+        for frame in 0..seconds * 1_000 / 16 {
+            let now = frame * 16;
+            if comes.is_some_and(|at| at <= now) {
+                (comes, offset, max) = (None, offset + page, max + page);
+            }
+            if offset <= 0.0 {
+                stood += 16;
+            }
+            offset = (offset - speed * 0.016).max(0.0);
+            if frame % 5 == 0 && offset > 0.0 {
+                (offset, max) = (offset + 90.0, max + 90.0);
+            }
+            let there = pages - usize::from(comes.is_some());
+            let place = Place {
+                offset,
+                max,
+                height: 743.0,
+                now,
+            };
+            if earlier.scrolled(place, true, &there.to_string(), comes.is_none()) {
+                earlier.loading();
+                pages += 1;
+                comes = Some(now + answer);
+            }
+        }
+        (stood, pages, offset)
+    }
+
+    #[test]
+    fn a_fast_scroll_does_not_come_to_the_end_of_what_is_loaded() {
+        // A server near by, one behind a line, and one that needs most of a second.
+        for answer in [70, 210, 450, 800] {
+            for speed in [600.0, 3_000.0, 5_400.0, 7_200.0] {
+                let (stood, ..) = scrolls(speed, 5, 36_000.0, answer);
+                assert_eq!(stood, 0, "{speed} points a second, {answer} ms");
+            }
+        }
+        // Small pages too, where one of them lasts as long as its answer takes.
+        assert_eq!(scrolls(5_400.0, 5, 6_000.0, 450).0, 0);
+    }
+
+    #[test]
+    fn no_more_is_loaded_ahead_than_the_bound_and_a_page() {
+        for (speed, answer) in [(8_000.0, 70), (8_000.0, 1_900), (20_000.0, 450)] {
+            let (_, _, unseen) = scrolls(speed, 5, 6_000.0, answer);
+            assert!(unseen <= 18_000.0, "{unseen} for nobody");
+        }
+        // Who goes slowly gets a page where the web app asks for it, or a little before.
+        assert_eq!(scrolls(600.0, 5, 36_000.0, 210).1, 0);
+        assert_eq!(scrolls(1_500.0, 5, 36_000.0, 210).1, 0);
+    }
+
+    #[test]
+    fn a_quick_answer_brings_the_next_ask_nearer_and_a_slow_one_further_away() {
+        let after = |took: Millis| {
+            let mut earlier = Earlier::default();
+            assert!(!earlier.scrolled(at(800.0, 0), true, "b", true));
+            assert!(earlier.scrolled(at(700.0, 100), true, "b", true));
+            earlier.loading();
+            for now in 1..took / 100 {
+                assert!(!earlier.scrolled(at(700.0, 100 + now * 100), true, "b", false));
+            }
+            assert!(!earlier.scrolled(at(6_700.0, 100 + took), false, "a", true));
+            earlier.answer()
+        };
+        assert_eq!(after(100), 600);
+        assert_eq!(after(800), 1_200);
+        assert_eq!(after(9_000), 2_000);
+        // One that came while nobody scrolled says nothing.
+        let mut rests = Earlier::default();
+        assert!(!rests.scrolled(at(800.0, 0), true, "b", true));
+        assert!(rests.scrolled(at(700.0, 100), true, "b", true));
+        assert!(!rests.scrolled(at(6_700.0, 5_000), false, "a", true));
+        assert_eq!(rests.answer(), ANSWER);
     }
 }

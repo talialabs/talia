@@ -1,7 +1,9 @@
 //! The tab of a thread on a linked machine this app is not connected to (`LinkedThreadPane`): its
 //! conversation and, where a message field would be, that it is only read.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, icon, memo, row, text};
+use rune::{
+    El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, icon, memo, row, text,
+};
 use talia_native_client::linked::{self, Failure};
 use talia_native_client::timeline::Row;
 
@@ -337,7 +339,8 @@ fn row_at(
 fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
     let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
-    let (of_key, of_row, of_height, of_older) = (at.clone(), at.clone(), at.clone(), at.clone());
+    let (of_key, of_row, of_height) = (at.clone(), at.clone(), at.clone());
+    let (of_older, of_near) = (at.clone(), at.clone());
     let places = Places::of(read.rows(pane).iter());
     let (key_places, row_places) = (places.clone(), places.clone());
     let count = places.count();
@@ -425,5 +428,14 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
+            let now = app.time();
+            let of = (&*of_near.0, &*of_near.1);
+            let main = app.main_with_mut(pane);
+            if !main.is_some_and(|main| main.linked_near(pane, of, &at, by_hand, now)) {
+                tx.live_only();
+            }
+        })
         .child(drawn)
 }

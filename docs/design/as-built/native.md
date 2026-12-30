@@ -142,6 +142,12 @@ What `native/` does with a thread. The layout of the workspace is in
   frame: a change that makes scrolling cheaper must not change how it feels. It says nothing of the graphics chip.
 - While one scrolls the view is made anew each time other rows come in sight. So nothing in it goes through all rows
   of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
+- Earlier messages are asked for further ahead than in the web app (`client/src/earlier.rs`), a wanted difference: its
+  most is 2,400 points or three windows, a third of a second at 7,200 points a second (60 notches), while the first page of
+  a long thread (up to 2 MB, not compressed) takes longer behind a line or from a cold disk; the page then stood still at the top. Now
+  it is the speed times one and a half of what the last page took (0.6 to 2 s, 1 s before the first), and 12,000 points at the
+  most. One page at a time, only for a scroll by hand; what is loaded and not seen stays below that and one page. An answer that takes
+  longer than 2 s still stops the fastest scroll. The pane of a linked machine's thread asks by the same rule.
 - What was tried to make scrolling cheaper (December 2026, Linux, 95 % of the frames' times on the window's thread):
   - Kept: the keys read once (a flick 5.65 to 4.63 ms, with the next one) and what is known of all rows (counts in
     threads of thousands of turns).
