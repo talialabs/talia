@@ -267,11 +267,14 @@ mod tests {
 
     use super::*;
 
-    /// A relay with one file, which notes the first and the last byte of each question.
-    fn relay(file: Vec<u8>) -> (String, Arc<Mutex<Vec<(usize, usize)>>>) {
+    /// The first and the last byte of each question.
+    type Asked = Arc<Mutex<Vec<(usize, usize)>>>;
+
+    /// A relay with one file, which notes what it is asked for.
+    fn relay(file: Vec<u8>) -> (String, Asked) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let host = listener.local_addr().expect("its address").to_string();
-        let asked = Arc::<Mutex<Vec<(usize, usize)>>>::default();
+        let asked = Asked::default();
         let notes = Arc::clone(&asked);
         std::thread::spawn(move || {
             for socket in listener.incoming() {
