@@ -198,7 +198,7 @@ impl Main {
         }
         match self.thread().map(|thread| thread.older) {
             Some(Older::Loading) => self.navigate.earlier.loading(),
-            Some(Older::Failed) => self.navigate.earlier.failed(),
+            Some(Older::Failed) => self.navigate.earlier.forget_ask(),
             _ => {}
         }
         let turns: Vec<usize> = (self.rows.iter().enumerate())

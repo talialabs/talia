@@ -154,9 +154,9 @@ impl Earlier {
         self.since = None;
     }
 
-    /// The page asked for could not be loaded. When it is asked for by a press says nothing of how
-    /// long the next one takes.
-    pub fn failed(&mut self) {
+    /// The page asked for does not come: it failed, or its stream starts again. When there is one
+    /// after all says nothing of how long the next one takes.
+    pub fn forget_ask(&mut self) {
         self.at = None;
     }
 
@@ -339,7 +339,7 @@ mod tests {
         assert!(!fails.scrolled(at(800.0, 0), true, "b", true));
         assert!(fails.scrolled(at(700.0, 100), true, "b", true));
         fails.loading();
-        fails.failed();
+        fails.forget_ask();
         assert!(!fails.scrolled(at(6_700.0, 60_000), false, "a", true));
         assert_eq!(fails.answer(), ANSWER);
     }

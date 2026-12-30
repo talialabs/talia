@@ -171,6 +171,13 @@ impl Read {
         item.strip_prefix(&prefix).unwrap_or(item)
     }
 
+    /// The page that a pane waits for does not come.
+    fn forget_asks(&mut self) {
+        for drawn in self.drawn.values_mut() {
+            drawn.earlier.forget_ask();
+        }
+    }
+
     fn redraw(&mut self) {
         let view = self.fold.view();
         if view.loaded {
@@ -286,6 +293,7 @@ impl Main {
         };
         remember_oldest(read);
         read.fold = ThreadFold::new(read.thread.as_str());
+        read.forget_asks();
         let follow = linked::follow(&read.machine, &read.thread);
         let heard = prefix.to_owned();
         let number = self.follow(follow, move |main, news| main.linked_news(&heard, news));
@@ -304,6 +312,7 @@ impl Main {
             News::Again => {
                 remember_oldest(read);
                 read.fold = ThreadFold::new(read.thread.as_str());
+                read.forget_asks();
             }
             News::Values(values) => {
                 let deleted = values.iter().any(|value| {
@@ -550,9 +559,7 @@ impl Main {
                 }
                 None => {
                     read.fold.older_failed();
-                    for drawn in read.drawn.values_mut() {
-                        drawn.earlier.failed();
-                    }
+                    read.forget_asks();
                     read.restore = None;
                 }
             }
