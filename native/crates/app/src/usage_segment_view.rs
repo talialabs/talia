@@ -137,9 +137,21 @@ fn contents(app: &App, look: &Look, main: &Main, one: &Segment, window: &str, pa
     }
 
     let word = if limits::shows_used() { "Used" } else { "Left" };
-    let share = format!("{}%", limits::share_shown(one.remaining));
+    let passed = one.window.passed;
+    let share = if passed {
+        limits::CHECKING.to_owned()
+    } else {
+        format!("{}%", limits::share_shown(one.remaining))
+    };
     let mut usage = vec![said(look, word, share)];
-    if let Some(at) = one.resets_at {
+    if passed {
+        usage.extend((one.resets_at).map(|at| said(look, "Reset", limits::clock_time(at, now))));
+        usage.push(said(
+            look,
+            "Last read",
+            limits::clock_time(one.read_at, now),
+        ));
+    } else if let Some(at) = one.resets_at {
         // Beside "Resets" the word is not said twice.
         let within = { one.resets.as_deref() }
             .map(|words| words.strip_prefix("resets ").unwrap_or(words).to_owned());

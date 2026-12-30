@@ -2599,6 +2599,12 @@ pub trait BackgroundWork: Send + Sync {
         let _ = instance;
         true
     }
+
+    /// Changes when a client is looked at that was not before, or asks for
+    /// something else, for work that waits for that. `None`: nobody says.
+    fn looks(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
+        None
+    }
 }
 
 /// The devices a thread has claimed (`cleanupDevices` of the effect

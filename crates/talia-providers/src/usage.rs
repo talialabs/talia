@@ -11,6 +11,9 @@ use talia_prims::{collate, js};
 
 const SESSION_MINS: u64 = 5 * 60;
 const WEEK_MINS: u64 = 7 * 24 * 60;
+/// How long after a reset a provider may go on naming it: a reading from before
+/// that does not count as one after the reset.
+pub(crate) const LATE: i64 = 20_000;
 /// The stream's name for the allowance of the first model-scoped window.
 const OVERAGE_INCLUDED: &str = "seven_day_overage_included";
 
@@ -341,6 +344,18 @@ impl Published {
 
     pub fn reports(&self) -> u64 {
         self.reports
+    }
+
+    /// When the window `id` of the `shown` limits was read: a turn reports only
+    /// some, and the others stay as old as the check they are from.
+    pub(crate) fn read_at<'a>(&'a self, shown: &'a Limits, id: &str) -> &'a str {
+        let Some(check) = &self.reported_over else {
+            return &shown.checked_at;
+        };
+        let reported = self.reported_at.get(id);
+        reported
+            .or(check.as_ref().map(|check| &check.checked_at))
+            .unwrap_or(&shown.checked_at)
     }
 
     /// `usageReports`: the last check, if one read the limits, then what turns

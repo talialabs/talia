@@ -67,6 +67,8 @@ pub struct Segment {
     pub credits: u64,
     /// The login's window as it counts for the pool.
     pub window: Window,
+    /// When it was read.
+    pub read_at: Millis,
 }
 
 impl Segment {
@@ -81,8 +83,15 @@ impl Segment {
     #[must_use]
     pub fn spoken(&self) -> String {
         let name = { self.name.as_deref().or(self.initials.as_deref()) }.unwrap_or(&self.driver);
-        let mut parts = vec![format!("{name}: {}", limits::share_words(self.remaining))];
-        parts.extend(self.resets.clone());
+        let mut parts = if self.window.passed {
+            vec![format!("{name}: {}", limits::CHECKING)]
+        } else {
+            let share = format!("{name}: {}", limits::share_words(self.remaining));
+            [Some(share), self.resets.clone()]
+                .into_iter()
+                .flatten()
+                .collect()
+        };
         if let Some(left) = self.time_left {
             parts.push(format!("{left}% of the window left"));
         }
@@ -121,6 +130,8 @@ pub struct PoolWindow {
     pub label: Option<String>,
     pub description: Option<&'static str>,
     pub remaining: u8,
+    /// Every login's window was reset and not read since: nothing is known of what is left.
+    pub passed: bool,
     pub pace: Option<Pace>,
     /// What the next reset brings back to the pool, and how long until then: `(12, "2h 5m")`.
     pub refill: Option<(u8, String)>,
@@ -641,6 +652,18 @@ fn accounts(places: &[Place<'_>], hidden: &[&str]) -> Vec<Account> {
     found
 }
 
+/// The accounts with their windows as they are drawn: of each login the newest reading, which may
+/// be from before a reset.
+fn drawn(mut accounts: Vec<Account>, now: Millis) -> Vec<Account> {
+    for account in &mut accounts {
+        let limits = &mut account.report.limits;
+        let checked = limits.checked_at;
+        let windows = std::mem::take(&mut limits.windows).into_iter();
+        limits.windows = windows.map(|one| one.drawn(checked, now)).collect();
+    }
+    accounts
+}
+
 fn kind_order(kind: Kind) -> u8 {
     match kind {
         Kind::Session => 0,
@@ -774,10 +797,16 @@ fn member<'a>(account: &'a Account, reported: &Window, now: Millis) -> Member<'a
         resets_at: None,
         // Being held back is no spending of the session, so it has no pace.
         minutes: None,
+        passed: false,
         ..reported.clone()
     };
     let mut refills = 0.0;
-    if let (Some(weekly), Some(session)) = (spent.resets_at, reported.resets_at)
+    if reported.passed {
+        // Its own reset is behind it: only the week's holds it back.
+        if let Some(weekly) = spent.resets_at.filter(|at| *at > cutoff) {
+            (window.resets_at, refills) = (Some(weekly), 100.0);
+        }
+    } else if let (Some(weekly), Some(session)) = (spent.resets_at, reported.resets_at)
         && weekly > cutoff
         && session > cutoff
     {
@@ -909,7 +938,9 @@ fn pool_window(
             let window = &one.window;
             let resets_text = limits::resets_in(window, now);
             let refill = window.resets_at.map(|at| {
-                if at - now >= 60_000 {
+                if window.passed {
+                    limits::CHECKING_ONLY.to_owned()
+                } else if at - now >= 60_000 {
                     format!("↻ {}", timed(at, now))
                 } else {
                     resets_text.clone().unwrap_or_default()
@@ -939,6 +970,7 @@ fn pool_window(
                 restores: reset.map_or(0, |reset| reset.2),
                 credits: account.report.credits.unwrap_or_default(),
                 window: window.clone(),
+                read_at: account.report.limits.checked_at,
             }))
         })
         .collect();
@@ -955,6 +987,7 @@ fn pool_window(
         label: Some(first.label.clone()),
         description: None,
         remaining: round(100.0 - used.clamp(0.0, 100.0)),
+        passed: pooled.members.iter().all(|one| one.window.passed),
         pace,
         refill,
         columns,
@@ -1268,6 +1301,7 @@ fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
     all.into_iter()
         .map(|(_, source, labels)| {
             let label = text(source, "label");
+            let read = millis(text(source, "checkedAt")).unwrap_or(Millis::MAX);
             Quotas {
                 label: match labels.as_slice() {
                     [one] if places.len() > 1 => format!("{one} · {label}"),
@@ -1279,6 +1313,7 @@ fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
                         let windows = list(account, "windows")
                             .iter()
                             .filter_map(limits::window)
+                            .map(|one| one.drawn(read, now))
                             .map(|one| {
                                 let resets = limits::resets_in(&one, now);
                                 (one.label.clone(), limits::left(&one), resets)
@@ -1291,24 +1326,97 @@ fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
         .collect()
 }
 
-/// When the windows on the tab are reset, as this server reports them: also where the tab shows
-/// another time or none, as for a session while its week is spent.
+/// A window on the tab whose reset has passed and that this server has not read since.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Overdue {
+    pub reset: Millis,
+    /// Whose it is; none for an account of a source, which is read with all of them.
+    pub instance: Option<String>,
+}
+
+/// Those windows: also where the tab shows another time or none, as for a session while its week
+/// is spent.
 #[must_use]
-pub fn resets(config: &Value, hidden: &[&str]) -> Vec<Millis> {
-    let theirs = |one: &Value| report(&one["usageLimits"]).map(|report| report.limits.windows);
-    let providers = providers(config, hidden).filter_map(theirs);
-    let sources = sources(config, hidden).into_iter().flat_map(|(_, all)| all);
+pub fn overdue(config: &Value, hidden: &[&str], now: Millis) -> Vec<Overdue> {
+    let of = |instance: Option<String>, checked: Millis, windows: Vec<Window>| {
+        windows
+            .into_iter()
+            .map(move |one| one.drawn(checked, now))
+            .filter(|one| one.passed)
+            .filter_map(move |one| {
+                Some(Overdue {
+                    reset: one.resets_at?,
+                    instance: instance.clone(),
+                })
+            })
+    };
+    let theirs = |one: &Value| report(&one["usageLimits"]).map(|report| report.limits);
+    let providers = providers(config, hidden).filter_map(|one| {
+        let read = theirs(one)?;
+        let instance = text(one, "instanceId").to_owned();
+        Some(of(Some(instance), read.checked_at, read.windows))
+    });
+    let sources = { sources(config, hidden).into_iter() }
+        .flat_map(|(_, all)| all)
+        .filter_map(theirs)
+        .map(|read| of(None, read.checked_at, read.windows));
     let quotas = { list(config, "usageLimitSources").iter() }
         .filter(|source| source["kind"] == "http")
-        .flat_map(|source| list(source, "quotaAccounts"))
-        .flat_map(|account| list(account, "windows"))
-        .filter_map(limits::window);
-    providers
-        .chain(sources.filter_map(theirs))
-        .flatten()
-        .chain(quotas)
-        .filter_map(|window| window.resets_at)
+        .flat_map(|source| {
+            let read = millis(text(source, "checkedAt")).unwrap_or(Millis::MAX);
+            { list(source, "quotaAccounts").iter() }.map(move |account| (read, account))
+        })
+        .map(|(read, account)| {
+            let windows = list(account, "windows").iter().filter_map(limits::window);
+            of(None, read, windows.collect())
+        });
+    { providers.flatten() }
+        .chain(sources.flatten())
+        .chain(quotas.flatten())
         .collect()
+}
+
+/// When each login that is shown was read last, by its [`Offer::login`].
+#[must_use]
+pub fn read_at(places: &[Place<'_>], hidden: &[&str]) -> HashMap<String, Millis> {
+    let accounts = accounts(places, hidden).into_iter();
+    accounts
+        .map(|one| (one.login, one.report.limits.checked_at))
+        .collect()
+}
+
+/// A reading that is older than this says from when it is. Longer than any interval of the
+/// settings between two.
+const OLD: Millis = 30 * 60_000;
+
+/// Of a provider's logins those whose reading is not of now, by name, and the oldest one's time:
+/// those for which `failed` is true, else those that are old.
+#[must_use]
+pub fn unread(
+    pool: &Pool,
+    now: Millis,
+    failed: impl Fn(&Segment) -> bool,
+) -> Option<(bool, Vec<String>, Millis)> {
+    let mut logins: Vec<&Segment> = Vec::new();
+    for window in &pool.windows {
+        for column in &window.columns {
+            if let Column::Segment(one) = column
+                && !logins.iter().any(|seen| seen.login == one.login)
+            {
+                logins.push(one);
+            }
+        }
+    }
+    let of = |which: &dyn Fn(&Segment) -> bool| {
+        let found: Vec<&&Segment> = logins.iter().filter(|one| which(one)).collect();
+        let oldest = found.iter().map(|one| one.read_at).min()?;
+        Some((found.iter().map(|one| one.who()).collect(), oldest))
+    };
+    if let Some((names, at)) = of(&|one| failed(one)) {
+        return Some((true, names, at));
+    }
+    let (names, at) = of(&|one| now - one.read_at > OLD)?;
+    Some((false, names, at))
 }
 
 /// What the tab shows of the environments' answers of `server.getConfig` at `now`. `hidden`: the
@@ -1316,7 +1424,7 @@ pub fn resets(config: &Value, hidden: &[&str]) -> Vec<Millis> {
 #[must_use]
 pub fn read(places: &[Place<'_>], hidden: &[&str], now: Millis) -> View {
     View {
-        pools: pools(accounts(places, hidden), now),
+        pools: pools(drawn(accounts(places, hidden), now), now),
         notices: notices(places, hidden),
         links: links(places, hidden),
         quotas: quotas(places, now),
@@ -1401,6 +1509,72 @@ mod tests {
                     .collect(),
             ),
             other => other.clone(),
+        }
+    }
+
+    fn config(email: &str, checked: &str, used: u8, resets: &Value) -> Value {
+        json!({"providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent",
+            "displayName": "Work", "enabled": true, "installed": true, "status": "ready",
+            "auth": {"status": "authenticated", "email": email},
+            "usageLimits": {"checkedAt": checked, "windows": [
+                {"id": "seven_day", "kind": "weekly", "label": "Weekly", "usedPercent": used,
+                    "resetsAt": resets, "windowDurationMins": 10_080}]}}]})
+    }
+
+    fn shown(configs: &[&Value], now: Millis) -> PoolWindow {
+        let places: Vec<Place<'_>> = (configs.iter().zip(["here", "there"]))
+            .map(|(config, id)| Place {
+                id,
+                label: id,
+                config,
+            })
+            .collect();
+        read(&places, &[], now).pools.remove(0).windows.remove(0)
+    }
+
+    #[test]
+    fn a_window_that_was_reset_since_its_reading_counts_as_not_used() {
+        let now = millis("2026-12-21T08:00:00.000Z").expect("a time");
+        let reset = json!("2026-12-21T03:00:00.000Z");
+        let old = config("a@example.com", "2026-12-20T22:00:00.000Z", 100, &reset);
+        let window = shown(&[&old], now);
+        assert!(window.passed);
+        assert_eq!(
+            (window.remaining, window.pace, window.time_left),
+            (100, None, None)
+        );
+        let Column::Segment(one) = &window.columns[0] else {
+            panic!("a part");
+        };
+        assert_eq!(one.spoken(), "Work: reset, checking…");
+        assert_eq!(overdue(&old, &[], now).len(), 1);
+        assert_eq!(overdue(&old, &["claudeAgent"], now), []);
+        // Another account's is what it was, and the pool counts the reset one as whole.
+        let later = json!("2026-12-23T03:00:00.000Z");
+        let other = config("b@example.com", "2026-12-21T07:59:00.000Z", 40, &later);
+        let window = shown(&[&old, &other], now);
+        assert!(!window.passed);
+        assert_eq!(window.remaining, 80);
+        // A reading after the reset is shown as it is, also where it names the old one.
+        let read = config("a@example.com", "2026-12-21T07:59:00.000Z", 3, &reset);
+        assert_eq!(shown(&[&read], now).remaining, 97);
+        assert_eq!(overdue(&read, &[], now), []);
+        // One at the moment of the reset may be of what was before it.
+        let same = config("a@example.com", "2026-12-21T03:00:05.000Z", 100, &reset);
+        assert!(shown(&[&same], now).passed);
+    }
+
+    #[test]
+    fn of_two_machines_with_one_account_the_newer_reading_counts() {
+        let now = millis("2026-12-21T08:00:00.000Z").expect("a time");
+        let reset = json!("2026-12-21T03:00:00.000Z");
+        let old = config("a@example.com", "2026-12-20T22:00:00.000Z", 100, &reset);
+        let next = json!("2026-12-28T03:00:00.000Z");
+        let new = config("a@example.com", "2026-12-21T07:59:00.000Z", 5, &next);
+        for both in [[&old, &new], [&new, &old]] {
+            let window = shown(&both, now);
+            assert_eq!(window.columns.len(), 1);
+            assert_eq!((window.remaining, window.passed), (95, false));
         }
     }
 

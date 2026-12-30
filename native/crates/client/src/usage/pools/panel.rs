@@ -69,6 +69,11 @@ impl Report {
     #[must_use]
     pub fn summary(&self) -> Option<String> {
         let (driver, window) = self.tightest()?;
+        if window.passed {
+            let name = limits::driver_name(driver);
+            let label = window.label.to_lowercase();
+            return Some(format!("{name} {label}: {}", limits::CHECKING));
+        }
         Some(format!(
             "{} at {}% of the {} window",
             limits::driver_name(driver),
@@ -114,8 +119,12 @@ fn checked(value: &Value) -> Option<Millis> {
 }
 
 /// The windows of an account, in the provider's order.
-fn windows(driver: &str, value: &Value) -> Vec<Window> {
-    let mut windows = report(value).map_or_else(Vec::new, |one| one.limits.windows);
+fn windows(driver: &str, value: &Value, now: Millis) -> Vec<Window> {
+    let mut windows = report(value).map_or_else(Vec::new, |one| {
+        let checked = one.limits.checked_at;
+        let windows = one.limits.windows.into_iter();
+        windows.map(|one| one.drawn(checked, now)).collect()
+    });
     if driver == "antigravity" {
         windows.sort_by(|a, b| compare(driver, a, b));
     }
@@ -123,7 +132,7 @@ fn windows(driver: &str, value: &Value) -> Vec<Window> {
 }
 
 /// What an account shows of its own report.
-fn account(id: String, driver: &str, label: String, value: &Value) -> Account {
+fn account(id: String, driver: &str, label: String, value: &Value, now: Millis) -> Account {
     let unsupported = value["unavailable"]["reason"] == "unsupported";
     Account {
         id,
@@ -139,7 +148,7 @@ fn account(id: String, driver: &str, label: String, value: &Value) -> Account {
         } else {
             report(value).and_then(|one| one.notice())
         },
-        windows: windows(driver, value),
+        windows: windows(driver, value, now),
         manage: some(text(&value["externalUsage"], "url")),
         credits: Vec::new(),
     }
@@ -361,6 +370,7 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
                 driver,
                 label,
                 usage,
+                now,
             )
         });
     }
@@ -387,7 +397,13 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
                 credits: hub_input(source, one).map_or_else(Vec::new, |input| {
                     choices(&usage["resetCredits"], &input, now, false)
                 }),
-                ..account(format!("{}:{id}", text(source, "id")), driver, label, usage)
+                ..account(
+                    format!("{}:{id}", text(source, "id")),
+                    driver,
+                    label,
+                    usage,
+                    now,
+                )
             });
         }
         if let Some(error) = source["error"].as_str()

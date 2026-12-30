@@ -150,7 +150,11 @@ fn asked(name: &str, said: &str) -> f32 {
     2.0 * EDGE + wide(name).min(NAME) + 2.0 * APART + wide(said)
 }
 
+/// `reset` instead of a number that is from before it.
 fn percent(one: &pools::Segment) -> String {
+    if one.window.passed {
+        return limits::RESET.to_owned();
+    }
     format!("{}%", limits::share_shown(one.remaining))
 }
 
@@ -170,7 +174,7 @@ const NO_CAP: &str = "$0 cap";
 /// for which the pop-up has a sentence. None for a window that has not begun.
 fn reset(one: &pools::Segment) -> Option<&str> {
     let words = one.refill.as_deref().filter(|words| !words.is_empty())?;
-    Some(if words.starts_with('↻') {
+    Some(if words.starts_with('↻') || one.window.passed {
         words
     } else {
         "↻ now"
@@ -303,6 +307,8 @@ fn ticket(look: &Look, credits: u64) -> El {
 fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
     let ink = one.accent.as_deref().and_then(hex).unwrap_or(bar.ink);
     let left = f64::from(one.remaining);
+    // Nothing is known of it but that it was reset.
+    let full = ink.alpha(if one.window.passed { 0.15 } else { 0.35 });
     // What the reset brings back, hatched over what is spent.
     let back = if one.restores > 0 {
         one.refills.min(100.0 - left)
@@ -318,7 +324,7 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
             .child(share(left))
     } else {
         layer()
-            .child(share(left).fill(ink.alpha(0.35)))
+            .child(share(left).fill(full))
             .child(share(100.0 - left - back))
             .child(share(back).child(hatch(ink)))
     };
@@ -530,7 +536,11 @@ fn window_row(
     let spoken = format!(
         "{}: {}{}",
         label.unwrap_or(limits::driver_name(&pool.driver)),
-        limits::share_words(window.remaining),
+        if window.passed {
+            limits::CHECKING.to_owned()
+        } else {
+            limits::share_words(window.remaining)
+        },
         pace.unwrap_or_default()
     );
     let name = col()
@@ -543,19 +553,17 @@ fn window_row(
                 .font(TINY)
                 .color(look.muted)
         }));
+    let (share, word) = if window.passed {
+        (limits::RESET.to_owned(), limits::CHECKING_ONLY)
+    } else {
+        let word = if limits::shows_used() { "used" } else { "left" };
+        (format!("{}%", limits::share_shown(window.remaining)), word)
+    };
     let figure = row()
         .gap(6.0)
         .items_center()
-        .child(
-            text(format!("{}%", limits::share_shown(window.remaining)))
-                .font(PERCENT)
-                .color(look.title),
-        )
-        .child(
-            text(if limits::shows_used() { "used" } else { "left" })
-                .font(SMALL)
-                .color(look.muted),
-        )
+        .child(text(share).font(PERCENT).color(look.title))
+        .child(text(word).font(SMALL).color(look.muted))
         .children(window.pace.map(|pace| pace_icon(look, pace)));
     let side = row().gap(8.0).items_center().child(name).child(figure);
     let bars = col().gap(8.0).child(bars).children(told);
@@ -656,7 +664,43 @@ fn pool_section(
         row.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
     });
     let rows = card(look).padding(0.0).gap(0.0).children(rows);
-    col().key(named).gap(6.0).child(heading).child(rows)
+    col()
+        .key(named)
+        .gap(6.0)
+        .child(heading)
+        .child(rows)
+        .children(unread(app, look, main, pool))
+}
+
+/// Whose numbers are not of now, and from when they are: after a reading that the person asked for
+/// and that failed, and where none came for long. Not while one runs.
+fn unread(app: &App, look: &Look, main: &Main, pool: &pools::Pool) -> Option<El> {
+    if !main.usage.limits_settled() {
+        return None;
+    }
+    let now = main.usage.limits_now();
+    let (failed, names, at) = pools::unread(pool, now, |one| app.limits_unread(one))?;
+    let names = match names.as_slice() {
+        [one, two, _, rest @ ..] if names.len() > 3 => {
+            format!("{one}, {two} and {} more", rest.len() + 1)
+        }
+        [all @ .., last] if !all.is_empty() => format!("{} and {last}", all.join(", ")),
+        all => all.concat(),
+    };
+    let at = limits::clock_time(at, now);
+    let words = if failed {
+        format!("Could not read {names} just now. Last read: {at}.")
+    } else {
+        format!("{names}: last read {at}.")
+    };
+    Some(
+        text(words)
+            .key(format!("usage-unread-{}", pool.driver))
+            .role("status")
+            .font(TINY)
+            .color(look.muted)
+            .wrap(),
+    )
 }
 
 /// The provider and the window of a row.
@@ -696,7 +740,9 @@ fn link_words(link: &pools::Link) -> String {
 fn quota_card(look: &Look, at: usize, source: &pools::Quotas) -> El {
     let accounts = source.accounts.iter().map(|(label, windows)| {
         let lines = windows.iter().map(|(name, left, resets)| {
-            let said = [Some(limits::share_words(*left)), resets.clone()];
+            let passed = resets.as_deref() == Some(limits::CHECKING);
+            let share = (!passed).then(|| limits::share_words(*left));
+            let said = [share, resets.clone()];
             let said: Vec<_> = said.into_iter().flatten().collect();
             row()
                 .justify_between()

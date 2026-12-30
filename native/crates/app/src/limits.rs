@@ -148,11 +148,23 @@ fn window(look: &Look, (app, main): (&App, &Main), group: &Group, one: &Row, now
                 .then(|| icon(&icons::TRENDING, AHEAD).color(look.waiting)),
         )
         .child(
-            text(format!("{}%", limits::share_shown(one.left)))
-                .font(SMALL_MEDIUM)
-                .color(ink(look, one.tone)),
+            text(if one.passed {
+                limits::RESET.to_owned()
+            } else {
+                format!("{}%", limits::share_shown(one.left))
+            })
+            .font(SMALL_MEDIUM)
+            .color(ink(look, one.tone)),
         )
-        .child(text(used_word()).font(SMALL).color(look.muted));
+        .child(
+            text(if one.passed {
+                limits::CHECKING_ONLY
+            } else {
+                used_word()
+            })
+            .font(SMALL)
+            .color(look.muted),
+        );
     line(look, kind_sign(one.weekly))
         .key(format!("limit-{}", one.key))
         .label(one.spoken(at))
@@ -196,21 +208,30 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
         );
     let shares = (!open).then(|| {
         let mut shown = Vec::new();
-        for (label, left, tone) in &group.shut.shares {
-            let share = format!("{}%", limits::share_shown(*left));
+        for one in &group.shut.shares {
+            let label = &one.label;
+            let share = if one.passed {
+                limits::RESET.to_owned()
+            } else {
+                format!("{}%", limits::share_shown(one.left))
+            };
             // Without a week the name of each window is read out before its share.
             spoken.push(match weekly {
                 Some(_) => share.clone(),
                 None => format!("{label} {share}"),
             });
-            shown.push(text(share).font(SMALL_MEDIUM).color(ink(look, *tone)));
+            shown.push(text(share).font(SMALL_MEDIUM).color(ink(look, one.tone)));
         }
         // The word is drawn once, so it is read once, behind the last share.
+        let word = match group.shut.shares.last() {
+            Some(one) if one.passed => limits::CHECKING_ONLY,
+            _ => used_word(),
+        };
         if let Some(last) = spoken.last_mut() {
-            *last = format!("{last} {}", used_word());
+            *last = format!("{last} {word}");
         }
         if weekly.is_some() {
-            shown.push(text(used_word()).font(SMALL).color(look.muted));
+            shown.push(text(word).font(SMALL).color(look.muted));
         }
         if group.shut.more > 0 {
             let more = format!("+{}", group.shut.more);

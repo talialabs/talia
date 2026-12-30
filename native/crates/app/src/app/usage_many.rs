@@ -248,6 +248,11 @@ impl App {
     /// Has every chosen machine read its limits again, because the user asked.
     pub fn refresh_all_limits(&mut self, now: Millis) {
         self.credit_bind();
+        let before = self.of_limits(|places, hidden, _| usage::pools::read_at(places, hidden));
+        if let Some(main) = self.main_mut() {
+            main.usage.reads.by_hand = Some(before);
+            main.usage.reads.settled = false;
+        }
         let Some(main) = self.main() else {
             return;
         };

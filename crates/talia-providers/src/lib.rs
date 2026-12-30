@@ -20,7 +20,7 @@ pub use adapters::{Adapters, Drivers, Settings};
 pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
 pub use maintain::UPDATE;
-pub use registry::{Providers, health_interval};
+pub use registry::{Network, Providers, health_interval};
 pub use rpc::{Config, REFRESH, Refresh, Source};
 pub use secrets::Carried;
 
@@ -197,8 +197,11 @@ impl Feature for ProvidersFeature {
     }
 
     fn register(&self, app: &mut Registry) {
-        app.slot::<EnvironmentCapabilities>()
-            .announce(&["providerWorkspaceSnapshotsOnDemand", "modelCatalogRefresh"]);
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "limitsReadAfterReset",
+            "modelCatalogRefresh",
+            "providerWorkspaceSnapshotsOnDemand",
+        ]);
         // The slot exists even when no adapter crate fills it.
         app.slot::<DriverList>();
         let drivers: Drivers = {
@@ -247,6 +250,7 @@ impl Feature for ProvidersFeature {
                 providers.releases_sessions(released.clone());
                 providers.carries(carried.clone());
                 providers.keep_in(options.get().base_dir.join("caches"));
+                providers.watch_network(Arc::new(registry::network));
                 if let Some(policy) = policy.get() {
                     providers.follow_policy(Arc::clone(policy));
                 }

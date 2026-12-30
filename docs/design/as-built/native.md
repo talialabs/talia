@@ -2402,8 +2402,15 @@ counted from its lines, not measured (scene `usage-pointed`).
   a bar's fit there, else each under its part, and where the parts have no words (or one is narrower than its
   time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
   These times and those of the details card go down (`app/limits_clock.rs`): one wake at each full minute, and only
-  while one of them is on the screen of a window that is seen. A window whose reset has passed says "now", and its
-  machine is asked once for fresh limits (`resets_asked`), not again while it still reports the same reset.
+  while one of them is on the screen of a window that is seen. 
+  A window whose reset has passed since its reading (`Window::drawn`) is drawn as reset, "checking…", and counts
+  as not used in the pool, the details card, the panel and the low-limit row. What decides something (the queue
+  after a limit, the choice of an account) takes the reading as it is. A server with `limitsReadAfterReset`
+  reads again by itself and is asked only after 90 s; an older one is asked after 0, 15, 30, 60, 60, 120 s and then
+  each 5 min, only while the page is seen, until a reading is newer than the reset. The machine's connection
+  coming back, or another network, asks at once. Under a provider the page says which account a refresh could
+  not read (Claude, Codex and accounts of sources; the others tell limits only with a turn), and from when a
+  reading older than 30 min is.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
   less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It

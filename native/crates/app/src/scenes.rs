@@ -459,6 +459,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-limits-part-dark", |app| {
         usage_scenes::part(app, true)
     }),
+    ("usage-limits-reset", |app| usage_scenes::reset(app, false)),
+    ("usage-limits-reset-dark", |app| {
+        usage_scenes::reset(app, true)
+    }),
+    ("usage-limits-unread", |app| {
+        usage_scenes::unread(app, false)
+    }),
+    ("usage-limits-unread-dark", |app| {
+        usage_scenes::unread(app, true)
+    }),
+    ("limits-reset", |app| usage_scenes::card_reset(app, false)),
+    ("limits-reset-dark", |app| {
+        usage_scenes::card_reset(app, true)
+    }),
     ("usage-credit", usage_scenes::credit),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),

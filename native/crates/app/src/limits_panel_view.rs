@@ -88,8 +88,12 @@ impl<'a> Shown<'a> {
         let left = limits::left(window);
         let filled = f64::from(limits::share_shown(left));
         let time = limits::time_left(window, self.now);
-        let resets = limits::resets_in(window, self.now);
-        let words = limits::share_words(left);
+        let resets = limits::resets_in(window, self.now).filter(|_| !window.passed);
+        let words = if window.passed {
+            limits::CHECKING.to_owned()
+        } else {
+            limits::share_words(left)
+        };
         let elapsed = time.map(|time| format!("{time}% of the window left"));
         let spoken = [Some(words.clone()), elapsed.clone(), resets.clone()];
         let spoken: Vec<String> = spoken.into_iter().flatten().collect();
@@ -100,9 +104,10 @@ impl<'a> Shown<'a> {
             help.push("The line is where even spending would be.".to_owned());
         }
         help.extend(limits::pace(window, self.now).map(|pace| pace_words(pace).to_owned()));
-        help.extend(
-            { window.resets_at }.map(|at| format!("Resets {}", limits::clock_time(at, self.now))),
-        );
+        help.extend({ window.resets_at }.map(|at| {
+            let word = if window.passed { "Reset" } else { "Resets" };
+            format!("{word} {}", limits::clock_time(at, self.now))
+        }));
         help.extend(resets.clone());
         let when = resets;
         let tick = time.map(|time| {

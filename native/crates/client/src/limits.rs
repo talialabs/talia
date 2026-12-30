@@ -45,6 +45,43 @@ pub struct Window {
     pub used: f64,
     pub resets_at: Option<Millis>,
     pub minutes: Option<f64>,
+    /// Its reset has passed and it was not read since: what was used before says nothing any more.
+    /// Only what is drawn is told so ([`Window::drawn`]).
+    pub passed: bool,
+}
+
+/// How long after a reset a provider may go on naming it: a reading from before that does not
+/// count as one after the reset. The server's own (`talia-providers`).
+const LATE: Millis = 20_000;
+
+/// What is said of a window whose reset has passed until it is read again.
+pub const CHECKING: &str = "reset, checking…";
+/// The same where its two words stand in two places.
+pub const RESET: &str = "reset";
+pub const CHECKING_ONLY: &str = "checking…";
+
+/// Whether a reading of `checked` is older than the reset at `at`, which has passed.
+fn is_from_before(at: Millis, checked: Millis, now: Millis) -> bool {
+    at < now && checked < at.saturating_add(LATE)
+}
+
+impl Window {
+    /// The window as it is drawn at `now`, of a reading of `checked`: after its reset nothing of it
+    /// is used, as far as anybody knows. What decides something takes the reading itself.
+    #[must_use]
+    pub fn drawn(self, checked: Millis, now: Millis) -> Self {
+        let before = |at| is_from_before(at, checked, now);
+        if !self.resets_at.is_some_and(before) {
+            return self;
+        }
+        Self {
+            used: 0.0,
+            // The window that runs now has a clock that nobody has told.
+            minutes: None,
+            passed: true,
+            ..self
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -82,6 +119,8 @@ pub struct Account {
 pub struct Quota {
     pub instance: String,
     pub label: String,
+    /// When its source was read.
+    pub checked_at: Millis,
     pub windows: Vec<Window>,
 }
 
@@ -115,6 +154,7 @@ pub(crate) fn window(value: &Value) -> Option<Window> {
         used: value["usedPercent"].as_f64()?,
         resets_at: value["resetsAt"].as_str().and_then(millis),
         minutes: value["windowDurationMins"].as_f64(),
+        passed: false,
     })
 }
 
@@ -157,8 +197,13 @@ impl Reading {
         let quotas = list(config, "usageLimitSources")
             .iter()
             .filter(|source| source["kind"] == "http")
-            .flat_map(|source| list(source, "quotaAccounts"))
-            .map(|account| Quota {
+            .flat_map(|source| {
+                let read = source["checkedAt"].as_str().and_then(millis);
+                let accounts = list(source, "quotaAccounts").iter();
+                accounts.map(move |account| (read.unwrap_or(Millis::MAX), account))
+            })
+            .map(|(checked_at, account)| Quota {
+                checked_at,
                 instance: text(account, "providerInstanceId"),
                 label: text(account, "label"),
                 windows: list(account, "windows").iter().filter_map(window).collect(),
@@ -321,7 +366,9 @@ pub fn runs_out_in(window: &Window, now: Millis) -> Option<String> {
 #[must_use]
 pub fn resets_in(window: &Window, now: Millis) -> Option<String> {
     let at = window.resets_at?;
-    Some(if at <= now {
+    Some(if window.passed {
+        CHECKING.to_owned()
+    } else if at <= now {
         "resets now".to_owned()
     } else if at - now < MINUTE {
         "Resets momentarily".to_owned()
@@ -378,6 +425,8 @@ pub struct Row {
     /// The login a row of a pool's week is of: its name, or else the letters of its address.
     pub who: Option<String>,
     pub left: u8,
+    /// It was reset and not read since: said instead of what is left.
+    pub passed: bool,
     /// The colour of the number, by what is left alone.
     pub tone: Tone,
     /// Spent faster than the time goes, so that it runs out before the reset.
@@ -418,13 +467,23 @@ impl Row {
     }
 }
 
+/// A window in the folding row of a group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Share {
+    pub label: String,
+    pub left: u8,
+    pub tone: Tone,
+    /// It was reset and not read since.
+    pub passed: bool,
+}
+
 /// What the folding row of a group says while it is shut.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shut {
     /// The name of the group's week, where it has one: the group is then shut until opened.
     pub weekly: Option<String>,
-    /// Name, share left and colour of the windows it shows.
-    pub shares: Vec<(String, u8, Tone)>,
+    /// The windows it shows.
+    pub shares: Vec<Share>,
     /// How many more there are.
     pub more: usize,
 }
@@ -610,7 +669,12 @@ fn row(
         };
         format!("{words} · {time}% of the window left")
     });
-    let mut title = format!("{}: {}", window.label, share_words(read.left));
+    let passed = window.passed;
+    let mut title = if passed {
+        format!("{}: {CHECKING}", window.label)
+    } else {
+        format!("{}: {}", window.label, share_words(read.left))
+    };
     if accounts > 1 {
         title = format!("{title} across {accounts} accounts");
     }
@@ -620,6 +684,7 @@ fn row(
         weekly: window.kind == Kind::Weekly,
         who,
         left: read.left,
+        passed,
         tone: tone(read.left, false),
         ahead: read.ahead,
         title,
@@ -758,6 +823,7 @@ fn hub_pool(
                     used: f64::from(100 - one.remaining),
                     resets_at: None,
                     minutes: None,
+                    passed: one.passed,
                 },
                 pool: Some(Pooled {
                     left: one.remaining,
@@ -818,15 +884,15 @@ fn known(
                 known.needs_access = own.needs_access;
                 known.unavailable = why.clone().filter(|_| !own.needs_access);
                 if why.is_none() {
-                    known
-                        .entries
-                        .extend(own.windows.into_iter().map(|window| Entry {
-                            key: window.id.clone(),
-                            driver: driver.to_owned(),
-                            account: None,
-                            window,
-                            pool: None,
-                        }));
+                    let checked = own.checked_at;
+                    let windows = own.windows.into_iter();
+                    known.entries.extend(windows.map(|window| Entry {
+                        key: window.id.clone(),
+                        driver: driver.to_owned(),
+                        account: None,
+                        window: window.drawn(checked, now),
+                        pool: None,
+                    }));
                 }
             }
         }
@@ -840,7 +906,7 @@ fn known(
                 key: format!("quota-{index}-{}", window.id),
                 driver: driver.to_owned(),
                 account: Some(quota.label.clone()),
-                window: window.clone(),
+                window: window.clone().drawn(quota.checked_at, now),
                 pool: None,
             });
         }
@@ -921,11 +987,12 @@ fn group(entries: &[Entry], provider: Option<&Account>, alone: bool, now: Millis
     let more = weekly.map_or(entries.len(), |_| weeklies.len()) - shown.len();
     let shares = shown.iter().map(|one| {
         let read = read_window(&one.window, one.pool.as_ref(), now);
-        (
-            one.window.label.clone(),
-            read.left,
-            tone(read.left, read.ahead),
-        )
+        Share {
+            label: one.window.label.clone(),
+            left: read.left,
+            tone: tone(read.left, read.ahead),
+            passed: one.window.passed,
+        }
     });
     let shut = Shut {
         weekly: weekly.map(|one| one.window.label.clone()),
@@ -1120,6 +1187,33 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_that_was_reset_since_its_reading_is_no_warning() {
+        let config = |checked: i64| {
+            json!({"providers": [{"instanceId": "a", "driver": "claudeAgent", "enabled": true,
+                "installed": true, "status": "ready", "auth": {"email": "a"},
+                "usageLimits": {"checkedAt": at(checked), "windows": [
+                    {"id": "five_hour", "kind": "session", "label": "Session",
+                     "usedPercent": 100, "resetsAt": at(-30), "windowDurationMins": 300}]}}]})
+        };
+        let warns = |config: &Value| {
+            let reading = Reading::read(config);
+            tightest([(&reading, config)].into_iter(), NOW, |_| false).is_some()
+        };
+        let old = config(-60);
+        assert!(!warns(&old));
+        // The reading itself stays what it is, for what decides something by it.
+        let reading = Reading::read(&old);
+        let limits = reading.accounts[0].limits.as_ref().expect("limits");
+        assert_eq!(
+            (limits.windows[0].used, limits.windows[0].passed),
+            (100.0, false)
+        );
+        let card = details(&reading, &old, "a", None, NOW).expect("a card");
+        assert_eq!(card.groups[0].rows[0].title, "Session: reset, checking…");
+        assert!(warns(&config(-1)), "read after the reset");
+    }
+
+    #[test]
     fn the_lowest_login_that_is_not_hidden_is_said() {
         let account = |instance: &str, driver: &str, used: u8, on: bool| {
             json!({"instanceId": instance, "driver": driver, "enabled": on,
@@ -1188,7 +1282,7 @@ mod tests {
         let groups: Vec<Value> = (details.groups.iter())
             .map(|group| {
                 let shares: Vec<Value> = (group.shut.shares.iter())
-                    .map(|(label, left, ink)| json!([label, left, tone(*ink)]))
+                    .map(|one| json!([one.label, one.left, tone(one.tone)]))
                     .collect();
                 let rows: Vec<Value> = (group.rows.iter())
                     .map(|row| {

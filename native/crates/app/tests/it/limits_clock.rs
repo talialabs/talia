@@ -3,11 +3,12 @@
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::time::Duration;
 
-use rune::Runtime;
+use rune::{NetworkKind, NetworkStatus, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
@@ -41,11 +42,13 @@ fn asked(main: &Main) -> usize {
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
     };
-    let wanted = json!({"limitsOnly": true, "fresh": true});
+    let is_wanted = |payload: &Value| {
+        payload["limitsOnly"] == true && payload["fresh"] == true && payload["cwd"].is_null()
+    };
     { actions.iter() }
         .filter(|one| {
             matches!(one, Action::Call { call, .. }
-                if call.method == REFRESH && call.payload == wanted)
+                if call.method == REFRESH && is_wanted(&call.payload))
         })
         .count()
 }
@@ -82,39 +85,176 @@ fn the_times_on_the_usage_page_go_down_each_minute_while_it_is_seen() {
     assert_eq!(next(&mut runtime, true), None);
 }
 
+fn done(runtime: &mut Runtime<App>) {
+    answer(runtime, REFRESH, Ok(json!({"providers": []})));
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    { runtime.elements().iter() }.any(|one| one.text.as_deref() == Some(words))
+}
+
+/// Codex's session was read again: this much is used, until then.
+fn read_again(runtime: &mut Runtime<App>, checked: &'static str, used: u8, resets: Value) {
+    reported(runtime, move |provider: &mut Value| {
+        if provider["driver"] == "codex" {
+            let limits = &mut provider["usageLimits"];
+            limits["checkedAt"] = json!(checked);
+            limits["windows"][0]["usedPercent"] = json!(used);
+            limits["windows"][0]["resetsAt"] = resets.clone();
+        }
+    });
+}
+
 #[test]
-fn a_reset_that_has_passed_is_asked_after_once() {
+fn a_reset_that_has_passed_is_asked_after_until_a_reading_is_newer() {
     static PASSED: AtomicI64 = AtomicI64::new(0);
     let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
     let card = card_of_codex(&runtime);
     answer_reads(&mut runtime);
+    // Of the resets on the page only that of Codex is looked at here.
+    reported(&mut runtime, |provider: &mut Value| {
+        if provider["driver"] == "claudeAgent" {
+            provider["usageLimits"]["windows"][0]["resetsAt"] = Value::Null;
+        }
+    });
     PASSED.store(95 * MINUTE + 30_000, SeqCst);
     settle(&mut runtime);
     assert_eq!(times(&runtime, &card), ["Resets momentarily"]);
     assert_eq!(asked(main_of(&runtime)), 0);
-    PASSED.store(96 * MINUTE, SeqCst);
+    PASSED.store(96 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
-    assert_eq!(times(&runtime, &card), ["resets now"]);
+    // Not what was left before the reset, and no time.
+    assert!(times(&runtime, &card).is_empty());
+    assert!(says(&runtime, "reset") && says(&runtime, "checking…"));
     assert_eq!(asked(main_of(&runtime)), 1);
-    // The server still says the old reset: it is not asked again, and no time is negative.
-    answer(&mut runtime, REFRESH, Ok(json!({"providers": []})));
-    for minutes in [97, 98, 110] {
-        PASSED.store(minutes * MINUTE, SeqCst);
+    // An older server says nothing of a reading that failed: it is asked again, but not at once.
+    done(&mut runtime);
+    let start = 96 * MINUTE + 1_000;
+    let mut count = 1;
+    for wait in [15, 30, 60, 60, 120, 300, 300] {
+        let before = PASSED.load(SeqCst);
+        PASSED.store(before + (wait - 1) * 1_000, SeqCst);
         settle(&mut runtime);
-        assert_eq!(times(&runtime, &card), ["resets now"]);
-        assert_eq!(asked(main_of(&runtime)), 1);
+        assert_eq!(asked(main_of(&runtime)), count, "{wait}");
+        PASSED.store(before + wait * 1_000, SeqCst);
+        settle(&mut runtime);
+        count += 1;
+        assert_eq!(asked(main_of(&runtime)), count, "{wait}");
+        done(&mut runtime);
     }
-    // The next window's reset is another.
-    reported(&mut runtime, |provider: &mut Value| {
-        if provider["driver"] == "codex" {
-            let windows = &mut provider["usageLimits"]["windows"];
-            windows[0]["resetsAt"] = json!("2026-12-21T13:55:00.000Z");
-        }
-    });
-    assert_eq!(times(&runtime, &card), ["↻ 5m"]);
-    PASSED.store(115 * MINUTE, SeqCst);
+    assert!(PASSED.load(SeqCst) - start < 15 * MINUTE);
+    // A reading after the reset ends it, though it names no time, as Claude does not for a window
+    // that has not begun.
+    read_again(&mut runtime, "2026-12-21T13:51:00.000Z", 0, Value::Null);
+    assert!(!says(&runtime, "checking…"));
+    PASSED.store(200 * MINUTE, SeqCst);
     settle(&mut runtime);
-    assert_eq!(asked(main_of(&runtime)), 2);
+    assert_eq!(asked(main_of(&runtime)), count);
+    // The next window's reset is another.
+    let next = json!("2026-12-21T15:25:00.000Z");
+    read_again(&mut runtime, "2026-12-21T15:20:00.000Z", 9, next);
+    PASSED.store(205 * MINUTE + 1_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), count + 1);
+}
+
+#[test]
+fn a_server_that_reads_again_by_itself_is_left_to_it() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["limitsReadAfterReset"] = json!(true);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    PASSED.store(96 * MINUTE + 1_000, SeqCst);
+    settle(&mut runtime);
+    PASSED.store(97 * MINUTE + 30_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 0);
+    // It may be told to do nothing by itself: then once, as somebody looks at the page.
+    PASSED.store(97 * MINUTE + 31_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 1);
+    done(&mut runtime);
+    PASSED.store(150 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 1);
+}
+
+#[test]
+fn a_machine_that_is_there_again_is_asked_at_once() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    PASSED.store(96 * MINUTE + 1_000, SeqCst);
+    settle(&mut runtime);
+    done(&mut runtime);
+    for wait in [15_000, 30_000, 60_000] {
+        PASSED.fetch_add(wait, SeqCst);
+        settle(&mut runtime);
+        done(&mut runtime);
+    }
+    assert_eq!(asked(main_of(&runtime)), 4);
+    let connect = |runtime: &mut Runtime<App>, state: Connection| {
+        runtime.update(move |app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = state;
+            main.show(view, tx);
+        });
+        settle(runtime);
+    };
+    connect(&mut runtime, Connection::Connecting { failures: 1 });
+    PASSED.fetch_add(1_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 4, "it cannot be asked");
+    connect(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(asked(main_of(&runtime)), 5);
+    done(&mut runtime);
+    // And so when the computer is on another network.
+    runtime.update(|app, _| {
+        app.network_changed(NetworkStatus::new(true, false, false, NetworkKind::Wifi));
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 6);
+}
+
+#[test]
+fn a_refresh_that_read_nothing_says_so_for_a_while() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    let note = |runtime: &Runtime<App>, driver: &str| {
+        let key = format!("usage-unread-{driver}");
+        let all = runtime.elements();
+        let one = all.iter().find(|one| one.key.as_deref() == Some(&key));
+        one.and_then(|one| one.text.clone())
+    };
+    runtime.click("usage-refresh");
+    settle(&mut runtime);
+    done(&mut runtime);
+    assert_eq!(note(&runtime, "codex"), None, "the numbers may still come");
+    read_again(&mut runtime, "2026-12-21T12:00:00.000Z", 24, Value::Null);
+    PASSED.store(1_500, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(note(&runtime, "codex"), None, "it was read");
+    let words = note(&runtime, "claudeAgent").expect("what could not be read");
+    assert!(
+        words.starts_with("Could not read Work and Spare just now. Last read: "),
+        "{words}"
+    );
+    PASSED.store(MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(note(&runtime, "claudeAgent"), None);
+    // Much later it says from when the numbers are, without having been asked.
+    PASSED.store(40 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    let words = note(&runtime, "claudeAgent").expect("an old reading");
+    assert!(words.starts_with("Work and Spare: last read "), "{words}");
 }
 
 #[test]
@@ -127,7 +267,7 @@ fn a_reset_is_asked_after_while_the_week_is_spent() {
             provider["usageLimits"]["windows"][1]["usedPercent"] = json!(100);
         }
     });
-    PASSED.store(96 * MINUTE, SeqCst);
+    PASSED.store(96 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 1, "the session's own reset");
 }
@@ -148,7 +288,7 @@ fn a_quota_of_a_source_is_asked_after() {
         main.set_config(&config);
     });
     settle(&mut runtime);
-    PASSED.store(10 * MINUTE, SeqCst);
+    PASSED.store(10 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 1);
 }
@@ -158,7 +298,7 @@ fn a_reset_is_asked_after_again_when_the_server_was_not_reached() {
     static PASSED: AtomicI64 = AtomicI64::new(0);
     let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
     answer_reads(&mut runtime);
-    PASSED.store(96 * MINUTE, SeqCst);
+    PASSED.store(96 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
     let refused = |tag: &str| {
         Err(Refusal {
@@ -167,7 +307,7 @@ fn a_reset_is_asked_after_again_when_the_server_was_not_reached() {
         })
     };
     answer(&mut runtime, REFRESH, refused(NOT_REACHED));
-    PASSED.store(97 * MINUTE, SeqCst);
+    PASSED.store(97 * MINUTE + 1_000, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 2);
     // What the server itself refuses is not asked each minute.
@@ -225,7 +365,7 @@ fn another_chosen_machine_is_asked_after_its_own_resets() {
     settle(&mut runtime);
     let before = [asked(main_of(&runtime)), asked(tower(&mut runtime))];
     for minutes in [96, 97] {
-        PASSED.store(minutes * MINUTE, SeqCst);
+        PASSED.store(minutes * MINUTE + 1_000, SeqCst);
         settle(&mut runtime);
         let now = [asked(main_of(&runtime)), asked(tower(&mut runtime))];
         assert_eq!(now, before.map(|count| count + 1));
