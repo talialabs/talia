@@ -22,8 +22,8 @@ if (positionals.length < 1 || positionals.length > 2) { console.error("scroll-fr
 const builds = positionals.map((path) => resolve(path));
 const hz = Number(values.fps);
 
-/** Wheel events, one each 120th of a second. `dy` above 0 goes back in the thread. */
-const events = (key, start, steps) => steps.map((dy, n) => ({ t: +(start + n / 120).toFixed(5), type: "wheel", key, dy: +dy.toFixed(3) }));
+/** Wheel events, one each 120th of a second, a little before the frame that takes it: at the same moment some frames got none and the next two. `dy` above 0 goes back in the thread. */
+const events = (key, start, steps) => steps.map((dy, n) => ({ t: +(start + (n - 0.25) / 120).toFixed(5), type: "wheel", key, dy: +dy.toFixed(3) }));
 /** The same at a place of the window, where the list has no key of its own. */
 const over = (x, y, start, steps) => events("", start, steps).map(({ key, ...event }) => ({ ...event, x, y }));
 /** Fingers for a tenth of a second, then a glide that gets slower as macOS's does. */
@@ -137,28 +137,105 @@ function say(name, results) {
   });
 }
 
-/** How far the element that went furthest is from where it first stood, in points. */
-function moved(frames) {
-  const first = {};
-  let most = 0;
-  for (const line of frames) for (const [id, , y] of JSON.parse(line).e ?? []) most = Math.max(most, Math.abs(y - (first[id] ??= y)));
-  return most;
+/** What of the scrolled lists is drawn in each frame, by name: `[x, y, width, height, opacity, how much of its height is in sight]`.
+ *  Only what moves with the wheel or a glide is judged: no case jumps (Home, a press on the overview), and how that looks is not looked at. */
+function read(trace) {
+  const names = new Map(), now = new Map(), scrolled = new Map(), went = new Set(), frames = [];
+  for (const line of trace) {
+    for (const { id, nm } of line.m ?? []) names.set(id, nm);
+    for (const [id, x, y, w, h, opacity, , , ...seen] of line.e ?? []) now.set(id, [x, y, w, h, opacity, seen.length ? (seen[2] > 0 ? seen[3] : 0) : h]);
+    for (const [id, , y] of line.sc ?? []) {
+      if (scrolled.has(id) && scrolled.get(id) !== y) went.add(names.get(id));
+      scrolled.set(id, y);
+    }
+    for (const id of line.g ?? []) for (const of of [now, names, scrolled]) of.delete(id);
+    if (line.t !== undefined) frames.push(new Map([...now].map(([id, one]) => [names.get(id), one])));
+  }
+  for (const all of frames) for (const name of all.keys()) if (!went.has(name)) all.delete(name);
+  return { frames };
 }
 
-/** Where everything stands in every frame, without what a frame cost. */
+/** Less than this is not seen: one pixel of a screen with two to a point. */
+const PIXEL = 0.5;
+/** But a shake is felt long before it is a pixel: from one frame to the next nothing may go this much further or less far than before. */
+const SHAKE = 0.1;
+const inSight = (one) => one && one[5] > PIXEL && one[4] > 0;
+
+/** How the list moved by itself: its step in each frame, and what of it that is in sight went another way or changed its height. */
+function movement({ frames }) {
+  const steps = [0], jumps = [], grows = [];
+  for (let at = 1; at < frames.length; at += 1) {
+    const both = [...frames[at]].map(([name, one]) => [name, frames[at - 1].get(name), one]).filter(([, was, one]) => inSight(was) && inSight(one));
+    const step = middle(both.map(([, was, one]) => one[1] - was[1])) ?? 0;
+    steps.push(step);
+    for (const [name, was, one] of both) {
+      if (Math.abs(one[1] - was[1] - step) >= PIXEL) jumps.push({ at, name, by: one[1] - was[1] - step });
+      if (Math.abs(one[3] - was[3]) >= PIXEL) grows.push({ at, name, by: one[3] - was[3] });
+    }
+  }
+  // Against the frames around it: one that stands still, goes back, or goes twice as far.
+  const uneven = { standing: [], back: [], double: [] };
+  for (let at = 3; at < steps.length - 3; at += 1) {
+    const around = middle([-3, -2, -1, 1, 2, 3].map((by) => steps[at + by]));
+    if (Math.abs(around) < 2) continue;
+    const share = steps[at] / around;
+    if (share < -0.05) uneven.back.push(at); else if (share < 0.3) uneven.standing.push(at); else if (share > 1.7) uneven.double.push(at);
+  }
+  return { steps, jumps, grows, ...uneven };
+}
+
+/** Whether the second build scrolls as well as the first, by what a person sees (docs/design/as-built/native.md): each of `wrong` is a reason that it does not. */
+function judge(one, two) {
+  const [a, b] = [one, two].map(movement), wrong = [], count = Math.min(one.frames.length, two.frames.length);
+  for (const [what, words] of [["standing", "stand still"], ["back", "go back"], ["double", "go twice as far"], ["jumps", "times something in sight jumps"], ["grows", "times something in sight changes its height"]])
+    if (b[what].length > a[what].length) wrong.push(`${b[what].length} ${words}, before ${a[what].length}: ${JSON.stringify(b[what].filter((x) => !a[what].some((y) => JSON.stringify(x) === JSON.stringify(y))).slice(0, 3))}`);
+  let far = 0, apart = 0, off = 0, late = 0, shaken = 0, shake = 0, [wentA, wentB] = [0, 0], worst, missing;
+  const hidden = { frames: 0, most: 0 };
+  // How far each thing in sight was from its place before, a frame ago.
+  let ago = new Map();
+  for (let at = 0; at < count; at += 1) {
+    wentA += a.steps[at]; wentB += b.steps[at];
+    far = Math.max(far, Math.abs(wentA - wentB));
+    let isOff = false, isLate = false, isHidden = false, shook = 0;
+    const here = new Map();
+    for (const [name, was] of one.frames[at]) {
+      const is = two.frames[at].get(name);
+      if (!inSight(was)) { if (is && Math.abs(is[1] - was[1]) > 0.005) { isHidden = true; hidden.most = Math.max(hidden.most, Math.abs(is[1] - was[1])); } continue; }
+      if (!inSight(is)) { if (was[5] > 2 * PIXEL) { isLate = true; missing ??= { at, name }; } continue; }
+      if (was[4] - is[4] > 0.1) { isLate = true; missing ??= { at, name }; }
+      here.set(name, is[1] - was[1]);
+      if (ago.has(name)) shook = Math.max(shook, Math.abs(is[1] - was[1] - ago.get(name)));
+      const by = Math.max(...[0, 1, 2, 3].map((side) => Math.abs(is[side] - was[side])));
+      if (by > 0.005) isOff = true;
+      if (by > apart) { apart = by; worst = { at, name }; }
+    }
+    ago = here; shake = Math.max(shake, shook); shaken += shook >= SHAKE;
+    off += isOff; late += isLate; hidden.frames += isHidden;
+  }
+  if (shaken) wrong.push(`something in sight goes up to ${shake.toFixed(2)} points further or less far than before in ${shaken} frames`);
+  if (far >= PIXEL) wrong.push(`the list is up to ${far.toFixed(2)} points from where it was`);
+  if (apart >= PIXEL) wrong.push(`something in sight stands ${apart.toFixed(2)} points elsewhere: ${JSON.stringify(worst)}`);
+  if (late) wrong.push(`something is not there yet in ${late} frames: ${JSON.stringify(missing)}`);
+  const facts = `in sight ${off} frames up to ${apart.toFixed(2)} points apart, the list ${far.toFixed(2)}, from one frame to the next ${shake.toFixed(2)}; out of sight ${hidden.frames} frames up to ${hidden.most.toFixed(2)}; uneven ${[a, b].map((x) => `${x.standing.length}+${x.back.length}+${x.double.length}`).join(" and ")}, jumps ${a.jumps.length} and ${b.jumps.length}, other heights ${a.grows.length} and ${b.grows.length}`;
+  return { wrong, facts, moved: Math.max(...a.steps.map(Math.abs)) };
+}
+
+/** Whether both builds scroll the same: first by the exact places in every frame, and where these differ by what is seen of it. */
 async function places(name) {
   const [one, two] = await Promise.all(builds.map(async (build, n) => {
     const file = join(work, `${name}-${n}.trace`);
     // With the frames written down too: without that the agent does not write in `writes`.
     await play(build, name, ["--trace", file], { TALIA_FRAMES: `${file}.jsonl` });
-    return readFileSync(file, "utf8").trim().split("\n").map((line) => { const { quality, ...rest } = JSON.parse(line); return JSON.stringify(rest); });
+    return lines(file).map(({ quality, ...rest }) => rest);
   }));
-  if (CASES[name].input.length && moved(one) < 200) { process.exitCode = 1; return `${name}: NOTHING scrolled, so this says nothing`; }
+  const [seen, other] = [one, two].map((trace) => trace && read(trace));
+  if (CASES[name].input.length && !(movement(seen).steps.reduce((sum, by) => sum + Math.abs(by), 0) >= 200)) { process.exitCode = 1; return `${name}: NOTHING scrolled, so this says nothing`; }
   if (!two) return `${name}: ${one.length} frames written down`;
-  let other = one.length === two.length ? 0 : Math.abs(one.length - two.length), first;
-  for (let at = 0; at < Math.min(one.length, two.length); at += 1) if (one[at] !== two[at]) { other += 1; first ??= at; }
-  if (other) process.exitCode = 1;
-  return `${name}: ${other ? `NOT the same place in ${other} of ${one.length} frames, first in ${first}` : `the same place in all ${one.length} frames`}`;
+  const differ = one.filter((line, at) => JSON.stringify(line) !== JSON.stringify(two[at])).length + Math.max(two.length - one.length, 0);
+  if (!differ) return `${name}: the same place in all ${one.length} frames`;
+  const { wrong, facts } = judge(seen, other);
+  if (wrong.length) process.exitCode = 1;
+  return `${name}: ${wrong.length ? "NOT as good" : "as good"}, other places in ${differ} of ${one.length} frames (${facts})${wrong.map((why) => `\n          ${why}`).join("")}`;
 }
 
 // One case after the other, its two builds beside each other: a build uses every core it finds.
