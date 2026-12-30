@@ -142,10 +142,9 @@ What `native/` does with a thread. The layout of the workspace is in
   frame: a change that makes scrolling cheaper must not change how it feels. It says nothing of the graphics chip.
 - While one scrolls the view is made anew each time other rows come in sight. So nothing in it goes through all rows
   of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
-  Rows that come into sight ask for a view only where it shows something else for them (`Main::sees_rows`: what is newly
-  drawn after `navigate.seen` has to be compared there), and older messages move `navigate.seen` themselves. Two views of
-  the page's frame are left, both Rune's: what the poll changed is laid out before a wheel event of that frame is
-  taken, and what that event uncovers after it. What only a hover card says is made for that card
+  A frame in which older messages are laid in makes it up to three times: twice by Rune (what the poll changed, before a wheel
+  event of that frame is taken, and what that event uncovers) and once for the rows in sight, unless they are the same
+  ones: `navigate_refold` moves `navigate.seen` with them. What only a hover card says is made for that card
   (`Main::lineage_row`), and what holds for a whole list (`App::own_row_layout`) is read once for it, not for each row. The
   case `page` of `scroll-frames.mjs` has such a frame.
 - Earlier messages are asked for further ahead than in the web app (`client/src/earlier.rs`), a wanted difference: its
@@ -161,7 +160,8 @@ What `native/` does with a thread. The layout of the workspace is in
     (3.03 to 1.73 ms) and 5,000 turns (5.80 to 3.62), but a hard flick (5.10 to 4.77), open steps (4.94 to 4.74) and a
     writing agent (5.69 to 5.76) did not beyond the noise, and the longest frames stayed. Rows out of sight were
     measured in other frames, so not everything stood at the same place: up to 0.05 points on the screen, and a table
-    that grew in ended a frame later.
+    that grew in ended a frame later. Tried a second time (#449) and dropped for the same reason: other places in 10 of the 13
+    cases of `scroll-frames.mjs`.
   - On GitHub's Mac (virtual, `--snap`, 7 runs) the kept ones gain as much: a flick 3.34 to 2.41 ms, a hard one 6.24 to
     5.20, open steps 4.06 to 3.20, a writing agent 4.87 to 3.94, all 12 cases at the same place in every frame. But the
     largest part of its slowest frames is then laying out text (3.0 of a hard flick's, 0.35 on Linux), not the view.
