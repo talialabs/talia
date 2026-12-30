@@ -118,6 +118,33 @@ fn list(value: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Upstream's calls as talia makes them: the status without the other machines,
+/// which upstream has asked for since the version that the answers are of.
+fn talias(calls: &Value) -> Vec<String> {
+    let calls = list(calls).into_iter();
+    let ours = calls.map(|call| match call.as_str() {
+        "status --json" => "status --json --peers=false".to_owned(),
+        _ => call,
+    });
+    ours.collect()
+}
+
+#[tokio::test]
+async fn a_program_from_before_the_option_is_asked_without_it() {
+    let ports = ports();
+    let machine = Machine::new(&serde_json::json!({ "serve": "{}" }), &ports);
+    fs::write(machine.folder.path().join("old"), "").expect("written");
+    let clock = Arc::new(ManualClock::default());
+    let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+    let status = tailscale.status().await.expect("a status");
+    assert_eq!(
+        status.magic_dns_name.as_deref(),
+        Some("desktop.tail.ts.net")
+    );
+    let both = ["status --json --peers=false", "status --json"];
+    assert_eq!(machine.calls(&ports), both);
+}
+
 #[tokio::test]
 async fn the_calls_are_upstreams() {
     let ports = ports();
@@ -139,12 +166,12 @@ async fn the_calls_are_upstreams() {
             "{name}"
         );
         let started = machine.calls(&ports);
-        assert_eq!(started, list(&scenario["started"]), "{name}");
+        assert_eq!(started, talias(&scenario["started"]), "{name}");
         stop.cancel();
         managed.await.expect("ends");
         let mut stopped = machine.calls(&ports).split_off(started.len());
         stopped.sort();
-        assert_eq!(stopped, list(&scenario["stopped"]), "{name}");
+        assert_eq!(stopped, talias(&scenario["stopped"]), "{name}");
     }
 }
 

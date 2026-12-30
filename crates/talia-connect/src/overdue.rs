@@ -48,16 +48,16 @@ pub(crate) struct Asks {
 }
 
 impl Asks {
-    /// Whether it may be asked now, which counts as asked.
-    pub(crate) fn may(&mut self, now: Duration) -> bool {
-        let waits = self
-            .asked
-            .is_some_and(|asked| now.saturating_sub(asked) < self.pause);
-        if !waits {
-            self.pause = (self.pause * 2).clamp(AGAIN_FIRST, AGAIN_MOST);
-            self.asked = Some(now);
-        }
-        !waits
+    /// Whether it may be asked now.
+    pub(crate) fn is_due(&self, now: Duration) -> bool {
+        self.asked
+            .is_none_or(|asked| now.saturating_sub(asked) >= self.pause)
+    }
+
+    /// It was asked: only that counts.
+    pub(crate) fn sent(&mut self, now: Duration) {
+        self.pause = (self.pause * 2).clamp(AGAIN_FIRST, AGAIN_MOST);
+        self.asked = Some(now);
     }
 
     /// This server was reached: the next time starts with the short wait.
@@ -73,8 +73,15 @@ mod tests {
     /// The minutes at which it may ask, when it wants to every five.
     fn asks(asks: &mut Asks, from: u64, to: u64) -> Vec<u64> {
         let wanted = (from..to).step_by(5);
-        let may = wanted.filter(|at| asks.may(Duration::from_mins(*at)));
-        may.collect()
+        let sent = wanted.filter(|at| {
+            let now = Duration::from_mins(*at);
+            let due = asks.is_due(now);
+            if due {
+                asks.sent(now);
+            }
+            due
+        });
+        sent.collect()
     }
 
     #[test]
@@ -91,6 +98,13 @@ mod tests {
         all.reached();
         // Not at once all the same.
         assert_eq!(asks(&mut all, 100, 200), [120, 180]);
+    }
+
+    #[test]
+    fn what_is_not_sent_uses_no_wait_up() {
+        let all = Asks::default();
+        let minute = Duration::from_mins;
+        assert!(all.is_due(minute(0)) && all.is_due(minute(1)));
     }
 
     #[test]

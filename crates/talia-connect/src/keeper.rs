@@ -717,8 +717,14 @@ impl Keeper {
         let state = self.state(&link);
         let now = self.now();
         let ill = !fits || self.is_ill(course, state.as_ref(), now) || course.broken;
-        let wanted = self.reach.take_wanted(link.host.as_deref());
+        let wanted = self.reach.wanted(link.host.as_deref());
         if ill && course.repair.is_over(now) {
+            // A repair asks for the tunnel, so it is this ask too. Not where
+            // somebody changed its settings: then registering may be enough.
+            let elsewhere = matches!(state, Some(State::Failed(Failure::Elsewhere(_))));
+            if let Some(wanted) = wanted.filter(|_| !elsewhere) {
+                self.reach.asked(wanted);
+            }
             return self
                 .repair(course, link, wanted == Some(Wanted::Name))
                 .await;
@@ -726,6 +732,7 @@ impl Keeper {
         if let Some(wanted) = wanted
             && !ill
         {
+            self.reach.asked(wanted);
             return self.ask_again(course, link, wanted).await;
         }
         if !ill && course.asking.is_over(now) {

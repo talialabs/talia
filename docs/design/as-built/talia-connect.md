@@ -211,11 +211,13 @@ stays open unless the answer has another tunnel or token.
 - A name that public DNS has not had for five minutes, with a connected program. The proof then says `dnsMissing`
   (upstream's word, from after the pin), and only a service with patch 0014 of `connect/service` makes the name again;
   one without it answers from its records, and nothing changes.
-- A tunnel without a connection for three minutes while the edge answers. The app then says that it is stuck, as
+- A tunnel without a connection for three minutes while the edge answers, counted from the last connection, one that
+  came and went between two checks too. The app then says that it is stuck, as
   upstream's does after the pin; asking for it is ours. A service without the patch replaces a deleted tunnel too.
 
-Both share their waits: the next ask comes after 30 minutes, then an hour, doubling up to six hours, also when the
-service or Cloudflare is what fails. A check that reaches this server starts at 30 minutes again.
+Each has waits of its own, and only an ask that is sent counts: the next one comes after 30 minutes, then an hour,
+doubling up to six hours, also when the service or Cloudflare is what fails. A check that reaches this server starts
+at 30 minutes again.
 
 Where the terminal or the log says that it does not work, "More info" names the heading of
 `docs/connect-troubleshooting.md` that helps (`guide.rs`; the app has its own list, and a test compares

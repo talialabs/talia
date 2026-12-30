@@ -250,9 +250,10 @@ fn why(facts: &Facts) -> Option<(Cause, String, &'static str, Option<&'static st
         ),
         Endpoint::NoName(Some(false)) => said(
             Cause::DnsFailed,
-            "The Talia Connect address is missing from public DNS. The relay did not publish it.",
-            "Wait. talia asks Talia Connect to publish it again after 5 minutes, and it can take \
-             30 more to appear. If it stays, run `talia connect unlink` and then `talia connect`.",
+            "The Talia Connect address is missing from public DNS.",
+            "Wait. talia asks Talia Connect by itself to publish it again, at first after 5 \
+             minutes and then less often, and it can take 30 more to appear. If it stays, run \
+             `talia connect unlink` and then `talia connect`.",
         ),
         Endpoint::NoName(None) => said(
             Cause::DnsFailed,
@@ -315,7 +316,9 @@ struct Memory {
     /// and since when the tunnel does not get through.
     nameless: Since<u32>,
     unconnected: Since<String>,
-    asks: Asks,
+    /// How often each may be asked.
+    for_name: Asks,
+    for_tunnel: Asks,
     /// What the service is to be asked about the host.
     wanted: Option<(String, Wanted)>,
     /// Once more, if no other check has begun by then.
@@ -324,6 +327,15 @@ struct Memory {
     confirm: Option<Later>,
     /// Until when the name of the program's tunnel may still be on its way.
     known: Option<(u32, Duration)>,
+}
+
+impl Memory {
+    fn asks(&mut self, wanted: Wanted) -> &mut Asks {
+        match wanted {
+            Wanted::Name => &mut self.for_name,
+            Wanted::Tunnel => &mut self.for_tunnel,
+        }
+    }
 }
 
 pub(crate) struct Reach {
@@ -380,11 +392,20 @@ impl Reach {
             .map(|(_, _, found)| found)
     }
 
-    /// What the service is to be asked about the tunnel at `host`; once for
-    /// each time that a check says so.
-    pub(crate) fn take_wanted(&self, host: Option<&str>) -> Option<Wanted> {
-        let (about, wanted) = self.memory().wanted.take()?;
-        (host == Some(about.as_str())).then_some(wanted)
+    /// What the service is to be asked about the tunnel at `host`, until
+    /// [`Self::asked`] or until a check says otherwise.
+    pub(crate) fn wanted(&self, host: Option<&str>) -> Option<Wanted> {
+        let memory = self.memory();
+        let (about, wanted) = memory.wanted.as_ref()?;
+        (host == Some(about.as_str())).then_some(*wanted)
+    }
+
+    /// The service is being asked: the next time waits.
+    pub(crate) fn asked(&self, wanted: Wanted) {
+        let now = self.env.clock.monotonic();
+        let mut memory = self.memory();
+        memory.wanted = None;
+        memory.asks(wanted).sent(now);
     }
 
     /// Whether the tunnel of `link` has not got through for long, though the
@@ -485,7 +506,8 @@ impl Reach {
             let mut memory = self.memory();
             if reached {
                 memory.dead.reached(number);
-                memory.asks.reached();
+                memory.for_name.reached();
+                memory.for_tunnel.reached();
             }
             // A slow older one does not take the place of a newer.
             if memory.latest.as_ref().is_some_and(|it| it.0 > number) {
@@ -510,11 +532,9 @@ impl Reach {
                 facts.stuck.then_some(Wanted::Tunnel)
             };
             let host = link.as_ref().and_then(|link| link.host.clone());
-            if let Some(asked) = host.zip(wanted)
-                && memory.asks.may(now)
-            {
-                memory.wanted = Some(asked);
-            }
+            let asked = host.zip(wanted);
+            let due = asked.filter(|(_, wanted)| memory.asks(*wanted).is_due(now));
+            memory.wanted = due;
             if let Some(at) = memory.dead.found(dead, number, now, restart) {
                 memory.confirm = Some(Later { after, at });
             }
@@ -573,6 +593,11 @@ impl Reach {
         let mut every = clock.monotonic() + EVERY;
         loop {
             let now = of(&held.borrow_and_update());
+            // A connection that came and went between two checks is one all the same.
+            let program = now.as_ref().and_then(|(_, program)| *program);
+            if program.is_some_and(|(_, connections, _)| connections > 0) {
+                self.memory().unconnected = Since::default();
+            }
             if now != seen {
                 seen = now;
                 changed = Some(clock.monotonic() + SETTLES);
@@ -697,6 +722,8 @@ mod tests {
             let theirs = theirs.to_string();
             let theirs = theirs.replace("T3 Connect", "Talia Connect");
             let theirs = theirs.replace("T3 server", "talia server");
+            // Not always so: the name can be lost after it was published.
+            let theirs = theirs.replace(" The relay did not publish it.", "");
             let theirs: Value = serde_json::from_str(&theirs).unwrap();
             assert_eq!(ours, theirs, "{facts}");
         }
