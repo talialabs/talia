@@ -2,8 +2,7 @@
 //! (`environment/DirectEndpoints.ts`). They are only told; the server listens
 //! where its options say.
 //!
-//! The address `tailscale serve` gives is not here: the option for it is not
-//! built.
+//! The address `tailscale serve` gives is added in `config.rs`.
 
 use std::collections::HashSet;
 use std::fs;
@@ -97,7 +96,7 @@ pub fn drop_shadowed(endpoints: &mut Vec<Value>, served: &str, port: u16) {
     if !served.trim_end_matches('/').ends_with(&format!(":{port}")) {
         return;
     }
-    // By its number too: an interface is not always known for Tailscale's.
+    let known = endpoints.iter().any(|e| e["kind"] == "tailnet");
     let of_tailnet = |url: &str| {
         let host = url
             .strip_prefix("http://")
@@ -106,7 +105,12 @@ pub fn drop_shadowed(endpoints: &mut Vec<Value>, served: &str, port: u16) {
             .is_some_and(|ip| ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
     };
     endpoints.retain(|endpoint| {
-        endpoint["kind"] != "tailnet" && !endpoint["httpBaseUrl"].as_str().is_some_and(of_tailnet)
+        if known {
+            return endpoint["kind"] != "tailnet";
+        }
+        // Tailscale's interface was not told apart (on a Mac without IPv6):
+        // only the number is left. Other networks use these numbers too.
+        !endpoint["httpBaseUrl"].as_str().is_some_and(of_tailnet)
     });
 }
 

@@ -363,25 +363,47 @@ async fn the_published_address_is_one_more_of_the_direct_ones() {
     assert_eq!(deltas.next().await, update(lan()));
     published.0.send_replace(Some(url.to_owned()));
     assert_eq!(deltas.next().await, update(both));
+
+    // At the server's own port it takes the place of the plain one.
+    let url = "https://box.tail.ts.net:3773/";
+    let tailnet = json!({ "kind": "tailnet", "httpBaseUrl": url });
+    let plain = json!({ "kind": "tailnet", "httpBaseUrl": "http://100.64.1.2:3773/" });
+    let mut machine = network();
+    machine.interfaces.push(Interface {
+        name: "tailscale0".to_owned(),
+        addresses: vec![IpAddr::from([100, 64, 1, 2])],
+        mac: [0; 6],
+        internal: false,
+    });
+    let published = Published(Arc::new(watch::Sender::new(Some(url.to_owned()))));
+    let config = ConfigFeature::with_machine(Host::default(), Arc::new(machine));
+    let server_ = server_publishing(config, &published);
+    let config = server_.call("server.getConfig").await;
+    assert_eq!(config["directEndpoints"], json!([lan()[0], tailnet]));
+    let mut deltas =
+        server_.subscribe_with("subscribeServerConfig", json!({ "discoveryDeltas": true }));
+    deltas.next().await;
+    published.0.send_replace(None);
+    assert_eq!(deltas.next().await, update(json!([lan()[0], plain])));
 }
 
 #[test]
 fn serve_on_the_servers_own_port_leaves_no_plain_tailnet_address() {
     let lan = json!({ "kind": "lan", "httpBaseUrl": "http://192.168.1.10:3773/" });
-    let all = vec![
-        lan.clone(),
-        json!({ "kind": "tailnet", "httpBaseUrl": "http://100.64.1.2:3773/" }),
-        // Tailscale's, on an interface that does not say so.
-        json!({ "kind": "lan", "httpBaseUrl": "http://100.100.1.2:3773/" }),
-    ];
-    let left = |served: &str| {
-        let mut endpoints = all.clone();
+    // A provider's network can use Tailscale's numbers.
+    let shared = json!({ "kind": "lan", "httpBaseUrl": "http://100.100.1.2:3773/" });
+    let tailnet = json!({ "kind": "tailnet", "httpBaseUrl": "http://100.64.1.2:3773/" });
+    let all = [lan.clone(), tailnet, shared.clone()];
+    let left = |mut endpoints: Vec<Value>, served: &str| {
         drop_shadowed(&mut endpoints, served, 3773);
         endpoints
     };
-    assert_eq!(left("https://box.tail.ts.net:3773/"), [lan]);
-    assert_eq!(left("https://box.tail.ts.net/"), all);
-    assert_eq!(left("https://box.tail.ts.net:8443/"), all);
+    let own_port = "https://box.tail.ts.net:3773/";
+    assert_eq!(left(all.to_vec(), own_port), [lan.clone(), shared.clone()]);
+    assert_eq!(left(all.to_vec(), "https://box.tail.ts.net/"), all);
+    assert_eq!(left(all.to_vec(), "https://box.tail.ts.net:8443/"), all);
+    // Tailscale's own, on an interface that does not say so.
+    assert_eq!(left(vec![lan.clone(), shared], own_port), [lan]);
 }
 
 #[tokio::test]

@@ -804,6 +804,14 @@ async fn a_step_waits_for_a_machine_out_of_reach_and_its_turn_never_runs_twice()
             return;
         };
         let run = world.start("k").await;
+        // The tries of one round take a minute, more than `ends` lets pass.
+        for _ in 0..500 {
+            if far.waits.lock().unwrap().is_empty() {
+                break;
+            }
+            world.clock.advance(Duration::from_secs(2)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         world.ends(&run, "completed").await;
         assert_eq!(world.log(), said, "{count}");
         assert_eq!(far.calls("t3_thread_launch").len(), 1, "{count}");

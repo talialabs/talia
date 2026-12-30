@@ -18,7 +18,9 @@ part publishes the server under (`ServedAddress`) is appended to
 is at the server's own port, the plain tailnet addresses are left out: Tailscale
 Serve answers there with a 400. Upstream (938fbfa6d, newer than the pin) leaves
 them out also when Serve holds the port and answers as something else; talia is
-not told of that and goes on offering them.
+not told of that and goes on offering them. Upstream asks Tailscale for its
+addresses; talia goes by the interface, and by the numbers 100.64.0.0/10 only
+when no interface is known as Tailscale's.
 
 ## For other features
 
