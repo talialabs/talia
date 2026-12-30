@@ -15,9 +15,9 @@ pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
     let live = main.limits_details(now).map(|details| (details, None));
     let (details, read) = live.or_else(|| {
         let (details, read) = main.limits_kept(now)?;
-        Some((details, Some(limits::clock_time(read, now))))
+        Some((details, Some(LastRead::at(read, now))))
     })?;
-    let read = read.as_deref();
+    let read = read.as_ref();
     let mut rows = Vec::new();
     if details.needs_access {
         rows.push(access(look, main));
@@ -104,9 +104,21 @@ fn refill_fits(one: &Row, refill: &str) -> bool {
     taken + name + wide(refill, TINY) + share <= CARD - AROUND
 }
 
-/// What is said of numbers that this device kept, with the time they are from.
-fn last_read(read: &str) -> String {
-    format!("Last read: {read}")
+/// When the numbers that this device kept were read.
+struct LastRead {
+    /// For the hint and a screen reader.
+    whole: String,
+    /// For the row.
+    short: String,
+}
+
+impl LastRead {
+    fn at(read: Millis, now: Millis) -> Self {
+        Self {
+            whole: format!("Last read: {}", limits::clock_time(read, now)),
+            short: format!("read {}", limits::short_time(read, now)),
+        }
+    }
 }
 
 /// One window: its name, when it is reset where there is room, and how much of it is left.
@@ -117,14 +129,14 @@ fn window(
     group: &Group,
     one: &Row,
     now: Millis,
-    read: Option<&str>,
+    read: Option<&LastRead>,
 ) -> El {
     let at = |then| limits::clock_time(then, now);
     let mut help = vec![one.title.clone(), group.label.clone()];
     help.extend(one.account.clone());
     help.extend(one.timing(at));
     help.extend(one.runs_out.clone());
-    help.extend(read.map(last_read));
+    help.extend(read.map(|read| read.whole.clone()));
     help.push("Open usage".to_owned());
     let name = row()
         .grow(1.0)
@@ -142,9 +154,11 @@ fn window(
                 .as_deref()
                 .map(|who| text(who).font(SMALL).color(look.muted).truncate()),
         );
-    // In the place of the time of the reset, so that nobody takes the number for one of now.
+    // In the place of the time of the reset, so that nobody takes the number for one of now. Where
+    // the reset has passed there is no number, and what stands there needs the room.
     let old = read
-        .map(|at| format!("read {at}"))
+        .filter(|_| !one.passed)
+        .map(|read| read.short.as_str())
         .filter(|words| refill_fits(one, words))
         .map(|words| text(words).key("limit-read").font(TINY).color(look.muted));
     let time = refill(one, now)
@@ -192,7 +206,7 @@ fn window(
     line(look, kind_sign(one.weekly))
         .key(format!("limit-{}", one.key))
         .label(match read {
-            Some(read) => format!("{}. {}", one.spoken(at), last_read(read)),
+            Some(read) => format!("{}. {}", one.spoken(at), read.whole),
             None => one.spoken(at),
         })
         .help(help.join("\n"))
@@ -213,7 +227,7 @@ fn fold(
     group: &Group,
     index: usize,
     open: bool,
-    read: Option<&str>,
+    read: Option<&LastRead>,
 ) -> El {
     let weekly = group.shut.weekly.as_deref();
     let shut_week = weekly.filter(|_| !open);
@@ -277,7 +291,7 @@ fn fold(
             spoken.push(more.clone());
             shown.push(text(more).font(SMALL).color(look.muted));
         }
-        spoken.extend(read.map(last_read));
+        spoken.extend(read.map(|read| read.whole.clone()));
         let gap = if weekly.is_some() { 4.0 } else { 12.0 };
         row().gap(gap).items_center().children(shown)
     });
@@ -289,7 +303,7 @@ fn fold(
     let key = group.key.clone();
     let at_first = weekly.is_none();
     let whole = line(look, kind_sign(weekly.is_some()));
-    { read.map(last_read).into_iter() }
+    { read.map(|read| read.whole.as_str()).into_iter() }
         .fold(whole, El::help)
         .key(format!("limits-fold-{index}"))
         .label(spoken.join(", "))
@@ -384,7 +398,7 @@ fn status(look: &Look, notice: &str) -> El {
 }
 
 /// The colour of a share that runs short. One that is not of now is grey.
-fn ink(look: &Look, tone: Tone, read: Option<&str>) -> Color {
+fn ink(look: &Look, tone: Tone, read: Option<&LastRead>) -> Color {
     match tone {
         _ if read.is_some() => look.muted,
         Tone::Plain => look.title,

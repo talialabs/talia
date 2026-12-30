@@ -143,6 +143,7 @@ fn a_start_shows_the_model_and_the_last_limits_before_the_server_has_spoken() {
     assert!(row.starts_with("Session: 62% left"), "{row}");
     assert!(row.contains("Last read: "), "{row}");
     let old = ink(&runtime, "limit-five_hour", "62%");
+    assert!(at(&runtime, "effort").focusable, "one hears why it is off");
     runtime.click("effort");
     settle(&mut runtime);
     assert!(
@@ -159,6 +160,68 @@ fn a_start_shows_the_model_and_the_last_limits_before_the_server_has_spoken() {
     assert_ne!(ink(&runtime, "limit-five_hour", "95%"), old);
     press(&mut runtime, "effort");
     assert!(main_of(&runtime).menu().is_some());
+}
+
+/// Where the words of a row stand and how wide they are, by the font they are drawn with.
+fn words_of(runtime: &Runtime<App>, key: &str) -> Vec<(String, [f32; 4])> {
+    let inside = format!("{}/", at(runtime, key).path);
+    let all = runtime.elements().into_iter();
+    all.filter(|one| one.path.starts_with(&inside) && !one.exiting)
+        .filter_map(|one| Some((one.text?, one.rect)))
+        .collect()
+}
+
+/// The words of both rows of limits in `name`, none of which is cut or leaves its row.
+fn whole_rows(name: &str) -> [Vec<String>; 2] {
+    let runtime = scene(name);
+    // There a name has all the room it wants.
+    let plain = scene("limits-plain");
+    ["limit-five_hour", "limit-seven_day"].map(|key| {
+        let (words, free) = (words_of(&runtime, key), words_of(&plain, key));
+        assert_eq!(words[0].0, free[0].0);
+        assert!((words[0].1[2] - free[0].1[2]).abs() < 0.5, "{words:?}");
+        let row = at(&runtime, key).rect;
+        let mut from = row[0];
+        for (said, [x, _, width, _]) in &words {
+            assert!(
+                *x >= from - 0.5,
+                "{said} lies over what is before it: {words:?}"
+            );
+            from = x + width;
+        }
+        assert!(from <= row[0] + row[2] + 0.5, "{words:?}");
+        words.into_iter().map(|(said, _)| said).collect()
+    })
+}
+
+#[test]
+fn a_kept_limit_whose_reset_has_passed_says_that_and_its_name_is_whole() {
+    let [session, week] = whole_rows("limits-kept-reset");
+    assert_eq!(session, ["Session", "reset", "not read yet"]);
+    assert_eq!(week[0], "Weekly");
+    assert!(
+        week[1].starts_with("read ") && week[1].ends_with('M'),
+        "{week:?}"
+    );
+}
+
+#[test]
+fn a_kept_limit_of_another_day_says_which_in_its_row() {
+    let [session, week] = whole_rows("limits-kept-yesterday");
+    assert_eq!(session, ["Session", "reset", "not read yet"]);
+    assert_eq!(week, ["Weekly", "read yesterday", "8%", "left"]);
+    let [session, week] = whole_rows("limits-kept-days");
+    for row in [&session, &week] {
+        // The seventeenth, or the day beside it where this computer's clock is far from UTC.
+        assert!(row[1].starts_with("read 12/1"), "{row:?}");
+        assert_eq!(row.len(), 4, "{row:?}");
+    }
+    let runtime = scene("limits-kept-days");
+    let said = said(&runtime, "limit-seven_day");
+    assert!(
+        said.contains("Last read: 12/1") && said.ends_with('M'),
+        "{said}"
+    );
 }
 
 /// A login of Claude's with `usage` as its limits, none when `Null`.

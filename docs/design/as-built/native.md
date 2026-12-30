@@ -3626,7 +3626,7 @@ thread and the width of the list stay.
   the server can do or allows, or what a message is sent with, takes
   `server_config` and `catalog`, which are empty until the server has said it.
   Until then the effort cannot be changed, and the card's limits are grey with
-  the time they were read. The limits of an account that goes through a hub or
+  the time they were read, of another day only the day. The limits of an account that goes through a hub or
   has quotas of another source are not kept: more is shown of them than what the
   account says of itself.
 - What this device keeps of an SSH server goes by the address in the saved list

@@ -954,7 +954,7 @@ fn models_and_the_last_limits_are_kept_without_whose_they_are() {
             "models": [{"slug": "a-model", "name": "A Model", "isCustom": false,
                 "capabilities": {"other": "made-up", "optionDescriptors": [
                     {"id": "effort", "label": "Effort", "type": "select", "description": "made-up",
-                        "options": [{"id": "low", "label": "Low"},
+                        "options": [{"id": "low", "label": "Low", "description": "made-up"},
                             {"id": "high", "label": "High", "isDefault": true}]}]}}],
             "usageLimits": {"checkedAt": "2026-12-21T11:59:00.000Z", "source": "made-up",
                 "windows": [{"id": "five_hour", "kind": "session", "label": "Session",

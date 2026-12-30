@@ -369,7 +369,11 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
             // It is drawn from what this device kept, and its list is the server's.
             if main.draws_kept() {
                 let help = format!("{}\nCan be changed once connected", said.detail);
-                return part.disabled(true).help(help).on_press(|_: &mut App| {});
+                // With the keyboard one still comes to it, and hears why.
+                return part
+                    .aria_disabled(true)
+                    .help(help)
+                    .on_press(|_: &mut App| {});
             }
             // The hint says what the button only draws.
             if words.is_empty() || words == said.detail {

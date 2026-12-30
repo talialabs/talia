@@ -29,16 +29,16 @@ const MODEL: [&str; 6] = [
     "aliases",
     "isLegacy",
 ];
-/// The same of its effort and the like.
-const OPTION: [&str; 7] = [
+/// The same of its effort and the like, whose `options` are [`CHOICE`]s.
+const OPTION: [&str; 6] = [
     "id",
     "label",
     "type",
     "role",
-    "options",
     "currentValue",
     "promptInjectedValues",
 ];
+const CHOICE: [&str; 3] = ["id", "label", "isDefault"];
 const WINDOW: [&str; 6] = [
     "id",
     "kind",
@@ -66,7 +66,12 @@ fn each<T: FromIterator<Value>>(all: &Value, keep: impl Fn(&Value) -> Value) -> 
 fn model(one: &Value) -> Value {
     let mut kept = only(one, &MODEL);
     let options: Vec<Value> = each(&one["capabilities"]["optionDescriptors"], |option| {
-        only(option, &OPTION).into()
+        let mut kept = only(option, &OPTION);
+        if option["options"].is_array() {
+            let choices = each(&option["options"], |one| only(one, &CHOICE).into());
+            kept.insert("options".to_owned(), choices);
+        }
+        kept.into()
     });
     if !options.is_empty() {
         let options = json!({"optionDescriptors": options});
