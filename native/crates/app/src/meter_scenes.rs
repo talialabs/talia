@@ -68,6 +68,9 @@ fn claude(usage: Value) -> Value {
 /// taken, or nothing said of it.
 fn card(app: &mut App, dark: bool, provider: Value, sources: Value, used: Option<u64>) {
     calm(app, dark);
+    // By the real clock the windows would be over, and no number of them is shown then.
+    let now = app.now;
+    app.stop_time(now);
     let Some(main) = app.main_mut() else { return };
     main.set_config(
         &json!({"providers": [provider], "usageLimitSources": sources,
