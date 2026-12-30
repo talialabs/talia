@@ -2,6 +2,7 @@
 //! where the web app gets the icon of another site (`faviconUrlForOrigin`).
 
 use std::path::Path;
+use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -16,9 +17,11 @@ pub use hosts::public_host;
 pub const LARGEST_ICON: usize = 4 * 1024 * 1024;
 /// As its data URL limit (32 KiB of base64), in bytes of the file.
 pub const LARGEST_KEPT: usize = 24 * 1024;
-/// As `PROJECT_FAVICON_CACHE_MAX_BYTES`, counted over what is written.
-const MOST_KEPT_BYTES: usize = 1024 * 1024;
-const MOST_KEPT: usize = 128;
+/// Counted over what is written. The web app keeps the icons of one server in 1 MiB and 128 entries
+/// (`PROJECT_FAVICON_CACHE_MAX_BYTES`); here those of all servers are in one file. Where they do not
+/// fit, each start drops some that the next one needs.
+const MOST_KEPT_BYTES: usize = 4 * 1024 * 1024;
+const MOST_KEPT: usize = 1024;
 /// What the server names in a URL for a project that has no icon file.
 const MISSING: &str = "project-favicon-missing";
 /// Each mint signs a new URL, so the shown one is renewed (`REFRESH_INTERVAL`).
@@ -127,10 +130,11 @@ impl crate::Store {
     }
 }
 
-/// The icons kept, the one used longest ago first.
-#[derive(Debug, Default)]
+/// The icons kept, the one that came longest ago first. A copy of it is cheap, for the thread that
+/// writes it.
+#[derive(Clone, Debug, Default)]
 pub struct Kept {
-    entries: Vec<Entry>,
+    entries: Vec<Arc<Entry>>,
 }
 
 impl Kept {
@@ -144,6 +148,7 @@ impl Kept {
         let entries: Vec<Entry> = read
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
+        let entries = entries.into_iter().map(Arc::new).collect();
         let mut kept = Self { entries };
         kept.trim();
         kept
@@ -151,7 +156,8 @@ impl Kept {
 
     /// Writes all of it. What cannot be written is only got again.
     pub fn save(&self, file: &Path) {
-        let Ok(bytes) = serde_json::to_vec(&self.entries) else {
+        let entries: Vec<&Entry> = self.entries.iter().map(|one| &**one).collect();
+        let Ok(bytes) = serde_json::to_vec(&entries) else {
             return;
         };
         let new = file.with_extension("new");
@@ -162,7 +168,8 @@ impl Kept {
 
     #[must_use]
     pub fn get(&self, server: &str, root: &str, path: Option<&str>) -> Option<&Entry> {
-        self.entries.iter().find(|one| one.is(server, root, path))
+        let mut entries = self.entries.iter().map(|one| &**one);
+        entries.find(|one| one.is(server, root, path))
     }
 
     /// Keeps `file` as this version of the icon; one too large to keep drops the older version.
@@ -178,13 +185,13 @@ impl Kept {
         if file.len() > LARGEST_KEPT {
             return;
         }
-        self.entries.push(Entry {
+        self.entries.push(Arc::new(Entry {
             server: server.to_owned(),
             root: root.to_owned(),
             path: path.map(str::to_owned),
             version: version.clone(),
             data: STANDARD.encode(file),
-        });
+        }));
         self.trim();
     }
 
@@ -196,7 +203,7 @@ impl Kept {
         };
         let changed = entry.version.revision == now.revision && entry.version != *now;
         if changed {
-            entry.version = now.clone();
+            Arc::make_mut(entry).version = now.clone();
         }
         changed
     }
@@ -297,7 +304,12 @@ mod tests {
         let one = back.get("s", "/b", Some("logo.png")).expect("kept");
         assert_eq!((&one.version, one.bytes()), (&timed, Some(vec![1])));
         assert!(back.get("s", "/b", None).is_none());
-        for n in 0..200 {
+        // Those of 300 projects, on however many machines, stay.
+        for n in 0..300 {
+            kept.put("t", &format!("/{n}"), None, &version("v"), &[0; 8000]);
+        }
+        assert!((0..300).all(|n| kept.get("t", &format!("/{n}"), None).is_some()));
+        for n in 0..500 {
             kept.put("s", &format!("/{n}"), None, &version("v"), &[0; 8000]);
         }
         assert!(kept.entries.len() < MOST_KEPT);

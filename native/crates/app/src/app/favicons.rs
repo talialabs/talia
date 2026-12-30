@@ -5,8 +5,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
 
-use rune::{Color, Pixels, Waker};
+use rune::{Color, Pixels, WakeKey, Waker};
 use talia_native_client::attached::{Decoded, Source};
 use talia_native_client::favicons::{self, Kept, Version};
 use talia_native_client::time::Millis;
@@ -21,6 +22,12 @@ const MOST_SITES: usize = 500;
 
 /// The most agents whose icons are asked for in one run of the app.
 const MOST_AGENTS: usize = 500;
+
+/// The icons of a start come one by one, and each write is of all that are kept: those that come
+/// within this time are written together.
+const SETTLES: Millis = 1_000;
+
+pub(super) const WAKE: WakeKey = WakeKey::new(299);
 
 /// What agents' icons are kept under: no server's address.
 const AGENTS: &str = "acp-registry";
@@ -61,6 +68,12 @@ impl Shape {
 struct Shelf {
     kept: Kept,
     file: Option<PathBuf>,
+    /// Something is kept that is not written yet, and since when that is known.
+    changed: bool,
+    since: Option<Millis>,
+    writing: Option<JoinHandle<()>>,
+    /// Counts the writes, for tests.
+    writes: u64,
     /// The service the icons of other sites are asked of; none, and nothing is asked.
     service: Option<String>,
     /// By host: its picture, or nothing while it is asked for and where there is none.
@@ -107,14 +120,54 @@ impl Icons {
         Some((entry.version.clone(), entry.bytes()?))
     }
 
-    /// Changes what is kept, and writes it if `change` says that it did.
+    /// Changes what is kept. It is written a moment later if `change` says that it did.
     pub(super) fn change_kept(&self, change: impl FnOnce(&mut Kept) -> bool) {
         let mut shelf = self.lock();
-        if change(&mut shelf.kept)
+        shelf.changed |= change(&mut shelf.kept);
+    }
+
+    /// Writes what has changed once it is due, on a thread of its own: it can be some megabytes.
+    /// When to look again, while there is something to write.
+    pub(super) fn write_due(&self, now: Millis) -> Option<Millis> {
+        let mut shelf = self.lock();
+        if !shelf.changed {
+            return None;
+        }
+        let file = shelf.file.clone()?;
+        let due = *shelf.since.get_or_insert(now) + SETTLES;
+        if now < due {
+            return Some(due);
+        }
+        // Never two at a time, or the older could be the last.
+        if { shelf.writing.as_ref() }.is_some_and(|writing| !writing.is_finished()) {
+            return Some(now + SETTLES);
+        }
+        (shelf.changed, shelf.since) = (false, None);
+        shelf.writes += 1;
+        let kept = shelf.kept.clone();
+        shelf.writing = Some(std::thread::spawn(move || kept.save(&file)));
+        None
+    }
+
+    /// The app closes: what waits is written now.
+    pub(super) fn write_now(&self) {
+        let mut shelf = self.lock();
+        if let Some(writing) = shelf.writing.take() {
+            let _ = writing.join();
+        }
+        if std::mem::take(&mut shelf.changed)
             && let Some(file) = &shelf.file
         {
             shelf.kept.save(file);
         }
+        shelf.since = None;
+    }
+
+    /// For tests: how often what is kept was written while the app ran.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn writes(&self) -> u64 {
+        self.lock().writes
     }
 
     /// Asks the icons of other sites of `service` from now on.
@@ -302,6 +355,18 @@ impl App {
     /// Shows the icons of other sites beside their links, asked of `service`.
     pub fn ask_site_icons_of(&mut self, service: &str) {
         self.icons.ask_sites_of(service);
+    }
+
+    /// Writes the icons that are not on the disk yet: the app closes.
+    pub fn keep_icons(&self) {
+        self.icons.write_now();
+    }
+
+    /// For tests: see [`Icons::writes`].
+    #[doc(hidden)]
+    #[must_use]
+    pub fn icon_writes(&self) -> u64 {
+        self.icons.writes()
     }
 
     /// Looks after every server's project pictures and asks for the sites' and agents' icons. True when

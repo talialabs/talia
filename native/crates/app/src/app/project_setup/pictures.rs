@@ -128,13 +128,23 @@ fn picture(file: &[u8]) -> Option<Decoded> {
     drawn(file, SIDE)
 }
 
-/// The file that is kept of an icon: itself when it is small, else a thumbnail of it. Unlike the
-/// web app's also of a large SVG: the other copies of the project would be drawn with an older icon
-/// at each start until this one's server is there.
-fn thumbnail(file: &[u8], decoded: &Decoded) -> Option<Vec<u8>> {
-    if file.len() <= favicons::LARGEST_KEPT {
-        return Some(file.to_vec());
-    }
+/// A file up to this size is kept as it is.
+const SMALL: usize = 2 * 1024;
+
+/// The file that is kept of an icon: itself or a thumbnail of it, whichever is smaller. A thumbnail
+/// is as large as the icon is ever drawn, and is made into pixels quicker at the next start. Unlike
+/// the web app's also of a large SVG: the other copies of the project would be drawn with an older
+/// icon at each start until this one's server is there.
+fn kept_file(file: &[u8], decoded: &Decoded) -> Option<Vec<u8>> {
+    let small = if file.len() > SMALL {
+        thumbnail(decoded).filter(|made| made.len() < file.len())
+    } else {
+        None
+    };
+    small.or_else(|| (file.len() <= favicons::LARGEST_KEPT).then(|| file.to_vec()))
+}
+
+fn thumbnail(decoded: &Decoded) -> Option<Vec<u8>> {
     let mut made = Vec::new();
     let mut encoder = png::Encoder::new(&mut made, decoded.size.0, decoded.size.1);
     encoder.set_color(png::ColorType::Rgba);
@@ -176,6 +186,9 @@ pub(super) struct Pictures {
     asked: HashMap<Key, Option<Millis>>,
     /// Asked for since the last look, which is where the time is noted.
     fresh: HashSet<Key>,
+    /// Asked for and not answered. What a start asks before there is a connection waits for it, and
+    /// is not to be asked again when it opens.
+    under_way: HashSet<Key>,
     /// What this device is to keep or drop at the next look.
     changes: Vec<(Key, Keep)>,
     /// Another one whenever a picture or what is known of its file is.
@@ -197,6 +210,7 @@ impl Pictures {
         self.state = Arc::default();
         self.asked.remove(&key);
         self.fresh.remove(&key);
+        self.under_way.remove(&key);
     }
 
     fn shown(&self, key: &Key) -> bool {
@@ -259,6 +273,9 @@ impl Main {
     }
 
     fn load_project_picture(&mut self, key: Key) {
+        if !self.project_setup.pictures.under_way.insert(key.clone()) {
+            return;
+        }
         let (cwd, path) = key.clone();
         let mut resource = json!({"_tag": "project-favicon", "cwd": cwd});
         if let Some(path) = path {
@@ -283,17 +300,19 @@ impl Main {
                 return;
             };
             if main.project_setup.pictures.heard_again(&key, &version) {
+                main.project_setup.pictures.under_way.remove(&key);
                 return;
             }
             let source = Source::Path(address.to_owned());
             main.get_file(source, picture, move |main, file| {
                 let got = file.as_ref().ok().and_then(|file| {
                     let decoded = file.decoded.as_ref()?;
-                    Some((pixels(decoded), thumbnail(&file.bytes, decoded)))
+                    Some((pixels(decoded), kept_file(&file.bytes, decoded)))
                 });
                 match got {
                     Some((shown, kept)) => {
                         let pictures = &mut main.project_setup.pictures;
+                        pictures.under_way.remove(&key);
                         pictures.show(key.clone(), shown, version.clone());
                         pictures.changes.push((key, Keep::File(version, kept)));
                     }
@@ -346,6 +365,7 @@ impl Main {
     /// the server was not reached, else after half an hour.
     fn without_project_picture(&mut self, key: Key, why: &Without) {
         let pictures = &mut self.project_setup.pictures;
+        pictures.under_way.remove(&key);
         match why {
             Without::Unreached | Without::Failed if pictures.shown(&key) => {}
             Without::Unreached => {
@@ -432,6 +452,8 @@ impl Main {
         let mut projects = self.view.shell.projects.iter();
         if let Some(found) = projects.find(|one| one.id == project) {
             let key = key(found);
+            // An answer that is under way may be about the clone as it was.
+            self.project_setup.pictures.under_way.remove(&key);
             self.project_setup.pictures.asked.insert(key, None);
         }
     }
@@ -538,6 +560,39 @@ mod tests {
         assert!(!has_white(&tile(curve)));
     }
 
+    /// The icons of all projects of all machines are kept in one file: it is to hold them.
+    #[test]
+    fn a_larger_icon_is_kept_as_small_as_it_is_drawn() {
+        let side = 128;
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, side, side);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut dice = 7_u32;
+        let rgba: Vec<u8> = (0..side * side)
+            .flat_map(|_| {
+                dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let [a, b, c, _] = dice.to_be_bytes();
+                [a, b, c, 255]
+            })
+            .collect();
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&rgba).unwrap();
+        writer.finish().unwrap();
+        let shown = picture(&file).expect("a picture");
+        let kept = kept_file(&file, &shown).expect("kept");
+        assert!(
+            kept.len() < file.len() / 2,
+            "{} of {}",
+            kept.len(),
+            file.len()
+        );
+        let again = picture(&kept).expect("a picture");
+        assert_eq!((again.size, again.rgba), (shown.size, shown.rgba));
+        let small = picture(PICTURE).expect("a picture");
+        assert_eq!(kept_file(PICTURE, &small).as_deref(), Some(PICTURE));
+    }
+
     /// A server over SSH is reached through a door on this computer with another port each time.
     #[test]
     fn a_picture_is_there_at_the_next_start_behind_another_door() {
@@ -559,7 +614,9 @@ mod tests {
                 let of = ("/work/one".to_owned(), None);
                 main.project_setup.pictures.changes = vec![(of, picture)];
             }
-            main.follow_project_pictures(&icons, 0)
+            let drawn = main.follow_project_pictures(&icons, 0);
+            icons.write_now();
+            drawn
         };
         assert!(!start(4001, None));
         start(4001, Some(PICTURE));

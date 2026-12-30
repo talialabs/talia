@@ -25,6 +25,8 @@ fn tick(runtime: &mut Runtime<App>) {
     });
     runtime.frame(FRAME);
     settle(runtime);
+    // As if the app were closed after each: these tests start another one on the same folder.
+    runtime.state.keep_icons();
 }
 
 fn open(folder: &Path) -> Runtime<App> {
