@@ -47,8 +47,8 @@ export function place({ given, out, here, tools, said, project }) {
   // Neither a dark nor a light window may look like the empty screen.
   said("xsetroot", ["-solid", "#808080"]);
   execFileSync("g++", ["-O3", "-std=c++20", "-o", join(tools, "watch"), join(here, "watch.cpp"), "-lX11", "-lXext", "-lXdamage", "-lXtst", "-lpthread"], { stdio: ["ignore", "ignore", "inherit"] });
-  // Chromium's own processes let nobody read how much memory they have.
-  said("sudo", ["setcap", "cap_sys_ptrace,cap_dac_read_search+ep", join(tools, "watch")]);
+  // Chromium's own processes let nobody read how much memory they have. And the wheel has to turn in time on a busy machine.
+  said("sudo", ["setcap", "cap_sys_ptrace,cap_dac_read_search,cap_sys_nice+ep", join(tools, "watch")]);
 
   if (remote) {
     const root = (...words) => said("sudo", words);

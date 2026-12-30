@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { better, summary } from "../bench/apps/report.mjs";
+import { better, summary, wheelNote } from "../bench/apps/report.mjs";
 
 const [folder, run] = process.argv.slice(2);
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -36,9 +36,13 @@ for (const where of ["mac", "linux", "linux-remote"]) {
   about ??= { t3: t3.version, talia: talia.version, date: machines[0].date };
   for (const machine of machines) for (const app of machine.apps) if (app.version !== about[app.name === "talia" ? "talia" : "t3"]) throw new Error(`${where}: other versions than the first`);
   const left = [];
-  const groups = summary(lines(join(from, "results.ndjson")), APPS).map(({ heading, rows }) => {
+  const results = lines(join(from, "results.ndjson"));
+  // The scroll rows of such a run were taken off the pages (bench/apps/README.md, "What was wrong with scrolling").
+  if (!results.some((r) => "turns" in r)) throw new Error(`${where}: it scrolled with the wheel that did not keep time`);
+  const groups = summary(results, APPS).map(({ heading, rows }) => {
     let of = "";
-    return { heading, rows: rows.flatMap((row) => {
+    const note = wheelNote(rows, APPS);
+    return { heading, ...(note && { note }), rows: rows.flatMap((row) => {
       // Each row has to say by itself what it is of.
       if (!/^(The same|Received)/.test(row.label)) of = row.label.split(",")[0];
       const label = RECEIVED[row.label] ?? row.label.replace(/^The same/, of);

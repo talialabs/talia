@@ -1,0 +1,41 @@
+# When bench/apps changes: both recorders compile, and say the same of kept pictures (bench/apps/check.mjs). It measures nothing.
+name: Bench check
+
+on:
+  pull_request:
+    paths: ["bench/apps/**", ".github/workflows/bench-check.yml"]
+
+concurrency:
+  group: bench-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TALIA_AGENT_SCOPES: "" # every workflow says it (crates/talia-source-rules/tests/it/scopes.rs); this one starts no talia
+
+jobs:
+  recorder:
+    name: Recorder on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - if: runner.os == 'macOS'
+        run: swiftc -O -o watch bench/apps/watch.swift
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y nlohmann-json3-dev libx11-dev libxext-dev libxdamage-dev libxtst-dev
+          g++ -O3 -std=c++20 -o watch bench/apps/watch.cpp -lX11 -lXext -lXdamage -lXtst -lpthread
+      - run: node --no-warnings bench/apps/check.mjs watch

@@ -31,7 +31,7 @@ const picture = (name, alt) => {
   return `<picture><source media="(max-width: 899px) and (prefers-color-scheme: dark)" ${from(`${name}-narrow-dark`)}><source media="(max-width: 899px)" ${from(`${name}-narrow-light`)}><source media="(prefers-color-scheme: dark)" ${from(`${name}-dark`)}><img src="/app/${name}-light.webp" ${from(`${name}-light`)} loading="lazy" decoding="async" alt="${alt}"></picture>`;
 };
 const fill = (text) => {
-  const filled = text.replace(/\{\{row ([\w-]+): (.+?) = (.+?)\}\}/g, (_, where, label, words) => row(where, label, words)).replace(/\{\{race (r\d) ([\w-]+): (.+?) = (.+?)\}\}/g, (_, at, where, label, words) => race(at, where, label, words)).replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
+  const filled = text.replace(/\{\{scroll ([\w-]+): (.+?) = (.+?)\}\}\n/g, (_, where, label, words) => { const one = scrolled(where, label, words); return one && `${one}\n`; }).replace(/\{\{row ([\w-]+): (.+?) = (.+?)\}\}/g, (_, where, label, words) => row(where, label, words)).replace(/\{\{race (r\d) ([\w-]+): (.+?) = (.+?)\}\}/g, (_, at, where, label, words) => race(at, where, label, words)).replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
     if (!(key in names)) throw new Error(`nothing to put in for {{${key}}}`);
     return names[key];
   });
@@ -59,6 +59,11 @@ const measured = (where, label) => {
 // talia stands first on the pages, and second in the results. Bold is only what is clearly better.
 const cells = ({ shown: [t3, talia], better }) => `<td${better === "talia" ? ' class="better"' : ""}>${talia}</td><td${better === "T3 Code" ? ' class="better"' : ""}>${t3}</td>`;
 const row = (where, label, words) => `<tr><th scope="row">${words}</th>${cells(measured(where, label))}</tr>`;
+// A run from before the wheel of the test kept time has no scroll rows. The next one brings them back by itself.
+const OLD_WHEEL = "Scrolling is missing for now. In this run the wheel of our test turned unevenly on the Mac, and on every machine pictures counted in which the page stood still. That was wrong for both apps, so the rows, those that talia won and those that it lost, did not say which one scrolls more smoothly. New numbers come with the next full run.";
+names["bench.scrolling"] = bench.old_wheel ? `<p class="note">${OLD_WHEEL}</p>` : "";
+names["bench.words"] = bench.old_wheel ? " Before words are searched for, the test scrolls up, and on the Mac that was less far than it will be from the next run on: its value here can’t be compared with later ones." : "";
+const scrolled = (where, label, words) => (bench.old_wheel ? "" : row(where, label, words));
 const race = (at, where, label, words) => {
   const { shown: [t3, talia], better } = measured(where, label);
   if (better !== "talia") throw new Error(`"${label}" is on the front page, and talia is not better in it any more`);
@@ -104,9 +109,9 @@ names["bench.results"] = Object.entries(bench.setups).map(([where, { groups, siz
 <table class="dots"><caption>Size</caption>${head}<tbody>
 ${sizes.map(([label]) => `<tr><th scope="row">${label}</th><td></td>${cells(measured(where, label))}<td></td></tr>`).join("\n")}
 </tbody></table>
-${groups.map((group) => `<table class="dots"><caption>${group.heading}</caption>${head}<tbody>
+${groups.map((group) => (!group.rows.length ? names["bench.scrolling"] : `<table class="dots"><caption>${group.heading}</caption>${head}<tbody>
 ${group.rows.map((one) => `<tr><th scope="row">${one.label}${lost(one)}</th><td>${dots(one)}</td>${cells(one)}<td>${verdict(one)}</td></tr>`).join("\n")}
-</tbody></table>`).join("\n")}${left.length ? `\n<p class="note">Not in the tables, because no round of it was right: ${left.map(([label, who]) => `${label} (${who.join(" and ")})`).join("; ")}.</p>` : ""}${broken ? `\n<p class="note">${number(broken)[0].toUpperCase()}${number(broken).slice(1)} more machine${broken === 1 ? "" : "s"} broke down before the end and ${broken === 1 ? "is" : "are"} left out.</p>` : ""}
+</tbody></table>${group.note ? `\n<p class="note">${group.note}</p>` : ""}`)).join("\n")}${left.length ? `\n<p class="note">Not in the tables, because no round of it was right: ${left.map(([label, who]) => `${label} (${who.join(" and ")})`).join("; ")}.</p>` : ""}${broken ? `\n<p class="note">${number(broken)[0].toUpperCase()}${number(broken).slice(1)} more machine${broken === 1 ? "" : "s"} broke down before the end and ${broken === 1 ? "is" : "are"} left out.</p>` : ""}
 </details>`;
 }).join("\n");
 // Where T3 Code is better, whatever the setup, the largest first

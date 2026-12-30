@@ -38,7 +38,7 @@ name: T3 Code
 {{row mac: Download = Download}}
 {{row mac: Message sent, until it stands in the thread = Message sent, until it stands in the thread}}
 {{row mac: Words found in the thread of 30,000 items = Words found in a thread of 30,000 items}}
-{{row mac: Pauses longer than 50 ms = Pauses over 50 ms in 5 s of scrolling it}}
+{{scroll mac: Times the page stands still for more than 50 ms = Times the page stands still for over 50 ms in 5 s of scrolling it}}
 {{row mac: 5,000 items, again = Open a thread of 5,000 items again}}
 </tbody>
 </table>
@@ -60,7 +60,7 @@ name: T3 Code
 {{row linux: Processor, four at once = Processor, four agents at once}}
 {{row linux: Words found in the thread of 30,000 items = Words found in a thread of 30,000 items}}
 {{row linux: Thread with a video, first time, until its first picture stands = First picture of a video in a thread}}
-{{row linux: Frames a second (more is better) = Frames a second while scrolling, more is better}}
+{{scroll linux: Times the page moves, a second (more is better) = Times the page moves in a second of scrolling, more is better}}
 </tbody>
 </table>
 </div>
@@ -88,7 +88,8 @@ name: T3 Code
 <section class="part">
 <h2>How it was measured</h2>
 <div>
-<p>A selection, measured on {{bench.day}} with talia {{bench.talia}} and T3 Code {{bench.t3}} as released. Each number is the middle of all rounds, and bold is what is clearly better: on every machine, and in most rounds. Both apps get the same invented threads and the same key presses, on virtual machines of GitHub’s. A script plays the agents, and its own memory is not counted. The Linux ones have no graphics chip, and the other machine is simulated: 20 ms there and back, 100 Mbit/s, and 62 ms and 20 Mbit/s for the video. After a start talia first shows what it kept from last time, so there are two rows for it. Memory on Mac and on Linux cannot be compared with each other.</p>
+<p>A selection, measured on {{bench.day}} with talia {{bench.talia}} and T3 Code {{bench.t3}} as released. Each number is the middle of all rounds, and bold is what is clearly better: on every machine, and in most rounds. Both apps get the same invented threads and the same key presses, on virtual machines of GitHub’s. A script plays the agents, and its own memory is not counted. The Linux ones have no graphics chip, and the other machine is simulated: 20 ms there and back, 100 Mbit/s, and 62 ms and 20 Mbit/s for the video. After a start talia first shows what it kept from last time, so there are two rows for it. Memory on Mac and on Linux cannot be compared with each other.{{bench.words}}</p>
+{{bench.scrolling}}
 <p><a href="/benchmarks">All the numbers, every round, and how each one is taken</a></p>
 </div>
 </section>
