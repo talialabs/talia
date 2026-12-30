@@ -30,7 +30,7 @@ use tokio::task::AbortHandle;
 use crate::definitions::END_STEP;
 use crate::engine::{Engine, RunError, locked};
 use crate::host::Answer;
-use crate::linked::{There, Tries, Unstopped};
+use crate::linked::{There, Tries, Unread, Unstopped};
 use crate::references;
 use crate::runs::Open;
 use crate::store;
@@ -171,6 +171,10 @@ impl Watch {
         })
     }
 }
+
+/// The looks in a row at a linked turn that may fail before a step that returns
+/// its failure gives the turn up. Each is one round of the link's own tries.
+const LOST_READS: u32 = 4;
 
 /// How long the thread of a turn that owes its result has been let be.
 #[derive(Default)]
@@ -380,8 +384,8 @@ impl Agents {
         environment: &str,
         watch: &Watch,
         quiet_ms: Option<i64>,
-    ) -> Result<Ended, String> {
-        let there = self.there(env, environment)?;
+    ) -> Result<Ended, Unread> {
+        let there = self.there(env, environment).map_err(Unread::here)?;
         let thread = watch.thread.as_str();
         let ended = there.result(thread, &watch.turn, quiet_ms).await?;
         Ok(Ended {
@@ -1148,6 +1152,7 @@ impl Engine {
     /// step's time is up. Ends without one when the wait is gone.
     async fn settle(self: &Arc<Self>, run_id: &str, name: &str) -> talia_store::Result<()> {
         let mut quiet = Quiet::default();
+        let mut lost_reads = 0;
         loop {
             let (id, wait_name) = (run_id.to_owned(), name.to_owned());
             let (row, wait) = self
@@ -1168,7 +1173,10 @@ impl Engine {
             let Some(agents) = self.agents.clone() else {
                 return Ok(());
             };
-            if let Some(end) = self.settled(&agents, &watch, &mut quiet).await {
+            if let Some(end) = self
+                .settled(&agents, &watch, &mut quiet, &mut lost_reads)
+                .await
+            {
                 if watch.environment.is_none() {
                     self.note_linked(run_id, &agents, &watch).await;
                 }
@@ -1184,7 +1192,14 @@ impl Engine {
     }
 
     /// One look at the turn: `TurnEnd`, or `None` while it goes on.
-    async fn settled(&self, agents: &Agents, watch: &Watch, quiet: &mut Quiet) -> Option<Value> {
+    /// `lost_reads` counts the looks in a row that did not reach its machine.
+    async fn settled(
+        &self,
+        agents: &Agents,
+        watch: &Watch,
+        quiet: &mut Quiet,
+        lost_reads: &mut u32,
+    ) -> Option<Value> {
         let now = self.env.clock.now_millis();
         let late = watch
             .started_at
@@ -1193,7 +1208,10 @@ impl Engine {
         let looked = match late {
             Some((_, limit)) => self.stop_late(agents, watch, limit).await.map(Some),
             None => match &watch.environment {
-                None => agents.look(watch, watch.quiet_ms, quiet, now).await,
+                None => {
+                    let looked = agents.look(watch, watch.quiet_ms, quiet, now).await;
+                    looked.map_err(Unread::here)
+                }
                 Some(environment) => {
                     // One long wait, left when the step's time is up so that
                     // the next look finds it late.
@@ -1218,14 +1236,26 @@ impl Engine {
         };
         match looked {
             Ok(ended) => ended.map(|ended| json!({ "result": ended.json() })),
-            Err(error) if watch.pauses => Some(json!({ "lost": error })),
-            Err(error) => Some(json!({ "result": Ended::without_reply("failed", error).json() })),
+            Err(unread) if watch.pauses => Some(json!({ "lost": unread.reason })),
+            // It says nothing about the turn, which may work on. Neither is it
+            // stopped then: that would stop a healthy one once the link is back,
+            // and `failed` would start another to do its work again.
+            Err(unread) if !unread.is_final => {
+                *lost_reads = if unread.reached { 1 } else { *lost_reads + 1 };
+                (*lost_reads >= LOST_READS).then(|| {
+                    let detail = format!("{}; its turn may still be running", unread.reason);
+                    json!({ "result": Ended::without_reply("unreadable", detail).json() })
+                })
+            }
+            Err(unread) => {
+                Some(json!({ "result": Ended::without_reply("failed", unread.reason).json() }))
+            }
         }
     }
 
     /// The step's time is up: its turn is stopped, and what it left if it had
     /// ended is read.
-    async fn stop_late(&self, agents: &Agents, watch: &Watch, limit: i64) -> Result<Ended, String> {
+    async fn stop_late(&self, agents: &Agents, watch: &Watch, limit: i64) -> Result<Ended, Unread> {
         let mut stopped = Ok(false);
         for _ in 0..3 {
             let environment = watch.environment.as_deref();
@@ -1247,7 +1277,7 @@ impl Engine {
         // A step that returns its failure says the turn may still be running.
         let stopped = match stopped {
             Ok(stopped) => Some(stopped),
-            Err(error) if watch.pauses => return Err(error),
+            Err(error) if watch.pauses => return Err(Unread::here(error)),
             Err(_) => None,
         };
         let late = format!("it was not done after {}", duration_text(limit));
@@ -1256,7 +1286,10 @@ impl Engine {
             let now = self.env.clock.now_millis();
             let look = async {
                 match &watch.environment {
-                    None => agents.look(watch, None, &mut quiet, now).await,
+                    None => {
+                        let looked = agents.look(watch, None, &mut quiet, now).await;
+                        looked.map_err(Unread::here)
+                    }
                     Some(environment) => agents
                         .look_there(&self.env, environment, watch, None)
                         .await
