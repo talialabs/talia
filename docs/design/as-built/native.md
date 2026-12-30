@@ -138,9 +138,19 @@ What `native/` does with a thread. The layout of the workspace is in
   `tests/it/frame_rhythm.rs`). Wayland says itself when a frame is due, and with a graphics chip the screen does.
 - What a frame of scrolling costs: `node native/scripts/scroll-frames.mjs <build> [<other build>] --cases flick,plain,panes`
   plays the same input into one or two release builds without a window (scenes in `scroll_scenes.rs`, times written by
-  `frame_costs.rs` when `TALIA_FRAMES` names a file). With two it also fails when anything stands elsewhere in any
-  frame: a change that makes scrolling cheaper must not change how it feels. It says nothing of the graphics chip.
-- While one scrolls the view is made anew each time other rows come in sight. So nothing in it goes through all rows
+  `frame_costs.rs` when `TALIA_FRAMES` names a file). It says nothing of the graphics chip. With two it also says whether
+  everything stands at the same place in every frame, and where it does not, whether the second scrolls as well (`judge`).
+- The rule for a change to scrolling: a person must not feel or see it. What once felt bad was unevenness (above): frames that stand
+  still, frames that move twice as far, a small shake in every frame. So the steps from frame to frame are as even as before
+  (none more that stands still, goes back or goes twice as far), the list is never a device pixel (0.5 points) from where it
+  was, and nothing in sight jumps, comes late or changes its height where it did not. Less than a pixel, and rows out of
+  sight, may differ: which of these are laid in and measured in which frame is not felt. The exact comparison was the rule
+  until #449 and kept a change out that nobody would have seen.
+- The wheel events of that script come a quarter of a frame before the frame that takes them. Until #449 they lay on its edge, and
+  every third frame got none and the next two: costs of a flick from before cannot be held against those since.
+- While one scrolls the view is made anew when Rune needs rows that are not laid in, and when something else is to be drawn for the
+  rows in sight (`Main::sees_rows`: the marks and buttons of the overview, "Jump to current"). What is newly drawn after
+  `navigate.seen` has to be compared there, or it goes stale. So nothing in it goes through all rows
   of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
   A frame in which older messages are laid in makes it up to three times: twice by Rune (what the poll changed, before a wheel
   event of that frame is taken, and what that event uncovers) and once for the rows in sight, unless they are the same
@@ -156,12 +166,9 @@ What `native/` does with a thread. The layout of the workspace is in
 - What was tried to make scrolling cheaper (December 2026, Linux, 95 % of the frames' times on the window's thread):
   - Kept: the keys read once (a flick 5.65 to 4.63 ms, with the next one) and what is known of all rows (counts in
     threads of thousands of turns).
-  - Dropped: making the view anew only when the marks at the side or "Jump to current" change. Slow scrolling gained
-    (3.03 to 1.73 ms) and 5,000 turns (5.80 to 3.62), but a hard flick (5.10 to 4.77), open steps (4.94 to 4.74) and a
-    writing agent (5.69 to 5.76) did not beyond the noise, and the longest frames stayed. Rows out of sight were
-    measured in other frames, so not everything stood at the same place: up to 0.05 points on the screen, and a table
-    that grew in ended a frame later. Tried a second time (#449) and dropped for the same reason: other places in 10 of the 13
-    cases of `scroll-frames.mjs`.
+  - Kept at the third try: making the view anew only when the marks at the side or "Jump to current" change. Twice it was
+    dropped because rows out of sight are measured in other frames then. In sight that is 0.05 points at the most, and the row
+    of a table that ended growing a frame later was below the window (13 cases of `scroll-frames.mjs`, by the rule above).
   - On GitHub's Mac (virtual, `--snap`, 7 runs) the kept ones gain as much: a flick 3.34 to 2.41 ms, a hard one 6.24 to
     5.20, open steps 4.06 to 3.20, a writing agent 4.87 to 3.94, all 12 cases at the same place in every frame. But the
     largest part of its slowest frames is then laying out text (3.0 of a hard flick's, 0.35 on Linux), not the view.

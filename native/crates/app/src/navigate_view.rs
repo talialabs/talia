@@ -110,12 +110,7 @@ pub fn at_end(app: &mut App, pane: PaneId, at_end: bool) -> bool {
 
 /// The rows in sight.
 pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
-    in_pane(app, pane, |main| {
-        let changed = main.navigate.seen != rows.overlapping;
-        main.navigate.seen = rows.overlapping;
-        main.rows_are_placed();
-        changed
-    })
+    in_pane(app, pane, |main| main.sees_rows(rows.overlapping))
 }
 
 fn in_pane(app: &mut App, pane: PaneId, run: impl FnOnce(&mut Main) -> bool) -> bool {

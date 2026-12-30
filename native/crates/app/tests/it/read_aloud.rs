@@ -322,6 +322,33 @@ fn a_system_voice_marks_the_word_it_says() {
     assert_eq!(main.said_in("answer").map(|mark| &*mark.word), Some("now"));
 }
 
+/// "Jump to current" points up or down: what is read passes the edge within one turn.
+#[test]
+fn a_row_that_is_read_and_leaves_the_window_asks_for_a_view() {
+    let answer = "Another entry of the harbour log.\n\n".repeat(60);
+    let (mut runtime, _told) = ready(Provider::System, &answer, "passes");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let at = *main.navigate.turns.last().expect("a message");
+    let (both, second) = (at..at + 2, at + 1..at + 2);
+    main.sees_rows(both.clone());
+    assert!(!main.sees_rows(second.clone()), "nothing is read");
+    let asked = main.rows[at].row.key().to_owned();
+    main.press_read_aloud(&asked, "Where is the log?");
+    settle(&mut runtime);
+    // By hand: from now on the thread does not follow the word.
+    runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, 200.0);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.sees_rows(both);
+    let turn = main.current_turn();
+    assert_eq!(main.reading_left(), Some(false));
+    assert!(main.sees_rows(second), "it is above now");
+    assert_eq!(
+        (main.reading_left(), main.current_turn()),
+        (Some(true), turn)
+    );
+}
+
 #[test]
 fn the_thread_follows_the_word_until_scrolled_and_jumps_back_when_asked() {
     let answer = (1..=60).fold(String::new(), |all, line| {

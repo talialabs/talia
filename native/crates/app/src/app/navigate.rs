@@ -481,6 +481,26 @@ impl Main {
         }
     }
 
+    /// These rows are in sight now. Whether the view shows something else for it: while a thread is
+    /// scrolled most rows come and go within one turn, and a view for each would be for nothing.
+    /// What else is drawn after [`State::seen`] has to be compared here too.
+    pub fn sees_rows(&mut self, seen: Range<usize>) -> bool {
+        if self.navigate.seen == seen {
+            self.rows_are_placed();
+            return false;
+        }
+        let shown = |main: &Self| {
+            let State { seen, turns, .. } = &main.navigate;
+            let marks = navigate::turns_in_sight(turns, seen);
+            (marks, main.current_turn(), main.reading_left())
+        };
+        let before = shown(self);
+        self.navigate.seen = seen;
+        self.rows_are_placed();
+        // A thread that is not shown yet waits for the pages on the screen.
+        self.navigate.opened.veil != super::page_room::Veil::Lifted || shown(self) != before
+    }
+
     /// The row that stands at `number` of the overview.
     fn turn_row(&self, number: usize) -> Option<&Entry> {
         self.rows.get(*self.navigate.turns.get(number)?)
