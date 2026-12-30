@@ -105,6 +105,8 @@ there), a refusal before everything:
   (upstream's) or 10, and with a client that hears nothing either, that `ssh` is ended and another one begun. Upstream does so only
   after a sleep. Not where the last connection had a question for the person, nor during an update. A slow
   line that is full of something else, as a large upload, may keep the answer back for so long, and is then cut off.
+- A try that began during a burst of changes of the network may still be on the route of before, and stay there until `ssh` gives up,
+  up to 20 seconds. "Retry now" replaces it at once.
 - What a last connection asked is forgotten with the app: after a start an unknown failure is final until a press, as without a network
   behind a `ProxyCommand`.
 - A server there that has ended while `ssh` still runs is started again by a press only; upstream does it with each try.

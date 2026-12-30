@@ -108,7 +108,8 @@ fn in_full(app: &mut App, told: Told) {
 fn in_row(app: &mut App, mut told: Told) {
     not_reached(app, shut_door());
     told.at = told.at.map(|after| app.now + after);
-    app.ssh.assume_tried("env-tower", &told);
+    let now = app.time();
+    app.ssh.assume_tried("env-tower", &told, now);
     if let Some(tower) = app.screen_of_mut("env-tower") {
         tower.told_of_ssh(Some(told));
     }

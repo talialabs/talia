@@ -252,9 +252,15 @@ fn a_connection_that_is_closed_before_the_sign_in_is_tried_until_it_is_there() {
     machines.fails("Connection closed by 192.0.2.7 port 22\n");
     drops(&machines, &mut runtime, &id);
     assert_eq!(until_waits(&mut runtime, &id), 4_000);
-    let (title, _) = banner(&runtime);
-    assert!(title.ends_with("is reconnecting"), "{title}");
     assert_eq!(told(&runtime), 1);
+    // As over any connection, the banner is quiet for the first two seconds: most are back by then.
+    let main = runtime.state.main().expect("a server is shown");
+    assert!(main.connection_banner().is_none());
+    passes(2_000);
+    some_frames(&mut runtime);
+    let (title, more) = banner(&runtime);
+    assert!(title.ends_with("is reconnecting"), "{title}");
+    assert!(more.contains("Trying again in 2s"), "{more}");
     let wait = fail(&mut runtime, &id, 6);
     assert_eq!(wait, 256_000);
     assert_eq!(told(&runtime), 0, "it was told again");

@@ -398,11 +398,11 @@ impl State {
     }
 
     /// In a scene the last try for that machine failed.
-    pub(crate) fn assume_tried(&mut self, environment_id: &str, told: &again::Told) {
+    pub(crate) fn assume_tried(&mut self, environment_id: &str, told: &again::Told, now: Millis) {
         let id = environment_id.to_owned();
         let words = told.why.as_ref().map(|why| why.words.clone());
         self.trouble.insert(id.clone(), words.unwrap_or_default());
-        self.tries.insert(id, again::Tries::assumed(told));
+        self.tries.insert(id, again::Tries::assumed(told, now));
     }
 
     /// The question a scene shows stands aside, as one that came by itself while somebody typed.

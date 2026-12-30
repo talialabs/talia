@@ -104,9 +104,11 @@ impl Tries {
         self.tried = Some(now);
     }
 
-    /// For a scene. Without its time: nothing is to begin in one.
-    pub(super) fn assumed(told: &Told) -> Self {
+    /// For a scene. Without its time, and as if tried just now: nothing is to begin in one, also not
+    /// because its window is seen.
+    pub(super) fn assumed(told: &Told, now: Millis) -> Self {
         Self {
+            tried: Some(now),
             state: told.state.clone(),
             why: told.why.clone(),
             ..Self::new()
