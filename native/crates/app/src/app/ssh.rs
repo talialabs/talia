@@ -694,6 +694,10 @@ impl App {
         };
         if let Purpose::Again(id) = &purpose {
             self.ssh_notes(id, "try begins");
+            let now = self.time();
+            { self.ssh.tries.entry(id.clone()) }
+                .or_insert_with(again::Tries::new)
+                .begins(now);
         }
         let (answers, answered) = channel();
         let (tell, heard) = channel();
@@ -831,7 +835,8 @@ impl App {
         }
         if !self.ssh.connecting(environment_id) && !self.ssh.linked(environment_id) {
             let id = environment_id.to_owned();
-            self.ssh.tries.insert(id.clone(), again::Tries::new());
+            let tries = again::Tries::after(self.ssh.tries.get(&id));
+            self.ssh.tries.insert(id.clone(), tries);
             self.ssh.due.push_front(id);
         }
         if let Some(waker) = &self.waker {
@@ -1129,6 +1134,7 @@ impl App {
     /// failed try, as upstream connects anew after each change of the order. When to look again, for
     /// one that has just gone away.
     fn ssh_when_needed(&mut self) -> Option<Millis> {
+        self.ssh_drops_unneeded();
         self.ssh_stands_behind();
         let now = self.time();
         let mut next = None;

@@ -73,9 +73,11 @@ What gives access, and how it is kept in:
 ### Tried again by itself
 
 `app/src/app/ssh/again.rs`, with the client's own steps (`client/src/connection.rs`), so with upstream's waits: 250 ms after a
-connection ended, then from 2 to 4 s doubled up to 5 minutes, half of each by chance. The network that is back, a
-computer that woke up and a person who comes back to the window cut a wait short and begin the waits anew. Without a network nothing
-is tried, unless somebody presses.
+connection ended, then from 2 to 4 s doubled up to 5 minutes, half of each by chance. A network that is
+back and a computer that woke up cut a wait short and begin the waits anew, also when a try was under way (one younger than 2
+seconds goes on: such changes come several at once). A look at the window tries at once, too, but not within 30 seconds of the last
+try, and the waits go on: "Connection closed by" is counted as the network's, and some servers refuse a sign-in in these words.
+Without a network nothing is tried, unless somebody presses.
 
 `client/src/ssh/why.rs` tells failures apart, by `ssh`'s words and its exit code (255 is `ssh`'s own, any other that of what ran
 there), a refusal before everything:
@@ -90,7 +92,9 @@ there), a refusal before everything:
 - Upstream takes all but "cancel" for a failure that passes, and asks for the password again each time.
 - "Retry now" and "Reconnect" (banner, row, link dialog) and "Connect" make a new connection at once. One that has a question or is
   signed in goes on. One whose `ssh` still runs, but whose server was not reached for 10 seconds, is let go for it.
-- SSH behind another way goes on in the same manner until the machine is reached over any.
+- SSH behind another way goes on in the same manner until the machine is reached over any. Where it may ask for something (its last
+  connection did, or there was none), a wake gives the other ways their time first. A try that nobody pressed for ends, with its question,
+  once the machine is reached another way.
 - Where SSH is the only way, the banner and the row show how it is with SSH, not with the client, which only sees its door here.
 - One notice for each time that a machine goes, not for each try.
 - `connections.log` in the app's folder has a line for each end, try and failure: the first eight letters of the server's id, the
@@ -99,8 +103,10 @@ there), a refusal before everything:
 - A network that goes without a word is noticed by `ssh` after 45 to 60 seconds (`ServerAliveInterval` and `ServerAliveCountMax` are
   upstream's). After a sleep or a change of the network the server is asked through the door: without an answer in 5 seconds
   (upstream's) or 10, and with a client that hears nothing either, that `ssh` is ended and another one begun. Upstream does so only
-  after a sleep. Not where the last connection had a question for the person, nor during an update. A large
-  file that comes in slowly beside a dead client is not seen, and would be cut off.
+  after a sleep. Not where the last connection had a question for the person, nor during an update. A slow
+  line that is full of something else, as a large upload, may keep the answer back for so long, and is then cut off.
+- What a last connection asked is forgotten with the app: after a start an unknown failure is final until a press, as without a network
+  behind a `ProxyCommand`.
 - A server there that has ended while `ssh` still runs is started again by a press only; upstream does it with each try.
 - A program in the `ssh` settings that signs in itself (`ProxyCommand`, an agent that asks) may ask at each try: the app cannot see it.
 

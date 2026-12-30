@@ -111,6 +111,7 @@ fn banner(runtime: &Runtime<App>) -> (String, String) {
     (banner.title, more.join("\n"))
 }
 
+/// The notices of it that are still there: each goes after a while.
 fn told(runtime: &Runtime<App>) -> usize {
     let main = runtime.state.main().expect("a server is shown");
     let said = main.notices_said().into_iter();
@@ -158,6 +159,8 @@ fn the_waits_grow_to_five_minutes_and_one_notice_is_shown() {
     machines.fails(NO_ROUTE);
     drops(&machines, &mut runtime, &id);
     let mut waits = Vec::new();
+    until_waits(&mut runtime, &id);
+    assert_eq!(told(&runtime), 1);
     for _ in 0..9 {
         let wait = until_waits(&mut runtime, &id);
         waits.push(wait / 1_000);
@@ -168,7 +171,8 @@ fn the_waits_grow_to_five_minutes_and_one_notice_is_shown() {
         });
     }
     assert_eq!(waits, [4, 8, 16, 32, 64, 128, 256, 300, 300]);
-    assert_eq!(told(&runtime), 1);
+    until_waits(&mut runtime, &id);
+    assert_eq!(told(&runtime), 0, "it was told again");
 }
 
 #[test]
@@ -205,11 +209,11 @@ fn a_press_tries_also_without_a_network() {
 }
 
 #[test]
-fn whoever_comes_back_does_not_wait_and_the_waits_begin_anew() {
+fn a_network_that_is_back_is_not_waited_for_and_the_waits_begin_anew() {
     let (machines, mut runtime, id) = unasked();
     machines.fails(NO_ROUTE);
     drops(&machines, &mut runtime, &id);
-    for wake in [Wake::Seen, Wake::Slept, Wake::Network] {
+    for wake in [Wake::Slept, Wake::Network] {
         for expected in [4_000, 8_000] {
             // After the first wake the first wait is one of two seconds.
             let wait = until_waits(&mut runtime, &id);
@@ -227,7 +231,85 @@ fn whoever_comes_back_does_not_wait_and_the_waits_begin_anew() {
         });
         assert_eq!(until_waits(&mut runtime, &id), 2_000);
     }
+}
+
+/// Lets so many tries fail. The wait after the last one.
+fn fail(runtime: &mut Runtime<App>, id: &str, times: usize) -> i64 {
+    for _ in 0..times {
+        let wait = until_waits(runtime, id);
+        passes(wait);
+        until(runtime, "the next try", |runtime| {
+            runtime.state.ssh.next_try(id) != Some(clock())
+        });
+    }
+    until_waits(runtime, id)
+}
+
+/// A network that drops the connection and lets nobody in for a while.
+#[test]
+fn a_connection_that_is_closed_before_the_sign_in_is_tried_until_it_is_there() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails("Connection closed by 192.0.2.7 port 22\n");
+    drops(&machines, &mut runtime, &id);
+    assert_eq!(until_waits(&mut runtime, &id), 4_000);
+    let (title, _) = banner(&runtime);
+    assert!(title.ends_with("is reconnecting"), "{title}");
     assert_eq!(told(&runtime), 1);
+    let wait = fail(&mut runtime, &id, 6);
+    assert_eq!(wait, 256_000);
+    assert_eq!(told(&runtime), 0, "it was told again");
+    machines.asks(&[]);
+    passes(wait);
+    until(&mut runtime, "the connection", connected);
+}
+
+/// Some servers refuse a sign-in in the words of a network that fails, and shut out who comes often.
+#[test]
+fn a_look_at_the_window_tries_at_most_every_half_minute_and_the_waits_go_on() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(NO_ROUTE);
+    drops(&machines, &mut runtime, &id);
+    assert_eq!(fail(&mut runtime, &id, 4), 64_000);
+    let tries = machines.sign_ins();
+    for _ in 0..3 {
+        passes(9_000);
+        runtime.state.woke(Wake::Seen);
+        some_frames(&mut runtime);
+    }
+    assert_eq!(machines.sign_ins(), tries);
+    assert_eq!(left(&runtime, &id), Some(37_000));
+    passes(3_000);
+    runtime.state.woke(Wake::Seen);
+    until(&mut runtime, "a try at once", |_| {
+        machines.sign_ins() > tries
+    });
+    assert_eq!(until_waits(&mut runtime, &id), 128_000);
+}
+
+#[test]
+fn a_network_that_changes_during_a_try_begins_another_one_and_the_waits() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(NO_ROUTE);
+    drops(&machines, &mut runtime, &id);
+    let wait = fail(&mut runtime, &id, 4);
+    let tries = machines.sign_ins();
+    machines.hangs();
+    passes(wait);
+    until(&mut runtime, "the try", |_| machines.sign_ins() > tries);
+    // Several changes at once are one.
+    for _ in 0..3 {
+        passes(500);
+        runtime.state.woke(Wake::Network);
+        some_frames(&mut runtime);
+    }
+    assert_eq!(machines.sign_ins(), tries + 1);
+    assert!(runtime.state.ssh.connecting(&id));
+
+    passes(1_000);
+    machines.fails(NO_ROUTE);
+    runtime.state.woke(Wake::Network);
+    assert_eq!(until_waits(&mut runtime, &id), 2_000);
+    assert_eq!(machines.sign_ins(), tries + 2);
 }
 
 #[test]
@@ -257,13 +339,22 @@ fn the_button_makes_a_new_connection_at_once() {
 #[test]
 fn the_button_also_helps_where_only_the_server_has_gone() {
     let (machines, mut runtime, id) = unasked();
+    passes(HOUR);
+    some_frames(&mut runtime);
+    let tries = machines.sign_ins();
     machines.stop_server();
     until(&mut runtime, "its end", |runtime| !connected(runtime));
-    assert!(runtime.state.ssh.linked(&id));
-    passes(20_000);
     some_frames(&mut runtime);
+    // It was there for an hour, and is away for a moment: nobody signs in for that.
+    passes(3_000);
+    runtime.state.retry_connection();
+    some_frames(&mut runtime);
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(machines.sign_ins(), tries);
+    passes(7_000);
     runtime.state.retry_connection();
     until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries + 1);
 }
 
 /// `ssh` would notice it only after 45 seconds.

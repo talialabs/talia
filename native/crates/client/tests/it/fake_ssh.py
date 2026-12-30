@@ -126,6 +126,12 @@ def ask(words):
     return status, answer.decode()
 
 
+if master and scenario.get("hangs"):
+    # Until the app gives it up, or ends.
+    app = os.getppid()
+    while os.getppid() == app:
+        select.select([], [], [], 0.05)
+    sys.exit(255)
 if master:
     says = scenario.get("says_of", {}).get(destination, scenario.get("says"))
     if says:

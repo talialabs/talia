@@ -172,6 +172,37 @@ fn ssh_behind_another_way_is_tried_until_one_of_them_is_there() {
     until_looked(&mut runtime, "SSH", is_at(&origin));
 }
 
+/// A computer that comes home: its address answers in a moment, and nobody is to type a password for
+/// that. When it does answer, the question goes.
+#[test]
+fn ssh_that_may_ask_waits_for_the_other_ways_after_a_wake_and_goes_when_one_is_there() {
+    let (_stage, door, ssh, _origin, mut runtime) = with_ssh();
+    let at = ssh.folder.path();
+    let is = |scenario: serde_json::Value| {
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    };
+    is(json!({ "says": "ssh: connect to host workshop port 22: Network is unreachable" }));
+    goes_away(&mut runtime, &door);
+    passes(3_000);
+    until(&mut runtime, "the wait for the next try", |runtime| {
+        runtime.state.ssh.next_try(MACHINE).is_some()
+    });
+    is(json!({ "home": at.join("there"), "asks": [["me@workshop's password: ", "made-up"]] }));
+    runtime.state.woke(talia_native_client::Wake::Network);
+    some_frames(&mut runtime);
+    passes(2_999);
+    some_frames(&mut runtime);
+    assert!(!is_begun(&runtime), "it was begun at once");
+    passes(1);
+    let asks = |runtime: &Runtime<App>| runtime.state.ssh.asked().is_some();
+    until(&mut runtime, "the question", asks);
+
+    door.opens();
+    until_looked(&mut runtime, "its own way", is_over(&door));
+    some_frames(&mut runtime);
+    assert!(!asks(&runtime) && !is_begun(&runtime), "nobody needs it");
+}
+
 #[test]
 fn ssh_that_is_put_first_is_begun_also_after_it_failed() {
     let (stage, door, ssh, origin, mut runtime) = with_ssh();

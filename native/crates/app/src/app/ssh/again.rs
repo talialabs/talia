@@ -6,6 +6,8 @@
 //! failed try that asked anything is the last one until a button is pressed, and one that failed for no
 //! known reason is followed by another only where the last connection asked nothing.
 
+use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -22,9 +24,14 @@ use super::{Behind, Purpose, State};
 
 /// No wait is longer. One that is, is of a clock that was set back.
 const LONGEST: Millis = 300_000;
-/// A connection that is there for so long, with a server that is not reached over it, has had its
-/// time: a press makes another one.
-const FRESH: Millis = 10_000;
+/// A connection over which the server is not reached for so long has had its time: a press makes
+/// another one.
+const LOST: Millis = 10_000;
+/// A look at the window begins no try so soon after the last one: a server that refuses the sign-in
+/// may close the connection without saying so, and shuts out who comes too often.
+const LOOKED: Millis = 30_000;
+/// Changes of the network come several at once. A try that began just now is on the new one.
+const BURST: Millis = 2_000;
 
 /// How long the server has to answer through a connection from before a sleep (upstream's
 /// `SSH_TUNNEL_READY_PROBE_TIMEOUT_MS`), or from before the network changed, which upstream leaves to
@@ -45,8 +52,12 @@ pub(super) struct Tries {
     state: Standing,
     /// When the next try comes, while one is waited for.
     at: Option<Millis>,
+    /// When the last try began, or failed.
+    tried: Option<Millis>,
     /// Since when the connection is there.
     up: Option<Millis>,
+    /// Since when its server is not reached over the connection that is there.
+    lost: Option<Millis>,
     /// Why the last one ended or failed.
     why: Option<Failure>,
     /// The computer woke up, or somebody came back, while a try ran.
@@ -70,7 +81,9 @@ impl Tries {
         Self {
             state: Standing::START,
             at: None,
+            tried: None,
             up: None,
+            lost: None,
             why: None,
             woken: false,
             eased: false,
@@ -78,11 +91,23 @@ impl Tries {
         }
     }
 
-    /// For a scene.
+    /// From the beginning, for the same end of the connection.
+    pub(super) fn after(before: Option<&Self>) -> Self {
+        Self {
+            why: before.and_then(|before| before.why.clone()),
+            told: before.is_some_and(|before| before.told),
+            ..Self::new()
+        }
+    }
+
+    pub(super) fn begins(&mut self, now: Millis) {
+        self.tried = Some(now);
+    }
+
+    /// For a scene. Without its time: nothing is to begin in one.
     pub(super) fn assumed(told: &Told) -> Self {
         Self {
             state: told.state.clone(),
-            at: told.at,
             why: told.why.clone(),
             ..Self::new()
         }
@@ -125,6 +150,7 @@ impl Tries {
     }
 
     fn failed(&mut self, reason: Failure, now: Millis, chance: f64) {
+        self.tried = Some(now);
         let is_later = matches!(self.state, Standing::Connecting { failures } if failures > 0);
         // Once, so that somebody who comes and goes does not take the waits away.
         self.eased = std::mem::take(&mut self.woken) && !self.eased && is_later;
@@ -296,8 +322,8 @@ impl App {
         true
     }
 
-    /// The network or the computer is back, or the person: what waits is tried at once, and the waits
-    /// begin anew. What was given up stays so.
+    /// The network or the computer is back: what waits is tried at once, and the waits begin anew. When
+    /// it is the person who is back it is tried, too, but the waits go on. What was given up stays so.
     pub(in crate::app) fn ssh_woke(&mut self, wake: Wake) {
         if self.is_offline() {
             // The banner says so.
@@ -308,40 +334,107 @@ impl App {
         }
         self.ssh_looks(wake);
         let now = self.time();
-        let mut begins = Vec::new();
+        // What may ask for a password gives the other ways to the machine their time first.
+        let gives_way: HashSet<String> = { self.ssh.tries.keys() }
+            .filter(|id| self.is_ssh_behind(id) && !self.ssh.unasked.contains(*id))
+            .cloned()
+            .collect();
+        let (mut begins, mut behind) = (Vec::new(), Vec::new());
         for (id, tries) in &mut self.ssh.tries {
+            let since = tries.tried.map(|at| now - at);
+            let is_within = |time: Millis| since.is_some_and(|since| (0..time).contains(&since));
             match tries.state {
+                // Somebody who comes and goes is no reason to think that the machine is back.
+                Standing::Waiting { .. } if wake == Wake::Seen => {
+                    if !is_within(LOOKED) && !gives_way.contains(id) {
+                        tries.follow(Event::Due, now, 0.0);
+                        begins.push(id.clone());
+                    }
+                }
+                Standing::Waiting { .. } if gives_way.contains(id) => behind.push(id.clone()),
                 Standing::Waiting { .. } => {
                     tries.follow(Event::RetryNow, now, 0.0);
                     begins.push(id.clone());
                 }
+                Standing::Connecting { .. } if wake == Wake::Seen => {}
+                Standing::Connecting { .. } if wake == Wake::Network && is_within(BURST) => {
+                    tries.woken = true;
+                }
                 Standing::Connecting { .. } => {
-                    let is_stale = |attempt: &super::Attempt| {
-                        attempt.purpose == Purpose::Again(id.clone()) && !attempt.is_on_its_way()
-                    };
-                    let before = self.ssh.attempts.len();
                     // One that has yet to get there began on the network of before.
-                    if matches!(wake, Wake::Slept | Wake::Network) {
-                        self.ssh.attempts.retain(|attempt| !is_stale(attempt));
-                    }
-                    if self.ssh.attempts.len() < before {
-                        begins.push(id.clone());
-                    } else {
-                        tries.woken = true;
+                    let again = Purpose::Again(id.clone());
+                    let mut dropped = None;
+                    self.ssh.attempts.retain(|attempt| {
+                        let is_stale = attempt.purpose == again && !attempt.is_on_its_way();
+                        if is_stale {
+                            dropped = Some(attempt.wanted);
+                        }
+                        !is_stale
+                    });
+                    match dropped {
+                        None => tries.woken = true,
+                        Some(false) if gives_way.contains(id) => behind.push(id.clone()),
+                        Some(wanted) => {
+                            if wanted {
+                                self.ssh.wanted.insert(id.clone());
+                            }
+                            *tries = Tries::after(Some(tries));
+                            begins.push(id.clone());
+                        }
                     }
                 }
                 Standing::Connected { .. } | Standing::Blocked { .. } => {}
             }
         }
-        if begins.is_empty() {
+        if begins.is_empty() && behind.is_empty() {
             return;
         }
         for id in &begins {
             self.ssh_notes(id, "the network, the computer or the person is back");
         }
+        for id in behind {
+            self.ssh_notes(
+                &id,
+                "something is back: the other ways have their time first",
+            );
+            let tries = Tries::after(self.ssh.tries.get(&id));
+            self.ssh.tries.insert(id.clone(), tries);
+            self.ssh.behind.insert(id, Behind::Good);
+        }
         self.ssh.due.extend(begins);
         if let Some(waker) = &self.waker {
             waker();
+        }
+    }
+
+    /// A machine that is reached another way needs none of the tries that nobody pressed for, nor an
+    /// answer to what one of them asks. One that is signed in goes on, and one whose answer is being
+    /// typed: the rest of a password would go somewhere else.
+    pub(super) fn ssh_drops_unneeded(&mut self) {
+        let is_idle = |attempt: &&super::Attempt| {
+            let is_typed = { attempt.asked.as_ref() }.is_some_and(|it| !it.answer.text.is_empty());
+            !attempt.wanted && !is_typed && !attempt.signed_in.load(Ordering::Relaxed)
+        };
+        let tried =
+            { self.ssh.attempts.iter() }
+                .filter(is_idle)
+                .filter_map(|attempt| match &attempt.purpose {
+                    Purpose::Again(id) => Some(id),
+                    _ => None,
+                });
+        let due = { self.ssh.due.iter() }.filter(|id| !self.ssh.wanted.contains(*id));
+        let unneeded: Vec<String> = tried
+            .chain(due)
+            .filter(|id| self.is_ssh_behind(id) && self.is_carried_without_ssh(id))
+            .cloned()
+            .collect();
+        for id in unneeded {
+            let again = Purpose::Again(id.clone());
+            self.ssh.attempts.retain(|attempt| attempt.purpose != again);
+            self.ssh.due.retain(|due| *due != id);
+            self.ssh.tries.remove(&id);
+            self.ssh_notes(&id, "given up: the machine is reached another way");
+            self.ssh.behind.insert(id, Behind::Good);
         }
     }
 
@@ -448,11 +541,11 @@ impl App {
     }
 
     /// A connection whose `ssh` still runs, but over which the server was not reached for a while: a
-    /// network that went without a word, or a server that ended. False when it is good, or new, or
-    /// is needed by an update.
+    /// network that went without a word, or a server that ended. False when that is not long ago (the
+    /// client alone tries again then), or an update needs it.
     fn ssh_lets_go_of_dead(&mut self, environment_id: &str) -> bool {
-        let up = { self.ssh.tries.get(environment_id) }.and_then(|tries| tries.up);
-        let is_new = up.is_none_or(|up| (0..FRESH).contains(&(self.time() - up)));
+        let lost = { self.ssh.tries.get(environment_id) }.and_then(|tries| tries.lost);
+        let is_new = lost.is_none_or(|lost| (0..LOST).contains(&(self.time() - lost)));
         if is_new || self.ssh_is_used(environment_id) {
             return false;
         }
@@ -481,10 +574,14 @@ impl App {
     /// Tells the screens of the machines that have no other way how it is with SSH: what their client
     /// sees is only the door on this computer. True when one says something else now.
     pub(super) fn ssh_tells(&mut self) -> bool {
-        let is_offline = self.is_offline();
+        let (is_offline, now) = (self.is_offline(), self.time());
         let mut changed = false;
         let ids: Vec<String> = self.ssh.held.keys().cloned().collect();
         for id in ids {
+            let is_lost = self.ssh.linked(&id) && !self.ssh_is_used(&id);
+            if let Some(tries) = self.ssh.tries.get_mut(&id) {
+                tries.lost = is_lost.then(|| tries.lost.unwrap_or(now));
+            }
             let is_only = { self.machines.ways.get(&id) }.is_none_or(|ways| ways.len() < 2);
             let tries = self.ssh.tries.get(&id);
             let told = tries

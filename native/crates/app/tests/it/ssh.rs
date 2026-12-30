@@ -82,6 +82,13 @@ impl Machines {
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
 
+    /// From now on a connection that is begun neither gets there nor fails.
+    pub(crate) fn hangs(&self) {
+        let at = self.folder.path();
+        let scenario = json!({ "home": at.join("there"), "hangs": true });
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    }
+
     /// A second machine, `box2`, which asks nothing either. `says`: why it is not reached.
     pub(crate) fn beside(&self, says: Option<&str>) {
         let at = self.folder.path();

@@ -23,19 +23,13 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("ssh-many-dark", |app| many(app, true)),
     ("ssh-away", |app| banner(app, false, no_route())),
     ("ssh-away-dark", |app| banner(app, true, no_route())),
-    ("ssh-away-details", |app| {
-        banner(app, false, no_route());
-        with_details(app, None);
-    }),
+    ("ssh-away-details", |app| in_full(app, no_route())),
     ("ssh-no-network", |app| banner(app, false, no_network())),
     ("ssh-no-network-dark", |app| banner(app, true, no_network())),
     ("ssh-gave-up", |app| banner(app, false, cancelled())),
     ("ssh-gave-up-dark", |app| banner(app, true, cancelled())),
     ("ssh-refused", |app| banner(app, false, refused())),
-    ("ssh-refused-details", |app| {
-        banner(app, false, refused());
-        with_details(app, None);
-    }),
+    ("ssh-refused-details", |app| in_full(app, refused())),
     ("ssh-row-away", |app| in_row(app, no_route())),
     ("ssh-row-gave-up", |app| in_row(app, cancelled())),
 ];
@@ -96,6 +90,18 @@ fn banner(app: &mut App, dark: bool, mut told: Told) {
     told.at = told.at.map(|after| app.now + after);
     if let Some(main) = app.main_mut() {
         main.told_of_ssh(Some(told));
+    }
+}
+
+/// The banner, opened, with its details.
+fn in_full(app: &mut App, told: Told) {
+    banner(app, false, told);
+    with_details(app, None);
+    let now = app.now;
+    if let Some(main) = app.main_mut()
+        && let Some(face) = main.pill_face(now)
+    {
+        main.turn_pill(face.about);
     }
 }
 
