@@ -374,9 +374,9 @@ mod tests {
             }
             assert_eq!(bytes, file[at..at + bytes.len()]);
         }
-        let held: usize = { parts.got.lock().expect("parts").iter() }
-            .map(|part| part.1.len())
-            .sum();
+        let got = parts.got.lock().expect("parts");
+        let held: usize = got.iter().map(|part| part.1.len()).sum();
+        drop(got);
         assert!(held < 4_500_000, "{held}");
         assert_eq!(parts.read_so_far(), 6_000_000);
         let before = asked.lock().expect("notes").len();
