@@ -47,6 +47,8 @@ const CASES = {
   // At the edge, not over a thread: its card would open by the clock on the wall, in another frame each time.
   list: { scene: "scroll-list", input: over(9, 500, 0.4, minus(flick(60))), seconds: 2.8 },
   rest: { scene: "scroll", input: [], seconds: 3 },
+  // The page with the older messages comes in the middle of a flick, in frame 96 (0.8 s).
+  page: { scene: "scroll-page", input: events("timeline", 0.4, flick(90)), seconds: 2.8, env: { TALIA_PAGE: "96" }, comes: 96 },
   plain: { scene: "very-long", input: events("timeline", 0.4, flick(90)), seconds: 2.8 },
 };
 const cases = values.cases.split(",");
@@ -96,13 +98,13 @@ async function costs(name) {
   const from = Math.round((CASES[name].from ?? CASES[name].input[0]?.t ?? 0.4) * hz);
   return all.map((runs, n) => {
     const count = Math.min(...runs.map((one) => one.length));
-    const sum = ({ frame, ...stages }) => Object.values(stages).reduce((a, b) => a + b, 0);
+    const sum = ({ frame, views, ...stages }) => Object.values(stages).reduce((a, b) => a + b, 0);
     const frames = [];
     for (let at = from; at < count; at += 1) {
       const same = runs.map((one) => one[at]);
       const stages = {};
-      for (const stage of new Set(same.flatMap((one) => Object.keys(one)))) if (stage !== "frame") stages[stage] = middle(same.map((one) => one[stage] ?? 0));
-      frames.push({ at, us: middle(same.map(sum)), stages });
+      for (const stage of new Set(same.flatMap((one) => Object.keys(one)))) if (stage !== "frame" && stage !== "views") stages[stage] = middle(same.map((one) => one[stage] ?? 0));
+      frames.push({ at, us: middle(same.map(sum)), views: middle(same.map((one) => one.views ?? 0)), stages });
     }
     // The middle frame of each run by itself: how far the runs are apart is the noise.
     const each = runs.map((one) => middle(one.slice(from).map(sum)));
@@ -125,6 +127,13 @@ function say(name, results) {
       return Object.entries(sums).sort((a, b) => b[1] - a[1]).filter(([, us]) => us > 30).map(([stage, us]) => `${stage} ${ms(us).trim()}`).join(", ");
     };
     console.log(`          all frames: ${shares(frames)}\n          slowest 5%: ${shares(slow)}\n          the whole run: processor ${cpu.toFixed(2)} s, most memory ${mb.toFixed(0)} MB`);
+    // The frame that lays in the page, and the longest of the twenty after it.
+    const { comes } = CASES[name];
+    if (comes === undefined) return;
+    const near = frames.filter(({ at }) => at >= comes - 1 && at <= comes + 22);
+    const laid = near.reduce((a, b) => ((b.stages.Poll ?? 0) > (a.stages.Poll ?? 0) ? b : a));
+    const next = near.filter(({ at }) => at > laid.at).reduce((a, b) => (b.us > a.us ? b : a));
+    for (const [words, one] of [["the page's frame", laid], ["longest after it", next]]) console.log(`          ${words} (${one.at}):${ms(one.us)}, the view made ${one.views} times: ${shares([one])}`);
   });
 }
 

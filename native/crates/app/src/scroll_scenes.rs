@@ -8,7 +8,8 @@ use talia_native_client::Beside;
 use talia_native_client::output::{Detail, Fetch, Styled};
 use talia_native_client::shell::ShellFold;
 use talia_native_client::tabs::Direction;
-use talia_native_client::thread::{Item, Kind, RunStatus, Status, Tool, ToolKind};
+use talia_native_client::thread::agent::Record;
+use talia_native_client::thread::{Item, Kind, Older, RunStatus, Status, Tool, ToolKind};
 use talia_native_client::wire::ShellItem;
 
 use crate::app::{App, Main};
@@ -21,6 +22,7 @@ pub const ALL: &[(&str, Scene)] = &[
     ("scroll-writes", |app| mixed(app, false, false, true)),
     ("scroll-panes", panes),
     ("scroll-list", list),
+    ("scroll-page", page),
 ];
 
 const TURNS: usize = 80;
@@ -349,6 +351,63 @@ fn list(app: &mut App) {
     let Some(main) = app.main_mut() else { return };
     let mut view = main.view.clone();
     view.shell = Arc::new(fold.view());
+    main.show_at_once(view);
+}
+
+/// The rows of [`list`], and forty subagents that have reported at length. Of the thread only the last half of its turns is
+/// loaded: [`page_comes`] brings the others.
+fn page(app: &mut App) {
+    list(app);
+    let mut dice = Dice(5);
+    let records = (0..40).filter_map(|at| {
+        let result = format!("{}\n\n{}\n{}", dice.prose(), dice.list(8), dice.prose());
+        serde_json::from_value::<Record>(json!({
+            "id": format!("agent-{at}"), "threadId": "t1", "runId": "r70", "status": "completed",
+            "origin": "provider_native", "driver": "claudeAgent", "childThreadId": format!("child-{at}"),
+            "title": dice.line(4), "result": result,
+            "startedAt": "2026-12-21T10:00:00Z", "completedAt": "2026-12-21T10:04:00Z",
+        }))
+        .ok()
+        .map(Arc::new)
+    });
+    let records: Arc<[Arc<Record>]> = records.collect();
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    let Some(mut thread) = view.thread.as_deref().cloned() else {
+        return;
+    };
+    let first = format!("ask-{}", TURNS / 2);
+    let from = thread.items.iter().position(|item| item.id == first);
+    thread.items = thread.items[from.unwrap_or(0)..].into();
+    thread.older = Older::More;
+    thread.subagents = records;
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
+/// The page with the turns that [`page`] leaves out, for a measurement.
+pub fn page_comes(app: &mut App) {
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    let Some(mut thread) = view.thread.as_deref().cloned() else {
+        return;
+    };
+    let mut dice = Dice(1);
+    let mut items = Vec::new();
+    for turn in 0..TURNS / 2 {
+        let run = format!("r{turn}");
+        items.push(asked(&mut dice, turn, &run));
+        items.extend(steps(&mut dice, turn, &run));
+        items.push(answer(
+            &format!("answer-{turn}"),
+            &run,
+            &said(&mut dice, turn),
+        ));
+    }
+    items.extend(thread.items.iter().cloned());
+    thread.items = items.into();
+    thread.older = Older::None;
+    view.thread = Some(Arc::new(thread));
     main.show_at_once(view);
 }
 

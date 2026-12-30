@@ -2,7 +2,9 @@
 //! nothing of this runs. `scripts/scroll-frames` plays a scene with it, without a window.
 //!
 //! The time of a stage is without the stages inside it, in microseconds of the wall clock on the window's thread.
+//! `views` is how often the view was made for that frame.
 //! `TALIA_WRITES=1`: the agent of the scene writes on meanwhile, a few words every sixth frame.
+//! `TALIA_PAGE=100`: the page before what the scene has loaded comes after frame 100.
 
 use std::fs::File;
 use std::io::{BufWriter, Write as _};
@@ -11,7 +13,7 @@ use std::time::Instant;
 use rune::{App as Host, FrameStage, StageBoundary};
 
 use crate::app::App;
-use crate::scroll_scenes::write_on;
+use crate::scroll_scenes::{page_comes, write_on};
 
 #[derive(Default)]
 struct Frame {
@@ -23,6 +25,7 @@ struct Frame {
     /// The stages that are open, the innermost last.
     open: Vec<FrameStage>,
     since: Option<Instant>,
+    views: u32,
 }
 
 impl Frame {
@@ -49,7 +52,11 @@ impl Frame {
         let stages: Vec<_> = { spent.iter() }
             .map(|(stage, us)| format!("\"{stage:?}\":{us:.1}"))
             .collect();
-        format!("{{\"frame\":{number},{}}}", stages.join(","))
+        let views = std::mem::take(&mut self.views);
+        format!(
+            "{{\"frame\":{number},\"views\":{views},{}}}",
+            stages.join(",")
+        )
     }
 }
 
@@ -64,6 +71,8 @@ pub(crate) fn recorded(host: Host<App>) -> Host<App> {
     };
     let mut out = BufWriter::new(file);
     let writes = std::env::var_os("TALIA_WRITES").is_some();
+    let page = std::env::var("TALIA_PAGE").ok();
+    let page: Option<u64> = page.and_then(|frame| frame.parse().ok());
     let handle = host.handle();
     let (mut frame, mut number, mut current) = (Frame::default(), 0, None);
     host.on_frame_stage(move |event| {
@@ -78,6 +87,9 @@ pub(crate) fn recorded(host: Host<App>) -> Host<App> {
                     let count = usize::try_from(number).unwrap_or(0);
                     handle.update(move |app, _| write_on(app, count));
                 }
+                if page == Some(number) {
+                    handle.update(|app, _| page_comes(app));
+                }
             }
             current = event.seq();
         }
@@ -86,7 +98,10 @@ pub(crate) fn recorded(host: Host<App>) -> Host<App> {
         }
         frame.passed(event.at());
         match event.boundary() {
-            StageBoundary::Begin => frame.open.push(event.stage()),
+            StageBoundary::Begin => {
+                frame.views += u32::from(event.stage() == FrameStage::View);
+                frame.open.push(event.stage());
+            }
             StageBoundary::End => {
                 frame.open.pop();
             }
