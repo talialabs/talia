@@ -112,6 +112,7 @@ impl Cause {
             Self::ProofRejected => "dpop_proof_rejected",
             Self::NotLinked => "not_linked",
             Self::ServiceError => "relay_error",
+            Self::ServerError => "server_error",
             Self::TunnelPending => "tunnel_pending",
             Self::TunnelNotEnabled => "tunnel_not_enabled",
             Self::ApprovalPending => "approval_pending",
