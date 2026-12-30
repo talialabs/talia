@@ -10,6 +10,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::Checks;
 use talia_native_client::time::Millis;
 use talia_native_client::upkeep::background::{Activity, Interval};
+use talia_native_client::usage::Provider;
 use talia_native_client::usage::pools::{self, Overdue, Segment};
 
 use super::pages::Page;
@@ -299,6 +300,25 @@ impl Resets {
         self.stirred = true;
     }
 
+    /// Whether something is overdue of the machine's own accounts, and of those of its sources.
+    fn saw(&mut self, overdue: &[Overdue], now: Millis) -> [bool; 2] {
+        [true, false].map(|own| {
+            let theirs = overdue.iter().filter(|one| one.instance.is_some() == own);
+            let Some(reset) = theirs.map(|one| one.reset).max() else {
+                return false;
+            };
+            let ladder = if own {
+                &mut self.own
+            } else {
+                &mut self.sources
+            };
+            if ladder.saw(reset, now) {
+                self.refused = false;
+            }
+            true
+        })
+    }
+
     /// A reading is asked for, whatever for: of the accounts the machine is signed in to, or of
     /// `all`.
     pub(super) fn asked(&mut self, now: Millis, all: bool) {
@@ -378,32 +398,38 @@ impl Main {
         }
     }
 
+    /// Before a reading that is not for a reset: one that passed while nobody looked begins its own
+    /// steps with it, and does not go on with those of the reset before.
+    pub(super) fn see_resets(&mut self, hidden: &[Provider], now: Millis) {
+        if self.usage.limits_refreshing {
+            return;
+        }
+        let hidden: Vec<&str> = hidden.iter().map(|one| one.driver()).collect();
+        let overdue = pools::overdue(self.server_config().value(), &hidden, now);
+        self.usage.resets.saw(&overdue, now);
+    }
+
     /// Has them read again when it is time for it.
     fn follow_resets(&mut self, overdue: &[Overdue], now: Millis) {
         let by_server = self.reads_after_reset();
         let hub = pools::hub_read(self.server_config().value());
-        let latest = |own: bool| {
-            let theirs = overdue.iter().filter(|one| one.instance.is_some() == own);
-            theirs.map(|one| one.reset).max()
-        };
         let resets = &mut self.usage.resets;
-        let own = latest(true).and_then(|reset| {
-            if resets.own.saw(reset, now) {
-                resets.refused = false;
-            }
+        let [own, sources] = resets.saw(overdue, now);
+        let own = if own {
             resets.own.next(by_server, APART)
-        });
-        let sources = latest(false).and_then(|reset| {
-            if resets.sources.saw(reset, now) {
-                resets.refused = false;
-            }
-            let apart = if hub.is_some() { HUB_APART } else { APART };
-            let at = resets.sources.next(false, apart)?;
-            Some(match hub {
-                // A clock of another machine that is ahead does not hold it up for long.
-                Some(read) => at.max(read.min(now) + HUB_APART),
-                None => at,
-            })
+        } else {
+            None
+        };
+        let apart = if hub.is_some() { HUB_APART } else { APART };
+        let sources = if sources {
+            resets.sources.next(false, apart)
+        } else {
+            None
+        };
+        let sources = sources.map(|at| match hub {
+            // A clock of another machine that is ahead does not hold it up for long.
+            Some(read) => at.max(read.min(now) + HUB_APART),
+            None => at,
         });
         if resets.refused {
             return;

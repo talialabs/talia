@@ -266,46 +266,4 @@ mod tests {
         let next = reset + 5 * 3_600_000;
         assert_eq!(tries.due(next, next, "home"), Some(next + AFTER));
     }
-
-    /// The readings of an hour that all name the reset `names` says.
-    fn hour(names: impl Fn(i64) -> i64) -> usize {
-        let start = 100 * 3_600_000;
-        let mut tries = Tries::default();
-        let (mut now, mut reset, mut count) = (start, start, 0);
-        while now < start + 3_600_000 {
-            if reset > now {
-                now = reset;
-                continue;
-            }
-            let due = tries.due(reset, now, "home").unwrap();
-            if due > now {
-                now = due;
-                continue;
-            }
-            count += 1;
-            assert!(count < 1_000, "it goes round");
-            let cause = reset;
-            reset = names(now);
-            let passed = Some(reset).filter(|at| *at <= now);
-            let reset = passed.unwrap_or(cause).max(cause);
-            tries.ended(reset, now, Some("home".to_owned()), false);
-        }
-        count
-    }
-
-    #[test]
-    fn no_time_a_provider_names_makes_it_go_round() {
-        assert_eq!(hour(|_| 100 * 3_600_000), 18, "ever the old one");
-        assert!(hour(|now| now + 3_000) <= 19, "a moment ahead");
-        assert!(hour(|now| now - 3_000) <= 19, "a moment ago");
-        // Now one, now the other.
-        let swings = |now: i64| {
-            now - if now / 1_000 % 2 == 0 {
-                60_000
-            } else {
-                1_500_000
-            }
-        };
-        assert!(hour(swings) <= 19, "to and fro");
-    }
 }

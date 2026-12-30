@@ -34,6 +34,8 @@ fn iso(millis: i64) -> String {
 enum Finds {
     Fails,
     Window(u8, Option<i64>),
+    /// A reset this long after the reading, or before it.
+    Near(fn(i64) -> i64),
 }
 
 struct Script {
@@ -53,7 +55,12 @@ impl Script {
         } else {
             finds[0]
         };
+        let found = match found {
+            Finds::Near(after) => Finds::Window(100, Some(now + after(now))),
+            other => other,
+        };
         match found {
+            Finds::Near(_) => unreachable!("it was made a window"),
             Finds::Fails => json!({"checkedAt": iso(now), "windows": [],
                 "unavailable": {"reason": "probeFailed"}}),
             Finds::Window(used, resets) => {
@@ -334,6 +341,32 @@ async fn an_hour_of_readings_that_bring_nothing_has_a_bound() {
         assert_eq!(asked.len(), 18, "{finds:?}");
         server.at(RESET + 120 * MINUTE - 1).await;
         assert_eq!(server.asked().len(), 12, "{finds:?}");
+        server.end().await;
+    }
+}
+
+/// Whatever time a provider names each time, near to the reading.
+#[tokio::test]
+async fn no_time_a_provider_names_makes_it_go_round() {
+    let swings: fn(i64) -> i64 = |now| {
+        if now / 1000 % 2 == 0 {
+            -MINUTE
+        } else {
+            -25 * MINUTE
+        }
+    };
+    let ahead: fn(i64) -> i64 = |_| 3_000;
+    let ago: fn(i64) -> i64 = |_| -3_000;
+    for (names, near) in [
+        ("a moment ahead", ahead),
+        ("a moment ago", ago),
+        ("to and fro", swings),
+    ] {
+        let first = Finds::Window(100, Some(RESET));
+        let server = Server::start(true, true, &[first, Finds::Near(near)]).await;
+        server.at(RESET + 60 * MINUTE - 1).await;
+        let asked = server.asked();
+        assert!((12..=19).contains(&asked.len()), "{names}: {asked:?}");
         server.end().await;
     }
 }

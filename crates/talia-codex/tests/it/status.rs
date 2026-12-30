@@ -83,6 +83,20 @@ async fn a_codex_that_is_too_old_is_refused() {
     );
 }
 
+/// Limits that could not be read are not limits that there are none of.
+#[tokio::test]
+async fn a_home_that_cannot_be_made_is_a_failed_reading() {
+    let home = tempfile::tempdir().unwrap();
+    let (factory, _codexes) = factory(home.path(), 0);
+    let config = json!({ "enabled": true,
+        "config": { "homePath": "~/.codex", "shadowHomePath": "~/.codex" } });
+    let status = factory.status(&from(json!("codex_work")), &config);
+    let limits = status.unwrap().unwrap().limits(0).await.unwrap();
+    assert_eq!(limits["unavailable"]["reason"], "probeFailed");
+    let message = limits["unavailable"]["message"].as_str().unwrap();
+    assert!(message.contains("must be different"), "{message}");
+}
+
 /// Codex works with a lock of its own, but its user has to know.
 #[tokio::test]
 async fn a_lock_that_is_not_shared_is_told() {

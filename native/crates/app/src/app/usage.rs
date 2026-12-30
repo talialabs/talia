@@ -365,7 +365,8 @@ impl Main {
         self.recall_usage_view();
         self.prices_opened_page();
         self.load_usage(now);
-        self.look_at_limits(now);
+        let hidden = self.usage.hidden.clone();
+        self.look_at_limits(now, &hidden);
         self.check_session();
     }
 
@@ -524,7 +525,8 @@ impl Main {
         self.keep_usage_view();
     }
 
-    pub(super) fn look_at_limits(&mut self, now: Millis) {
+    /// `hidden`: what the page leaves out, which may be another machine's.
+    pub(super) fn look_at_limits(&mut self, now: Millis, hidden: &[Provider]) {
         self.usage.limits_now = now;
         let rest = if self.limits_came_to_nothing() {
             self.usage.limits_rest - LIMITS_AGAIN + FAILED_AGAIN
@@ -532,7 +534,7 @@ impl Main {
             self.usage.limits_rest
         };
         if now >= rest {
-            self.refresh_limits(now, true);
+            self.refresh_limits(now, true, hidden);
         }
     }
 
@@ -554,8 +556,9 @@ impl Main {
         !now.is_empty() && now.iter().all(|(login, at)| before.get(login) == Some(at))
     }
 
-    /// Has the server read the limits again: `fresh` when the user asked.
-    pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
+    /// Has the server read the limits again: `fresh` when the user asked. `hidden`: as above.
+    pub fn refresh_limits(&mut self, now: Millis, automatic: bool, hidden: &[Provider]) {
+        self.see_resets(hidden, now);
         self.read_limits(now, !automatic, !automatic, Vec::new());
     }
 

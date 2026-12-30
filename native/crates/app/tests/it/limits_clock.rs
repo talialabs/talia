@@ -161,6 +161,48 @@ fn a_reset_that_has_passed_is_asked_after_until_a_reading_is_newer() {
 }
 
 #[test]
+fn a_reset_that_passed_while_the_page_was_closed_begins_its_own_steps() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .hide_usage_providers(vec![Provider::Claude]);
+    PASSED.store(96 * MINUTE + 1_000, SeqCst);
+    settle(&mut runtime);
+    done(&mut runtime);
+    for wait in [15_000, 30_000, 60_000, 60_000, 120_000] {
+        PASSED.fetch_add(wait, SeqCst);
+        settle(&mut runtime);
+        done(&mut runtime);
+    }
+    let count = asked(main_of(&runtime));
+    assert_eq!(count, 6);
+    let next = json!("2026-12-21T15:25:00.000Z");
+    read_again(&mut runtime, "2026-12-21T13:41:00.000Z", 1, next);
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_page());
+    PASSED.store(210 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), count, "nobody looks");
+    let before = sent(&runtime, REFRESH).len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_usage(scenes::NOW + PASSED.load(SeqCst));
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, REFRESH).len(), before + 1, "the page's own");
+    done(&mut runtime);
+    PASSED.fetch_add(14_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), count);
+    PASSED.fetch_add(1_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), count + 1);
+}
+
+#[test]
 fn a_server_that_reads_again_by_itself_is_left_to_it() {
     static PASSED: AtomicI64 = AtomicI64::new(0);
     let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
