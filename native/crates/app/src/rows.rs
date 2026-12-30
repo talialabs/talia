@@ -968,9 +968,9 @@ pub fn said(
                 }
             }
         });
-    let names = vec![name];
     let want = move |main: &mut Main| main.want_answer_media_of(shown_beside.as_deref(), &item);
-    media::in_sight(main, answer, names, want)
+    let answer = viewer::when_near(main, answer, name.clone(), want.clone());
+    media::in_sight(main, answer, vec![name], want)
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the

@@ -78,6 +78,7 @@ pub(crate) fn in_sight(
 /// seen.
 pub(crate) fn sent_in_sight(main: &Main, shown: El, ids: Vec<String>) -> El {
     let names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
+    let shown = viewer::sent_when_near(main, shown, &ids);
     in_sight(main, shown, names, move |main| {
         main.want_sent_pictures(&ids);
     })
@@ -630,6 +631,8 @@ pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>
     let name = name.map(|name| viewer::kept(beside.as_deref(), &format!("strip:{name}")));
     let names: Vec<String> = name.into_iter().collect();
     let want = move |main: &mut Main| main.want_pictures(beside.as_deref(), &entries);
+    let near = names.first().cloned().unwrap_or_default();
+    let pictures = viewer::when_near(main, pictures, near, want.clone());
     let pictures = in_sight(main, pictures, names, want);
     col().pb(8.0).child(pictures)
 }

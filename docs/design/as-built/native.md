@@ -4560,10 +4560,14 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   rows half a window ahead only. The web app's list makes them 250 to 375 points ahead, and its pictures with them.
 - From a server on this computer (the way in use is `Kind::Loopback`): the eight nearest above and below, two at a
   time, while none that is seen is on its way.
-- From any other one: nothing while the thread is only looked at. A scroll by hand gets the next one on the side it goes
-  to, two when it is faster than two screens a second, and nothing more 250 ms after it stops. Of those that come onto
-  the screen three are on their way at a time; the next waits and is asked for only if its row is still on the screen
-  when there is room. So a flick asks for few of those it passes.
+- From any other one: once those on the screen are here, those within 250 points above and below it
+  (`viewer::when_near`, a second observer with a margin), so that a first move from rest shows no empty box, and nothing
+  further while the thread is only looked at. T3 Code's list draws 250 points beyond (`drawDistance`), split by the
+  way it was last scrolled, 375 and 125; here it is 250 on both sides. A scroll by hand gets the next one on the side it
+  goes to, two when it is faster than two screens a second, and nothing more 250 ms after it stops. Of those that come
+  onto the screen three are on their way at a time; the next waits and is asked for only if its row is still on the
+  screen when there is room. So a flick asks for few of those it passes.
+- What an opened step shows gets no margin: it is got when it is seen.
 - A LAN address counts as another computer here on purpose, unlike in the check for a silent server: a VPN gives the
   same addresses over any line, and on a real home network a picture asked for late costs a few milliseconds.
 - The files stay in memory for all panes of a server, 96 MB of them; the pixels go with the thread. So a thread that is

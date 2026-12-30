@@ -28,6 +28,7 @@ use super::players::{self, Shelf};
 use super::tab_player::is_of_tab;
 use super::{Main, PaneId, settings};
 
+pub(crate) use ahead::{sent_when_near, when_near};
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
 
 /// Pictures this far to each side are got with the one that is shown.
@@ -203,6 +204,8 @@ pub struct Seen {
     scrolled: ahead::Scrolled,
     /// Pictures that came onto the screen and wait for room on the line.
     held: HashSet<String>,
+    /// What is near the screen with pictures that may not have been asked for.
+    near: ahead::Near,
     /// Rows are drawn again when it changes.
     version: u64,
 }

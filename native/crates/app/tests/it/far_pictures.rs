@@ -101,31 +101,52 @@ fn left_alone(origin: &str) -> (Runtime<App>, Vec<usize>) {
 }
 
 #[test]
-fn from_another_computer_nothing_is_got_ahead_of_who_only_looks() {
+fn from_another_computer_only_what_is_just_beyond_the_screen_is_got_ahead() {
+    // While those on the screen are on their way.
+    let first = asked(&opened(FAR));
     let (_, far) = left_alone(FAR);
     let (_, near) = left_alone(NEAR);
     let (top, count) = (far[0], far.len());
     assert!(count < 8, "{far:?}");
     assert_eq!(far, (top..PICTURES).collect::<Vec<_>>());
-    // A server on this computer: eight more above what is on the screen follow.
-    assert!(near.len() >= count + 8, "{near:?}");
+    // The highest of them is off the screen, and waited for those on it.
+    assert!(!first.is_empty() && !first.contains(&top), "{first:?}");
+    // A server on this computer: more above what is on the screen follow.
+    assert!(near.len() >= count + 6, "{near:?}");
     assert_eq!(near, (near[0]..PICTURES).collect::<Vec<_>>());
 }
 
 #[test]
-fn a_slow_scroll_gets_the_next_one_above_and_stops_with_it() {
+fn a_first_small_scroll_from_rest_shows_no_empty_box() {
+    let (mut runtime, _) = left_alone(FAR);
+    // Less than the margin, and the server says nothing more.
+    wheel(&mut runtime, 200.0);
+    // The boxes that wait, by the height of their middle: under -60 none of them shows.
+    let shown: Vec<f32> = (0..PICTURES)
+        .filter_map(|at| runtime.find(&format!("picture-room:shot-{at}")))
+        .map(|(_, middle)| middle)
+        .filter(|middle| *middle > -60.0)
+        .collect();
+    assert!(shown.is_empty(), "{shown:?}");
+}
+
+#[test]
+fn a_slow_scroll_gets_the_next_ones_above_and_stops_with_it() {
     let (mut runtime, seen) = left_alone(FAR);
     let top = seen[0];
-    wheel(&mut runtime, 60.0);
-    wheel(&mut runtime, 60.0);
-    served(&mut runtime);
+    // Somewhat past the next picture.
+    for _ in 0..3 {
+        wheel(&mut runtime, 120.0);
+        served(&mut runtime);
+    }
+    later(1.0);
+    all_served(&mut runtime);
     let mut new = asked(&runtime).split_off(seen.len());
     new.sort_unstable();
-    // Those that came onto the screen, and one beyond them.
-    assert!(!new.is_empty() && new.len() <= 3, "{new:?}");
+    // Those that came near the screen, and at most one beyond them.
+    assert!((1..=3).contains(&new.len()), "{new:?}");
     assert_eq!(new, (top - new.len()..top).collect::<Vec<_>>());
-    // It has stopped: what comes now brings nothing more with it.
-    later(1.0);
+    later(10.0);
     all_served(&mut runtime);
     assert_eq!(asked(&runtime).len(), seen.len() + new.len());
 }

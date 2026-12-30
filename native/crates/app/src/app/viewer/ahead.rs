@@ -4,13 +4,15 @@
 //! only, which at a wheel's speed is no time at all on a slow line.
 //!
 //! A server on this computer costs nobody's line, so its pictures are got early in both directions.
-//! With any other one nothing is got ahead while the thread is only looked at: a scroll gets one or
-//! two on the side it goes to, and no more than [`AT_ONCE`] that came onto the screen are on their
-//! way at a time.
+//! With any other one, what is on the screen is got first. Then what lies within [`MARGIN`] of it,
+//! so that a first move from rest shows no empty box, and nothing further while the thread is only
+//! looked at. A scroll gets one or two on the side it goes to, and no more than [`AT_ONCE`] that
+//! came onto the screen are on their way at a time.
 
 use std::ops::Range;
+use std::rc::Rc;
 
-use rune::ScrollPos;
+use rune::{El, IntersectionEntry, IntersectionSpec, ScrollPos, Tx, el};
 use talia_native_client::attached;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::routes;
@@ -20,8 +22,10 @@ use talia_native_client::timeline::Row;
 
 use super::{Answer, Origin, attached_key, kept, named_by, pictured, tool_key};
 use crate::app::conversation::Loaded;
-use crate::app::{Entry, Main};
+use crate::app::{App, Entry, Main};
+use crate::pane_view;
 use crate::rows::heads;
+use crate::thread::SCROLL;
 
 /// So many pictures each way.
 const AHEAD: usize = 8;
@@ -34,6 +38,71 @@ const BESIDE: usize = 2;
 const AT_ONCE: usize = 3;
 /// A scroll by hand that has not moved for this long has stopped.
 const STOPPED: Millis = 250;
+/// How far above and below the screen a picture of another computer is got too, in points: T3
+/// Code's list draws rows so far beyond it (`drawDistance`).
+const MARGIN: f32 = 250.0;
+
+/// What has pictures within [`MARGIN`] that were not asked for from there, each by a name of its
+/// own and with what asks for them; the first to come so near stands first.
+pub(super) type Near = Vec<(String, Rc<dyn Fn(&mut Main)>)>;
+
+/// `shown`, which has pictures that `want` asks for, so that another computer's are also got when
+/// it comes near the conversation's screen ([`Main::get_pictures_ahead`]). A server on this
+/// computer gets further ahead by the rows.
+pub(crate) fn when_near(
+    main: &Main,
+    shown: El,
+    name: String,
+    want: impl Fn(&mut Main) + 'static,
+) -> El {
+    if main.is_on_this_computer() {
+        return shown;
+    }
+    let pane = main.pane();
+    let want: Rc<dyn Fn(&mut Main)> = Rc::new(want);
+    let gone = name.clone();
+    let margin = [MARGIN, 0.0, MARGIN, 0.0];
+    // Over all of it, and no press or pointer meets it.
+    let around = el()
+        .key("near")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .inert();
+    let around = around
+        .on_intersection(
+            IntersectionSpec::new().root(SCROLL).root_margin(margin),
+            move |app: &mut App, entry: IntersectionEntry, tx: &mut Tx| {
+                tx.request_poll();
+                let want = entry.is_intersecting.then(|| want.clone());
+                pane_view::act_in(app, pane, |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.seen.near.retain(|(other, _)| *other != name);
+                        let near = want.map(|want| (name.clone(), want));
+                        main.seen.near.extend(near);
+                    }
+                });
+            },
+        )
+        // A row can be gone before it is said to have left.
+        .on_unmount(move |app: &mut App, _: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.seen.near.retain(|(other, _)| *other != gone);
+                }
+            });
+        });
+    shown.child(around)
+}
+
+/// [`when_near`] for the pictures of a sent message.
+pub(crate) fn sent_when_near(main: &Main, shown: El, ids: &[String]) -> El {
+    let Some(first) = ids.first() else {
+        return shown;
+    };
+    let (name, ids) = (attached_key(first), ids.to_vec());
+    when_near(main, shown, name, move |main| main.want_sent_pictures(&ids))
+}
 
 /// How the conversation is scrolled by hand.
 #[derive(Default)]
@@ -115,7 +184,7 @@ impl Main {
             }
         });
         if !self.is_on_this_computer() {
-            self.get_pictures_of_elsewhere(ahead + seen, now);
+            self.get_pictures_of_elsewhere(ahead, seen, now);
             return;
         }
         // A slow line belongs to what is looked at.
@@ -132,12 +201,13 @@ impl Main {
         });
     }
 
-    /// First those on the screen that waited for room, then, while somebody scrolls, those that
-    /// they are about to reach.
-    fn get_pictures_of_elsewhere(&mut self, mut under_way: usize, now: Millis) {
+    /// First those on the screen that waited for room, then those just beyond it, then, while
+    /// somebody scrolls, those that they are about to reach. `ahead` and `seen` are on their way.
+    fn get_pictures_of_elsewhere(&mut self, ahead: usize, seen: usize, now: Millis) {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             return;
         }
+        let mut under_way = ahead + seen;
         self.every_pane(|main| {
             while under_way < AT_ONCE
                 && let Some(next) = main.next_held()
@@ -147,6 +217,17 @@ impl Main {
                 under_way += 1;
             }
         });
+        // What is on the screen has the line to itself until it is here.
+        if under_way == ahead {
+            self.every_pane(|main| {
+                while under_way < BESIDE && !main.seen.near.is_empty() {
+                    let (_, want) = main.seen.near.remove(0);
+                    let before = main.pictures_under_way().len();
+                    want(main);
+                    under_way += main.pictures_under_way().len().saturating_sub(before);
+                }
+            });
+        }
         self.every_pane(|main| {
             let Some((up, many)) = main.seen.scrolled.heading(now) else {
                 return;
