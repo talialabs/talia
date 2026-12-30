@@ -102,6 +102,11 @@ numbers are from before commands were left out of a history page (below).
   queries of the index read 10 MB, not 19: the user's and the agent's messages
   are still read for which they are.
 
+- The archive of a home with 3,312 threads, half of them archived, took 8.6 to 9.1 s with the
+  database not in memory. 5.9 s of it counted the messages of each thread, 243 MB read for 72,000
+  numbers. An index of 1.4 MB (`talia-store.md`) makes that 0.3 s and 6 MB; the archive then takes
+  3.3 s. SQLite alone, on an invented database of 3.6 GB.
+
 ## Still behind
 
 - The list is built without copying its rows since 3db7a9b4 (`talia-shell.md`):
