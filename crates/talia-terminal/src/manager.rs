@@ -28,6 +28,7 @@ use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::output::OutputQueue;
 use crate::shell::Environment;
 
 pub use attach::{AttachRequest, ObserveRequest, OutputStream};
@@ -113,6 +114,8 @@ struct Listener {
     /// A viewer that is behind once this listener overflows.
     viewer: Option<(String, Arc<std::sync::atomic::AtomicBool>)>,
     listen: Listen,
+    /// What waits for a client, and the longest history it takes.
+    queue: Option<(Arc<OutputQueue>, Option<usize>)>,
 }
 
 #[derive(Debug, Default)]
@@ -153,18 +156,21 @@ impl State {
     }
 
     fn publish(&mut self, key: &Key, event: &TerminalAttachStreamEvent) {
+        self.unsubscribe_behind(key, |listener| {
+            matches!((listener.listen)(event), Delivery::Overflowed)
+        });
+    }
+
+    /// Takes away the terminal's listeners that `lost` their queue, in the same
+    /// hold of the state: nothing may reach them before they subscribe again.
+    fn unsubscribe_behind(&mut self, key: &Key, mut lost: impl FnMut(&mut Listener) -> bool) {
         let mut behind = Vec::new();
         self.listeners.retain(|_, listener| {
-            if listener.key != *key {
+            if listener.key != *key || !lost(listener) {
                 return true;
             }
-            match (listener.listen)(event) {
-                Delivery::Keep => true,
-                Delivery::Overflowed => {
-                    behind.extend(listener.viewer.take());
-                    false
-                }
-            }
+            behind.extend(listener.viewer.take());
+            false
         });
         for (viewer, flag) in behind {
             if let Some(viewer) = self.viewers.get_mut(key).and_then(|v| v.get_mut(&viewer)) {

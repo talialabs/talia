@@ -173,6 +173,7 @@ fn keeper(clients: &Clients, options: &ServerOptions, lent: Arc<Lent>) -> Keeper
             random: Arc::clone(&random),
         },
         linker: Arc::clone(&clients.linker),
+        reach: Arc::clone(&clients.reach),
         desk: Arc::clone(&clients.desk),
         lent,
         env,

@@ -32,6 +32,7 @@ async fn landed(saved: &str) -> Landed {
         socket: tokio_tungstenite::WebSocketStream::from_raw_socket(near, role, None).await,
         capabilities: serde_json::from_value(json!({})).expect("capabilities"),
         release: None,
+        cut: Default::default(),
     }
 }
 

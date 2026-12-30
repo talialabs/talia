@@ -201,7 +201,7 @@ impl Keeper {
         until: Duration,
     ) -> Result<Link, NotLinked> {
         let clock = self.env.clock.as_ref();
-        let found = asked(|| self.linker.recover(&link));
+        let found = asked(|| self.linker.recover(&link, false));
         let found = timeout(clock, self.left(until), found);
         match in_time(self.unless_ended(course, found).await?) {
             Ok((with_tunnel, token)) => {

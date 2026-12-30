@@ -56,7 +56,9 @@ impl Section {
             Some(Cause::NotLinked | Cause::TunnelNotEnabled) => return Self::Account,
             Some(Cause::ServiceError) => return Self::Service,
             Some(Cause::TunnelDown | Cause::TunnelPending) => return Self::Tunnel,
-            Some(Cause::OriginUnreachable | Cause::InvalidResponse) => return Self::Answer,
+            Some(Cause::OriginUnreachable | Cause::InvalidResponse | Cause::ServerError) => {
+                return Self::Answer;
+            }
             Some(Cause::Dns | Cause::Tls | Cause::Refused | Cause::Timeout) => {
                 return Self::Address;
             }

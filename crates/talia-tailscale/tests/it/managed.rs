@@ -118,6 +118,33 @@ fn list(value: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Upstream's calls as talia makes them: the status without the other machines,
+/// which upstream has asked for since the version that the answers are of.
+fn talias(calls: &Value) -> Vec<String> {
+    let calls = list(calls).into_iter();
+    let ours = calls.map(|call| match call.as_str() {
+        "status --json" => "status --json --peers=false".to_owned(),
+        _ => call,
+    });
+    ours.collect()
+}
+
+#[tokio::test]
+async fn a_program_from_before_the_option_is_asked_without_it() {
+    let ports = ports();
+    let machine = Machine::new(&serde_json::json!({ "serve": "{}" }), &ports);
+    fs::write(machine.folder.path().join("old"), "").expect("written");
+    let clock = Arc::new(ManualClock::default());
+    let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+    let status = tailscale.status().await.expect("a status");
+    assert_eq!(
+        status.magic_dns_name.as_deref(),
+        Some("desktop.tail.ts.net")
+    );
+    let both = ["status --json --peers=false", "status --json"];
+    assert_eq!(machine.calls(&ports), both);
+}
+
 #[tokio::test]
 async fn the_calls_are_upstreams() {
     let ports = ports();
@@ -139,12 +166,12 @@ async fn the_calls_are_upstreams() {
             "{name}"
         );
         let started = machine.calls(&ports);
-        assert_eq!(started, list(&scenario["started"]), "{name}");
+        assert_eq!(started, talias(&scenario["started"]), "{name}");
         stop.cancel();
         managed.await.expect("ends");
         let mut stopped = machine.calls(&ports).split_off(started.len());
         stopped.sort();
-        assert_eq!(stopped, list(&scenario["stopped"]), "{name}");
+        assert_eq!(stopped, talias(&scenario["stopped"]), "{name}");
     }
 }
 
@@ -440,6 +467,78 @@ async fn the_current_name_decides_a_port_that_two_hold() {
         let held = tailscale.root_holder(8443, &target).await;
         assert_eq!(held.expect("read"), holder, "{former} then {current}");
     }
+}
+
+/// A route of ours under a former name serves nobody. Where the name cannot be
+/// had it still counts, as for upstream.
+#[tokio::test]
+async fn a_route_under_a_former_name_alone_is_nobodys() {
+    let ports = ports();
+    let former = route_to("{PORT}").replace("desktop.", "old.");
+    let machine = Machine::new(&serde_json::json!({ "serve": former }), &ports);
+    let clock = Arc::new(ManualClock::default());
+    let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+    let target = Target {
+        host: "127.0.0.1".to_owned(),
+        port: ports.ours,
+    };
+    let held = tailscale.root_holder(8443, &target).await;
+    assert_eq!(held.expect("read"), RootHolder::Nobody);
+    fs::remove_file(machine.folder.path().join("status.json")).expect("removed");
+    let held = tailscale.root_holder(8443, &target).await;
+    assert_eq!(held.expect("read"), RootHolder::Ours);
+}
+
+/// The machine is renamed while the server runs: the route is set under the new
+/// name at the next look, once.
+#[tokio::test]
+async fn a_new_name_of_the_machine_gets_the_route() {
+    let ports = ports();
+    let old = route_to("{PORT}");
+    let scenario = serde_json::json!({ "serve": "{}", "after": old });
+    let machine = Machine::new(&scenario, &ports);
+    let clock = ManualClock::default();
+    let repairs = Arc::new(AtomicUsize::new(0));
+    let counting = Counting {
+        clock: clock.clone(),
+        repairs: Arc::clone(&repairs),
+    };
+    let tailscale = Tailscale::with_program(machine.program.clone(), Arc::new(counting));
+    let waiting = |count| repairs.load(Ordering::SeqCst) == count;
+    let (published, up) = oneshot::channel();
+    let stop = CancellationToken::new();
+    let publication = machine.publication(&ports);
+    let managed = tokio::spawn({
+        let stop = stop.clone();
+        async move { manage(&tailscale, publication, published, stop).await }
+    });
+    assert!(up.await.expect("told"));
+    until("wait for a repair", || waiting(1)).await;
+    let publishes = || {
+        let calls = machine.calls(&ports);
+        calls.iter().filter(|call| call.contains("--bg")).count()
+    };
+    let write = |name: &str, text: &str| {
+        fs::write(machine.folder.path().join(name), fill(text, &ports)).expect("written");
+    };
+    // What `serve --bg` makes of it: the route under the former name stays.
+    let both = two_names("{PORT}", "{PORT}").replace("desktop.", "laptop.");
+    write("after.json", &both);
+    write(
+        "status.json",
+        r#"{"BackendState":"Running","Self":{"DNSName":"laptop.tail.ts.net.","CapMap":{"https":null}}}"#,
+    );
+    clock.advance(Duration::from_secs(30)).await;
+    until("second wait", || waiting(2)).await;
+    assert_eq!(publishes(), 2);
+    clock.advance(Duration::from_secs(30)).await;
+    until("third wait", || waiting(3)).await;
+    assert_eq!(publishes(), 2);
+    stop.cancel();
+    managed.await.expect("ends");
+    let calls = machine.calls(&ports);
+    let off = "serve --https=8443 --set-path=/ off".to_owned();
+    assert!(calls.contains(&off), "{calls:?}");
 }
 
 /// Without the machine's name it cannot be told which of two routes is under

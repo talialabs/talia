@@ -96,7 +96,10 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `agent` with `environment` (`src/linked.rs`): the same step on a linked machine by that machine's
   `t3_thread_*` tools, tried again through a dropped route, one thread across a restart
   (`clientRequestId`), stopped by a cancel. An answer with a blank or missing id or status is
-  refused. Not tried against a second real server.
+  refused. A machine out of reach says nothing about its turn: `agent.try` goes on watching for four
+  rounds of tries in a row (over four minutes), counted anew once the turn was seen at work, and then
+  fails as `unreadable`, which stops nothing and starts no second turn (upstream 836b26f38 and
+  b70105407, newer than the pin). Not tried against a second real server.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL, an issue, a pull request or a thread), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart. The cancel of an agent step waits while a restart owes the step's

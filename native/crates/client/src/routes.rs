@@ -189,6 +189,8 @@ pub(crate) struct Plan {
     pub(crate) first: Option<usize>,
     /// How many attempts there were before: each begins with another one of the silent ways.
     pub(crate) offset: usize,
+    /// Beside a connection that may still be alive: what goes on there keeps the session it has.
+    pub(crate) beside: bool,
 }
 
 /// What came of an attempt over all ways, beside the connection or why there is none.

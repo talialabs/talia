@@ -78,6 +78,7 @@ pub(in crate::client) fn worker() -> (
         reading: Default::default(),
         kept: None,
         wakes: Default::default(),
+        spares: Default::default(),
         ways: Default::default(),
         posting: Default::default(),
         hurried: false,

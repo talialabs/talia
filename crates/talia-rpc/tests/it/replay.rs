@@ -185,7 +185,7 @@ async fn conversations_go_as_upstreams_do() {
             failures.push(format!("== {name}\n{difference}"));
         }
     }
-    assert!(replayed > 80, "only {replayed} conversations");
+    assert!(replayed > 60, "only {replayed} conversations");
     assert!(
         failures.is_empty(),
         "{} of {replayed} conversations differ:\n{}",

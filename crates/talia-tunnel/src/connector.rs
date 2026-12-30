@@ -100,6 +100,13 @@ pattern!(
     REFUSAL,
     r#"(?i)error="(?:Unauthorized:[^"]*|Failed to get tunnel|Tunnel not found|Record for tunnel not found|Invalid tunnel secret)""#
 );
+// With post-quantum on, which talia asks for, cloudflared first asks Cloudflare
+// over https, and tries a no there again without ever registering
+// (`bootstrap/client.go` of its source).
+pattern!(
+    REFUSED_EARLY,
+    r#"(?i)\bBootstrap request failed\b.*\berror="/v1/bootstrap returned HTTP 401""#
+);
 pattern!(
     QUIC_STALL,
     r"\btimeout: (?:no recent network activity|handshake did not complete in time)\b"
@@ -145,7 +152,8 @@ fn read(line: &str) -> Line {
             && broken.iter().any(|why| line.contains(why))
         {
             Line::QuicStart
-        } else if REFUSED.is_match(line) && REFUSAL.is_match(line) {
+        } else if REFUSED_EARLY.is_match(line) || (REFUSED.is_match(line) && REFUSAL.is_match(line))
+        {
             Line::Refused
         } else {
             Line::Warning
@@ -1083,6 +1091,20 @@ mod tests {
             ),
             (
                 r#"ERR Register tunnel error from server side error="try later""#,
+                Line::Warning,
+            ),
+            // cloudflared 2026.12.2 with post-quantum on.
+            (
+                r#"WRN Bootstrap request failed; retrying error="/v1/bootstrap returned HTTP 401""#,
+                Line::Refused,
+            ),
+            // Cloudflare that is down, or a network in the way, says nothing of the token.
+            (
+                r#"WRN Bootstrap request failed; retrying error="/v1/bootstrap returned HTTP 503""#,
+                Line::Warning,
+            ),
+            (
+                r#"WRN Bootstrap request failed; retrying error="fetch /v1/bootstrap: context deadline exceeded""#,
                 Line::Warning,
             ),
             (

@@ -49,6 +49,8 @@ struct Route<'a> {
     cleared: bool,
     /// How many looks in a row could not read the routes, or Funnel.
     unread: u32,
+    /// What the last look was told of this machine, if it asked.
+    status: Option<Status>,
 }
 
 /// Why nothing is published on the port.
@@ -85,7 +87,11 @@ impl Route<'_> {
         let looked = self
             .tailscale
             .port(self.publication.serve_port, &self.target)
-            .await;
+            .await
+            .map(|(holder, funnel, status)| {
+                self.status = status;
+                (holder, funnel)
+            });
         // Before Funnel is judged: a route of ours that is on it has to go. Where it
         // cannot be told which route is under this machine's name, one of them is
         // ours all the same, and the release looks again.
@@ -120,9 +126,17 @@ impl Route<'_> {
         })
     }
 
-    async fn ensure(&self) -> Result<(), Unset> {
+    /// What this machine is, asked once for a look and what follows it.
+    async fn status(&mut self) -> Option<Status> {
+        match self.status.take() {
+            Some(status) => Some(status),
+            None => self.tailscale.status().await.ok(),
+        }
+    }
+
+    async fn ensure(&mut self) -> Result<(), Unset> {
+        let status = self.status().await;
         let publication = &self.publication;
-        let status = self.tailscale.status().await.ok();
         if !self.note(status.as_ref()) {
             return Err(Unset::Held);
         }
@@ -254,7 +268,8 @@ impl Route<'_> {
         };
         if holder == RootHolder::Ours && !left::is_settled(&self.publication) {
             // It was set before the network was known, or is back with it.
-            self.note(self.tailscale.status().await.ok().as_ref());
+            let status = self.status().await;
+            self.note(status.as_ref());
         }
         if matches!(holder, RootHolder::Nobody | RootHolder::Dead(_)) && self.ensure().await.is_ok()
         {
@@ -329,6 +344,7 @@ pub async fn manage(
         may_own: false,
         cleared: false,
         unread: 0,
+        status: None,
     };
     // Not interrupted: a publish that was cut may still have taken effect.
     let Some(up) = route.publish().await else {
