@@ -123,7 +123,7 @@ fn the_kept_list_is_gone_on_from_with_the_server_that_sent_it() {
         written(&mut keeper);
         (from, fold)
     };
-    let done = json!({"kind": "synchronized", "sequence": 12});
+    let done = json!({"kind": "synchronized", "throughSequence": 12});
     let mut whole = list_items();
     whole.push(done.clone());
     assert_eq!(run(Some("1"), &whole).0, None, "nothing was kept");
