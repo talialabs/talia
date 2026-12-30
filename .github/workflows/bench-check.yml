@@ -12,6 +12,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  TALIA_AGENT_SCOPES: "" # every workflow says it (crates/talia-source-rules/tests/it/scopes.rs); this one starts no talia
+
 jobs:
   recorder:
     name: Recorder on ${{ matrix.os }}
