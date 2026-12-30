@@ -10,3 +10,4 @@ trap 'rm -rf "$home"' EXIT
 cd "$here"
 env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" \
   node --import ./register.mjs record.mjs
+./window.sh

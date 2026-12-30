@@ -53,6 +53,7 @@ impl Terminals {
         let listener = Listener {
             key: (thread_id.to_owned(), terminal_id.to_owned()),
             viewer: None,
+            queue: None,
             listen: Box::new(
                 move |event| match told(event).map(|event| send.send(event)) {
                     Some(Err(_)) => Delivery::Overflowed,

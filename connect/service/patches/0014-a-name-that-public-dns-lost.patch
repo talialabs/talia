@@ -1,0 +1,120 @@
+A name that public DNS lost is made again
+
+The service trusts its record of a machine's name. So when the name is gone from DNS, a machine that asks for
+its tunnel gets it from the records, and the name stays missing. T3 repaired this after the pinned commit: the
+machine says `dnsMissing` in its signed proof, and then the whole provision runs, which makes the name. This
+patch is that change, so drop it when the pin has it.
+
+Nothing about who may ask changes: the same proof with the same checks, for the machine's own link only.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index 1f19e87379..e3a5a43972 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -658,7 +658,7 @@ export const verifyEnvironmentTunnelRecoveryProof = Effect.fn(
+     ) {
+       return yield* new HttpApiError.Unauthorized({});
+     }
+-    return;
++    return { dnsMissing: false };
+   }
+   if (
+     verified.action !== "recover" ||
+@@ -667,6 +667,7 @@ export const verifyEnvironmentTunnelRecoveryProof = Effect.fn(
+   ) {
+     return yield* new HttpApiError.Unauthorized({});
+   }
++  return { dnsMissing: verified.dnsMissing === true };
+ });
+ 
+ export const registerEnvironmentTunnelRecovery = Effect.fn(
+@@ -715,6 +716,7 @@ export const recoverEnvironmentTunnelRecord = Effect.fn(
+   readonly environmentId: string;
+   readonly environmentPublicKey: string;
+   readonly origin: RelayManagedEndpointOrigin;
++  readonly dnsMissing: boolean;
+ }) {
+   const links = yield* EnvironmentLinks.EnvironmentLinks;
+   const allocations = yield* ManagedEndpointAllocations.ManagedEndpointAllocations;
+@@ -735,7 +737,7 @@ export const recoverEnvironmentTunnelRecord = Effect.fn(
+     userId: input.userId,
+     environmentId: input.environmentId,
+     origin: input.origin,
+-    reuseReadyTunnel: true,
++    reuseReadyTunnel: !input.dnsMissing,
+   });
+   const recoveredTunnelId = recovered.runtime.tunnelId;
+   if (
+@@ -1752,7 +1754,7 @@ export const layerServerApi = HttpApiBuilder.group(
+             if (principal.environmentId !== params.environmentId) {
+               return yield* new HttpApiError.Unauthorized({});
+             }
+-            yield* verifyEnvironmentTunnelRecoveryProof({
++            const { dnsMissing } = yield* verifyEnvironmentTunnelRecoveryProof({
+               action: "recover",
+               proof: payload.proof,
+               userId: payload.cloudUserId,
+@@ -1766,6 +1768,7 @@ export const layerServerApi = HttpApiBuilder.group(
+               environmentId: params.environmentId,
+               environmentPublicKey: principal.environmentPublicKey,
+               origin: payload.origin,
++              dnsMissing,
+             });
+           },
+           Effect.tapError(appendCloudflareRetryAfter),
+diff --git a/infra/relay/testkit/story/Actors.ts b/infra/relay/testkit/story/Actors.ts
+index c79fc996ca..16f305c39b 100644
+--- a/infra/relay/testkit/story/Actors.ts
++++ b/infra/relay/testkit/story/Actors.ts
+@@ -837,6 +837,7 @@ export const Host = {
+     options?: {
+       readonly cloudUser?: Runner.UserRef;
+       readonly origin?: RelayManagedEndpointOrigin;
++      readonly dnsMissing?: boolean;
+     },
+   ): Runner.StoryStep =>
+     step("host", `${host.id} recovers managed tunnel`, (state) =>
+@@ -852,6 +853,7 @@ export const Host = {
+           nowSeconds: now,
+           action: "recover",
+           origin,
++          ...(options?.dnsMissing === undefined ? {} : { dnsMissing: options.dnsMissing }),
+         });
+         const res = yield* state.http("POST", `/v1/environments/${host.id}/tunnel`, {
+           headers: {
+diff --git a/infra/relay/testkit/story/Crypto.ts b/infra/relay/testkit/story/Crypto.ts
+index 4c14142ae6..8d6634fd70 100644
+--- a/infra/relay/testkit/story/Crypto.ts
++++ b/infra/relay/testkit/story/Crypto.ts
+@@ -302,6 +302,7 @@ export const signRecoveryProof = (input: {
+   readonly action: "register" | "recover";
+   readonly tunnelId?: string;
+   readonly origin: RelayManagedEndpointOrigin;
++  readonly dnsMissing?: boolean;
+ }) =>
+   input.host.signJwt(
+     {
+@@ -316,6 +317,7 @@ export const signRecoveryProof = (input: {
+       action: input.action,
+       ...(input.tunnelId === undefined ? {} : { tunnelId: input.tunnelId }),
+       origin: input.origin,
++      ...(input.dnsMissing === undefined ? {} : { dnsMissing: input.dnsMissing }),
+     },
+     { typ: RELAY_MANAGED_TUNNEL_RECOVERY_TYP },
+   );
+diff --git a/packages/contracts/src/relay.ts b/packages/contracts/src/relay.ts
+index e1f5be43a7..dac8c23360 100644
+--- a/packages/contracts/src/relay.ts
++++ b/packages/contracts/src/relay.ts
+@@ -268,6 +268,9 @@ export const RelayManagedEndpointRecoveryProofPayload = Schema.Union([
+     environmentId: EnvironmentId,
+     cloudUserId: TrimmedNonEmptyString,
+     origin: RelayManagedEndpointOrigin,
++    dnsMissing: Schema.optionalKey(Schema.Boolean).annotate({
++      description: "Public DNS no longer has the hostname, so its stored record cannot be trusted.",
++    }),
+   }),
+ ]);
+ export type RelayManagedEndpointRecoveryProofPayload =

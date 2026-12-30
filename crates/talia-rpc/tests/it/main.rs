@@ -6,3 +6,4 @@ mod replay;
 mod socket;
 mod support;
 mod toy;
+mod window;

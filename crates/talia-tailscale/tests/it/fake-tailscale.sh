@@ -5,6 +5,11 @@ dir=$(dirname "$0")
 echo "$*" >>"$dir/calls"
 case "$1 $2" in
   "status --json")
+    # From before the option, as Go's flags say it.
+    if [ -f "$dir/old" ] && [ -n "$3" ]; then
+      echo "flag provided but not defined: -peers" >&2
+      exit 1
+    fi
     cat "$dir/status.json"
     ;;
   "serve status")

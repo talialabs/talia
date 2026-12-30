@@ -277,7 +277,7 @@ async fn a_look_says_why_not_and_changes_nothing() {
         }
         let calls = machine.calls(&ports);
         assert!(
-            calls.iter().all(|call| call.ends_with("--json")),
+            calls.iter().all(|call| call.contains("--json")),
             "{calls:?}"
         );
     }

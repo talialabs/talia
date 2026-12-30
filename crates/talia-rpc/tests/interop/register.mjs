@@ -9,6 +9,8 @@
 //   `packages/client-runtime`. Between them they depend on everything the
 //   scripts need, and both use the same installed copy of `effect`.
 // - `upstream:<path>` resolves to a file in the upstream checkout.
+// - `newer:<file>` resolves to a file in `$TALIA_UPSTREAM_NEWER`: a module of a
+//   later upstream commit, whose own imports resolve as those of this directory.
 //
 // Nothing is written to the checkout.
 import { registerHooks } from "node:module";
@@ -20,7 +22,9 @@ if (!upstream) {
   process.exit(2);
 }
 
-const here = new URL("./", import.meta.url).href;
+const newer = process.env.TALIA_UPSTREAM_NEWER;
+const outside = [new URL("./", import.meta.url).href];
+if (newer) outside.push(pathToFileURL(`${newer}/`).href);
 const anchors = ["apps/server", "packages/client-runtime"].map(
   (packagePath) => pathToFileURL(`${upstream}/${packagePath}/src/anchor.ts`).href,
 );
@@ -31,8 +35,11 @@ registerHooks({
       const file = pathToFileURL(`${upstream}/${specifier.slice("upstream:".length)}`).href;
       return nextResolve(file, context);
     }
+    if (specifier.startsWith("newer:")) {
+      return nextResolve(pathToFileURL(`${newer}/${specifier.slice("newer:".length)}`).href, context);
+    }
     const bare = !/^(\.|\/|node:|file:|data:)/.test(specifier);
-    if (bare && context.parentURL?.startsWith(here)) {
+    if (bare && outside.some((at) => context.parentURL?.startsWith(at))) {
       let failure;
       for (const parentURL of anchors) {
         try {
