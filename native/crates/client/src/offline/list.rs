@@ -9,6 +9,7 @@ use serde_json::value::RawValue;
 
 use super::disk::{Job, Place, VERSION};
 use crate::shell::ShellFold;
+use crate::time::Millis;
 use crate::wire::{ShellItem, ShellSnapshot};
 
 #[derive(Deserialize)]
@@ -55,23 +56,33 @@ pub(super) struct Heard {
     pub(super) listed: Option<String>,
 }
 
+/// The last whole list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Whole {
+    /// Who sent it ([`super::Keeper::list_by`]).
+    pub(super) by: String,
+    /// When it came. What was added to it since makes it no newer.
+    pub(super) at: Millis,
+}
+
 #[derive(Default)]
 pub(super) struct ListCopy {
     /// None until a whole list arrived, and while the list has a hole: nothing is written then.
     sequence: Option<i64>,
-    /// Who sent the whole list ([`super::Keeper::list_by`]), if it said which release it is.
-    by: Option<String>,
+    /// None where no start may go on from the copy: the server did not say which release it is, or
+    /// a row is missing.
+    whole: Option<Whole>,
     projects: Vec<(String, Arc<RawValue>)>,
     threads: HashMap<String, Arc<RawValue>>,
 }
 
 impl ListCopy {
-    pub(super) fn by(&self) -> Option<&str> {
-        self.by.as_deref()
+    pub(super) fn whole(&self) -> Option<&Whole> {
+        self.whole.as_ref()
     }
 
-    pub(super) fn is_by(&mut self, by: Option<String>) {
-        self.by = by;
+    pub(super) fn is_whole(&mut self, whole: Option<Whole>) {
+        self.whole = whole;
     }
 
     pub(super) fn unread(&mut self) {
@@ -144,7 +155,9 @@ impl ListCopy {
                     heard.changed = true;
                 }
             }
-            _ => {}
+            "cursor" => {}
+            // Something of a later server: as a row that cannot be read.
+            _ => self.whole = None,
         }
         heard
     }
@@ -162,7 +175,7 @@ impl ListCopy {
     pub(super) fn job(&self) -> Option<Job> {
         Some(Job::List {
             sequence: self.sequence?,
-            by: self.by.clone(),
+            whole: self.whole.clone(),
             projects: { self.projects.iter() }
                 .map(|(_, project)| Arc::clone(project))
                 .collect(),
@@ -187,6 +200,8 @@ pub(super) fn read(place: &Place) -> Option<KeptList> {
         /// Not in a file of an older version.
         #[serde(default)]
         whole_by: Option<String>,
+        #[serde(default)]
+        whole_at: Option<Millis>,
         list: Box<RawValue>,
     }
     let file: File = serde_json::from_slice(&std::fs::read(place.list()).ok()?).ok()?;
@@ -196,7 +211,8 @@ pub(super) fn read(place: &Place) -> Option<KeptList> {
     let snapshot: ShellSnapshot = serde_json::from_str(file.list.get()).ok()?;
     let mut copy = ListCopy::default();
     copy.restore(serde_json::from_str(file.list.get()).ok()?);
-    copy.is_by(file.whole_by);
+    let whole = file.whole_by.zip(file.whole_at);
+    copy.is_whole(whole.map(|(by, at)| Whole { by, at }));
     let mut fold = ShellFold::default();
     fold.apply(ShellItem::Snapshot {
         snapshot,

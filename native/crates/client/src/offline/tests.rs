@@ -100,29 +100,77 @@ fn the_kept_list_reads_as_the_live_one_and_goes_when_the_server_sends_all() {
     assert_eq!(kept.resume_after(), Some(2));
 }
 
+const HOUR: Millis = 3_600_000;
+/// The first start of the tests of the kept list.
+const NOON: Millis = 1_797_854_400_000;
+
+/// One run of the app: what was kept is shown, then this release of the server is reached at this
+/// time, and what it says is kept. What the list goes on from, and how it is then.
+fn start(
+    store: &Store,
+    session: &Session,
+    release: Option<&str>,
+    now: Millis,
+    says: &[Value],
+) -> (Option<i64>, ShellFold) {
+    let mut keeper = Keeper::new(store.clone(), session);
+    let kept = list::read(&keeper.place).map(|kept| keeper.go_on_with_list(kept));
+    let mut fold = kept.unwrap_or_default();
+    keeper.reached(release.map(str::to_owned));
+    fold.can_go_on(keeper.list_goes_on(now));
+    let from = fold.resume_after();
+    for one in says {
+        fold.apply(serde_json::from_value::<ShellItem>(one.clone()).unwrap());
+        keeper.list_item(&raw(one.clone()), now);
+    }
+    written(&mut keeper);
+    (from, fold)
+}
+
+/// What was wrong in it, and what changed without an event, is not kept for longer.
+#[test]
+fn the_kept_list_is_gone_on_from_for_half_a_day_after_the_last_whole_one() {
+    let (_folder, store, session) = saved();
+    let from = |now: Millis, says: &[Value]| start(&store, &session, Some("1"), now, says).0;
+    assert_eq!(from(NOON, &list_items()), None);
+    // What is written later makes the whole list no newer.
+    let news = json!({"kind": "thread.updated", "sequence": 11, "location": "active",
+        "thread": thread("new", "New")});
+    assert_eq!(from(NOON + 11 * HOUR, &[news]), Some(9));
+    assert_eq!(from(NOON + 12 * HOUR - 1, &[]), Some(11));
+    assert_eq!(from(NOON + 12 * HOUR, &[]), None);
+    assert_eq!(from(NOON - 1, &[]), None, "it is of the future");
+    // A new whole list begins anew.
+    assert_eq!(from(NOON + 13 * HOUR, &list_items()), None);
+    assert_eq!(from(NOON + 24 * HOUR, &[]), Some(9));
+
+    let place = Place::new(store.clone(), &session);
+    let mut file: Value = serde_json::from_slice(&std::fs::read(place.list()).unwrap()).unwrap();
+    assert!(file.as_object_mut().unwrap().remove("wholeAt").is_some());
+    std::fs::write(place.list(), file.to_string()).unwrap();
+    assert_eq!(from(NOON + 13 * HOUR, &[]), None, "it is not known when");
+}
+
+/// The numbers after it go past it, and a later version may read it.
+#[test]
+fn a_list_with_something_unknown_in_it_is_not_gone_on_from() {
+    let (_folder, store, session) = saved();
+    let from = |says: &[Value]| start(&store, &session, Some("1"), NOON, says).0;
+    let mut whole = list_items();
+    whole.push(json!({"kind": "cursor", "sequence": 10}));
+    from(&whole);
+    let news = json!({"kind": "thread.updated", "sequence": 12, "location": "active",
+        "thread": thread("new", "New")});
+    assert!(from(&[json!({"kind": "something.new", "sequence": 11}), news]).is_some());
+    assert_eq!(from(&[]), None);
+}
+
 /// A start asks for what is different only: to read the whole list of thousands of threads takes the
 /// server seconds.
 #[test]
 fn the_kept_list_is_gone_on_from_with_the_server_that_sent_it() {
     let (_folder, store, session) = saved();
-    let place = Place::new(store.clone(), &session);
-    let item = |value: Value| serde_json::from_value::<ShellItem>(value).unwrap();
-    // One run of the app: what was kept is shown, then this release of the server is reached, and what
-    // it says is kept. What the list goes on from, and how it is then.
-    let run = |release: Option<&str>, says: &[Value]| {
-        let mut keeper = Keeper::new(store.clone(), &session);
-        let kept = list::read(&place).map(|kept| keeper.go_on_with_list(kept));
-        let mut fold = kept.unwrap_or_default();
-        keeper.reached(release.map(str::to_owned));
-        fold.can_go_on(keeper.list_is_by_this());
-        let from = fold.resume_after();
-        for one in says {
-            fold.apply(item(one.clone()));
-            keeper.list_item(&raw(one.clone()));
-        }
-        written(&mut keeper);
-        (from, fold)
-    };
+    let run = |release: Option<&str>, says: &[Value]| start(&store, &session, release, NOON, says);
     let done = json!({"kind": "synchronized", "throughSequence": 12});
     let mut whole = list_items();
     whole.push(done.clone());
@@ -693,7 +741,7 @@ fn a_client_that_started_before_its_session_was_saved_keeps_its_copy() {
     written(&mut keeper);
     store.save(&session).unwrap();
     for item in list_items() {
-        keeper.list_item(&raw(item));
+        keeper.list_item(&raw(item), NOON);
     }
     written(&mut keeper);
     assert!(Place::new(store, &session).list().is_file());
@@ -864,7 +912,7 @@ fn an_archived_thread_that_comes_back_is_kept_again() {
     let mut keeper = Keeper::new(store.clone(), &session);
     let place = Place::new(store, &session);
     let list = |index: usize| raw(list_items()[index].clone());
-    assert_eq!(keeper.list_item(&list(0)), None);
+    assert_eq!(keeper.list_item(&list(0), NOON), None);
     keeper.opened(Some("one"));
     keeper.thread_item("one", &raw(stream()[0].clone()));
     keeper.thread_changed("one", true);
@@ -873,12 +921,12 @@ fn an_archived_thread_that_comes_back_is_kept_again() {
 
     let archived = json!({"kind": "thread.removed", "sequence": 20, "location": "active",
         "threadId": "one"});
-    assert_eq!(keeper.list_item(&raw(archived)), None);
+    assert_eq!(keeper.list_item(&raw(archived), NOON), None);
     written(&mut keeper);
     assert!(place.thread("one").is_none());
     let back = json!({"kind": "thread.updated", "sequence": 21, "location": "active",
         "thread": thread("one", "First")});
-    let whole = keeper.list_item(&raw(back));
+    let whole = keeper.list_item(&raw(back), NOON);
     assert_eq!(whole.as_deref(), Some("one"), "asked for whole");
     keeper.thread_item("one", &raw(stream()[0].clone()));
     keeper.thread_changed("one", true);

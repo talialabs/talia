@@ -3570,7 +3570,11 @@ thread and the width of the list stay.
   3,300 threads and a database that is not in memory it takes the server 2.4 s to read the whole list, and 0.04 to 0.4 s
   to say what changed. It sends the whole list by itself where too much did (`talia-shell`, `missed.rs`). The copy is only
   shown, and all is asked for, if the server is another release than the one that sent the whole list or does not say
-  which it is, or if the app asks for the list in another way than then (`list_subscription`). `ShellView::copied` stays
+  which it is, if its database has had another migration since, if the app asks for the list in another way than then
+  (`list_subscription`), or if the last whole list is over twelve hours old, as in the web app: a row can change without
+  an event, and what is wrong would stay. What is added to the copy makes that time no newer. After a row that this
+  version cannot read, or an item of a kind it does not know, the next start asks for all too, since the numbers go past
+  it. `ShellView::copied` stays
   until the server has said all that changed. If the server's list or a thread cannot be read, what came from the copy is
   emptied.
 - An opened thread goes on from its copy: that is read first, and the server is asked for what came after its last number

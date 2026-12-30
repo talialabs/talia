@@ -48,20 +48,27 @@ pub struct Environment {
     #[serde(default)]
     pub server_version: Option<String>,
     #[serde(default)]
+    pub database_migration: Option<i64>,
+    #[serde(default)]
     pub capabilities: Capabilities,
 }
 
 impl Environment {
-    /// Another one with each release of the server. None where it does not say: talia's `serverVersion`
+    /// Another one with each release of the server, and with each migration of its database: that can
+    /// write rows anew without an event. None where it does not say: talia's `serverVersion`
     /// is the same through many releases, and while an update waits it names that one.
     pub(crate) fn release(&self) -> Option<String> {
         let installation = self.capabilities.server_installation.as_ref();
         let release = installation.and_then(|it| it["release"].as_str());
-        if let Some(release) = release {
-            return Some(format!("talia {release}"));
-        }
         let is_talia = installation.is_some_and(|it| it["kind"] == "talia");
-        self.server_version.clone().filter(|_| !is_talia)
+        let release = match release {
+            Some(release) => format!("talia {release}"),
+            None => self.server_version.clone().filter(|_| !is_talia)?,
+        };
+        Some(match self.database_migration {
+            Some(migration) => format!("{release} at {migration}"),
+            None => release,
+        })
     }
 }
 
@@ -1044,6 +1051,20 @@ mod tests {
             assert!(theirs.is_some());
             assert_ne!(release("0.1.19", installation), theirs);
         }
+    }
+
+    /// A migration writes rows anew without an event.
+    #[test]
+    fn another_migration_is_as_another_release() {
+        let release = |migration: Value| {
+            let told = json!({"environmentId": "e", "label": "A machine", "serverVersion": "0.1.18",
+                "databaseMigration": migration});
+            let told = serde_json::from_value::<super::Environment>(told).expect("it is read");
+            told.release().expect("a release")
+        };
+        assert_eq!(release(json!(173)), release(json!(173)));
+        assert_ne!(release(json!(173)), release(json!(174)));
+        assert_ne!(release(json!(173)), release(Value::Null));
     }
 
     /// The contract lets an optional member be `null`, and one row the client cannot read is

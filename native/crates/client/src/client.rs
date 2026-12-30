@@ -1429,7 +1429,7 @@ impl Worker {
         let mut payload = list_subscription();
         let kept = self.kept.as_ref();
         self.shell
-            .can_go_on(kept.is_some_and(Keeper::list_is_by_this));
+            .can_go_on(kept.is_some_and(|kept| kept.list_goes_on(wall())));
         if let Some(sequence) = self.shell.resume_after() {
             payload["afterSequence"] = sequence.into();
         }

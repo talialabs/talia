@@ -23,7 +23,7 @@ impl Worker {
                         Ok(item) => {
                             changed |= self.shell.apply(item);
                             if let Some(kept) = &mut self.kept {
-                                back.extend(kept.list_item(&value));
+                                back.extend(kept.list_item(&value, wall()));
                             }
                         }
                         Err(_) => {
@@ -32,6 +32,10 @@ impl Worker {
                                 && let Some(sequence) = crate::wire::unread_row(value.get())
                             {
                                 self.shell.apply(ShellItem::Cursor { sequence });
+                                // An app that can read it later asks for all, and gets it.
+                                if let Some(kept) = &mut self.kept {
+                                    kept.list_lacks_a_row();
+                                }
                                 continue;
                             }
                             // What came from the copy goes, and is no longer drawn.
