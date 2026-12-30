@@ -294,11 +294,8 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     let active = hover.map(|at| navigate::mark_index(at, items, marks));
     // Which marks stand for a turn that is in sight.
     let mut lit = vec![false; marks];
-    for (number, &row) in main.navigate.turns.iter().enumerate() {
-        let next = main.navigate.turns.get(number + 1).copied();
-        if navigate::turn_in_sight(row, next, &main.navigate.seen) {
-            lit[navigate::mark_index(number, items, marks)] = true;
-        }
+    for number in navigate::turns_in_sight(&main.navigate.turns, &main.navigate.seen) {
+        lit[navigate::mark_index(number, items, marks)] = true;
     }
     let shown = !narrow || main.navigate.over;
     let lines = lit.into_iter().enumerate().map(|(mark, lit)| {

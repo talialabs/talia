@@ -15,6 +15,7 @@
 mod commands;
 pub mod settings;
 
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
@@ -47,8 +48,13 @@ use crate::{
 
 #[derive(Default)]
 pub struct State {
-    /// The rules in effect, with the server's list they were made from.
-    rules: Option<(Value, Rc<[Rule]>)>,
+    /// The rules in effect, with the server's list they were made from. The view reads them too, for
+    /// the keys it shows beside things, several times each time it is made.
+    rules: RefCell<Option<(Value, Rc<[Rule]>)>>,
+    /// `rules` are those of the list as it is now. To compare the two takes as long as to read it.
+    rules_are_new: Cell<bool>,
+    /// Another one whenever the server's configuration is.
+    sent: Rc<()>,
     /// When the key that runs now went down.
     now: Millis,
     /// The sheet of every shortcut is over the window.
@@ -980,17 +986,27 @@ impl Main {
     }
 
     /// The rules in effect now.
-    pub(crate) fn rules(&mut self) -> Rc<[Rule]> {
+    pub(crate) fn rules(&self) -> Rc<[Rule]> {
         let sent = self.keybindings();
-        if let Some((of, rules)) = &self.shortcuts.rules
-            && of == sent
+        if let Some((of, rules)) = &*self.shortcuts.rules.borrow()
+            && (self.shortcuts.rules_are_new.get() || of == sent)
         {
+            debug_assert_eq!(of, sent, "a list of keys that nobody told of");
+            self.shortcuts.rules_are_new.set(true);
             return rules.clone();
         }
-        let sent = sent.clone();
-        let rules: Rc<[Rule]> = shortcuts::rules(&sent).into();
-        self.shortcuts.rules = Some((sent, rules.clone()));
+        self.shortcuts.rules_are_new.set(true);
+        let rules: Rc<[Rule]> = shortcuts::rules(sent).into();
+        self.shortcuts
+            .rules
+            .replace(Some((sent.clone(), rules.clone())));
         rules
+    }
+
+    /// The server's configuration is another, and its bindings may be.
+    pub(super) fn config_is_new(&mut self) {
+        self.shortcuts.sent = Rc::default();
+        self.shortcuts.rules_are_new.set(false);
     }
 
     /// The bindings that keys follow and that are shown beside what they do, as the server
@@ -1253,18 +1269,28 @@ impl App {
     }
 
     /// Gives every server's screen this computer's bindings. Where this computer has no server,
-    /// or it has not said yet, each keeps its own. For every `poll`, so they are compared where
-    /// they lie and copied only when they changed.
+    /// or it has not said yet, each keeps its own. For every `poll`, so they are compared only
+    /// after that server has said something new.
     pub(crate) fn follow_bindings(&mut self) {
         let theirs = (self.this_computer())
             .and_then(|id| self.server_screen(id))
-            .filter(|main| main.server_config().loaded())
-            .map(|main| &main.server_config().value()["keybindings"]);
-        if theirs != self.bindings_here.as_deref() {
-            self.bindings_here = theirs.map(|sent| Rc::new(sent.clone()));
+            .filter(|main| main.server_config().loaded());
+        let from = theirs.map(|main| main.shortcuts.sent.clone());
+        if !same(from.as_ref(), self.bindings_from.as_ref()) {
+            let theirs = theirs.map(|main| &main.server_config().value()["keybindings"]);
+            if theirs != self.bindings_here.as_deref() {
+                self.bindings_here = theirs.map(|sent| Rc::new(sent.clone()));
+            }
+            self.bindings_from = from;
         }
         let follow = |main: &mut Main| {
-            main.shortcuts.followed.clone_from(&self.bindings_here);
+            if !same(
+                main.shortcuts.followed.as_ref(),
+                self.bindings_here.as_ref(),
+            ) {
+                main.shortcuts.followed.clone_from(&self.bindings_here);
+                main.shortcuts.rules_are_new.set(false);
+            }
         };
         if let Screen::Main(main) = &mut self.screen {
             follow(main);
@@ -1285,6 +1311,14 @@ impl App {
         if changed {
             self.tell_menu_bar();
         }
+    }
+}
+
+/// Whether both are the very same one.
+fn same<T>(one: Option<&Rc<T>>, other: Option<&Rc<T>>) -> bool {
+    match (one, other) {
+        (Some(one), Some(other)) => Rc::ptr_eq(one, other),
+        (one, other) => one.is_none() && other.is_none(),
     }
 }
 

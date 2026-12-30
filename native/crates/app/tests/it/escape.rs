@@ -16,7 +16,7 @@ use talia_native_client::thread::{RunStatus, RunTimes};
 use crate::modal_keys::ROOMY;
 use crate::walk::{STACK, controls, name};
 use crate::window::stops_of;
-use crate::{scene_in, settle, still};
+use crate::{is_long, scene_in, settle, still};
 
 /// What lies over the window: a menu, a list, a dialog, or whatever else is new on its outermost
 /// level. A notice and the words about a button stop nothing in the web app either.
@@ -240,7 +240,7 @@ fn whatever_list_is_open_escape_does_not_stop_the_turn() {
     let next = &AtomicUsize::new(0);
     let screens: Vec<_> = { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+        .filter(|screen| !screen.ends_with("dark") && !is_long(screen))
         .collect();
     let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
     let found: Vec<_> = std::thread::scope(|scope| {

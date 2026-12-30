@@ -15,7 +15,7 @@ use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 
-use crate::{FRAME, settle};
+use crate::{FRAME, is_long, settle};
 
 const CONTROLS: [&str; 8] = [
     "button",
@@ -999,7 +999,7 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static str> {
     { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
         // The dark ones have the same controls, and the longest thread only takes long.
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+        .filter(|screen| !screen.ends_with("dark") && !is_long(screen))
 }
 
 /// Presses every control of these screens. How many presses that were, and what does nothing without

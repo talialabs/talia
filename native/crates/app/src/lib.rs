@@ -151,6 +151,8 @@ mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
+#[cfg(feature = "tooling")]
+mod frame_costs;
 pub mod front;
 pub mod git_actions;
 mod glance_card_view;
@@ -343,6 +345,7 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+pub mod scroll_scenes;
 mod second_machine_view;
 mod secret_card;
 pub mod secret_scenes;

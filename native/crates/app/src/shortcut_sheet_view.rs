@@ -2,7 +2,6 @@
 //! first, then every other command that has one.
 
 use rune::{Color, El, ScrollSpec, col, row, text};
-use talia_native_client::shortcuts;
 use talia_native_client::shortcuts::sheet::{self, Chord, Group};
 
 use crate::app::shortcuts::WAITING;
@@ -17,7 +16,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         return None;
     }
     let mac = cfg!(target_os = "macos");
-    let rules = shortcuts::rules(main.keybindings());
+    let rules = main.rules();
     let shown = sheet::sheet(&rules, mac, WAITING);
     let head = row()
         .gap(16.0)

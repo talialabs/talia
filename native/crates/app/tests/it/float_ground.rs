@@ -8,7 +8,7 @@ use rune::{Pick, Runtime};
 use talia_native::app::App;
 use talia_native::scenes;
 
-use crate::{scene_in, settle, still};
+use crate::{is_long, scene_in, settle, still};
 
 const SIZES: [(f32, f32); 2] = [(1000.0, 700.0), (1280.0, 800.0)];
 const STEP: usize = 5;
@@ -155,7 +155,7 @@ fn no_surface_lets_a_press_through_to_what_is_under_it() {
     let next = &AtomicUsize::new(0);
     let screens: Vec<_> = { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+        .filter(|screen| !screen.ends_with("dark") && !is_long(screen))
         .collect();
     let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
     let found: Vec<(String, String)> = std::thread::scope(|scope| {

@@ -351,6 +351,11 @@ pub(crate) fn kept_folder(home: &std::path::Path) -> std::path::PathBuf {
     })
 }
 
+/// The threads that are only there to be long: a walk over every scene takes too much time in them.
+fn is_long(scene: &str) -> bool {
+    scene == "very-long" || scene.split('-').next() == Some("scroll")
+}
+
 fn scene(name: &str) -> Runtime<App> {
     scene_timed(name, || scenes::NOW)
 }

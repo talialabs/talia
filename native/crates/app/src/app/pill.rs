@@ -208,7 +208,8 @@ impl Main {
                 rests: true,
             });
         }
-        let working = self.rows.iter().rev().find_map(|entry| match &entry.row {
+        let row = |at: Option<usize>| Some(&self.rows.get(at?)?.row);
+        let working = row(self.whole().working).and_then(|row| match row {
             Row::Working {
                 since,
                 paused,
@@ -233,10 +234,8 @@ impl Main {
             });
         }
         // One that has a line of its own in the conversation instead of the "Working" line.
-        let compacting = self.rows.iter().rev().find_map(|entry| match &entry.row {
-            Row::Item(item) if matches!(item.kind, Kind::Compaction { running: true, .. }) => {
-                Some(item)
-            }
+        let compacting = row(self.whole().compacting).and_then(|row| match row {
+            Row::Item(item) => Some(item),
             _ => None,
         });
         if let Some(item) = compacting {

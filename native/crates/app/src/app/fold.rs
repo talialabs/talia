@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::agent_sign::{self, Account};
+use crate::group_box::Places;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::agent::{Agent, title};
 use talia_native_client::thread::agent_model::{self, Place};
@@ -21,7 +22,42 @@ pub(crate) fn place(row: &ThreadRow) -> Place<'_> {
     }
 }
 
+/// What the view asks of all rows together, each time it is made: a long thread has thousands of
+/// them, and they are the same until the next [`Main::refold`].
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Whole {
+    pub(crate) places: Places,
+    /// The last "Working" line.
+    pub(crate) working: Option<usize>,
+    /// The last compaction that runs, which has a line of its own instead of the "Working" one.
+    pub(crate) compacting: Option<usize>,
+}
+
+impl Whole {
+    fn of(rows: &[Entry]) -> Self {
+        let last = |is: fn(&Row) -> bool| rows.iter().rposition(|entry| is(&entry.row));
+        Self {
+            places: Places::of(rows.iter().map(|entry| &entry.row)),
+            working: last(|row| matches!(row, Row::Working { .. })),
+            compacting: last(|row| {
+                matches!(row, Row::Item(item)
+                    if matches!(item.kind, Kind::Compaction { running: true, .. }))
+            }),
+        }
+    }
+}
+
 impl Main {
+    /// What is asked of all rows together.
+    pub(crate) fn whole(&self) -> &Whole {
+        debug_assert_eq!(
+            self.whole,
+            Whole::of(&self.rows),
+            "rows changed by themselves"
+        );
+        &self.whole
+    }
+
     pub(super) fn refold(&mut self) {
         self.follow_opening();
         self.keep_cards();
@@ -74,6 +110,7 @@ impl Main {
         self.revision += 1;
         let revision = self.revision;
         let mut before = std::mem::take(&mut self.rows);
+        self.whole = Whole::default();
         // Rows are the same up to where something changed; after that, look by key.
         let mut later: Option<HashMap<String, Entry>> = None;
         let entries = rows.into_iter().enumerate().map(|(index, row)| {
@@ -100,6 +137,7 @@ impl Main {
             }
         });
         self.rows = entries.collect();
+        self.whole = Whole::of(&self.rows);
         self.refold_side();
         self.follow_children();
         self.navigate_refold();

@@ -1787,6 +1787,8 @@ impl Start {
                 });
             });
         }
+        #[cfg(feature = "tooling")]
+        let host = crate::frame_costs::recorded(host);
         host.run();
     }
 }

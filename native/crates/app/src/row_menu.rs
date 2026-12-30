@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use rune::{El, Tx};
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::glance;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_menu::{self, Item};
 use talia_native_client::threads::actions::{self, RowAction};
 use talia_native_client::threads::snooze::Preset;
-use talia_native_client::{glance, shortcuts};
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
@@ -128,7 +128,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
             _ => None,
         };
         let keys = named.filter(|_| opened).and_then(|named| {
-            let all = shortcuts::rules(main.keybindings());
+            let all = main.rules();
             thread_menu::keys(named, &all, cfg!(target_os = "macos"))
         });
         let item = match keys {

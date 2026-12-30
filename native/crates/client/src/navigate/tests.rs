@@ -78,9 +78,29 @@ fn the_overview_stands_as_the_web_apps_does() {
         let seen = count(&case[1])..count(&case[2]);
         let current = current_index(&seen, &rows);
         assert_eq!(current.map(|at| at as u64), case[3].as_u64(), "{case}");
+        let in_sight = turns_in_sight(&rows, &seen);
         for (number, &row) in rows.iter().enumerate() {
             let next = rows.get(number + 1).copied();
             assert_eq!(turn_in_sight(row, next, &seen), case[4][number], "{case}");
+            assert_eq!(in_sight.contains(&number), case[4][number], "{case}");
+        }
+    }
+}
+
+#[test]
+fn the_turns_in_sight_are_those_that_a_look_at_each_finds() {
+    let rows = [0, 3, 4, 9, 15];
+    for start in 0..20 {
+        for end in 0..20 {
+            let (seen, all) = (start..end, 0..rows.len());
+            let each = all.filter(|&at| turn_in_sight(rows[at], rows.get(at + 1).copied(), &seen));
+            let each: Vec<_> = each.collect();
+            let found: Vec<_> = turns_in_sight(&rows, &seen).collect();
+            assert_eq!(found, each, "{seen:?}");
+            let late: Vec<_> = turns_in_sight(&rows[1..], &seen).collect();
+            let each = (1..rows.len())
+                .filter(|&at| turn_in_sight(rows[at], rows.get(at + 1).copied(), &seen));
+            assert_eq!(late, each.map(|at| at - 1).collect::<Vec<_>>(), "{seen:?}");
         }
     }
 }

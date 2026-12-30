@@ -44,7 +44,7 @@ fn key_of(first: &str) -> String {
 
 /// Where the places of a list are in its rows: each row has one, but the steps of a group share
 /// that of their first.
-#[derive(Clone)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Places {
     starts: Rc<[usize]>,
     rows: usize,

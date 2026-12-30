@@ -428,6 +428,8 @@ pub struct App {
     pub menu_bar: Option<MenuBar>,
     /// This computer's bindings as every screen holds them ([`App::follow_bindings`]).
     bindings_here: Option<Rc<serde_json::Value>>,
+    /// Of which configuration of this computer's server they are.
+    bindings_from: Option<Rc<()>>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
     pub(crate) pointer: pointer::Pointer,
@@ -1010,6 +1012,7 @@ impl App {
             downloads: None,
             menu_bar: None,
             bindings_here: None,
+            bindings_from: None,
             pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
@@ -2943,23 +2946,18 @@ impl Main {
     /// When the open thread's running turn began, unless it waits for the user.
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
-        let turn = |entry: &Entry| match entry.row {
-            Row::Working { since, paused, .. } => Some(since.filter(|_| paused.is_none())),
+        match self.rows.get(self.whole().working?)?.row {
+            Row::Working { since, paused, .. } => since.filter(|_| paused.is_none()),
             _ => None,
-        };
-        self.rows.iter().rev().find_map(turn)?
+        }
     }
 
     #[must_use]
     pub fn is_running(&self) -> bool {
-        let listed = self.thread_row().is_some_and(|row| row.is_running());
-        // A compaction has its own line instead of the "Working" one.
-        let working = |entry: &Entry| match &entry.row {
-            Row::Working { .. } => true,
-            Row::Item(item) => matches!(item.kind, Kind::Compaction { running: true, .. }),
-            _ => false,
-        };
-        listed || self.rows.iter().rev().any(working)
+        let whole = self.whole();
+        self.thread_row().is_some_and(|row| row.is_running())
+            || whole.working.is_some()
+            || whole.compacting.is_some()
     }
 }
 

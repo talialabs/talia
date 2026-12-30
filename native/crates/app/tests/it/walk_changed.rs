@@ -8,6 +8,7 @@ use std::path::Path;
 
 use talia_native::scenes;
 
+use crate::is_long;
 use crate::walk::{press_all, screens};
 
 /// The files, as `offline_scenes.rs updates_scenes.rs`.
@@ -59,6 +60,11 @@ fn known() -> BTreeSet<&'static str> {
     scenes::ALL.iter().map(|(name, _)| *name).collect()
 }
 
+/// Whether these are scenes, and every walk leaves out each of them on purpose.
+fn left_out(scenes: &BTreeSet<String>) -> bool {
+    !scenes.is_empty() && scenes.iter().all(|name| is_long(name))
+}
+
 #[test]
 fn every_scene_is_found_by_the_file_it_stands_in() {
     let (known, common) = (known(), source("scenes.rs"));
@@ -77,7 +83,7 @@ fn every_scene_is_found_by_the_file_it_stands_in() {
         let here = scenes_of(&file, &common, &known);
         // One with dark scenes alone has nothing to press either.
         let none = !here.iter().any(|name| walked.contains(name.as_str()));
-        if none && !source(&file).contains("ALL: &[(&str, Scene)] = &[];") {
+        if none && !left_out(&here) && !source(&file).contains("ALL: &[(&str, Scene)] = &[];") {
             empty.push(file.into_owned());
         }
         found.extend(here);
@@ -113,9 +119,10 @@ fn every_control_of_the_changed_screens_does_something() {
     println!("changed screens: {} pressed, of {files}", walked.len());
     let (pressed, dead) = press_all(walked.into_iter());
     println!("changed screens: {pressed} presses");
-    // A file whose list is empty has none, which the test above allows for no other.
+    // A file whose list is empty has none, nor has one of long threads alone. The test above allows it
+    // for no other.
     assert!(
-        pressed > 0 || changed.is_empty(),
+        pressed > 0 || changed.is_empty() || left_out(&changed),
         "nothing was pressed on the screens of {files}"
     );
     for (control, screens) in &dead {

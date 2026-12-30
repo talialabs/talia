@@ -185,6 +185,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::navigate_scenes::ALL,
     crate::broadcast_scenes::ALL,
     crate::meter_scenes::ALL,
+    crate::scroll_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
