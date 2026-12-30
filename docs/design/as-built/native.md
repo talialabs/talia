@@ -142,20 +142,21 @@ What `native/` does with a thread. The layout of the workspace is in
   everything stands at the same place in every frame, and where it does not, whether the second scrolls as well (`judge`).
 - The rule for a change to scrolling: a person must not feel or see it. What once felt bad was unevenness (above): frames that stand
   still, frames that move twice as far, a small shake in every frame. So the steps from frame to frame are as even as before
-  (none more that stands still, goes back or goes twice as far), the list is never a device pixel (0.5 points) from where it
+  (none more that stands still, goes back or goes twice as far, and nothing in sight goes 0.1 points further or less far in a
+  frame than before, as a small shake is felt too), the list is never a device pixel (0.5 points) from where it
   was, and nothing in sight jumps, comes late or changes its height where it did not. Less than a pixel, and rows out of
   sight, may differ: which of these are laid in and measured in which frame is not felt. The exact comparison was the rule
-  until #449 and kept a change out that nobody would have seen.
-- The wheel events of that script come a quarter of a frame before the frame that takes them. Until #449 they lay on its edge, and
+  until #450 and kept a change out that nobody would have seen.
+- The wheel events of that script come a quarter of a frame before the frame that takes them. Until #450 they lay on its edge, and
   every third frame got none and the next two: costs of a flick from before cannot be held against those since.
 - While one scrolls the view is made anew when Rune needs rows that are not laid in, and when something else is to be drawn for the
   rows in sight (`Main::sees_rows`: the marks and buttons of the overview, "Jump to current"). What is newly drawn after
   `navigate.seen` has to be compared there, or it goes stale. So nothing in it goes through all rows
   of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
   A frame in which older messages are laid in makes it up to three times: twice by Rune (what the poll changed, before a wheel
-  event of that frame is taken, and what that event uncovers) and once for the rows in sight, unless they are the same
-  ones: `navigate_refold` moves `navigate.seen` with them. What only a hover card says is made for that card
-  (`Main::lineage_row`), and what holds for a whole list (`App::own_row_layout`) is read once for it, not for each row. The
+  event of that frame is taken, and what that event uncovers) and once for the rows in sight, when something drawn
+  from them changes (above); `navigate_refold` moves `navigate.seen` with the rows, so that the same ones change nothing. What only
+  a hover card says is made for that card (`Main::lineage_row`), and what holds for a whole list (`App::own_row_layout`) is read once for it, not for each row. The
   case `page` of `scroll-frames.mjs` has such a frame.
 - Earlier messages are asked for further ahead than in the web app (`client/src/earlier.rs`), a wanted difference: its
   most is 2,400 points or three windows, a third of a second at 7,200 points a second (60 notches), while the first page of

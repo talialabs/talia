@@ -137,7 +137,8 @@ function say(name, results) {
   });
 }
 
-/** What of the scrolled lists is drawn in each frame, by name: `[x, y, width, height, opacity, how much of its height is in sight]`. */
+/** What of the scrolled lists is drawn in each frame, by name: `[x, y, width, height, opacity, how much of its height is in sight]`.
+ *  Only what moves with the wheel or a glide is judged: no case jumps (Home, a press on the overview), and how that looks is not looked at. */
 function read(trace) {
   const names = new Map(), now = new Map(), scrolled = new Map(), went = new Set(), frames = [];
   for (const line of trace) {
@@ -156,6 +157,8 @@ function read(trace) {
 
 /** Less than this is not seen: one pixel of a screen with two to a point. */
 const PIXEL = 0.5;
+/** But a shake is felt long before it is a pixel: from one frame to the next nothing may go this much further or less far than before. */
+const SHAKE = 0.1;
 const inSight = (one) => one && one[5] > PIXEL && one[4] > 0;
 
 /** How the list moved by itself: its step in each frame, and what of it that is in sight went another way or changed its height. */
@@ -186,27 +189,34 @@ function judge(one, two) {
   const [a, b] = [one, two].map(movement), wrong = [], count = Math.min(one.frames.length, two.frames.length);
   for (const [what, words] of [["standing", "stand still"], ["back", "go back"], ["double", "go twice as far"], ["jumps", "times something in sight jumps"], ["grows", "times something in sight changes its height"]])
     if (b[what].length > a[what].length) wrong.push(`${b[what].length} ${words}, before ${a[what].length}: ${JSON.stringify(b[what].filter((x) => !a[what].some((y) => JSON.stringify(x) === JSON.stringify(y))).slice(0, 3))}`);
-  let far = 0, apart = 0, off = 0, late = 0, [wentA, wentB] = [0, 0], worst, missing;
+  let far = 0, apart = 0, off = 0, late = 0, shaken = 0, shake = 0, [wentA, wentB] = [0, 0], worst, missing;
   const hidden = { frames: 0, most: 0 };
+  // How far each thing in sight was from its place before, a frame ago.
+  let ago = new Map();
   for (let at = 0; at < count; at += 1) {
     wentA += a.steps[at]; wentB += b.steps[at];
     far = Math.max(far, Math.abs(wentA - wentB));
-    let isOff = false, isLate = false, isHidden = false;
+    let isOff = false, isLate = false, isHidden = false, shook = 0;
+    const here = new Map();
     for (const [name, was] of one.frames[at]) {
       const is = two.frames[at].get(name);
       if (!inSight(was)) { if (is && Math.abs(is[1] - was[1]) > 0.005) { isHidden = true; hidden.most = Math.max(hidden.most, Math.abs(is[1] - was[1])); } continue; }
       if (!inSight(is)) { if (was[5] > 2 * PIXEL) { isLate = true; missing ??= { at, name }; } continue; }
       if (was[4] - is[4] > 0.1) { isLate = true; missing ??= { at, name }; }
+      here.set(name, is[1] - was[1]);
+      if (ago.has(name)) shook = Math.max(shook, Math.abs(is[1] - was[1] - ago.get(name)));
       const by = Math.max(...[0, 1, 2, 3].map((side) => Math.abs(is[side] - was[side])));
       if (by > 0.005) isOff = true;
       if (by > apart) { apart = by; worst = { at, name }; }
     }
+    ago = here; shake = Math.max(shake, shook); shaken += shook >= SHAKE;
     off += isOff; late += isLate; hidden.frames += isHidden;
   }
+  if (shaken) wrong.push(`something in sight goes up to ${shake.toFixed(2)} points further or less far than before in ${shaken} frames`);
   if (far >= PIXEL) wrong.push(`the list is up to ${far.toFixed(2)} points from where it was`);
   if (apart >= PIXEL) wrong.push(`something in sight stands ${apart.toFixed(2)} points elsewhere: ${JSON.stringify(worst)}`);
   if (late) wrong.push(`something is not there yet in ${late} frames: ${JSON.stringify(missing)}`);
-  const facts = `in sight ${off} frames up to ${apart.toFixed(2)} points apart, the list ${far.toFixed(2)}; out of sight ${hidden.frames} frames up to ${hidden.most.toFixed(2)}; uneven ${[a, b].map((x) => `${x.standing.length}+${x.back.length}+${x.double.length}`).join(" and ")}, jumps ${a.jumps.length} and ${b.jumps.length}, other heights ${a.grows.length} and ${b.grows.length}`;
+  const facts = `in sight ${off} frames up to ${apart.toFixed(2)} points apart, the list ${far.toFixed(2)}, from one frame to the next ${shake.toFixed(2)}; out of sight ${hidden.frames} frames up to ${hidden.most.toFixed(2)}; uneven ${[a, b].map((x) => `${x.standing.length}+${x.back.length}+${x.double.length}`).join(" and ")}, jumps ${a.jumps.length} and ${b.jumps.length}, other heights ${a.grows.length} and ${b.grows.length}`;
   return { wrong, facts, moved: Math.max(...a.steps.map(Math.abs)) };
 }
 
