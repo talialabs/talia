@@ -13,6 +13,7 @@ use talia_native_client::timeline::Row;
 use super::{Answer, Origin, attached_key, kept, named_by, pictured, tool_key};
 use crate::app::conversation::Loaded;
 use crate::app::{Entry, Main};
+use crate::rows::heads;
 
 /// So many pictures each way.
 const AHEAD: usize = 8;
@@ -73,8 +74,15 @@ impl Main {
 
     /// The rows that the list says are on the screen are those of this moment.
     pub(crate) fn rows_are_placed(&mut self) {
-        let first = self.rows.get(self.navigate.seen.start);
-        self.seen.first = first.map(|entry| entry.row.key().to_owned());
+        let seen = self.navigate.seen.clone();
+        // What stands over the first message stays there, or goes, when others come before it.
+        let is_head = |at: &usize| {
+            let down_to = self.rows.get(..=*at).unwrap_or_default();
+            heads(down_to.iter().map(|entry| &entry.row))
+        };
+        let over = seen.clone().take_while(is_head).count();
+        let first = self.rows.get(seen.start + over);
+        self.seen.first = first.map(|entry| (entry.row.key().to_owned(), over));
     }
 
     /// Somebody has scrolled on since it was last looked for what is ahead.
@@ -84,12 +92,12 @@ impl Main {
 
     /// The rows on the screen, also when others came before them since the list told of them.
     pub(in crate::app) fn rows_on_screen(&self) -> Option<Range<usize>> {
-        let (seen, first) = (&self.navigate.seen, self.seen.first.as_deref()?);
-        let is_first = |entry: &Entry| entry.row.key() == first;
-        let start = if self.rows.get(seen.start).is_some_and(is_first) {
+        let (seen, (first, over)) = (&self.navigate.seen, self.seen.first.as_ref()?);
+        let is_first = |entry: &Entry| entry.row.key() == *first;
+        let start = if self.rows.get(seen.start + over).is_some_and(is_first) {
             seen.start
         } else {
-            self.rows.iter().position(is_first)?
+            self.rows.iter().position(is_first)?.saturating_sub(*over)
         };
         Some(start..(start + seen.len()).min(self.rows.len()))
     }
