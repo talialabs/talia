@@ -4514,8 +4514,10 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   over it (`Clip::nears`): when the pointer or the keyboard comes to the video, when it is started, and else by itself once
   nothing has moved for a second (`tick_next_player`): no conversation was scrolled, no thread or page opened, nothing
   plays. One at a time, only one that is on the screen, and Rune gives its decoder back after three seconds as before.
-  With it comes the renderer for a graphics chip; where the processor draws the window it goes on doing so until that is
-  ready (`needs_gpu_policy`), without the video, and there the picture shows. A player that breaks before anybody
+  Where the processor draws the window a video needs the renderer for a graphics chip (`needs_gpu_policy`). The first time
+  ever that takes seconds to get ready, so it begins with the picture, not with the player: an empty surface lies under it.
+  Started before its picture is there, a video waits for that and then plays, or its player would read the file a second
+  time. The picture stays under the player for the first five seconds of the film. A player that breaks before anybody
   has started the video is dropped, and the picture stays. Not on a Mac: its player is made at the press.
   Only the relay's addresses: a video of the web, and one whose picture cannot be had so, has its player at once.
 - That player reads the file through the same `Parts`, not from the address: what the picture read is there, and

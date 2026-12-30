@@ -271,6 +271,8 @@ pub(crate) struct NegotiatedCaps {
     pub(super) full_range: bool,
     pub(super) color: ColorInfo,
     pub(super) frame_duration: Option<f64>,
+    /// talia: the file says what its colours are.
+    pub(super) has_colorimetry: bool,
 }
 
 /// Parses a GStreamer `framerate` fraction (`num/den`) into nominal frame duration in seconds.

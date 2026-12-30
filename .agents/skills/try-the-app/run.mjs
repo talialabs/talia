@@ -57,16 +57,19 @@ const line = { cut: false, sockets: new Set() };
 function between(port) {
   const pass = (way, from, to) => {
     let last = 0;
+    // Timers of different lengths may come in another order than they were set.
+    const waits = [];
     from.on("data", (bytes) => {
       const now = performance.now();
       way.free = Math.max(way.free, now) + (rate ? bytes.length / rate : 0);
       last = way.free + wait / 2;
       // No more than a quarter of a second is on its way: the sender has to feel that the line is slow.
       if (way.free - now > 250) from.pause();
-      setTimeout(() => { to.write(bytes); from.resume(); }, last - now);
+      waits.push(bytes);
+      setTimeout(() => { if (waits.length) to.write(waits.shift()); from.resume(); }, last - now);
     });
     // After the last bytes, which are still on their way.
-    from.on("close", () => setTimeout(() => to.end(), Math.max(last - performance.now(), 0) + wait / 2 + 1));
+    from.on("close", () => setTimeout(() => { for (const bytes of waits.splice(0)) to.write(bytes); to.end(); }, Math.max(last - performance.now(), 0) + wait / 2 + 1));
     from.on("error", () => {});
   };
   const [up, down] = [{ free: 0 }, { free: 0 }];

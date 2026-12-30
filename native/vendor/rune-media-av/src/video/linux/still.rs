@@ -8,7 +8,7 @@ use super::pipeline::{GstPipeline, POLL_NS};
 use super::state::{
     GST_SECOND, normalize_duration_ns, resolve_source_for_open, sanitize_time, secs_to_gst_ns,
 };
-use crate::native_surface::ByteFrame;
+use crate::native_surface::{ByteFrame, Transfer};
 use std::time::Duration;
 
 /// Maximum time headless `probe` / `decode` waits for GStreamer preroll or seek completion.
@@ -199,6 +199,15 @@ pub fn has_players() -> bool {
     gst_api().is_ok()
 }
 
+/// talia: a video's value as the player shows it: that takes the curve of BT.709 off and puts the
+/// one of sRGB on (`video.wgsl`), GStreamer leaves it as it is.
+fn shown_by_player(value: u8) -> u8 {
+    let value = f32::from(value) / 255.0;
+    let light = if value < 0.081 { value / 4.5 } else { ((value + 0.099) / 1.099).powf(1.0 / 0.45) };
+    let shown = if light <= 0.0031308 { light * 12.92 } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 };
+    (shown * 255.0).round() as u8
+}
+
 /// talia: a video's first picture, for the processor to draw: no player is made for it, and nothing
 /// needs a graphics chip. Blocks until it is there, `wanted` says no, or it cannot be had. A
 /// [`MediaSource::Stream`] is read only where the picture is: also when the index is at its end.
@@ -231,11 +240,20 @@ pub fn first_picture(
     let sample = sink
         .appsink_try_pull_preroll(GST_SECOND)
         .ok_or_else(|| "GStreamer did not produce a first picture".to_owned())?;
-    let (frame, ..) = sample.unpack()?;
+    let (frame, caps, _) = sample.unpack()?;
+    // A file that does not say is taken for BT.709, by the player too.
+    let video_curve = !caps.has_colorimetry || caps.color.transfer == Transfer::Bt709;
+    let shown: [u8; 256] = std::array::from_fn(|value| {
+        let value = value as u8;
+        if video_curve { shown_by_player(value) } else { value }
+    });
     let ByteFrame { width, height, planes: [mut bytes, _], .. } = frame;
     // It was RGBA and is BGRA now, as all that is packed here.
     for px in bytes.chunks_exact_mut(4) {
         px.swap(0, 2);
+        for value in &mut px[..3] {
+            *value = shown[usize::from(*value)];
+        }
         px[3] = 255;
     }
     let duration = normalize_duration_ns(pipe.playbin().query_duration_ns());

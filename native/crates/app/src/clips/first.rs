@@ -21,7 +21,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use rune::media::{FirstPicture, MediaStream, first_picture};
-use rune::{El, MediaSource, SurfaceFit, Waker, el};
+use rune::{El, MediaSource, NativeSurface, SurfaceFit, Waker, el};
 
 use super::parts::Parts;
 use super::{Clip, State, System};
@@ -31,6 +31,9 @@ const HERE: &str = "http://127.0.0.1:";
 
 /// A picture that needs more of its file than this is left to the player.
 const MOST: u64 = 64 * 1024 * 1024;
+
+/// So many seconds a video begins.
+const BEGINS: f64 = 5.0;
 
 /// What was found of a video, and whether it is still wanted.
 struct Look {
@@ -51,8 +54,13 @@ pub(super) struct Film {
     waker: Option<Waker>,
     look: Arc<Look>,
     player: RefCell<Option<Rc<System>>>,
+    /// Lies under the picture as long as there is no player, and never shows anything. What draws a
+    /// video gets ready for it, beside the thread that draws: that takes longer than the player.
+    glass: NativeSurface,
     /// Somebody has started it or gone to a place in it.
     started: Cell<bool>,
+    /// It was started before its picture was there, and begins as soon as it is.
+    begins: Cell<bool>,
     /// Its player broke before that: the next is made only when it is started.
     waits: Cell<bool>,
     muted: Cell<bool>,
@@ -117,7 +125,9 @@ impl Film {
                 found: OnceLock::new(),
             }),
             player: RefCell::default(),
+            glass: NativeSurface::new(),
             started: Cell::new(false),
+            begins: Cell::new(false),
             waits: Cell::new(false),
             muted: Cell::new(false),
             rate: Cell::new(1.0),
@@ -156,6 +166,9 @@ impl Film {
 
     /// The player, where there is one or nothing goes without.
     fn made(&self) -> Option<Rc<System>> {
+        if self.look.found.get().is_some() && self.begins.take() {
+            self.player().play();
+        }
         if matches!(self.look.found.get(), Some(None)) {
             return Some(self.player());
         }
@@ -182,10 +195,16 @@ impl Clip for Film {
 
     fn play(&self) {
         self.started.set(true);
+        // Its picture is on its way, and comes sooner than a player that reads the file again.
+        if self.look.found.get().is_none() && self.there().is_none() {
+            self.begins.set(true);
+            return;
+        }
         self.player().play();
     }
 
     fn pause(&self) {
+        self.begins.set(false);
         if let Some(player) = self.there() {
             player.pause();
         }
@@ -246,15 +265,19 @@ impl Clip for Film {
     fn draw(&self, place: El) -> El {
         let whole = |key| el().key(key).absolute(0.0, 0.0).w_full().h_full();
         let made = self.made();
-        // It stays under the player until that has moved on from its own first picture.
+        // It stays under the player while that begins: what draws a video may be ready later than the
+        // video, and nothing is to be black until then. Later a video one can see through is alone.
         let first = made
             .as_ref()
             .and_then(|player| player.0.presented_time())
-            .is_none_or(|at| at <= 0.0);
+            .is_none_or(|at| at < BEGINS);
         let still = { self.picture() }
             .filter(|_| first)
             .map(|found| whole("first").pixels_fit(&found.pixels, SurfaceFit::Fit));
+        let glass = (still.is_some() && made.is_none())
+            .then(|| whole("glass").native_surface(&self.glass, SurfaceFit::Fit));
         place
+            .children(glass)
             .children(still)
             .children(made.map(|player| player.draw(whole("video"))))
     }
@@ -389,6 +412,23 @@ mod tests {
         assert!(film.there().is_some());
         breaks();
         assert_eq!(film.state(), State::Failed);
+    }
+
+    #[test]
+    fn started_before_its_picture_is_there_it_waits_for_that() {
+        let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
+        film.play();
+        assert!(film.there().is_none());
+        assert_eq!(film.state(), State::Loading);
+        assert!(film.look.found.set(None).is_ok());
+        let _said = film.state();
+        assert!(film.there().is_some());
+        assert!(!film.begins.get());
+        // Stopped again meanwhile, it does not begin.
+        let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
+        film.play();
+        film.pause();
+        assert!(!film.begins.get());
     }
 
     #[test]

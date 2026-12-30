@@ -588,6 +588,12 @@ impl Host {
         {
             let rt = self.app.rt_mut();
             rt.set_renderer_kind(crate::RendererKind::Gpu);
+            // talia, only to look: goes out again.
+            match std::env::var("TALIA_SWITCH").as_deref() {
+                Ok("clear") => { let _ = rt.images.clear(); rt.invalidate(); }
+                Ok("invalidate") => { rt.images.invalidate(); rt.invalidate(); }
+                _ => {}
+            }
             rt.set_render_tier(gpu_tier);
         }
         self.sync_gpu_adapter_info(gpu_info);
