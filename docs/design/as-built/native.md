@@ -3618,11 +3618,17 @@ thread and the width of the list stay.
 - The tabs of the last time are shown with the copied list as they are. Those of
   threads that are gone are closed by the server's list only.
 - `config.json` beside the list has the few things of the server's configuration
-  that rows are drawn with (`offline/config.rs`: accounts, kind of machine,
-  thread groups on or off), so that no row changes when the server speaks. The
-  web app keeps the whole configuration. Lists draw with `Main::drawn_config`
-  and `drawn_accounts`; whoever asks what the server can do or allows takes
-  `server_config`, which is empty until the server has said it.
+  that the first page is drawn with (`offline/config.rs`: accounts with their
+  models, options and last limits, kind of machine, thread groups on or off), so
+  that nothing changes when the server speaks. It has no address, plan or token
+  of an account. The web app keeps the whole configuration. Draw with
+  `Main::drawn_config`, `drawn_accounts` and `drawn_catalog`; whoever asks what
+  the server can do or allows, or what a message is sent with, takes
+  `server_config` and `catalog`, which are empty until the server has said it.
+  Until then the effort cannot be changed, and the card's limits are grey with
+  the time they were read. The limits of an account that goes through a hub or
+  has quotas of another source are not kept: more is shown of them than what the
+  account says of itself.
 - What this device keeps of an SSH server goes by the address in the saved list
   (`pull_sharing::address`), never by `Main::origin`: that is a door on this
   computer with another port at each start.

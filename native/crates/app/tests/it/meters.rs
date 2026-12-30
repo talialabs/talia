@@ -100,6 +100,67 @@ fn an_opened_row_of_limits_stays_open_for_its_server_alone() {
     assert!(again.find("limit-five_hour").is_none(), "another machine");
 }
 
+/// Until the server has spoken: the model and its effort stand there as they will, the limits are
+/// said to be old, and nothing can be chosen by what may not hold any more.
+#[test]
+fn a_start_shows_the_model_and_the_last_limits_before_the_server_has_spoken() {
+    let mut runtime = scene("limits-plain");
+    let hear = |runtime: &mut Runtime<App>, kept: bool, config: &Value| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            if kept {
+                main.heard(Event::KeptConfig(config.clone()));
+            } else {
+                main.set_config(config);
+            }
+        });
+        settle(runtime);
+    };
+    let labels = |runtime: &Runtime<App>| ["model", "effort"].map(|key| said(runtime, key));
+    let config = |used: u8| {
+        let mut one = login("claudeAgent", self::used(used));
+        one["models"][0]["capabilities"] = json!({"optionDescriptors": [
+            {"id": "effort", "label": "Effort", "type": "select", "options": [
+                {"id": "low", "label": "Low"},
+                {"id": "high", "label": "High", "isDefault": true}]}]});
+        json!({"providers": [one], "settings": {}})
+    };
+    hear(&mut runtime, false, &config(38));
+    let live = labels(&runtime);
+    assert!(!said(&runtime, "limit-five_hour").contains("Last read"));
+
+    // A start: nothing was said yet.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.view.catalog = Arc::default();
+    });
+    hear(&mut runtime, false, &Value::Null);
+    assert!(find(&runtime, "effort").is_none());
+    assert!(find(&runtime, "limits").is_none());
+    hear(&mut runtime, true, &config(38));
+    assert_eq!(labels(&runtime), live);
+    let row = said(&runtime, "limit-five_hour");
+    assert!(row.starts_with("Session: 62% left"), "{row}");
+    assert!(row.contains("Last read: "), "{row}");
+    let old = ink(&runtime, "limit-five_hour", "62%");
+    runtime.click("effort");
+    settle(&mut runtime);
+    assert!(
+        main_of(&runtime).menu().is_none(),
+        "its list is the server's"
+    );
+    assert!(!main_of(&runtime).server_config().loaded());
+
+    hear(&mut runtime, false, &config(5));
+    assert_eq!(labels(&runtime), live);
+    let row = said(&runtime, "limit-five_hour");
+    assert!(row.starts_with("Session: 95% left"), "{row}");
+    assert!(!row.contains("Last read"), "{row}");
+    assert_ne!(ink(&runtime, "limit-five_hour", "95%"), old);
+    press(&mut runtime, "effort");
+    assert!(main_of(&runtime).menu().is_some());
+}
+
 /// A login of Claude's with `usage` as its limits, none when `Null`.
 fn login(instance: &str, usage: Value) -> Value {
     let mut one = json!({"instanceId": instance, "driver": "claudeAgent", "enabled": true,

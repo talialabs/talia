@@ -208,10 +208,15 @@ pub(crate) fn tag(look: &Look, words: &str) -> El {
 
 const TAG: TextStyle = TextStyle::new(10.0, 500.0);
 
+/// Whether the program does not have this model now, which only the server can say.
+fn is_unavailable(main: &Main, one: &ModelSelection) -> bool {
+    !main.draws_kept() && main.catalog().shown(one).unavailable
+}
+
 /// One of several models, which has no badge of its own to say that it is unavailable.
 fn named(main: &Main, one: &ModelSelection) -> String {
     let name = main.model_name(one);
-    match main.catalog().shown(one).unavailable {
+    match is_unavailable(main, one) {
         true => format!("{name} (Unavailable)"),
         false => name.to_owned(),
     }
@@ -259,17 +264,22 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     };
     let selection = main.selection_of(thread);
     let access = main.access_of(thread);
-    let shown = main.catalog().shown(&selection);
+    let shown = main.drawn_catalog().shown(&selection);
     let several = main.several_models().filter(|_| of.is_none());
     let names: Option<Vec<String>> =
         several.map(|several| several.iter().map(|one| named(main, one)).collect());
-    let unavailable = shown.unavailable && names.is_none();
+    let unavailable = names.is_none() && is_unavailable(main, &selection);
     let model_words = match &names {
         Some(names) => many::label(&names.iter().map(String::as_str).collect::<Vec<_>>()),
         None => shown.words.into_owned(),
     };
     let as_bars = preferences::effort_bars(main.device());
-    let option = model_options_view::said(main.catalog(), &selection, &main.words_in(of), as_bars);
+    let option = model_options_view::said(
+        main.drawn_catalog(),
+        &selection,
+        &main.words_in(of),
+        as_bars,
+    );
     let agent = |instance: &str| {
         let driver = agent_sign::driver(main, instance);
         agent_sign::of_agent(look, main, Some(instance), driver, 13.0)
@@ -356,6 +366,11 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
             );
             let workflows = said.ultracode.then(|| drawn(look, &icons::WORKFLOW));
             let part = part.children(workflows.map(|sign| sign.key("ultracode")));
+            // It is drawn from what this device kept, and its list is the server's.
+            if main.draws_kept() {
+                let help = format!("{}\nCan be changed once connected", said.detail);
+                return part.disabled(true).help(help).on_press(|_: &mut App| {});
+            }
             // The hint says what the button only draws.
             if words.is_empty() || words == said.detail {
                 part
