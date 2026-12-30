@@ -327,7 +327,28 @@ void picture(const vector<uint8_t>& grey, int w, int h, const string& file) {
   fwrite(grey.data(), 1, grey.size(), out);
   pclose(out);
 }
+/// Whether the page has moved from one picture to another, each given as its lines: the same rule as watch.swift's.
+bool pageMoved(const vector<int>& was, const vector<int>& now) {
+  map<int, int> often;
+  for (int one : was) often[one]++;
+  if (often.empty()) return false;
+  int empty = std::max_element(often.begin(), often.end(), [](auto& a, auto& b) { return std::pair(a.second, a.first) < std::pair(b.second, b.first); })->first, written = 0, others = 0;
+  for (size_t y = 0; y < now.size(); y++) if (std::abs(was[y] - empty) > 200 || std::abs(now[y] - empty) > 200) { written++; others += std::abs(was[y] - now[y]) > 100; }
+  return written && others * 2 >= written;
+}
 int main(int count, char** words) try {
+  // As `watch rule <file>` of watch.swift.
+  if (count == 3 && string(words[1]) == "rule") {
+    json found = json::array();
+    for (auto& tape : json::parse(slurp(words[2]))) {
+      vector<vector<int>> pictures = tape["pictures"];
+      json moves = json::array();
+      for (size_t i = 1, was = 0; i < pictures.size(); i++) if (pageMoved(pictures[was], pictures[i])) { moves.push_back(i); was = i; }
+      found.push_back(moves);
+    }
+    std::cout << found << std::endl;
+    return 0;
+  }
   if (count != 2) throw std::runtime_error("watch '<JSON>'");
   // A window can go while it is looked at.
   XSetErrorHandler([](Display*, XErrorEvent*) { return 0; });
@@ -449,7 +470,6 @@ int main(int count, char** words) try {
       // Between the list and what stands at the right.
       const vector<double> page{0.30, 0.10, 0.40, 0.60};
       const int top = int(H * page[1]), bottom = int(H * (page[1] + page[3]));
-      // Whether the page has moved: the same rule as watch.swift's.
       auto lines = [&](const Frame* frame) {
         vector<int> all;
         for (int y = top; y < bottom; y++) { int sum = 0; for (int x = int(W * page[0]); x < int(W * (page[0] + page[2])); x++) sum += frame->grey[y * W + x]; all.push_back(sum); }
@@ -464,11 +484,7 @@ int main(int count, char** words) try {
         if (frame->at < wheeled || frame->at >= done) continue;
         differ++;
         auto now = lines(frame);
-        map<int, int> often;
-        for (int one : was) often[one]++;
-        int empty = std::max_element(often.begin(), often.end(), [](auto& a, auto& b) { return std::pair(a.second, a.first) < std::pair(b.second, b.first); })->first, written = 0, others = 0;
-        for (size_t y = 0; y < now.size(); y++) if (std::abs(was[y] - empty) > 200 || std::abs(now[y] - empty) > 200) { written++; others += std::abs(was[y] - now[y]) > 100; }
-        if (!written || others * 2 < written) continue;
+        if (!pageMoved(was, now)) continue;
         if (!moves++) moved = frame->at - wheeled;
         edge(frame->at);
         was = std::move(now);

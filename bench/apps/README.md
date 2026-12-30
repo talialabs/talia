@@ -62,7 +62,9 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Scrolling** is a wheel that turns 60 times a second for five seconds, by an exact clock of its own. The table says how often it turned,
   and how often the page moved. The page has moved when at least half of the written lines in its middle part (`page` in `watch.swift`) are others than
   when it moved last; a mark that blinks or a line that fades is no movement. It stands still from one movement to the next. When a
-  turn comes later than the next one is due (17 ms), a pause could be the wheel's and not the app's: that round has failed, and the table counts it. A page
+  turn comes later than the next one is due (17 ms), a pause could be the wheel's and not the app's: that round has failed, and the table says how many
+  of each app did. The wheel goes before everything else that wants the processor, but the app's own load can still make it late, so the rounds that are
+  left may be the calmer ones of that app. When the apps lost a different number of rounds in this way on a machine, no better one is named. A page
   is half empty when no text stands in half the height of that part: what was scrolled to and had not been drawn yet. How far the
   same wheel goes each app decides, so that is not compared.
 - **The command palette and a new thread** are timed until nothing changes any more. Until 28 December 2026 a fifth of the change was
@@ -135,17 +137,20 @@ cannot be compared with later ones**, also not for the same version of an app. T
 
 ### What was wrong with scrolling
 
-Until 30 December 2026 two things were not as this page said. **The scroll rows from before cannot be compared with later ones**, not
+Before run [52750729478](https://github.com/talialabs/talia/actions/runs/52750729478) two things were not as this page said. **The scroll rows from before cannot be compared with later ones**, not
 even for the same version of an app, and "frames a second" from then must not be quoted as how smooth an app is.
 
-- **The wheel on a Mac.** It was to turn every 16 ms, but on GitHub's virtual Mac each wait took 60 to 73 ms: 80 to 94 turns in five seconds, unevenly, and
+- **The wheel on a Mac.** It was to turn every 16 ms, but on GitHub's virtual Mac it took 53 to 63 ms from one turn to the next (the means of eight rounds): 80 to 94 turns in five seconds, unevenly, and
   not 300. An app that moves the page once for each turn could not move it more often than that. Nothing said so. On Linux the wheel went
   by an absolute clock, 62.5 times a second; there too nothing said whether it kept time, and it made up for late turns all at once.
 - **What was counted.** On all three setups every picture that differed anywhere in the window counted as a frame, also when the page stood
   still in it, and ended a pause. With the wheel of then, T3 Code had 41 to 52 such pictures a second on a Mac and moved the page 14 to 17 times; talia had 35 to 37
   and moved it 18 to 19 times.
 
-The search for words in a thread scrolls up for two seconds before it is timed. On a Mac that now goes further, as it did on Linux.
+The search for words in a thread scrolls up for two seconds before it is timed. On a Mac that was about 35 turns and is now 120, so **the
+Mac's older values of "Words found in the thread of 30,000 items" cannot be compared with later ones** either. On Linux it was 125 turns.
+
+`check.mjs` holds the rule for a movement against kept pictures of both apps, in both recorders; `bench-check.yml` runs it when something here changes.
 
 ## What it does not say
 

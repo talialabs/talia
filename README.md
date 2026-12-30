@@ -29,7 +29,7 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 
 T3 Code is still faster at a few things. We promise: everything in talia will become faster and smoother than in T3 Code.
 
-<sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.66 and T3 Code 0.1.19-nightly.20261230.7005. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
+<sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.66 and T3 Code 0.1.19-nightly.20261230.7005. The agents are played by a script, and their own memory is not counted. Before the words are searched for, the test scrolls up, and in this run less far than in later ones: that row can’t be compared with them. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
 <!-- /benchmarks -->
 
 ## What it does

@@ -12,6 +12,7 @@
 // screen is recorded; "look" is then a part of the screen too.
 // Times count from the first of "do", by the moment a frame was on the display.
 //   watch screen      the largest size up to 1920 points that the display offers
+//   watch rule <file> which pictures of a kept scrolling count as a movement of the page, for check.mjs
 import AppKit
 import CoreMedia
 import ScreenCaptureKit
@@ -32,6 +33,25 @@ if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "screen" {
     CGCompleteDisplayConfiguration(change, .forSession)
   }
   print("\(CGDisplayPixelsWide(CGMainDisplayID()))x\(CGDisplayPixelsHigh(CGMainDisplayID()))")
+  exit(0)
+}
+/// Whether the page has moved from one picture to another, each given as its lines: the greys of a line together. It has when
+/// half of the written lines or more are others. A picture can differ in something else only: a mark that blinks, a line that
+/// fades. Most lines are empty, so what most have is an empty one.
+func pageMoved(_ was: [Int], _ now: [Int]) -> Bool {
+  guard let empty = Dictionary(grouping: was, by: { $0 }).max(by: { ($0.value.count, $0.key) < ($1.value.count, $1.key) })?.key else { return false }
+  let written = zip(was, now).filter { abs($0 - empty) > 200 || abs($1 - empty) > 200 }
+  return !written.isEmpty && written.filter { abs($0 - $1) > 100 }.count * 2 >= written.count
+}
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "rule" {
+  guard let tapes = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))) as? [[String: Any]] else { throw Failure(why: "no tapes") }
+  let found = try tapes.map { tape in
+    guard let pictures = tape["pictures"] as? [[Int]] else { throw Failure(why: "no pictures") }
+    var was = pictures[0], moves: [Int] = []
+    for (i, now) in pictures.enumerated().dropFirst() where pageMoved(was, now) { moves.append(i); was = now }
+    return moves
+  }
+  print(String(data: try JSONSerialization.data(withJSONObject: found), encoding: .utf8)!)
   exit(0)
 }
 guard CommandLine.arguments.count == 2, let given = try JSONSerialization.jsonObject(with: Data(CommandLine.arguments[1].utf8)) as? [String: Any],
@@ -378,14 +398,12 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
       // Between the list and what stands at the right.
       let page = [0.30, 0.10, 0.40, 0.60], top = Int(Double(H) * page[1]), bottom = Int(Double(H) * (page[1] + page[3]))
       let turning = drawn.filter { $0.at >= wheeled && $0.at < done }
-      // The page has moved when half of its written lines or more are others than when it moved last. A picture can differ in
-      // something else only: a mark that blinks, a line that fades. A line is its greys together; most lines are empty.
       func lines(_ grey: [UInt8]) -> [Int] { (top..<bottom).map { y in (Int(Double(W) * page[0])..<Int(Double(W) * (page[0] + page[2]))).reduce(0) { $0 + Int(grey[y * W + $1]) } } }
       var was = lines((frames.last { $0.at < wheeled } ?? first).grey), moves: [UInt64] = []
+      // Against the page as it was when it moved last, so that a slow movement counts too.
       for frame in turning {
-        let now = lines(frame.grey), empty = Dictionary(grouping: was) { $0 }.max { ($0.value.count, $0.key) < ($1.value.count, $1.key) }!.key
-        let written = zip(was, now).filter { abs($0 - empty) > 200 || abs($1 - empty) > 200 }
-        if !written.isEmpty, written.filter({ abs($0 - $1) > 100 }).count * 2 >= written.count { moves.append(frame.at); was = now }
+        let now = lines(frame.grey)
+        if pageMoved(was, now) { moves.append(frame.at); was = now }
       }
       // Only while the wheel turns, from its first to its last moment: a page that stands still is one long pause.
       let edges = [wheeled] + moves + [done]

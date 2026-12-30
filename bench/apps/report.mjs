@@ -21,6 +21,12 @@ const shown = (r) => r.shown_ms ?? null;
 const still = (r) => r.still_ms ?? null;
 /** What an earlier version of the recorder did not tell. */
 const told = (key) => (r) => (key in r ? r[key] : undefined);
+/** Only with the wheel that keeps time: with the one before it, the same names meant something else. */
+const evenly = (key) => (r) => ("turns" in r ? r[key] : undefined);
+/** A round in which a turn of the wheel came too late. The app's own load can be the cause. */
+const wheelLate = (r) => r.test === "scroll" && !!r.error?.startsWith("the wheel did not keep time");
+/** In place of MORE, for what is of the test and not of the apps. */
+const NOBODY = null;
 /** While the wheel turns. */
 const aSecond = (key) => (r) => (key in r ? (r[key] * 1000) / r.wheel_ms : undefined);
 /** What had come from the other machine when nothing changed any more, or so many ms later, if the step was that long. */
@@ -58,13 +64,13 @@ export const TABLE = [
   ]],
   ["Scrolling 5 s in 30,000 items", [
     ["From the first turn of the wheel until the page moves", "scroll", told("page_first_ms"), second],
-    ["Turns of the wheel, a second", "scroll", aSecond("turns"), count],
+    ["Latest turn of the wheel", "scroll", evenly("turn_late_ms"), second, NOBODY],
     ["Times the page moves, a second (more is better)", "scroll", aSecond("page_moves"), count, MORE],
     ["Times the page stands still for more than 50 ms", "scroll", told("page_stops"), count],
     ["All this standing still together", "scroll", told("page_stood_ms"), second],
     ["Longest time the page stands still", "scroll", told("page_gap_ms"), second],
-    ["Half of the page or more was empty for", "scroll", told("bare_ms"), second],
-    ["Processor time", "scroll", (r) => r.cpu_ms, second],
+    ["Half of the page or more was empty, together", "scroll", evenly("bare_ms"), second],
+    ["Processor time while it scrolls", "scroll", evenly("cpu_ms"), second],
   ]],
   ["Typing in the thread of 30,000 items", [
     ["From key to letter, middle", "type", (r) => (r.letters_ms?.length ? middle(r.letters_ms) : null), second],
@@ -139,6 +145,8 @@ export function summary(results, apps) {
     heading,
     rows: rows.map(([label, test, value, write, more]) => ({
       label, write, more,
+      // Rounds that the wheel spoiled, on each machine
+      wheel: apps.map((app) => Map.groupBy(results.filter((r) => r.app === app && r.test === test && wheelLate(r)), (r) => r.on ?? 1)),
       cells: apps.map((app) => {
         const all = results.filter((r) => r.app === app && r.test === test);
         const right = all.filter((r) => !r.error && r.ok !== false).map((r) => [r.on ?? 1, value(r)]).filter(([, v]) => typeof v === "number" && Number.isFinite(v));
@@ -155,10 +163,13 @@ export function summary(results, apps) {
  * Which of two apps is better in a row, and how many times. Only values of one machine are compared with each other. It counts
  * as clear when on every machine the same app is better, in at least 8 of 10 pairs of rounds too, and by at least 5 %.
  */
-export function better({ cells: [one, two], more, write }, names) {
+export function better({ cells: [one, two], more, write, wheel: [spoiled, too] }, names) {
+  if (more === NOBODY) return "not of the apps";
   if (!one.good.length || !two.good.length) return "-";
   // An app that failed on a whole machine does not win on those that are left.
   if (one.on.size !== two.on.size || [...one.on.keys()].some((machine) => !two.on.has(machine))) return "not on every machine";
+  // An app that keeps the machine so busy that the wheel is late would else lose its own worst rounds.
+  if ([...one.on.keys()].some((machine) => (spoiled.get(machine)?.length ?? 0) !== (too.get(machine)?.length ?? 0))) return "not told: the wheel failed unequally";
   if (Math.min(one.good.length, two.good.length) < 4) return "too few rounds";
   const middles = [];
   let pairs = 0, won = 0;
@@ -181,6 +192,14 @@ export function better({ cells: [one, two], more, write }, names) {
   const written = (t) => `${t.toFixed(1)}×`;
   const range = [Math.min(...by), Math.max(...by)].map(written);
   return `${name} **${written(middle(by))}**${range[0] === range[1] ? "" : ` (${range.join(" to ")})`}`;
+}
+
+/** What has to stand at the rows of a scrolling in which the wheel was late in some rounds. */
+export function wheelNote(rows, names) {
+  const spoiled = rows.find(({ wheel }) => wheel.some((on) => on.size))?.wheel;
+  if (!spoiled) return "";
+  const rounds = spoiled.map((on, i) => `${[...on.values()].flat().length} of ${names[i]}`).join(" and ");
+  return `Rounds left out because a turn of the wheel came too late: ${rounds}. The app's own load can be the cause, so the rounds that are left may be the calmer ones.`;
 }
 
 /** `machine` is one, or all that measured the same two versions in the same setup. */
@@ -207,11 +226,12 @@ export function report(given, results) {
     if (!measured.length) continue;
     lines.push("");
     head(heading, pair && "Better");
-    for (const { label, write, cells, more } of measured)
+    for (const { label, write, cells, more, wheel } of measured)
       row([label, ...cells.map(({ good, failed, middle: value }) => {
         const lost = failed ? ` ${failed} failed` : "";
         return value === undefined ? `-${lost}` : `**${write(value)}** (${write(Math.min(...good))} to ${write(Math.max(...good))})${lost}`;
-      }), ...(pair ? [better({ cells, more, write }, names)] : [])]);
+      }), ...(pair ? [better({ cells, more, write, wheel }, names)] : [])]);
+    if (wheelNote(measured, names)) lines.push("", wheelNote(measured, names));
   }
   return `${lines.join("\n")}\n`;
 }
