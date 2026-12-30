@@ -1,0 +1,61 @@
+[
+  {
+    "stall": {
+      "detectedAt": "2026-06-01T12:04:00.000Z",
+      "durationMs": 5000,
+      "cpuCount": 8
+    },
+    "title": "Workshop froze for 5s",
+    "description": "T3 Code on Workshop was too busy to answer."
+  },
+  {
+    "stall": {
+      "detectedAt": "2026-06-01T12:04:00.000Z",
+      "durationMs": 7499,
+      "cpuCount": 8,
+      "loadAverage": 3.3
+    },
+    "title": "Workshop froze for 7s",
+    "description": "T3 Code on Workshop was too busy to answer."
+  },
+  {
+    "stall": {
+      "detectedAt": "2026-06-01T12:04:00.000Z",
+      "durationMs": 7500,
+      "cpuCount": 8,
+      "loadAverage": 8
+    },
+    "title": "Workshop froze for 8s",
+    "description": "T3 Code on Workshop was too busy to answer."
+  },
+  {
+    "stall": {
+      "detectedAt": "2026-06-01T12:04:00.000Z",
+      "durationMs": 13000,
+      "cpuCount": 8,
+      "loadAverage": 8.4
+    },
+    "title": "Workshop froze for 13s",
+    "description": "Its CPU is overloaded (load 8 on 8 cores)."
+  },
+  {
+    "stall": {
+      "detectedAt": "2026-06-01T12:04:00.000Z",
+      "durationMs": 65000,
+      "cpuCount": 4,
+      "loadAverage": 21.5
+    },
+    "title": "Workshop froze for 65s",
+    "description": "Its CPU is overloaded (load 22 on 4 cores)."
+  },
+  {
+    "stall": {
+      "detectedAt": "2026-06-01T12:04:00.000Z",
+      "durationMs": 6000,
+      "cpuCount": 1,
+      "loadAverage": 2.5
+    },
+    "title": "Workshop froze for 6s",
+    "description": "Its CPU is overloaded (load 3 on 1 core)."
+  }
+]

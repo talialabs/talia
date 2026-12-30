@@ -13,7 +13,8 @@ use tokio_tungstenite::tungstenite::protocol::frame::Frame as Fragment;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::{Data, OpCode};
 use tokio_tungstenite::tungstenite::{Bytes, Message as Frame};
 
-use super::{PING_TIMEOUT, Socket};
+use super::Socket;
+use super::silence::SILENT_AFTER;
 
 /// A longer message goes in pieces of this length, so that it is seen to move.
 const PIECE: usize = 16 * 1024;
@@ -104,7 +105,7 @@ impl Outbox {
     pub(super) fn holds(&self) -> Instant {
         let sent = lock(&self.sent);
         if sent.long > 0 {
-            sent.drained.max(sent.moved + PING_TIMEOUT)
+            sent.drained.max(sent.moved + SILENT_AFTER)
         } else {
             sent.drained
         }
@@ -197,4 +198,4 @@ async fn pieces(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

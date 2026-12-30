@@ -1,9 +1,21 @@
 //! Warnings that the server's configuration gives rise to (`KeybindingsUpdateToast`).
 
+use talia_native_client::freeze;
+
 use super::Notice;
 use crate::app::Main;
 
 impl Main {
+    /// Says once why the server was away, when it tells of a freeze (`HostFreezeToastCoordinator`).
+    pub(crate) fn warn_of_freeze(&mut self) {
+        let told = freeze::told(self.server_config().value(), self.machine_name());
+        let Some(told) = told.filter(|told| self.notices.freeze.as_ref() != Some(&told.at)) else {
+            return;
+        };
+        self.notices.freeze = Some(told.at);
+        self.notify(Notice::warning(told.title).text(told.words));
+    }
+
     /// Says once that the keybindings file cannot be read as written, with the way to it. Another
     /// problem, or the same one after the file was fine, is said again.
     pub(crate) fn warn_of_keybindings(&mut self) {
