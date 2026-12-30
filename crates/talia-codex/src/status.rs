@@ -205,7 +205,10 @@ impl ProviderStatus for Status {
                 Some(message),
             ))
         };
-        self.instance.prepare().await.ok()?;
+        // As with any other failure there are limits, only not read this time.
+        if let Err(error) = self.instance.prepare().await {
+            return failed(&error.to_string());
+        }
         let (client, _) = match self.open(&self.instance).await {
             Ok(opened) => opened,
             Err(error) => return failed(&limits::failure(&error)),

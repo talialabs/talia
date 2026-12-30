@@ -7,6 +7,7 @@ use std::rc::{Rc, Weak};
 
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::limits::Checks;
 use talia_native_client::time::{Millis, millis};
 use talia_native_client::usage::not_spent;
 use talia_native_client::usage::pools::{self, Offer};
@@ -276,6 +277,7 @@ impl App {
                     id: &one.id,
                     label: &one.label,
                     config: screen.server_config().value(),
+                    checks: screen.limits_checks(true),
                 })
             })
             .collect();
@@ -413,6 +415,7 @@ impl App {
             id: &shown.id,
             label: &shown.label,
             config: shown.main?.server_config().value(),
+            checks: Checks::default(),
         };
         let now = self.main()?.usage.limits_now();
         let mut own = pools::offers(&[place], &[], now).into_iter();

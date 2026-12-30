@@ -16,6 +16,7 @@ use talia_contracts::{
 };
 use talia_contracts_rpc::{BackgroundBooleanState, BackgroundScope, ClientActivityReportInput};
 use talia_kernel::{BackgroundWork, Env, SettingsReader};
+use tokio::sync::watch;
 
 const DEFAULT_TTL: f64 = 45_000.0;
 const MIN_TTL: f64 = 1_000.0;
@@ -47,6 +48,8 @@ struct Lease {
 #[derive(Debug, Default)]
 pub struct Leases {
     leases: Mutex<HashMap<Key, Lease>>,
+    /// Counts the clients that came to be looked at.
+    looks: watch::Sender<u64>,
 }
 
 impl Leases {
@@ -110,7 +113,17 @@ impl Leases {
                 leases.remove(&oldest);
             }
         }
+        let same = |before: &Lease| {
+            before.foreground
+                && before.low_power == lease.low_power
+                && before.provider_status == lease.provider_status
+        };
+        let looked = lease.foreground && !leases.get(&key).is_some_and(same);
         leases.insert(key, lease);
+        drop(leases);
+        if looked {
+            self.looks.send_modify(|count| *count += 1);
+        }
     }
 
     /// `removeRpcClient`: a socket that closed looks at nothing.
@@ -224,6 +237,10 @@ impl BackgroundWork for Policy {
         )
     }
 
+    fn looks(&self) -> Option<watch::Receiver<u64>> {
+        Some(self.leases.looks.subscribe())
+    }
+
     fn provider_work(&self, instance: Option<&str>) -> bool {
         let settings = self.settings.get().current();
         let now = self.env.get().clock.now_millis();
@@ -250,6 +267,28 @@ mod tests {
             input.extend(over);
         }
         serde_json::from_value(input).expect("a report")
+    }
+
+    #[test]
+    fn it_is_told_when_a_client_comes_to_be_looked_at() {
+        let leases = Leases::default();
+        let mut looks = leases.looks.subscribe();
+        let mut told = |over: Value, now| {
+            leases.report("s", "c", &report("a", over), now);
+            let told = looks.has_changed().expect("the leases are there");
+            looks.borrow_and_update();
+            told
+        };
+        assert!(told(json!({}), 0));
+        assert!(!told(json!({}), 30_000), "it goes on");
+        assert!(!told(json!({"visible": false}), 40_000));
+        assert!(told(json!({}), 50_000));
+        // The computer was asleep: the report from before has run out.
+        assert!(told(json!({}), 500_000));
+        assert!(told(
+            json!({"scopes": [{"type": "provider-status"}]}),
+            510_000
+        ));
     }
 
     #[test]

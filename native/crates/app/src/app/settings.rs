@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
-use talia_native_client::limits::{self, Details, Reading};
+use talia_native_client::limits::{self, Checks, Details, Reading};
 use talia_native_client::model_list::ModelList;
 use talia_native_client::preferences;
 use talia_native_client::project_setup::ACCESS;
@@ -775,6 +775,7 @@ impl Main {
             &instance,
             model.as_deref(),
             now,
+            self.limits_checks(false),
         )
     }
 
@@ -790,8 +791,14 @@ impl Main {
     }
 
     /// What is known of this server's limits, once it said anything.
-    pub(super) fn limits_read(&self) -> Option<(&Reading, &Value)> {
+    pub(super) fn limits_read(&self) -> Option<(&Reading, &Value, Checks)> {
         let config = &self.settings.config;
-        { config.loaded() }.then(|| (&self.settings.reading, config.value()))
+        { config.loaded() }.then(|| {
+            (
+                &self.settings.reading,
+                config.value(),
+                self.limits_checks(false),
+            )
+        })
     }
 }

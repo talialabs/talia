@@ -218,6 +218,7 @@ impl App {
         let (days, at) = (main.usage.days(), main.usage.asked_at());
         let fresh = main.usage.rates_round() == round.1;
         let left_out = main.usage.many.left_out.clone();
+        let hidden = main.usage.hidden().to_vec();
         let mut asked = false;
         for (id, other) in self.machines.parked_mut() {
             if left_out.contains(id)
@@ -238,7 +239,7 @@ impl App {
             }
             if other.usage.many.limits_followed.as_ref() != Some(&round) {
                 other.usage.many.limits_followed = Some(round.clone());
-                other.look_at_limits(now);
+                other.look_at_limits(now, &hidden);
                 asked = true;
             }
         }
@@ -248,10 +249,16 @@ impl App {
     /// Has every chosen machine read its limits again, because the user asked.
     pub fn refresh_all_limits(&mut self, now: Millis) {
         self.credit_bind();
+        let before = self.of_limits(|places, hidden, _| usage::pools::read_at(places, hidden));
+        if let Some(main) = self.main_mut() {
+            main.usage.reads.by_hand = Some(before);
+            main.usage.reads.settled = false;
+        }
         let Some(main) = self.main() else {
             return;
         };
         let left_out = main.usage.many.left_out.clone();
+        let hidden = main.usage.hidden().to_vec();
         let shown = self.machines.current.clone().unwrap_or_default();
         // Also a machine that is not ticked, where a credit's lock waits for its reading.
         let reached: Vec<String> = { self.usage_machines().into_iter() }
@@ -264,13 +271,13 @@ impl App {
         if reached.contains(&shown)
             && let Some(main) = self.main_mut()
         {
-            main.refresh_limits(now, false);
+            main.refresh_limits(now, false, &hidden);
         }
         for (id, other) in self.machines.parked_mut() {
             if reached.iter().any(|one| one == id)
                 && matches!(other.view.connection, Connection::Connected { .. })
             {
-                other.refresh_limits(now, false);
+                other.refresh_limits(now, false, &hidden);
             }
         }
     }

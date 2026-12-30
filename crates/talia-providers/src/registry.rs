@@ -1,8 +1,10 @@
 //! The snapshots of every configured instance and the checks that renew them
 //! (upstream's `ProviderRegistry.ts`).
 
+mod overdue;
 mod periodic;
 
+pub use overdue::{Network, network};
 pub use periodic::interval as health_interval;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -102,6 +104,8 @@ struct Found {
     due: AtomicBool,
     /// A failed periodic check was not shown; the next one comes soon.
     recheck: AtomicBool,
+    /// The readings of the limits since a reset that brought nothing newer.
+    tries: Mutex<overdue::Tries>,
     folders: Mutex<Folders>,
     /// The scans by folder. Each is held while it runs and counts how often it
     /// has, so that requests made meanwhile share it.
@@ -137,6 +141,17 @@ impl Slot {
             Answers::Named(_) => secrets::references(&self.instance),
             _ => Vec::new(),
         }
+    }
+
+    /// Whether the limits can be read alone.
+    fn is_readable(&self) -> bool {
+        if self.status().is_none() {
+            return false;
+        }
+        let snapshot = lock(&self.snapshot);
+        snapshot["enabled"] == true
+            && snapshot["installed"] == true
+            && snapshot["auth"]["status"] != "unauthenticated"
     }
 
     fn shown(&self) -> Value {
@@ -261,6 +276,10 @@ pub struct Providers {
     vaults: Mutex<Value>,
     /// Counts the changes to the list.
     changes: watch::Sender<u64>,
+    /// The same for who follows the resets, who is no client that reads the list.
+    stirred: watch::Sender<u64>,
+    /// Where the machine is on the network, once set.
+    network: OnceLock<Network>,
     me: Weak<Self>,
     /// Asks about newer releases, once set.
     maintenance: OnceLock<Arc<Maintenance>>,
@@ -307,6 +326,8 @@ impl Providers {
             clock: Box::new(clock),
             slots: Mutex::new(Vec::new()),
             changes: watch::Sender::new(0),
+            stirred: watch::Sender::new(0),
+            network: OnceLock::new(),
             me: me.clone(),
             maintenance: OnceLock::new(),
             limit_sources: OnceLock::new(),
@@ -760,6 +781,7 @@ impl Providers {
                         checks: AtomicU64::new(0),
                         due: AtomicBool::new(false),
                         recheck: AtomicBool::new(false),
+                        tries: Mutex::default(),
                         usage: Mutex::default(),
                         reading: tokio::sync::Mutex::new(()),
                         readings: AtomicU64::new(0),
@@ -854,6 +876,7 @@ impl Providers {
     fn changed(&self) {
         *lock(&self.rated) = self.host.models.manifest().updated_at.clone();
         self.changes.send_modify(|revision| *revision += 1);
+        self.stirred.send_modify(|revision| *revision += 1);
     }
 
     /// `defer`: see [`check_now`](Self::check_now).
@@ -965,6 +988,7 @@ impl Providers {
             _ => slot.status(),
         };
         self.retire_rotated(slot).await;
+        let cause = self.overdue(slot);
         if let Some(status) = status {
             if let Some(changes) = status.outside_changes() {
                 self.follow(slot.instance.id.to_string(), changes);
@@ -986,6 +1010,7 @@ impl Providers {
             {
                 // Not counted: who waits for a check gets one of their own.
                 slot.recheck.store(true, Ordering::Release);
+                self.tried(slot, cause, false);
                 return;
             }
             let probed = limits_of(&checked);
@@ -1029,6 +1054,7 @@ impl Providers {
             *lock(&slot.snapshot) = self.unchecked(&self.latest(slot), &slot.answers);
         }
         self.keep(slot).await;
+        self.tried(slot, cause, false);
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
         if slot.status().is_some() {
@@ -1341,34 +1367,28 @@ impl Providers {
     }
 
     async fn read_limits(&self, slot: &Slot, fresh: bool) {
-        let readable = {
-            let snapshot = lock(&slot.snapshot);
-            snapshot["enabled"] == true
-                && snapshot["installed"] == true
-                && snapshot["auth"]["status"] != "unauthenticated"
-        };
-        let Some(status) = slot.status() else {
+        let Some(status) = slot.status().filter(|_| slot.is_readable()) else {
             return;
         };
-        if !readable {
-            return;
-        }
         let seen = slot.readings.load(Ordering::Acquire);
         let _reading = slot.reading.lock().await;
         if slot.readings.load(Ordering::Acquire) != seen {
             return;
         }
+        let cause = self.overdue(slot);
         let limits = match fresh {
             true => status.limits(self.now()).await,
             false => status.recent_limits(self.now()).await,
         };
         let Some(mut limits) = limits else {
+            self.tried(slot, cause, fresh);
             return;
         };
         let account = limits
             .as_object_mut()
             .and_then(|limits| limits.shift_remove("auth"));
         let Some(limits) = read_limits(limits) else {
+            self.tried(slot, cause, false);
             return;
         };
         {
@@ -1382,6 +1402,7 @@ impl Providers {
             *snapshot = next;
         }
         self.keep(slot).await;
+        self.tried(slot, cause, false);
         slot.readings.fetch_add(1, Ordering::Release);
         self.changed();
     }

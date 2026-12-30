@@ -77,6 +77,7 @@ impl Providers {
         for slot in self.slots() {
             if !slot.timed.swap(true, Ordering::AcqRel) {
                 let (slot, every) = (Arc::downgrade(&slot), every.subscribe());
+                timers.spawn(Arc::clone(self).follow_resets(slot.clone(), every.clone()));
                 timers.spawn(Arc::clone(self).keep_checking(slot, every));
             }
         }
@@ -122,7 +123,7 @@ impl Providers {
     }
 
     /// `shouldRunBackgroundWork` for this instance's `provider-status`.
-    fn wanted(&self, slot: &Slot) -> bool {
+    pub(super) fn wanted(&self, slot: &Slot) -> bool {
         match self.policy.get() {
             Some(policy) => policy.provider_work(Some(slot.instance.id.as_str())),
             None => self.changes.receiver_count() > 0,

@@ -2402,8 +2402,18 @@ counted from its lines, not measured (scene `usage-pointed`).
   a bar's fit there, else each under its part, and where the parts have no words (or one is narrower than its
   time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
   These times and those of the details card go down (`app/limits_clock.rs`): one wake at each full minute, and only
-  while one of them is on the screen of a window that is seen. A window whose reset has passed says "now", and its
-  machine is asked once for fresh limits (`resets_asked`), not again while it still reports the same reset.
+  while one of them is on the screen of a window that is seen. 
+  A window that names a reset in the past (`Window::drawn`) is drawn as reset, "checking…", or "not read yet"
+  where nothing reads it again by itself (`Checks`), and counts as not used in the pool, the details card and the
+  panel; also where it was read since, as the provider had not reset it by then. What decides something (the
+  low-limit row, the queue after a limit, the choice of an account) takes the reading as it is (`pools::as_read`);
+  the row only says that the reset has passed. A server with `limitsReadAfterReset` sees to its own accounts and is
+  asked only after 90 s, once; an older one is asked for those accounts after 0, 15, 30, 60, 60, 120 s and then each
+  5 min, only while the page is seen. Accounts of sources have the same ladder on every server, or each 5 min
+  where there is a hub, as asking for them reads every account of the machine. A connection or a network that comes
+  back makes the next one due, never within 15 s of the last. Under a provider the page says which account a refresh could
+  not read (Claude, Codex and accounts of sources; the others tell limits only with a turn), and from when a
+  reading older than 30 min is.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
   less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It

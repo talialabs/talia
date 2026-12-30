@@ -2703,6 +2703,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.row_session_reconnected();
+            self.limits_reconnected();
             self.ask_refused_again();
             self.trackers_reconnected();
             self.forget_credit_question();

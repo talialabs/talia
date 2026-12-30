@@ -1,6 +1,6 @@
 //! The usage page: the state, and what changes it.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -16,6 +16,8 @@ const SCAN: Duration = Duration::from_secs(10 * 60);
 
 /// How soon after a read of the limits the page asks for another by itself.
 const LIMITS_AGAIN: Millis = 5 * 60_000;
+/// And after one that brought nothing.
+const FAILED_AGAIN: Millis = 30_000;
 
 /// As the web app says of a setting the server dropped.
 pub(super) const UNSUPPORTED: &str =
@@ -150,9 +152,13 @@ pub struct State {
     /// they are on the screen (`limits_clock.rs`).
     pub(super) limits_now: Millis,
     pub(super) limits_refreshing: bool,
-    /// The resets up to here were asked after: a server that still reports one of them is not
-    /// asked again.
-    pub(super) resets_asked: Millis,
+    /// How many answers of it are still to come.
+    limits_awaited: usize,
+    /// What was asked for because of a reset.
+    pub(super) resets: super::limits_clock::Resets,
+    pub(super) reads: super::limits_clock::Reads,
+    /// When each login was read before the last reading was asked for.
+    limits_before: HashMap<String, Millis>,
     /// Before this the page asks for no limits by itself.
     limits_rest: Millis,
     /// The open pop-up of one login's part of a bar.
@@ -200,7 +206,10 @@ impl Default for State {
             checking: false,
             limits_now: 0,
             limits_refreshing: false,
-            resets_asked: 0,
+            limits_awaited: 0,
+            resets: super::limits_clock::Resets::default(),
+            reads: super::limits_clock::Reads::default(),
+            limits_before: HashMap::new(),
             limits_rest: 0,
             segment: super::usage_segment::State::default(),
         }
@@ -288,6 +297,12 @@ impl State {
         self.limits_refreshing
     }
 
+    /// What the last reading of the limits brought has arrived.
+    #[must_use]
+    pub fn limits_settled(&self) -> bool {
+        self.reads.settled
+    }
+
     /// Why there are no figures.
     #[must_use]
     pub fn problem(&self) -> Option<&str> {
@@ -350,7 +365,8 @@ impl Main {
         self.recall_usage_view();
         self.prices_opened_page();
         self.load_usage(now);
-        self.look_at_limits(now);
+        let hidden = self.usage.hidden.clone();
+        self.look_at_limits(now, &hidden);
         self.check_session();
     }
 
@@ -509,24 +525,50 @@ impl Main {
         self.keep_usage_view();
     }
 
-    pub(super) fn look_at_limits(&mut self, now: Millis) {
+    /// `hidden`: what the page leaves out, which may be another machine's.
+    pub(super) fn look_at_limits(&mut self, now: Millis, hidden: &[Provider]) {
         self.usage.limits_now = now;
-        if now >= self.usage.limits_rest {
-            self.refresh_limits(now, true);
+        let rest = if self.limits_came_to_nothing() {
+            self.usage.limits_rest - LIMITS_AGAIN + FAILED_AGAIN
+        } else {
+            self.usage.limits_rest
+        };
+        if now >= rest {
+            self.refresh_limits(now, true, hidden);
         }
     }
 
-    /// Has the server read the limits again: `fresh` when the user asked.
-    pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
-        self.read_limits(now, !automatic, !automatic);
+    /// When each login of this machine was read last.
+    fn limits_read_at(&self) -> HashMap<String, Millis> {
+        let place = usage::pools::Place {
+            id: "",
+            label: "",
+            config: self.server_config().value(),
+            checks: talia_native_client::limits::Checks::default(),
+        };
+        usage::pools::read_at(&[place], &[])
+    }
+
+    /// No login has a newer reading than before the last one was asked for.
+    fn limits_came_to_nothing(&self) -> bool {
+        let before = &self.usage.limits_before;
+        let now = self.limits_read_at();
+        !now.is_empty() && now.iter().all(|(login, at)| before.get(login) == Some(at))
+    }
+
+    /// Has the server read the limits again: `fresh` when the user asked. `hidden`: as above.
+    pub fn refresh_limits(&mut self, now: Millis, automatic: bool, hidden: &[Provider]) {
+        self.see_resets(hidden, now);
+        self.read_limits(now, !automatic, !automatic, Vec::new());
     }
 
     /// The same because a window was reset: a recent read is from before that and does not do.
-    pub(super) fn refresh_after_reset(&mut self, now: Millis) {
-        self.read_limits(now, true, false);
+    /// `instances`: of these alone, or of all and of the sources too where there are none.
+    pub(super) fn refresh_after_reset(&mut self, now: Millis, instances: Vec<String>) {
+        self.read_limits(now, true, false, instances);
     }
 
-    fn read_limits(&mut self, now: Millis, fresh: bool, by_hand: bool) {
+    fn read_limits(&mut self, now: Millis, fresh: bool, by_hand: bool, instances: Vec<String>) {
         // The look at the session that failed is made again.
         self.check_session();
         if self.usage.limits_refreshing {
@@ -534,10 +576,8 @@ impl Main {
         }
         self.usage.limits_refreshing = true;
         self.usage.limits_now = now;
-        let asked_before = self.usage.resets_asked;
-        if fresh {
-            self.usage.resets_asked = now;
-        }
+        self.usage.limits_before = self.limits_read_at();
+        self.usage.resets.asked(now, instances.is_empty());
         // Only what the person asked for says anything about a credit that may be used.
         let due = if by_hand {
             self.credit_refresh_begins(now)
@@ -550,20 +590,39 @@ impl Main {
         } else {
             json!({"fresh": true, "workspaceSnapshotsOnDemand": true})
         };
-        let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
-        self.call(call, move |main, answer| {
-            match answer {
-                Ok(answer) => main.credit_refreshed(&due, &answer),
-                // The server never heard it, or could not say what came of it.
-                Err(refusal) if refusal.tag == NOT_REACHED => {
-                    main.usage.resets_asked = asked_before;
+        let payloads: Vec<Value> = if instances.is_empty() {
+            vec![payload]
+        } else {
+            let one = |id: String| json!({"limitsOnly": true, "fresh": fresh, "instanceId": id});
+            instances.into_iter().map(one).collect()
+        };
+        self.usage.limits_awaited = payloads.len();
+        let mut due = Some(due);
+        for payload in payloads {
+            let due = due.take().unwrap_or_default();
+            let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
+            self.call(call, move |main, answer| {
+                match answer {
+                    Ok(answer) => {
+                        main.credit_refreshed(&due, &answer);
+                        main.usage.resets.answered();
+                        main.usage.limits_rest = now + LIMITS_AGAIN;
+                    }
+                    // The server never heard it, or could not say what came of it.
+                    Err(refusal) if refusal.tag == NOT_REACHED => {}
+                    Err(_) => {
+                        main.usage.resets.refused();
+                        main.usage.limits_rest = now + LIMITS_AGAIN;
+                    }
                 }
-                Err(_) => {}
-            }
-            // What it read arrives with the configuration.
-            main.usage.limits_refreshing = false;
-            main.usage.limits_rest = now + LIMITS_AGAIN;
-        });
+                main.usage.limits_awaited = main.usage.limits_awaited.saturating_sub(1);
+                if main.usage.limits_awaited == 0 {
+                    // What it read arrives with the configuration.
+                    main.usage.limits_refreshing = false;
+                    main.usage.resets.stirred();
+                }
+            });
+        }
     }
 
     pub fn show_usage_days(&mut self, days: u16, now: Millis) {
@@ -742,6 +801,7 @@ impl Main {
     /// The settings were read anew: a save said to have failed may have taken after all, and a
     /// question that waits for no one any more gives way to the figures.
     pub(crate) fn usage_settings_arrived(&mut self) {
+        self.usage.resets.stirred();
         self.prices_settings_arrived();
         let config = self.server_config().value();
         let took = (self.usage.card_problem.as_ref())

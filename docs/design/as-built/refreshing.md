@@ -34,7 +34,7 @@ the screen again; the native app what was lost, the lists on the screen, and the
 | Card over a link to a pull request or an issue, in a message | each time it opens: 60 s, issue 30 s | same (`app/links.rs`) | as above | same |
 | Comment or commit such a link names | with the card, 60 s | same | 60 s | same |
 | Sign-in and installation of an agent | the server's stream | same | | same |
-| Usage limits of the accounts | server: every 5 min by the setting; the usage page when it opens | same, the page at most each 5 min by itself | | same |
+| Usage limits of the accounts | server: every 5 min by the setting, and after a reset until a reading names a later one or none (`registry/overdue.rs`: 5 s after it, then 5, 15, 30, 60, 60, 120 s and each 5 min later); the usage page when it opens | same, the page at most each 5 min by itself | | same |
 | Workflow runs, and the run that is open | the server's stream; the run when the list says that it changed | same, and when the page opens | | same |
 | New version of the app | 1 h | 10 min | | wanted (`app/releases.rs`) |
 

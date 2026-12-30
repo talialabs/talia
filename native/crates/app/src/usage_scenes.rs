@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
+use talia_native_client::limits::Checks;
 use talia_native_client::usage::{self, Provider, SUMMARY, iso, pools};
 use talia_native_client::{Action, Event};
 
@@ -272,6 +273,55 @@ pub fn limits(app: &mut App, dark: bool) {
     }
 }
 
+/// After a night without a network: windows of two accounts were reset since they were read.
+fn overnight(read: i64) -> Value {
+    let mut all = providers();
+    for (at, session) in [(0, -50), (2, -20)] {
+        let limits = &mut all[at]["usageLimits"];
+        limits["checkedAt"] = json!(iso(NOW - read * 60_000));
+        limits["windows"][0]["usedPercent"] = json!(100);
+        limits["windows"][0]["resetsAt"] = json!(iso(NOW + session * 60_000));
+    }
+    all
+}
+
+/// Resets that have passed, right after them.
+pub fn reset(app: &mut App, dark: bool) {
+    limits(app, dark);
+    if let Some(main) = app.main_mut() {
+        // A server that reads again by itself, so that the page does not ask in the picture.
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["limitsReadAfterReset"] = json!(true);
+        config["providers"] = overnight(70);
+        main.set_config(&config);
+    }
+}
+
+/// The same after a refresh that could not read one of them.
+pub fn unread(app: &mut App, dark: bool) {
+    reset(app, dark);
+    if let Some(main) = app.main_mut() {
+        let mut all = overnight(14 * 60);
+        main.configured(&json!({"type": "providerStatuses", "payload": {"providers": all}}));
+        main.limits_not_read(NOW);
+        all[1]["usageLimits"]["checkedAt"] = json!(iso(NOW));
+        all[2] = providers()[2].clone();
+        main.configured(&json!({"type": "providerStatuses", "payload": {"providers": all}}));
+    }
+}
+
+/// The details card of a thread whose account's session was reset.
+pub fn card_reset(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 100);
+    if let Some(main) = app.main_mut() {
+        let mut config = settings_scenes::config(100);
+        let limits = &mut config["providers"][0]["usageLimits"];
+        limits["checkedAt"] = json!(iso(NOW - 70 * 60_000));
+        limits["windows"][0]["resetsAt"] = json!(iso(NOW - 20 * 60_000));
+        main.set_config(&config);
+    }
+}
+
 /// The pop-up of one login's part of a bar, as a press opens it.
 pub fn part(app: &mut App, dark: bool) {
     limits(app, dark);
@@ -281,6 +331,7 @@ pub fn part(app: &mut App, dark: bool) {
             id: "",
             label: "",
             config,
+            checks: Checks::default(),
         };
         let found = pools::read(&[place], &[], NOW).pools.into_iter().next();
         let part = found.and_then(|pool| {
