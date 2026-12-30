@@ -9,11 +9,11 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes};
-use talia_native_client::Action;
 use talia_native_client::attached::{File, Source};
 use talia_native_client::client::Event;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::favicons::RENEW_AFTER_MS;
+use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::window::actions;
 use crate::{FRAME, scene_with, settle};
@@ -187,6 +187,38 @@ fn an_icon_that_waits_for_the_connection_is_not_asked_for_twice() {
     becomes(&mut runtime, Connection::Connecting { failures: 0 });
     becomes(&mut runtime, Connection::Connected { failures: 0 });
     assert_eq!(count(&runtime), 3);
+}
+
+/// A new connection asks again, but not while an answer is under way. If that one never comes, it was
+/// not asked, and what is drawn may be old.
+#[test]
+fn an_icon_that_did_not_come_is_asked_for_again_after_a_reconnection() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open(folder.path().to_owned(), "light");
+    let count =
+        |runtime: &Runtime<App>| calls(runtime, "assets.createUrl", "project-favicon").len();
+    let lighthouse = asked_for(&runtime, "/work/lighthouse");
+    answer(&mut runtime, lighthouse, "/api/assets/b/v1-favicon.svg");
+    let (number, _) = fetches(&runtime).pop().expect("the file is asked for");
+    let failures = 0;
+    for connection in [
+        Connection::Connecting { failures },
+        Connection::Connected { failures },
+    ] {
+        runtime.state.main_mut().expect("main").view.connection = connection;
+        tick(&mut runtime);
+    }
+    assert_eq!(count(&runtime), 2, "one is under way");
+    let refusal = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The server was not reached.".to_owned(),
+    };
+    let file = Err(refusal);
+    hear(&mut runtime, Event::Fetched { number, file });
+    tick(&mut runtime);
+    tick(&mut runtime);
+    assert_eq!(count(&runtime), 3);
+    assert_ne!(asked_for(&runtime, "/work/lighthouse"), lighthouse);
 }
 
 /// Each write is of the icons of all projects, so a start with many must not write for each of them.

@@ -160,16 +160,17 @@ impl Kept {
         let Ok(bytes) = serde_json::to_vec(&entries) else {
             return;
         };
-        let new = file.with_extension("new");
-        if std::fs::write(&new, bytes).is_ok() {
-            let _ = std::fs::rename(new, file);
+        // Two running apps have this file: each writes beside it under a name of its own.
+        let new = file.with_extension(format!("new-{}", std::process::id()));
+        let written = std::fs::write(&new, bytes).and_then(|()| std::fs::rename(&new, file));
+        if written.is_err() {
+            let _ = std::fs::remove_file(new);
         }
     }
 
     #[must_use]
-    pub fn get(&self, server: &str, root: &str, path: Option<&str>) -> Option<&Entry> {
-        let mut entries = self.entries.iter().map(|one| &**one);
-        entries.find(|one| one.is(server, root, path))
+    pub fn get(&self, server: &str, root: &str, path: Option<&str>) -> Option<&Arc<Entry>> {
+        self.entries.iter().find(|one| one.is(server, root, path))
     }
 
     /// Keeps `file` as this version of the icon; one too large to keep drops the older version.
@@ -212,6 +213,13 @@ impl Kept {
     pub fn remove(&mut self, server: &str, root: &str, path: Option<&str>) -> bool {
         let before = self.entries.len();
         self.entries.retain(|one| !one.is(server, root, path));
+        before != self.entries.len()
+    }
+
+    /// Drops all of a server that is not on this device any more. Whether there was one.
+    pub fn forget(&mut self, server: &str) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|one| one.server != server);
         before != self.entries.len()
     }
 
@@ -309,6 +317,10 @@ mod tests {
             kept.put("t", &format!("/{n}"), None, &version("v"), &[0; 8000]);
         }
         assert!((0..300).all(|n| kept.get("t", &format!("/{n}"), None).is_some()));
+        let mut without = kept.clone();
+        assert!(without.forget("t") && !without.forget("t"));
+        assert!(without.get("t", "/1", None).is_none());
+        assert!(without.get("s", "/b", Some("logo.png")).is_some());
         for n in 0..500 {
             kept.put("s", &format!("/{n}"), None, &version("v"), &[0; 8000]);
         }

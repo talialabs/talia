@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 
 use rune::{Color, Pixels, WakeKey, Waker};
 use talia_native_client::attached::{Decoded, Source};
-use talia_native_client::favicons::{self, Kept, Version};
+use talia_native_client::favicons::{self, Entry, Kept, Version};
 use talia_native_client::time::Millis;
 
 use super::{App, Main};
@@ -108,16 +108,9 @@ impl Icons {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The kept file of the folder's icon, with its version.
-    pub(super) fn kept(
-        &self,
-        server: &str,
-        root: &str,
-        path: Option<&str>,
-    ) -> Option<(Version, Vec<u8>)> {
-        let shelf = self.lock();
-        let entry = shelf.kept.get(server, root, path)?;
-        Some((entry.version.clone(), entry.bytes()?))
+    /// What is kept of the folder's icon.
+    pub(super) fn kept(&self, server: &str, root: &str, path: Option<&str>) -> Option<Arc<Entry>> {
+        self.lock().kept.get(server, root, path).cloned()
     }
 
     /// Changes what is kept. It is written a moment later if `change` says that it did.
@@ -307,7 +300,7 @@ impl Main {
         let mut here = false;
         for address in wanted {
             let kept = icons.kept(AGENTS, &address, None);
-            if let Some(drawn) = kept.and_then(|(_, file)| agent_shape(&file)) {
+            if let Some(drawn) = kept.and_then(|kept| agent_shape(&kept.bytes()?)) {
                 icons.agent_arrived(&address, drawn);
                 here = true;
                 continue;

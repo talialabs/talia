@@ -27,7 +27,7 @@ use talia_native_client::wire;
 
 use super::kept_list::same_projects;
 use super::project_copies::{is_outside, kept_digest, picture_name};
-use super::project_setup::Found;
+use super::project_setup::{Found, Icon};
 use super::{App, Main};
 
 /// The icon a project is drawn with.
@@ -41,7 +41,7 @@ pub(crate) enum Shown<'a> {
 pub(crate) struct Lent {
     /// The picture the project itself had chosen then.
     of: Option<String>,
-    pixels: Option<Pixels>,
+    pixels: Option<Icon>,
     /// What was chosen for the other copy; neither where its picture was only found.
     picture: Option<String>,
     /// Which picture that is.
@@ -51,8 +51,11 @@ pub(crate) struct Lent {
 
 impl PartialEq for Lent {
     fn eq(&self, other: &Self) -> bool {
-        let drawn = |one: &Self| one.pixels.as_ref().map(Pixels::signature);
-        drawn(self) == drawn(other)
+        let drawn = match (&self.pixels, &other.pixels) {
+            (Some(one), Some(other)) => one.is_as(other),
+            (one, other) => one.is_none() && other.is_none(),
+        };
+        drawn
             && (&self.of, &self.picture) == (&other.of, &other.picture)
             && (&self.picked, &self.icon) == (&other.picked, &other.icon)
     }
@@ -172,7 +175,7 @@ impl<'a> Twin<'a> {
         let path = self.project().favicon_path.clone();
         Lent {
             of: to.project().favicon_path.clone(),
-            pixels: found.map(|one| one.pixels.clone()),
+            pixels: found.map(|one| one.icon.clone()),
             picture: path.filter(|_| picked.is_some()),
             picked,
             icon,
@@ -349,7 +352,7 @@ impl Main {
         if let Some(chosen) = icon.as_ref().and_then(Chosen::read) {
             return Some(Shown::Chosen(chosen));
         }
-        let lent = lent.and_then(|lent| lent.pixels.as_ref());
+        let lent = lent.and_then(|lent| lent.pixels.as_ref()?.pixels());
         let pixels = lent.or_else(|| self.project_picture(project));
         pixels.map(Shown::Picture)
     }

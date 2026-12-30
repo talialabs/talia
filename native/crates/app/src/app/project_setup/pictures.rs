@@ -5,7 +5,7 @@
 //! (`projectFaviconCache`, `projectFaviconUrls`).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rune::Pixels;
 use rune_text_fonts::fonts::default_fonts::native_inter_bytes;
@@ -13,7 +13,7 @@ use serde_json::json;
 use skrifa::{FontRef, MetadataProvider as _};
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::favicons::{self, Version};
+use talia_native_client::favicons::{self, Entry, Version};
 use talia_native_client::project_setup::icon::Chosen;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, wire};
@@ -28,8 +28,51 @@ const SIDE: u32 = 64;
 /// What is known of the picture of one folder.
 pub(super) enum Picture {
     Asked,
-    Shown(Pixels),
+    Shown(Icon),
     Missing,
+}
+
+/// The picture of a project. One that was kept is made into pixels when it is first drawn: a start
+/// has those of all projects at once, and shows few of them.
+#[derive(Clone, Debug)]
+pub(crate) struct Icon(Arc<Drawn>);
+
+#[derive(Debug)]
+struct Drawn {
+    kept: Option<Arc<Entry>>,
+    pixels: OnceLock<Option<Pixels>>,
+}
+
+impl Icon {
+    fn new(pixels: Pixels) -> Self {
+        let pixels = OnceLock::from(Some(pixels));
+        Self(Arc::new(Drawn { kept: None, pixels }))
+    }
+
+    fn kept(entry: Arc<Entry>) -> Self {
+        let (kept, pixels) = (Some(entry), OnceLock::new());
+        Self(Arc::new(Drawn { kept, pixels }))
+    }
+
+    /// None where the kept file cannot be read.
+    pub(crate) fn pixels(&self) -> Option<&Pixels> {
+        let made = self.0.pixels.get_or_init(|| {
+            let file = self.0.kept.as_ref()?.bytes()?;
+            picture(&file).as_ref().map(pixels)
+        });
+        made.as_ref()
+    }
+
+    /// It was to be drawn and could not be.
+    fn is_broken(&self) -> bool {
+        matches!(self.0.pixels.get(), Some(None))
+    }
+
+    /// Whether it is known, without making pixels for that, that both are drawn the same.
+    pub(crate) fn is_as(&self, other: &Self) -> bool {
+        let made = |one: &Self| Some(one.0.pixels.get()?.as_ref()?.signature());
+        Arc::ptr_eq(&self.0, &other.0) || made(self).is_some_and(|one| made(other) == Some(one))
+    }
 }
 
 /// Why there is no picture after it was asked for.
@@ -128,15 +171,22 @@ fn picture(file: &[u8]) -> Option<Decoded> {
     drawn(file, SIDE)
 }
 
-/// A file up to this size is kept as it is.
+/// A picture up to this size is kept as it is.
 const SMALL: usize = 2 * 1024;
 
 /// The file that is kept of an icon: itself or a thumbnail of it, whichever is smaller. A thumbnail
-/// is as large as the icon is ever drawn, and is made into pixels quicker at the next start. Unlike
-/// the web app's also of a large SVG: the other copies of the project would be drawn with an older
+/// is as large as the icon is ever drawn, and is made into pixels quicker at the next start. An SVG
+/// stays as it is, for a later version may draw it better, unless it is too large to keep. Unlike the
+/// web app's a thumbnail is made of that too: the other copies of the project would be drawn with an older
 /// icon at each start until this one's server is there.
 fn kept_file(file: &[u8], decoded: &Decoded) -> Option<Vec<u8>> {
-    let small = if file.len() > SMALL {
+    let is_svg = file.trim_ascii_start().starts_with(b"<") || file.starts_with(b"\xef\xbb\xbf");
+    let as_it_is = if is_svg {
+        favicons::LARGEST_KEPT
+    } else {
+        SMALL
+    };
+    let small = if file.len() > as_it_is {
         thumbnail(decoded).filter(|made| made.len() < file.len())
     } else {
         None
@@ -173,7 +223,7 @@ enum Keep {
 /// The picture a server found, and what it says of the file.
 #[derive(Clone, Copy)]
 pub(crate) struct Found<'a> {
-    pub(crate) pixels: &'a Pixels,
+    pub(crate) icon: &'a Icon,
     pub(crate) version: &'a Version,
 }
 
@@ -187,8 +237,9 @@ pub(super) struct Pictures {
     /// Asked for since the last look, which is where the time is noted.
     fresh: HashSet<Key>,
     /// Asked for and not answered. What a start asks before there is a connection waits for it, and
-    /// is not to be asked again when it opens.
-    under_way: HashSet<Key>,
+    /// is not to be asked again when it opens. True where it was to be asked again meanwhile: that
+    /// is made up for if no answer comes.
+    under_way: HashMap<Key, bool>,
     /// What this device is to keep or drop at the next look.
     changes: Vec<(Key, Keep)>,
     /// Another one whenever a picture or what is known of its file is.
@@ -197,8 +248,12 @@ pub(super) struct Pictures {
 
 impl Pictures {
     pub(super) fn of(&self, project: &wire::Project) -> Option<&Pixels> {
+        self.icon(project)?.pixels()
+    }
+
+    fn icon(&self, project: &wire::Project) -> Option<&Icon> {
         match self.of.get(&key(project))? {
-            Picture::Shown(pixels) => Some(pixels),
+            Picture::Shown(icon) => Some(icon),
             Picture::Asked | Picture::Missing => None,
         }
     }
@@ -214,11 +269,11 @@ impl Pictures {
     }
 
     fn shown(&self, key: &Key) -> bool {
-        matches!(self.of.get(key), Some(Picture::Shown(_)))
+        matches!(self.of.get(key), Some(Picture::Shown(icon)) if !icon.is_broken())
     }
 
-    fn show(&mut self, key: Key, pixels: Pixels, version: Version) {
-        self.of.insert(key.clone(), Picture::Shown(pixels));
+    fn show(&mut self, key: Key, icon: Icon, version: Version) {
+        self.of.insert(key.clone(), Picture::Shown(icon));
         self.versions.insert(key, version);
         self.state = Arc::default();
     }
@@ -247,7 +302,7 @@ impl Main {
     pub(crate) fn found_picture(&self, project: &wire::Project) -> Option<Found<'_>> {
         let pictures = &self.project_setup.pictures;
         Some(Found {
-            pixels: pictures.of(project)?,
+            icon: pictures.icon(project)?,
             version: pictures.versions.get(&key(project))?,
         })
     }
@@ -273,9 +328,11 @@ impl Main {
     }
 
     fn load_project_picture(&mut self, key: Key) {
-        if !self.project_setup.pictures.under_way.insert(key.clone()) {
+        if let Some(again) = self.project_setup.pictures.under_way.get_mut(&key) {
+            *again = true;
             return;
         }
+        (self.project_setup.pictures.under_way).insert(key.clone(), false);
         let (cwd, path) = key.clone();
         let mut resource = json!({"_tag": "project-favicon", "cwd": cwd});
         if let Some(path) = path {
@@ -313,7 +370,7 @@ impl Main {
                     Some((shown, kept)) => {
                         let pictures = &mut main.project_setup.pictures;
                         pictures.under_way.remove(&key);
-                        pictures.show(key.clone(), shown, version.clone());
+                        pictures.show(key.clone(), Icon::new(shown), version.clone());
                         pictures.changes.push((key, Keep::File(version, kept)));
                     }
                     None => {
@@ -365,7 +422,10 @@ impl Main {
     /// the server was not reached, else after half an hour.
     fn without_project_picture(&mut self, key: Key, why: &Without) {
         let pictures = &mut self.project_setup.pictures;
-        pictures.under_way.remove(&key);
+        let again = pictures.under_way.remove(&key) == Some(true);
+        if again && !matches!(why, Without::Gone) {
+            pictures.asked.insert(key.clone(), None);
+        }
         match why {
             Without::Unreached | Without::Failed if pictures.shown(&key) => {}
             Without::Unreached => {
@@ -413,15 +473,18 @@ impl Main {
             let key = key(project);
             followed.insert(key.clone());
             let pictures = &mut self.project_setup.pictures;
+            if matches!(pictures.of.get(&key), Some(Picture::Shown(icon)) if icon.is_broken()) {
+                icons.change_kept(|all| all.remove(server, &key.0, key.1.as_deref()));
+                pictures.of.remove(&key);
+                pictures.versions.remove(&key);
+                pictures.asked.insert(key.clone(), None);
+            }
             if matches!(pictures.of.get(&key), None | Some(Picture::Asked))
-                && let Some((version, file)) = icons.kept(server, &key.0, key.1.as_deref())
+                && let Some(kept) = icons.kept(server, &key.0, key.1.as_deref())
             {
-                if let Some(decoded) = picture(&file) {
-                    pictures.show(key.clone(), pixels(&decoded), version);
-                    drawn_now = true;
-                } else {
-                    icons.change_kept(|all| all.remove(server, &key.0, key.1.as_deref()));
-                }
+                let version = kept.version.clone();
+                pictures.show(key.clone(), Icon::kept(kept), version);
+                drawn_now = true;
             }
             if pictures.fresh.remove(&key) && connected {
                 pictures.asked.insert(key, Some(now));
@@ -589,6 +652,10 @@ mod tests {
         );
         let again = picture(&kept).expect("a picture");
         assert_eq!((again.size, again.rgba), (shown.size, shown.rgba));
+        // An SVG is kept as it is, as long as it is not too large.
+        let long = [PICTURE, b"<!--", &[b'x'; 10_000], b"-->"].concat();
+        let drawn = picture(&long).expect("a picture");
+        assert_eq!(kept_file(&long, &drawn), Some(long));
         let small = picture(PICTURE).expect("a picture");
         assert_eq!(kept_file(PICTURE, &small).as_deref(), Some(PICTURE));
     }
@@ -615,11 +682,29 @@ mod tests {
                 main.project_setup.pictures.changes = vec![(of, picture)];
             }
             let drawn = main.follow_project_pictures(&icons, 0);
+            // Pixels are made for what is drawn, not for all that is kept.
+            let project = Arc::clone(&main.view.shell.projects[0]);
+            let pictures = &main.project_setup.pictures;
+            if let Some(icon) = pictures.icon(&project).cloned() {
+                let of = key(&project);
+                assert!(icon.0.pixels.get().is_none() && pictures.shown(&of));
+                let is_drawn = main.project_picture(&project).is_some();
+                assert_eq!(is_drawn, pictures.shown(&of));
+                main.follow_project_pictures(&icons, 0);
+                let kept = icons.kept("http://reef.ssh.invalid", "/work/one", None);
+                assert_eq!(
+                    kept.is_some(),
+                    is_drawn,
+                    "a broken one goes, and is got again"
+                );
+            }
             icons.write_now();
             drawn
         };
         assert!(!start(4001, None));
         start(4001, Some(PICTURE));
         assert!(start(4002, None), "drawn before the server is there");
+        start(4003, Some(b"no picture"));
+        assert!(!start(4004, None), "the broken one is gone");
     }
 }
