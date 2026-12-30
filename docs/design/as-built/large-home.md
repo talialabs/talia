@@ -102,6 +102,13 @@ numbers are from before commands were left out of a history page (below).
   queries of the index read 10 MB, not 19: the user's and the agent's messages
   are still read for which they are.
 
+- After a restart of the machine, or once the database has left the page cache, the
+  list of a home with 3,312 threads took 3.3 s, all of it one reader that waits for
+  70 MB in small pieces. With two more that read ahead of it (`talia-shell.md`) the same
+  statements took 1.4 s, with one 1.8, with three 1.2; with the database in memory
+  0.26 s either way. Tried with SQLite alone on an invented database, not yet with
+  the server. The archive's 9.0 s became 6.2: most of it is counting messages.
+
 ## Still behind
 
 - The list is built without copying its rows since 3db7a9b4 (`talia-shell.md`):

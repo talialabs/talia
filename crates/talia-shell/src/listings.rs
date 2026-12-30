@@ -158,16 +158,15 @@ impl ShellReader {
             ..Select::default()
         };
         let (shells, sequence) = self
-            .store
-            .read(move |conn| {
-                let mut shells = read::shells(conn, &select)?;
+            .whole_list(move |conn, order| {
+                let mut shells = read::whole(conn, &select, order)?;
                 // The redesign's archive page shows how long each thread is.
                 let counts = message_counts(conn)?;
                 for shell in &mut shells {
                     let count = counts.get(shell.id()).copied().unwrap_or(0);
                     shell.0.insert("messageCount".to_owned(), count.into());
                 }
-                Ok::<_, ReadError>((shells, read::latest_sequence(conn)?))
+                Ok((shells, read::latest_sequence(conn)?))
             })
             .await?;
         let (projects, _) = self.projects().await?;

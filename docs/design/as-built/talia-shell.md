@@ -28,6 +28,14 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
   build and write (500 before), 377 rows about 65 ms (83). What is left is mostly
   SQLite running upstream's statements and decoding each thread's stored record.
 
+- A whole list (the subscriber's, the archive, `thread_snapshot`) that is not
+  there after 100 ms gets help from two more readers (`src/ahead.rs`): they read
+  its threads from the end of the order, 32 at a time, and throw away what they
+  read, so that the pages are in memory when the list gets there. The answer still
+  comes from one reader and one snapshot of the database. Nothing is read twice
+  with a small home or a list that is quick. The archive gains less, because
+  `message_counts` reads the messages of all threads in one statement.
+
 ## What others have to do
 
 - **`talia-projects` (T14):** implement `ProjectShells`, directly or through an
