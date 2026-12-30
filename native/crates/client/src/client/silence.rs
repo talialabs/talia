@@ -39,6 +39,9 @@ const FAR_SILENT: Duration = Duration::from_millis(2_500);
 /// line: what it was sent before may be answered in the same moment. The socket has this long for it,
 /// or what was asked on it would be lost to a server that is back. Upstream does not wait here.
 const CAUGHT_UP: Duration = Duration::from_secs(2);
+/// A shorter hold-up does not show: the socket always has as long as the spare took to open, and at
+/// least this.
+const LAST_WORD: Duration = Duration::from_millis(250);
 /// A spare that did not open is tried again after this long (`SILENT_SOCKET_RECHECK_EVERY`), and
 /// then after twice that and so on: where upstream only asks the host who it is, this may ask the
 /// account service.
@@ -338,10 +341,14 @@ impl Worker {
         let now = Instant::now();
         match (landed, &mut link.doubt) {
             (Ok(landed), Some(doubt)) => {
-                let took = doubt.dialed.map(|at| now.duration_since(at));
                 // After a sleep or on another network it is the network that was not up yet.
-                if doubt.old_until.is_none() && took.is_some_and(|took| took > SPARE_AFTER) {
-                    let caught_up = now + CAUGHT_UP;
+                if doubt.old_until.is_none() {
+                    let took = { doubt.dialed }.map_or(Duration::ZERO, |at| now - at);
+                    let caught_up = now
+                        + match took > SPARE_AFTER {
+                            true => CAUGHT_UP,
+                            false => took.max(LAST_WORD),
+                        };
                     doubt.sure_at = doubt.sure_at.map(|at| at.max(caught_up));
                     doubt.by = doubt.by.max(caught_up);
                 }

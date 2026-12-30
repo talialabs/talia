@@ -169,7 +169,7 @@ async fn at_rest_there_is_one_ping_every_ten_seconds_also_on_a_slow_line() {
 
 #[tokio::test(start_paused = true)]
 async fn after_a_request_a_dead_line_is_replaced_in_seconds() {
-    for (saved, expected) in [(NEAR, 1_600), (FAR, 3_500)] {
+    for (saved, expected) in [(NEAR, 1_850), (FAR, 3_500)] {
         let (mut worker, actions, _said) = worker_at(saved);
         let (opened, _new) = opens_in(&mut worker, Some(Duration::from_millis(100))).await;
         let (mut link, mut server) = link().await;
@@ -216,6 +216,33 @@ async fn a_server_that_goes_on_may_still_answer_on_the_old_connection() {
                 assert!(matches!(ended, Ended::Replaced(..)), "{saved}");
                 assert_eq!(millis(began), 11_510, "{saved}");
             }
+        }
+    }
+}
+
+/// However long the server was held up, and though the new connection is open first.
+#[tokio::test(start_paused = true)]
+async fn no_hold_up_loses_what_the_old_connection_still_answers() {
+    let begun = Duration::from_millis(1_500);
+    let turn = Duration::from_millis(100);
+    for saved in [NEAR, FAR] {
+        for tenths in 14..=36 {
+            let held = Duration::from_millis(tenths * 100);
+            let open = held.max(begun) + turn;
+            let (mut worker, actions, _said) = worker_at(saved);
+            let (_opened, _new) = opens_in(&mut worker, Some(open - begun)).await;
+            let (mut link, mut server) = link().await;
+            let (_pages, mut incoming) = mpsc::unbounded_channel();
+            server.send(Frame::text(PONG)).await.unwrap();
+            let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+                sleep(Duration::from_millis(10)).await;
+                actions.send(read(1)).unwrap();
+                sleep(open + turn).await;
+                server.send(Frame::text(PONG)).await.unwrap();
+                sleep(Duration::from_secs(5)).await;
+                actions.send(Action::Close).unwrap();
+            });
+            assert!(matches!(ended, Ended::Closed), "{saved} {held:?}");
         }
     }
 }
