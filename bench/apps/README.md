@@ -49,7 +49,7 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **The first video** is the first since the home was put back, so on Linux the first that the app has ever shown. On a Mac, what the
   system itself keeps elsewhere stays from the round before. On Linux both the system and talia then make things that stay on the
   disk: GStreamer its list of plugins (talia has it made five seconds after its first start), and, where there is no graphics chip, as on GitHub's machines, the programs that draw in its
-  place (talia since December 2026 only when the pointer comes to a video or it is started, which no row times). A person meets that once. The row after a quit and a start is the same video on a later start, with what was made and
+  place (talia since December 2026 a second after the picture stands, or when the pointer comes to the video, which no row times). A person meets that once. The row after a quit and a start is the same video on a later start, with what was made and
   kept on the disk; an app that keeps the file too need not load it again, as it would a new video.
 - **After a quiet minute.** An app has connections open from what it fetched a moment ago, and a thread that is opened soon after a
   start uses them. So the thread of pictures is opened for the first time once more, from the kept home, after both apps were left alone

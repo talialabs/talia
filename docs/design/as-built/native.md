@@ -4510,22 +4510,29 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   and closing the tab ends it. Shown again, the file is asked for again, and begins anew only when the server's
   `fileRevision` is another one. While its tab stays in front, a file that is written again is not looked at.
 - **On Linux a video nobody has started is a picture** (`clips/first.rs`, `clips/parts.rs`): `first_picture` in
-  `native/vendor/rune-media-av` decodes the first one, and it is drawn as any other picture. The player is made when the
-  pointer or the keyboard comes to the video (`Clip::nears`), or it is started. So the renderer for a graphics chip and
-  the player's reading ahead wait until then, too: where the processor draws the window, the second or so that they take
-  moved from the opening to that moment. Only the relay's addresses: a video of the web, and one whose picture cannot be
-  had so, has its player at once.
+  `native/vendor/rune-media-av` decodes the first one, and it is drawn as any other picture. The player follows and lies
+  over it (`Clip::nears`): when the pointer or the keyboard comes to the video, when it is started, and else by itself once
+  nothing has moved for a second (`tick_next_player`): no conversation was scrolled, no thread or page opened, nothing
+  plays. One at a time, only one that is on the screen, and Rune gives its decoder back after three seconds as before.
+  With it comes the renderer for a graphics chip; where the processor draws the window it goes on doing so until that is
+  ready (`needs_gpu_policy`), without the video, and there the picture shows. A player that breaks before anybody
+  has started the video is dropped, and the picture stays. Not on a Mac: its player is made at the press.
+  Only the relay's addresses: a video of the web, and one whose picture cannot be had so, has its player at once.
+- That player reads the file through the same `Parts`, not from the address: what the picture read is there, and
+  GStreamer goes to the places it wants. From an address it read a small file with its index at the end whole first. When
+  a part cannot be had GStreamer takes it for the end of the file, so `Parts` remembers it and the clip says "failed".
 - What it asks for: 16 KiB, which the relay has from its own first question, then 64 KiB more and, at the same time, the
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
   with more it wants a picture for each before it gives the first.
 - GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
-  process of its own, has it made five seconds after the start (`first::prepare`), so nothing of it stays in the app.
+  process of its own and of the lowest priority, has it made five seconds after the start (`first::prepare`), so nothing of it
+  stays in the app. Once for each version, also when it fails (`~/.cache/talia-desktop/players`); then the first video does it.
 - Not there: picture in picture, volume, captions.
 - What a video nobody has played downloads, at 62 ms and 20 Mbit/s. On a Mac 0.03 to 0.3 MB of 4 or 14 MB, in about
   0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
-  read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux, once there is a player, a small
-  recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
+  read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux, from an address, a small
+  recording whose index is at its end was read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
   `ring-buffer-max-size` (2 MiB, with `playbin` for every video from an address) was tried in the whole app and left out:
   the short one opened in 2.6 s instead of 4.4 at 20 Mbit/s, but a long one in 4.0 instead of 2.7, a jump back in the
   short one at 2.5 Mbit/s took 6.6 s instead of 0.2, and in 5 of 9 tries at 20 Mbit/s the picture went away at the press

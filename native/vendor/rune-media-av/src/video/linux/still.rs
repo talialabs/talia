@@ -223,6 +223,7 @@ pub fn first_picture(
         match pipe.bus().timed_pop(POLL_NS) {
             Some(BusEvent::AsyncDone) => break,
             Some(BusEvent::Error { message, .. }) => return Err(message),
+            Some(BusEvent::Eos) => return Err("it ends before its first picture".into()),
             Some(BusEvent::StreamCollection { has_audio }) => has_sound = Some(has_audio),
             _ => {}
         }

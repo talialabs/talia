@@ -60,13 +60,13 @@ pub struct MadeUp {
     pub muted: Cell<bool>,
     /// Whether it was last gone to roughly.
     pub roughly: Cell<bool>,
-    /// Whether somebody came to it.
+    /// Whether it got ready to be started.
     pub neared: Cell<bool>,
 }
 
 impl Clip for MadeUp {
-    fn nears(&self) {
-        self.neared.set(true);
+    fn nears(&self) -> bool {
+        !self.neared.replace(true)
     }
 
     fn play(&self) {

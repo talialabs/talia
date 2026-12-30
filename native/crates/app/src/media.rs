@@ -20,7 +20,7 @@ use talia_native_client::timeline::{Looked, Row};
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
 use crate::app::viewer::{self, Origin};
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
 use crate::pane_view;
@@ -51,8 +51,17 @@ pub(crate) fn in_sight(
     names: Vec<String>,
     want: impl Fn(&mut Main) + 'static,
 ) -> El {
+    in_sight_of(main.pane(), shown, names, want)
+}
+
+/// The same for the pane it stands in.
+pub(crate) fn in_sight_of(
+    pane: PaneId,
+    shown: El,
+    names: Vec<String>,
+    want: impl Fn(&mut Main) + 'static,
+) -> El {
     // What comes into sight is said to no pane, and the keyboard may be in another one.
-    let pane = main.pane();
     shown.on_intersection(
         IntersectionSpec::new(),
         move |app: &mut App, entry: IntersectionEntry, tx: &mut Tx| {
@@ -395,6 +404,7 @@ pub fn inline(
     let inks = Inks::of(look);
     let item = item.to_owned();
     let beside = beside.map(str::to_owned);
+    let pane = main.pane();
     markdown
         .images(move |source| ready.get(source).cloned())
         .image_frame(move |shown, frame| {
@@ -424,7 +434,9 @@ pub fn inline(
                         save: Some(save),
                         menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
                     };
-                    return player_view::inline(inks, &of, shown).key(index);
+                    let shown = player_view::inline(inks, &of, shown).key(index);
+                    // Its row may be there while it is not.
+                    return in_sight_of(pane, shown, vec![of.key], |_| {});
                 }
                 let card = player(inks, &name, format!("Open {said} {name}")).key(index);
                 let card = card.on_press(open);

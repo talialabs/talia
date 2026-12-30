@@ -1,10 +1,11 @@
 //! A file behind an address of the relay (`media_relay.rs`), of which only those parts are asked for
-//! that somebody reads, and each once. For the first picture of a video: a server may be far away,
-//! where every question costs a way there and back, so the index is got beside the beginning.
+//! that somebody reads. For the first picture of a video, and then for its player: a server may be
+//! far away, where every question costs a way there and back, so the index is got beside the
+//! beginning, and the player finds both here.
 
 use std::io::{self, Read as _, Write as _};
 use std::net::TcpStream;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -16,8 +17,9 @@ const BLOCK: u64 = 16 * 1024;
 const LEAST: u64 = 4 * BLOCK;
 /// One that goes on after another part is twice as long as that, up to this.
 const LONGEST: u64 = 16 * BLOCK;
-/// A picture that needs more than this is left to the player.
-const MOST: u64 = 64 * 1024 * 1024;
+/// So much is held of what is read after the first parts, the latest. The relay itself keeps what
+/// came from another machine, and any other file is on this one.
+const HELD: u64 = 4 * 1024 * 1024;
 /// How often one that waits for bytes looks whether anybody still wants them.
 const LOOKS: Duration = Duration::from_millis(250);
 /// And for how long it waits: as the relay waits for the server.
@@ -30,7 +32,11 @@ pub(super) struct Parts {
     from: Relayed,
     ending: String,
     size: u64,
+    /// The first parts, which stay, and then the latest.
     got: Mutex<Vec<Part>>,
+    stays: usize,
+    read: AtomicU64,
+    broke: AtomicBool,
 }
 
 struct Relayed {
@@ -73,8 +79,54 @@ impl Parts {
             from,
             ending: ending.unwrap_or_default(),
             size,
+            stays: got.len(),
+            read: AtomicU64::new(got.iter().map(|part| part.1.len() as u64).sum()),
             got: Mutex::new(got),
+            broke: AtomicBool::new(false),
         })
+    }
+
+    /// How many bytes were asked for in all.
+    pub(super) fn read_so_far(&self) -> u64 {
+        self.read.load(Ordering::Relaxed)
+    }
+
+    /// A part could not be had. `GStreamer` takes that for the end of the file and says nothing.
+    pub(super) fn broke(&self) -> bool {
+        self.broke.load(Ordering::Relaxed)
+    }
+
+    /// Somebody tries once more.
+    pub(super) fn mend(&self) {
+        self.broke.store(false, Ordering::Relaxed);
+    }
+
+    fn part(&self, first: u64, last: u64) -> io::Result<Vec<u8>> {
+        let part = self.from.asked(first, last);
+        self.broke.store(part.is_err(), Ordering::Relaxed);
+        let bytes = part?.1;
+        (self.read).fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        Ok(bytes)
+    }
+}
+
+#[cfg(test)]
+impl Parts {
+    /// Of a file that nobody has.
+    pub(super) fn of_nothing() -> Self {
+        Self {
+            from: Relayed {
+                host: "127.0.0.1:1".into(),
+                path: "/secret/file.mp4".into(),
+                wanted: Arc::new(AtomicBool::new(true)),
+            },
+            ending: "mp4".into(),
+            size: 1_000,
+            got: Mutex::default(),
+            stays: 0,
+            read: AtomicU64::new(0),
+            broke: AtomicBool::new(false),
+        }
     }
 }
 
@@ -106,11 +158,11 @@ impl ByteStream for Parts {
             let until = (offset + into.len() as u64)
                 .max(first + more.clamp(LEAST, LONGEST))
                 .min(next.min().unwrap_or(self.size));
-            let had: u64 = got.iter().map(|part| part.1.len() as u64).sum();
-            if had + (until - first) > MOST {
-                return Err(io::Error::other("this picture needs too much of its file"));
+            got.push((first, self.part(first, until - 1)?));
+            let held = |got: &[Part]| got.iter().map(|part| part.1.len() as u64).sum::<u64>();
+            while got.len() > self.stays + 1 && held(&got[self.stays..]) > HELD {
+                got.remove(self.stays);
             }
-            got.push((first, self.from.asked(first, until - 1)?.1));
         }
         let Some((first, bytes)) = holding(&got, offset) else {
             return Err(io::Error::other("no such part"));
@@ -238,12 +290,12 @@ mod tests {
                 let last = last.parse::<usize>().expect("one").min(file.len() - 1);
                 notes.lock().expect("notes").push((first, last));
                 let size = file.len();
-                write!(
+                // Who asked may be gone already.
+                let _gone = write!(
                     socket,
                     "HTTP/1.1 206 Partial Content\r\ncontent-range: bytes {first}-{last}/{size}\r\n\r\n"
                 )
-                .and_then(|()| socket.write_all(&file[first..=last]))
-                .expect("an answer");
+                .and_then(|()| socket.write_all(&file[first..=last]));
             }
         });
         (host, asked)
@@ -306,6 +358,47 @@ mod tests {
             asked.lock().expect("notes")[3..],
             [(81_920, 212_991), (491_520, 557_055), (950_272, 983_039)]
         );
+    }
+
+    #[test]
+    fn of_a_long_one_the_first_parts_and_the_latest_are_held() {
+        let file: Vec<u8> = { (0..=250).cycle() }.take(6_000_000).collect();
+        let (host, asked) = relay(file.clone());
+        let parts = open(host);
+        let mut bytes = vec![0; 100_000];
+        for at in (0..file.len()).step_by(bytes.len()) {
+            let mut done = 0;
+            while done < bytes.len() {
+                let some = parts.read_at((at + done) as u64, &mut bytes[done..]);
+                done += some.expect("a part");
+            }
+            assert_eq!(bytes, file[at..at + bytes.len()]);
+        }
+        let held: usize = { parts.got.lock().expect("parts").iter() }
+            .map(|part| part.1.len())
+            .sum();
+        assert!(held < 4_500_000, "{held}");
+        assert_eq!(parts.read_so_far(), 6_000_000);
+        let before = asked.lock().expect("notes").len();
+        assert!(parts.read_at(10, &mut bytes).is_ok());
+        assert_eq!(asked.lock().expect("notes").len(), before, "the beginning");
+        assert!(parts.read_at(200_000, &mut bytes).is_ok());
+        assert_eq!(asked.lock().expect("notes").len(), before + 1, "came anew");
+    }
+
+    #[test]
+    fn a_part_that_cannot_be_had_is_told_until_somebody_tries_again() {
+        let (host, _) = relay(vec![1; 1_000_000]);
+        let parts = open(host);
+        let mut bytes = [0; 10];
+        parts.from.wanted.store(false, Ordering::Relaxed);
+        assert!(parts.read_at(500_000, &mut bytes).is_err());
+        assert!(parts.broke());
+        parts.mend();
+        assert!(!parts.broke());
+        parts.from.wanted.store(true, Ordering::Relaxed);
+        assert!(parts.read_at(500_000, &mut bytes).is_ok());
+        assert!(!parts.broke());
     }
 
     #[test]

@@ -14,6 +14,7 @@ use rune::{
     Waker,
 };
 use talia_native_client::raw_audio::BARS;
+use talia_native_client::time::Millis;
 
 #[cfg(target_os = "linux")]
 pub mod first;
@@ -22,6 +23,22 @@ mod parts;
 
 thread_local! {
     static TURNS: Cell<u64> = const { Cell::new(0) };
+    static READY: Cell<Millis> = const { Cell::new(0) };
+}
+
+/// Rune gives the decoder of a player that stands still back after three seconds.
+const GIVEN_BACK: Millis = 4_000;
+
+/// When a video that nobody has started may get ready after the last that did, in every pane and of
+/// every server: there is one decoder for them at a time.
+#[must_use]
+pub fn next_ready() -> Millis {
+    READY.with(Cell::get)
+}
+
+/// One gets ready now.
+pub fn gets_ready(now: Millis) {
+    READY.with(|next| next.set(now + GIVEN_BACK));
 }
 
 /// Something begins to be heard. Whatever began before it is to be silent: each asks
@@ -54,8 +71,10 @@ pub enum State {
 
 /// One video or sound. It starts still; dropping it silences it.
 pub trait Clip {
-    /// The pointer or the keyboard came to it, so it may be started soon.
-    fn nears(&self) {}
+    /// It may be started soon. True when that brings something to draw.
+    fn nears(&self) -> bool {
+        false
+    }
     /// Starts, or goes on; from the beginning after its end.
     fn play(&self);
     fn pause(&self);
@@ -103,7 +122,7 @@ impl Clips for Machine {
         if let Some(film) = first::Film::at(address, waker.clone()) {
             return Rc::new(film);
         }
-        Rc::new(System::video(address, waker))
+        Rc::new(System::video(MediaSource::Url(address.to_owned()), waker))
     }
 
     fn sound(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip> {
@@ -128,8 +147,8 @@ impl Clips for Machine {
 struct System(Player);
 
 impl System {
-    fn video(address: &str, waker: Option<Waker>) -> Self {
-        let player = Player::new(MediaSource::Url(address.to_owned()));
+    fn video(source: MediaSource, waker: Option<Waker>) -> Self {
+        let player = Player::new(source);
         // Rune's are silent at first. This one starts only by a press.
         player.set_muted(false);
         if let Some(waker) = waker {

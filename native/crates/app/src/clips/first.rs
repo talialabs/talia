@@ -1,17 +1,21 @@
 //! A video on Linux that nobody has started: its first picture, drawn as any other picture is.
 //!
 //! The system's player was made for it before. Where the processor draws the window that brought
-//! Rune's renderer for a graphics chip with it, a second or two the first time, and of a small
-//! recording with its index at the end the player reads the whole file. A picture needs neither. The
-//! player is made when the pointer or the keyboard comes to the video, or it is started
-//! ([`Clip::nears`]); a Mac makes its player at the press, too.
+//! Rune's renderer for a graphics chip with it, a second or two the first time. A picture needs
+//! neither. The player follows ([`Clip::nears`]) once the app has been quiet for a moment, or when the
+//! pointer or the keyboard comes to the video, and lies over the picture. Until that renderer is there
+//! the processor goes on drawing the window, without what the player shows.
+//!
+//! The player has the file from where the picture had it ([`Parts`]): what was read is there, and of a
+//! recording with its index at the end it does not read all, as it does from an address.
 //!
 //! Only for a file behind the address on this machine (`media_relay.rs`), which gives any part of it.
 //! A video of the web, and one whose picture cannot be had so, has the player at once, as before.
 
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -25,18 +29,32 @@ use super::{Clip, State, System};
 /// What the relay's addresses begin with.
 const HERE: &str = "http://127.0.0.1:";
 
+/// A picture that needs more of its file than this is left to the player.
+const MOST: u64 = 64 * 1024 * 1024;
+
 /// What was found of a video, and whether it is still wanted.
 struct Look {
     wanted: Arc<AtomicBool>,
     /// None inside where there is no picture without a player.
-    found: OnceLock<Option<FirstPicture>>,
+    found: OnceLock<Option<Found>>,
+}
+
+struct Found {
+    picture: FirstPicture,
+    parts: Arc<Parts>,
+    /// The same, as the player reads it.
+    stream: MediaStream,
 }
 
 pub(super) struct Film {
     address: String,
     waker: Option<Waker>,
     look: Arc<Look>,
-    player: OnceCell<System>,
+    player: RefCell<Option<Rc<System>>>,
+    /// Somebody has started it or gone to a place in it.
+    started: Cell<bool>,
+    /// Its player broke before that: the next is made only when it is started.
+    waits: Cell<bool>,
     muted: Cell<bool>,
     rate: Cell<f32>,
 }
@@ -62,8 +80,16 @@ impl Film {
             let found = Parts::open(host, path, Arc::clone(&look.wanted))
                 .map_err(|error| error.to_string())
                 .and_then(|parts| {
-                    let stream = MediaStream::new(Arc::new(parts));
-                    first_picture(&MediaSource::Stream(stream), &wanted)
+                    let parts = Arc::new(parts);
+                    let stream = MediaStream::new(Arc::<Parts>::clone(&parts));
+                    let goes_on = || wanted() && !parts.broke() && parts.read_so_far() <= MOST;
+                    let source = MediaSource::Stream(stream.clone());
+                    let picture = first_picture(&source, &goes_on)?;
+                    Ok(Found {
+                        picture,
+                        parts,
+                        stream,
+                    })
                 });
             // Without one the player says what is wrong with the file.
             let _first = look.found.set(found.ok());
@@ -90,93 +116,130 @@ impl Film {
                 wanted: Arc::new(AtomicBool::new(true)),
                 found: OnceLock::new(),
             }),
-            player: OnceCell::new(),
+            player: RefCell::default(),
+            started: Cell::new(false),
+            waits: Cell::new(false),
             muted: Cell::new(false),
             rate: Cell::new(1.0),
         }
     }
 
-    fn picture(&self) -> Option<&FirstPicture> {
+    fn found(&self) -> Option<&Found> {
         self.look.found.get()?.as_ref()
     }
 
-    fn player(&self) -> &System {
-        self.player.get_or_init(|| {
-            let player = System::video(&self.address, self.waker.clone());
-            player.set_muted(self.muted.get());
-            player.set_rate(self.rate.get());
-            player
-        })
+    fn picture(&self) -> Option<&FirstPicture> {
+        Some(&self.found()?.picture)
+    }
+
+    fn there(&self) -> Option<Rc<System>> {
+        self.player.borrow().clone()
+    }
+
+    fn player(&self) -> Rc<System> {
+        if let Some(player) = self.there() {
+            return player;
+        }
+        let source = match self.found() {
+            Some(found) => {
+                found.parts.mend();
+                MediaSource::Stream(found.stream.clone())
+            }
+            None => MediaSource::Url(self.address.clone()),
+        };
+        let player = Rc::new(System::video(source, self.waker.clone()));
+        player.set_muted(self.muted.get());
+        player.set_rate(self.rate.get());
+        *self.player.borrow_mut() = Some(Rc::clone(&player));
+        player
     }
 
     /// The player, where there is one or nothing goes without.
-    fn made(&self) -> Option<&System> {
+    fn made(&self) -> Option<Rc<System>> {
         if matches!(self.look.found.get(), Some(None)) {
             return Some(self.player());
         }
-        self.player.get()
+        self.there()
+    }
+
+    /// What the player says, and that a part of the file did not come, which it does not say.
+    fn said(&self, player: &System) -> State {
+        match self.found() {
+            Some(found) if found.parts.broke() => State::Failed,
+            _ => player.state(),
+        }
     }
 }
 
 impl Clip for Film {
-    fn nears(&self) {
-        if self.picture().is_some() && self.player.get().is_none() {
+    fn nears(&self) -> bool {
+        let comes = self.picture().is_some() && !self.waits.get() && self.there().is_none();
+        if comes {
             self.player().0.preload();
         }
+        comes
     }
 
     fn play(&self) {
+        self.started.set(true);
         self.player().play();
     }
 
     fn pause(&self) {
-        if let Some(player) = self.player.get() {
+        if let Some(player) = self.there() {
             player.pause();
         }
     }
 
     fn seek(&self, seconds: f64, roughly: bool) {
+        self.started.set(true);
         self.player().seek(seconds, roughly);
     }
 
     fn set_rate(&self, rate: f32) {
         self.rate.set(rate);
-        if let Some(player) = self.player.get() {
+        if let Some(player) = self.there() {
             player.set_rate(rate);
         }
     }
 
     fn set_muted(&self, muted: bool) {
         self.muted.set(muted);
-        if let Some(player) = self.player.get() {
+        if let Some(player) = self.there() {
             player.set_muted(muted);
         }
     }
 
     fn state(&self) -> State {
-        match self.made() {
-            Some(player) => player.state(),
+        match self.made().map(|player| self.said(&player)) {
+            // Nobody has asked for more than the picture, and that is here.
+            Some(State::Failed) if self.picture().is_some() && !self.started.get() => {
+                self.waits.set(true);
+                *self.player.borrow_mut() = None;
+                State::Ready
+            }
+            Some(state) => state,
             None if self.picture().is_some() => State::Ready,
             None => State::Loading,
         }
     }
 
     fn time(&self) -> f64 {
-        self.player.get().map_or(0.0, Clip::time)
+        self.there().map_or(0.0, |player| player.time())
     }
 
     fn length(&self) -> Option<f64> {
-        let known = self.player.get().and_then(Clip::length);
+        let known = self.there().and_then(|player| player.length());
         known.or_else(|| self.picture()?.duration)
     }
 
     fn size(&self) -> Option<(u32, u32)> {
-        let known = self.player.get().and_then(Clip::size);
+        let known = self.there().and_then(|player| player.size());
         known.or_else(|| Some(self.picture()?.size))
     }
 
     fn has_sound(&self) -> Option<bool> {
-        let known = self.player.get().and_then(Clip::has_sound);
+        let known = self.there().and_then(|player| player.has_sound());
         known.or_else(|| Some(self.picture()?.has_sound))
     }
 
@@ -185,6 +248,7 @@ impl Clip for Film {
         let made = self.made();
         // It stays under the player until that has moved on from its own first picture.
         let first = made
+            .as_ref()
             .and_then(|player| player.0.presented_time())
             .is_none_or(|at| at <= 0.0);
         let still = { self.picture() }
@@ -199,9 +263,10 @@ impl Clip for Film {
 /// The whole command line of the process that has `GStreamer` look through its plugins.
 pub const LOOKS_FOR_PLAYERS: &str = "--player-worker";
 
-/// That process. What was found is kept on the disk for every program of this user.
-#[must_use]
+/// That process. What was found is kept on the disk for every program of this user. It gives way to
+/// whatever else wants the processor.
 pub fn look_for_players() -> ExitCode {
+    let _as_before = rustix::process::nice(19);
     if rune::media::has_players() {
         ExitCode::SUCCESS
     } else {
@@ -211,14 +276,16 @@ pub fn look_for_players() -> ExitCode {
 
 /// Where no program of this user has had `GStreamer` look through its plugins yet, that is done
 /// once the start is over, or the first video waits for it. In a process of its own: who never opens
-/// a video has nothing of it in memory.
+/// a video has nothing of it in memory. Once for each version of the app, also when it fails, and
+/// when the app ends meanwhile it goes on alone.
 pub(crate) fn prepare() {
     let looks = || {
         std::thread::sleep(Duration::from_secs(5));
         let is_told = std::env::var_os("GST_REGISTRY").is_some();
         let cache = std::env::var_os("XDG_CACHE_HOME").filter(|folder| !folder.is_empty());
         let cache = cache.map_or_else(|| crate::home().join(".cache"), Into::into);
-        if is_told || is_listed(&cache) {
+        let version = crate::app::releases::built_as().unwrap_or("source");
+        if is_told || is_listed(&cache) || !is_first(&cache, version) {
             return;
         }
         if let Ok(program) = std::env::current_exe() {
@@ -233,6 +300,18 @@ pub(crate) fn prepare() {
     };
     let name = "players".to_owned();
     drop(std::thread::Builder::new().name(name).spawn(looks));
+}
+
+/// Whether this version has not done it yet. From now on it has.
+fn is_first(cache: &Path, version: &str) -> bool {
+    let folder = cache.join("talia-desktop");
+    let told = folder.join("players");
+    let done = std::fs::read_to_string(&told).is_ok_and(|by| by == version);
+    // Where that cannot be written it would be done at every start.
+    !done
+        && std::fs::create_dir_all(&folder)
+            .and_then(|()| std::fs::write(&told, version))
+            .is_ok()
 }
 
 /// Whether `GStreamer` has its list of plugins there (`registry.x86_64.bin`).
@@ -255,30 +334,61 @@ mod tests {
 
     use super::*;
 
+    /// A video whose picture is here. Nobody answers at its address.
+    fn with_picture() -> Film {
+        let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
+        let parts = Arc::new(Parts::of_nothing());
+        let found = Found {
+            picture: FirstPicture {
+                pixels: Pixels::from_rgba(2, 1, vec![255; 8]),
+                size: (1280, 720),
+                duration: Some(42.0),
+                has_sound: false,
+            },
+            stream: MediaStream::new(Arc::<Parts>::clone(&parts)),
+            parts,
+        };
+        assert!(film.look.found.set(Some(found)).is_ok());
+        film
+    }
+
     #[test]
     fn a_video_with_its_picture_is_ready_and_has_no_player_until_somebody_comes() {
         let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
         assert_eq!(film.state(), State::Loading);
         // Nothing is known yet: the picture goes first.
-        film.nears();
+        assert!(!film.nears());
         film.set_muted(true);
-        assert!(film.player.get().is_none());
-        let found = FirstPicture {
-            pixels: Pixels::from_rgba(2, 1, vec![255; 8]),
-            size: (1280, 720),
-            duration: Some(42.0),
-            has_sound: false,
-        };
-        assert!(film.look.found.set(Some(found)).is_ok());
+        assert!(film.there().is_none());
+        let film = with_picture();
         assert_eq!(film.state(), State::Ready);
         assert_eq!(film.length(), Some(42.0));
         assert_eq!(film.size(), Some((1280, 720)));
         assert_eq!(film.has_sound(), Some(false));
         film.pause();
-        assert!(film.player.get().is_none());
-        film.nears();
-        assert!(film.player.get().is_some());
+        assert!(film.there().is_none());
+        assert!(film.nears());
+        assert!(film.there().is_some());
+        assert!(!film.nears(), "one is enough");
         assert_eq!(film.length(), Some(42.0));
+    }
+
+    #[test]
+    fn a_player_that_breaks_before_anybody_started_it_leaves_the_picture() {
+        let film = with_picture();
+        let breaks = || {
+            let found = film.found().expect("a picture");
+            let _gone = found.stream.read_at(0, &mut [0]);
+        };
+        assert!(film.nears());
+        breaks();
+        assert_eq!(film.state(), State::Ready);
+        assert!(film.there().is_none());
+        assert!(!film.nears(), "it is not tried on and on");
+        film.play();
+        assert!(film.there().is_some());
+        breaks();
+        assert_eq!(film.state(), State::Failed);
     }
 
     #[test]
@@ -286,7 +396,7 @@ mod tests {
         let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
         assert!(film.look.found.set(None).is_ok());
         let _said = film.state();
-        assert!(film.player.get().is_some());
+        assert!(film.there().is_some());
     }
 
     #[test]
@@ -304,5 +414,14 @@ mod tests {
         assert!(!is_listed(cache.path()));
         std::fs::write(folder.join("registry.x86_64.bin"), "").expect("a file");
         assert!(is_listed(cache.path()));
+    }
+
+    #[test]
+    fn a_version_looks_for_plugins_once() {
+        let cache = tempfile::tempdir().expect("a folder");
+        assert!(is_first(cache.path(), "1"));
+        assert!(!is_first(cache.path(), "1"));
+        assert!(is_first(cache.path(), "2"));
+        assert!(!is_first(&cache.path().join("talia-desktop/players"), "2"));
     }
 }
