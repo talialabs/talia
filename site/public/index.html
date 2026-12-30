@@ -233,7 +233,7 @@ position: sticky; top: 0; height: 100lvh; overflow: clip; isolation: isolate;
 .race b { font: 800 clamp(20px, 2.6vw, 48px)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.03em; }
 .race .us { color: var(--ink); }
 .race .us i { background: var(--pink); }
-.r1 .us { --w: 17.6%; } .r2 .us { --w: 22.2%; } .r3 .us { --w: 48.5%; } .r4 .us { --w: 23.1%; }
+.r1 .us { --w: 17.2%; } .r2 .us { --w: 25.5%; } .r3 .us { --w: 40.9%; } .r4 .us { --w: 26.9%; }
 .vow { display: grid; gap: 20px; }
 .vow p:first-child { font-size: clamp(21px, 2.2vw, 40px); line-height: 1.3; font-weight: 600; max-width: 27em; text-wrap: pretty; }
 .vow .note { max-width: 46em; }
@@ -471,16 +471,16 @@ setTimeout(() => root.classList.remove("opening"), 850);
 </section>
 
 <section class="fast" id="fast">
-  <h2>Four agents answer. talia needs 152 MB.</h2>
+  <h2>Four agents answer. talia needs 151 MB.</h2>
   <div class="races">
-    <div class="race r1"><h3>Memory with four agents, on a Mac</h3><p class="us"><i></i><b>152 MB</b> talia</p><p><i></i><b>866 MB</b> T3 Code</p></div>
-    <div class="race r2"><h3>Start, until you see your threads</h3><p class="us"><i></i><b>1.01 s</b> talia</p><p><i></i><b>4.54 s</b> T3 Code</p></div>
-    <div class="race r3"><h3>Opening a thread of 30,000 items</h3><p class="us"><i></i><b>259 ms</b> talia</p><p><i></i><b>535 ms</b> T3 Code</p></div>
-    <div class="race r4"><h3>Processor, when nothing happens</h3><p class="us"><i></i><b>0.6 %</b> talia</p><p><i></i><b>2.5 %</b> T3 Code</p></div>
+    <div class="race r1"><h3>Memory with four agents, on a Mac</h3><p class="us"><i></i><b>151 MB</b> talia</p><p><i></i><b>879 MB</b> T3 Code</p></div>
+    <div class="race r2"><h3>Start, until you see your threads</h3><p class="us"><i></i><b>1.07 s</b> talia</p><p><i></i><b>4.19 s</b> T3 Code</p></div>
+    <div class="race r3"><h3>Opening a thread of 30,000 items</h3><p class="us"><i></i><b>237 ms</b> talia</p><p><i></i><b>578 ms</b> T3 Code</p></div>
+    <div class="race r4"><h3>Processor, when nothing happens</h3><p class="us"><i></i><b>0.7 %</b> talia</p><p><i></i><b>2.5 %</b> T3 Code</p></div>
   </div>
   <div class="vow">
     <p>T3 Code is still faster at a few things, such as finding words in a very long thread. We promise: everything in talia will become faster and smoother than in T3 Code.</p>
-    <p class="note">talia 0.1.0-rehearsal.62 and T3 Code 0.1.19-nightly.20261228.6952 on the same virtual M1 Macs, 29 December 2026: the middle of twelve rounds. The agents are played by a script, and their own memory is not counted. <a href="/benchmarks">Every number, and how it is taken</a></p>
+    <p class="note">talia 0.1.0-rehearsal.66 and T3 Code 0.1.19-nightly.20261230.7005 on the same virtual M1 Macs, 30 December 2026: the middle of twelve rounds. The agents are played by a script, and their own memory is not counted. <a href="/benchmarks">Every number, and how it is taken</a></p>
   </div>
 </section>
 
