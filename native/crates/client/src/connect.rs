@@ -48,7 +48,7 @@ pub(crate) use by_key::{ByKey, LIVES_FOR, Unlearned};
 pub use device::DeviceKey;
 pub(crate) use link::begin;
 pub use link::{Ask, Failure, Heard, Step as LinkStep, Told};
-pub use machine::Machine;
+pub use machine::{Machine, NOT_WITHOUT_CONNECT};
 pub(crate) use machine::{Pass, Unwanted, Yes};
 pub use place::Place;
 pub use refusal::{Kind, Refusal};

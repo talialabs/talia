@@ -64,7 +64,9 @@ async fn only_silence_and_a_broken_service_count_as_out() {
     }
 
     // Many who ask at once are one question, and the next one is another.
-    server.service.answers([json!({ "status": 503, "held": true }), json!({})]);
+    server
+        .service
+        .answers([json!({ "status": 503, "held": true }), json!({})]);
     let (one, two, ()) = tokio::join!(outage.is_out(), outage.is_out(), async {
         assert_eq!(server.service.hears(1).await.len(), 1);
         server.service.let_go();
@@ -126,7 +128,10 @@ async fn a_link_has_one_name_until_it_ends() {
     let ahead = Duration::from_millis(ahead.try_into().unwrap());
     server.clock.advance(ahead).await;
     sent(&server, &recorded, "mint: good").await;
-    assert_eq!(*server.script.asked_by.lock().unwrap(), std::slice::from_ref(&name));
+    assert_eq!(
+        *server.script.asked_by.lock().unwrap(),
+        std::slice::from_ref(&name)
+    );
 
     // Another tunnel is the same link.
     for (other, is_same) in [

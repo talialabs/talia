@@ -344,7 +344,11 @@ mod tests {
             let acceptor = TlsAcceptor::from(Arc::new(config));
             assert!(acceptor.accept(stream).await.is_err(), "nobody trusts it");
         });
-        let said = asked(Proxies::default(), &format!("https://127.0.0.1:{}/", port.await)).await;
+        let said = asked(
+            Proxies::default(),
+            &format!("https://127.0.0.1:{}/", port.await),
+        )
+        .await;
         assert!(
             matches!(&said, NoAnswer::Stranger(why) if why.contains("certificate")),
             "{said:?}"
@@ -354,7 +358,11 @@ mod tests {
         let port = listening(|mut stream| async move {
             stream.read_u8().await.unwrap();
         });
-        let said = asked(Proxies::default(), &format!("https://127.0.0.1:{}/", port.await)).await;
+        let said = asked(
+            Proxies::default(),
+            &format!("https://127.0.0.1:{}/", port.await),
+        )
+        .await;
         assert!(matches!(said, NoAnswer::Unreachable(_)), "{said:?}");
     }
 

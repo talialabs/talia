@@ -34,10 +34,14 @@ fn too_long() -> BoxError {
 type NoTunnel = <Tunnel<Hop> as Service<Uri>>::Error;
 
 /// Whether the proxy itself said no, and not the way to it.
-pub(crate) fn is_refusal(why: &NoTunnel) -> bool {
+pub(crate) fn is_refusal(why: &(dyn std::error::Error + 'static)) -> bool {
     matches!(
-        why,
-        NoTunnel::ProxyAuthRequired | NoTunnel::TunnelUnsuccessful | NoTunnel::ProxyHeadersTooLong
+        why.downcast_ref(),
+        Some(
+            NoTunnel::ProxyAuthRequired
+                | NoTunnel::TunnelUnsuccessful
+                | NoTunnel::ProxyHeadersTooLong
+        )
     )
 }
 

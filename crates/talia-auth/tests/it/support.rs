@@ -284,7 +284,14 @@ impl Server {
     }
 
     pub async fn send(&self, request: axum::http::Request<Body>) -> Answer {
-        let mut request = request;
+        self.sending(request).await
+    }
+
+    /// As [`Self::send`], for a request that is made while another one waits.
+    pub fn sending(
+        &self,
+        mut request: axum::http::Request<Body>,
+    ) -> impl Future<Output = Answer> + Send + use<> {
         let peer = SocketAddr::from(([127, 0, 0, 1], 50_000));
         request.extensions_mut().insert(ConnectInfo(peer));
         let headers = request.headers_mut();
@@ -292,13 +299,15 @@ impl Server {
             headers.insert("host", HeaderValue::from_static("127.0.0.1:3773"));
         }
         let handler = any_service(self.router.clone());
-        let response: Response = Handler::<(), ()>::call(handler, request, ()).await;
-        let (parts, body) = response.into_parts();
-        let body = body.collect().await.unwrap().to_bytes();
-        Answer {
-            status: parts.status.as_u16(),
-            headers: parts.headers,
-            body: String::from_utf8(body.to_vec()).unwrap(),
+        async move {
+            let response: Response = Handler::<(), ()>::call(handler, request, ()).await;
+            let (parts, body) = response.into_parts();
+            let body = body.collect().await.unwrap().to_bytes();
+            Answer {
+                status: parts.status.as_u16(),
+                headers: parts.headers,
+                body: String::from_utf8(body.to_vec()).unwrap(),
+            }
         }
     }
 

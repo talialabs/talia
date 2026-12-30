@@ -75,7 +75,7 @@ impl RequestError {
         };
         let mut cause = std::error::Error::source(error);
         while let Some(one) = cause {
-            if one.downcast_ref().is_some_and(route::is_refusal) {
+            if route::is_refusal(one) {
                 return true;
             }
             cause = one.source();

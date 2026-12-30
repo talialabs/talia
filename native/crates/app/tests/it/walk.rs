@@ -664,6 +664,11 @@ const EXPECTED: &[(&str, &str)] = &[
 /// The same on one screen alone: on every other one the control has to do something.
 const EXPECTED_ON: &[(&str, &str, &str)] = &[
     (
+        "connect-settings-in",
+        "button \"Settings\"",
+        "it leads to the start of the settings, which is open already in the scene of it",
+    ),
+    (
         "connect-remove",
         "button \"Remove Studio…\"",
         "its question is open already in the scene of it",

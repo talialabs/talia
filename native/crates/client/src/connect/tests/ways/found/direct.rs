@@ -10,7 +10,10 @@ const TAKEN_BACK: &str = "machine/api/auth/clients/revoke";
 
 /// Connected at an address that the machine told, with what is kept, and that address.
 async fn at_home() -> (Both, String) {
-    let stage = Stage::new().await;
+    at_home_of(Stage::new().await).await
+}
+
+async fn at_home_of(stage: Stage) -> (Both, String) {
     let door = Door::to(&stage.there.machine, true).await;
     let near = told_as(&door.origin);
     tells(&stage.there, &[&near]);
@@ -77,6 +80,29 @@ impl Both {
     fn kept(&self) -> Vec<crate::store::Direct> {
         self.stage.store().direct_ways(MACHINE).ways
     }
+}
+
+/// The machine gives a device that it lets in without the service nothing that lasts longer.
+#[tokio::test]
+async fn nothing_is_paired_while_the_machine_goes_on_without_the_service() {
+    let stage = Stage::new().await;
+    stage.there.outlasts.store(true, Ordering::SeqCst);
+    stage.there.finds_out.store(true, Ordering::SeqCst);
+    let (mut both, near) = at_home_of(stage).await;
+    let there = Arc::clone(&both.stage.there);
+    let no = json!({"_tag": "TaliaConnectOutageError", "code": "connect_outage", "traceId": "t"});
+    { there.instead.lock().expect("instead") }.insert(CODE.to_owned(), (403, no));
+    both.pairs(&near);
+    let why = both.not_paired().await;
+    assert!(why.contains("could not issue a pairing code"), "{why}");
+
+    { there.cut.lock().expect("the cuts") }.insert(asked_for());
+    there.later(2 * 60 * 60);
+    both.connects_again(&near).await;
+    both.pairs(&near);
+    let why = both.not_paired().await;
+    assert_eq!(why, crate::connect::NOT_WITHOUT_CONNECT);
+    assert!(both.kept().is_empty());
 }
 
 #[tokio::test]

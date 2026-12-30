@@ -131,7 +131,7 @@ impl Core {
         caller: &str,
         link: &str,
     ) -> Result<bool> {
-        live(tx, caller, self.now())?;
+        self.may_let_in(tx, caller)?;
         let approved = rows::trust_waiting_device(tx, link, self.now())?;
         if approved {
             let changes = vec![Change::LinkRemoved(link.to_owned()), Change::DevicesChanged];

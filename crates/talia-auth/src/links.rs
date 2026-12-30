@@ -311,7 +311,7 @@ impl Core {
         access: Access,
         label: Option<String>,
     ) -> Result<Code> {
-        live(tx, caller, self.now())?;
+        self.may_let_in(tx, caller)?;
         let scopes = scopes_of(access);
         self.create_code(tx, &code_subject(access), scopes, label, None)
     }
@@ -413,7 +413,7 @@ impl LinkSessions for Service {
         // Without a server nobody can have been let in.
         if let Ok(auth) = self.auth() {
             let changes = auth.core.changes.subscribe();
-            auth.clone().ended(session.to_owned(), changes).await;
+            auth.clone().ended(session.to_owned(), false, changes).await;
         }
     }
 
@@ -433,6 +433,10 @@ impl LinkSessions for Service {
     async fn approver(&self, parts: &Parts) -> Option<Approver> {
         let session = self.check(parts).await.ok()?;
         let holds = |scope| session.scopes.contains(&scope);
+        // An agent's session is good for thirty days.
+        if session.without_service {
+            return None;
+        }
         let may = holds(Scope::AccessWrite) && holds(Scope::OrchestrationRead);
         let mut scopes = session.scopes.clone();
         scopes.retain(|scope| session.may_give(*scope));

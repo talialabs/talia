@@ -10,14 +10,14 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, RpcRequest, ViaTunnel};
-use talia_auth::ConnectOutage;
+use talia_auth::{ConnectDevice, ConnectOutage};
 use talia_prims::DateTimeUtc;
 use tokio::sync::mpsc::unbounded_channel;
 
-use crate::devices::{ends, gets_in_with, minutes, revoke, watched};
+use crate::devices::{changed, ends, gets_in_with, minutes, revoke, watched};
 use crate::proofs::{Phone, renewing};
 use crate::replay::{Chan, next_events};
-use crate::support::{Answer, START, Server, SignedIn, post};
+use crate::support::{Answer, START, Server, SignedIn, get_with, post};
 
 /// The link that the codes of these tests are made for (`devices.rs`).
 const LINK: &str = "a link";
@@ -30,17 +30,33 @@ struct Outage {
     asked: AtomicUsize,
     /// The link that is there once the service was asked.
     then: Mutex<Option<Option<String>>>,
+    /// What happens while the service is asked.
+    meanwhile: Mutex<Option<Meanwhile>>,
+    /// How often the link can be asked for before there is none.
+    looks: Mutex<Option<usize>>,
 }
+
+type Meanwhile = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
 
 #[async_trait]
 impl ConnectOutage for Outage {
     async fn link(&self) -> Option<String> {
+        let mut looks = self.looks.lock().unwrap();
+        match looks.as_mut() {
+            Some(0) => return None,
+            Some(looks) => *looks -= 1,
+            None => {}
+        }
         self.link.lock().unwrap().clone()
     }
     async fn is_out(&self) -> bool {
         self.asked.fetch_add(1, Ordering::SeqCst);
         if let Some(then) = self.then.lock().unwrap().take() {
             *self.link.lock().unwrap() = then;
+        }
+        let meanwhile = self.meanwhile.lock().unwrap().take();
+        if let Some(meanwhile) = meanwhile {
+            meanwhile.await;
         }
         self.is_out.load(Ordering::SeqCst)
     }
@@ -72,6 +88,8 @@ impl Stage {
             is_out: AtomicBool::new(true),
             asked: AtomicUsize::new(0),
             then: Mutex::default(),
+            meanwhile: Mutex::default(),
+            looks: Mutex::default(),
         });
         Self {
             server: Server::start_with(None, &Connect(service.clone())).await,
@@ -138,14 +156,50 @@ impl Stage {
         assert_eq!(answer.status, 401, "{why}: {}", answer.body);
     }
 
-    async fn is_in(&self, token: &str) -> bool {
-        let line = ("GET", "/api/auth/session");
+    /// What shows that the phone has `token`, for one request.
+    fn shows(&self, line: (&str, &str), token: &str) -> [(&'static str, String); 2] {
         let proof = self
             .phone
             .proof(&self.server, &self.id(), line, Some(token));
-        let authorization = format!("DPoP {token}");
-        let shown = [("authorization", authorization.as_str()), ("dpop", &proof)];
-        self.server.who_is(&shown).await["authenticated"] == true
+        [("authorization", format!("DPoP {token}")), ("dpop", proof)]
+    }
+
+    async fn is_in(&self, token: &str) -> bool {
+        self.is_in_by(token, false).await
+    }
+
+    async fn is_in_by(&self, token: &str, via_tunnel: bool) -> bool {
+        let shown = self.shows(("GET", "/api/auth/session"), token);
+        let mut request = get_with("/api/auth/session", &headers(&shown));
+        if via_tunnel {
+            request.extensions_mut().insert(ViaTunnel);
+        }
+        let answer = self.server.send(request).await;
+        let answer: Value = serde_json::from_str(&answer.body).unwrap();
+        answer["authenticated"] == true
+    }
+
+    /// The phone asks for something with `token`.
+    async fn posts(&self, path: &str, body: &Value, token: &str) -> Answer {
+        let shown = self.shows(("POST", path), token);
+        self.server.send(post(path, body, &headers(&shown))).await
+    }
+
+    /// The status of an upgrade with a ticket for `token`, which is got directly.
+    async fn upgrades(&self, token: &str, via_tunnel: bool) -> u16 {
+        let answer = self
+            .posts("/api/auth/websocket-ticket", &json!({}), token)
+            .await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        let answer: Value = serde_json::from_str(&answer.body).unwrap();
+        let ticket = answer["ticket"].as_str().unwrap();
+        let shown = self.shows(("GET", "/probe/rpc"), ticket);
+        let path = format!("/probe/rpc?wsTicket={ticket}");
+        let mut request = get_with(&path, &headers(&shown[1..]));
+        if via_tunnel {
+            request.extensions_mut().insert(ViaTunnel);
+        }
+        self.server.send(request).await.status
     }
 
     async fn minutes(&self, count: i64) {
@@ -166,6 +220,12 @@ impl Stage {
         let until = one.get("connectOutageUntil")?;
         Some(until.as_str().unwrap().to_owned())
     }
+}
+
+fn headers<'a>(shown: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
+    { shown.iter() }
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect()
 }
 
 /// The devices, as the owner's app is told of them.
@@ -503,6 +563,231 @@ async fn nothing_goes_on_over_the_tunnel() {
     request.extensions_mut().insert(ViaTunnel);
     let answer = stage.server.send(request).await;
     assert_eq!(answer.status, 401, "{}", answer.body);
+    assert_eq!(stage.asked(), 0);
+}
+
+#[tokio::test]
+async fn what_goes_on_is_over_for_the_tunnel() {
+    let stage = Stage::new().await;
+    let (session, token) = stage.gets_in().await;
+    let mut parts = Server::session(&session);
+    let direct = stage.server.sessions.connected(&parts).await;
+    parts.set_via_tunnel(true);
+    let tunnelled = stage.server.sessions.connected(&parts).await;
+    watched(&stage.server).await;
+    assert!(stage.is_in_by(&token, true).await, "the service's own hour");
+    assert_eq!(stage.upgrades(&token, true).await, 200);
+
+    stage.minutes(55).await;
+    let (token, ..) = stage.went_on(&token).await;
+    assert!(stage.is_in(&token).await);
+    assert!(!stage.is_in_by(&token, true).await);
+    assert_eq!(stage.upgrades(&token, false).await, 200);
+    assert_eq!(stage.upgrades(&token, true).await, 401);
+    stage.minutes(6).await;
+    ends(&tunnelled).await;
+    assert!(!direct.ended.is_cancelled());
+}
+
+/// A socket goes on with the newest session of its key. That can be one from another address, which
+/// goes on without the service.
+#[tokio::test]
+async fn a_socket_over_the_tunnel_does_not_move_on_to_what_goes_on() {
+    let stage = Stage::new().await;
+    let (first, _) = stage.gets_in().await;
+    stage.minutes(5).await;
+    let (_, second) = stage.gets_in().await;
+    let mut parts = Server::session(&first);
+    let direct = stage.server.sessions.connected(&parts).await;
+    parts.set_via_tunnel(true);
+    let tunnelled = stage.server.sessions.connected(&parts).await;
+    watched(&stage.server).await;
+    stage.minutes(54).await;
+    stage.went_on(&second).await;
+    stage.minutes(2).await;
+    ends(&tunnelled).await;
+    assert!(!direct.ended.is_cancelled());
+}
+
+/// Whatever would let somebody in for longer than the day.
+#[tokio::test]
+async fn it_gives_nobody_access_and_can_take_it_away() {
+    let stage = Stage::new().await;
+    let owner = stage.server.sign_in().await;
+    let (session, token) = stage.gets_in().await;
+    // A socket that was opened before the service was out goes by the first session's name.
+    let mut socket = Server::session(&session);
+    let scopes = "access:read access:write orchestration:read settings:write";
+    socket.scopes = scopes.split(' ').map(str::to_owned).collect();
+    let access = json!({ "access": "read-only" });
+    let calls = [
+        ("guestShare.create", json!({})),
+        ("peerLinks.pairClient", json!({})),
+        ("peerLinks.pairLink", access.clone()),
+        ("peerLinks.link", json!({})),
+        ("peerLinks.answerRequest", json!({})),
+        (
+            "server.updateSettings",
+            json!({ "patch": { "requireConnectDeviceApproval": false } }),
+        ),
+    ];
+    let may = |method: &str, payload: &Value| {
+        let may = stage.server.sessions.authorize(&socket, method, payload);
+        may.map_err(|error| format!("{error:?}"))
+    };
+    for (method, payload) in &calls {
+        assert_eq!(may(method, payload), Ok(()), "{method}");
+    }
+    let path = "/api/auth/pairing-token";
+    let answer = stage.posts(path, &json!({}), &token).await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+
+    stage.minutes(55).await;
+    let (token, ..) = stage.went_on(&token).await;
+    let link = json!({ "access": "read-only", "purpose": "peer-link" });
+    for (path, body) in [
+        (path, json!({ "bindToSessionKey": true })),
+        (path, json!({})),
+        (path, access),
+        (path, link),
+        (
+            "/api/auth/connect-devices/approve",
+            json!({ "pairingLinkId": "one" }),
+        ),
+        ("/api/talia/connect-right", json!({})),
+    ] {
+        let answer = stage.posts(path, &body, &token).await;
+        assert_eq!(answer.status, 403, "{path} {body}: {}", answer.body);
+        let answer: Value = serde_json::from_str(&answer.body).unwrap();
+        assert_eq!(answer["_tag"], "TaliaConnectOutageError", "{path} {body}");
+    }
+    for (method, payload) in &calls {
+        let refused = may(method, payload).unwrap_err();
+        assert!(
+            refused.contains("Talia Connect cannot be reached"),
+            "{refused}"
+        );
+    }
+    let others = [
+        ("server.updateSettings", json!({ "patch": {} })),
+        ("peerLinks.unlink", json!({})),
+        ("peerLinks.list", json!({})),
+    ];
+    for (method, payload) in &others {
+        assert_eq!(may(method, payload), Ok(()), "{method}");
+    }
+    let body = json!({ "sessionId": owner.id });
+    let answer = stage.posts("/api/auth/clients/revoke", &body, &token);
+    assert_eq!(answer.await.body, "{\"revoked\":true}");
+
+    // The service vouches for it again.
+    let (_, token) = stage.gets_in().await;
+    let answer = stage
+        .posts(path, &json!({ "bindToSessionKey": true }), &token)
+        .await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    for (method, payload) in &calls {
+        assert_eq!(may(method, payload), Ok(()), "{method}");
+    }
+}
+
+#[tokio::test]
+async fn a_revocation_while_the_service_is_asked_wins() {
+    for by_device in [false, true] {
+        let stage = Stage::new().await;
+        let owner = stage.server.sign_in().await;
+        let (session, token) = stage.gets_in().await;
+        stage.minutes(55).await;
+        let (path, body) = match by_device {
+            true => (
+                "/api/auth/connect-devices/revoke",
+                json!({ "proofKeyThumbprint": stage.phone.thumbprint() }),
+            ),
+            false => ("/api/auth/clients/revoke", json!({ "sessionId": session })),
+        };
+        let revoked = post(path, &body, &[("cookie", &owner.cookie)]);
+        let revoked = stage.server.sending(revoked);
+        *stage.service.meanwhile.lock().unwrap() = Some(Box::pin(async move {
+            assert_eq!(revoked.await.body, "{\"revoked\":true}");
+        }));
+        stage.is_turned_away(&token, "revoked").await;
+        assert_eq!(stage.asked(), 1);
+        assert!(!stage.is_in(&token).await);
+    }
+}
+
+/// The link ends after the last look before the session is written.
+#[tokio::test]
+async fn a_no_that_comes_while_it_is_written_ends_it_again() {
+    let stage = Stage::new().await;
+    let (_, token) = stage.gets_in().await;
+    stage.minutes(55).await;
+    *stage.service.looks.lock().unwrap() = Some(2);
+    stage.is_turned_away(&token, "no longer linked").await;
+    assert_eq!(stage.asked(), 1);
+    assert!(!stage.is_in(&token).await);
+}
+
+#[tokio::test]
+async fn it_goes_on_with_the_rights_it_had() {
+    let stage = Stage::new().await;
+    let (session, token) = stage.gets_in().await;
+    changed(
+        &stage.server,
+        &session,
+        "scopes = '[\"orchestration:read\"]'",
+    )
+    .await;
+    stage.minutes(55).await;
+    let answer = stage.goes_on(&token).await;
+    let answer: Value = serde_json::from_str(&answer.body).unwrap();
+    assert_eq!(answer["scope"], "orchestration:read");
+}
+
+/// The service vouches for a device by a code. Until the device uses it, nothing is new.
+#[tokio::test]
+async fn a_code_that_is_not_used_moves_nothing() {
+    let stage = Stage::new().await;
+    let (_, token) = stage.gets_in().await;
+    stage.minutes(10 * 60).await;
+    let key = stage.phone.thumbprint();
+    let device = ConnectDevice {
+        key: &key,
+        label: "Talia Connect",
+        ask: false,
+        link: LINK,
+    };
+    stage.server.connect.connect_code(device).await.unwrap();
+    assert_eq!(stage.went_on(&token).await.2, 14 * 60);
+}
+
+/// The device is no longer trusted, and its session was not ended with that.
+#[tokio::test]
+async fn a_device_that_is_not_trusted_does_not_go_on() {
+    let stage = Stage::new().await;
+    let (_, token) = stage.gets_in().await;
+    stage.minutes(55).await;
+    let forgotten = stage
+        .server
+        .store
+        .write(|tx| -> Result<_, talia_store::Error> {
+            Ok(tx.execute("DELETE FROM auth_connect_devices", [])?)
+        });
+    assert_eq!(forgotten.await.unwrap(), 1);
+    assert!(stage.is_in(&token).await);
+    stage.is_turned_away(&token, "not trusted").await;
+    assert_eq!(stage.asked(), 0);
+}
+
+#[tokio::test]
+async fn a_proof_for_something_else_is_no_proof() {
+    let stage = Stage::new().await;
+    let (_, token) = stage.gets_in().await;
+    for line in [("GET", "/oauth/token"), ("POST", "/api/auth/session")] {
+        let proof = stage.phone.proof(&stage.server, &stage.id(), line, None);
+        let answer = stage.server.send(asks(&token, &proof, true)).await;
+        assert_eq!(answer.status, 401, "{line:?}: {}", answer.body);
+    }
     assert_eq!(stage.asked(), 0);
 }
 

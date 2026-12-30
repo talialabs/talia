@@ -15,6 +15,14 @@
 //!   count;
 //! - the request did not come through the public tunnel (`http.rs`).
 //!
+//! **What it does not give access to.** A session that goes on so
+//!
+//! - is over for whatever comes through the public tunnel ([`Core::is_over`]);
+//! - makes no code, approves nobody and is given no more rights ([`Core::may_let_in`],
+//!   [`GoingOn`]): what it would leave behind would last longer than it. It can still take access
+//!   away. A terminal on the machine is a terminal: with one, as with any session's, a person can
+//!   leave behind whatever they like.
+//!
 //! The time of the yes is never moved: only the service gives another one, with another session.
 //!
 //! **The clock.** The day is counted on a clock that does not go back ([`Steady`]): the one of the
@@ -22,6 +30,7 @@
 //! nobody can say how much time passed, while the machine slept or was off, so every yes from
 //! before is forgotten then.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -31,7 +40,7 @@ use talia_prims::DateTimeUtc;
 use talia_store::{FromRow, Query, WriteTx};
 
 use crate::connect::CONNECT_SUBJECT;
-use crate::core::{Core, Issued, MINUTE, later};
+use crate::core::{Core, Issued, MINUTE, later, live};
 use crate::dpop;
 use crate::error::{AuthError, Ended, Result};
 use crate::rows::{self, Session};
@@ -78,6 +87,26 @@ struct Seen {
 /// A clock that does not go back, also over a restart.
 #[derive(Default)]
 pub(crate) struct Steady(Mutex<Seen>);
+
+/// The sessions that go on without the service, and those before them of the same devices: a socket
+/// goes by the name of the one it was opened with. In memory, because a socket's calls are looked at
+/// without the database. A server that starts has no sockets, and each new one is noted.
+#[derive(Default)]
+pub(crate) struct GoingOn(Mutex<HashSet<String>>);
+
+impl GoingOn {
+    pub(crate) fn has(&self, session: &str) -> bool {
+        self.sessions().contains(session)
+    }
+
+    pub(crate) fn note(&self, session: &str) {
+        self.sessions().insert(session.to_owned());
+    }
+
+    fn sessions(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 struct Time {
     steady: i64,
@@ -148,6 +177,15 @@ fn is_prepared(conn: &Connection) -> Result<bool> {
         [],
     )?;
     Ok(row.is_some())
+}
+
+/// The sessions that the device with `key` had from the service.
+fn sessions_of(conn: &Connection, key: &str) -> Result<Vec<String>> {
+    let found: Vec<Text> = conn.all(
+        "SELECT session_id FROM auth_sessions WHERE proof_key_thumbprint = ?1 AND subject = ?2",
+        [key, CONNECT_SUBJECT],
+    )?;
+    Ok(found.into_iter().map(|Text(id)| id).collect())
 }
 
 fn yes_of(conn: &Connection, id: &str) -> Result<Option<Yes>> {
@@ -265,7 +303,7 @@ impl Core {
     /// The device with `key` got `session` for `code`. The time stays that of the service's yes.
     /// What the device has by other addresses is no longer shown as going on without the service.
     pub(crate) fn yes_is_of(
-        &self,
+        self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         code: &str,
         session: &str,
@@ -280,6 +318,13 @@ impl Core {
              (SELECT session_id FROM auth_sessions WHERE proof_key_thumbprint = ?2)",
             params![session, key],
         )?;
+        let (core, sessions) = (Arc::clone(self), sessions_of(tx, key)?);
+        tx.after_commit(move || {
+            let mut going_on = core.going_on.sessions();
+            for id in &sessions {
+                going_on.remove(id);
+            }
+        });
         Ok(())
     }
 
@@ -291,6 +336,34 @@ impl Core {
         };
         let time = self.look(conn)?;
         Ok(time.went_back || ends_at <= time.steady)
+    }
+
+    /// Whether `session` goes on without the service. An error when it is over for that.
+    pub(crate) fn is_without_service(&self, conn: &Connection, session: &Session) -> Result<bool> {
+        if session.subject != CONNECT_SUBJECT {
+            return Ok(false);
+        }
+        if self.is_outlasted(conn, &session.id)? {
+            return Err(AuthError::Ended(Ended::Expired));
+        }
+        Ok(yes_of(conn, &session.id)?.is_some_and(|yes| yes.ends_at.is_some()))
+    }
+
+    /// The one place that keeps the public tunnel out of this: whether a session is over for what
+    /// came through it, although it goes on without the service for everybody else.
+    pub(crate) fn is_over(without_service: bool, via_tunnel: bool) -> bool {
+        without_service && via_tunnel
+    }
+
+    /// The session `caller`, which is about to give access that can last longer than itself: to
+    /// another device, or to its own. It is read again in here: one that was revoked a moment ago
+    /// gives nothing, nor does one that goes on without the service.
+    pub(crate) fn may_let_in(&self, conn: &Connection, caller: &str) -> Result<Session> {
+        let session = live(conn, caller, self.now())?;
+        if self.is_without_service(conn, &session)? {
+            return Err(AuthError::WithoutService);
+        }
+        Ok(session)
     }
 
     /// Until when at most session `id` can go on without the service, if it does now.
@@ -307,15 +380,14 @@ impl Core {
         Ok(DateTimeUtc::from_millis(end).filter(|_| !is_over))
     }
 
-    /// The session of `token` and how long the yes for it is still good, when the device with the
-    /// key of `proof` may go on with it while the service of `link` is out.
-    fn may_outlast(
-        self: &Arc<Self>,
-        tx: &mut WriteTx<'_>,
+    /// The session of `token`, when the device with the key of `proof` had it from the service and
+    /// is still let in here.
+    fn session_of_device(
+        &self,
+        tx: &WriteTx<'_>,
         token: &str,
         proof: &dpop::Proof,
-        link: &str,
-    ) -> Result<(Session, i64)> {
+    ) -> Result<Session> {
         let claims = self.signer.session(token)?;
         let refused = |why| Err(AuthError::Invalid(why));
         if claims.sub != CONNECT_SUBJECT || claims.jkt.as_ref() != Some(&proof.thumbprint) {
@@ -330,8 +402,13 @@ impl Core {
         if row.subject != CONNECT_SUBJECT || !rows::is_trusted(tx, &proof.thumbprint)? {
             return refused("a device that is not let in here");
         }
-        let time = self.note_time(tx)?;
-        let Some(yes) = yes_of(tx, &row.id)? else {
+        Ok(row)
+    }
+
+    /// How long the yes for `session` is still good at `time`, for the link `link`.
+    fn left(tx: &WriteTx<'_>, session: &Session, link: &str, time: &Time) -> Result<i64> {
+        let refused = |why| Err(AuthError::Invalid(why));
+        let Some(yes) = yes_of(tx, &session.id)? else {
             return refused("Talia Connect did not vouch for this session");
         };
         if yes.link != link {
@@ -341,20 +418,27 @@ impl Core {
         if left <= 0 {
             return Err(AuthError::Ended(Ended::Expired));
         }
-        Ok((row, left))
+        Ok(left)
     }
 
     /// Whether the device may ask for the session of `token` to go on. Its proof is spent, so that
-    /// each lets this server ask the service once.
+    /// each lets this server ask the service once. False when the clock went back: no error, which
+    /// would take back that everything ended by that.
     pub(crate) fn asks_to_outlast(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         token: &str,
         proof: &dpop::Proof,
         link: &str,
-    ) -> Result<()> {
-        self.may_outlast(tx, token, proof, link)?;
-        self.use_proof(proof)
+    ) -> Result<bool> {
+        let session = self.session_of_device(tx, token, proof)?;
+        let time = self.note_time(tx)?;
+        if time.went_back {
+            return Ok(false);
+        }
+        Self::left(tx, &session, link, &time)?;
+        self.use_proof(proof)?;
+        Ok(true)
     }
 
     /// A new token for the session of `token`, which goes on, and the end of the day that it can go
@@ -366,13 +450,14 @@ impl Core {
         proof: &dpop::Proof,
         link: &str,
     ) -> Result<(Issued, i64)> {
-        let (row, left) = self.may_outlast(tx, token, proof, link)?;
+        let row = self.session_of_device(tx, token, proof)?;
+        let time = self.note_time(tx)?;
+        let left = Self::left(tx, &row, link, &time)?;
         let (now, lasts) = (self.now(), left.min(LASTS));
         let expires_at = later(now, lasts);
-        let steady = self.look(tx)?.steady;
         tx.run(
             "UPDATE talia_connect_yes SET ends_at = ?2 WHERE id = ?1",
-            params![row.id, steady.saturating_add(lasts)],
+            params![row.id, time.steady.saturating_add(lasts)],
         )?;
         if !rows::extend_session(tx, &row.id, expires_at)? {
             return Err(AuthError::Ended(Ended::Revoked));
@@ -380,6 +465,8 @@ impl Core {
         let token = self.signed_again(token, now, expires_at)?;
         let change = self.listed(tx, &row.id)?;
         self.announce(tx, change.into_iter().collect());
+        let (core, sessions) = (Arc::clone(self), sessions_of(tx, &proof.thumbprint)?);
+        tx.after_commit(move || core.going_on.sessions().extend(sessions));
         let issued = Issued {
             token,
             method: row.method,

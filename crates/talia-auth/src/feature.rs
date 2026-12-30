@@ -200,6 +200,7 @@ pub(crate) fn core(
         descriptor,
         changes: Changes::default(),
         steady: Default::default(),
+        going_on: Default::default(),
         secrets: options.state_dir.join("secrets"),
         pruned: Default::default(),
         revocations: Default::default(),

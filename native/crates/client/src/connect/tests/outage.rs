@@ -213,16 +213,79 @@ async fn a_clear_no_ends_it_at_once_and_for_good() {
     }
 }
 
+/// It may be another computer that has the address by now: nothing shows that it is the machine.
 #[tokio::test]
-async fn a_no_of_the_machine_ends_it_too() {
-    let out = Out::new().await;
+async fn a_no_at_an_address_ends_the_questions_there_and_nowhere_else() {
+    let mut out = Out::new().await;
+    let machine = out.stage.machine(&out.account).await;
+    let other = at(&machine, &out.stage.there.machine);
+    other.pass().await.expect("a session at the other address");
     out.goes_on().await;
     let no = json!({"_tag": "EnvironmentAuthInvalidError", "code": "auth_invalid",
         "reason": "invalid_credential", "traceId": "t"});
     *out.stage.there.on_outage.lock().expect("the answer") = Some((401, no));
     out.stage.there.later(NEXT);
-    out.stays_out("the machine says no").await;
-    out.is_forgotten("the machine said no").await;
+    out.stays_out("whoever is there says no").await;
+    let asks = out.asks();
+    { out.stage.there.on_outage.lock().expect("the answer") }.take();
+    out.stays_out("it is not asked again").await;
+    assert_eq!(out.asks(), asks);
+    assert!(out.on_disk().await, "what is kept stays");
+    other.pass().await.expect("the machine, at another address");
+
+    // It lets this device in there again, for a yes of the service.
+    out.service_is_there();
+    out.stage.there.later(NEXT);
+    out.gets_in("with the service").await;
+    out.service_is_out();
+    out.stage.there.later(HOUR);
+    out.gets_in("without it again").await;
+
+    // The next start of the app asks once more.
+    out.account = out.stage.app().await;
+    let machine = out.stage.machine(&out.account).await;
+    out.machine = at(&machine, &near(&out.stage.there.machine));
+    out.stage.there.later(NEXT);
+    out.gets_in("after another start").await;
+}
+
+/// The service is there, on a line that takes longer than it is waited for elsewhere.
+#[tokio::test]
+async fn a_slow_answer_of_the_service_is_waited_for() {
+    for can_go_on in [false, true] {
+        let stage = Stage::new().await;
+        stage.there.outlasts.store(can_go_on, Ordering::SeqCst);
+        let out = Out::with(stage).await;
+        out.stage.there.later(HOUR);
+        let asked = out.stage.times(CONNECT);
+        out.stage.there.holds(CONNECT);
+        let machine = out.machine.clone();
+        let asking = tokio::spawn(async move { machine.pass().await.map(|_| ()) });
+        until(|| out.stage.times(CONNECT) == asked + 1).await;
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(20)).await;
+        tokio::time::resume();
+        if can_go_on {
+            // It finds the service there, and the wait goes on.
+            until(|| out.asks() == 1).await;
+        }
+        out.stage.there.lets_go(CONNECT);
+        let given = tokio::time::timeout(PATIENCE, asking).await;
+        let given = given.expect("in time").expect("no panic");
+        given.unwrap_or_else(|refusal| panic!("{can_go_on}: {refusal}"));
+        assert_eq!(out.account.let_in_until(MACHINE), None);
+    }
+}
+
+async fn until(is: impl Fn() -> bool) {
+    let waits = async {
+        while !is() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, waits)
+        .await
+        .expect("in time");
 }
 
 #[tokio::test]

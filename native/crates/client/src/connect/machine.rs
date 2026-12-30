@@ -244,6 +244,14 @@ impl std::fmt::Debug for Machine {
     }
 }
 
+/// Said where this device would be paired directly while Talia Connect is out.
+pub const NOT_WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this machine lets this device in without it for now. You can pair directly once Talia Connect can be reached again.";
+
+/// Whether the machine can let this device in while the account service is out.
+fn can_go_on(there: &Environment) -> bool {
+    there.capabilities.connect_outage_renewal == Some(true)
+}
+
 pub(super) fn not_let() -> Refusal {
     let words = "This address is not encrypted, and you have not said that it may be used.";
     Refusal::new(Kind::Blocked, words)
@@ -518,9 +526,24 @@ impl Machine {
         };
         let there = self.who_is_there(&origin).await?;
         let Some(credential) = way else {
-            // Many requests can wait here that nobody answers, and the machine is asked after them.
-            let way = tokio::time::timeout(SERVICE_PATIENCE, inner.way(self.0.turn, id));
-            return match way.await.unwrap_or_else(|_| Err(Refusal::silent())) {
+            let mut way = std::pin::pin!(inner.way(self.0.turn, id));
+            // Many requests can wait here that nobody answers. A machine that can go on without the
+            // service is asked after a while, and on a slow line the service has the rest of the time.
+            let way = if can_go_on(&there) {
+                match tokio::time::timeout(SERVICE_PATIENCE, &mut way).await {
+                    Ok(way) => way,
+                    Err(_) => match self
+                        .goes_on(origin.clone(), &there, Refusal::silent())
+                        .await
+                    {
+                        Ok(given) => return Ok(given),
+                        Err(_) => way.await,
+                    },
+                }
+            } else {
+                way.await
+            };
+            return match way {
                 Ok(way) => self.vouched(origin, &there, &way.credential).await,
                 Err(refusal) => self.goes_on(origin, &there, refusal).await,
             };
@@ -537,9 +560,10 @@ impl Machine {
         credential: &str,
     ) -> Result<Pass, Refusal> {
         let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
+        let there_at = origin.clone();
         let given = self.redeem(origin, there, credential).await;
         match &given {
-            Ok(given) if there.capabilities.connect_outage_renewal == Some(true) => {
+            Ok(given) if can_go_on(there) => {
                 let session = Lasting {
                     environment_id: id.clone(),
                     origin: given.origin.clone(),
@@ -549,7 +573,9 @@ impl Machine {
                 };
                 inner.vouched(self.0.turn, session);
             }
-            Err(no) if no.kind() == Kind::Unapproved => inner.says_no(self.0.turn, id),
+            Err(no) if no.kind() == Kind::Unapproved => {
+                inner.turned_down(self.0.turn, id, &there_at);
+            }
             _ => {}
         }
         given
@@ -564,8 +590,7 @@ impl Machine {
         refusal: Refusal,
     ) -> Result<Pass, Refusal> {
         let (inner, id, turn) = (self.0.account.inner(), &self.0.environment_id, self.0.turn);
-        let can = there.capabilities.connect_outage_renewal == Some(true);
-        if refusal.heard != Some(Heard::Out) || !can {
+        if refusal.heard != Some(Heard::Out) || !can_go_on(there) {
             return Err(refusal);
         }
         let Ok(key) = inner.key().await else {
@@ -575,6 +600,7 @@ impl Machine {
         let Some((session, since)) = inner.lasting(turn, id, at).await else {
             return Err(refusal);
         };
+        let there_at = origin.clone();
         let mut fields = session.token.renewal().to_vec();
         fields.push(("connect_outage", "1"));
         match self.exchange(origin, there, &fields).await {
@@ -588,7 +614,7 @@ impl Machine {
                 Ok(given)
             }
             Err(no) if no.bad_token || no.kind() == Kind::Unapproved => {
-                inner.says_no(turn, id);
+                inner.turned_down(turn, id, &there_at);
                 Err(refusal)
             }
             // It cannot be reached now, or finds the service where this device does not.
@@ -703,7 +729,15 @@ impl Machine {
             let words = format!("The machine could not issue a pairing code: {why}");
             Refusal::new(Kind::Later, words)
         };
-        let code = code.map_err(|error| no_code(&error))?;
+        let code = code.map_err(|error| match error {
+            // What the machine gives by itself is not to last longer than the service is out.
+            http::HttpError::Forbidden
+                if self.0.account.let_in_until(self.environment_id()).is_some() =>
+            {
+                Refusal::new(Kind::Later, NOT_WITHOUT_CONNECT)
+            }
+            error => no_code(&error),
+        })?;
         let code: Code =
             serde_json::from_slice(&code).map_err(|_| no_code(&"its answer cannot be read."))?;
         let given = match goes_on() {

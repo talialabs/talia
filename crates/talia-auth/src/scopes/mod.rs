@@ -4,7 +4,7 @@
 mod calls;
 mod table;
 
-pub(crate) use calls::authorize;
+pub(crate) use calls::{authorize, lets_in, without_service};
 
 use serde::Serialize;
 use talia_contracts::AuthEnvironmentScope as Scope;

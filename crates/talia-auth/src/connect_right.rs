@@ -77,7 +77,7 @@ impl Core {
         tx: &mut WriteTx<'_>,
         caller: &str,
     ) -> Result<ConnectRight> {
-        let mut session = live(tx, caller, self.now())?;
+        let mut session = self.may_let_in(tx, caller)?;
         let right = right_of(&session);
         if right != ConnectRight::Press {
             return Ok(right);

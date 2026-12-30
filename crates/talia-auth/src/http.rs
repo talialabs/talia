@@ -27,7 +27,7 @@ use crate::connect_right::ConnectRight;
 use crate::core::{Descriptor, Issued, Verified, replayed};
 use crate::desktop;
 use crate::dpop;
-use crate::error::AuthError;
+use crate::error::{AuthError, Ended};
 use crate::links;
 use crate::request::{self, Source};
 use crate::rows::DeviceType;
@@ -547,14 +547,14 @@ async fn outlasted(
     let not_linked = || AuthError::Invalid("not linked with Talia Connect");
     let outage = service.outage.get().ok_or_else(not_linked)?;
     let link = outage.link().await.ok_or_else(not_linked)?;
-    // By itself: whatever is refused below takes back what it wrote.
-    auth.write(|core, tx| core.keep_time(tx)).await?;
     let asked = (token.clone(), proof.clone(), link.clone());
-    auth.write(move |core, tx| {
+    let may = auth.write(move |core, tx| {
         let (token, proof, link) = asked;
         core.asks_to_outlast(tx, &token, &proof, &link)
-    })
-    .await?;
+    });
+    if !may.await? {
+        return Err(AuthError::Ended(Ended::Expired));
+    }
     // Only now, so that no stranger has this server ask.
     let is_out = outage.is_out().await;
     if outage.link().await.as_ref() != Some(&link) {

@@ -230,6 +230,13 @@ pub(crate) fn refusal(random: &dyn Random, error: &AuthError, internal: &str) ->
             };
             return json(StatusCode::CONFLICT, &refusal);
         }
+        AuthError::WithoutService => {
+            let refusal = Refusal {
+                reason: None,
+                ..Refusal::new(random, "TaliaConnectOutageError", "connect_outage", "")
+            };
+            return json(StatusCode::FORBIDDEN, &refusal);
+        }
         AuthError::ScopeNotGranted => return invalid_request(random, "scope_not_granted"),
         AuthError::OwnSession => {
             let refusal = Refusal::new(

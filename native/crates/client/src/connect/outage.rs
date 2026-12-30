@@ -7,7 +7,9 @@
 //! and for a proof of this device's key, and only when it finds the service out itself.
 //!
 //! A clear no counts at once: whatever is kept for the machine goes, and what it gave without the
-//! service since is not used any more, also where a connection is open with it.
+//! service since is not used any more, also where a connection is open with it. The service says it, or the
+//! person. What is at an address of the machine can be another computer by now that calls itself the
+//! machine: its no only ends the questions at that address ([`Inner::turned_down`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -82,6 +84,9 @@ struct Seen {
     /// The number of the last no to everything, and to each machine.
     to_all: u64,
     to: HashMap<String, u64>,
+    /// Which machine is not asked at which address, until it lets this device in there for a yes of
+    /// the service.
+    turned_down: HashSet<(String, String)>,
 }
 
 impl Seen {
@@ -101,6 +106,7 @@ impl Seen {
         self.noes += 1;
         self.to_all = self.noes;
         self.until.clear();
+        self.turned_down.clear();
         self.waits = vec![Change::Only(HashSet::new())];
     }
 
@@ -230,6 +236,8 @@ impl Inner {
         let mut was_shown = false;
         self.notes(turn, |seen| {
             was_shown = seen.until.remove(&session.environment_id).is_some();
+            let at = (session.environment_id.clone(), session.origin.clone());
+            seen.turned_down.remove(&at);
             seen.waits(Change::Keep(session));
         });
         if was_shown {
@@ -237,7 +245,17 @@ impl Inner {
         }
     }
 
-    /// The service, the machine or the person does not want this device to use the machine.
+    /// Whoever is at `origin` and calls itself `machine` does not let this device in. When it is the
+    /// machine, it does not at any other address either and says so there.
+    pub(super) fn turned_down(&self, turn: u64, machine: &str, origin: &str) {
+        self.during(turn, || {
+            let at = (machine.to_owned(), origin.to_owned());
+            lock(&self.outage.seen).turned_down.insert(at)
+        });
+        self.goes_on(turn, machine, None);
+    }
+
+    /// The service or the person does not want this device to use the machine.
     pub(super) fn says_no(self: &Arc<Self>, turn: u64, machine: &str) {
         if self.notes(turn, |seen| seen.no(machine)) {
             self.outage.noes.send_replace(());
@@ -295,7 +313,14 @@ impl Inner {
         machine: &str,
         (origin, key): (&str, &str),
     ) -> Option<(Lasting, u64)> {
-        let since = lock(&self.outage.seen).noes;
+        let since = {
+            let seen = lock(&self.outage.seen);
+            let at = (machine.to_owned(), origin.to_owned());
+            if seen.turned_down.contains(&at) {
+                return None;
+            }
+            seen.noes
+        };
         let (tell, told) = oneshot::channel();
         let inner = Arc::clone(self);
         self.runs(async move {

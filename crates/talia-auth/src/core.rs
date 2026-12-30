@@ -27,7 +27,7 @@ use crate::desktop;
 use crate::dpop::{self, Failure};
 use crate::error::{AuthError, Ended, Result};
 use crate::feature::Setup;
-use crate::outage::Steady;
+use crate::outage::{GoingOn, Steady};
 use crate::request::{self, CookieNames};
 use crate::rows::{self, Client, Link, Session};
 use crate::scopes;
@@ -103,6 +103,7 @@ pub(crate) struct Core {
     pub changes: Changes,
     /// The clock of [`crate::outage`].
     pub steady: Steady,
+    pub going_on: GoingOn,
     /// Where the proofs used are written down.
     pub secrets: PathBuf,
     /// When the old ones were last removed, in millis.
@@ -129,6 +130,8 @@ pub(crate) struct Verified {
     /// (`connect_right.rs`). Nobody writes that down: a token says for good what its session was
     /// made with, a renewed one too, and nothing but that press adds to the row.
     pub pressed: bool,
+    /// Whether it goes on without the account service (`outage.rs`).
+    pub without_service: bool,
 }
 
 impl Verified {
@@ -271,11 +274,10 @@ impl Core {
         if (!row_decides && token_expires_at <= now) || row.expires_at <= now {
             return Err(AuthError::Ended(Ended::Expired));
         }
-        if claims.sub == CONNECT_SUBJECT && self.is_outlasted(conn, &row.id)? {
-            return Err(AuthError::Ended(Ended::Expired));
-        }
+        let without_service = self.is_without_service(conn, &row)?;
         let has = |scopes: &[Scope]| scopes.contains(&Scope::RelayConfigure);
         Ok(Verified {
+            without_service,
             pressed: has(&row.scopes) && !has(&claims.scopes),
             id: row.id,
             subject: claims.sub.clone(),
@@ -308,10 +310,9 @@ impl Core {
             return Err(AuthError::Invalid("expired ticket"));
         }
         let row = live(conn, claims.sid.as_str(), now)?;
-        if row.subject == CONNECT_SUBJECT && self.is_outlasted(conn, &row.id)? {
-            return Err(AuthError::Ended(Ended::Expired));
-        }
+        let without_service = self.is_without_service(conn, &row)?;
         let session = refuse_agents(Verified {
+            without_service,
             // A ticket does not say it. No route that takes one hands anything on.
             pressed: row.scopes.contains(&Scope::RelayConfigure),
             id: row.id,
@@ -809,7 +810,7 @@ impl Core {
         label: Option<String>,
         proof_key: Option<String>,
     ) -> Result<Code> {
-        live(tx, caller, self.now())?;
+        self.may_let_in(tx, caller)?;
         let credential = format!("{}-{}", approval_prefix(access), self.random_code());
         let subject = format!("{APPROVAL_SUBJECT}{}", access.as_str());
         let scopes = crate::links::scopes_of(access);
@@ -871,7 +872,7 @@ impl Core {
         label: Option<String>,
         proof_key: Option<String>,
     ) -> Result<Code> {
-        live(tx, caller, self.now())?;
+        self.may_let_in(tx, caller)?;
         let credential = self.random_code();
         let subject = PAIRING_SUBJECT;
         self.insert_code(tx, credential, subject, scopes, label, None, proof_key)

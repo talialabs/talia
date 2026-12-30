@@ -8,7 +8,8 @@ use axum::http::request::Parts;
 use axum::response::Response;
 use rusqlite::Connection;
 use serde_json::Value;
-use talia_app::{BodyDeadline, ClientSession, HookError, Refusals, RpcError, Sender};
+use talia_app::{BodyDeadline, ClientSession, HookError, Refusals, RpcError, Sender, ViaTunnel};
+use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::Random;
 use talia_store::{Store, WriteTx};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -22,6 +23,7 @@ use crate::core::{Core, Verified};
 use crate::dpop::{Failure, Looks};
 use crate::error::{AuthError, Ended, Result};
 use crate::outage::ConnectOutage;
+use crate::rows::Session;
 use crate::{answer, request, rows, scopes};
 
 /// Makes the address a starting server prints. `talia-auth` provides it.
@@ -82,6 +84,14 @@ impl Auth {
     /// Lets the body of a request that may be here take its time, and logs why
     /// a credential was refused.
     fn checked(&self, parts: &Parts, checked: Result<Verified>) -> Result<Verified> {
+        let via_tunnel = is_via_tunnel(parts);
+        let checked =
+            checked.and_then(
+                |session| match Core::is_over(session.without_service, via_tunnel) {
+                    true => Err(AuthError::Ended(Ended::Expired)),
+                    false => Ok(session),
+                },
+            );
         match &checked {
             Ok(session) => {
                 BodyDeadline::vouch_for(&parts.extensions);
@@ -226,11 +236,18 @@ impl Auth {
     /// socket stays open. The socket then goes on with the newest of these
     /// sessions, if that has all the rights the socket was opened with, and
     /// ends when any session it went by is revoked.
-    pub(crate) async fn ended(self, id: String, mut changes: UnboundedReceiver<Change>) {
+    ///
+    /// With `via_tunnel` none of them goes on without the account service.
+    pub(crate) async fn ended(
+        self,
+        id: String,
+        via_tunnel: bool,
+        mut changes: UnboundedReceiver<Change>,
+    ) {
         let mut chain = vec![id];
         loop {
             let sessions = chain.clone();
-            let read = self.read(move |core, conn| going_by(core, conn, &sessions));
+            let read = self.read(move |core, conn| going_by(core, conn, &sessions, via_tunnel));
             let left = match read.await {
                 Ok(Some(GoingBy::For(left))) => left,
                 Ok(Some(GoingBy::Another(id))) => {
@@ -252,6 +269,9 @@ impl Auth {
     }
 }
 
+/// How often a socket that goes on without the account service looks at the time.
+const LOOKS_AGAIN: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// What an open socket goes by.
 enum GoingBy {
     /// Its last session, for so long.
@@ -262,7 +282,12 @@ enum GoingBy {
 
 /// `None` when the socket that went by `sessions`, the first of which opened
 /// it, has to close.
-fn going_by(core: &Core, conn: &Connection, sessions: &[String]) -> Result<Option<GoingBy>> {
+fn going_by(
+    core: &Core,
+    conn: &Connection,
+    sessions: &[String],
+    via_tunnel: bool,
+) -> Result<Option<GoingBy>> {
     let now = core.now();
     let mut rows = Vec::with_capacity(sessions.len());
     for id in sessions {
@@ -274,9 +299,19 @@ fn going_by(core: &Core, conn: &Connection, sessions: &[String]) -> Result<Optio
     let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
         return Ok(None);
     };
+    // Whether it goes on without the account service, if it is not over.
+    let goes_on = |session: &Session| match core.is_without_service(conn, session) {
+        Ok(without) if Core::is_over(without, via_tunnel) => Ok(None),
+        Err(AuthError::Ended(_)) => Ok(None),
+        found => found.map(Some),
+    };
     let left = u64::try_from(last.expires_at.millis() - now.millis()).unwrap_or_default();
-    if left > 0 && !(last.subject == CONNECT_SUBJECT && core.is_outlasted(conn, &last.id)?) {
+    if left > 0
+        && let Some(without) = goes_on(last)?
+    {
         let left = std::time::Duration::from_millis(left);
+        // A machine that sleeps stops the wait and not the time.
+        let left = if without { left.min(LOOKS_AGAIN) } else { left };
         return Ok(Some(GoingBy::For(left)));
     }
     let next = rows::newest_session_of_key(conn, &first.id)?.filter(|next| {
@@ -285,6 +320,10 @@ fn going_by(core: &Core, conn: &Connection, sessions: &[String]) -> Result<Optio
             && first.scopes.iter().all(|scope| next.scopes.contains(scope))
             && !sessions.contains(&next.id)
     });
+    let Some(next) = next else {
+        return Ok(None);
+    };
+    let next = goes_on(&next)?.map(|_| next);
     Ok(next.map(|next| GoingBy::Another(next.id)))
 }
 
@@ -330,6 +369,15 @@ impl Service {
         self.auth.get().ok_or(AuthError::Starting)
     }
 
+    fn let_in(&self, session: Verified, parts: &Parts) -> ClientSession {
+        if session.without_service
+            && let Some(auth) = self.auth.get()
+        {
+            auth.core.going_on.note(&session.id);
+        }
+        client_session(session, parts)
+    }
+
     async fn upgrade(&self, parts: &Parts, route: TicketUse) -> Result<Verified> {
         self.auth()?.check_upgrade(parts, route).await
     }
@@ -348,7 +396,13 @@ impl Service {
     }
 }
 
+fn is_via_tunnel(parts: &Parts) -> bool {
+    parts.extensions.get::<ViaTunnel>().is_some()
+}
+
 fn client_session(session: Verified, parts: &Parts) -> ClientSession {
+    // With it this server can be put into another account (`talia-connect`), which lasts.
+    let withheld = session.without_service.then_some(Scope::RelayConfigure);
     let mut query = request::query(parts);
     query.remove("wsTicket");
     query.remove("dpop");
@@ -358,10 +412,12 @@ fn client_session(session: Verified, parts: &Parts) -> ClientSession {
         scopes: session
             .scopes
             .into_iter()
+            .filter(|scope| Some(*scope) != withheld)
             .map(|scope| scope.as_str().to_owned())
             .collect(),
         query,
     };
+    client.set_via_tunnel(is_via_tunnel(parts));
     client.set_route(talia_app::route_of(&parts.headers, request::peer(parts)));
     client
 }
@@ -371,7 +427,7 @@ impl SessionCheck for Service {
     async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
         self.check(parts)
             .await
-            .map(|session| client_session(session, parts))
+            .map(|session| self.let_in(session, parts))
     }
 
     async fn authenticate_for(
@@ -394,7 +450,7 @@ impl SessionCheck for Service {
     ) -> Result<ClientSession, Response> {
         self.upgrade(parts, route)
             .await
-            .map(|session| client_session(session, parts))
+            .map(|session| self.let_in(session, parts))
             .map_err(|error| answer::refusal(self.random.as_ref(), &error, "internal_error"))
     }
 
@@ -404,7 +460,12 @@ impl SessionCheck for Service {
         method: &str,
         payload: &Value,
     ) -> Result<(), RpcError> {
-        scopes::authorize(session, method, payload)
+        scopes::authorize(session, method, payload)?;
+        let goes_on = |auth: &Auth| auth.core.going_on.has(&session.session_id);
+        if self.auth.get().is_some_and(goes_on) && scopes::lets_in(method, payload) {
+            return Err(scopes::without_service());
+        }
+        Ok(())
     }
 
     async fn watched(&self, session: &ClientSession) -> Socket {
@@ -414,13 +475,14 @@ impl SessionCheck for Service {
             return Socket::new(ended, ());
         };
         let changes = auth.core.changes.subscribe();
+        let via_tunnel = session.is_via_tunnel();
         let stop = CancellationToken::new();
         let watch = {
             let (auth, ended, stop) = (auth.clone(), ended.clone(), stop.clone());
             let id = session.session_id.clone();
             async move {
                 tokio::select! {
-                    () = auth.ended(id, changes) => ended.cancel(),
+                    () = auth.ended(id, via_tunnel, changes) => ended.cancel(),
                     () = stop.cancelled() => {}
                 }
             }
@@ -438,12 +500,13 @@ impl SessionCheck for Service {
         };
         let id = session.session_id.clone();
         let changes = auth.core.changes.subscribe();
+        let via_tunnel = session.is_via_tunnel();
         let stop = CancellationToken::new();
         let watch = {
             let (auth, id, ended, stop) = (auth.clone(), id.clone(), ended.clone(), stop.clone());
             async move {
                 tokio::select! {
-                    () = auth.ended(id, changes) => ended.cancel(),
+                    () = auth.ended(id, via_tunnel, changes) => ended.cancel(),
                     () = stop.cancelled() => {}
                 }
             }
