@@ -244,9 +244,6 @@ impl std::fmt::Debug for Machine {
     }
 }
 
-/// Said where this device would be paired directly while Talia Connect is out.
-pub const NOT_WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this machine lets this device in without it for now. You can pair directly once Talia Connect can be reached again.";
-
 /// Whether the machine can let this device in while the account service is out.
 fn can_go_on(there: &Environment) -> bool {
     there.capabilities.connect_outage_renewal == Some(true)
@@ -730,12 +727,7 @@ impl Machine {
             Refusal::new(Kind::Later, words)
         };
         let code = code.map_err(|error| match error {
-            // What the machine gives by itself is not to last longer than the service is out.
-            http::HttpError::Forbidden
-                if self.0.account.let_in_until(self.environment_id()).is_some() =>
-            {
-                Refusal::new(Kind::Later, NOT_WITHOUT_CONNECT)
-            }
+            http::HttpError::WithoutConnect => Refusal::new(Kind::Later, error.to_string()),
             error => no_code(&error),
         })?;
         let code: Code =

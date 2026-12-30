@@ -122,6 +122,18 @@ service does not count. The answer has `connect_outage_ends_in` in seconds.
   on so, at once (`ConnectCodes::linked_by`). Revoking here is as it always was.
 - The service answers: 409 `TaliaConnectIsThereError`, nothing gets longer, and the session ends at
   its own time.
+- **It gives nobody access.** Such a session makes no code (for another device, for its own key, for a
+  link or an agent), approves no device or agent, gets no `relay:configure`, and does not have that
+  scope towards `talia-connect` (`Core::may_let_in`, `ClientSession`): 403 `TaliaConnectOutageError`.
+  Over the socket every method that needs `access:write` is refused but `peerLinks.unlink`
+  (`scopes::lets_in`); `GoingOn` has the sessions for that, also those a socket was opened with before.
+  It can take access away. A terminal on the machine is not held back: whoever has one can run
+  `talia pair` or leave something else behind, as with any session.
+- **It is over for the public tunnel** (`Core::is_over`, the one place): a request or a ticket that came
+  through it is refused, and a socket that was opened over it ends with the hour of the service and does
+  not move on to such a session.
+- A socket that goes by such a session looks at the time every half minute, because a machine that
+  sleeps stops the wait and not the time.
 - The day is counted on a clock that does not go back (`Steady`, written down at every use). Steps
   back of up to two minutes are added to the age. After a larger one every yes is forgotten and what
   went on by it ends: nobody can say how long the machine slept.

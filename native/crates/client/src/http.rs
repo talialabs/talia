@@ -55,6 +55,10 @@ pub enum HttpError {
     /// The sign-in is good and may not do this; elsewhere it counts like a refused one.
     #[error("The server does not accept this sign-in any more.")]
     Forbidden,
+    /// This device is let in without the account service for now, and what it asked for would last
+    /// longer than that.
+    #[error("{WITHOUT_CONNECT}")]
+    WithoutConnect,
     #[error("The server answered with {0}.")]
     Status(StatusCode),
     /// It is busy or cannot, and says in words why.
@@ -85,11 +89,23 @@ async fn ask(
     read_status(status, body)
 }
 
+/// Said where a device would be paired or let in while Talia Connect is out.
+pub const WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this machine lets this \
+    device in without it for now. Nothing can be paired or approved from here until Talia Connect \
+    can be reached again.";
+
+/// The machine's refusal of that (`crates/talia-auth/src/answer.rs`).
+fn is_without_connect(refusal: &[u8]) -> bool {
+    let refusal: Option<serde_json::Value> = serde_json::from_slice(refusal).ok();
+    refusal.is_some_and(|refusal| refusal["_tag"] == "TaliaConnectOutageError")
+}
+
 /// The body of an answer that says yes.
 pub(crate) fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
     match status {
         _ if status.is_success() => Ok(body),
         StatusCode::UNAUTHORIZED => Err(HttpError::SignInRefused),
+        StatusCode::FORBIDDEN if is_without_connect(&body) => Err(HttpError::WithoutConnect),
         StatusCode::FORBIDDEN => Err(HttpError::Forbidden),
         _ => Err(HttpError::Status(status)),
     }

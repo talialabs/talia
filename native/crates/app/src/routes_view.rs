@@ -3,7 +3,7 @@
 
 use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
-use talia_native_client::connect::NOT_WITHOUT_CONNECT;
+use talia_native_client::http::WITHOUT_CONNECT;
 use talia_native_client::routes::RISK;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
@@ -260,7 +260,7 @@ fn pair_directly(look: &Look, id: &str, saved: &str, label: &str, direct: Direct
         .size(Size::Micro)
         .disabled(direct != Direct::Can)
         .help(match direct {
-            Direct::Out => NOT_WITHOUT_CONNECT,
+            Direct::Out => WITHOUT_CONNECT,
             _ => {
                 "Pair this address so it keeps working without Talia Connect. The host lists this \
                  device under Sharing & access."

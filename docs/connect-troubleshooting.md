@@ -77,7 +77,8 @@ If only the machine's tunnel cannot be reached from here, it is the same: someth
 Machines that this device already uses at home or over Tailscale stay in reach for up to 24 hours after Talia Connect
 last let the device in. **Settings > Environments** says until when, and on the machine so do
 **Settings > Sharing & access** and `talia connect status`. This needs a current talia at both ends. A new device
-cannot get in, and the way through the tunnel is not part of it.
+cannot get in, and the way through the tunnel is not part of it. A device that is let in this way cannot pair or
+approve another one, or itself with **Pair directly**, until Talia Connect is back.
 
 A device that you sign out in your account during that time may keep its access until then. To end it at once, press
 **Revoke** at the machine.
