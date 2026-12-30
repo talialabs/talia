@@ -3566,8 +3566,13 @@ thread and the width of the list stay.
   them, 0600 in 0700 folders, at most 200 threads of 4 MiB each. It goes with
   the server's removal; a copy of a revoked sign-in stays until then, as in the
   web app.
-- The list is only shown: no stream goes on from it. If the server's list or a
-  thread cannot be read, what came from the copy is emptied.
+- The list goes on from its copy: the server is asked for what changed after its last number (`afterSequence`). With
+  3,300 threads and a database that is not in memory it takes the server 2.4 s to read the whole list, and 0.04 to 0.4 s
+  to say what changed. It sends the whole list by itself where too much did (`talia-shell`, `missed.rs`). The copy is only
+  shown, and all is asked for, if the server is another release than the one that sent the whole list or does not say
+  which it is, or if the app asks for the list in another way than then (`list_subscription`). `ShellView::copied` stays
+  until the server has said all that changed. If the server's list or a thread cannot be read, what came from the copy is
+  emptied.
 - An opened thread goes on from its copy: that is read first, and the server is asked for what came after its last number
   (`afterSequence`), as the web app does. The server sends all of it by itself where it cannot go on from there or too
   much is new (128 events, 1 MiB). The file has the snapshot and every later item, in its order, also those this

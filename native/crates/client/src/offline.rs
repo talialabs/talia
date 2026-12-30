@@ -3,10 +3,9 @@
 //!
 //! - It holds what the server sent, as it sent it, and is read by the folds that read the server.
 //! - It belongs to one server and one sign-in, and goes when the session is removed.
-//! - The list is only shown: the first subscription after a start asks for a whole snapshot, which
-//!   replaces everything that came from the copy, so that no row of it can outlive what the server
-//!   says. A thread goes on from its copy, as in the web app, unless that is in doubt
-//!   (`record::read`, `Keeper::is_by_this`): then the same holds for it.
+//! - The list and a thread go on from their copy, as in the web app: the server is asked for what is
+//!   different since. Where that is in doubt (`Keeper::is_by_this`, `record::read`) the copy is only
+//!   shown, and a whole snapshot is asked for, which replaces everything that came from the copy.
 //! - It is written as seldom as the web app writes its own, on a thread of its own.
 
 mod config;
@@ -36,7 +35,7 @@ use crate::thread::ThreadFold;
 use crate::time::Millis;
 use config::ConfigCopy;
 use disk::{Job, Place, Writer};
-use list::ListCopy;
+use list::{KeptList, ListCopy};
 pub(crate) use record::Kept;
 use record::Record;
 
@@ -135,11 +134,28 @@ impl Keeper {
     }
 
     /// The list as it was kept. None when there is none that can be read.
-    pub(crate) async fn read_list(&self) -> Option<ShellFold> {
+    pub(crate) async fn read_list(&self) -> Option<KeptList> {
         let place = self.place.clone();
         tokio::task::spawn_blocking(move || list::read(&place))
             .await
             .ok()?
+    }
+
+    /// The list is as it was kept, and what comes now is written after it.
+    pub(crate) fn go_on_with_list(&mut self, kept: KeptList) -> ShellFold {
+        self.list = kept.copy;
+        kept.fold
+    }
+
+    /// Who sends a list: the release of the server, and the way it is asked.
+    fn list_by(&self) -> Option<String> {
+        let server = self.server.as_deref()?;
+        Some(format!("{server} {}", crate::client::list_subscription()))
+    }
+
+    /// Whether the server in use can go on from the list that was kept.
+    pub(crate) fn list_is_by_this(&self) -> bool {
+        self.list.by().is_some() && self.list.by() == self.list_by().as_deref()
     }
 
     /// The address of the way that worked last.
@@ -294,6 +310,9 @@ impl Keeper {
     /// is to be asked for whole, to be kept again.
     pub(crate) fn list_item(&mut self, item: &RawValue) -> Option<String> {
         let heard = self.list.hear(item);
+        if heard.whole.is_some() {
+            self.list.is_by(self.list_by());
+        }
         if let Some(id) = heard.removed {
             let server = self.server.clone();
             if let Some(thread) = self.record(&id) {

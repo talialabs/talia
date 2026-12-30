@@ -59,11 +59,21 @@ pub(super) struct Heard {
 pub(super) struct ListCopy {
     /// None until a whole list arrived, and while the list has a hole: nothing is written then.
     sequence: Option<i64>,
+    /// Who sent the whole list ([`super::Keeper::list_by`]), if it said which release it is.
+    by: Option<String>,
     projects: Vec<(String, Arc<RawValue>)>,
     threads: HashMap<String, Arc<RawValue>>,
 }
 
 impl ListCopy {
+    pub(super) fn by(&self) -> Option<&str> {
+        self.by.as_deref()
+    }
+
+    pub(super) fn is_by(&mut self, by: Option<String>) {
+        self.by = by;
+    }
+
     pub(super) fn unread(&mut self) {
         self.sequence = None;
     }
@@ -80,13 +90,7 @@ impl ListCopy {
             if item.resolved_repository_identity_roots.is_some() {
                 return heard;
             }
-            self.sequence = Some(snapshot.snapshot_sequence);
-            self.projects = { snapshot.projects.into_iter() }
-                .filter_map(|project| Some((id_of(&project)?, project.into())))
-                .collect();
-            self.threads = { snapshot.threads.into_iter() }
-                .filter_map(|thread| Some((id_of(&thread)?, thread.into())))
-                .collect();
+            self.restore(snapshot);
             heard.changed = true;
             heard.whole = Some(self.threads.keys().cloned().collect());
             return heard;
@@ -145,9 +149,20 @@ impl ListCopy {
         heard
     }
 
+    fn restore(&mut self, snapshot: Snapshot) {
+        self.sequence = Some(snapshot.snapshot_sequence);
+        self.projects = { snapshot.projects.into_iter() }
+            .filter_map(|project| Some((id_of(&project)?, project.into())))
+            .collect();
+        self.threads = { snapshot.threads.into_iter() }
+            .filter_map(|thread| Some((id_of(&thread)?, thread.into())))
+            .collect();
+    }
+
     pub(super) fn job(&self) -> Option<Job> {
         Some(Job::List {
             sequence: self.sequence?,
+            by: self.by.clone(),
             projects: { self.projects.iter() }
                 .map(|(_, project)| Arc::clone(project))
                 .collect(),
@@ -156,11 +171,22 @@ impl ListCopy {
     }
 }
 
+/// The list as it was kept.
+pub(crate) struct KeptList {
+    pub(super) fold: ShellFold,
+    /// What is written on from here.
+    pub(super) copy: ListCopy,
+}
+
 /// The kept list, folded. None when there is none or it cannot be read.
-pub(super) fn read(place: &Place) -> Option<ShellFold> {
+pub(super) fn read(place: &Place) -> Option<KeptList> {
     #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
     struct File {
         version: u32,
+        /// Not in a file of an older version.
+        #[serde(default)]
+        whole_by: Option<String>,
         list: Box<RawValue>,
     }
     let file: File = serde_json::from_slice(&std::fs::read(place.list()).ok()?).ok()?;
@@ -168,11 +194,14 @@ pub(super) fn read(place: &Place) -> Option<ShellFold> {
         return None;
     }
     let snapshot: ShellSnapshot = serde_json::from_str(file.list.get()).ok()?;
+    let mut copy = ListCopy::default();
+    copy.restore(serde_json::from_str(file.list.get()).ok()?);
+    copy.is_by(file.whole_by);
     let mut fold = ShellFold::default();
     fold.apply(ShellItem::Snapshot {
         snapshot,
         resolved_roots: None,
     });
     fold.set_copied();
-    Some(fold)
+    Some(KeptList { fold, copy })
 }

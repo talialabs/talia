@@ -72,7 +72,7 @@ fn keep_list(place: &Place, items: &[Value]) {
 }
 
 #[test]
-fn the_kept_list_reads_as_the_live_one_and_is_not_gone_on_from() {
+fn the_kept_list_reads_as_the_live_one_and_goes_when_the_server_sends_all() {
     let (_folder, store, session) = saved();
     let place = Place::new(store, &session);
     let mut live = ShellFold::default();
@@ -80,7 +80,7 @@ fn the_kept_list_reads_as_the_live_one_and_is_not_gone_on_from() {
         live.apply(serde_json::from_value::<ShellItem>(item).unwrap());
     }
     keep_list(&place, &list_items());
-    let kept = list::read(&place).unwrap();
+    let kept = list::read(&place).unwrap().fold;
     assert_eq!(titles(&kept), titles(&live));
     assert_eq!(
         titles(&kept),
@@ -98,6 +98,71 @@ fn the_kept_list_reads_as_the_live_one_and_is_not_gone_on_from() {
     );
     assert_eq!(titles(&kept), [("New".to_owned(), String::new())]);
     assert_eq!(kept.resume_after(), Some(2));
+}
+
+/// A start asks for what is different only: to read the whole list of thousands of threads takes the
+/// server seconds.
+#[test]
+fn the_kept_list_is_gone_on_from_with_the_server_that_sent_it() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store.clone(), &session);
+    let item = |value: Value| serde_json::from_value::<ShellItem>(value).unwrap();
+    // One run of the app: what was kept is shown, then this release of the server is reached, and what
+    // it says is kept. What the list goes on from, and how it is then.
+    let run = |release: Option<&str>, says: &[Value]| {
+        let mut keeper = Keeper::new(store.clone(), &session);
+        let kept = list::read(&place).map(|kept| keeper.go_on_with_list(kept));
+        let mut fold = kept.unwrap_or_default();
+        keeper.reached(release.map(str::to_owned));
+        fold.can_go_on(keeper.list_is_by_this());
+        let from = fold.resume_after();
+        for one in says {
+            fold.apply(item(one.clone()));
+            keeper.list_item(&raw(one.clone()));
+        }
+        written(&mut keeper);
+        (from, fold)
+    };
+    let done = json!({"kind": "synchronized", "sequence": 12});
+    let mut whole = list_items();
+    whole.push(done.clone());
+    assert_eq!(run(Some("1"), &whole).0, None, "nothing was kept");
+
+    // While the app was closed one came and one went.
+    let news = [
+        json!({"kind": "thread.updated", "sequence": 11, "location": "active",
+            "thread": thread("new", "New")}),
+        json!({"kind": "thread.removed", "sequence": 12, "location": "active", "threadId": "one"}),
+        done.clone(),
+    ];
+    let (from, fold) = run(Some("1"), &news);
+    assert_eq!(from, Some(9));
+    let view = fold.view();
+    assert_eq!(
+        titles(&fold),
+        [("New".to_owned(), "Renamed project".to_owned())]
+    );
+    assert!(!view.copied, "it is the server's now");
+    // As after a whole list: what was asked beside the one before is asked again.
+    assert_eq!(view.lists, 2);
+    assert_eq!(fold.resume_after(), Some(12));
+
+    // It was written on from there, and the next start goes on from that.
+    let (from, fold) = run(Some("1"), &[]);
+    assert_eq!(from, Some(12));
+    assert_eq!(
+        titles(&fold),
+        [("New".to_owned(), "Renamed project".to_owned())]
+    );
+    assert!(fold.view().copied, "the server has not spoken yet");
+
+    // Another release may tell more of each row, and one that does not say which it is too.
+    assert_eq!(run(Some("2"), &[]).0, None);
+    assert_eq!(run(None, &[]).0, None);
+    // Nor from a list that such a one sent.
+    run(None, &whole);
+    assert_eq!(run(None, &[]).0, None);
+    assert_eq!(run(Some("1"), &[]).0, None);
 }
 
 /// The Keychain did not give the token by which the copy is named.
@@ -666,7 +731,7 @@ fn rows_of_the_copy_do_not_stay_when_the_servers_list_cannot_be_read() {
     let (_folder, store, session) = saved();
     let place = Place::new(store, &session);
     keep_list(&place, &list_items());
-    let mut fold = list::read(&place).unwrap();
+    let mut fold = list::read(&place).unwrap().fold;
     assert!(!fold.view().threads.is_empty());
     // The snapshot, and the one that is asked for once more.
     assert!(fold.unread());
