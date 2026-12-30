@@ -286,7 +286,14 @@ impl Layout {
 
     #[must_use]
     pub fn is_default(&self) -> bool {
-        self.lines_stored() == Self::default().lines_stored()
+        // As it is kept, which does not say which spacer one is.
+        let as_kept = |token: &Token| (token.item, token.form);
+        let default = Self::default();
+        self.keep == default.keep
+            && Line::ALL.iter().all(|line| {
+                let (own, plain) = (self.line(*line), default.line(*line));
+                own.iter().map(as_kept).eq(plain.iter().map(as_kept))
+            })
     }
 
     /// What is kept: a layout equal to the default is `{}`, so later default changes still reach it.

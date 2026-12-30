@@ -194,9 +194,9 @@ pub struct Seen {
     sight: HashSet<String>,
     /// Those that were asked for before they were seen, and were not seen since.
     ahead: HashSet<String>,
-    /// The first row on the screen, by its key: the list tells of others a moment after there are
-    /// others.
-    first: Option<String>,
+    /// The first message on the screen, by its key, and how many rows stand over it there: the list
+    /// tells of others a moment after there are others.
+    first: Option<(String, usize)>,
     /// The rows on the screen when it was last looked for what is ahead.
     looked: Range<usize>,
     /// Rows are drawn again when it changes.

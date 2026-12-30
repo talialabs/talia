@@ -56,6 +56,21 @@ fn older_page(runtime: &mut Runtime<App>, page: &str) {
     });
 }
 
+/// The view with twenty messages, each a row, before those that were there.
+fn with_older(mut view: View) -> View {
+    let mut thread = view.thread.as_deref().expect("a thread").clone();
+    let new = (0..20).map(|n| {
+        let mut new = (*thread.items[0]).clone();
+        new.id = format!("older-{n}");
+        new.message = Some(new.id.clone());
+        Arc::new(new)
+    });
+    let items: Vec<_> = new.chain(thread.items.iter().cloned()).collect();
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+    view
+}
+
 /// How far down the window an element starts.
 fn top(runtime: &Runtime<App>, key: &str) -> f32 {
     let found = (runtime.elements().into_iter()).find(|one| one.key.as_deref() == Some(key));
@@ -73,6 +88,29 @@ fn asked(runtime: &Runtime<App>) -> usize {
 fn to_the_top(runtime: &mut Runtime<App>) {
     runtime.wheel(OVER.0, OVER.1, 100_000.0);
     drawn(runtime);
+}
+
+/// Where a message stands among the rows, and those that are in sight.
+fn row_and_seen(runtime: &Runtime<App>, turn: usize) -> (usize, std::ops::Range<usize>) {
+    let main = main_of(runtime);
+    (main.navigate.turns[turn], main.navigate.seen.clone())
+}
+
+#[test]
+fn at_the_top_the_rows_in_sight_are_known_at_once_too() {
+    let mut runtime = scene("turns-older");
+    to_the_top(&mut runtime);
+    let (first, seen) = row_and_seen(&runtime, 0);
+    assert!(first > 0 && seen.contains(&first), "{first} in {seen:?}");
+    let mut at_once = 0..0;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_at_once(with_older(main.view.clone()));
+        at_once = main.navigate.seen.clone();
+    });
+    let (now, _) = row_and_seen(&runtime, 20);
+    assert_eq!(now, first + 20, "the same message");
+    assert!(at_once.contains(&now), "{now} in {at_once:?}");
 }
 
 /// With the reader at the top, a page arrives: the first message that was in sight stays where
@@ -107,6 +145,25 @@ fn a_thread_keeps_its_place_when_the_wheel_reached_the_top() {
     older_page(&mut runtime, "oldest");
     let after = top(&runtime, "older-0");
     assert!((after - before).abs() < 1.0, "{before} became {after}");
+}
+
+#[test]
+fn the_rows_in_sight_are_known_at_once_when_a_page_comes_before_them() {
+    let mut runtime = scene("turns-older");
+    runtime.wheel(OVER.0, OVER.1, 900.0);
+    drawn(&mut runtime);
+    let before = main_of(&runtime).navigate.seen.clone();
+    assert!(before.start > 0 && !before.is_empty(), "{before:?}");
+    // Twenty messages, each a row, before the list has said anything of them.
+    let mut at_once = 0..0;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_at_once(with_older(main.view.clone()));
+        at_once = main.navigate.seen.clone();
+    });
+    assert_eq!(at_once, before.start + 20..before.end + 20);
+    drawn(&mut runtime);
+    assert_eq!(main_of(&runtime).navigate.seen, at_once, "the list agrees");
 }
 
 #[test]

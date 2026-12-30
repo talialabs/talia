@@ -279,15 +279,15 @@ fn agent(look: &Look, app: &App, agents: &Agents, one: &Agent, now: Millis) -> E
                 .child(text(second).font(TINY).color(look.muted).truncate()),
         );
     // A card of its own where the thread knows the subagent, else the words of a tooltip.
-    let open = match (&one.card, &one.remote) {
-        (Some(_), _) => glance_card_view::pointed(open, &agents.of, &one.key, Part::Agent),
-        (None, Some(remote)) => {
+    let open = match (one.has_card, &one.remote) {
+        (true, _) => glance_card_view::pointed(open, &agents.of, &one.key, Part::Agent),
+        (false, Some(remote)) => {
             let paired = (app.machines.known.iter())
                 .any(|machine| machine.environment_id == remote.environment_id);
             let hint = crate::subagent::open_hint(paired, &remote.label);
             open.help(format!("{}. {hint}. {}", one.title, one.status))
         }
-        (None, None) => open.help(format!("{}. Open subagent. {}", one.title, one.status)),
+        (false, None) => open.help(format!("{}. Open subagent. {}", one.title, one.status)),
     };
     let thread = one.thread.clone();
     let open = match one.remote.clone() {

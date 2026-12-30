@@ -29,14 +29,19 @@ impl App {
         servers.any(|server| Some(server) != first)
     }
 
-    /// The place a card takes in the list before it has been measured.
-    pub(crate) fn card_pitch(&self, server: &str, thread: &ThreadRow) -> f32 {
-        let layout = self.main().map(Main::row_layout).unwrap_or_default();
-        let Some(screen) = self.server_screen(server).filter(|_| !layout.is_default()) else {
+    /// How the cards are arranged, if not as they come. To be read once for the whole list.
+    pub(crate) fn own_row_layout(&self) -> Option<Layout> {
+        let layout = self.main().map(Main::row_layout)?;
+        (!layout.is_default()).then_some(layout)
+    }
+
+    /// The place a card takes in the list before it has been measured. `own`: [`Self::own_row_layout`].
+    pub(crate) fn card_pitch(&self, own: Option<&Layout>, server: &str, thread: &ThreadRow) -> f32 {
+        let Some((layout, screen)) = own.zip(self.server_screen(server)) else {
             return PITCH;
         };
         let marks = screen.row_marks(thread);
-        let card = row_layout_view::height(&layout, thread, &screen.environment, &marks);
+        let card = row_layout_view::height(layout, thread, &screen.environment, &marks);
         card + CARD_TOP + (PITCH - CARD - CARD_TOP)
     }
 }

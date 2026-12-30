@@ -195,6 +195,10 @@ impl Main {
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
             self.navigate.top = None;
+        } else if let Some(seen) = self.rows_on_screen() {
+            // The same rows have other places when some came before them. The list says so only
+            // after this view, which would be made again for it.
+            self.navigate.seen = seen;
         }
         match self.thread().map(|thread| thread.older) {
             Some(Older::Loading) => self.navigate.earlier.loading(),

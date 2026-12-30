@@ -910,9 +910,12 @@ fn heights(
     pitch: f32,
     one_line: bool,
 ) -> Vec<f32> {
+    let own = app.own_row_layout();
     let card = |at: usize| {
         let it = threads.get(at).filter(|_| !one_line);
-        it.map_or(pitch, |it| app.card_pitch(&it.server, &it.row))
+        it.map_or(pitch, |it| {
+            app.card_pitch(own.as_ref(), &it.server, &it.row)
+        })
     };
     let Some(lines) = lines else {
         return (0..threads.len()).map(card).collect();

@@ -556,6 +556,41 @@ fn a_subagents_row_has_a_card_under_a_resting_pointer_and_under_the_keys() {
 }
 
 #[test]
+fn a_subagents_card_says_what_it_does_now_and_the_list_does_not_make_it() {
+    let mut runtime = scene_timed("subagent-card", || scenes::NOW + PASSED.get());
+    let rows = agents(&runtime).expect("the card").active.rows;
+    let oil = { rows.iter() }.find(|one| one.key == "thread:oil-thread");
+    assert!(oil.expect("its row").has_card);
+    assert!(rows.iter().all(|one| one.card.is_none()));
+
+    let (x, y) = runtime.find(OIL).expect("its row");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    pass(&mut runtime, 200);
+    let says = |runtime: &Runtime<App>, words: &str| {
+        let said = about(runtime);
+        said.iter().any(|one| one.contains(words))
+    };
+    assert!(says(&runtime, "Reading the gauge"));
+    change(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        let records = thread.subagents.iter().map(|record| {
+            let mut record = (**record).clone();
+            if record.id == "oil" {
+                record.progress = Some("Writing the **depth** down".into());
+            }
+            Arc::new(record)
+        });
+        thread.subagents = records.collect();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    assert!(says(&runtime, "Writing the depth down"));
+    assert!(!says(&runtime, "Reading the gauge"));
+}
+
+#[test]
 fn an_archived_subagent_is_listed_and_opens_its_thread() {
     let mut runtime = scene("subagent-card");
     relisted(&mut runtime, |shell| {
