@@ -307,16 +307,14 @@ conversation("heartbeats while nothing is written", [
 ]);
 
 // Flow control: ask for 30 chunks and never acknowledge, then acknowledge one
-// at a time. Each step records what the Ack released.
+// at a time. Each step records what the Ack released. Terminals, whose window
+// depends on the time, are in window.mjs.
 const ACKS = 12;
 const FLOW_STREAMS = [
   ["test.count", 1],
   ["subscribeServerConfig", 1],
   ["orchestration.subscribeShell", 70000],
   ["orchestration.subscribeThread", 70000],
-  ["terminal.attach", 1],
-  ["terminal.attach", 20000],
-  ["terminal.observe", 70000],
 ];
 for (const ackWindow of [undefined, "1", "2", "3", "4", "9", "0", "x", "2.5", "%32", "+2", "0004", "99999999999999999999"]) {
   // Values upstream clamps or rejects only need one stream to show it.
@@ -333,7 +331,7 @@ conversation(
   "flow: two streams have separate windows",
   [
     request(0, "orchestration.subscribeThread", { count: 12 }),
-    request(1, "terminal.attach", { count: 12 }),
+    request(1, "orchestration.subscribeShell", { count: 12 }),
     ack(0),
     ack(1),
     ack(1),
@@ -372,37 +370,6 @@ conversation(
   ],
   { query: "ackWindow=4" },
 );
-
-// What the byte window charges, by event type. Each item is about 20 kB in
-// the field upstream counts for its type, so four fill the 64 KiB window.
-const chars = repeat("é", 10_000);
-for (const [label, item] of [
-  ["output", { type: "output", threadId: "t", terminalId: "d", data: chars }],
-  ["error", { type: "error", message: chars }],
-  ["activity", { type: "activity", label: chars }],
-  ["cleared", { type: "cleared", pendingControlSequence: chars }],
-  ["snapshot", { type: "snapshot", snapshot: { threadId: "t", terminalId: "d", history: chars, cwd: "/", worktreePath: null, label: "l", sessionGeneration: "g" } }],
-  ["started", { type: "started", snapshot: { history: chars } }],
-  ["restarted", { type: "restarted", snapshot: { cwd: chars } }],
-  ["closed", { type: "closed", threadId: chars, terminalId: "d" }],
-  ["uncounted field", { type: "exited", note: chars }],
-]) {
-  conversation(`byte window: ${label}`, [
-    request(0, "terminal.attach", { items: Array.from({ length: 10 }, () => item) }),
-    ack(0),
-    ack(0),
-  ]);
-}
-// A chunk is charged for each of its events, plus one envelope.
-conversation("byte window: several events in a chunk", [
-  request(0, "terminal.attach", {
-    chunks: Array.from({ length: 6 }, () =>
-      Array.from({ length: 40 }, () => ({ type: "output", data: repeat("x", 100) })),
-    ),
-  }),
-  ack(0),
-  ack(0),
-]);
 
 // An envelope of this much text goes out whole, one byte more is split.
 const big = (id, unit, count) => echo(id, repeat(unit, count));
