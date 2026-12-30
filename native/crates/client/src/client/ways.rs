@@ -15,6 +15,7 @@ use futures_util::future::join_all;
 use tokio::task::JoinHandle;
 
 use super::learned::{Learning, Tended};
+use super::silence::Dialed;
 use super::*;
 use crate::connect::Yes;
 use crate::keys::Landed;
@@ -149,6 +150,7 @@ impl Ways {
                 .filter(|hint| !self.doubts(hint))
                 .and_then(|hint| place_of(gate, hint)),
             offset: usize::try_from(failures).unwrap_or(0),
+            beside: false,
         }
     }
 
@@ -234,13 +236,20 @@ impl Worker {
         self.ways.remembered = way;
     }
 
-    /// The next attempt over all ways.
-    pub(super) fn dial(&self) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
+    /// The next attempt over all ways, or the one that was begun beside a connection that was dead.
+    pub(super) fn dial(&mut self) -> impl Future<Output = Dialed> + Send + use<> {
         let failures = match &self.state {
             State::Connecting { failures } | State::Waiting { failures, .. } => *failures,
             State::Connected { .. } | State::Blocked { .. } => 0,
         };
-        self.gate.connect(self.ways.plan(&self.gate, failures))
+        let begun = self.spares.adopt();
+        let fresh = self.gate.connect(self.ways.plan(&self.gate, failures));
+        async move {
+            match begun {
+                Some(begun) => begun.await,
+                None => fresh.await,
+            }
+        }
     }
 
     /// The ways are these now. Whether that changes what an attempt does.
@@ -293,6 +302,7 @@ impl Worker {
     /// After [`Worker::change_ways`] on an open connection. One over a way that went ends at once.
     pub(super) fn go_by_new_ways(&mut self, changed: bool) -> Result<(), Ended> {
         if changed {
+            self.spares.give_up();
             if self.gate.at().is_none() {
                 return Err(Ended::Stale);
             }

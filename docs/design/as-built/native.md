@@ -5665,6 +5665,19 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 - A wake (window seen, another network, a machine that slept: `client/wake.rs`,
   `app/waking.rs`) tries every server's connection at once and pings a live one. A plain
   focus wakes too, at most once in five seconds; upstream's never reaches its connection.
+- A socket on a cut line says nothing (`client/silence.rs`). At rest: a ping after 10 s without a frame, the end after 15 s.
+  A request that no frame follows for 1 s, another network or a sleep opens a second connection beside the socket (0.5 s after the ping,
+  0.15 s after a sleep). It takes over when it is open and the socket is still silent: at once in the network at home and after a sleep,
+  elsewhere after 2.5 s. Upstream first asks the host for its description and ends the old one before it dials.
+  After a request the old socket has as long to answer as the new one took to open, at least 0.25 s, and 2 s where that was more than 0.5 s:
+  the server was held up then and answers on both at once when it goes on. Else a secret that was just sent would be told as lost.
+  One that does not open is tried again after 1, 2, 4 and 8 s and leaves the session of Talia Connect as it is.
+  Not while a long message still moves, not before the server has said something, and after a request only every 30 s.
+- A dead socket is closed with linger 0 (`transport::Cut`), or the system would send what it holds when the line is back: a "Stop" that was
+  told as lost would end a later turn. What ssh, a tunnel or the network already has cannot be called back.
+- For up to two minutes after a large message (a second for each 32 KiB, `Outbox::holds`) silence says nothing: what the system still holds
+  of it may be on its way.
+- A server that tells of a freeze (`lastEventLoopStall`, five seconds or more) is warned of once (`client/src/freeze.rs`).
 - A thread's stream that the server ends is asked for again after 250 ms, doubled to 30 s,
   never after "not authorised". The conversation stays, with "Could not sync messages".
 - Messages are written by a task of their own (`client/outbox.rs`), large ones in frames,

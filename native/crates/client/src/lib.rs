@@ -83,6 +83,7 @@ pub mod folders;
 pub mod footnotes;
 pub mod forges;
 pub mod forks;
+pub mod freeze;
 pub mod glance;
 pub mod group_icon;
 pub mod guest_share;

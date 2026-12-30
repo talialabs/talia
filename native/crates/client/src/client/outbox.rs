@@ -13,7 +13,8 @@ use tokio_tungstenite::tungstenite::protocol::frame::Frame as Fragment;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::{Data, OpCode};
 use tokio_tungstenite::tungstenite::{Bytes, Message as Frame};
 
-use super::{PING_TIMEOUT, Socket};
+use super::Socket;
+use super::silence::SILENT_AFTER;
 
 /// A longer message goes in pieces of this length, so that it is seen to move.
 const PIECE: usize = 16 * 1024;
@@ -42,6 +43,8 @@ struct Sent {
 
 enum Queued {
     Text(String),
+    /// The socket's own ping, whose answer says which one it is for.
+    Ping(Bytes),
     /// Dropped once all that was queued before it has been written.
     Mark(std::sync::mpsc::Sender<()>),
 }
@@ -88,6 +91,12 @@ impl Outbox {
         self.queue.send(Queued::Text(text)).is_ok()
     }
 
+    /// A ping that is answered with the same bytes.
+    pub(super) fn ping(&self, mark: Bytes) {
+        // Without a writer the socket ends.
+        let _ = self.queue.send(Queued::Ping(mark));
+    }
+
     /// `done` is let go of when all that was sent so far has left.
     pub(super) fn mark(&self, done: std::sync::mpsc::Sender<()>) {
         // With no writer it is let go of at once.
@@ -104,7 +113,7 @@ impl Outbox {
     pub(super) fn holds(&self) -> Instant {
         let sent = lock(&self.sent);
         if sent.long > 0 {
-            sent.drained.max(sent.moved + PING_TIMEOUT)
+            sent.drained.max(sent.moved + SILENT_AFTER)
         } else {
             sent.drained
         }
@@ -147,6 +156,13 @@ async fn write(
             Queued::Text(text) => text,
             Queued::Mark(done) => {
                 drop(done);
+                continue;
+            }
+            Queued::Ping(mark) => {
+                if let Err(error) = sink.send(Frame::Ping(mark)).await {
+                    let _ = said.send(Wrote::Broke(error.to_string()));
+                    return;
+                }
                 continue;
             }
         };
@@ -197,4 +213,4 @@ async fn pieces(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -741,6 +741,7 @@ impl Main {
             self.sync_secrets_page();
             self.trackers_follow_settings();
             self.warn_of_keybindings();
+            self.warn_of_freeze();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 self.check_publish_session();
