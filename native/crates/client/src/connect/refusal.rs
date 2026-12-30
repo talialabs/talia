@@ -542,6 +542,7 @@ impl Said {
                 machine.class(Class::Permission)
             }
             ("EnvironmentConnectApprovalPendingError", _) => machine.cause(Cause::ApprovalPending),
+            ("EnvironmentInternalError", _) => machine.cause(Cause::ServerError),
             _ => machine,
         }
     }
@@ -701,7 +702,16 @@ mod tests {
         }
         for made in list("machine") {
             let body = talia_json::stringify(&made["body"]);
-            stops(&made, &Refusal::of_machine(400, body.as_bytes()).into());
+            let refusal = Refusal::of_machine(400, body.as_bytes());
+            // Upstream says of it since the version that the answers are of that
+            // it returned an error.
+            if made["body"]["_tag"] == "EnvironmentInternalError" {
+                assert_eq!(refusal.stop.cause, Some(Cause::ServerError));
+                let headline = crate::offline::headline("Workshop", &refusal.into());
+                assert_eq!(headline, "talia on Workshop returned an error");
+                continue;
+            }
+            stops(&made, &refusal.into());
         }
         let unanswered = &upstream["unanswered"];
         stops(&unanswered["service"], &Refusal::unreachable().into());

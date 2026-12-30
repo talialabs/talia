@@ -8,10 +8,11 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use talia_connect::{Endpoint, NoPlace, Place};
+use talia_prims::Clock as _;
 use talia_tunnel::{Failure, Program, State};
 
-use crate::linking::{given, paths, text};
-use crate::service::{LOOK, Linked, a_moment, descriptor, soon};
+use crate::linking::{given, opened, paths, refused, text};
+use crate::service::{Got, LOOK, Linked, a_moment, descriptor, soon};
 use crate::support::{Answer, SCOPES};
 
 pub const ID: &str = "7a11a000-0000-4000-8000-000000000001";
@@ -474,6 +475,107 @@ async fn found(server: &Linked, status: &str) -> Value {
     };
     let waited = tokio::time::timeout(Duration::from_secs(20), looked).await;
     waited.unwrap_or_else(|_| panic!("never {status}"))
+}
+
+/// Moves the time on until the service is asked for the tunnel.
+async fn until_asked(server: &Linked) -> Got {
+    let got = std::cell::RefCell::new(Vec::new());
+    let asks = || {
+        got.borrow_mut().extend(server.service.got());
+        paths(&got.borrow()).contains(&"tunnel")
+    };
+    server.moves_until(MINUTE, "it is asked for", asks).await;
+    let mut got = got.into_inner().into_iter();
+    got.find(|got| got.path.ends_with("/tunnel")).unwrap()
+}
+
+/// Public DNS loses the name of a tunnel that is all right: after five minutes
+/// the service is told, and the tunnel stays as it is.
+#[tokio::test]
+async fn a_name_that_public_dns_lost_is_asked_for_again() {
+    let mut server = server().await;
+    server.app_links().await;
+    let answers = [("tunnel", given("tunnel-1")), ("recovery", ready())];
+    server.service.always(answers);
+    let loan = server.loan();
+    *server.script.endpoint.lock().unwrap() = Endpoint::NoName(Some(false));
+    let lost = server.clock.monotonic();
+    let asked = until_asked(&server).await;
+    assert!(server.clock.monotonic() - lost >= 5 * MINUTE);
+    let [_, claims] = opened(text(&asked.body["proof"]));
+    assert!(claims.contains(r#""dnsMissing":true"#), "{claims}");
+    // The same tunnel with the same token is not started again.
+    a_moment().await;
+    assert_eq!(server.loan(), loan);
+    server.stop().await;
+}
+
+/// A tunnel that does not get through though the edge answers is said to be
+/// stuck, and the service is asked for it.
+#[tokio::test]
+async fn a_tunnel_that_is_stuck_is_named_and_asked_for_again() {
+    let mut server = server().await;
+    server.app_links().await;
+    let answers = [("tunnel", given("tunnel-1")), ("recovery", ready())];
+    server.service.always(answers);
+    let loan = server.loan();
+    *server.program.lock().unwrap() = runs(0);
+    server.tunnel_is(State::NoConnection).await;
+    for _ in 0..2 {
+        server.clock.advance(MINUTE).await;
+        a_moment().await;
+    }
+    // A connection that comes and goes between two checks starts the time anew.
+    *server.program.lock().unwrap() = runs(4);
+    server.tunnel_is(State::Connected).await;
+    a_moment().await;
+    *server.program.lock().unwrap() = runs(0);
+    let stuck = server.clock.monotonic();
+    server.tunnel_is(State::NoConnection).await;
+    let asked = until_asked(&server).await;
+    assert!(server.clock.monotonic() - stuck >= 3 * MINUTE);
+    let [_, claims] = opened(text(&asked.body["proof"]));
+    assert!(!claims.contains("dnsMissing"), "{claims}");
+    let state = server.state().await;
+    let reason = text(&state["reachability"]["reason"]);
+    assert!(reason.ends_with("for over 3 minutes."), "{reason}");
+    a_moment().await;
+    assert_eq!(server.loan(), loan);
+    server.stop().await;
+}
+
+/// A service that answers a stuck tunnel with another one has it lent, and one
+/// that says no changes nothing and is not asked again at once.
+#[tokio::test]
+async fn what_the_service_answers_to_a_stuck_tunnel_is_taken() {
+    let no = refused(403, "RelayEnvironmentLinkProofInvalidError", &json!({}));
+    for (answer, another) in [(given("tunnel-2"), true), (no, false)] {
+        let mut server = server().await;
+        server.app_links().await;
+        let answers = [("tunnel", answer), ("recovery", ready())];
+        server.service.always(answers);
+        let loan = server.loan();
+        *server.program.lock().unwrap() = runs(0);
+        server.tunnel_is(State::NoConnection).await;
+        until_asked(&server).await;
+        let tunnel = || server.files.link().unwrap().unwrap().tunnel.unwrap().id;
+        if another {
+            soon("the other one is lent", || {
+                server.loan().is_some() && server.loan() != loan
+            })
+            .await;
+            assert_eq!(tunnel(), "tunnel-2");
+        } else {
+            for _ in 0..20 {
+                server.clock.advance(MINUTE).await;
+                a_moment().await;
+            }
+            assert!(!paths(&server.service.got()).contains(&"tunnel"));
+            assert_eq!((server.loan(), tunnel()), (loan, "tunnel-1".to_owned()));
+            assert!(!server.files.link().unwrap().unwrap().revoked);
+        }
+        server.stop().await;
+    }
 }
 
 #[tokio::test]

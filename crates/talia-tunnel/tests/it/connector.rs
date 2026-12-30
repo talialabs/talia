@@ -222,6 +222,24 @@ async fn a_token_cloudflare_refuses_is_named() {
     bench.stop().await;
 }
 
+/// A deleted tunnel never gets as far as registering when post-quantum is on.
+#[tokio::test]
+async fn a_token_cloudflare_refuses_before_the_registration_is_named() {
+    let refused =
+        r#"WRN Bootstrap request failed; retrying error="/v1/bootstrap returned HTTP 401""#;
+    let mut bench = Bench::new().await;
+    bench.says(&[refused; 4]);
+    bench.start();
+    let state = bench
+        .reaches(|state| matches!(state, State::Failed(_)))
+        .await;
+    assert!(
+        matches!(state, State::Failed(Failure::Token(_))),
+        "{state:?}"
+    );
+    bench.stop().await;
+}
+
 /// What is named as the program can be a script that starts the real one.
 #[tokio::test]
 async fn nothing_the_program_started_outlives_it() {

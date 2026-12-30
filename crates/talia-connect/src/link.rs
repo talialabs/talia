@@ -100,6 +100,10 @@ struct TunnelClaims<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     tunnel_id: Option<&'a str>,
     origin: Origin,
+    /// Public DNS lost the name, so the service is not to trust its record of
+    /// it. A service that does not know the word answers from that record.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    dns_missing: bool,
 }
 
 /// The time for a note about the tunnel. With a wrong clock here the service
@@ -233,6 +237,7 @@ impl Linker {
         &self,
         link: &Link,
         register: Option<&str>,
+        dns_missing: bool,
         now: DateTimeUtc,
     ) -> Result<String, LinkError> {
         let (id, key) = (&self.server.environment_id, self.key().await?);
@@ -253,6 +258,7 @@ impl Linker {
             },
             tunnel_id: register,
             origin: self.origin(),
+            dns_missing,
         };
         signed(key, jwt::RECOVERY, &claims)
     }
@@ -381,7 +387,7 @@ impl Linker {
         let mut time = Time::default();
         loop {
             let now = time.or(self.now());
-            let proof = self.tunnel_proof(link, Some(tunnel), now).await?;
+            let proof = self.tunnel_proof(link, Some(tunnel), false, now).await?;
             let asked = service.register(&machine, tunnel, &origin, &proof);
             match asked.await {
                 Ok(registered) => return Ok((registered, time.wrong)),
@@ -398,6 +404,7 @@ impl Linker {
         &self,
         link: &Link,
         drifted: bool,
+        dns_missing: bool,
     ) -> Result<(Link, Option<String>), LinkError> {
         let known = link.tunnel.as_ref().filter(|_| drifted);
         if let Some(known) = known
@@ -410,13 +417,18 @@ impl Linker {
             };
             return Ok((link, None));
         }
-        let (link, token) = self.recover(link).await?;
+        let (link, token) = self.recover(link, dns_missing).await?;
         Ok((link, Some(token)))
     }
 
     /// The tunnel that the service has for `link`, with its name and token; a new
-    /// one when the one it had is no good.
-    pub(crate) async fn recover(&self, link: &Link) -> Result<(Link, String), LinkError> {
+    /// one when the one it had is no good. `dns_missing`: its name is to be
+    /// published again.
+    pub(crate) async fn recover(
+        &self,
+        link: &Link,
+        dns_missing: bool,
+    ) -> Result<(Link, String), LinkError> {
         let service = Service {
             web: &self.web,
             address: &link.service,
@@ -425,7 +437,7 @@ impl Linker {
         let mut time = Time::default();
         let given = loop {
             let now = time.or(self.now());
-            let proof = self.tunnel_proof(link, None, now).await?;
+            let proof = self.tunnel_proof(link, None, dns_missing, now).await?;
             match service.recover(&machine, &origin, &proof).await {
                 Ok(given) => break given,
                 Err(error) => time.is_wrong(error)?,

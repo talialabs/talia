@@ -1,6 +1,6 @@
 # The account service
 
-Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with thirteen small patches
+Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with fourteen small patches
 on top of the commit in `scripts/upstream-pin.sh`. Its source is not in this repository: `copy` makes
 a private copy of it and puts the patches on it, and everything else here works in that copy.
 
@@ -114,6 +114,10 @@ a private copy of it and puts the patches on it, and everything else here works 
      token after about a minute, but a token for machines that it has already is good for up to 30 minutes.
    - An account has room for 50 apps that signed in without a code. So whoever has a copied token can, before anybody presses "Sign out", keep
      a further app of an older version out. An app that shows a code gets in all the same.
+
+14. **A name that public DNS lost is made again.** A machine that sees its name missing says so (`dnsMissing`) when it
+   asks for its tunnel; without this patch the service answers from its records and the name stays missing. It is T3's
+   own change from after the pinned commit: drop the patch when the pin has it.
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
