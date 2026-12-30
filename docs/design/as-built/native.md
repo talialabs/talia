@@ -142,6 +142,21 @@ What `native/` does with a thread. The layout of the workspace is in
   frame: a change that makes scrolling cheaper must not change how it feels. It says nothing of the graphics chip.
 - While one scrolls the view is made anew each time other rows come in sight. So nothing in it goes through all rows
   of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
+- What was tried to make scrolling cheaper (December 2026, Linux, 95 % of the frames' times on the window's thread):
+  - Kept: the keys read once (a flick 5.65 to 4.63 ms, with the next one) and what is known of all rows (counts in
+    threads of thousands of turns).
+  - Dropped: making the view anew only when the marks at the side or "Jump to current" change. Slow scrolling gained
+    (3.03 to 1.73 ms) and 5,000 turns (5.80 to 3.62), but a hard flick (5.10 to 4.77), open steps (4.94 to 4.74) and a
+    writing agent (5.69 to 5.76) did not beyond the noise, and the longest frames stayed. Rows out of sight were
+    measured in other frames, so not everything stood at the same place: up to 0.05 points on the screen, and a table
+    that grew in ended a frame later.
+  - What is left of a hard flick is Rune's by nearly nine tenths. Two places there, nothing changed: `is_text_hidden`
+    goes up through all parents for each text in each painted frame (6 % of a flick's instructions, 4 % of a hard
+    one's; it could be kept until something changes), and showing a thread of 5,000 turns at its end works out the
+    height of every row once (`resolve_all_stale`, most of a frame of 40 to 65 ms when it opens, none while it scrolls).
+  - The tool's times leave out the renderer's own work (`--snap` draws the last frame only). Without `--snap`, on
+    Linux's software renderer, some seven frames of a flick take 13 to 23 ms in the stage `Layers`, before and after
+    these changes. Nobody has looked yet whether a real graphics chip has them.
 
 ## Keys and the menu bar
 
