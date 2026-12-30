@@ -61,7 +61,8 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Letters** are typed 400 ms apart. One that is not there by then counts as 400 ms.
 - **Scrolling** is a wheel that turns 60 times a second for five seconds, by an exact clock of its own. The table says how often it turned,
   and how often the page moved. The page has moved when at least half of the written lines in its middle part (`page` in `watch.swift`) are others than
-  when it moved last; a mark that blinks or a line that fades is no movement. It stands still from one movement to the next. When a
+  when it moved last; a mark that blinks or a line that fades is no movement. It stands still from one movement to the next.
+  A page with nothing on it cannot be seen to move, so such a time counts as standing still and as empty, in both rows. When a
   turn comes later than the next one is due (17 ms), a pause could be the wheel's and not the app's: that round has failed, and the table says how many
   of each app did. The wheel goes before everything else that wants the processor, but the app's own load can still make it late, so the rounds that are
   left may be the calmer ones of that app. When the apps lost a different number of rounds in this way on a machine, no better one is named. A page
