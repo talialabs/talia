@@ -142,6 +142,29 @@ What `native/` does with a thread. The layout of the workspace is in
   frame: a change that makes scrolling cheaper must not change how it feels. It says nothing of the graphics chip.
 - While one scrolls the view is made anew each time other rows come in sight. So nothing in it goes through all rows
   of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
+- What was tried to make scrolling cheaper (December 2026, Linux, 95 % of the frames' times on the window's thread):
+  - Kept: the keys read once (a flick 5.65 to 4.63 ms, with the next one) and what is known of all rows (counts in
+    threads of thousands of turns).
+  - Dropped: making the view anew only when the marks at the side or "Jump to current" change. Slow scrolling gained
+    (3.03 to 1.73 ms) and 5,000 turns (5.80 to 3.62), but a hard flick (5.10 to 4.77), open steps (4.94 to 4.74) and a
+    writing agent (5.69 to 5.76) did not beyond the noise, and the longest frames stayed. Rows out of sight were
+    measured in other frames, so not everything stood at the same place: up to 0.05 points on the screen, and a table
+    that grew in ended a frame later.
+  - On GitHub's Mac (virtual, `--snap`, 7 runs) the kept ones gain as much: a flick 3.34 to 2.41 ms, a hard one 6.24 to
+    5.20, open steps 4.06 to 3.20, a writing agent 4.87 to 3.94, all 12 cases at the same place in every frame. But the
+    largest part of its slowest frames is then laying out text (3.0 of a hard flick's, 0.35 on Linux), not the view.
+  - What is left of a hard flick is Rune's by nearly nine tenths (Linux). Three places there, nothing changed:
+    on a Mac the widths of the system's font, which is a variable one, are worked out anew for each glyph
+    (`fill_hvar_advances`, `region_scalar`, though the font's setting is the same for all of them): about a quarter of
+    the time for text in one profile of a hard flick, so up to 0.7 ms of its slowest frames. `is_text_hidden` goes up
+    through all parents for each text in each painted frame: 6 % of a flick's instructions, 4 % of a hard one's. And
+    showing a thread of 5,000 turns at its end works out the height of every row once (`resolve_all_stale`): most of a
+    frame of 40 to 65 ms when it opens, none while it scrolls.
+  - These times are of the window's thread only: with `--snap` the tool draws the last frame alone. With every frame
+    drawn, Linux without a graphics chip has some seven frames of 13 to 25 ms in a flick, at each pass, before and after
+    these changes. The software driver waits there when a layer gets a new texture (`create_image_view`; seen in two of
+    them). GitHub's Mac has none of them: `Layers` stays under 0.7 ms in a flick, also with an empty shader cache. Its
+    chip is a virtual one, so this says nothing of how long a real one takes, nor of Linux with a chip.
 
 ## Keys and the menu bar
 
