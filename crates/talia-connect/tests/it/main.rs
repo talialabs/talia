@@ -10,6 +10,7 @@ mod endings;
 mod hooks;
 mod linking;
 mod looks;
+mod outage;
 mod questions;
 mod requests;
 mod rights;

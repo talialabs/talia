@@ -17,7 +17,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 const LINKS: &str = "link: a challenge that is not a note";
 
 /// Time in steps in which the server can also do something.
-async fn passes(server: &Linked, long: Duration) {
+pub async fn passes(server: &Linked, long: Duration) {
     let mut passed = Duration::ZERO;
     while passed < long {
         server.clock.advance(LOOK).await;

@@ -20,7 +20,7 @@ use crate::check::{Connection as Socket, SessionCheck, TicketUse};
 use crate::connect::CONNECT_SUBJECT;
 use crate::core::{Core, Verified};
 use crate::dpop::{Failure, Looks};
-use crate::error::{AuthError, Result};
+use crate::error::{AuthError, Ended, Result};
 use crate::outage::ConnectOutage;
 use crate::{answer, request, rows, scopes};
 
@@ -92,7 +92,13 @@ impl Auth {
             // Whoever shows nothing, as every page does before it is paired, is
             // not worth a line.
             Err(AuthError::Missing) => {}
-            Err(error) => self.note(&self.core.refused, parts, error),
+            Err(error) => {
+                // Perhaps it ended because the clock went back, which has to be written down.
+                if matches!(error, AuthError::Ended(Ended::Expired)) {
+                    self.keep_time();
+                }
+                self.note(&self.core.refused, parts, error);
+            }
         }
         checked
     }

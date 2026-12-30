@@ -547,6 +547,8 @@ async fn outlasted(
     let not_linked = || AuthError::Invalid("not linked with Talia Connect");
     let outage = service.outage.get().ok_or_else(not_linked)?;
     let link = outage.link().await.ok_or_else(not_linked)?;
+    // By itself: whatever is refused below takes back what it wrote.
+    auth.write(|core, tx| core.keep_time(tx)).await?;
     let asked = (token.clone(), proof.clone(), link.clone());
     auth.write(move |core, tx| {
         let (token, proof, link) = asked;

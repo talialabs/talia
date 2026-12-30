@@ -157,6 +157,11 @@ impl Server {
     /// Stops the server and starts it again on the same files, with the same
     /// clock and script.
     pub async fn restart(self) -> Self {
+        self.restart_with(None).await
+    }
+
+    /// The same, with `others` beside the auth feature.
+    pub async fn restart_with(self, others: Option<&dyn Feature>) -> Self {
         self.store.close().await;
         let Self {
             host,
@@ -165,7 +170,7 @@ impl Server {
             dir,
             ..
         } = self;
-        let server = Self::in_dir(dir, host.as_deref(), clock, script, None).await;
+        let server = Self::in_dir(dir, host.as_deref(), clock, script, others).await;
         server.run_hooks().await;
         server
     }

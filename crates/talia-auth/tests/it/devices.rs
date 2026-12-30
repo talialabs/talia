@@ -37,7 +37,7 @@ pub async fn gets_in(server: &Server, phone: &Phone, id: &str) -> String {
 }
 
 /// The session the phone got, and its token.
-async fn gets_in_with(server: &Server, phone: &Phone, id: &str) -> (String, String) {
+pub async fn gets_in_with(server: &Server, phone: &Phone, id: &str) -> (String, String) {
     let answer = asks(server, phone, id, false).await;
     assert_eq!(answer.status, 200, "{}", answer.body);
     let answer: Value = serde_json::from_str(&answer.body).unwrap();
@@ -66,7 +66,7 @@ pub async fn changed(server: &Server, session: &str, change: &'static str) {
     assert_eq!(changed.unwrap(), 1);
 }
 
-async fn minutes(server: &Server, minutes: u64) {
+pub async fn minutes(server: &Server, minutes: u64) {
     server.settled().await;
     let time = Duration::from_secs(60 * minutes);
     server.clock.advance(time).await;
@@ -74,7 +74,7 @@ async fn minutes(server: &Server, minutes: u64) {
 }
 
 /// The socket's task has looked at the rows and waits.
-async fn watched(server: &Server) {
+pub async fn watched(server: &Server) {
     let waits = async {
         while server.clock.sleepers() == 0 {
             server.settled().await;
@@ -86,7 +86,7 @@ async fn watched(server: &Server) {
 }
 
 /// Only a failing test waits this long.
-async fn ends(socket: &Connection) {
+pub async fn ends(socket: &Connection) {
     tokio::time::timeout(Duration::from_secs(10), socket.ended.cancelled())
         .await
         .expect("the socket stayed open");

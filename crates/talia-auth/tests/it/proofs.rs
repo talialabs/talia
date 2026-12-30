@@ -28,7 +28,12 @@ pub struct Phone(SigningKey);
 
 impl Phone {
     pub fn new() -> Self {
-        Self(SigningKey::from_slice(&Sha256::digest("a phone")).unwrap())
+        Self::called("a phone")
+    }
+
+    /// Another name, another key.
+    pub fn called(name: &str) -> Self {
+        Self(SigningKey::from_slice(&Sha256::digest(name)).unwrap())
     }
 
     fn point(&self) -> (String, String) {
@@ -203,7 +208,7 @@ async fn one_of_many_requests_with_a_proof_gets_in() {
 }
 
 /// A token of a phone that renews: paired by the link printed for a tunnel.
-async fn renewing(server: &Server, phone: &Phone) -> String {
+pub async fn renewing(server: &Server, phone: &Phone) -> String {
     let url = server.pairing.public_pairing_url(ORIGIN).await.unwrap();
     let code = url.split_once("#token=").unwrap().1;
     let proof = phone.proof(server, "pair", ("POST", "/oauth/token"), None);

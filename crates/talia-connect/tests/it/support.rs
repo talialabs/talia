@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use axum::Router;
@@ -19,7 +19,8 @@ use talia_app::{
     Want, assemble,
 };
 use talia_auth::{
-    ConnectCode, ConnectCodes, ConnectDevice, Connection, NoConnectCode, SessionCheck, TicketUse,
+    ConnectCode, ConnectCodes, ConnectDevice, ConnectOutage, Connection, NoConnectCode,
+    SessionCheck, TicketUse,
 };
 use talia_connect::{ConnectFeature, Endpoint, Files, Outside, PushSignatures};
 use talia_contracts::{AuthEnvironmentScope, ServerSettings};
@@ -39,6 +40,12 @@ pub struct Script {
     /// The key of each device a code was asked for, and whether it has to be
     /// approved.
     pub devices: Mutex<Vec<(String, bool)>>,
+    /// By which link each code was asked for.
+    pub asked_by: Mutex<Vec<String>>,
+    /// Every link that sessions were said to go by, in turn.
+    pub linked_by: Mutex<Vec<Option<String>>>,
+    /// What talia-auth asks when a device cannot reach the account service.
+    pub outage: OnceLock<Want<dyn ConnectOutage>>,
     pub settings: Mutex<Arc<ServerSettings>>,
     /// How this server answers from the internet.
     pub endpoint: Mutex<Endpoint>,
@@ -53,6 +60,9 @@ impl Script {
             uuids: Mutex::default(),
             codes: Mutex::default(),
             devices: Mutex::default(),
+            asked_by: Mutex::default(),
+            linked_by: Mutex::default(),
+            outage: OnceLock::new(),
             settings: Mutex::new(settings(false)),
             endpoint: Mutex::new(Endpoint::Failed),
             names: Mutex::default(),
@@ -82,12 +92,18 @@ impl ConnectCodes for Script {
         assert_eq!(device.label, "Talia Connect");
         let mut devices = self.devices.lock().unwrap();
         devices.push((device.key.to_owned(), device.ask));
+        self.asked_by.lock().unwrap().push(device.link.to_owned());
         let code = self.codes.lock().unwrap().pop_front();
         let (credential, expires_at) = code.ok_or(NoConnectCode)?;
         Ok(ConnectCode {
             credential,
             expires_at,
         })
+    }
+
+    async fn linked_by(&self, link: Option<&str>) {
+        let link = link.map(str::to_owned);
+        self.linked_by.lock().unwrap().push(link);
     }
 }
 
@@ -194,6 +210,8 @@ impl Feature for Surroundings {
         app.provides::<dyn Environment>(self.script.clone());
         app.provides::<dyn SettingsReader>(self.script.clone());
         app.provides::<dyn SessionCheck>(self.script.clone());
+        // Another one when the server starts again on the same script.
+        let _ = self.script.outage.set(app.wants());
     }
 }
 
