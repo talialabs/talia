@@ -649,8 +649,8 @@ fn what_cannot_be_read_is_left_alone() {
     let odd = list.replace("\"title\":\"Renamed project\"", "\"title\":7");
     assert_ne!(odd, list);
     std::fs::write(place.list(), odd).unwrap();
-    let fold = list::read(&place).expect("the threads");
-    assert_eq!(titles(&fold).len(), 1);
+    let kept = list::read(&place).expect("the threads");
+    assert_eq!(titles(&kept.fold).len(), 1);
 }
 
 #[test]
