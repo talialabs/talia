@@ -91,6 +91,7 @@ mod events;
 #[cfg(target_os = "linux")]
 mod everything;
 mod everywhere;
+mod far_pictures;
 mod fault_reports;
 mod favicons;
 mod feedback;

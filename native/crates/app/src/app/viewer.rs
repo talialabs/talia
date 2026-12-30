@@ -199,6 +199,10 @@ pub struct Seen {
     first: Option<(String, usize)>,
     /// The rows on the screen when it was last looked for what is ahead.
     looked: Range<usize>,
+    /// How the conversation is scrolled, for what is ahead.
+    scrolled: ahead::Scrolled,
+    /// Pictures that came onto the screen and wait for room on the line.
+    held: HashSet<String>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -965,7 +969,9 @@ impl Main {
                         item: String::new(),
                         source,
                     };
-                    self.want_picture(beside, key, origin);
+                    if !self.holds_back(&key) {
+                        self.want_picture(beside, key, origin);
+                    }
                 }
                 _ => {}
             }
@@ -1175,7 +1181,9 @@ impl Main {
     pub(crate) fn want_pictures(&mut self, beside: Option<&str>, entries: &[Entry]) {
         for entry in entries {
             let key = kept(beside, &tool_key(&entry.origin));
-            self.want_picture(beside, key, entry.origin.clone());
+            if !self.holds_back(&key) {
+                self.want_picture(beside, key, entry.origin.clone());
+            }
         }
     }
 
@@ -1373,6 +1381,8 @@ impl Main {
         self.seen.rooms.clear();
         self.seen.coming.clear();
         self.seen.ahead.clear();
+        self.seen.held.clear();
+        self.seen.scrolled = ahead::Scrolled::default();
         self.seen.first = None;
     }
 

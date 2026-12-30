@@ -4553,12 +4553,19 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 `app/src/app/picture_shelf.rs`.
 
 - A picture of a message, an answer or a step is asked for when its row comes onto the screen (`media::in_sight`), as a
-  browser does with `loading="lazy"`; the web app's server makes no smaller copies either. The eight
-  nearest above and below follow, two at a time, while none that is seen is on its way (`viewer/ahead.rs`): by the rows
-  of the thread, because the list makes its rows half a window ahead only. The web app's list makes them 250 to 375
-  points ahead, and its pictures with them; that is one picture, and who scrolls at a wheel's speed over a slow line
-  sees empty boxes. One that nobody comes near is never got, and side chats look only at what is on the screen. An answer
-  with several gets them together, where a browser goes by each picture.
+  browser does with `loading="lazy"`; the web app's server makes no smaller copies either. One that nobody comes near is
+  never got, and side chats look only at what is on the screen. An answer with several gets them together, where a
+  browser goes by each picture.
+- What is got ahead goes by whose line it is (`viewer/ahead.rs`), by the rows of the thread, because the list makes its
+  rows half a window ahead only. The web app's list makes them 250 to 375 points ahead, and its pictures with them.
+- From a server on this computer (the way in use is `Kind::Loopback`): the eight nearest above and below, two at a
+  time, while none that is seen is on its way.
+- From any other one: nothing while the thread is only looked at. A scroll by hand gets the next one on the side it goes
+  to, two when it is faster than two screens a second, and nothing more 250 ms after it stops. Of those that come onto
+  the screen three are on their way at a time; the next waits and is asked for only if its row is still on the screen
+  when there is room. So a flick asks for few of those it passes.
+- A LAN address counts as another computer here on purpose, unlike in the check for a silent server: a VPN gives the
+  same addresses over any line, and on a real home network a picture asked for late costs a few milliseconds.
 - The files stay in memory for all panes of a server, 96 MB of them; the pixels go with the thread. So a thread that is
   opened again asks for none of its attachments. A file of the host is shown as it was last, and got again only when
   `fileRevision` is another one. Nothing of this is on the disk: after a start of the app all are got once.

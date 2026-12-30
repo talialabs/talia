@@ -2,12 +2,20 @@
 //!
 //! By the rows of the thread and not by what is drawn: the list makes its rows half a window ahead
 //! only, which at a wheel's speed is no time at all on a slow line.
+//!
+//! A server on this computer costs nobody's line, so its pictures are got early in both directions.
+//! With any other one nothing is got ahead while the thread is only looked at: a scroll gets one or
+//! two on the side it goes to, and no more than [`AT_ONCE`] that came onto the screen are on their
+//! way at a time.
 
 use std::ops::Range;
 
+use rune::ScrollPos;
 use talia_native_client::attached;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::routes;
 use talia_native_client::thread::Kind;
+use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
 use super::{Answer, Origin, attached_key, kept, named_by, pictured, tool_key};
@@ -21,6 +29,59 @@ const AHEAD: usize = 8;
 const ROWS: usize = 40;
 /// How many are on their way at a time: who scrolls meanwhile waits for these at most.
 const BESIDE: usize = 2;
+/// How many on the screen may be on their way from another computer before the next one waits. So a
+/// flick through many asks for these, and then for those where it ends.
+const AT_ONCE: usize = 3;
+/// A scroll by hand that has not moved for this long has stopped.
+const STOPPED: Millis = 250;
+
+/// How the conversation is scrolled by hand.
+#[derive(Default)]
+pub(in crate::app) struct Scrolled {
+    /// The offset and the largest one, as the list said them last.
+    last: Option<(f32, f32)>,
+    /// How far each move of the last [`STOPPED`] went, down as a positive way.
+    lately: Vec<(Millis, f32)>,
+    /// The height of what is seen.
+    view: f32,
+}
+
+impl Scrolled {
+    /// Takes in where the list stands. True when a scroll begins, or turns.
+    fn moved(&mut self, [offset, max, view]: [f32; 3], by_hand: bool, now: Millis) -> bool {
+        let before = self.heading(now).map(|(up, _)| up);
+        let Some((was, end)) = self.last.replace((offset, max)) else {
+            return false;
+        };
+        // What comes in above, as older messages, moves the offset and the largest one alike.
+        let (by, from_end) = (offset - was, offset - was - (max - end));
+        let by = if by.abs() < from_end.abs() {
+            by
+        } else {
+            from_end
+        };
+        if !by_hand || by.abs() < 0.5 {
+            return false;
+        }
+        self.lately.retain(|(at, _)| now - at < STOPPED);
+        self.lately.push((now, by));
+        self.view = view;
+        before != self.heading(now).map(|(up, _)| up)
+    }
+
+    /// Whether it goes up, and how many pictures beyond the screen it is likely to reach; none once
+    /// it has stopped. Two when it goes faster than two screens a second.
+    fn heading(&self, now: Millis) -> Option<(bool, usize)> {
+        let &(at, by) = self.lately.last()?;
+        if now - at >= STOPPED {
+            return None;
+        }
+        let lately = self.lately.iter().filter(|(at, _)| now - at < STOPPED);
+        let gone: f32 = lately.map(|(_, by)| by.abs()).sum();
+        let many = if gone > self.view / 2.0 { 2 } else { 1 };
+        Some((by < 0.0, many))
+    }
+}
 
 #[derive(Clone)]
 enum Next {
@@ -40,9 +101,8 @@ impl Next {
 }
 
 impl Main {
-    /// Goes on with them, in all panes, while nothing that is seen is on its way: a slow line
-    /// belongs to what is looked at.
-    pub(in crate::app) fn get_pictures_ahead(&mut self) {
+    /// Goes on with them, in all panes.
+    pub(in crate::app) fn get_pictures_ahead(&mut self, now: Millis) {
         let (mut ahead, mut seen) = (0, 0);
         self.every_pane(|main| {
             main.seen.looked = main.navigate.seen.clone();
@@ -54,6 +114,11 @@ impl Main {
                 }
             }
         });
+        if !self.is_on_this_computer() {
+            self.get_pictures_of_elsewhere(ahead + seen, now);
+            return;
+        }
+        // A slow line belongs to what is looked at.
         if seen > 0 {
             return;
         }
@@ -61,15 +126,128 @@ impl Main {
             while ahead < BESIDE
                 && let Some(next) = main.next_ahead()
             {
-                let name = next.name();
-                match next {
-                    Next::Sent(id) => main.load_picture(id),
-                    Next::Named(key, origin) => main.want_picture(None, key, origin),
-                }
-                main.seen.ahead.insert(name);
+                main.get_early(next);
                 ahead += 1;
             }
         });
+    }
+
+    /// First those on the screen that waited for room, then, while somebody scrolls, those that
+    /// they are about to reach.
+    fn get_pictures_of_elsewhere(&mut self, mut under_way: usize, now: Millis) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
+        self.every_pane(|main| {
+            while under_way < AT_ONCE
+                && let Some(next) = main.next_held()
+            {
+                main.seen.held.remove(&next.name());
+                main.begin_picture(next);
+                under_way += 1;
+            }
+        });
+        self.every_pane(|main| {
+            let Some((up, many)) = main.seen.scrolled.heading(now) else {
+                return;
+            };
+            while under_way < BESIDE
+                && let Some(next) = main.next_toward(up, many)
+            {
+                main.get_early(next);
+                under_way += 1;
+            }
+        });
+    }
+
+    fn begin_picture(&mut self, next: Next) {
+        match next {
+            Next::Sent(id) => self.load_picture(id),
+            Next::Named(key, origin) => self.want_picture(None, key, origin),
+        }
+    }
+
+    /// Before it is seen.
+    fn get_early(&mut self, next: Next) {
+        let name = next.name();
+        self.begin_picture(next);
+        self.seen.ahead.insert(name);
+    }
+
+    /// Whether the server is this computer's: what is got early takes nobody's line. An address of
+    /// a home network is not taken for that: a VPN gives the same ones, over any line. There is a
+    /// way in use from the first connection on; before it nothing is got ahead anyway.
+    fn is_on_this_computer(&self) -> bool {
+        let way = self.view.way.as_ref();
+        way.is_none_or(|way| routes::Kind::of(&way.saved) == routes::Kind::Loopback)
+    }
+
+    /// The list has moved. True when a scroll began or turned that pictures are to be got for.
+    pub(crate) fn pictures_scrolled(&mut self, at: &ScrollPos, by_hand: bool, now: Millis) -> bool {
+        let at = [at.offset[1], at.max[1], at.viewport[1]];
+        self.seen.scrolled.moved(at, by_hand, now) && !self.is_on_this_computer()
+    }
+
+    /// Whether a picture that came onto the screen waits: the line to another computer is full.
+    /// Only one that [`Self::next_held`] finds again by its row does, so one whose row has left
+    /// the screen by then is not asked for.
+    pub(in crate::app) fn holds_back(&mut self, name: &str) -> bool {
+        if self.is_on_this_computer() || self.pictures_under_way().len() < AT_ONCE {
+            return false;
+        }
+        // Also a little beyond the screen: the list tells of its rows a moment after a picture
+        // of them has come onto it.
+        let waits = self.pictures_around(ROWS).any(|next| next.name() == name);
+        if waits {
+            self.seen.held.insert(name.to_owned());
+        }
+        waits
+    }
+
+    /// Of the rows on the screen and `more` to either side.
+    fn pictures_around(&self, more: usize) -> impl Iterator<Item = Next> {
+        let cwd = self.folder_of(None);
+        let rows = self.rows_on_screen().and_then(|seen| {
+            let around = seen.start.saturating_sub(more)..(seen.end + more).min(self.rows.len());
+            self.rows.get(around)
+        });
+        let rows = rows.unwrap_or_default().iter();
+        rows.flat_map(move |entry| pictures_of(&entry.row, cwd.as_deref()))
+    }
+
+    fn next_held(&self) -> Option<Next> {
+        if self.seen.held.is_empty() {
+            return None;
+        }
+        { self.pictures_around(0) }
+            .find(|next| self.seen.held.contains(&next.name()) && self.is_unasked(next))
+    }
+
+    /// The nearest that nobody asked for among the `many` next ones on the side the scroll goes to.
+    fn next_toward(&self, up: bool, many: usize) -> Option<Next> {
+        let seen = self.rows_on_screen()?;
+        let cwd = self.folder_of(None);
+        let of = |entry: &Entry| {
+            let mut pictures = pictures_of(&entry.row, cwd.as_deref());
+            if up {
+                pictures.reverse();
+            }
+            pictures
+        };
+        let (edge, beyond): (usize, Vec<&Entry>) = if up {
+            let above = self.rows.get(..seen.start)?.iter().rev();
+            (seen.start, above.take(ROWS).collect())
+        } else {
+            let below = self.rows.get(seen.end..)?.iter();
+            (seen.end.checked_sub(1)?, below.take(ROWS).collect())
+        };
+        // Of the row at the edge only what has not come into sight: the rest is not ahead.
+        let edge = self.rows.get(edge).map(of).unwrap_or_default();
+        { edge.into_iter() }
+            .filter(|next| self.is_unasked(next))
+            .chain(beyond.into_iter().flat_map(of))
+            .take(many)
+            .find(|next| self.is_unasked(next))
     }
 
     /// The rows that the list says are on the screen are those of this moment.
@@ -112,7 +290,8 @@ impl Main {
         sent.chain(named).collect()
     }
 
-    /// The nearest that nobody asked for, above or below. What lies behind was mostly seen.
+    /// The nearest that nobody asked for, above or below. What lies behind was mostly seen. For
+    /// a server on this computer.
     fn next_ahead(&self) -> Option<Next> {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             return None;
@@ -196,4 +375,65 @@ fn pictures_of(row: &Row, cwd: Option<&str>) -> Vec<Next> {
             Next::Named(kept(None, &source), origin)
         }))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VIEW: f32 = 800.0;
+    const END: f32 = 5_000.0;
+
+    fn at_end() -> Scrolled {
+        let mut scrolled = Scrolled::default();
+        scrolled.moved([END, END, VIEW], false, 0);
+        scrolled
+    }
+
+    #[test]
+    fn a_slow_scroll_reaches_one_and_a_fast_one_two_until_it_stops() {
+        let mut scrolled = at_end();
+        assert_eq!(scrolled.heading(0), None);
+        assert!(
+            scrolled.moved([END - 100.0, END, VIEW], true, 1_000),
+            "it begins"
+        );
+        assert_eq!(scrolled.heading(1_000), Some((true, 1)));
+        assert!(
+            !scrolled.moved([END - 450.0, END, VIEW], true, 1_100),
+            "it goes on"
+        );
+        assert_eq!(scrolled.heading(1_100), Some((true, 2)));
+        // The first move is too long ago to count.
+        assert_eq!(scrolled.heading(1_250), Some((true, 1)));
+        assert_eq!(scrolled.heading(1_349), Some((true, 1)));
+        assert_eq!(scrolled.heading(1_350), None);
+        assert!(
+            scrolled.moved([END - 400.0, END, VIEW], true, 1_400),
+            "it begins anew"
+        );
+        assert_eq!(scrolled.heading(1_400), Some((false, 1)));
+        assert!(
+            scrolled.moved([END - 500.0, END, VIEW], true, 1_410),
+            "it turns"
+        );
+    }
+
+    #[test]
+    fn what_the_app_moves_and_what_comes_in_above_is_no_scroll() {
+        let mut scrolled = at_end();
+        assert!(
+            !scrolled.moved([END - 500.0, END, VIEW], false, 100),
+            "a jump"
+        );
+        assert_eq!(scrolled.heading(100), None);
+        // Older messages come in above while the wheel goes up.
+        let taller = END + 2_000.0;
+        assert!(scrolled.moved([taller - 540.0, taller, VIEW], true, 200));
+        assert_eq!(scrolled.heading(200), Some((true, 1)));
+        // An answer grows below while it goes up.
+        let taller = taller + 2_000.0;
+        assert!(!scrolled.moved([END + 1_420.0, taller, VIEW], true, 210));
+        assert_eq!(scrolled.heading(210), Some((true, 1)));
+    }
 }

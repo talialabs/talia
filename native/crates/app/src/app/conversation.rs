@@ -444,7 +444,7 @@ impl Main {
             // One that could not be reached is on the screen already.
             let is_seen = self.seen().sees(&attached_key(&id));
             (self.conversation.pictures).insert(id.clone(), Loaded::Waiting);
-            if is_seen {
+            if is_seen && !self.holds_back(&attached_key(&id)) {
                 self.load_picture(id);
             }
         }
@@ -453,8 +453,11 @@ impl Main {
     /// The pictures of a sent message are on screen: those that were not asked for are now.
     pub(crate) fn want_sent_pictures(&mut self, ids: &[String]) {
         for id in ids {
-            self.seen_mut().look_at(&attached_key(id));
-            if let Some(Loaded::Waiting) = self.conversation.pictures.get(id) {
+            let name = attached_key(id);
+            self.seen_mut().look_at(&name);
+            if let Some(Loaded::Waiting) = self.conversation.pictures.get(id)
+                && !self.holds_back(&name)
+            {
                 self.load_picture(id.clone());
             }
         }
