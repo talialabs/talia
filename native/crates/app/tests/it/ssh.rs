@@ -117,6 +117,16 @@ impl Machines {
         assert!(ended.success());
     }
 
+    /// Nothing gets through the connection any more, and its `ssh` does not notice. `new`: only what
+    /// is open already still does.
+    pub(crate) fn goes_silent(&self, which: &str) {
+        let at = self.folder.path();
+        let master = std::fs::read_to_string(at.join("master")).expect("a master");
+        // Whole under its name at once.
+        std::fs::write(at.join("silent.part"), format!("{which} {master}")).expect("a file");
+        std::fs::rename(at.join("silent.part"), at.join("silent")).expect("its name");
+    }
+
     /// Whether the last signed-in connection is still there.
     fn is_signed_in(&self) -> bool {
         let master = std::fs::read_to_string(self.folder.path().join("master")).expect("a master");

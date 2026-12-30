@@ -223,6 +223,10 @@ pub struct State {
     tries: HashMap<String, again::Tries>,
     /// The machines whose last connection had no question for the person.
     unasked: HashSet<String>,
+    /// The connections that are asked whether they still are.
+    looks: Vec<again::Look>,
+    /// How long one of them has for its answer. A test's.
+    pub silence: Option<Duration>,
     /// Chance between 0 and 1, for the waits. A test's.
     pub chance: Chance,
     targets: HashMap<String, Target>,
@@ -416,6 +420,7 @@ impl State {
         self.pending = None;
         self.due.clear();
         self.tries.clear();
+        self.looks.clear();
         self.replaced.clear();
         let held = std::mem::take(&mut self.held);
         if !held.is_empty() {
@@ -1303,8 +1308,11 @@ impl App {
             !matches!(&attempt.purpose, Purpose::Again(id)
                 if (held.get(id)).is_some_and(|held| held.link.as_ref().is_some_and(|link| link.alive())))
         });
+        let silent = self.ssh_silent();
         let ended: Vec<String> = (self.ssh.held.iter())
-            .filter(|(_, held)| held.link.as_ref().is_some_and(|link| !link.alive()))
+            .filter(|(id, held)| {
+                { held.link.as_ref() }.is_some_and(|link| !link.alive() || silent.contains(id))
+            })
             .map(|(id, _)| id.clone())
             .collect();
         for id in ended {

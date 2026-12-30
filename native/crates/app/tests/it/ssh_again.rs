@@ -3,6 +3,7 @@
 //! gives the longest wait.
 
 use std::cell::Cell;
+use std::time::Duration;
 
 use rune::{NetworkKind, NetworkStatus, Runtime};
 use talia_native::app::App;
@@ -263,6 +264,62 @@ fn the_button_also_helps_where_only_the_server_has_gone() {
     some_frames(&mut runtime);
     runtime.state.retry_connection();
     until(&mut runtime, "the connection", connected);
+}
+
+/// `ssh` would notice it only after 45 seconds.
+#[test]
+fn a_connection_that_died_in_a_sleep_is_made_again_without_a_press() {
+    let (machines, mut runtime, id) = unasked();
+    // Longer than the client waits for its own answer after a sleep.
+    runtime.state.ssh.silence = Some(Duration::from_secs(3));
+    let tries = machines.sign_ins();
+    machines.goes_silent("all");
+    runtime.state.woke(Wake::Slept);
+    until(&mut runtime, "the end", |runtime| {
+        !runtime.state.ssh.linked(&id)
+    });
+    assert_eq!(left(&runtime, &id), Some(250));
+    passes(250);
+    until(&mut runtime, "the connection", |runtime| {
+        connected(runtime) && runtime.state.ssh.linked(&id)
+    });
+    assert_eq!(machines.sign_ins(), tries + 1);
+    assert!(machines.log().contains("nothing comes through it"));
+}
+
+/// The question whether it is there gets no answer in time, and the client still hears its server.
+#[test]
+fn a_slow_line_keeps_its_connection() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.ssh.silence = Some(Duration::from_millis(50));
+    let tries = machines.sign_ins();
+    machines.goes_silent("new");
+    for wake in [Wake::Network, Wake::Slept] {
+        runtime.state.woke(wake);
+        assert!(runtime.state.ssh.is_looking());
+        until(&mut runtime, "the look", |runtime| {
+            !runtime.state.ssh.is_looking()
+        });
+        assert!(runtime.state.ssh.linked(&id));
+    }
+    assert!(connected(&runtime));
+    assert_eq!(machines.sign_ins(), tries);
+}
+
+/// A new connection would ask for the password, with nobody there.
+#[test]
+fn a_connection_that_asked_for_a_password_is_left_to_ssh() {
+    let machines = Machines::new();
+    let mut runtime = open(&machines);
+    let id = added(&mut runtime);
+    machines.goes_silent("all");
+    runtime.state.woke(Wake::Slept);
+    assert!(!runtime.state.ssh.is_looking());
+    until(&mut runtime, "the client to notice", |runtime| {
+        !connected(runtime)
+    });
+    assert!(runtime.state.ssh.linked(&id));
+    assert!(!asked(&runtime));
 }
 
 #[test]

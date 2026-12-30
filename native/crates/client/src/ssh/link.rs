@@ -468,7 +468,11 @@ impl Opening {
                 let _ = reading.join();
             }
             let said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
-            let error = trouble(&link.target, &String::from_utf8_lossy(&said), link.code());
+            let error = trouble(
+                &link.target,
+                &String::from_utf8_lossy(&said),
+                link.ended_with(),
+            );
             drop(said);
             self.link = None;
             return Step::Failed(error);
@@ -634,7 +638,7 @@ impl Link {
     }
 
     /// The code `ssh` ended with. None while it runs, or when a signal ended it.
-    fn code(&self) -> Option<i32> {
+    fn ended_with(&self) -> Option<i32> {
         let mut master = self.master.lock().unwrap_or_else(PoisonError::into_inner);
         master.try_wait().ok().flatten()?.code()
     }
@@ -848,6 +852,24 @@ impl Link {
         };
         *door.way.lock().unwrap_or_else(PoisonError::into_inner) = Some(way);
     }
+}
+
+/// Whether nothing at all comes back through the door at `origin` for so long. An `ssh` that still
+/// reaches the machine closes at once where no server listens there, which is an answer, too. Waits:
+/// not for the window's thread.
+#[must_use]
+pub fn is_silent(origin: &str, patience: Duration) -> bool {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    // Not known: it stays.
+    let Ok(runtime) = runtime else {
+        return false;
+    };
+    runtime.block_on(async {
+        let asked = tokio::time::timeout(patience, crate::http::environment(origin)).await;
+        matches!(asked, Err(_) | Ok(Err(HttpError::Silent)))
+    })
 }
 
 /// Where a door leads.

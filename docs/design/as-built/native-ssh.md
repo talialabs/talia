@@ -96,7 +96,12 @@ there), a refusal before everything:
 - `connections.log` in the app's folder has a line for each end, try and failure: the first eight letters of the server's id, the
   kind and a known reason. No name of a machine, nothing that `ssh` or a person said. It is cut at 512 KiB, one older file stays.
 - `ssh` that hangs while it connects holds up no other way: it runs beside the client.
-- A network that goes without a word is noticed by `ssh` after 45 to 60 seconds, also after a sleep; until then nothing is tried anew.
+- A network that goes without a word is noticed by `ssh` after 45 to 60 seconds (`ServerAliveInterval` and `ServerAliveCountMax` are
+  upstream's). After a sleep or a change of the network the server is asked through the door: without an answer in 5 seconds
+  (upstream's) or 10, and with a client that hears nothing either, that `ssh` is ended and another one begun. Upstream does so only
+  after a sleep. Not where the last connection had a question for the person, nor during an update. A large
+  file that comes in slowly beside a dead client is not seen, and would be cut off.
+- A server there that has ended while `ssh` still runs is started again by a press only; upstream does it with each try.
 - A program in the `ssh` settings that signs in itself (`ProxyCommand`, an agent that asks) may ask at each try: the app cannot see it.
 
 ### An update of the server there

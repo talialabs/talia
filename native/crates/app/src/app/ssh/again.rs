@@ -6,12 +6,14 @@
 //! failed try that asked anything is the last one until a button is pressed, and one that failed for no
 //! known reason is followed by another only where the last connection asked nothing.
 
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use talia_native_client::Wake;
 use talia_native_client::connection::{Effect, Event, State as Standing, WayOut, step};
 use talia_native_client::failure::{Cause, Failure, OverSsh};
-use talia_native_client::ssh::{self, Again, SshError};
+use talia_native_client::ssh::{self, Again, Link, SshError};
 use talia_native_client::time::Millis;
 
 use super::super::App;
@@ -23,6 +25,20 @@ const LONGEST: Millis = 300_000;
 /// A connection that is there for so long, with a server that is not reached over it, has had its
 /// time: a press makes another one.
 const FRESH: Millis = 10_000;
+
+/// How long the server has to answer through a connection from before a sleep (upstream's
+/// `SSH_TUNNEL_READY_PROBE_TIMEOUT_MS`), or from before the network changed, which upstream leaves to
+/// `ssh`. Both are longer than the client waits for its own answer then.
+const AFTER_SLEEP: Duration = Duration::from_secs(5);
+const AFTER_NETWORK: Duration = Duration::from_secs(10);
+
+/// A connection that is asked whether it still is one.
+pub(super) struct Look {
+    id: String,
+    link: Weak<Link>,
+    /// Whether nothing came back.
+    silent: Receiver<bool>,
+}
 
 /// How it stands with the connection to one machine, for as long as one is wanted.
 pub(super) struct Tries {
@@ -145,6 +161,13 @@ impl State {
     #[must_use]
     pub fn next_try(&self, environment_id: &str) -> Option<Millis> {
         self.tries.get(environment_id)?.at
+    }
+
+    /// Whether a connection is being asked if it still is one.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn is_looking(&self) -> bool {
+        !self.looks.is_empty()
     }
 
     /// Whether a machine that is not connected is tried again by itself. None where it was not
@@ -283,6 +306,7 @@ impl App {
             }
             return;
         }
+        self.ssh_looks(wake);
         let now = self.time();
         let mut begins = Vec::new();
         for (id, tries) in &mut self.ssh.tries {
@@ -319,6 +343,77 @@ impl App {
         if let Some(waker) = &self.waker {
             waker();
         }
+    }
+
+    /// A computer that slept or has another network may hold connections that are dead, which `ssh`
+    /// itself notices only after 45 seconds: the servers are asked through them. Not where a new
+    /// connection could ask the person something: there `ssh` decides.
+    fn ssh_looks(&mut self, wake: Wake) {
+        let patience = match wake {
+            Wake::Seen => return,
+            Wake::Slept => AFTER_SLEEP,
+            Wake::Network => AFTER_NETWORK,
+        };
+        let patience = self.ssh.silence.unwrap_or(patience);
+        for (id, held) in &self.ssh.held {
+            let Some(link) = &held.link else {
+                continue;
+            };
+            if !self.ssh.unasked.contains(id) {
+                continue;
+            }
+            let (tell, silent) = channel();
+            let (origin, waker) = (held.door.origin(), self.waker.clone());
+            std::thread::spawn(move || {
+                let told = tell.send(ssh::is_silent(&origin, patience));
+                if let (Ok(()), Some(waker)) = (told, waker) {
+                    waker();
+                }
+            });
+            // The one of before asked on the network of before.
+            self.ssh.looks.retain(|look| look.id != *id);
+            self.ssh.looks.push(Look {
+                id: id.clone(),
+                link: Arc::downgrade(link),
+                silent,
+            });
+        }
+    }
+
+    /// The machines whose connection is dead though its `ssh` runs. Not one over which the client hears
+    /// its server: that line is only slow.
+    pub(super) fn ssh_silent(&mut self) -> Vec<String> {
+        let mut silent = Vec::new();
+        self.ssh.looks.retain(|look| match look.silent.try_recv() {
+            Ok(is_silent) => {
+                if is_silent {
+                    silent.push((look.id.clone(), look.link.clone()));
+                }
+                false
+            }
+            Err(TryRecvError::Empty) => true,
+            Err(TryRecvError::Disconnected) => false,
+        });
+        // Without a network all are silent, and the next one asks again.
+        if self.is_offline() {
+            return Vec::new();
+        }
+        silent.retain(|(id, link)| {
+            let held = self.ssh.held.get(id).and_then(|held| held.link.as_ref());
+            let is_same = held.is_some_and(|held| std::ptr::eq(Arc::as_ptr(held), link.as_ptr()));
+            is_same && !self.ssh_is_used(id)
+        });
+        for (id, _) in &silent {
+            self.ssh_notes(id, "let go: nothing comes through it");
+        }
+        silent.into_iter().map(|(id, _)| id).collect()
+    }
+
+    /// Whether the machine's client is connected, or an update there needs the connection.
+    fn ssh_is_used(&self, environment_id: &str) -> bool {
+        self.screen_of(environment_id).is_none_or(|main| {
+            matches!(main.view.connection, Standing::Connected { .. }) || main.server_updating()
+        })
     }
 
     /// "Connect", "Retry now" and "Reconnect": a new try at once, with the waits from the beginning.
@@ -358,10 +453,7 @@ impl App {
     fn ssh_lets_go_of_dead(&mut self, environment_id: &str) -> bool {
         let up = { self.ssh.tries.get(environment_id) }.and_then(|tries| tries.up);
         let is_new = up.is_none_or(|up| (0..FRESH).contains(&(self.time() - up)));
-        let is_used = self.screen_of(environment_id).is_none_or(|main| {
-            matches!(main.view.connection, Standing::Connected { .. }) || main.server_updating()
-        });
-        if is_new || is_used {
+        if is_new || self.ssh_is_used(environment_id) {
             return false;
         }
         if let Some(held) = self.ssh.held.get_mut(environment_id) {
