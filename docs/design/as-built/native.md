@@ -150,6 +150,9 @@ What `native/` does with a thread. The layout of the workspace is in
     writing agent (5.69 to 5.76) did not beyond the noise, and the longest frames stayed. Rows out of sight were
     measured in other frames, so not everything stood at the same place: up to 0.05 points on the screen, and a table
     that grew in ended a frame later.
+  - On GitHub's Mac (virtual, `--snap`, 7 runs) the kept ones gain as much: a flick 3.34 to 2.41 ms, a hard one 6.24 to
+    5.20, open steps 4.06 to 3.20, a writing agent 4.87 to 3.94, all 12 cases at the same place in every frame. But the
+    largest part of its slowest frames is then laying out text (3.0 of a hard flick's, 0.35 on Linux), not the view.
   - What is left of a hard flick is Rune's by nearly nine tenths. Two places there, nothing changed: `is_text_hidden`
     goes up through all parents for each text in each painted frame (6 % of a flick's instructions, 4 % of a hard
     one's; it could be kept until something changes), and showing a thread of 5,000 turns at its end works out the
