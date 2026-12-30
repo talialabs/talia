@@ -4509,10 +4509,22 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   the host. The tab's player is another than the conversation's of the same file: another tab in its place pauses it,
   and closing the tab ends it. Shown again, the file is asked for again, and begins anew only when the server's
   `fileRevision` is another one. While its tab stays in front, a file that is written again is not looked at.
+- **On Linux a video nobody has started is a picture** (`clips/first.rs`, `clips/parts.rs`): `first_picture` in
+  `native/vendor/rune-media-av` decodes the first one, and it is drawn as any other picture. The player is made when the
+  pointer or the keyboard comes to the video (`Clip::nears`), or it is started. So the renderer for a graphics chip and
+  the player's reading ahead wait until then, too: where the processor draws the window, the second or so that they take
+  moved from the opening to that moment. Only the relay's addresses: a video of the web, and one whose picture cannot be
+  had so, has its player at once.
+- What it asks for: 16 KiB, which the relay has from its own first question, then 64 KiB more and, at the same time, the
+  index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
+  the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
+  with more it wants a picture for each before it gives the first.
+- GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
+  process of its own, has it made five seconds after the start (`first::prepare`), so nothing of it stays in the app.
 - Not there: picture in picture, volume, captions.
 - What a video nobody has played downloads, at 62 ms and 20 Mbit/s. On a Mac 0.03 to 0.3 MB of 4 or 14 MB, in about
   0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
-  read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
+  read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux, once there is a player, a small
   recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
   `ring-buffer-max-size` (2 MiB, with `playbin` for every video from an address) was tried in the whole app and left out:
   the short one opened in 2.6 s instead of 4.4 at 20 Mbit/s, but a long one in 4.0 instead of 2.7, a jump back in the
@@ -4530,7 +4542,7 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   after 10 s without data the copy seeks to where the video stands. In 3 of 13 tries with the server away that seek
   asked nothing, and it took 30 to 36 s (12 to 16 s else; 23 to 30 s before). After 45 s away it is not back within
   40 s, as before.
-- On Linux without a graphics chip, with the server on the same machine, the first video ever takes 2.4 s, the first
+- Before the picture came without a player, on Linux without a graphics chip, with the server on the same machine, the first video ever took 2.4 s, the first
   after a later start 1.0 to 1.1 s (one to four runs each), and each one after that 0.15 s. The processor draws such a window until a video needs
   Rune's renderer for a graphics chip, which then runs in software. The first time 1.1 s go into compiling: the
   programs for the window's first frame (0.7 s) and for the video (0.4 s), which Mesa keeps on the disk. What stays

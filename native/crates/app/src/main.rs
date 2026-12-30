@@ -23,6 +23,10 @@ fn main() -> std::process::ExitCode {
         if kind == "--page-worker" {
             return talia_native::page::worker::run();
         }
+        #[cfg(target_os = "linux")]
+        if kind == talia_native::clips::first::LOOKS_FOR_PLAYERS {
+            return talia_native::clips::first::look_for_players();
+        }
     }
     // The copy of the app that takes a picture for the running one on KDE.
     #[cfg(all(unix, not(target_os = "macos")))]

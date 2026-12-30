@@ -1768,6 +1768,8 @@ impl Start {
         handle.update(move |app, tx| drop(app.open_request(request, tx)));
         #[cfg(unix)]
         if let Some(primary) = self.primary {
+            #[cfg(target_os = "linux")]
+            crate::clips::first::prepare();
             listen_for_commands(&host);
             let handle = host.handle();
             let quitting = primary.quitting();

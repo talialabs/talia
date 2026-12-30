@@ -182,3 +182,66 @@ fn clone_byte_frame(f: &ByteFrame) -> ByteFrame {
         planes: f.planes.clone(),
     }
 }
+
+/// talia: what [`first_picture`] reads of a video.
+pub struct FirstPicture {
+    /// As large as the video has it.
+    pub pixels: rune_image::Pixels,
+    pub size: (u32, u32),
+    /// Its seconds, where the file says.
+    pub duration: Option<f64>,
+    pub has_sound: bool,
+}
+
+/// talia: whether `GStreamer` is there. The first time it looks through its plugins and keeps the
+/// list on the disk, for every program of this user.
+pub fn has_players() -> bool {
+    gst_api().is_ok()
+}
+
+/// talia: a video's first picture, for the processor to draw: no player is made for it, and nothing
+/// needs a graphics chip. Blocks until it is there, `wanted` says no, or it cannot be had. A
+/// [`MediaSource::Stream`] is read only where the picture is: also when the index is at its end.
+pub fn first_picture(
+    source: &MediaSource,
+    wanted: &dyn Fn() -> bool,
+) -> Result<FirstPicture, String> {
+    let api = gst_api()?;
+    let resolved = resolve_source_for_open(source, &[])?;
+    let pipe = GstPipeline::build(api, &resolved, &[], Kind::Video, true)?;
+    let sink = (pipe.appsink.as_ref()).ok_or_else(|| "missing GStreamer video appsink".to_owned())?;
+    let caps = super::ffi::GstCapsRef::from_str(api, c"video/x-raw,format=(string)RGBA")?;
+    sink.appsink_configure(&caps, false, false, 1);
+    pipe.playbin().connect_one_picture_at_a_time();
+    // One that fails says why on the bus.
+    let _change = pipe.playbin().set_state(GstState::Paused);
+    let mut has_sound = None;
+    loop {
+        if !wanted() {
+            return Err("nobody wants it any more".into());
+        }
+        match pipe.bus().timed_pop(POLL_NS) {
+            Some(BusEvent::AsyncDone) => break,
+            Some(BusEvent::Error { message, .. }) => return Err(message),
+            Some(BusEvent::StreamCollection { has_audio }) => has_sound = Some(has_audio),
+            _ => {}
+        }
+    }
+    let sample = sink
+        .appsink_try_pull_preroll(GST_SECOND)
+        .ok_or_else(|| "GStreamer did not produce a first picture".to_owned())?;
+    let (frame, ..) = sample.unpack()?;
+    let ByteFrame { width, height, planes: [mut bytes, _], .. } = frame;
+    // It was RGBA and is BGRA now, as all that is packed here.
+    for px in bytes.chunks_exact_mut(4) {
+        px.swap(0, 2);
+        px[3] = 255;
+    }
+    let duration = normalize_duration_ns(pipe.playbin().query_duration_ns());
+    Ok(FirstPicture {
+        pixels: rune_image::Pixels::from_rgba(width, height, bytes),
+        size: (width, height),
+        duration: (duration.is_finite() && duration > 0.0).then_some(duration),
+        has_sound: pipe.detect_has_audio(Kind::Video, has_sound),
+    })
+}

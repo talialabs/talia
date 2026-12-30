@@ -60,9 +60,15 @@ pub struct MadeUp {
     pub muted: Cell<bool>,
     /// Whether it was last gone to roughly.
     pub roughly: Cell<bool>,
+    /// Whether somebody came to it.
+    pub neared: Cell<bool>,
 }
 
 impl Clip for MadeUp {
+    fn nears(&self) {
+        self.neared.set(true);
+    }
+
     fn play(&self) {
         if self.state.get() == State::Ended {
             self.time.set(0.0);
@@ -175,6 +181,7 @@ impl Made {
             rate: Cell::new(1.0),
             muted: Cell::new(false),
             roughly: Cell::new(false),
+            neared: Cell::new(false),
         });
         { self.clips.borrow_mut() }.insert(name, Rc::clone(&clip));
         clip

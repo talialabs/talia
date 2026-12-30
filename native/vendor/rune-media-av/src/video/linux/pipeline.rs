@@ -247,7 +247,14 @@ impl GstPipeline {
                 None
             }
             ResolvedSource::AppSrc(stream) => {
-                playbin.set_string_prop(c"uri", c"appsrc://");
+                // talia: with its ending. GStreamer tries what goes by that name first, and else reads
+                // at the end and in the middle too to find out what it is.
+                let ext = stream.ext();
+                let ext = if ext.bytes().all(|b| b.is_ascii_alphanumeric()) { ext } else { "" };
+                let uri = if ext.is_empty() { String::new() } else { format!("/file.{ext}") };
+                let c_uri = CString::new(format!("appsrc://{uri}"))
+                    .map_err(|_| "media URI contains a NUL byte".to_owned())?;
+                playbin.set_string_prop(c"uri", &c_uri);
                 let slot = MediaStreamSlot::new(stream.clone());
                 playbin.connect_source_setup_stream(slot.clone());
                 Some(slot)

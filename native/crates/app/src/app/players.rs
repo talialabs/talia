@@ -670,6 +670,12 @@ impl Main {
         let Some(held) = self.seen.players.held.get_mut(key) else {
             return false;
         };
+        if held.fresh
+            && over != Some(false)
+            && let Some(clip) = &held.clip
+        {
+            clip.nears();
+        }
         held.hovered = over.unwrap_or(held.hovered);
         held.moved = now;
         let comes = held.face(now).controls != held.drawn.controls;

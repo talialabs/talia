@@ -102,10 +102,13 @@ fn the_keyboard_plays_moves_mutes_and_fills_the_window() {
     let (mut runtime, made) = ready(|| scenes::NOW);
     let run = made.clip("run.mp4");
     assert!(!face(&runtime, RUN).controls, "one nobody touched has none");
+    assert!(!run.neared.get());
     let [x, y, w, h] = rect(&runtime, 1, "position");
     runtime.pointer_move(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     assert!(face(&runtime, RUN).controls, "they come with the pointer");
+    assert!(run.neared.get(), "and it gets ready");
+    assert!(!made.clip("quay.mp4").neared.get(), "the other does not");
     // The slider comes to the keyboard when it is pressed, at the place that was pressed.
     press(&mut runtime, 1, "position");
     assert!((run.time.get() - 21.0).abs() < 0.5, "{}", run.time.get());
@@ -441,7 +444,7 @@ fn every_video_and_sound_has_a_button_that_saves_its_file() {
 
 #[test]
 fn the_keyboard_comes_to_the_controls_of_a_video_nobody_touched() {
-    let (mut runtime, _made) = ready(|| scenes::NOW);
+    let (mut runtime, made) = ready(|| scenes::NOW);
     runtime.state.downloads = Some(DOWNLOADS.into());
     assert!(!face(&runtime, RUN).controls);
     let mut ways: Vec<String> = Vec::new();
@@ -452,6 +455,7 @@ fn the_keyboard_comes_to_the_controls_of_a_video_nobody_touched() {
     }
     settle(&mut runtime);
     assert!(face(&runtime, RUN).controls, "they are seen then");
+    assert!(made.clip("run.mp4").neared.get(), "and it gets ready");
     key(&mut runtime, Key::Enter);
     let (_, _, name) = saves(&mut runtime);
     assert_eq!(name, "run.mp4");
