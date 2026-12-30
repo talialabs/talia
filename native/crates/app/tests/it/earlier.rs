@@ -269,11 +269,11 @@ fn a_fast_wheel_asks_long_before_the_top_and_once() {
     shows(&mut runtime, part(&whole, 600));
     drawn(&mut runtime);
     let before = asked(&runtime);
-    let turns = (0..400).find(|_| {
+    let asks = (0..400).any(|_| {
         turn(&mut runtime);
         asked(&runtime) > before
     });
-    assert!(turns.is_some(), "it is asked for");
+    assert!(asks, "it is asked for");
     let mut loading = part(&whole, 600);
     loading.older = Older::Loading;
     let there = |runtime: &Runtime<App>| {

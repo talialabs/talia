@@ -318,7 +318,8 @@ fn wheels(runtime: &mut Runtime<App>, turns: usize) {
 #[test]
 fn a_linked_thread_is_asked_for_further_ahead_the_faster_the_scroll() {
     let (mut runtime, _) = opened_long();
-    let window = { runtime.elements().iter() }
+    let elements = runtime.elements();
+    let window = { elements.iter() }
         .find(|one| one.key.as_deref() == Some("linked-timeline"))
         .expect("the thread")
         .rect;
