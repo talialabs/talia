@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use futures_util::stream::{self, BoxStream};
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry, Route, RpcRequest, ServedAddress};
-use talia_config::discovery::direct::{Bound, bound_endpoints, isolated_bridges};
+use talia_config::discovery::direct::{Bound, bound_endpoints, drop_shadowed, isolated_bridges};
 use talia_config::discovery::machine::{Machine, ThisMachine};
 use talia_config::discovery::{Interface, remote_open};
 use talia_config::{ConfigFeature, Host};
@@ -363,6 +363,25 @@ async fn the_published_address_is_one_more_of_the_direct_ones() {
     assert_eq!(deltas.next().await, update(lan()));
     published.0.send_replace(Some(url.to_owned()));
     assert_eq!(deltas.next().await, update(both));
+}
+
+#[test]
+fn serve_on_the_servers_own_port_leaves_no_plain_tailnet_address() {
+    let lan = json!({ "kind": "lan", "httpBaseUrl": "http://192.168.1.10:3773/" });
+    let all = vec![
+        lan.clone(),
+        json!({ "kind": "tailnet", "httpBaseUrl": "http://100.64.1.2:3773/" }),
+        // Tailscale's, on an interface that does not say so.
+        json!({ "kind": "lan", "httpBaseUrl": "http://100.100.1.2:3773/" }),
+    ];
+    let left = |served: &str| {
+        let mut endpoints = all.clone();
+        drop_shadowed(&mut endpoints, served, 3773);
+        endpoints
+    };
+    assert_eq!(left("https://box.tail.ts.net:3773/"), [lan]);
+    assert_eq!(left("https://box.tail.ts.net/"), all);
+    assert_eq!(left("https://box.tail.ts.net:8443/"), all);
 }
 
 #[tokio::test]
