@@ -14,7 +14,7 @@ use talia_auth::{ConnectDevice, ConnectOutage};
 use talia_prims::DateTimeUtc;
 use tokio::sync::mpsc::unbounded_channel;
 
-use crate::devices::{changed, ends, gets_in_with, minutes, revoke, watched};
+use crate::devices::{all_watched, changed, ends, gets_in_with, minutes, revoke, watched};
 use crate::proofs::{Phone, renewing};
 use crate::replay::{Chan, next_events};
 use crate::support::{Answer, START, Server, SignedIn, get_with, post};
@@ -331,6 +331,8 @@ async fn it_ends_with_the_24th_hour_however_often_it_is_used() {
     stage.minutes(DAY - passed - 1).await;
     assert!(stage.is_in(&token).await);
     assert!(!socket.ended.is_cancelled());
+    // It looked again in between.
+    watched(&stage.server).await;
     stage.minutes(1).await;
     assert!(!stage.is_in(&token).await);
     ends(&socket).await;
@@ -574,7 +576,7 @@ async fn what_goes_on_is_over_for_the_tunnel() {
     let direct = stage.server.sessions.connected(&parts).await;
     parts.set_via_tunnel(true);
     let tunnelled = stage.server.sessions.connected(&parts).await;
-    watched(&stage.server).await;
+    all_watched(&stage.server, 2).await;
     assert!(stage.is_in_by(&token, true).await, "the service's own hour");
     assert_eq!(stage.upgrades(&token, true).await, 200);
 
@@ -601,7 +603,7 @@ async fn a_socket_over_the_tunnel_does_not_move_on_to_what_goes_on() {
     let direct = stage.server.sessions.connected(&parts).await;
     parts.set_via_tunnel(true);
     let tunnelled = stage.server.sessions.connected(&parts).await;
-    watched(&stage.server).await;
+    all_watched(&stage.server, 2).await;
     stage.minutes(54).await;
     stage.went_on(&second).await;
     stage.minutes(2).await;

@@ -75,8 +75,13 @@ pub async fn minutes(server: &Server, minutes: u64) {
 
 /// The socket's task has looked at the rows and waits.
 pub async fn watched(server: &Server) {
+    all_watched(server, 1).await;
+}
+
+/// The same of so many sockets.
+pub async fn all_watched(server: &Server, sockets: usize) {
     let waits = async {
-        while server.clock.sleepers() == 0 {
+        while server.clock.sleepers() < sockets {
             server.settled().await;
         }
     };
