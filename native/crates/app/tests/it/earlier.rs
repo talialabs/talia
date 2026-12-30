@@ -252,3 +252,55 @@ fn the_conversation_beside_it_loads_on_too() {
         assert_eq!(asked(&runtime), page);
     }
 }
+
+/// One turn of a wheel that turns 60 times a second, and the frame after it.
+fn turn(runtime: &mut Runtime<App>) {
+    runtime.wheel(600.0, 400.0, 120.0);
+    crate::later(FRAME);
+    runtime.frame(FRAME);
+}
+
+/// The web app asks 2,400 points before the top at the most, which a fast wheel is through before
+/// the page is there.
+#[test]
+fn a_fast_wheel_asks_long_before_the_top_and_once() {
+    let mut runtime = crate::scene_timed("one-fold", crate::goes_on);
+    let whole = turns(&runtime, &[2; 300]);
+    shows(&mut runtime, part(&whole, 600));
+    drawn(&mut runtime);
+    let before = asked(&runtime);
+    let asks = (0..400).any(|_| {
+        turn(&mut runtime);
+        asked(&runtime) > before
+    });
+    assert!(asks, "it is asked for");
+    let mut loading = part(&whole, 600);
+    loading.older = Older::Loading;
+    let there = |runtime: &Runtime<App>| {
+        let (window, _) = edges(runtime, "timeline").expect("the conversation");
+        edges(runtime, "earlier").is_some_and(|(_, end)| end > window)
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.thread = Some(Arc::new(loading));
+        main.show_at_once(view);
+    });
+    let left = (0..400).take_while(|_| {
+        turn(&mut runtime);
+        !there(&runtime)
+    });
+    let left = left.count();
+    assert!(left > 30, "only {left} turns before the top");
+    assert_eq!(asked(&runtime), before + 1, "one page at a time");
+}
+
+#[test]
+fn a_thread_that_is_only_opened_loads_no_page_ahead() {
+    let mut runtime = crate::scene_timed("one-fold", crate::goes_on);
+    let whole = turns(&runtime, &[2; 300]);
+    let before = asked(&runtime);
+    shows(&mut runtime, part(&whole, 600));
+    crate::double_press::wait(&mut runtime, 3.0);
+    assert_eq!(asked(&runtime), before);
+}

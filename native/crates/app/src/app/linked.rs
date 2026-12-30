@@ -5,8 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use rune::{Latest, TextEdit, Tx};
+use rune::{Latest, ScrollPos, TextEdit, Tx};
 use serde_json::Value;
+use talia_native_client::earlier::{Earlier, Place};
 use talia_native_client::handoff;
 use talia_native_client::linked::{self, Dialled, Failure, Offer, Renamed};
 use talia_native_client::output::Detail;
@@ -48,6 +49,8 @@ struct Drawn {
     open: HashSet<String>,
     /// The first row is in sight, as the list said of these rows.
     top: Option<Top>,
+    /// How the reader scrolls it, for the turns before.
+    earlier: Earlier,
 }
 
 /// How far "Connect to interact" is.
@@ -168,6 +171,13 @@ impl Read {
         item.strip_prefix(&prefix).unwrap_or(item)
     }
 
+    /// The page that a pane waits for does not come.
+    fn forget_asks(&mut self) {
+        for drawn in self.drawn.values_mut() {
+            drawn.earlier.forget_ask();
+        }
+    }
+
     fn redraw(&mut self) {
         let view = self.fold.view();
         if view.loaded {
@@ -283,6 +293,7 @@ impl Main {
         };
         remember_oldest(read);
         read.fold = ThreadFold::new(read.thread.as_str());
+        read.forget_asks();
         let follow = linked::follow(&read.machine, &read.thread);
         let heard = prefix.to_owned();
         let number = self.follow(follow, move |main, news| main.linked_news(&heard, news));
@@ -301,6 +312,7 @@ impl Main {
             News::Again => {
                 remember_oldest(read);
                 read.fold = ThreadFold::new(read.thread.as_str());
+                read.forget_asks();
             }
             News::Values(values) => {
                 let deleted = values.iter().any(|value| {
@@ -408,8 +420,17 @@ impl Main {
             let open = self.open.clone();
             let state = &mut self.linked_threads;
             if let Some(read) = state.read.get_mut(prefix) {
-                let top = read.drawn.remove(&pane).and_then(|drawn| drawn.top);
-                read.drawn.insert(pane, Drawn { rows, open, top });
+                let before = read.drawn.remove(&pane);
+                let (top, earlier) = before
+                    .map(|drawn| (drawn.top, drawn.earlier))
+                    .unwrap_or_default();
+                let drawn = Drawn {
+                    rows,
+                    open,
+                    top,
+                    earlier,
+                };
+                read.drawn.insert(pane, drawn);
                 state.revision += 1;
             }
         }
@@ -443,6 +464,9 @@ impl Main {
         let read = self.linked_threads.read.get_mut(&prefix);
         if let Some(drawn) = read.and_then(|read| read.drawn.get_mut(&pane)) {
             drawn.top = is_in_sight.then(|| top_of(drawn.rows.iter()));
+            if is_in_sight {
+                drawn.earlier.arrived();
+            }
         }
         let asks = self.is_at_linked_top(pane, &prefix);
         if asks {
@@ -451,12 +475,56 @@ impl Main {
         asks
     }
 
+    /// Asks for the turns before when the reader, who scrolls up, comes near to them, as
+    /// [`Main::earlier_near`] does. True when it asks.
+    pub(crate) fn linked_near(
+        &mut self,
+        pane: PaneId,
+        (machine, thread): (&str, &str),
+        at: &ScrollPos,
+        by_hand: bool,
+        now: Millis,
+    ) -> bool {
+        let prefix = linked::prefix(machine, thread);
+        let more = self.can_page_linked(&prefix);
+        let Some(read) = self.linked_threads.read.get_mut(&prefix) else {
+            return false;
+        };
+        let (Some(view), Some(drawn)) = (&read.view, read.drawn.get_mut(&pane)) else {
+            return false;
+        };
+        let first = view.items.first().map_or("", |item| item.id.as_str());
+        let place = Place {
+            offset: at.offset[1],
+            max: at.max[1],
+            height: at.viewport[1],
+            now,
+        };
+        let asks = drawn.earlier.scrolled(place, by_hand, first, more);
+        if asks {
+            // It is on its way at once.
+            drawn.earlier.loading();
+            self.load_older_linked(machine, thread);
+        }
+        asks
+    }
+
+    /// There is a page before what is shown, and somebody who hears it asked for: while the stream
+    /// starts again, what was read stays on the screen and has no cursor.
+    fn can_page_linked(&self, prefix: &str) -> bool {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        connected && { self.linked_threads.read.get(prefix) }.is_some_and(|read| {
+            let more = { read.view.as_ref() }.is_some_and(|view| view.older == Older::More);
+            more && read.fold.sequence().is_some()
+        })
+    }
+
     /// The first row is in sight, and there is a page before it to ask for.
     fn is_at_linked_top(&self, pane: PaneId, prefix: &str) -> bool {
         let Some(read) = self.linked_threads.read.get(prefix) else {
             return false;
         };
-        let more = { read.view.as_ref() }.is_some_and(|view| view.older == Older::More);
+        let more = self.can_page_linked(prefix);
         let drawn = read.drawn.get(&pane).filter(|_| more);
         drawn.is_some_and(|drawn| drawn.top.as_ref() == Some(&top_of(drawn.rows.iter())))
     }
@@ -491,6 +559,7 @@ impl Main {
                 }
                 None => {
                     read.fold.older_failed();
+                    read.forget_asks();
                     read.restore = None;
                 }
             }
