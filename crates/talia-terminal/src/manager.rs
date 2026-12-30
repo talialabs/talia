@@ -156,18 +156,21 @@ impl State {
     }
 
     fn publish(&mut self, key: &Key, event: &TerminalAttachStreamEvent) {
+        self.unsubscribe_behind(key, |listener| {
+            matches!((listener.listen)(event), Delivery::Overflowed)
+        });
+    }
+
+    /// Takes away the terminal's listeners that `lost` their queue, in the same
+    /// hold of the state: nothing may reach them before they subscribe again.
+    fn unsubscribe_behind(&mut self, key: &Key, mut lost: impl FnMut(&mut Listener) -> bool) {
         let mut behind = Vec::new();
         self.listeners.retain(|_, listener| {
-            if listener.key != *key {
+            if listener.key != *key || !lost(listener) {
                 return true;
             }
-            match (listener.listen)(event) {
-                Delivery::Keep => true,
-                Delivery::Overflowed => {
-                    behind.extend(listener.viewer.take());
-                    false
-                }
-            }
+            behind.extend(listener.viewer.take());
+            false
         });
         for (viewer, flag) in behind {
             if let Some(viewer) = self.viewers.get_mut(key).and_then(|v| v.get_mut(&viewer)) {

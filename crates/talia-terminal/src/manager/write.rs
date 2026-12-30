@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use rustix::termios::{LocalModes, tcgetattr};
 use serde_json::Value;
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
@@ -122,15 +123,25 @@ pub(super) fn output_arrived(inputs: Option<&Inputs>) {
     }
 }
 
+fn local_modes(device: &Path) -> Option<LocalModes> {
+    use rustix::fs::{Mode, OFlags};
+
+    // Never waits, as the state may be held.
+    let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let terminal = rustix::fs::open(device, flags, Mode::empty()).ok()?;
+    Some(tcgetattr(&terminal).ok()?.local_modes)
+}
+
 /// Whether the terminal still reads whole lines.
 fn canonical(device: &Path) -> Option<bool> {
-    use rustix::fs::{Mode, OFlags};
-    use rustix::termios::{LocalModes, tcgetattr};
+    Some(local_modes(device)?.contains(LocalModes::ICANON))
+}
 
-    let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
-    let terminal = rustix::fs::open(device, flags, Mode::empty()).ok()?;
-    let settings = tcgetattr(&terminal).ok()?;
-    Some(settings.local_modes.contains(LocalModes::ICANON))
+/// Whether one of [`STOPS`] stops the program and is no key of its own. `less`
+/// and a shell's prompt get the signal too, but read key by key: they may have
+/// set modes (the alternate screen, bracketed paste) that a snapshot lacks.
+fn stops_program(device: &Path) -> bool {
+    local_modes(device).is_some_and(|m| m.contains(LocalModes::ISIG | LocalModes::ICANON))
 }
 
 fn exceeds_line(data: &str) -> bool {
@@ -540,10 +551,15 @@ impl Terminals {
                         if split.is_some() && bracketed && !request.data.starts_with(PASTE_START) {
                             return Err(write.failed("Missing start of bracketed paste"));
                         }
+                        // Read before the write, which can end the program.
+                        let stopping = viewer.filter(|_| {
+                            let session = state.sessions.get(&write.key);
+                            let process = session.and_then(|s| s.process.as_ref());
+                            STOPS.contains(&&*request.data)
+                                && process.and_then(|p| p.device()).is_some_and(stops_program)
+                        });
                         write.send(&mut state, &request.data, request.binary)?;
-                        if let Some(viewer) = viewer
-                            && STOPS.contains(&&*request.data)
-                        {
+                        if let Some(viewer) = stopping {
                             state.skip_ahead(&write.key, viewer);
                         }
                         if let Some(owner) = split {

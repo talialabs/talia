@@ -93,18 +93,18 @@ impl State {
 
     /// A viewer stopped the program: it sees where the terminal is now, not
     /// first all the output that waits for its line.
-    pub(super) fn skip_ahead(&self, key: &Key, id: &str) {
+    pub(super) fn skip_ahead(&mut self, key: &Key, id: &str) {
         let Some(session) = self.sessions.get(key) else {
             return;
         };
         let history = session.history.value().len();
-        for listener in self.listeners.values().filter(|l| l.key == *key) {
-            if let (Some((viewer, _)), Some((queue, max))) = (&listener.viewer, &listener.queue)
-                && viewer == id
-            {
-                queue.skip(max.map_or(history, |max| history.min(max)));
-            }
-        }
+        self.unsubscribe_behind(key, |listener| {
+            let (Some((viewer, _)), Some((queue, max))) = (&listener.viewer, &listener.queue)
+            else {
+                return false;
+            };
+            viewer == id && queue.skip(max.map_or(history, |max| history.min(max)))
+        });
     }
 
     /// The first viewer to answer a terminal query goes on answering until it
@@ -352,8 +352,6 @@ impl OutputStream {
         }
 
         let queue = Arc::clone(&self.queue);
-        // Still there when the queue was skipped and nothing came since.
-        state.listeners.remove(&self.listener);
         self.listener = state.next_id();
         state.listeners.insert(
             self.listener,
