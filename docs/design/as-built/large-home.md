@@ -101,7 +101,12 @@ numbers are from before commands were left out of a history page (below).
   149 and 42 to 48, the same bytes. With the database out of the page cache the
   queries of the index read 10 MB, not 19: the user's and the agent's messages
   are still read for which they are.
-
+- After a restart of the machine, or once the database has left the page cache, the
+  list of a home with 3,312 threads took 3.3 s, all of it one reader that waits for
+  70 MB in small pieces. With two more that read ahead of it (`talia-shell.md`) the same
+  statements took 1.4 s, with one 1.8, with three 1.2; with the database in memory
+  0.26 s either way. That is SQLite alone on an invented database. The server
+  itself, a debug build, went from 4.3 to 4.7 s to 2.8 to 2.9.
 - The archive of a home with 3,312 threads, half of them archived, took 8.6 to 9.1 s with the
   database not in memory. 5.9 s of it counted the messages of each thread, 243 MB read for 72,000
   numbers. An index of 1.4 MB (`talia-store.md`) makes that 0.3 s and 6 MB; the archive then takes
