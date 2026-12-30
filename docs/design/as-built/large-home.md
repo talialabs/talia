@@ -106,8 +106,8 @@ numbers are from before commands were left out of a history page (below).
   list of a home with 3,312 threads took 3.3 s, all of it one reader that waits for
   70 MB in small pieces. With two more that read ahead of it (`talia-shell.md`) the same
   statements took 1.4 s, with one 1.8, with three 1.2; with the database in memory
-  0.26 s either way. Tried with SQLite alone on an invented database, not yet with
-  the server. The archive's 9.0 s became 6.7: most of it is counting messages.
+  0.26 s either way. That is SQLite alone on an invented database. The server
+  itself, a debug build, went from 4.3 to 4.7 s to 2.8 to 2.9. The archive's 9.0 s became 6.7: most of it is counting messages.
 
 ## Still behind
 

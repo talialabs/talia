@@ -12,10 +12,18 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::oneshot;
+use tokio::time::Instant;
 
 /// With the database in memory thousands of threads take a little longer than
 /// this, and a small home never does.
 const SLOW: Duration = Duration::from_millis(100);
+/// A part that took no longer was in memory already, or on a disk that needs no
+/// help. Then what the list takes is its own work, which a second reader of the
+/// same rows only slows down.
+const QUICK: Duration = Duration::from_millis(20);
+/// How many such parts one after another end the help. Not the first: what was
+/// used last is the likeliest to be in memory, and it lies at the end.
+const ENOUGH: usize = 4;
 /// How many threads are read at once. After each part another read has its turn.
 const PART: usize = 32;
 
@@ -42,11 +50,18 @@ where
             left.split_off(from)
         };
         let one = || async {
-            loop {
+            let mut quick = 0;
+            while quick < ENOUGH {
                 let part = last();
+                let begun = Instant::now();
                 if part.is_empty() || !read(part).await {
                     break;
                 }
+                quick = if begun.elapsed() > QUICK {
+                    0
+                } else {
+                    quick + 1
+                };
             }
         };
         // Of the store's four readers one is with the list, and one is left for
@@ -76,26 +91,43 @@ mod tests {
         (ids, order)
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_slow_lists_threads_are_read_from_its_end() {
-        let (ids, order) = threads(100);
+    /// Reads that each take this long, until all is read, and what they read.
+    async fn beside(count: usize, takes: Duration) -> Vec<Vec<String>> {
         let seen = Mutex::new(Vec::new());
         let all = Notify::new();
-        // It ends only once everything was read beside it.
-        let done = read(all.notified(), order, |part| {
+        let list = async {
+            // Longer than reading all of it one after another would take.
+            let _ = tokio::time::timeout(SLOW + takes * 1_000, all.notified()).await;
+        };
+        read(list, threads(count).1, |part| {
             let mut seen = seen.lock().unwrap();
             seen.push(part);
-            if seen.iter().map(Vec::len).sum::<usize>() == ids.len() {
+            if seen.iter().map(Vec::len).sum::<usize>() == count {
                 all.notify_one();
             }
-            std::future::ready(true)
-        });
-        done.await;
-        let seen = seen.into_inner().unwrap();
-        assert_eq!(seen[0], ids[68..]);
+            async move {
+                tokio::time::sleep(takes).await;
+                true
+            }
+        })
+        .await;
+        seen.into_inner().unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_lists_threads_are_read_from_its_end() {
+        let (ids, _) = threads(1_000);
+        let seen = beside(1_000, QUICK * 2).await;
+        assert_eq!(seen[0], ids[968..]);
         let mut read: Vec<String> = seen.into_iter().flatten().collect();
         read.sort_by_key(|id| ids.iter().position(|one| one == id));
         assert_eq!(read, ids, "each once");
+    }
+
+    /// With the database in memory the help would only take the time it saves.
+    #[tokio::test(start_paused = true)]
+    async fn what_is_in_memory_is_not_read_ahead() {
+        assert_eq!(beside(1_000, QUICK / 2).await.len(), 2 * ENOUGH);
     }
 
     #[tokio::test(start_paused = true)]

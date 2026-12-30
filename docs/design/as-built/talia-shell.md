@@ -33,7 +33,9 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
   its threads from the end of the order, 32 at a time, and throw away what they
   read, so that the pages are in memory when the list gets there. The answer still
   comes from one reader and one snapshot of the database. Nothing is read twice
-  with a small home or a list that is quick. The archive gains less, because
+  with a small home or a list that is quick. Each helper ends after four parts in
+  a row that took under 20 ms: they were in memory, and then the help only takes
+  processor time from the list (1.4 s became 2.0 in a debug build before that). The archive gains less, because
   `message_counts` reads the messages of all threads in one statement.
 
 ## What others have to do
