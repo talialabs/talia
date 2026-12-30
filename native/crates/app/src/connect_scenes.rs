@@ -31,6 +31,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-browser-dark", |app| browser(app, true)),
     ("connect-environments", |app| listed(app, false)),
     ("connect-environments-dark", |app| listed(app, true)),
+    ("connect-out", |app| out(app, false)),
+    ("connect-out-dark", |app| out(app, true)),
     ("connect-apart", |app| apart(app, false)),
     ("connect-apart-dark", |app| apart(app, true)),
     ("connect-remove", |app| remove(app, false)),
@@ -185,6 +187,13 @@ pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
 
 fn listed(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Environments);
+}
+
+/// Talia Connect is out, and "Studio" lets this device in without it.
+fn out(app: &mut App, dark: bool) {
+    listed(app, dark);
+    let until = app.time() + 20 * 60 * 60 * 1000;
+    app.connect.shows_without("studio", until);
 }
 
 /// "Attic" has an older talia than this app can talk to, and "Barn" a newer one.

@@ -118,6 +118,14 @@ pub struct StandIn {
     pub on_renewal: Mutex<Option<(u16, Value)>>,
     /// What the machine says of a session that it does not take: "session_expired", say.
     pub over: Mutex<Option<&'static str>>,
+    /// The machine can go on letting a device in while the account service is out.
+    pub outlasts: AtomicBool,
+    /// It finds that service out itself. Otherwise it says that it is there.
+    pub finds_out: AtomicBool,
+    /// What it says to a device that asks for that instead of granting or refusing it by itself.
+    pub on_outage: Mutex<Option<(u16, Value)>>,
+    /// The sessions it was sent for that, each with the address (`host`).
+    pub outlasting: Mutex<Vec<(String, String)>>,
     /// The machine knows nothing of pairing an address directly.
     pub is_older: AtomicBool,
     /// The account service can sign an app out, and the page has it confirm the app's key.
@@ -156,6 +164,8 @@ struct Good {
     bound: BTreeMap<String, String>,
     ways: BTreeMap<String, String>,
     sessions: BTreeMap<String, String>,
+    /// When the account service said yes to each, and at which address.
+    vouched: BTreeMap<String, (i64, String)>,
     tickets: BTreeMap<String, String>,
     /// Pairing codes by their id, each with the key that it is bound to.
     codes: BTreeMap<String, (String, String)>,
@@ -1075,6 +1085,47 @@ impl StandIn {
         Some((200, body))
     }
 
+    /// The next session without the account service, for ten minutes and for a day at most after that
+    /// said yes.
+    fn outlasts(&self, origin: &str, asked: &Asked, subject: &str) -> Said {
+        let host = asked.header("host").to_owned();
+        { self.outlasting.lock().expect("what was asked") }
+            .push((host.clone(), subject.to_owned()));
+        let proven = self.proven(origin, asked, None);
+        if let Some(said) = self.on_outage.lock().expect("the answer").clone() {
+            return said;
+        }
+        if !self.outlasts.load(Ordering::SeqCst) {
+            return refused("it knows no such thing");
+        }
+        if !self.finds_out.load(Ordering::SeqCst) {
+            let body = json!({"_tag": "TaliaConnectIsThereError", "code": "connect_is_there",
+                "traceId": "t"});
+            return (409, body);
+        }
+        let (key, vouched) = {
+            let good = self.good.lock().expect("good");
+            let key = good.sessions.get(subject).cloned();
+            (key, good.vouched.get(subject).cloned())
+        };
+        let left = vouched.filter(|(_, at)| *at == host).map(|(at, _)| {
+            let passed = (self.now.load(Ordering::SeqCst) - at) / 1000;
+            24 * HOUR - passed
+        });
+        let Some(left) = left.filter(|left| *left > 0 && key.is_some() && proven.ok() == key)
+        else {
+            return self.turns_down("another key, or it is over");
+        };
+        let token = self.make("without");
+        let mut good = self.good.lock().expect("good");
+        good.sessions.insert(token.clone(), key.expect("a key"));
+        let body = json!({
+            "access_token": token, "token_type": "DPoP", "expires_in": left.min(10 * 60),
+            "scope": "x", "connect_outage_ends_in": left,
+        });
+        (200, body)
+    }
+
     fn machine(&self, origin: &str, asked: &Asked) -> Said {
         if asked.path == "/.well-known/t3/environment" {
             assert!(asked.headers.get(AUTHORIZATION).is_none());
@@ -1085,13 +1136,17 @@ impl StandIn {
             let pairs = !self.is_older.load(Ordering::SeqCst);
             let body = json!({
                 "environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": version,
-                "capabilities": {"accessTokenRenewal": pairs, "sessionKeyPairing": pairs},
+                "capabilities": {"accessTokenRenewal": pairs, "sessionKeyPairing": pairs,
+                    "connectOutageRenewal": self.outlasts.load(Ordering::SeqCst)},
             });
             return (200, body);
         }
         if asked.path == "/oauth/token" {
             let form = asked.form();
             let subject = form.get("subject_token").map_or("", String::as_str);
+            if form.get("connect_outage").is_some_and(|asks| asks == "1") {
+                return self.outlasts(origin, asked, subject);
+            }
             { self.redeemed.lock().expect("redeemed") }
                 .push((asked.header("host").to_owned(), subject.to_owned()));
             let kind = form.get("subject_token_type").map_or("", String::as_str);
@@ -1120,9 +1175,13 @@ impl StandIn {
             }
             let token = self.make("session");
             let key = proven.expect("a key");
-            { self.good.lock().expect("good") }
-                .sessions
-                .insert(token.clone(), key);
+            let now = self.now.load(Ordering::SeqCst);
+            {
+                let mut good = self.good.lock().expect("good");
+                good.sessions.insert(token.clone(), key);
+                let at = (now, asked.header("host").to_owned());
+                good.vouched.insert(token.clone(), at);
+            }
             let kind = self.kind.lock().expect("the kind").clone();
             let body = json!({
                 "access_token": token, "token_type": kind.unwrap_or_else(|| "DPoP".to_owned()),

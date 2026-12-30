@@ -10,7 +10,7 @@ use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{SegmentedControl, TextInput};
 use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES, Secret};
 use talia_native_client::connect_devices::{Request, Trusted};
-use talia_native_client::time::Millis;
+use talia_native_client::time::{self, Millis};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
@@ -657,6 +657,18 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
                 .key(format!("seen-{id}"))
                 .font(TINY)
                 .color(look.muted),
+        )
+        .children(
+            { device.let_in_until.filter(|until| *until > now) }.map(|until| {
+                let until = time::end(until, now);
+                text(format!(
+                    "Talia Connect cannot be reached. Let in without it until {until}."
+                ))
+                .key(format!("without-connect-{id}"))
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+            }),
         )
         .child(
             text(facts.join(" \u{b7} "))

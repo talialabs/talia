@@ -1,0 +1,331 @@
+//! The account service is out. A machine that this device had reached at an address of its own lets it
+//! in there for the rest of a day, and a clear no ends that at once.
+
+use super::*;
+use crate::connect::machine::Yes;
+use crate::routes::Found;
+
+const HOUR: i64 = 60 * 60;
+const DAY: i64 = 24 * HOUR * 1000;
+/// What the machine gives without the service lasts ten minutes, and is had anew before.
+const NEXT: i64 = 9 * 60 + 30;
+const CONNECT: &str = "/v1/environments/environment-1/connect";
+/// What the tokens begin with that the stand-in gives for a yes of the service.
+const VOUCHED: &str = "made-up-session-";
+
+struct Out {
+    stage: Stage,
+    account: Account,
+    /// At an address that it told itself.
+    machine: Machine,
+}
+
+fn near(origin: &str) -> String {
+    origin.replace("127.0.0.1", "0.0.0.0")
+}
+
+fn at(machine: &Machine, origin: &str) -> Machine {
+    let found = Found {
+        origin: origin.to_owned(),
+        tailscale: false,
+        held: false,
+    };
+    machine.at(&found, &Yes::new(true))
+}
+
+impl Out {
+    /// Let in once while the service was there. The machine can go on without it and, unless a test
+    /// changes that, finds out by itself that it is out.
+    async fn new() -> Self {
+        let stage = Stage::new().await;
+        stage.there.outlasts.store(true, Ordering::SeqCst);
+        stage.there.finds_out.store(true, Ordering::SeqCst);
+        Self::with(stage).await
+    }
+
+    async fn with(stage: Stage) -> Self {
+        let account = stage.signed_in().await;
+        let machine = at(&stage.machine(&account).await, &near(&stage.there.machine));
+        let this = Self {
+            stage,
+            account,
+            machine,
+        };
+        this.gets_in("with the service").await;
+        this
+    }
+
+    async fn gets_in(&self, what: &str) {
+        if let Err(refusal) = self.machine.pass().await {
+            panic!("{what}: {refusal}");
+        }
+    }
+
+    async fn stays_out(&self, what: &str) -> Refusal {
+        let refusal = self.machine.pass().await.err();
+        assert_eq!(self.account.let_in_until(MACHINE), None, "{what}");
+        refusal.unwrap_or_else(|| panic!("{what}: it is let in"))
+    }
+
+    /// No answer of the service comes.
+    fn service_is_out(&self) {
+        let mut cut = self.stage.there.cut.lock().expect("the cuts");
+        cut.insert(CONNECT.to_owned());
+        drop(cut);
+        self.service_says(None);
+    }
+
+    fn service_is_there(&self) {
+        { self.stage.there.cut.lock().expect("the cuts") }.remove(CONNECT);
+        self.service_says(None);
+    }
+
+    fn service_says(&self, said: Option<(u16, Value)>) {
+        let mut instead = self.stage.there.instead.lock().expect("instead");
+        match said {
+            Some(said) => instead.insert(CONNECT.to_owned(), said),
+            None => instead.remove(CONNECT),
+        };
+    }
+
+    /// How often the machine was asked to go on without the service.
+    fn asks(&self) -> usize {
+        { self.stage.there.outlasting.lock().expect("what was asked") }.len()
+    }
+
+    /// The hour that the service gave is over, and the machine goes on without it.
+    async fn goes_on(&self) {
+        self.service_is_out();
+        self.stage.there.later(HOUR);
+        self.gets_in("without the service").await;
+        let until = self.account.let_in_until(MACHINE);
+        assert_eq!(until, Some(START + DAY));
+    }
+
+    /// What was to be written is on the disk.
+    async fn on_disk(&self) -> bool {
+        assert!(finish(&self.account, PATIENCE).await);
+        self.stage.file().contains(VOUCHED)
+    }
+
+    /// Nothing is left with which it could be asked again, whatever becomes of the service.
+    async fn is_forgotten(&self, what: &str) {
+        self.service_is_out();
+        { self.stage.there.on_outage.lock().expect("the answer") }.take();
+        let asks = self.asks();
+        self.stage.there.later(NEXT);
+        self.stays_out(what).await;
+        assert_eq!(self.asks(), asks, "{what}");
+        assert!(!self.on_disk().await, "{what}");
+    }
+}
+
+fn of_link(tag: &str, reason: &str) -> Value {
+    json!({"_tag": tag, "code": "x", "traceId": "t", "reason": reason})
+}
+
+#[tokio::test]
+async fn a_machine_lets_this_device_in_until_a_day_after_the_services_last_yes() {
+    let out = Out::new().await;
+    assert_eq!(out.account.let_in_until(MACHINE), None);
+    assert_eq!(out.asks(), 0);
+    out.goes_on().await;
+
+    let (mut passed, mut tries) = (HOUR, 1);
+    while passed + NEXT < 24 * HOUR {
+        let asked = out.stage.times(CONNECT);
+        out.stage.there.later(NEXT);
+        passed += NEXT;
+        out.gets_in("still that day").await;
+        tries += 1;
+        // The service is asked first each time, and the end is where it was.
+        assert_eq!(out.stage.times(CONNECT), asked + 1);
+        assert_eq!(out.asks(), tries);
+        assert_eq!(out.account.let_in_until(MACHINE), Some(START + DAY));
+    }
+    // It is always the session that the service had vouched for, at the address that gave it.
+    let host = near(&out.stage.there.machine).replace("http://", "");
+    let outlasting = out.stage.there.outlasting.lock().expect("all").clone();
+    assert!(outlasting.iter().all(|one| *one == outlasting[0]));
+    assert_eq!(outlasting[0].0, host);
+    assert!(outlasting[0].1.starts_with(VOUCHED));
+
+    out.stage.there.later(24 * HOUR - passed);
+    let refusal = out.stays_out("the day is over").await;
+    assert!(refusal.to_string().contains("Talia Connect"), "{refusal}");
+    assert_eq!(out.asks(), tries, "it is not even asked");
+}
+
+#[tokio::test]
+async fn a_new_yes_of_the_service_ends_it_and_begins_another_day() {
+    let out = Out::new().await;
+    out.goes_on().await;
+    out.service_is_there();
+    out.stage.there.later(NEXT);
+    out.gets_in("with the service").await;
+    assert_eq!(out.account.let_in_until(MACHINE), None);
+    assert_eq!(out.asks(), 1);
+
+    out.service_is_out();
+    out.stage.there.later(HOUR);
+    out.gets_in("without it").await;
+    let until = START + (HOUR + NEXT) * 1000 + DAY;
+    assert_eq!(out.account.let_in_until(MACHINE), Some(until));
+}
+
+#[tokio::test]
+async fn another_start_of_the_app_does_not_move_the_end() {
+    let mut out = Out::new().await;
+    out.goes_on().await;
+    assert!(out.on_disk().await);
+    out.account = out.stage.app().await;
+    let machine = out.stage.machine(&out.account).await;
+    out.machine = at(&machine, &near(&out.stage.there.machine));
+    out.stage.there.later(3 * HOUR);
+    out.gets_in("after another start").await;
+    assert_eq!(out.account.let_in_until(MACHINE), Some(START + DAY));
+}
+
+/// In the middle of the day. The connection that is open ends as well.
+#[tokio::test]
+async fn a_clear_no_ends_it_at_once_and_for_good() {
+    let link = "RelayEnvironmentConnectNotAuthorizedError";
+    let auth = "RelayAuthInvalidError";
+    let closed = "RelayEnvironmentLinkUnavailableError";
+    for (status, no) in [
+        (403, of_link(link, "environment_link_not_found")),
+        (401, of_link(auth, "invalid_bearer")),
+        (503, of_link(closed, "managed_endpoint_not_configured")),
+    ] {
+        let what = no.to_string();
+        let out = Out::new().await;
+        out.goes_on().await;
+        out.service_is_there();
+        out.service_says(Some((status, no)));
+        let over = tokio::time::timeout(Duration::from_millis(20), out.machine.over()).await;
+        assert!(over.is_err(), "{what}: nobody has said it yet");
+        out.stage.there.later(NEXT);
+        out.stays_out(&what).await;
+        let over = tokio::time::timeout(PATIENCE, out.machine.over()).await;
+        assert!(over.is_ok(), "{what}: it stays connected");
+        assert_eq!(out.asks(), 1, "{what}");
+        out.is_forgotten(&what).await;
+    }
+}
+
+#[tokio::test]
+async fn a_no_of_the_machine_ends_it_too() {
+    let out = Out::new().await;
+    out.goes_on().await;
+    let no = json!({"_tag": "EnvironmentAuthInvalidError", "code": "auth_invalid",
+        "reason": "invalid_credential", "traceId": "t"});
+    *out.stage.there.on_outage.lock().expect("the answer") = Some((401, no));
+    out.stage.there.later(NEXT);
+    out.stays_out("the machine says no").await;
+    out.is_forgotten("the machine said no").await;
+}
+
+#[tokio::test]
+async fn a_list_of_the_account_without_the_machine_ends_it() {
+    let out = Out::new().await;
+    out.goes_on().await;
+    out.account.refresh();
+    asked(&out.account).await;
+    assert!(out.account.let_in_until(MACHINE).is_some(), "it is in it");
+    // Nothing is asked again so soon after a clean answer, unless a person asks.
+    out.stage.there.unlinked.store(true, Ordering::SeqCst);
+    out.stage.there.later(60);
+    out.account.refresh();
+    asked(&out.account).await;
+    let over = tokio::time::timeout(PATIENCE, out.machine.over()).await;
+    assert!(over.is_ok(), "it stays connected");
+    out.is_forgotten("taken out of the account").await;
+}
+
+/// The page of a hotel, a redirect or a no that says nothing of this device: the machine is not asked.
+/// Nothing is forgotten either.
+#[tokio::test]
+async fn an_answer_that_is_neither_does_not_count_as_out() {
+    let out = Out::new().await;
+    out.stage.there.later(HOUR);
+    for (status, body) in [
+        (200, json!("<html>")),
+        (302, json!("<html>")),
+        (403, json!("<html>")),
+        (404, json!({})),
+        (429, json!({})),
+    ] {
+        out.service_says(Some((status, body)));
+        out.stays_out(&format!("a {status}")).await;
+        assert_eq!(out.asks(), 0, "{status}");
+    }
+    // A page of something in front of the service that is broken.
+    out.service_says(Some((502, json!("<html>"))));
+    out.gets_in("a 502").await;
+    assert_eq!(out.asks(), 1);
+}
+
+/// It is only this device that does not reach the service.
+#[tokio::test]
+async fn the_machine_has_the_say_whether_the_service_is_out() {
+    let out = Out::new().await;
+    out.stage.there.finds_out.store(false, Ordering::SeqCst);
+    out.service_is_out();
+    out.stage.there.later(HOUR);
+    let refusal = out.stays_out("the service is there").await;
+    assert_eq!(out.asks(), 1);
+    assert!(refusal.to_string().contains("Talia Connect"), "{refusal}");
+    out.stage.there.finds_out.store(true, Ordering::SeqCst);
+    out.gets_in("now it is out").await;
+    out.stage.there.finds_out.store(false, Ordering::SeqCst);
+    out.stage.there.later(NEXT);
+    out.stays_out("and there again").await;
+}
+
+#[tokio::test]
+async fn an_older_machine_goes_on_as_before() {
+    let out = Out::with(Stage::new().await).await;
+    out.service_is_out();
+    out.stage.there.later(HOUR);
+    out.stays_out("an older machine").await;
+    assert_eq!(out.asks(), 0);
+    assert!(!out.on_disk().await);
+}
+
+/// Each address has a session of its own, and one without gets none now.
+#[tokio::test]
+async fn an_address_that_was_never_used_opens_nothing() {
+    let out = Out::new().await;
+    out.service_is_out();
+    let machine = out.stage.machine(&out.account).await;
+    let here = near(&out.stage.there.machine).replace("http://", "");
+    let port = here.rsplit_once(':').expect("a port").1;
+    let there = here.parse().expect("an address");
+    out.stage.trust.lead("other.example", &[there]);
+    let looked = out.stage.times("machine/.well-known/t3/environment");
+    let other = at(&machine, &format!("http://other.example:{port}"));
+    assert!(other.pass().await.is_err());
+    let after = out.stage.times("machine/.well-known/t3/environment");
+    assert_eq!(after, looked + 1, "it is there");
+    assert_eq!(out.asks(), 0);
+    // Nor does the address of the account, which is the tunnel.
+    assert!(machine.pass().await.is_err());
+    assert_eq!(out.asks(), 0);
+}
+
+#[tokio::test]
+async fn what_it_goes_by_leaves_with_the_machine_and_with_the_sign_in() {
+    let out = Out::new().await;
+    out.goes_on().await;
+    out.account.forget_machine(MACHINE);
+    out.is_forgotten("removed here").await;
+
+    let out = Out::new().await;
+    out.goes_on().await;
+    assert!(out.stage.file().contains(VOUCHED));
+    out.account.sign_out();
+    let over = tokio::time::timeout(PATIENCE, out.machine.over()).await;
+    assert!(over.is_ok(), "it stays connected");
+    out.stays_out("signed out").await;
+    assert!(!out.on_disk().await);
+}

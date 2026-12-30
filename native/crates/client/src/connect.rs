@@ -22,6 +22,7 @@ mod device;
 pub(crate) mod guide;
 mod link;
 mod machine;
+mod outage;
 mod place;
 mod proof;
 mod refusal;

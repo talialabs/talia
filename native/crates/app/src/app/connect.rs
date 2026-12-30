@@ -20,6 +20,7 @@ use talia_native_client::connect::{
     over_connect,
 };
 use talia_native_client::first_run::{Marker, Status};
+use talia_native_client::time::{self, Millis};
 use talia_native_client::{Adopted, InUse, Left, Machine, Session};
 
 use super::add_way::GONE;
@@ -99,12 +100,28 @@ pub struct State {
     left: Option<(Sender<Gone>, Receiver<Gone>)>,
     /// Machines with a way over the account that its list did not have at the last look.
     unlisted: HashSet<String>,
+    /// For a scene, which has no account: a machine that lets this device in without the service, and
+    /// until when.
+    without: Option<(String, Millis)>,
 }
 
 impl State {
     /// For a scene, which has no account.
     pub(crate) fn shows(&mut self, sign_in: SignIn) {
         self.seen = Some(sign_in);
+    }
+
+    pub(crate) fn shows_without(&mut self, environment_id: &str, until: Millis) {
+        self.without = Some((environment_id.to_owned(), until));
+    }
+
+    /// Until when the machine lets this device in although Talia Connect cannot be reached.
+    fn let_in_until(&self, environment_id: &str) -> Option<Millis> {
+        if let Some(account) = &self.account {
+            return account.let_in_until(environment_id);
+        }
+        let (machine, until) = self.without.as_ref()?;
+        (machine == environment_id).then_some(*until)
     }
 
     /// Where the account has a machine.
@@ -874,6 +891,15 @@ impl App {
     pub(super) fn removed_by_person(&mut self, environment_id: &str) -> Option<String> {
         self.connect.removed.push(environment_id.to_owned());
         self.connect.of.clone()
+    }
+
+    /// What is said at a machine that lets this device in although Talia Connect cannot be reached.
+    pub(crate) fn without_connect(&self, environment_id: &str) -> Option<String> {
+        let until = self.connect.let_in_until(environment_id)?;
+        let until = time::end(until, self.time());
+        Some(format!(
+            "Talia Connect cannot be reached. This machine lets this device in without it until {until}."
+        ))
     }
 
     pub(crate) fn in_account(&self, environment_id: &str) -> InAccount {

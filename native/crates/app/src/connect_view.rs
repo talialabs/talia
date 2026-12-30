@@ -780,6 +780,8 @@ fn registered(look: &Look, app: &App, listed: &Listed) -> El {
         )
     };
     let question = asked.then(|| question(look, &id, &label, going));
+    let without = app.without_connect(&id);
+    let without = without.map(|words| small(look, words).key(format!("connect-without:{id}")));
     col()
         .key(format!("connect-registered:{id}"))
         .role("listitem")
@@ -801,6 +803,7 @@ fn registered(look: &Look, app: &App, listed: &Listed) -> El {
                 )
                 .children((!asked).then_some(ask)),
         )
+        .children(without)
         .children(question)
 }
 

@@ -488,6 +488,13 @@ fn entry(
         .children(update.below)
         .children(routes)
         .children(permissions)
+        .children(app.without_connect(id).map(|words| {
+            text(words)
+                .key(format!("machine-without-connect:{id}"))
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+        }))
         .children(why.map(|(screen, why)| said_why(look, screen, id, why, refused)))
         .children(shut.map(|own| {
             let try_again = || {

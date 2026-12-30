@@ -1,0 +1,429 @@
+//! While the account service is out: a machine goes on letting this device in at the addresses that
+//! it told itself, for a day after the service last vouched for this device there. Not upstream's;
+//! the other half, and all of the limits, are in the machine (`crates/talia-auth/src/outage.rs`).
+//!
+//! What this keeps is the last session that each address gave for a yes of the service, beside the
+//! sign-in and as well guarded ([`crate::store::connect`]). The machine gives the next one for it
+//! and for a proof of this device's key, and only when it finds the service out itself.
+//!
+//! A clear no counts at once: whatever is kept for the machine goes, and what it gave without the
+//! service since is not used any more, also where a connection is open with it.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::{oneshot, watch};
+
+use super::account::{Account, Inner, SignIn, lock};
+use super::device::TURN;
+use super::refusal::{Heard, Refusal};
+use crate::store::Store;
+use crate::store::connect::{Lasting, Trouble};
+use crate::time::Millis;
+
+/// How long after the service's yes a session is of any use. The machine counts it, too.
+pub(super) const DAY: Millis = 24 * 60 * 60 * 1000;
+
+/// What the disk has to be told.
+#[derive(Clone)]
+enum Change {
+    Keep(Lasting),
+    Forget(String),
+    /// These machines are in the account, and no others.
+    Only(HashSet<String>),
+}
+
+impl Change {
+    fn apply(&self, all: &mut Vec<Lasting>) {
+        match self {
+            Self::Keep(session) => {
+                all.retain(|one| !is_for_same(one, session));
+                all.push(session.clone());
+            }
+            Self::Forget(machine) => all.retain(|one| one.environment_id != *machine),
+            Self::Only(machines) => all.retain(|one| machines.contains(&one.environment_id)),
+        }
+    }
+
+    /// Whether nothing is left of `before` once this is done.
+    fn covers(&self, before: &Self) -> bool {
+        match (self, before) {
+            (Self::Keep(session), Self::Keep(before)) => is_for_same(before, session),
+            (Self::Forget(machine), Self::Keep(before)) => before.environment_id == *machine,
+            (Self::Forget(machine), Self::Forget(before)) => before == machine,
+            (Self::Only(machines), Self::Keep(before)) => {
+                !machines.contains(&before.environment_id)
+            }
+            _ => false,
+        }
+    }
+}
+
+fn is_for_same(one: &Lasting, other: &Lasting) -> bool {
+    one.environment_id == other.environment_id && one.origin == other.origin
+}
+
+/// That a session was given without the service.
+#[derive(Clone, Copy)]
+pub(super) struct Without {
+    /// When the machine lets this device in no longer.
+    pub(super) until: Millis,
+    /// How many noes there had been before it was asked for.
+    pub(super) since: u64,
+}
+
+#[derive(Default)]
+struct Seen {
+    /// What is not on the disk yet, in turn.
+    waits: Vec<Change>,
+    /// For which machines the disk has something. None: nobody has looked.
+    kept: Option<HashSet<String>>,
+    /// Which machines let this device in without the service now, and until when.
+    until: HashMap<String, Millis>,
+    noes: u64,
+    /// The number of the last no to everything, and to each machine.
+    to_all: u64,
+    to: HashMap<String, u64>,
+}
+
+impl Seen {
+    fn waits(&mut self, change: Change) {
+        self.waits.retain(|before| !change.covers(before));
+        self.waits.push(change);
+    }
+
+    fn no(&mut self, machine: &str) {
+        self.noes += 1;
+        self.to.insert(machine.to_owned(), self.noes);
+        self.until.remove(machine);
+        self.waits(Change::Forget(machine.to_owned()));
+    }
+
+    fn no_to_all(&mut self) {
+        self.noes += 1;
+        self.to_all = self.noes;
+        self.until.clear();
+        self.waits = vec![Change::Only(HashSet::new())];
+    }
+
+    /// False when all that is known of is among `machines`.
+    fn only(&mut self, machines: HashSet<String>) -> bool {
+        let known = self.kept.iter().flatten().chain(self.until.keys());
+        let gone: HashSet<String> = known
+            .filter(|one| !machines.contains(*one))
+            .cloned()
+            .collect();
+        let waits = self.waits.iter().any(|change| match change {
+            Change::Keep(session) => !machines.contains(&session.environment_id),
+            _ => false,
+        });
+        if gone.is_empty() && self.kept.is_some() && !waits {
+            return false;
+        }
+        for machine in &gone {
+            self.noes += 1;
+            self.to.insert(machine.clone(), self.noes);
+            self.until.remove(machine);
+        }
+        self.waits(Change::Only(machines));
+        true
+    }
+
+    fn holds(&self, machine: &str, since: u64) -> bool {
+        self.to_all <= since && self.to.get(machine).is_none_or(|no| *no <= since)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Outage {
+    seen: Mutex<Seen>,
+    /// Held while the disk is read and written: once at a time.
+    disk: tokio::sync::Mutex<()>,
+    /// There was a no.
+    noes: watch::Sender<()>,
+}
+
+impl Outage {
+    /// The sign-in is over, and what was kept with it goes from the disk with it.
+    pub(super) fn signed_out(&self) {
+        let mut seen = lock(&self.seen);
+        seen.no_to_all();
+        seen.waits.clear();
+        seen.kept = None;
+        drop(seen);
+        self.noes.send_replace(());
+    }
+
+    /// Whether nobody has said no to what `machine` gave without the service.
+    pub(super) fn holds(&self, machine: &str, without: Without) -> bool {
+        lock(&self.seen).holds(machine, without.since)
+    }
+
+    pub(super) fn noes(&self) -> watch::Receiver<()> {
+        self.noes.subscribe()
+    }
+}
+
+/// Makes the changes, and says what there is then.
+fn written(
+    store: &Store,
+    place: &str,
+    sign_in: &str,
+    now: Millis,
+    changes: &[Change],
+) -> Result<Vec<Lasting>, Trouble> {
+    if changes.is_empty() {
+        // Without the lock, which another machine's renewal can hold for as long as the service is
+        // silent. The file is there whole at any time.
+        let mut all = store.lasting(place, sign_in)?;
+        all.retain(|one| one.until > now);
+        return Ok(all);
+    }
+    let held = store.hold_connect(TURN)?;
+    let before = store.lasting(place, sign_in)?;
+    let mut all = before.clone();
+    all.retain(|one| one.until > now);
+    for change in changes {
+        change.apply(&mut all);
+    }
+    if all != before {
+        held.keep_lasting(place, sign_in, &all)?;
+    }
+    Ok(all)
+}
+
+impl Account {
+    /// Until when at most the machine lets this device in although Talia Connect cannot be reached.
+    /// None while it does not go by that.
+    #[must_use]
+    pub fn let_in_until(&self, environment_id: &str) -> Option<Millis> {
+        let until = lock(&self.inner().outage.seen)
+            .until
+            .get(environment_id)
+            .copied()?;
+        (until > self.inner().asker.world.now()).then_some(until)
+    }
+
+    /// The person removed this machine from this device: nothing that opens it stays here.
+    pub fn forget_machine(&self, environment_id: &str) {
+        let inner = self.inner();
+        inner.says_no(inner.turn(), environment_id);
+    }
+}
+
+impl Inner {
+    /// Changes what is known, unless the sign-in it was heard under is over, and has it written.
+    fn notes(self: &Arc<Self>, turn: u64, change: impl FnOnce(&mut Seen)) -> bool {
+        let noted = self.during(turn, || {
+            change(&mut lock(&self.outage.seen));
+            true
+        });
+        if noted {
+            let inner = Arc::clone(self);
+            self.runs(async move {
+                inner.write_lasting().await;
+            });
+        }
+        noted
+    }
+
+    /// `session` was given for a yes of the service.
+    pub(super) fn vouched(self: &Arc<Self>, turn: u64, session: Lasting) {
+        let mut was_shown = false;
+        self.notes(turn, |seen| {
+            was_shown = seen.until.remove(&session.environment_id).is_some();
+            seen.waits(Change::Keep(session));
+        });
+        if was_shown {
+            (self.wake)();
+        }
+    }
+
+    /// The service, the machine or the person does not want this device to use the machine.
+    pub(super) fn says_no(self: &Arc<Self>, turn: u64, machine: &str) {
+        if self.notes(turn, |seen| seen.no(machine)) {
+            self.outage.noes.send_replace(());
+            (self.wake)();
+        }
+    }
+
+    /// These are the machines of the account.
+    pub(super) fn has_only(self: &Arc<Self>, turn: u64, machines: HashSet<String>) {
+        let mut gone = false;
+        let is_new = self.during(turn, || {
+            gone = lock(&self.outage.seen).only(machines);
+            gone
+        });
+        if is_new && self.notes(turn, |_| {}) {
+            self.outage.noes.send_replace(());
+            (self.wake)();
+        }
+    }
+
+    /// What the service refused, about `machine` if it was asked about one.
+    pub(super) fn hears(self: &Arc<Self>, turn: u64, machine: Option<&str>, refusal: &Refusal) {
+        match (refusal.heard, machine) {
+            (Some(Heard::NoToAll), _) => {
+                if self.notes(turn, Seen::no_to_all) {
+                    self.outage.noes.send_replace(());
+                    (self.wake)();
+                }
+            }
+            (Some(Heard::No), Some(machine)) => self.says_no(turn, machine),
+            (Some(Heard::No | Heard::Out) | None, _) => {}
+        }
+    }
+
+    /// The machine lets this device in without the service until then, or not now.
+    pub(super) fn goes_on(&self, turn: u64, machine: &str, until: Option<Millis>) {
+        let news = self.during(turn, || {
+            let mut seen = lock(&self.outage.seen);
+            let before = match until {
+                Some(until) => seen.until.insert(machine.to_owned(), until),
+                None => seen.until.remove(machine),
+            };
+            before != until
+        });
+        if news {
+            (self.wake)();
+        }
+    }
+
+    /// The last session that the machine gave at `origin` for a yes of the service, to the key with
+    /// this thumbprint, and how many noes there had been before this looked.
+    pub(super) async fn lasting(
+        self: &Arc<Self>,
+        turn: u64,
+        machine: &str,
+        (origin, key): (&str, &str),
+    ) -> Option<(Lasting, u64)> {
+        let since = lock(&self.outage.seen).noes;
+        let (tell, told) = oneshot::channel();
+        let inner = Arc::clone(self);
+        self.runs(async move {
+            let _ = tell.send(inner.write_lasting().await);
+        });
+        let all = told.await.ok()??;
+        self.same(turn).ok()?;
+        let mut all = all.into_iter();
+        let one =
+            all.find(|one| one.environment_id == machine && one.origin == origin && one.key == key);
+        one.map(|one| (one, since))
+    }
+
+    /// Writes down what waits, and says what the disk has then. None when that is not known: then
+    /// nothing of it is used, and what waits is written at the next occasion. Only on the account's
+    /// own thread, so that it is not cut off.
+    async fn write_lasting(&self) -> Option<Vec<Lasting>> {
+        let _one = self.outage.disk.lock().await;
+        let turn = self.turn();
+        let mut found = None;
+        self.during(turn, || {
+            if let SignIn::In { id, .. } = self.shown_now() {
+                let changes = std::mem::take(&mut lock(&self.outage.seen).waits);
+                found = Some((id, changes));
+            }
+            true
+        });
+        let (sign_in, changes) = found?;
+        let (store, place) = (self.store.clone(), self.asker.place.name());
+        let now = self.asker.world.now();
+        let done = tokio::task::spawn_blocking(move || {
+            let all = written(&store, &place, &sign_in, now, &changes);
+            (changes, all)
+        });
+        let (mut changes, all) = done.await.ok()?;
+        self.during(turn, || {
+            let mut seen = lock(&self.outage.seen);
+            if let Ok(all) = &all {
+                let machines = all.iter().map(|one| one.environment_id.clone());
+                seen.kept = Some(machines.collect());
+            } else {
+                changes.append(&mut seen.waits);
+                seen.waits = changes;
+            }
+            true
+        });
+        all.ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(machine: &str, origin: &str, until: Millis) -> Lasting {
+        Lasting {
+            environment_id: machine.to_owned(),
+            origin: origin.to_owned(),
+            key: "a key".to_owned(),
+            token: "made-up".into(),
+            until,
+        }
+    }
+
+    fn after(changes: &[Change]) -> Vec<(String, String, Millis)> {
+        let mut all = Vec::new();
+        for change in changes {
+            change.apply(&mut all);
+        }
+        all.into_iter()
+            .map(|one| (one.environment_id, one.origin, one.until))
+            .collect()
+    }
+
+    #[test]
+    fn what_waits_is_no_more_than_is_needed_and_comes_to_the_same() {
+        let only = |all: &[&str]| Change::Only(all.iter().map(|one| (*one).to_owned()).collect());
+        let changes = [
+            Change::Keep(session("a", "one", 1)),
+            Change::Keep(session("a", "two", 1)),
+            Change::Keep(session("b", "one", 1)),
+            Change::Keep(session("a", "one", 2)),
+            Change::Forget("a".to_owned()),
+            Change::Keep(session("a", "two", 3)),
+            Change::Keep(session("c", "one", 1)),
+            only(&["a", "c"]),
+            Change::Forget("a".to_owned()),
+            Change::Keep(session("a", "one", 4)),
+        ];
+        for count in 0..=changes.len() {
+            let mut seen = Seen::default();
+            for change in &changes[..count] {
+                seen.waits(change.clone());
+            }
+            assert_eq!(after(&seen.waits), after(&changes[..count]), "{count}");
+            assert!(seen.waits.len() <= 5, "{count}");
+        }
+    }
+
+    #[test]
+    fn a_no_ends_what_was_asked_for_before_it_and_nothing_later() {
+        let mut seen = Seen::default();
+        let before = seen.noes;
+        assert!(seen.holds("a", before));
+        seen.no("a");
+        assert!(!seen.holds("a", before) && seen.holds("b", before));
+        let between = seen.noes;
+        assert!(seen.holds("a", between));
+        seen.no_to_all();
+        assert!(!seen.holds("a", between) && !seen.holds("b", between));
+        assert!(seen.holds("a", seen.noes));
+    }
+
+    #[test]
+    fn a_list_that_has_all_of_them_changes_nothing() {
+        let list = |all: &[&str]| all.iter().map(|one| (*one).to_owned()).collect();
+        let mut seen = Seen::default();
+        // Nobody has looked at the disk.
+        assert!(seen.only(list(&["a"])));
+        seen.waits.clear();
+        seen.kept = Some(list(&["a"]));
+        assert!(!seen.only(list(&["a", "b"])));
+        assert!(seen.waits.is_empty());
+        let since = seen.noes;
+        seen.until.insert("a".to_owned(), 1);
+        assert!(seen.only(list(&["b"])));
+        assert!(!seen.holds("a", since) && seen.until.is_empty());
+    }
+}

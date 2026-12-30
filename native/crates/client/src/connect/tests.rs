@@ -28,6 +28,8 @@ use crate::transport::Trust;
 
 mod by_address;
 mod links;
+/// The account service is out, and the machine lets this device in without it.
+mod outage;
 mod requests;
 /// Connections that are used for more than one request.
 mod reused;

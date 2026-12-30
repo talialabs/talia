@@ -188,6 +188,9 @@ impl Account {
                 return;
             }
         };
+        // One that is not in the account any more is not opened without the service either.
+        let machines = listed.iter().map(|one| one.environment_id.clone());
+        inner.has_only(turn, machines.collect());
         inner.tells(turn, |kept| {
             let shown = Arc::make_mut(&mut kept.shown);
             let mut before = std::mem::take(&mut shown.machines);

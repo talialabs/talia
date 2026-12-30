@@ -41,6 +41,18 @@ pub(super) enum Shut {
     Unconfirmed,
 }
 
+/// What came of a question to the service, as far as it says whether this device may go on without it
+/// ([`super::outage`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Heard {
+    /// Nothing, or that the service itself is broken. Whether that is so the machine finds out.
+    Out,
+    /// It does not let this device do what was asked, with the machine that was asked about.
+    No,
+    /// It lets this device do nothing at all.
+    NoToAll,
+}
+
 impl Shut {
     pub(super) fn words(self) -> &'static str {
         match self {
@@ -69,6 +81,8 @@ pub struct Refusal {
     pub(super) full: Option<u32>,
     /// The sign-in of this app is over at the service.
     pub(super) shut: Option<Shut>,
+    /// None: it says nothing of that, as the answer of something in between.
+    pub(super) heard: Option<Heard>,
     /// Where it failed and why.
     stop: Stop,
     /// For whoever approves this device.
@@ -104,6 +118,7 @@ impl Refusal {
             bad_token: false,
             full: None,
             shut: None,
+            heard: None,
             stop: Stop::at(Hop::Device),
             code: None,
         }
@@ -111,6 +126,14 @@ impl Refusal {
 
     pub(super) fn at(self, stop: Stop) -> Self {
         Self { stop, ..self }
+    }
+
+    /// The service is out, as far as this device can see.
+    pub(super) fn out(self) -> Self {
+        Self {
+            heard: Some(Heard::Out),
+            ..self
+        }
     }
 
     pub(super) fn signed_out() -> Self {
@@ -132,6 +155,7 @@ impl Refusal {
                 format!("Could not reach Talia Connect. {NETWORK}"),
             )
             .at(Stop::at(Hop::Service).class(Class::Unreachable))
+            .out()
         }
     }
 
@@ -140,6 +164,7 @@ impl Refusal {
             short: Some("Talia Connect timed out. Try again."),
             ..Self::new(Kind::Later, "Talia Connect did not answer in time.")
                 .at(Stop::at(Hop::Service).class(Class::Unreachable))
+                .out()
         }
     }
 
@@ -187,6 +212,7 @@ impl Refusal {
                     && said.tag == "RelayAuthInvalidError"
                     && said.reason.as_deref() == Some("invalid_bearer"),
                 full: said.full(),
+                heard: said.heard(status),
                 stop: said.stop_of_service(),
                 trace: said.trace_id,
                 ..Self::new(kind, words)
@@ -207,6 +233,7 @@ impl Refusal {
             stop: Stop::at(Hop::Service)
                 .cause(Cause::ServiceError)
                 .status(status),
+            heard: (status >= 500).then_some(Heard::Out),
             ..Self::new(Kind::Later, words)
         }
     }
@@ -478,6 +505,26 @@ impl Said {
         })
     }
 
+    /// What the service says of this device, or of itself.
+    fn heard(&self, status: u16) -> Option<Heard> {
+        match (self.tag.as_str(), self.reason.as_deref()) {
+            ("RelayAuthInvalidError", _) => Some(Heard::NoToAll),
+            // It waits for the machine.
+            (
+                "RelayEnvironmentConnectNotAuthorizedError",
+                Some("managed_endpoint_allocation_not_ready"),
+            ) => None,
+            ("RelayEnvironmentConnectNotAuthorizedError", _) => Some(Heard::No),
+            // So a service that was closed for good answers, with 503 (patch 7 of `connect/service`).
+            ("RelayEnvironmentLinkUnavailableError", Some("managed_endpoint_not_configured")) => {
+                Some(Heard::No)
+            }
+            ("RelayInternalError", _) => (status >= 500).then_some(Heard::Out),
+            // The tunnel or the machine is away, or it was about a link: the service is there.
+            _ => None,
+        }
+    }
+
     /// Where the service says that it failed (`relayProtectedError`).
     fn stop_of_service(&self) -> Stop {
         let (service, tunnel) = (Stop::at(Hop::Service), Stop::at(Hop::Tunnel));
@@ -650,6 +697,60 @@ mod tests {
             offline("tunnel_released").map(str::to_owned),
             Some(named(&upstream["offline"]))
         );
+    }
+
+    /// Whether this device may ask the machine to go on without the service, and what ends that.
+    #[test]
+    fn only_a_silent_or_broken_service_is_out() {
+        let link = "RelayEnvironmentConnectNotAuthorizedError";
+        let heard = |status: u16, tag: &str, reason: &str| {
+            let body = json!({"_tag": tag, "reason": reason, "traceId": "t"});
+            Refusal::of_service(status, talia_json::stringify(&body).as_bytes()).heard
+        };
+        for (status, tag, reason, expected) in [
+            (
+                401,
+                "RelayAuthInvalidError",
+                "invalid_bearer",
+                Some(Heard::NoToAll),
+            ),
+            (403, link, "environment_link_not_found", Some(Heard::No)),
+            (403, link, "managed_endpoint_allocation_not_ready", None),
+            (500, "RelayInternalError", "x", Some(Heard::Out)),
+            (400, "RelayInternalError", "x", None),
+            (
+                503,
+                "RelayEnvironmentLinkUnavailableError",
+                "managed_endpoint_not_configured",
+                Some(Heard::No),
+            ),
+            (502, "RelayEnvironmentEndpointUnavailableError", "x", None),
+        ] {
+            assert_eq!(
+                heard(status, tag, reason),
+                expected,
+                "{status} {tag} {reason}"
+            );
+        }
+        for (status, expected) in [
+            (302, None),
+            (403, None),
+            (404, None),
+            (429, None),
+            (500, Some(Heard::Out)),
+            (503, Some(Heard::Out)),
+        ] {
+            assert_eq!(
+                Refusal::of_service(status, b"<html>").heard,
+                expected,
+                "{status}"
+            );
+        }
+        for silent in [NoAnswer::Silent, NoAnswer::Unreachable(String::new())] {
+            assert_eq!(silent.of_service().heard, Some(Heard::Out));
+        }
+        assert_eq!(Refusal::unreadable().heard, None);
+        assert_eq!(Refusal::signed_out().heard, None);
     }
 
     #[test]

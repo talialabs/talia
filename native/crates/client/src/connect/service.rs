@@ -284,7 +284,8 @@ impl Account {
             "/v1/environments/{}/status",
             path_part(&machine.environment_id)
         );
-        let body = inner.as_device(turn, FOR_STATUS, &path, None).await?;
+        let body = inner.as_device(turn, FOR_STATUS, &path, None).await;
+        let body = body.inspect_err(|no| inner.hears(turn, Some(&machine.environment_id), no))?;
         let said: Said = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
         let described = said.descriptor.as_ref();
         let right = said.environment_id == machine.environment_id
@@ -321,6 +322,7 @@ impl Account {
             .await?;
         let said: Value = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
         if said["ok"] == true {
+            self.inner().says_no(turn, environment_id);
             Ok(())
         } else {
             Err(Refusal::unreadable())
@@ -423,10 +425,12 @@ impl Inner {
         again: &mut bool,
     ) -> Result<String, Refusal> {
         if !(refusal.bad_token && std::mem::take(again)) {
+            self.hears(turn, None, &refusal);
             return Err(refusal);
         }
         let next = self.token(turn, Some(&token)).await?;
         if next == token {
+            self.hears(turn, None, &refusal);
             Err(refusal)
         } else {
             Ok(next)
@@ -560,9 +564,8 @@ impl Inner {
         let thumbprint = self.key().await?.thumbprint().to_owned();
         let path = format!("/v1/environments/{}/connect", path_part(environment_id));
         let body = json!({ "clientKeyThumbprint": thumbprint });
-        let body = self
-            .as_device(turn, FOR_CONNECT, &path, Some(&body))
-            .await?;
+        let body = self.as_device(turn, FOR_CONNECT, &path, Some(&body)).await;
+        let body = body.inspect_err(|no| self.hears(turn, Some(environment_id), no))?;
         let said: Connected = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
         if said.environment_id != environment_id {
             return Err(mixed_up());

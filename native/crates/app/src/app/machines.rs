@@ -1159,6 +1159,9 @@ impl App {
         (self.machines.removed).insert(environment_id.to_owned(), sent);
         // Trust goes with the press, whatever comes of the removal: paired again meanwhile or not.
         self.drop_pull_sharing(environment_id);
+        if let Some(account) = self.connect_account() {
+            account.forget_machine(environment_id);
+        }
         let id = environment_id.to_owned();
         let removed = id.clone();
         let made = self.machines.times_paired(&id);
