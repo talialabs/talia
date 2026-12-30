@@ -775,6 +775,8 @@ struct Link {
     asked: Option<Instant>,
     /// A ping is out.
     doubt: Option<Doubt>,
+    /// How many wakes there were on it.
+    wakes: u64,
     /// The server can stream what a command prints.
     follows_output: bool,
     pages: mpsc::UnboundedSender<Page>,
@@ -1194,6 +1196,7 @@ impl Worker {
             socket,
             capabilities,
             release,
+            cut,
         } = landed;
         if let Some(kept) = &mut self.kept {
             kept.reached(release.map(|release| format!("{release} {}", opened::subscription(""))));
@@ -1215,6 +1218,11 @@ impl Worker {
         // Only an attempt that follows at once goes on with it.
         if !matches!(ended, Ended::Stale) {
             self.spares.give_up();
+        }
+        // What was pressed is told as lost, or asked once more on the next one. The system would
+        // still send it, and a "Stop" that comes a minute late ends another turn.
+        if !matches!(ended, Ended::Closed | Ended::Switch(_)) {
+            cut.cut();
         }
         self.gate.close();
         drop(fresh);
@@ -1257,7 +1265,9 @@ impl Worker {
                 tokio::spawn(link.out.close());
                 Ok(Stayed::Switch(next, None))
             }
-            // Nothing more leaves on the old one: what may be asked twice is asked on the new one.
+            // What may be asked twice is asked on the new one. The old one is thrown away with what
+            // the system holds of it; what a program in between has (ssh, a tunnel) or the network
+            // cannot be called back.
             Ended::Replaced(next, tried) => Ok(Stayed::Switch(next, Some(tried))),
         }
     }
@@ -1368,14 +1378,18 @@ impl Worker {
     ) -> Result<(), Ended> {
         match frame {
             Some(Ok(Frame::Text(text))) => {
-                self.settle_doubt(link, Some(&text));
+                self.settle_doubt(link, None);
                 self.receive(link, &text).await
             }
             Some(Ok(Frame::Close(_))) | None => {
                 Err(self.broke(link, "The server closed the connection.".to_owned()))
             }
-            Some(Ok(_)) => {
-                self.settle_doubt(link, None);
+            Some(Ok(other)) => {
+                let mark = match &other {
+                    Frame::Pong(mark) => Some(&**mark),
+                    _ => None,
+                };
+                self.settle_doubt(link, mark);
                 Ok(())
             }
             Some(Err(error)) => Err(self.broke(link, error.to_string())),
@@ -1686,6 +1700,7 @@ impl Link {
             proven: false,
             asked: None,
             doubt: None,
+            wakes: 0,
             follows_output: false,
             pages,
         }

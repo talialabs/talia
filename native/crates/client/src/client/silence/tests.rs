@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use futures_util::SinkExt as _;
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::time::sleep;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::Role;
@@ -11,6 +12,7 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 use super::*;
 use crate::client::calls::tests::{Server, link, worker};
 use crate::client::outbox::tests::{asked, say};
+use crate::transport::Cut;
 
 const NEAR: &str = "http://192.168.1.10:3773";
 const FAR: &str = "https://desk.example.com";
@@ -42,6 +44,7 @@ async fn connection(worker: &Worker) -> (Landed, Server) {
         socket: WebSocketStream::from_raw_socket(near, Role::Client, None).await,
         capabilities: serde_json::from_value(json!({})).expect("capabilities"),
         release: None,
+        cut: Default::default(),
     };
     let server = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
     (landed, server)
@@ -67,6 +70,44 @@ async fn opens_in(worker: &mut Worker, after: Option<Duration>) -> (Arc<AtomicU3
         })
     }));
     (count, server)
+}
+
+/// Passes on what comes from one end to the other, so much later.
+fn carry(
+    mut from: impl AsyncRead + Unpin + Send + 'static,
+    mut to: impl AsyncWrite + Unpin + Send + 'static,
+    later: Duration,
+) {
+    let (queue, mut queued) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let mut bytes = vec![0; 16 * 1024];
+        while let Ok(length @ 1..) = from.read(&mut bytes).await {
+            let _ = queue.send((Instant::now() + later, bytes[..length].to_vec()));
+        }
+    });
+    tokio::spawn(async move {
+        while let Some((due, bytes)) = queued.recv().await {
+            tokio::time::sleep_until(due).await;
+            if to.write_all(&bytes).await.is_err() {
+                return;
+            }
+        }
+    });
+}
+
+/// A connection on which everything takes `turn` there and back.
+async fn delayed(turn: Duration) -> (Link, Server) {
+    let (near, near_far) = tokio::io::duplex(1 << 20);
+    let (far_near, far) = tokio::io::duplex(1 << 20);
+    let (from_client, to_client) = tokio::io::split(near_far);
+    let (from_server, to_server) = tokio::io::split(far_near);
+    carry(from_client, to_server, turn / 2);
+    carry(from_server, to_client, turn / 2);
+    let near: Box<dyn crate::transport::Stream> = Box::new(near);
+    let socket = WebSocketStream::from_raw_socket(near, Role::Client, None).await;
+    let server = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+    let pages = mpsc::unbounded_channel().0;
+    (Link::new(socket, Conversation::new(None), pages), server)
 }
 
 fn read(number: u64) -> Action {
@@ -173,7 +214,7 @@ async fn a_line_with_two_seconds_of_delay_is_not_taken_for_dead() {
             let turn = Duration::from_secs(2);
             let (mut worker, actions, _said) = worker_at(saved);
             let (_opened, _new) = opens_in(&mut worker, Some(turn * 2)).await;
-            let (mut link, mut server) = link().await;
+            let (mut link, mut server) = delayed(turn).await;
             let (_pages, mut incoming) = mpsc::unbounded_channel();
             server.send(Frame::text(PONG)).await.unwrap();
             let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
@@ -183,7 +224,12 @@ async fn a_line_with_two_seconds_of_delay_is_not_taken_for_dead() {
                     if let Some(wake) = wake {
                         actions.send(Action::Wake(wake)).unwrap();
                     }
-                    answers(&mut server, turn, Instant::now() + Duration::from_secs(7)).await;
+                    answers(
+                        &mut server,
+                        Duration::ZERO,
+                        Instant::now() + Duration::from_secs(7),
+                    )
+                    .await;
                 }
                 actions.send(Action::Close).unwrap();
             });
@@ -206,6 +252,81 @@ async fn where_no_other_connection_opens_the_line_has_its_fifteen_seconds() {
     });
     assert!(matches!(ended, Ended::Lost(_)));
     assert_eq!(millis(began), 15_000);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spares_that_do_not_open_are_tried_less_and_less() {
+    let (mut worker, actions, _said) = worker_at(FAR);
+    let (tries, mut tried) = mpsc::unbounded_channel();
+    worker.spares.made_up = Some(Box::new(move || {
+        tries.send(Instant::now()).unwrap();
+        let away = Err(Unopened::Failed("away".into()));
+        Box::pin(std::future::ready((away, Tried::default())))
+    }));
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    server.send(Frame::text(PONG)).await.unwrap();
+    let (ended, asked_at) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        sleep(Duration::from_millis(10)).await;
+        actions.send(read(1)).unwrap();
+        Instant::now()
+    });
+    assert!(matches!(ended, Ended::Lost(_)));
+    let mut after = Vec::new();
+    while let Ok(at) = tried.try_recv() {
+        after.push(at.duration_since(asked_at).as_millis());
+    }
+    assert_eq!(after, [1_500, 2_500, 4_500, 8_500]);
+}
+
+/// A large answer in the parts a server makes of it (48 KB), each of which takes three seconds.
+#[tokio::test(start_paused = true)]
+async fn a_large_answer_that_still_comes_is_waited_for() {
+    let (mut worker, actions, _said) = worker_at(FAR);
+    let (_opened, _new) = opens_in(&mut worker, Some(Duration::from_millis(100))).await;
+    let (near, near_far) = tokio::io::duplex(1 << 20);
+    let (far_near, far) = tokio::io::duplex(1 << 20);
+    let (from_client, mut to_client) = tokio::io::split(near_far);
+    let (mut from_server, to_server) = tokio::io::split(far_near);
+    carry(from_client, to_server, Duration::ZERO);
+    tokio::spawn(async move {
+        let mut bytes = vec![0; 1024];
+        while let Ok(length @ 1..) = from_server.read(&mut bytes).await {
+            // 16 KB a second.
+            sleep(Duration::from_secs(1) * u32::try_from(length).unwrap() / (16 * 1024)).await;
+            if to_client.write_all(&bytes[..length]).await.is_err() {
+                return;
+            }
+        }
+    });
+    let near: Box<dyn crate::transport::Stream> = Box::new(near);
+    let socket = WebSocketStream::from_raw_socket(near, Role::Client, None).await;
+    let mut server = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+    let mut link = Link::new(socket, Conversation::new(None), mpsc::unbounded_channel().0);
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    server.send(Frame::text(PONG)).await.unwrap();
+    let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        sleep(Duration::from_millis(100)).await;
+        actions.send(read(1)).unwrap();
+        let large = json!({"_tag": "Chunk", "requestId": "99", "values": ["x".repeat(480 * 1024)]});
+        let large = large.to_string();
+        let parts: Vec<_> = large.as_bytes().chunks(48 * 1024).collect();
+        for (at, part) in parts.iter().enumerate() {
+            let part = std::str::from_utf8(part).unwrap();
+            let more = if at + 1 < parts.len() { "\u{1e}" } else { "" };
+            server
+                .send(Frame::text(format!("{more}{part}")))
+                .await
+                .unwrap();
+        }
+        // More is asked while it comes.
+        for number in 2..12 {
+            sleep(Duration::from_millis(2_900)).await;
+            actions.send(read(number)).unwrap();
+        }
+        actions.send(Action::Close).unwrap();
+    });
+    assert!(matches!(ended, Ended::Closed));
 }
 
 /// A cold server that has not said anything yet, and one that says nothing on any connection.
@@ -238,8 +359,8 @@ async fn after_a_sleep_another_connection_takes_over_as_soon_as_it_is_open() {
     let (mut link, mut server) = link().await;
     let (_pages, mut incoming) = mpsc::unbounded_channel();
     // From before the sleep: it says nothing of the line now.
-    let old = json!({"_tag": "Chunk", "requestId": "99", "values": []});
-    say(&mut server, old).await;
+    server.send(Frame::text(PONG)).await.unwrap();
+    server.send(Frame::Pong(vec![0; 8].into())).await.unwrap();
     let began = Instant::now();
     actions.send(Action::Wake(Wake::Slept)).unwrap();
     let ended = worker.converse(&mut link, &mut incoming).await;
@@ -271,6 +392,7 @@ async fn a_message_on_a_dead_line_goes_over_with_its_id_and_a_press_does_not() {
     let (mut worker, actions, mut said) = worker_at(FAR);
     let (_opened, mut new) = opens_in(&mut worker, Some(Duration::from_millis(100))).await;
     let (first, mut old) = connection(&worker).await;
+    let (first_cut, next_cut) = (first.cut.clone(), Cut::default());
     let press = Call::command(json!({"type": "thread.delete", "threadId": "t"}));
     let sent = async {
         old.send(Frame::text(PONG)).await.unwrap();
@@ -329,7 +451,12 @@ async fn a_message_on_a_dead_line_goes_over_with_its_id_and_a_press_does_not() {
             worker.publisher.borrow().connection,
             State::Connected { .. }
         ));
-        assert!(worker.stay(*next, Some(tried)).await.is_err());
+        // Nothing of it comes later, and what is closed as usual still leaves.
+        assert!(first_cut.is_cut());
+        let mut next = *next;
+        next.cut = next_cut.clone();
+        assert!(worker.stay(next, Some(tried)).await.is_err());
+        assert!(!next_cut.is_cut());
     };
     tokio::join!(stays, sent);
     assert!(said.try_recv().is_err());

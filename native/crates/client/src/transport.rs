@@ -6,8 +6,10 @@
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::pin::pin;
+use std::pin::{Pin, pin};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use rustls::client::WebPkiServerVerifier;
@@ -18,7 +20,7 @@ use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{CertificateError, ClientConfig, RootCertStore};
 use rustls_platform_verifier::Verifier;
 use socket2::{SockRef, TcpKeepalive};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpStream, lookup_host};
 use tokio_rustls::TlsConnector;
 use url::Url;
@@ -27,6 +29,76 @@ use url::Url;
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
+
+/// Has a connection thrown away with what the system still holds of it, once it is let go of. Closed
+/// as usual, all that was written goes on to the other end, however much later that hears again.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Cut(Arc<AtomicBool>);
+
+impl Cut {
+    pub(crate) fn cut(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_cut(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// A connection that ends as its [`Cut`] says.
+struct Line {
+    socket: TcpStream,
+    cut: Cut,
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        if self.cut.is_cut() {
+            // Else it is closed as usual.
+            let _ = SockRef::from(&self.socket).set_linger(Some(Duration::ZERO));
+        }
+    }
+}
+
+impl AsyncRead for Line {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        into: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.socket).poll_read(context, into)
+    }
+}
+
+impl AsyncWrite for Line {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.socket).poll_write(context, bytes)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.socket).poll_write_vectored(context, bytes)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.socket.is_write_vectored()
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.socket).poll_flush(context)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.socket).poll_shutdown(context)
+    }
+}
 
 /// Where distributions keep the certificates they trust: Debian, Fedora, openSUSE, Arch and Alpine.
 const BUNDLES: [&str; 4] = [
@@ -304,22 +376,32 @@ fn port_of(url: &Url) -> u16 {
 
 /// Connects to the host and port of an `http`, `https`, `ws` or `wss` address.
 pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>> {
+    let (stream, _) = open_to_cut(url, trust).await?;
+    Ok(stream)
+}
+
+/// [`open`], with what has the connection thrown away in the end.
+pub(crate) async fn open_to_cut(url: &Url, trust: &Trust) -> io::Result<(Box<dyn Stream>, Cut)> {
     let encrypted = match url.scheme() {
         "https" | "wss" => true,
         "http" | "ws" => false,
         _ => return Err(io::ErrorKind::Unsupported.into()),
     };
     let host = host_of(url);
-    let socket = dial(&host, port_of(url), trust.over, trust).await?;
+    let cut = Cut::default();
+    let socket = Line {
+        socket: dial(&host, port_of(url), trust.over, trust).await?,
+        cut: cut.clone(),
+    };
     #[cfg(test)]
     let encrypted = encrypted && !trust.bare;
     if !encrypted {
-        return Ok(Box::new(socket));
+        return Ok((Box::new(socket), cut));
     }
     let name = ServerName::try_from(host).map_err(io::Error::other)?;
     let connector = TlsConnector::from(trust.config()?);
     let secured = connector.connect(name, socket).await.map_err(in_words)?;
-    Ok(Box::new(secured))
+    Ok((Box::new(secured), cut))
 }
 
 /// A connection that goes `over` this alone. Nothing was sent on it.
@@ -570,6 +652,36 @@ mod tests {
         }
         let socket = dial("desk", there.port(), None, &trust).await;
         assert!(hold_to("no-such-one", &socket.expect("a connection")).is_err());
+    }
+
+    /// The other end does not read, so that most of what is written waits in the system.
+    #[tokio::test]
+    async fn what_a_cut_connection_had_not_sent_is_never_sent() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("a port");
+        let there = listener.local_addr().expect("an address");
+        let url = Url::parse(&format!("http://{there}")).expect("an address");
+        for is_cut in [false, true] {
+            let opened = open_to_cut(&url, &Trust::default()).await;
+            let (mut socket, cut) = opened.expect("a connection");
+            let (mut server, _) = listener.accept().await.expect("the other end");
+            let piece = vec![7; 64 * 1024];
+            let mut sent = 0;
+            let full = Duration::from_millis(200);
+            while let Ok(wrote) = tokio::time::timeout(full, socket.write(&piece)).await {
+                sent += wrote.expect("it is open");
+            }
+            if is_cut {
+                cut.cut();
+            }
+            drop(socket);
+            let mut came = Vec::new();
+            let ended = server.read_to_end(&mut came).await;
+            assert_eq!(ended.is_err(), is_cut);
+            assert_eq!(came.len() < sent, is_cut, "{} of {sent}", came.len());
+        }
     }
 
     #[cfg(unix)]

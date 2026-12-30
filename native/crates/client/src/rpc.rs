@@ -138,11 +138,6 @@ impl Conversation {
         r#"{"_tag":"Ping"}"#.to_owned()
     }
 
-    /// The answer to it. A server also says it by itself when it has long said nothing.
-    pub(crate) fn is_pong(frame: &str) -> bool {
-        frame.len() < 64 && frame.contains(r#""_tag":"Pong""#)
-    }
-
     /// # Errors
     /// When the frame is not one of the protocol: the socket is of no more use.
     pub fn receive(&mut self, frame: &str) -> Result<Received, String> {

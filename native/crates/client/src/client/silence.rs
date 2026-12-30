@@ -14,8 +14,10 @@
 use std::pin::Pin;
 
 use futures_util::FutureExt as _;
+use tokio_tungstenite::tungstenite::Bytes;
 
 use super::*;
+use crate::routes::Plan;
 
 /// The web app's: a `Ping` after this long without a frame…
 const PING_AFTER: Duration = Duration::from_secs(10);
@@ -33,7 +35,9 @@ const SPARE_AFTER_SLEEP: Duration = Duration::from_millis(150);
 /// Beyond the network at home one lost packet can hold up a live socket for a second
 /// (`REMOTE_SILENT_SOCKET_AFTER`).
 const FAR_SILENT: Duration = Duration::from_millis(2_500);
-/// A spare that did not open is tried again after this long (`SILENT_SOCKET_RECHECK_EVERY`).
+/// A spare that did not open is tried again after this long (`SILENT_SOCKET_RECHECK_EVERY`), and
+/// then after twice that and so on: where upstream only asks the host who it is, this may ask the
+/// account service.
 const SPARE_AGAIN: Duration = Duration::from_secs(1);
 /// One that is open for longer may be dead itself.
 const SPARE_KEPT: Duration = Duration::from_secs(10);
@@ -55,9 +59,11 @@ pub(super) struct Doubt {
     spare_at: Option<Instant>,
     /// An open spare takes over from then on. None: there is to be none.
     sure_at: Option<Instant>,
-    /// What comes before that may have waited on this machine since before the wake. Only the answer
-    /// to the ping counts.
-    old_until: Option<Instant>,
+    /// What comes before that may have waited on this machine since before the wake, a server's own
+    /// `Pong` too. Only the answer to this wake's ping counts, by its bytes.
+    old_until: Option<(Instant, [u8; 8])>,
+    /// How many spares did not open.
+    failed: u32,
 }
 
 impl Doubt {
@@ -69,6 +75,7 @@ impl Doubt {
             spare_at: None,
             sure_at: None,
             old_until: None,
+            failed: 0,
         }
     }
 }
@@ -245,11 +252,16 @@ impl Worker {
         // A ping from before the machine slept may never have left it.
         let ask = link.doubt.is_none() || slept;
         let near = self.gate.active().is_near();
+        let is_new = wake != Wake::Seen;
+        if is_new {
+            link.wakes += 1;
+        }
+        let mark = link.wakes.to_be_bytes();
         let doubt = link.doubt.get_or_insert_with(|| Doubt::new(limit));
         doubt.by = doubt.by.min(limit);
         doubt.woken = true;
         // The system and the clocks may both tell of one sleep: what was begun goes on.
-        if wake != Wake::Seen && !(slept && doubt.slept) {
+        if is_new && !(slept && doubt.slept) {
             let (spare, sure) = match (slept, near) {
                 (true, _) => (SPARE_AFTER_SLEEP, SPARE_AFTER_SLEEP),
                 (false, true) => (SPARE_AFTER, SPARE_AFTER),
@@ -258,7 +270,9 @@ impl Worker {
             doubt.slept = slept;
             doubt.spare_at = Some(now + spare);
             doubt.sure_at = Some(now + sure);
-            doubt.old_until = Some(now + SPARE_AFTER);
+            doubt.old_until = Some((now + SPARE_AFTER, mark));
+            doubt.failed = 0;
+            link.out.ping(Bytes::copy_from_slice(&mark));
             // One that was begun before may be stuck as well.
             self.spares.give_up();
         }
@@ -268,16 +282,17 @@ impl Worker {
         Ok(())
     }
 
-    /// Something has come: the socket lives, unless it may be from before the wake.
-    pub(super) fn settle_doubt(&mut self, link: &mut Link, text: Option<&str>) {
+    /// Something has come: the socket lives, unless it may be from before the wake. `answers`: the
+    /// bytes of the ping that it is the answer to.
+    pub(super) fn settle_doubt(&mut self, link: &mut Link, answers: Option<&[u8]>) {
         let now = Instant::now();
         link.heard = now;
         link.asked = None;
         link.proven = true;
         let old = { link.doubt.as_ref() }
             .and_then(|doubt| doubt.old_until)
-            .is_some_and(|until| now < until);
-        if !old || text.is_some_and(Conversation::is_pong) {
+            .is_some_and(|(until, mark)| now < until && answers != Some(&mark[..]));
+        if !old {
             link.doubt = None;
             self.spares.give_up();
         }
@@ -317,7 +332,10 @@ impl Worker {
                 self.spares.now = Some(Spare::Open(Box::new(landed), tried, now));
             }
             // The network may still be coming up.
-            (Err(Unopened::Failed(_)), Some(doubt)) => doubt.spare_at = Some(now + SPARE_AGAIN),
+            (Err(Unopened::Failed(_)), Some(doubt)) => {
+                doubt.spare_at = Some(now + SPARE_AGAIN * 2_u32.saturating_pow(doubt.failed));
+                doubt.failed += 1;
+            }
             // A refusal decides nothing here: the socket's own answer does.
             _ => {}
         }
@@ -328,7 +346,11 @@ impl Worker {
         if let Some(made_up) = &mut self.spares.made_up {
             return made_up();
         }
-        Box::pin(self.dial())
+        let plan = Plan {
+            beside: true,
+            ..self.ways.plan(&self.gate, 0)
+        };
+        Box::pin(self.gate.connect(plan))
     }
 }
 

@@ -150,6 +150,7 @@ impl Ways {
                 .filter(|hint| !self.doubts(hint))
                 .and_then(|hint| place_of(gate, hint)),
             offset: usize::try_from(failures).unwrap_or(0),
+            beside: false,
         }
     }
 
