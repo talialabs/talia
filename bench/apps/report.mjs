@@ -21,6 +21,8 @@ const shown = (r) => r.shown_ms ?? null;
 const still = (r) => r.still_ms ?? null;
 /** What an earlier version of the recorder did not tell. */
 const told = (key) => (r) => (key in r ? r[key] : undefined);
+/** While the wheel turns. */
+const aSecond = (key) => (r) => (key in r ? (r[key] * 1000) / r.wheel_ms : undefined);
 /** What had come from the other machine when nothing changed any more, or so many ms later, if the step was that long. */
 const receivedAt = (later) => (r) => (r.received ? (still(r) === null || r.still_ms + later > r.seconds * 1000 ? null : (r.received.findLast(([ms]) => ms <= r.still_ms + later)?.[1] ?? 0)) : undefined);
 const cpuShare = (r) => r.cpu_ms / (r.seconds * 10);
@@ -55,11 +57,12 @@ export const TABLE = [
     ["Processor time, 30,000 items, first time", "open-30000", (r) => r.cpu_ms, second],
   ]],
   ["Scrolling 5 s in 30,000 items", [
-    ["From the first turn of the wheel until the page moves", "scroll", (r) => r.first_ms ?? null, second],
-    ["Frames a second (more is better)", "scroll", (r) => (r.moves === undefined ? undefined : (r.moves * 1000) / r.wheel_ms), count, MORE],
-    ["Pauses longer than 50 ms", "scroll", (r) => r.stutters ?? null, count],
-    ["All these pauses together", "scroll", told("stood_ms"), second],
-    ["Longest pause", "scroll", (r) => r.gap_ms ?? null, second],
+    ["From the first turn of the wheel until the page moves", "scroll", told("page_first_ms"), second],
+    ["Turns of the wheel, a second", "scroll", aSecond("turns"), count],
+    ["Times the page moves, a second (more is better)", "scroll", aSecond("page_moves"), count, MORE],
+    ["Times the page stands still for more than 50 ms", "scroll", told("page_stops"), count],
+    ["All this standing still together", "scroll", told("page_stood_ms"), second],
+    ["Longest time the page stands still", "scroll", told("page_gap_ms"), second],
     ["Half of the page or more was empty for", "scroll", told("bare_ms"), second],
     ["Processor time", "scroll", (r) => r.cpu_ms, second],
   ]],

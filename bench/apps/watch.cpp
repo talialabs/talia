@@ -15,6 +15,8 @@
 #include <X11/keysym.h>
 #include <dirent.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
 #include <unistd.h>
@@ -212,6 +214,26 @@ std::function<double()> stands(const string& file, const vector<double>& look) {
 /// When the task began and ends, when what it waited for was there, and how often the key was pressed until it did something.
 double taskBegan = 0, taskEnds = 0, came = -1;
 int presses = 0;
+/// As in watch.swift: how long from one turn of the wheel to the next, how late each came, and when the last scrolling began.
+constexpr double TURN = 1000.0 / 60;
+vector<double> late;
+double wheeled = 0;
+/// Before everything else that wants the processor, if the system allows it. If not, `late` tells.
+void wheel(int button, double seconds) {
+  sched_param first{}, usual{};
+  first.sched_priority = 1;
+  bool ahead = pthread_setschedparam(pthread_self(), SCHED_RR, &first) == 0;
+  late.clear();
+  wheeled = now();
+  for (int i = 0; i < int(std::lround(seconds * 60)); i++) {
+    double due = wheeled + i * TURN;
+    rest(due - now());
+    late.push_back(now() - due);
+    XTestFakeButtonEvent(hands, button, True, 0); XTestFakeButtonEvent(hands, button, False, 0); XFlush(hands);
+  }
+  rest(wheeled + seconds * 1000 - now());
+  if (ahead) pthread_setschedparam(pthread_self(), SCHED_OTHER, &usual);
+}
 void perform(const json& step) {
   if (step.contains("until")) {
     auto there = stands(step["until"], step["look"]);
@@ -229,13 +251,7 @@ void perform(const json& step) {
   if (step.contains("type")) for (char c : step["type"].get<string>()) tap(KeySym(c));
   if (step.contains("keys")) for (char c : step["keys"].get<string>()) { double at = now(); pressed.push_back(at); tap(KeySym(c)); rest(step.value("every", 150) - (now() - at)); }
   if (step.contains("wait")) rest(step["wait"].get<double>());
-  if (step.contains("scroll")) {
-    int button = step["scroll"].get<int>() > 0 ? 4 : 5;
-    for (double start = now(), next = start; now() - start < step["for"].get<double>() * 1000;) {
-      XTestFakeButtonEvent(hands, button, True, 0); XTestFakeButtonEvent(hands, button, False, 0); XFlush(hands);
-      next += 16; rest(next - now());
-    }
-  }
+  if (step.contains("scroll")) wheel(step["scroll"].get<int>() > 0 ? 4 : 5, step["for"]);
   if (step.contains("launch")) {
     vector<string> words = step["launch"];
     vector<char*> given;
@@ -430,16 +446,41 @@ int main(int count, char** words) try {
     // What it waited for never came, or was there without a press: the time is not that of a person who presses.
     if (has("until") && (came < 0 || !presses)) out["error"] = came < 0 ? "the list did not come" : "nothing had to be pressed";
     if (has("scroll")) {
-      double from = start, longest = 0, stood = 0, bare = 0; int stutters = 0, moves = 0;
-      auto edge = [&](double at) { double gap = at - from; longest = std::max(longest, gap); if (gap > 50) { stutters++; stood += gap; } from = at; };
-      for (auto* frame : later) if (frame->at < done) edge(frame->at);
-      edge(done);
-      out["gap_ms"] = std::round(longest); out["stutters"] = stutters; out["stood_ms"] = std::round(stood); out["wheel_ms"] = std::round(done - start);
-      // How long half of the page or more had nothing on it: text that had not come yet. Between the list and what stands at the right.
+      // Between the list and what stands at the right.
       const vector<double> page{0.30, 0.10, 0.40, 0.60};
       const int top = int(H * page[1]), bottom = int(H * (page[1] + page[3]));
+      // Whether the page has moved: the same rule as watch.swift's.
+      auto lines = [&](const Frame* frame) {
+        vector<int> all;
+        for (int y = top; y < bottom; y++) { int sum = 0; for (int x = int(W * page[0]); x < int(W * (page[0] + page[2])); x++) sum += frame->grey[y * W + x]; all.push_back(sum); }
+        return all;
+      };
+      const Frame* standing = first;
+      for (auto* frame : later) if (frame->at < wheeled) standing = frame;
+      auto was = lines(standing);
+      double from = wheeled, moved = -1, longest = 0, stood = 0, bare = 0; int stops = 0, moves = 0, differ = 0;
+      auto edge = [&](double at) { double gap = at - from; longest = std::max(longest, gap); if (gap > 50) { stops++; stood += gap; } from = at; };
+      for (auto* frame : later) {
+        if (frame->at < wheeled || frame->at >= done) continue;
+        differ++;
+        auto now = lines(frame);
+        map<int, int> often;
+        for (int one : was) often[one]++;
+        int empty = std::max_element(often.begin(), often.end(), [](auto& a, auto& b) { return std::pair(a.second, a.first) < std::pair(b.second, b.first); })->first, written = 0, others = 0;
+        for (size_t y = 0; y < now.size(); y++) if (std::abs(was[y] - empty) > 200 || std::abs(now[y] - empty) > 200) { written++; others += std::abs(was[y] - now[y]) > 100; }
+        if (!written || others * 2 < written) continue;
+        if (!moves++) moved = frame->at - wheeled;
+        edge(frame->at);
+        was = std::move(now);
+      }
+      edge(done);
+      out["page_first_ms"] = moves ? json(round1(moved)) : json(nullptr); out["page_moves"] = moves; out["page_gap_ms"] = std::round(longest); out["page_stops"] = stops; out["page_stood_ms"] = std::round(stood);
+      double most = *std::max_element(late.begin(), late.end());
+      out["wheel_ms"] = std::round(done - wheeled); out["turns"] = late.size(); out["turn_late_ms"] = round1(most); out["pictures_differ"] = differ;
+      // A pause of the wheel is none of the app: with a turn that came when the next was due, the round says nothing.
+      if (most > TURN) out["error"] = "the wheel did not keep time: a turn came " + std::to_string(int(std::lround(most))) + " ms late";
+      // How long half of the page or more had nothing on it: text that had not come yet.
       for (size_t i = 0; i < later.size() && later[i]->at < done; i++) {
-        moves++;
         auto text = ink(later[i]->grey, W, page);
         int most = 0, empty = 0;
         for (int y = top; y < bottom; y++) {
@@ -449,7 +490,7 @@ int main(int count, char** words) try {
         }
         if (most * 2 >= bottom - top) bare += (i + 1 < later.size() ? std::min(later[i + 1]->at, done) : done) - later[i]->at;
       }
-      out["bare_ms"] = std::round(bare); out["moves"] = moves;
+      out["bare_ms"] = std::round(bare);
     }
     json curve = json::array();
     for (size_t i = 0; i < some.size(); i++) if (i < 40 || i % 8 == 0) curve.push_back({std::round(some[i]->at - start), std::round(left[i] * 1000) / 1000});

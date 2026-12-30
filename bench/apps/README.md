@@ -59,8 +59,11 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Every picture is recorded.** Left alone, ScreenCaptureKit keeps back a small change, such as one letter, until
   something else changes. So `watch.swift` shows a dot of 4 points in the corner that changes all the time, for both apps.
 - **Letters** are typed 400 ms apart. One that is not there by then counts as 400 ms.
-- **Scrolling** counts from the first to the last turn of the wheel. Frames a second are those that differ from the one before. A page
-  is half empty when no text stands in half the height of its middle part (`page` in `watch.swift`): what was scrolled to and had not been drawn yet. How far the
+- **Scrolling** is a wheel that turns 60 times a second for five seconds, by an exact clock of its own. The table says how often it turned,
+  and how often the page moved. The page has moved when at least half of the written lines in its middle part (`page` in `watch.swift`) are others than
+  when it moved last; a mark that blinks or a line that fades is no movement. It stands still from one movement to the next. When a
+  turn comes later than the next one is due (17 ms), a pause could be the wheel's and not the app's: that round has failed, and the table counts it. A page
+  is half empty when no text stands in half the height of that part: what was scrolled to and had not been drawn yet. How far the
   same wheel goes each app decides, so that is not compared.
 - **The command palette and a new thread** are timed until nothing changes any more. Until 28 December 2026 a fifth of the change was
   allowed to be missing, and because talia darkens the whole page that was much, and its palette was still half transparent.
@@ -88,7 +91,7 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **The server by itself** is the process of the app's server and all that it started; the rest is the app.
 - Ubuntu's own player of videos (GStreamer with its H.264) is installed: talia plays with it. T3 Code has its own.
 - bash prints nothing before its prompt, so the terminal counts as open when that first line is there.
-- The wheel turns a notch at a time. How far a notch goes each app decides.
+- The wheel turns a notch at a time, 60 a second too. How far a notch goes each app decides.
 
 ### Behind a network
 
@@ -129,6 +132,20 @@ tries, nearly all within 10 ms of it):
 
 Now each has about 0.65 MB, together as much as before. **The times and downloads of the thread of pictures from before this change
 cannot be compared with later ones**, also not for the same version of an app. Those of the video can.
+
+### What was wrong with scrolling
+
+Until 30 December 2026 two things were not as this page said. **The scroll rows from before cannot be compared with later ones**, not
+even for the same version of an app, and "frames a second" from then must not be quoted as how smooth an app is.
+
+- **The wheel on a Mac.** It was to turn every 16 ms, but on GitHub's virtual Mac each wait took 60 to 73 ms: 80 to 94 turns in five seconds, unevenly, and
+  not 300. An app that moves the page once for each turn could not move it more often than that. Nothing said so. On Linux the wheel went
+  by an absolute clock, 62.5 times a second; there too nothing said whether it kept time, and it made up for late turns all at once.
+- **What was counted.** On all three setups every picture that differed anywhere in the window counted as a frame, also when the page stood
+  still in it, and ended a pause. With the wheel of then, T3 Code had 41 to 52 such pictures a second on a Mac and moved the page 14 to 17 times; talia had 35 to 37
+  and moved it 18 to 19 times.
+
+The search for words in a thread scrolls up for two seconds before it is timed. On a Mac that now goes further, as it did on Linux.
 
 ## What it does not say
 

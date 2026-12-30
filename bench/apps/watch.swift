@@ -193,6 +193,33 @@ func letter(_ unit: UInt16) {
   }
 }
 var pressed: [UInt64] = []
+/// How long from one turn of the wheel to the next, how late each came, and when the last scrolling began.
+let TURN = 1000.0 / 60
+var late: [Double] = [], wheeled: UInt64 = 0
+/// The wheel turns 60 times a second by a clock of its own, on a thread that the system wakes in time. `usleep` here took
+/// 60 ms and more for 16 on a virtual Mac.
+func wheel(_ points: Int32, _ time: Double) {
+  let ticks = { (ms: Double) in UInt64(ms * 1e6 * Double(base.denom) / Double(base.numer)) }
+  let over = DispatchSemaphore(value: 0)
+  late = []
+  let thread = Thread {
+    var policy = thread_time_constraint_policy_data_t(period: UInt32(ticks(TURN)), computation: UInt32(ticks(1)), constraint: UInt32(ticks(3)), preemptible: 1)
+    let size = MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size
+    _ = withUnsafeMutablePointer(to: &policy) { $0.withMemoryRebound(to: integer_t.self, capacity: size) { thread_policy_set(pthread_mach_thread_np(pthread_self()), thread_policy_flavor_t(THREAD_TIME_CONSTRAINT_POLICY), $0, mach_msg_type_number_t(size)) } }
+    wheeled = mach_absolute_time()
+    for i in 0..<Int((time * 60).rounded()) {
+      let due = wheeled + ticks(Double(i) * TURN)
+      mach_wait_until(due)
+      late.append(ms(due, mach_absolute_time()))
+      CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+    }
+    mach_wait_until(wheeled + ticks(time * 1000))
+    over.signal()
+  }
+  thread.qualityOfService = .userInteractive
+  thread.start()
+  over.wait()
+}
 /// When the task began, when what it waited for was there, and how often the key was pressed until it did something.
 var start: UInt64 = 0, came: Double?, presses = 0
 func perform(_ step: [String: Any]) throws {
@@ -213,13 +240,7 @@ func perform(_ step: [String: Any]) throws {
   if let words = step["type"] as? String { for unit in words.utf16 { letter(unit) } }
   if let words = step["keys"] as? String { for unit in words.utf16 { pressed.append(mach_absolute_time()); letter(unit); usleep(UInt32((step["every"] as? Int ?? 150) * 1000 - 8_000)) } }
   if let pause = step["wait"] as? Int { usleep(UInt32(pause * 1000)) }
-  if let points = step["scroll"] as? Int, let time = step["for"] as? Double {
-    let start = mach_absolute_time()
-    while ms(start, mach_absolute_time()) < time * 1000 {
-      CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(points), wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
-      usleep(16_000)
-    }
-  }
+  if let points = step["scroll"] as? Int, let time = step["for"] as? Double { wheel(Int32(points), time) }
   if let app = step["launch"] as? String {
     let options = NSWorkspace.OpenConfiguration()
     options.createsNewApplicationInstance = true
@@ -354,18 +375,33 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
       // The recording can bring the same picture twice.
       var drawn: [(at: UInt64, grey: [UInt8])] = []
       for frame in later where (drawn.last?.grey ?? first.grey) != frame.grey { drawn.append(frame) }
-      // Only while the wheel turns, from its first to its last moment: a window that stands still is one long pause.
-      let edges = [start] + drawn.map(\.at).filter { $0 < done } + [done]
-      let gaps = zip(edges.dropFirst(), edges).map { ms($1, $0) }
-      out["gap_ms"] = (gaps.max() ?? 0).rounded()
-      let stood = gaps.filter { $0 > 50 }
-      out["stutters"] = stood.count
-      out["stood_ms"] = stood.reduce(0, +).rounded()
-      out["wheel_ms"] = ms(start, done).rounded()
-      let turning = drawn.filter { $0.at < done }
-      out["moves"] = turning.count
-      // How long half of the page or more had nothing on it: text that had not come yet. Between the list and what stands at the right.
+      // Between the list and what stands at the right.
       let page = [0.30, 0.10, 0.40, 0.60], top = Int(Double(H) * page[1]), bottom = Int(Double(H) * (page[1] + page[3]))
+      let turning = drawn.filter { $0.at >= wheeled && $0.at < done }
+      // The page has moved when half of its written lines or more are others than when it moved last. A picture can differ in
+      // something else only: a mark that blinks, a line that fades. A line is its greys together; most lines are empty.
+      func lines(_ grey: [UInt8]) -> [Int] { (top..<bottom).map { y in (Int(Double(W) * page[0])..<Int(Double(W) * (page[0] + page[2]))).reduce(0) { $0 + Int(grey[y * W + $1]) } } }
+      var was = lines((frames.last { $0.at < wheeled } ?? first).grey), moves: [UInt64] = []
+      for frame in turning {
+        let now = lines(frame.grey), empty = Dictionary(grouping: was) { $0 }.max { ($0.value.count, $0.key) < ($1.value.count, $1.key) }!.key
+        let written = zip(was, now).filter { abs($0 - empty) > 200 || abs($1 - empty) > 200 }
+        if !written.isEmpty, written.filter({ abs($0 - $1) > 100 }).count * 2 >= written.count { moves.append(frame.at); was = now }
+      }
+      // Only while the wheel turns, from its first to its last moment: a page that stands still is one long pause.
+      let edges = [wheeled] + moves + [done]
+      let gaps = zip(edges.dropFirst(), edges).map { ms($1, $0) }, stood = gaps.filter { $0 > 50 }
+      out["page_first_ms"] = moves.first.map { round1(ms(wheeled, $0)) } ?? NSNull()
+      out["page_moves"] = moves.count
+      out["page_gap_ms"] = (gaps.max() ?? 0).rounded()
+      out["page_stops"] = stood.count
+      out["page_stood_ms"] = stood.reduce(0, +).rounded()
+      out["wheel_ms"] = ms(wheeled, done).rounded()
+      out["turns"] = late.count
+      out["turn_late_ms"] = round1(late.max() ?? 0)
+      out["pictures_differ"] = turning.count
+      // A pause of the wheel is none of the app: with a turn that came when the next was due, the round says nothing.
+      if let most = late.max(), most > TURN { out["error"] = "the wheel did not keep time: a turn came \(Int(most.rounded())) ms late" }
+      // How long half of the page or more had nothing on it: text that had not come yet.
       var bare = 0.0
       for (i, frame) in turning.enumerated() {
         let written = Set(ink(frame.grey, page).map { $0 / W })

@@ -719,7 +719,7 @@ b.t { color: var(--soft); }
 <li><strong>Some things have no “nearly”.</strong> The command palette, a new thread, the terminal, and pictures in a thread count when nothing changes any more, which here means less than 0.4 % of what is looked at.</li>
 <li><strong>How exact it is.</strong> 17 ms on a Mac, which is one picture of a 60 Hz display, and about 10 ms on Linux.</li>
 <li><strong>Letters</strong> are typed 400 ms apart, and each is timed until it stands on the screen.</li>
-<li><strong>Scrolling</strong> is five seconds of the same wheel. How far a turn of the wheel goes, each app decides, so that is not compared.</li>
+<li><strong>Scrolling</strong> is five seconds of the same wheel. Since 31 December 2026 it turns 60 times a second by an exact clock, a round in which it did not keep time has failed, and only pictures in which the conversation itself moved are counted. How far a turn of the wheel goes, each app decides, so that is not compared.</li>
 <li><strong>Memory and processor</strong> are those of the app, its server and all that they start, looked at twice a second. The script that plays the agent is left out. On a Mac, memory is the number that Activity Monitor shows. On Linux, memory that several programs share is divided among them, and that part is only read at the end of a step.</li>
 </ul>
 </div>
@@ -786,6 +786,7 @@ b.t { color: var(--soft); }
 <li><strong>Processor at rest.</strong> We wrote 0.5 % against 6.6 %. That was the half minute after the start, while T3 Code was still busy with it. At real rest it was 0.7 % against 2.5 %. Corrected on 28 December 2026.</li>
 <li><strong>Command palette.</strong> A fifth of the change was allowed to be missing, and talia’s palette was still half transparent then. Now it counts when nothing changes any more.</li>
 <li><strong>Pictures.</strong> The two pictures in sight had very different sizes, and that decided who was quicker, not the apps. Now they are about the same size.</li>
+<li><strong>Scrolling.</strong> In runs from before 31 December 2026 the wheel on the Mac turned about 17 times a second, unevenly, where we meant 60. And on every machine a picture counted as a frame when anything in the window had changed, even if the page stood still. So the scrolling rows of those runs do not say which app is smoother, and cannot be compared with later ones.</li>
 </ul>
 </div>
 </section>
