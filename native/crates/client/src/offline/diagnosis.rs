@@ -2,7 +2,7 @@
 //! `tests/upstream/expected/diagnosis.json`.
 
 use crate::connection::WayOut;
-use crate::failure::{Cause, Class, Failure, Hop, Via};
+use crate::failure::{Cause, Class, Failure, Hop, OverSsh, Via};
 
 /// What the client says when the server refuses the session.
 pub const SIGN_IN: &str = "This server needs a new pairing link.";
@@ -50,6 +50,23 @@ pub fn headline(host: &str, failure: &Failure) -> String {
         Cause::Tls => format!("Secure connection to {host}'s tunnel failed"),
         Cause::Refused => format!("{host}'s tunnel refused the connection"),
         Cause::Timeout => format!("{host} did not answer in time"),
+        Cause::Ssh(how) => over_ssh(host, how),
+    }
+}
+
+fn over_ssh(host: &str, how: OverSsh) -> String {
+    match how {
+        OverSsh::NoNetwork => "This device has no network".to_owned(),
+        OverSsh::Ended => format!("The SSH connection to {host} ended"),
+        OverSsh::Away => format!("SSH could not reach {host}"),
+        OverSsh::Updating => format!("talia on {host} is being updated"),
+        OverSsh::Cancelled => format!("The SSH sign-in to {host} was cancelled"),
+        OverSsh::Asks => format!("SSH needs your answer to connect to {host}"),
+        OverSsh::SignIn => format!("{host} refused the SSH sign-in"),
+        OverSsh::HostKey => format!("SSH could not verify the host key of {host}"),
+        OverSsh::OtherServer => format!("Another talia server runs on {host} now"),
+        OverSsh::NoProgram => format!("talia is not installed on {host}"),
+        OverSsh::Unknown => format!("The SSH connection to {host} failed"),
     }
 }
 
@@ -58,6 +75,7 @@ const SERVICE_ERROR: &str = "Talia Connect returned an error";
 fn without_cause(host: &str, hop: Hop, class: Class) -> String {
     match (hop, class) {
         (Hop::Device, _) => "This device could not prepare the connection".to_owned(),
+        (Hop::Ssh, _) => over_ssh(host, OverSsh::Unknown),
         (Hop::Service, Class::Authentication) => {
             "Talia Connect did not accept this device's sign-in".to_owned()
         }
@@ -93,6 +111,20 @@ pub fn in_short(host: &str, failure: &Failure, way_out: WayOut) -> String {
         (Some(Cause::NotLinked), ..) => return "Not linked to your account.".to_owned(),
         (Some(Cause::TunnelNotEnabled), ..) => {
             return "Talia Connect is not turned on there.".to_owned();
+        }
+        // The button beside it makes another try.
+        (Some(Cause::Ssh(how)), ..) => {
+            return match how {
+                OverSsh::Cancelled => "SSH sign-in cancelled.",
+                OverSsh::Asks => "SSH needs your answer.",
+                OverSsh::SignIn => "SSH sign-in refused.",
+                OverSsh::HostKey => "SSH host key not verified.",
+                OverSsh::OtherServer => "Another talia server runs there.",
+                OverSsh::NoProgram => "talia is not installed there.",
+                OverSsh::NoNetwork => "This device has no network.",
+                _ => "SSH did not connect.",
+            }
+            .to_owned();
         }
         (None, Some(Hop::Machine), Class::Authentication) => "Sign-in refused.",
         (None, Some(Hop::Machine), Class::Permission) => "No permission.",

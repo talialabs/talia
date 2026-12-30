@@ -53,7 +53,7 @@ What gives access, and how it is kept in:
   script a second end of the pipe it reads the answer from, under a higher number: the script
   closes those first, or a guard left behind keeps `ssh` waiting.
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
-- A connection that ends by itself is signed in again at once, so its questions come up again (no
+- A connection that ends by itself is made again (below), so its questions come up again (no
   answer is kept); the server there and the address the screen connects to stay. Where somebody
   is typing in a field then, the question is shown aside and takes no keys until clicked.
 - One connection is made for each machine at once, so a question that waits holds up no other.
@@ -69,6 +69,35 @@ What gives access, and how it is kept in:
   machine stops it when this app started it; where the app is not signed in then, or stopping
   fails, the person is told that it may still run. Pairing the same server by its own address
   ends the connection only.
+
+### Tried again by itself
+
+`app/src/app/ssh/again.rs`, with the client's own steps (`client/src/connection.rs`), so with upstream's waits: 250 ms after a
+connection ended, then from 2 to 4 s doubled up to 5 minutes, half of each by chance. The network that is back, a
+computer that woke up and a person who comes back to the window cut a wait short and begin the waits anew. Without a network nothing
+is tried, unless somebody presses.
+
+`client/src/ssh/why.rs` tells failures apart, by `ssh`'s words and its exit code (255 is `ssh`'s own, any other that of what ran
+there), a refusal before everything:
+
+| Failure | Again by itself |
+| --- | --- |
+| no route, name not found, refused, timed out, closed before the sign-in, the server does not answer or is updated | yes |
+| not known | only where the last connection since the app started asked nothing |
+| cancelled, a question without an answer, sign-in refused, host key, another server there, no talia there | no |
+| any, when the try had a question for the person | no: the next one would ask again |
+
+- Upstream takes all but "cancel" for a failure that passes, and asks for the password again each time.
+- "Retry now" and "Reconnect" (banner, row, link dialog) and "Connect" make a new connection at once. One that has a question or is
+  signed in goes on. One whose `ssh` still runs, but whose server was not reached for 10 seconds, is let go for it.
+- SSH behind another way goes on in the same manner until the machine is reached over any.
+- Where SSH is the only way, the banner and the row show how it is with SSH, not with the client, which only sees its door here.
+- One notice for each time that a machine goes, not for each try.
+- `connections.log` in the app's folder has a line for each end, try and failure: the first eight letters of the server's id, the
+  kind and a known reason. No name of a machine, nothing that `ssh` or a person said. It is cut at 512 KiB, one older file stays.
+- `ssh` that hangs while it connects holds up no other way: it runs beside the client.
+- A network that goes without a word is noticed by `ssh` after 45 to 60 seconds, also after a sleep; until then nothing is tried anew.
+- A program in the `ssh` settings that signs in itself (`ProxyCommand`, an agent that asks) may ask at each try: the app cannot see it.
 
 ### An update of the server there
 
@@ -104,8 +133,6 @@ Differs from the web app, or is missing:
 - talia has to be installed on the other machine (on `PATH` or in `~/.local/share/talia-app`):
   upstream downloads its CLI there, and talia has no published release to download.
 - No `ssh -G` lookup: the machine is known by what was typed.
-- A connection that was given up or failed is tried again only by "Connect" in the list of
-  environments, not by itself.
 - The server stays running there when the app quits, and when an added machine is declined
   because it would take a saved server's place.
 - Tried only with a scripted `ssh` and with an `sshd` of the tests' own on `127.0.0.1`; never

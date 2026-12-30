@@ -75,6 +75,38 @@ impl Machines {
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
 
+    /// From now on no connection gets there, for this reason.
+    pub(crate) fn fails(&self, words: &str) {
+        let at = self.folder.path();
+        let scenario = json!({ "home": at.join("there"), "says": words });
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    }
+
+    /// A second machine, `box2`, which asks nothing either. `says`: why it is not reached.
+    pub(crate) fn beside(&self, says: Option<&str>) {
+        let at = self.folder.path();
+        let talia = at.join("there2/.local/share/talia-app/talia");
+        if !talia.exists() {
+            std::fs::create_dir_all(talia.parent().expect("a folder")).expect("a folder");
+            std::os::unix::fs::symlink(server_program(), talia).expect("a link");
+        }
+        let scenario = json!({
+            "home": at.join("there"),
+            "homes": { "box2": at.join("there2") },
+            "says_of": { "box2": says },
+        });
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    }
+
+    pub(crate) fn store(&self) -> Store {
+        Store::new(self.folder.path().join("store"))
+    }
+
+    pub(crate) fn log(&self) -> String {
+        let file = self.folder.path().join("store/connections.log");
+        std::fs::read_to_string(file).expect("the log")
+    }
+
     /// Ends the signed-in connection from outside, as a network that went does.
     pub(crate) fn break_off(&self) {
         let master = std::fs::read_to_string(self.folder.path().join("master")).expect("a master");
@@ -97,7 +129,7 @@ impl Machines {
     }
 
     /// How often a connection was begun.
-    fn sign_ins(&self) -> usize {
+    pub(crate) fn sign_ins(&self) -> usize {
         let calls = std::fs::read_to_string(self.folder.path().join("calls")).expect("calls");
         calls.lines().filter(|call| call.contains("\"-M\"")).count()
     }
@@ -107,6 +139,10 @@ impl Machines {
     }
 
     pub(crate) fn open(&self, store: &Store) -> Runtime<App> {
+        self.open_at(store, clock)
+    }
+
+    pub(crate) fn open_at(&self, store: &Store, clock: fn() -> i64) -> Runtime<App> {
         let host = host_with(store.clone(), clock);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         let at = self.folder.path();
@@ -119,6 +155,13 @@ impl Machines {
         runtime.state.ssh.home = Some(at.join("here"));
         runtime.frame(FRAME);
         runtime
+    }
+
+    /// The server there ends, and nothing else.
+    pub(crate) fn stop_server(&self) {
+        let pid = self.serving().expect("a server there").to_string();
+        let ended = std::process::Command::new("kill").arg(pid).status();
+        assert!(ended.expect("kill").success());
     }
 
     fn serving(&self) -> Option<u32> {
@@ -161,7 +204,7 @@ impl Drop for Machines {
     }
 }
 
-fn asked(runtime: &Runtime<App>) -> bool {
+pub(crate) fn asked(runtime: &Runtime<App>) -> bool {
     runtime.state.ssh.asked().is_some()
 }
 
@@ -192,7 +235,7 @@ fn field(runtime: &Runtime<App>) -> String {
     format!("ssh-answer:{}", question.question.id)
 }
 
-fn answer(runtime: &mut Runtime<App>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>) {
     runtime.frame(FRAME);
     let field = field(runtime);
     runtime.click(&field);
@@ -481,6 +524,7 @@ fn another_server_at_the_saved_name_is_not_signed_in_to() {
         trouble.is_some_and(|words| words.contains("another talia server"))
     });
     assert!(!runtime.state.ssh.linked(&id));
+    assert_eq!(runtime.state.ssh.next_try(&id), None);
 }
 
 /// A question that comes by itself does not take what somebody types elsewhere.

@@ -141,6 +141,37 @@ fn ssh_that_failed_is_tried_again_once_the_machine_was_reached() {
     until_looked(&mut runtime, "SSH", is_at(&origin));
 }
 
+/// The network's failures pass, so SSH behind another way goes on as well, and ends with the need.
+#[test]
+fn ssh_behind_another_way_is_tried_until_one_of_them_is_there() {
+    let (_stage, door, ssh, origin, mut runtime) = with_ssh();
+    let file = ssh.folder.path().join("scenario.json");
+    let good = std::fs::read_to_string(&file).expect("the scenario");
+    let bad = json!({ "says": "ssh: connect to host workshop port 22: Network is unreachable" });
+    let fails = |runtime: &mut Runtime<App>| {
+        std::fs::write(&file, bad.to_string()).expect("written");
+        passes(3_000);
+        until(runtime, "the wait for the next try", |runtime| {
+            runtime.state.ssh.next_try(MACHINE).is_some()
+        });
+        std::fs::write(&file, &good).expect("written");
+    };
+    goes_away(&mut runtime, &door);
+    fails(&mut runtime);
+    door.opens();
+    until_looked(&mut runtime, "its own way", is_over(&door));
+    some_frames(&mut runtime);
+    assert_eq!(runtime.state.ssh.next_try(MACHINE), None);
+    passes(600_000);
+    some_frames(&mut runtime);
+    assert!(!is_begun(&runtime), "nobody needs it");
+
+    goes_away(&mut runtime, &door);
+    fails(&mut runtime);
+    passes(300_000);
+    until_looked(&mut runtime, "SSH", is_at(&origin));
+}
+
 #[test]
 fn ssh_that_is_put_first_is_begun_also_after_it_failed() {
     let (stage, door, ssh, origin, mut runtime) = with_ssh();

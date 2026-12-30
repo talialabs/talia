@@ -15,6 +15,7 @@ use talia_native_client::updates;
 
 use super::first_run::Trouble;
 use super::notices::Notice;
+use super::ssh::again::Told;
 use super::{App, Main, Screen, Server};
 
 /// How long the app that closes waits for the copy to be written.
@@ -50,6 +51,8 @@ pub struct State {
     picked: Option<String>,
     /// Why the server on this computer does not run, when that is this one.
     pub(crate) trouble: Option<Trouble>,
+    /// How it is with the connection over SSH, where that is the only way and is not there.
+    over_ssh: Option<Told>,
 }
 
 /// What the banner says.
@@ -201,6 +204,42 @@ impl Main {
         self.offline.away = Some(since);
     }
 
+    /// How it is with SSH under this server's connection. True when that is something new.
+    pub(crate) fn told_of_ssh(&mut self, told: Option<Told>) -> bool {
+        let is_new = self.offline.over_ssh != told;
+        self.offline.over_ssh = told;
+        is_new
+    }
+
+    /// What SSH is waited for, while there is no more to say of the server behind it.
+    fn ssh_instead(&self) -> Option<&Told> {
+        let waits = matches!(
+            self.view.connection,
+            Connection::Connecting { .. } | Connection::Waiting { .. }
+        );
+        self.offline.over_ssh.as_ref().filter(|_| waits)
+    }
+
+    pub(crate) fn waits_for_ssh(&self) -> bool {
+        self.ssh_instead().is_some()
+    }
+
+    /// How the server's connection stands. The client of one over SSH goes on trying the door on this
+    /// computer, which says nothing of whether anybody tries to get to the machine.
+    pub(crate) fn standing(&self) -> &Connection {
+        match self.ssh_instead() {
+            Some(told) => &told.state,
+            None => &self.view.connection,
+        }
+    }
+
+    fn retry_at(&self) -> Option<Millis> {
+        match self.ssh_instead() {
+            Some(told) => told.at,
+            None => self.offline.retry_at,
+        }
+    }
+
     pub(crate) fn is_lost(&self) -> bool {
         self.offline.lost
     }
@@ -229,17 +268,20 @@ impl Main {
     pub(crate) fn offline_changes_at(&self, now: Millis) -> Option<Millis> {
         let grace = self.offline.since.map(|since| since + GRACE);
         let long = self.offline.away.map(|since| since + AWAY_LONG);
-        let second = { self.offline.retry_at.filter(|at| *at > now) }
-            .map(|at| now + (at - now - 1) % 1_000 + 1);
+        let second =
+            { self.retry_at().filter(|at| *at > now) }.map(|at| now + (at - now - 1) % 1_000 + 1);
         let [grace, long] = [grace, long].map(|end| end.filter(|end| *end > now));
         [grace, long, second].into_iter().flatten().min()
     }
 
     /// Why there is no connection. While the next attempt is under way it is why the last one failed.
     pub(crate) fn why_unconnected(&self) -> Option<&Failure> {
-        match &self.view.connection {
+        match self.standing() {
             Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. } => Some(reason),
-            Connection::Connecting { .. } => self.offline.reason.as_ref(),
+            Connection::Connecting { .. } => match self.ssh_instead() {
+                Some(told) => told.why.as_ref(),
+                None => self.offline.reason.as_ref(),
+            },
             Connection::Connected { .. } => None,
         }
     }
@@ -251,7 +293,7 @@ impl Main {
 
     /// How the server is reached, where it is not, as the lists of threads and the map say it.
     pub(crate) fn link(&self) -> Option<Link> {
-        let link = Link::of(&self.view.connection)?;
+        let link = Link::of(self.standing())?;
         Some(if self.awaits_approval() {
             Link::Unapproved
         } else {
@@ -270,19 +312,19 @@ impl Main {
     /// What "Details" says beside the failure.
     pub(crate) fn around(&self) -> Around {
         Around {
-            attempt: match &self.view.connection {
+            attempt: match self.standing() {
                 Connection::Connecting { failures } if *failures > 0 => Some(failures + 1),
                 Connection::Waiting { failures, .. } if *failures > 0 => Some(*failures),
                 _ => None,
             },
-            retry_at: self.offline.retry_at,
+            retry_at: self.retry_at(),
             server: updates::said(&self.server_config().value()["environment"]),
         }
     }
 
     #[must_use]
     pub fn connection_banner(&self) -> Option<Banner> {
-        let state = &self.view.connection;
+        let state = self.standing();
         let offline = &self.offline;
         let awaits = self.awaits_approval();
         let quick = !awaits
@@ -291,7 +333,7 @@ impl Main {
                 // At the start nobody has said yet how it stands.
                 None => offline.changed.is_some() || offline.seen.is_none(),
             };
-        let may_pair = !awaits && !self.over_connect();
+        let may_pair = !awaits && !self.over_connect() && !self.waits_for_ssh();
         let (blocked, pair, first) = match state {
             Connection::Connected { .. } => return None,
             Connection::Connecting { .. } | Connection::Waiting { .. } if quick => return None,
@@ -327,7 +369,7 @@ impl Main {
             } else {
                 format!("{host} is reconnecting")
             },
-            countdown: { offline.retry_at.filter(|_| !awaits) }
+            countdown: { self.retry_at().filter(|_| !awaits) }
                 .map(|at| countdown(at - offline.now)),
             headline: failure.filter(|_| !awaits).map(|why| headline(host, why)),
             reason,

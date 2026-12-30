@@ -489,6 +489,22 @@ fn a_machine_over_ssh_is_reached_over_the_account_while_ssh_does_not_get_there()
     });
 }
 
+/// `ssh` that says nothing holds up no other way (upstream's 9e1d58eb6): its connection is made beside
+/// the client, whose door on this computer leads nowhere until then.
+#[test]
+fn while_ssh_hangs_a_machine_is_reached_over_the_account() {
+    let (mut stage, ssh, _) = ssh_stage(|_| ());
+    program(
+        &ssh.folder.path().join("away"),
+        "#!/bin/sh\nexec sleep 60\n",
+    );
+    stage.ssh = Some((ssh.options(false), false));
+    drop(with_both(&stage));
+    let mut runtime = stage.app();
+    until(&mut runtime, "the way over the account", is_over_account);
+    assert!(runtime.state.ssh.connecting(MACHINE));
+}
+
 #[test]
 fn without_a_door_for_ssh_it_is_reached_over_the_account_until_ssh_is_up() {
     // With a Keychain the store answers after the first frame, when there is no door already.

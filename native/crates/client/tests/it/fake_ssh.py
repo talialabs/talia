@@ -127,8 +127,9 @@ def ask(words):
 
 
 if master:
-    if scenario.get("says"):
-        sys.stderr.write(scenario["says"])
+    says = scenario.get("says_of", {}).get(destination, scenario.get("says"))
+    if says:
+        sys.stderr.write(says)
         sys.exit(255)
     for words, expected in scenario.get("asks_of", {}).get(destination, scenario.get("asks", [])):
         if ask(words) != (0, expected + "\n"):

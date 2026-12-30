@@ -9,7 +9,9 @@
 
 mod hosts;
 mod link;
+mod log;
 mod many;
+mod why;
 
 use std::io::{self, Write as _};
 
@@ -17,7 +19,9 @@ use serde::{Deserialize, Serialize};
 
 pub use hosts::{Found, From, discover, parse_known_hosts};
 pub use link::{Door, Kind, Link, Opening, Options, Question, Step, Updating};
+pub use log::note;
 pub use many::{Host, hosts};
+pub use why::{Again, known_reason};
 
 use crate::store::Store;
 
@@ -43,8 +47,24 @@ pub enum SshError {
     Name(String),
     #[error("The sign-in was cancelled.")]
     Cancelled,
+    /// Nobody knows whether it passes.
     #[error("{0}")]
     Failed(String),
+    /// The network, or the other machine, or its server: another try may do.
+    #[error("{0}")]
+    Away(String),
+    /// A question stood until its time was over.
+    #[error("{0}")]
+    Unanswered(String),
+    /// The other machine takes no sign-in that `ssh` has for it.
+    #[error("{0}")]
+    SignIn(String),
+    /// The key of the other machine is not known, or another one than before.
+    #[error("{0}")]
+    HostKey(String),
+    /// The machine is reached, and its server is not the one that is saved.
+    #[error("{0}")]
+    OtherServer(String),
     /// Another version is being put in the server's place, which starts it itself.
     #[error("talia on {0} is being updated. Try connecting again in a moment.")]
     Updating(String),

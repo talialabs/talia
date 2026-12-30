@@ -11,7 +11,7 @@ use crate::scenes::{Scene, show, thread_of, user};
 use crate::spread_scenes::not_reached;
 
 /// A thread on screen while its server is away, in the middle of a turn.
-fn away(app: &mut App, dark: bool, connection: Connection) {
+pub(crate) fn away(app: &mut App, dark: bool, connection: Connection) {
     let items = vec![user(
         "asked",
         "r1",
@@ -136,7 +136,7 @@ fn unapproved(host: &str) -> Connection {
 }
 
 /// With "Details" open: `there` is the server that is not reached, none for the shown one.
-fn with_details(app: &mut App, there: Option<&str>) {
+pub(crate) fn with_details(app: &mut App, there: Option<&str>) {
     let main = match there {
         Some(id) => app.screen_of_mut(id),
         None => app.main_mut(),

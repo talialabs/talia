@@ -1,0 +1,392 @@
+//! A machine over SSH is tried again after its connection ended: when, for what reasons not, and what
+//! the person is told and can press. The time stands still unless a test moves it on, and chance
+//! gives the longest wait.
+
+use std::cell::Cell;
+
+use rune::{NetworkKind, NetworkStatus, Runtime};
+use talia_native::app::App;
+use talia_native_client::Wake;
+
+use crate::FRAME;
+use crate::connect::some_frames;
+use crate::server::{now, until};
+use crate::ssh::{Machines, added, answer, asked, connected};
+
+const NO_ROUTE: &str = "ssh: connect to host devbox port 22: No route to host\n";
+const HOUR: i64 = 3_600_000;
+
+thread_local! {
+    static BEGAN: i64 = now();
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+fn clock() -> i64 {
+    BEGAN.with(|began| began + LATER.get())
+}
+
+fn passes(milliseconds: i64) {
+    LATER.set(LATER.get() + milliseconds);
+}
+
+fn open(machines: &Machines) -> Runtime<App> {
+    let mut runtime = machines.open_at(&machines.store(), clock);
+    runtime.state.ssh.chance.0 = || 1.0;
+    runtime
+}
+
+/// Added without a question, as with a key that needs none.
+fn unasked() -> (Machines, Runtime<App>, String) {
+    let machines = Machines::new();
+    machines.asks(&[]);
+    let mut runtime = open(&machines);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host:devbox");
+    until(&mut runtime, "the machine's screen", connected);
+    let id = runtime.state.machines.current.clone().expect("shown");
+    (machines, runtime, id)
+}
+
+/// The connection ends, and the first wait is over.
+fn drops(machines: &Machines, runtime: &mut Runtime<App>, id: &str) {
+    machines.break_off();
+    until(runtime, "the end", |runtime| {
+        !runtime.state.ssh.linked(id) && left(runtime, id).is_some()
+    });
+    until(runtime, "the client to notice", |runtime| {
+        !connected(runtime)
+    });
+    assert_eq!(left(runtime, id), Some(250));
+    passes(250);
+}
+
+/// Until the next try, while one is waited for.
+fn left(runtime: &Runtime<App>, id: &str) -> Option<i64> {
+    runtime.state.ssh.next_try(id).map(|at| at - clock())
+}
+
+fn until_waits(runtime: &mut Runtime<App>, id: &str) -> i64 {
+    until(runtime, "the failure", |runtime| {
+        !runtime.state.ssh.connecting(id) && left(runtime, id).is_some_and(|left| left > 0)
+    });
+    left(runtime, id).expect("a wait")
+}
+
+/// It is over with it: nothing is waited for or under way.
+fn until_given_up(runtime: &mut Runtime<App>, id: &str) {
+    until(runtime, "the end of trying", |runtime| {
+        let ssh = &runtime.state.ssh;
+        ssh.trouble(id).is_some() && !ssh.connecting(id) && ssh.next_try(id).is_none()
+    });
+}
+
+/// Neither time nor a wake begins anything.
+fn stays_given_up(machines: &Machines, runtime: &mut Runtime<App>) {
+    let tries = machines.sign_ins();
+    passes(HOUR);
+    some_frames(runtime);
+    for wake in [Wake::Seen, Wake::Slept, Wake::Network] {
+        runtime.state.woke(wake);
+    }
+    some_frames(runtime);
+    assert_eq!(machines.sign_ins(), tries, "it was tried by itself");
+    assert!(!asked(runtime));
+    let (title, _) = banner(runtime);
+    assert!(title.ends_with("is offline"), "{title}");
+}
+
+/// What the banner says: its title, and all else.
+fn banner(runtime: &Runtime<App>) -> (String, String) {
+    let main = runtime.state.main().expect("a server is shown");
+    let banner = main.connection_banner().expect("a banner");
+    let more = [
+        banner.countdown,
+        banner.headline,
+        banner.reason,
+        banner.advice,
+    ];
+    let more: Vec<String> = more.into_iter().flatten().collect();
+    (banner.title, more.join("\n"))
+}
+
+fn told(runtime: &Runtime<App>) -> usize {
+    let main = runtime.state.main().expect("a server is shown");
+    let said = main.notices_said().into_iter();
+    said.filter(|(_, title, _)| title.ends_with("is not connected"))
+        .count()
+}
+
+#[test]
+fn a_try_that_failed_is_followed_by_another() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(NO_ROUTE);
+    let tries = machines.sign_ins();
+    drops(&machines, &mut runtime, &id);
+    assert_eq!(until_waits(&mut runtime, &id), 4_000);
+    assert_eq!(machines.sign_ins(), tries + 1);
+
+    passes(3_999);
+    some_frames(&mut runtime);
+    assert_eq!(machines.sign_ins(), tries + 1, "it is too soon");
+    let (title, more) = banner(&runtime);
+    assert!(title.ends_with("is reconnecting"), "{title}");
+    assert!(more.contains("Trying again in 1s"), "{more}");
+    assert!(more.contains("SSH could not reach"), "{more}");
+
+    machines.asks(&[]);
+    passes(1);
+    until(&mut runtime, "the connection", connected);
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(runtime.state.ssh.trouble(&id), None);
+
+    let log = machines.log();
+    for part in [
+        "ended after",
+        "ssh_unreachable (no route to host), next try in 4 s",
+        "connected",
+    ] {
+        assert!(log.contains(part), "{part}: {log}");
+    }
+    assert!(!log.contains("devbox"), "{log}");
+}
+
+#[test]
+fn the_waits_grow_to_five_minutes_and_one_notice_is_shown() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(NO_ROUTE);
+    drops(&machines, &mut runtime, &id);
+    let mut waits = Vec::new();
+    for _ in 0..9 {
+        let wait = until_waits(&mut runtime, &id);
+        waits.push(wait / 1_000);
+        passes(wait);
+        // It is seen that the wait is over before the next one is looked for.
+        until(&mut runtime, "the next try", |runtime| {
+            runtime.state.ssh.next_try(&id) != Some(clock())
+        });
+    }
+    assert_eq!(waits, [4, 8, 16, 32, 64, 128, 256, 300, 300]);
+    assert_eq!(told(&runtime), 1);
+}
+
+#[test]
+fn without_a_network_nothing_is_tried_until_it_is_back() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    let tries = machines.sign_ins();
+    drops(&machines, &mut runtime, &id);
+    for _ in 0..3 {
+        passes(HOUR);
+        some_frames(&mut runtime);
+    }
+    assert_eq!(machines.sign_ins(), tries, "there is no route");
+    let (title, more) = banner(&runtime);
+    assert!(title.ends_with("is reconnecting"), "{title}");
+    assert!(more.contains("This device has no network"), "{more}");
+    assert!(!more.contains("Trying again in"), "{more}");
+
+    let wifi = NetworkStatus::new(true, false, false, NetworkKind::Wifi);
+    runtime.state.network_changed(wifi);
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries + 1);
+}
+
+/// The system may be wrong about the network, so a press is one all the same.
+#[test]
+fn a_press_tries_also_without_a_network() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    drops(&machines, &mut runtime, &id);
+    some_frames(&mut runtime);
+    runtime.state.retry_connection();
+    until(&mut runtime, "the connection", connected);
+}
+
+#[test]
+fn whoever_comes_back_does_not_wait_and_the_waits_begin_anew() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(NO_ROUTE);
+    drops(&machines, &mut runtime, &id);
+    for wake in [Wake::Seen, Wake::Slept, Wake::Network] {
+        for expected in [4_000, 8_000] {
+            // After the first wake the first wait is one of two seconds.
+            let wait = until_waits(&mut runtime, &id);
+            assert!(wait <= expected, "{wait}");
+            passes(wait);
+            until(&mut runtime, "the next try", |runtime| {
+                runtime.state.ssh.next_try(&id) != Some(clock())
+            });
+        }
+        assert!(until_waits(&mut runtime, &id) >= 8_000);
+        let tries = machines.sign_ins();
+        runtime.state.woke(wake);
+        until(&mut runtime, "a try at once", |_| {
+            machines.sign_ins() > tries
+        });
+        assert_eq!(until_waits(&mut runtime, &id), 2_000);
+    }
+    assert_eq!(told(&runtime), 1);
+}
+
+#[test]
+fn the_button_makes_a_new_connection_at_once() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(NO_ROUTE);
+    drops(&machines, &mut runtime, &id);
+    for _ in 0..4 {
+        let wait = until_waits(&mut runtime, &id);
+        passes(wait);
+        until(&mut runtime, "the next try", |runtime| {
+            runtime.state.ssh.next_try(&id) != Some(clock())
+        });
+    }
+    assert_eq!(until_waits(&mut runtime, &id), 64_000);
+    let tries = machines.sign_ins();
+    runtime.state.retry_connection();
+    until(&mut runtime, "a try", |_| machines.sign_ins() > tries);
+    assert_eq!(until_waits(&mut runtime, &id), 2_000, "the waits go on");
+
+    machines.asks(&[]);
+    runtime.state.ssh_connect_asked(&id);
+    until(&mut runtime, "the connection", connected);
+}
+
+/// The server there has ended, and `ssh` still runs: nothing else would start it again.
+#[test]
+fn the_button_also_helps_where_only_the_server_has_gone() {
+    let (machines, mut runtime, id) = unasked();
+    machines.stop_server();
+    until(&mut runtime, "its end", |runtime| !connected(runtime));
+    assert!(runtime.state.ssh.linked(&id));
+    passes(20_000);
+    some_frames(&mut runtime);
+    runtime.state.retry_connection();
+    until(&mut runtime, "the connection", connected);
+}
+
+#[test]
+fn what_another_try_cannot_mend_waits_for_the_person() {
+    let (machines, mut runtime, id) = unasked();
+    for (words, expected) in [
+        (
+            "me@devbox: Permission denied (publickey).\n",
+            "refused the SSH sign-in",
+        ),
+        (
+            "Host key verification failed.\n",
+            "could not verify the host key",
+        ),
+        (
+            "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.\n",
+            "could not verify the host key",
+        ),
+    ] {
+        machines.fails(words);
+        drops(&machines, &mut runtime, &id);
+        until_given_up(&mut runtime, &id);
+        stays_given_up(&machines, &mut runtime);
+        let (_, more) = banner(&runtime);
+        assert!(more.contains(expected), "{more}");
+        assert!(
+            more.contains("press Reconnect") || more.contains("Press Reconnect"),
+            "{more}"
+        );
+        assert!(machines.log().contains("not tried again by itself"));
+
+        machines.asks(&[]);
+        runtime.state.retry_connection();
+        until(&mut runtime, "the connection", connected);
+    }
+}
+
+/// A password is asked for once, however often the machine was not there before.
+#[test]
+fn a_question_is_shown_once_and_cancelled_it_is_the_last() {
+    let machines = Machines::new();
+    let mut runtime = open(&machines);
+    let id = added(&mut runtime);
+    machines.fails(NO_ROUTE);
+    drops(&machines, &mut runtime, &id);
+    let wait = until_waits(&mut runtime, &id);
+    machines.asks(&[["me@devbox's password: ", "a-password-of-the-test"]]);
+    passes(wait);
+    until(&mut runtime, "the question", asked);
+    runtime.frame(FRAME);
+    runtime.click("ssh-cancel");
+    until_given_up(&mut runtime, &id);
+    stays_given_up(&machines, &mut runtime);
+    let (_, more) = banner(&runtime);
+    assert!(more.contains("was cancelled"), "{more}");
+
+    runtime.state.retry_connection();
+    until(&mut runtime, "the question again", asked);
+    answer(&mut runtime);
+    until(&mut runtime, "the connection", connected);
+}
+
+/// Of a failure that nobody knows, it is not known either whether the next try would ask.
+#[test]
+fn an_unknown_failure_is_tried_again_only_where_nothing_was_asked() {
+    const UNKNOWN: &str = "Unable to negotiate with 192.0.2.7 port 22: no matching cipher found.\n";
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(UNKNOWN);
+    drops(&machines, &mut runtime, &id);
+    assert_eq!(until_waits(&mut runtime, &id), 4_000);
+
+    let machines = Machines::new();
+    let mut runtime = open(&machines);
+    let id = added(&mut runtime);
+    machines.fails(UNKNOWN);
+    drops(&machines, &mut runtime, &id);
+    until_given_up(&mut runtime, &id);
+    stays_given_up(&machines, &mut runtime);
+}
+
+#[test]
+fn each_machine_has_its_own_waits_and_one_that_is_switched_off_none() {
+    let (machines, mut runtime, first) = unasked();
+    machines.beside(None);
+    runtime.update(|app, _| app.add_machine());
+    runtime.frame(FRAME);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    crate::enter(&mut runtime, "box2");
+    until(&mut runtime, "the second machine", |runtime| {
+        let shown = runtime.state.machines.current.clone();
+        connected(runtime) && shown.is_some_and(|id| id != first)
+    });
+    let second = runtime.state.machines.current.clone().expect("shown");
+
+    machines.beside(Some(NO_ROUTE));
+    drops(&machines, &mut runtime, &second);
+    until_waits(&mut runtime, &second);
+    assert!(runtime.state.ssh.linked(&first));
+    assert_eq!(runtime.state.ssh.next_try(&first), None);
+
+    let tries = machines.sign_ins();
+    runtime.update(|app, tx| app.press_switch(&second, tx));
+    until(&mut runtime, "it is off", |runtime| {
+        runtime.state.is_switched_off(&second)
+    });
+    passes(HOUR);
+    some_frames(&mut runtime);
+    assert_eq!(runtime.state.ssh.next_try(&second), None);
+    assert_eq!(machines.sign_ins(), tries);
+}
+
+/// Started where nobody gets to the machine, the app goes on until somebody does.
+#[test]
+fn a_start_without_a_way_there_is_made_up_for() {
+    let (machines, runtime, id) = unasked();
+    machines.break_off();
+    drop(runtime);
+    machines
+        .fails("ssh: Could not resolve hostname devbox: Temporary failure in name resolution\n");
+    let mut runtime = open(&machines);
+    let wait = until_waits(&mut runtime, &id);
+    machines.asks(&[]);
+    passes(wait);
+    until(&mut runtime, "the connection", connected);
+}

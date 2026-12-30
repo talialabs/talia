@@ -26,7 +26,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::why::{End, end};
 use super::{SshError, Target, quoted};
+use crate::http::HttpError;
 use crate::wire::Environment;
 
 const SCRIPT: &str = include_str!("remote.sh");
@@ -193,10 +195,12 @@ fn shown(text: &str) -> String {
         .to_owned()
 }
 
-/// Why `ssh` ended, in words (upstream's `describeSshHostKeyVerificationFailure`).
-fn trouble(target: &Target, said: &str) -> SshError {
+/// Why `ssh` ended with this `code`, in words (upstream's `describeSshHostKeyVerificationFailure`).
+fn trouble(target: &Target, said: &str, code: Option<i32>) -> SshError {
+    // The whole of it: what is shown is cut at its end, where the reason stands.
+    let why = end(said, code);
     let said = shown(said);
-    if said.contains("Host key verification failed") {
+    if why == End::HostKey {
         let destination = target.destination();
         let port = target
             .port
@@ -217,13 +221,22 @@ fn trouble(target: &Target, said: &str) -> SshError {
                  again."
             )
         };
-        return SshError::Failed(format!("{guidance}\n\n{said}"));
+        return SshError::HostKey(format!("{guidance}\n\n{said}"));
     }
-    SshError::Failed(if said.is_empty() {
+    let words = or_silent(said);
+    match why {
+        End::SignIn => SshError::SignIn(words),
+        End::Away => SshError::Away(words),
+        End::HostKey | End::Unknown => SshError::Failed(words),
+    }
+}
+
+fn or_silent(said: String) -> String {
+    if said.is_empty() {
         "SSH ended without saying why.".to_owned()
     } else {
         said
-    })
+    }
 }
 
 fn failed(error: impl std::fmt::Display) -> SshError {
@@ -258,6 +271,8 @@ pub struct Opening {
     said: Arc<Mutex<Vec<u8>>>,
     reading: Option<JoinHandle<()>>,
     asked: HashSet<u32>,
+    /// A question was given out and not answered yet.
+    waits: bool,
     /// When something last happened: the start, a question, an answer.
     since: Instant,
 }
@@ -417,6 +432,7 @@ impl Opening {
             said,
             reading: Some(reading),
             asked: HashSet::new(),
+            waits: false,
             since: Instant::now(),
         }))
     }
@@ -439,6 +455,7 @@ impl Opening {
         let folder = link.folder.0.clone();
         if let Some(question) = self.question(&folder) {
             self.since = Instant::now();
+            self.waits = true;
             return Step::Asks(question);
         }
         let Some(link) = &self.link else {
@@ -451,7 +468,7 @@ impl Opening {
                 let _ = reading.join();
             }
             let said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
-            let error = trouble(&link.target, &String::from_utf8_lossy(&said));
+            let error = trouble(&link.target, &String::from_utf8_lossy(&said), link.code());
             drop(said);
             self.link = None;
             return Step::Failed(error);
@@ -459,11 +476,13 @@ impl Opening {
         if self.since.elapsed() > link.patience {
             // Dropped, ssh is ended and its folder removed.
             self.link = None;
-            return Step::Failed(SshError::Failed(
-                "SSH waited too long, for an answer or for the other machine. Try connecting \
-                 again."
-                    .to_owned(),
-            ));
+            let words = "SSH waited too long, for an answer or for the other machine. Try \
+                         connecting again."
+                .to_owned();
+            return Step::Failed(match self.waits {
+                true => SshError::Unanswered(words),
+                false => SshError::Away(words),
+            });
         }
         Step::Waiting
     }
@@ -511,6 +530,7 @@ impl Opening {
             .open(pipe)
             .map_err(|_| over())?;
         self.since = Instant::now();
+        self.waits = false;
         let line = answer.split(['\n', '\r']).next().unwrap_or("");
         pipe.write_all(format!("{line}\n").as_bytes())
             .map_err(|_| over())
@@ -550,7 +570,7 @@ fn waited(mut child: Child, patience: Duration) -> Result<std::process::Output, 
             None if started.elapsed() > patience => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(SshError::Failed(
+                return Err(SshError::Away(
                     "The other machine did not answer in time.".to_owned(),
                 ));
             }
@@ -613,6 +633,12 @@ impl Link {
         matches!(master.try_wait(), Ok(None))
     }
 
+    /// The code `ssh` ended with. None while it runs, or when a signal ended it.
+    fn code(&self) -> Option<i32> {
+        let mut master = self.master.lock().unwrap_or_else(PoisonError::into_inner);
+        master.try_wait().ok().flatten()?.code()
+    }
+
     /// Whether the server that [`Link::server`] found last is one that this app started.
     #[must_use]
     pub fn owns(&self) -> bool {
@@ -651,10 +677,12 @@ impl Link {
             return Err(SshError::NoProgram(self.target.destination()));
         }
         if !output.status.success() {
-            return Err(trouble(
-                &self.target,
-                &String::from_utf8_lossy(&output.stderr),
-            ));
+            let words = or_silent(shown(&String::from_utf8_lossy(&output.stderr)));
+            // The connection under it has gone: it signs in to nothing itself.
+            return Err(match output.status.code() == Some(255) || !self.alive() {
+                true => SshError::Away(words),
+                false => SshError::Failed(words),
+            });
         }
         Ok(printed)
     }
@@ -786,11 +814,16 @@ impl Link {
             let answered = runtime.block_on(crate::http::environment(&door.origin()));
             answered
                 .map(|environment| (port, environment))
-                .map_err(|error| SshError::Failed(error.to_string()))
+                .map_err(|error| match error {
+                    HttpError::Unreachable(..) | HttpError::Silent => {
+                        SshError::Away(error.to_string())
+                    }
+                    _ => SshError::Failed(error.to_string()),
+                })
         };
         // A server on record that does not answer is none: one is started.
         match try_it(false) {
-            Err(SshError::Failed(_)) => try_it(true),
+            Err(SshError::Failed(_) | SshError::Away(_)) if self.alive() => try_it(true),
             other => other,
         }
     }

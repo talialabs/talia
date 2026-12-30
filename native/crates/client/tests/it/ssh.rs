@@ -454,14 +454,14 @@ fn a_wrong_password_a_key_that_changed_and_a_machine_without_talia_are_said() {
     let target = Target::typed("devbox", "", "").expect("a target");
     let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]] }));
     let wrong = connect(&scripted.options(), &target, |_, _| "wrong".to_owned());
-    let Err(SshError::Failed(said)) = wrong else {
+    let Err(SshError::SignIn(said)) = wrong else {
         panic!("not refused");
     };
     assert!(said.contains("Permission denied"), "{said}");
 
     let changed = Scripted::new(json!({ "says":
         "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.\n" }));
-    let Err(SshError::Failed(said)) = connect(&changed.options(), &target, |_, _| String::new())
+    let Err(SshError::HostKey(said)) = connect(&changed.options(), &target, |_, _| String::new())
     else {
         panic!("connected");
     };
@@ -476,6 +476,72 @@ fn a_wrong_password_a_key_that_changed_and_a_machine_without_talia_are_said() {
         link.server("ab", false),
         Err(SshError::NoProgram("devbox".to_owned()))
     );
+}
+
+/// Nobody was there to answer, and nobody is asked again; a machine that says nothing is.
+#[test]
+fn a_question_that_nobody_answers_is_told_from_a_machine_that_does_not() {
+    let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]] }));
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let options = Options {
+        patience: Duration::from_millis(400),
+        ..scripted.options()
+    };
+    let mut opening = Opening::start(&options, &target).expect("started");
+    let started = Instant::now();
+    let mut asked = false;
+    let error = loop {
+        assert!(started.elapsed() < PATIENCE, "no end");
+        match opening.step() {
+            Step::Failed(error) => break error,
+            Step::Asks(_) => asked = true,
+            _ => std::thread::sleep(Duration::from_millis(5)),
+        }
+    };
+    // A slow computer may not come to the question in that time.
+    match asked {
+        true => assert!(matches!(error, SshError::Unanswered(_)), "{error:?}"),
+        false => assert!(matches!(error, SshError::Away(_)), "{error:?}"),
+    }
+
+    let gone =
+        Scripted::new(json!({ "says": "ssh: connect to host devbox port 22: No route to host\n" }));
+    let error = connect(&gone.options(), &target, |_, _| String::new());
+    assert!(matches!(error, Err(SshError::Away(_))));
+}
+
+/// The real program on this computer, against a port where nobody listens and a name of nobody.
+#[test]
+fn the_real_ssh_says_that_nobody_is_there() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let config = folder.path().join("config");
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = listener.local_addr().expect("its number").port();
+    drop(listener);
+    let hosts = format!(
+        "Host shut\n  HostName 127.0.0.1\n  Port {port}\nHost nobody\n  HostName nobody.invalid\n"
+    );
+    std::fs::write(&config, hosts).expect("the settings");
+    let options = Options {
+        config: Some(config),
+        temp: folder.path().to_owned(),
+        ..Options::default()
+    };
+    if std::process::Command::new(&options.ssh)
+        .arg("-V")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    for host in ["shut", "nobody"] {
+        let target = Target::typed(host, "", "").expect("a target");
+        match connect(&options, &target, |_, _| String::new()) {
+            Err(SshError::Away(_)) => {}
+            Err(other) => panic!("{host}: {other:?}"),
+            Ok(_) => panic!("{host}: connected"),
+        }
+    }
 }
 
 #[test]
@@ -619,7 +685,7 @@ fn the_real_ssh_asks_about_the_key_and_the_phrase_and_leads_to_the_server() {
         assert_eq!(kind, Kind::HostKey);
         "no".to_owned()
     });
-    let Err(SshError::Failed(said)) = refused else {
+    let Err(SshError::HostKey(said)) = refused else {
         panic!("connected to a key that was not trusted");
     };
     assert!(said.contains("Host key verification failed"), "{said}");
