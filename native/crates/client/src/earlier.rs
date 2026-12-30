@@ -41,6 +41,8 @@ struct Seen {
     place: Place,
     /// Points a second, downwards.
     speed: f32,
+    /// When the reader last moved it.
+    by_hand: Option<Millis>,
     first: String,
 }
 
@@ -54,7 +56,7 @@ pub struct Earlier {
     since: Option<Millis>,
     /// When it was asked for, until it is there.
     at: Option<Millis>,
-    /// How long the last page took that came while the scroll went on.
+    /// How long the last page took.
     took: Option<Millis>,
     in_a_row: u32,
     /// The reader has not turned back since then, and the page has not been seen to come.
@@ -82,16 +84,19 @@ impl Earlier {
         let before = self.seen.take();
         let mut speed = 0.0;
         let mut moved = 0.0;
+        let mut hand = by_hand.then_some(place.now);
         if let Some(before) = before {
             let took = place.now - before.place.now;
             let without_pause = (0..=PAUSE).contains(&took);
             // Where a page came in or a row got its height, the place moves by that too: the reader
-            // goes on as fast as before.
-            if without_pause {
+            // goes on as fast as before. What else moves it does not keep an old speed.
+            if { before.by_hand }.is_some_and(|at| (0..=PAUSE).contains(&(place.now - at))) {
                 speed = before.speed;
             }
+            hand = hand.or(before.by_hand);
             if before.first != first {
-                if without_pause && self.asked.as_ref() == Some(&before.first) {
+                // Also after a pause: nothing tells of a reader who waits at the top.
+                if self.asked.as_ref() == Some(&before.first) {
                     self.took = self.at.map(|at| place.now - at).or(self.took);
                 }
             } else if by_hand {
@@ -100,7 +105,7 @@ impl Earlier {
                 if without_pause && took > 0 && grown.abs() <= 2.0 {
                     #[expect(clippy::cast_precision_loss, reason = "at most PAUSE")]
                     let now = moved / took.max(8) as f32 * 1_000.0;
-                    speed = before.speed * 0.6 + now.clamp(-FASTEST, FASTEST) * 0.4;
+                    speed = speed * 0.6 + now.clamp(-FASTEST, FASTEST) * 0.4;
                 }
             }
         }
@@ -110,6 +115,7 @@ impl Earlier {
         self.seen = Some(Seen {
             place,
             speed,
+            by_hand: hand,
             first: first.to_owned(),
         });
         if moved > 1.0 {
@@ -146,6 +152,12 @@ impl Earlier {
     /// The page asked for is on its way: once there is one before it, that is another.
     pub fn loading(&mut self) {
         self.since = None;
+    }
+
+    /// The page asked for could not be loaded. When it is asked for by a press says nothing of how
+    /// long the next one takes.
+    pub fn failed(&mut self) {
+        self.at = None;
     }
 
     /// How long the next page is taken to need.
@@ -252,6 +264,7 @@ mod tests {
         let mut earlier = Earlier::default();
         let (mut offset, mut max) = (9_400.0_f32, 9_400.0_f32);
         let (mut stood, mut pages, mut comes) = (0, 0, None);
+        let mut told = None;
         for frame in 0..seconds * 1_000 / 16 {
             let now = frame * 16;
             if comes.is_some_and(|at| at <= now) {
@@ -263,6 +276,10 @@ mod tests {
             offset = (offset - speed * 0.016).max(0.0);
             if frame % 5 == 0 && offset > 0.0 {
                 (offset, max) = (offset + 90.0, max + 90.0);
+            }
+            // Nothing is told while nothing changes.
+            if told.replace((offset, max)) == Some((offset, max)) {
+                continue;
             }
             let there = pages - usize::from(comes.is_some());
             let place = Place {
@@ -311,20 +328,53 @@ mod tests {
             assert!(!earlier.scrolled(at(800.0, 0), true, "b", true));
             assert!(earlier.scrolled(at(700.0, 100), true, "b", true));
             earlier.loading();
-            for now in 1..took / 100 {
-                assert!(!earlier.scrolled(at(700.0, 100 + now * 100), true, "b", false));
-            }
             assert!(!earlier.scrolled(at(6_700.0, 100 + took), false, "a", true));
             earlier.answer()
         };
         assert_eq!(after(100), 600);
         assert_eq!(after(800), 1_200);
         assert_eq!(after(9_000), 2_000);
-        // One that came while nobody scrolled says nothing.
-        let mut rests = Earlier::default();
-        assert!(!rests.scrolled(at(800.0, 0), true, "b", true));
-        assert!(rests.scrolled(at(700.0, 100), true, "b", true));
-        assert!(!rests.scrolled(at(6_700.0, 5_000), false, "a", true));
-        assert_eq!(rests.answer(), ANSWER);
+        // One that failed, and came after a press much later, says nothing.
+        let mut fails = Earlier::default();
+        assert!(!fails.scrolled(at(800.0, 0), true, "b", true));
+        assert!(fails.scrolled(at(700.0, 100), true, "b", true));
+        fails.loading();
+        fails.failed();
+        assert!(!fails.scrolled(at(6_700.0, 60_000), false, "a", true));
+        assert_eq!(fails.answer(), ANSWER);
+    }
+
+    #[test]
+    fn a_line_that_became_slow_is_known_after_one_page() {
+        let mut earlier = Earlier::default();
+        assert!(!earlier.scrolled(at(300.0, 0), true, "c", true));
+        assert!(earlier.scrolled(at(0.0, 16), true, "c", true));
+        earlier.loading();
+        // The reader waits at the top, and nothing tells of it until the page is there.
+        assert!(!earlier.scrolled(at(6_000.0, 116), false, "b", true));
+        assert_eq!(earlier.answer(), 600);
+        assert!(earlier.scrolled(at(0.0, 10_000), true, "b", true));
+        earlier.loading();
+        assert!(!earlier.scrolled(at(6_000.0, 11_300), false, "a", true));
+        assert_eq!(earlier.answer(), 1_950);
+    }
+
+    #[test]
+    fn an_old_speed_does_not_count_while_something_else_moves_the_conversation() {
+        let far = |offset: f32, now: Millis| Place {
+            max: 50_000.0,
+            ..at(offset, now)
+        };
+        let mut earlier = Earlier::default();
+        let mut offset = 30_000.0;
+        for frame in 0..30 {
+            assert!(!earlier.scrolled(far(offset, frame * 16), true, "a", true));
+            offset -= 128.0;
+        }
+        // An agent writes on for two seconds, or a jump glides.
+        for frame in 30..155 {
+            assert!(!earlier.scrolled(far(5_120.0, frame * 16), false, "a", true));
+        }
+        assert!(!earlier.scrolled(far(5_000.0, 155 * 16), true, "a", true));
     }
 }

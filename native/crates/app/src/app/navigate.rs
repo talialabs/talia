@@ -196,8 +196,10 @@ impl Main {
             self.navigate.earlier = Earlier::default();
             self.navigate.top = None;
         }
-        if { self.thread() }.is_some_and(|thread| thread.older == Older::Loading) {
-            self.navigate.earlier.loading();
+        match self.thread().map(|thread| thread.older) {
+            Some(Older::Loading) => self.navigate.earlier.loading(),
+            Some(Older::Failed) => self.navigate.earlier.failed(),
+            _ => {}
         }
         let turns: Vec<usize> = (self.rows.iter().enumerate())
             .filter(|(_, entry)| {

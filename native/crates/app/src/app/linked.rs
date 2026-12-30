@@ -477,6 +477,7 @@ impl Main {
         now: Millis,
     ) -> bool {
         let prefix = linked::prefix(machine, thread);
+        let more = self.can_page_linked(&prefix);
         let Some(read) = self.linked_threads.read.get_mut(&prefix) else {
             return false;
         };
@@ -490,7 +491,6 @@ impl Main {
             height: at.viewport[1],
             now,
         };
-        let more = view.older == Older::More;
         let asks = drawn.earlier.scrolled(place, by_hand, first, more);
         if asks {
             // It is on its way at once.
@@ -500,12 +500,22 @@ impl Main {
         asks
     }
 
+    /// There is a page before what is shown, and somebody who hears it asked for: while the stream
+    /// starts again, what was read stays on the screen and has no cursor.
+    fn can_page_linked(&self, prefix: &str) -> bool {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        connected && { self.linked_threads.read.get(prefix) }.is_some_and(|read| {
+            let more = { read.view.as_ref() }.is_some_and(|view| view.older == Older::More);
+            more && read.fold.sequence().is_some()
+        })
+    }
+
     /// The first row is in sight, and there is a page before it to ask for.
     fn is_at_linked_top(&self, pane: PaneId, prefix: &str) -> bool {
         let Some(read) = self.linked_threads.read.get(prefix) else {
             return false;
         };
-        let more = { read.view.as_ref() }.is_some_and(|view| view.older == Older::More);
+        let more = self.can_page_linked(prefix);
         let drawn = read.drawn.get(&pane).filter(|_| more);
         drawn.is_some_and(|drawn| drawn.top.as_ref() == Some(&top_of(drawn.rows.iter())))
     }
@@ -540,6 +550,9 @@ impl Main {
                 }
                 None => {
                     read.fold.older_failed();
+                    for drawn in read.drawn.values_mut() {
+                        drawn.earlier.failed();
+                    }
                     read.restore = None;
                 }
             }

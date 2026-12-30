@@ -115,7 +115,10 @@ fn snapshot() -> Value {
 
 /// The panel's row of the task on the machine this app is not paired with, pressed.
 fn opened() -> (Runtime<App>, u64) {
-    let mut runtime = scene("subagent-panel-linked");
+    opened_in(scene("subagent-panel-linked"))
+}
+
+fn opened_in(mut runtime: Runtime<App>) -> (Runtime<App>, u64) {
     press(&mut runtime, ROW);
     let follows = follows(&runtime);
     let (number, payload) = follows.last().expect("a stream").clone();
@@ -278,30 +281,104 @@ fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
     assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
 }
 
-#[test]
-fn a_linked_thread_asks_for_the_page_before_its_first_row_is_in_sight() {
-    let (mut runtime, number) = opened();
+/// So long that its first row is far out of sight, with a page before it.
+fn long() -> News {
     let mut snapshot = snapshot();
-    let items = readings(20, 200);
+    let items = readings(20, 300);
     let visible: Vec<Value> = items.iter().map(listed).collect();
     snapshot["projection"]["turnItems"] = items.into();
     snapshot["projection"]["visibleTurnItems"] = visible.into();
-    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    News::Values(vec![snapshot])
+}
+
+/// Opened with [`long`], and the clock goes on.
+fn opened_long() -> (Runtime<App>, u64) {
+    let (mut runtime, number) =
+        opened_in(crate::scene_timed("subagent-panel-linked", crate::goes_on));
+    streamed(&mut runtime, number, long());
     frames(&mut runtime);
-    assert!(calls(&runtime, "peerLinks.threadHistoryPage").is_empty());
+    assert_eq!(pages(&runtime), 0, "nothing is asked for at rest");
+    (runtime, number)
+}
+
+fn pages(runtime: &Runtime<App>) -> usize {
+    calls(runtime, "peerLinks.threadHistoryPage").len()
+}
+
+/// So many turns of a wheel that turns 60 times a second.
+fn wheels(runtime: &mut Runtime<App>, turns: usize) {
     let (x, y) = runtime.find("linked-timeline").expect("the thread");
-    let asks = (0..400).any(|_| {
-        runtime.wheel(x, y, 60.0);
+    for _ in 0..turns {
+        runtime.wheel(x, y, 120.0);
+        crate::later(FRAME);
         runtime.frame(FRAME);
-        !calls(&runtime, "peerLinks.threadHistoryPage").is_empty()
+    }
+}
+
+#[test]
+fn a_linked_thread_is_asked_for_further_ahead_the_faster_the_scroll() {
+    let (mut runtime, _) = opened_long();
+    let window = { runtime.elements().iter() }
+        .find(|one| one.key.as_deref() == Some("linked-timeline"))
+        .expect("the thread")
+        .rect;
+    let asks = (0..400).any(|_| {
+        wheels(&mut runtime, 1);
+        pages(&runtime) > 0
     });
     assert!(asks);
-    let elements = runtime.elements();
-    let first = { elements.iter() }.find(|one| {
-        let text = one.text.as_deref();
-        text.is_some_and(|text| text.contains("Reading number 20."))
-    });
-    assert!(first.is_none_or(|one| one.rect[1] < 0.0), "out of sight");
+    let there = |runtime: &Runtime<App>| {
+        runtime.elements().iter().any(|one| {
+            let text = one.text.as_deref();
+            text.is_some_and(|text| text.contains("Reading number 20.")) && one.rect[1] > window[1]
+        })
+    };
+    let mut left = 0.0;
+    while !there(&runtime) && left < 50_000.0 {
+        wheels(&mut runtime, 1);
+        left += 120.0;
+    }
+    // At rest it would be 1.25 windows.
+    assert!(left > window[3] * 1.25 + 1_000.0, "only {left} points");
+    assert_eq!(pages(&runtime), 1);
+}
+
+#[test]
+fn a_linked_thread_whose_stream_starts_again_asks_for_nothing_until_it_is_there() {
+    let (mut runtime, number) = opened_long();
+    streamed(&mut runtime, number, News::Again);
+    let drawn = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.linked_revision()
+    };
+    let before = drawn(&runtime);
+    wheels(&mut runtime, 400);
+    assert_eq!(pages(&runtime), 0);
+    assert_eq!(drawn(&runtime), before, "no rows are made anew for it");
+    streamed(&mut runtime, number, long());
+    frames(&mut runtime);
+    wheels(&mut runtime, 1);
+    assert_eq!(pages(&runtime), 1);
+}
+
+#[test]
+fn a_linked_thread_asks_for_nothing_without_a_connection() {
+    use talia_native_client::connection::State;
+    let (mut runtime, _) = opened_long();
+    let connection = |runtime: &mut Runtime<App>, to: State| {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").view.connection = to);
+        settle(runtime);
+    };
+    connection(&mut runtime, State::Connecting { failures: 1 });
+    wheels(&mut runtime, 400);
+    assert_eq!(pages(&runtime), 0);
+    assert!(!says(&runtime, "could not be loaded"));
+    connection(&mut runtime, State::Connected { failures: 0 });
+    let (x, y) = runtime.find("linked-timeline").expect("the thread");
+    runtime.wheel(x, y, -240.0);
+    frames(&mut runtime);
+    wheels(&mut runtime, 1);
+    assert_eq!(pages(&runtime), 1);
 }
 
 /// The steps of a finished turn are one line, so no row tells that a page of them has come.
