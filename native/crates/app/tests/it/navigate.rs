@@ -158,6 +158,55 @@ fn the_turns_are_stepped_through_and_the_overview_jumps() {
 }
 
 #[test]
+fn rows_that_come_into_sight_within_a_turn_ask_for_no_view_and_another_turn_does() {
+    let mut runtime = scene("turns");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let (at, next) = (main.navigate.turns[10], main.navigate.turns[11]);
+    assert_eq!(next - at, 2, "a message and its answer");
+    let answer = at + 1;
+    main.sees_rows(answer..next + 1);
+    // The answer of the turn that is read comes into sight.
+    assert!(!main.sees_rows(answer..next + 2));
+    assert_eq!(main.navigate.seen, answer..next + 2);
+    assert!(main.sees_rows(answer..next + 3), "the turn after it");
+    assert!(main.sees_rows(next..next + 3), "the one before has left");
+    assert!(!main.sees_rows(next..next + 3), "the same rows");
+}
+
+/// Everything drawn, without where it is.
+fn drawn_as(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting)
+        .map(|one| {
+            let said = (one.path, one.text, one.label, one.disabled);
+            format!("{said:?} {:?} {:?}", one.fill, one.text_color)
+        })
+        .collect()
+}
+
+#[test]
+fn a_scrolled_thread_shows_what_a_new_view_of_it_shows() {
+    let mut runtime = scene("turns");
+    let mut first = usize::MAX;
+    for _ in 0..12 {
+        runtime.wheel(600.0, 400.0, 170.0);
+        for _ in 0..90 {
+            runtime.frame(FRAME);
+        }
+        first = first.min(main_of(&runtime).navigate.seen.start);
+        let shown = drawn_as(&runtime);
+        runtime.update(|_, _| {});
+        runtime.frame(FRAME);
+        let anew = drawn_as(&runtime);
+        let other = shown.iter().zip(&anew).find(|(one, two)| one != two);
+        assert!(other.is_none(), "from row {first}: {other:?}");
+        assert_eq!(shown.len(), anew.len(), "from row {first}");
+    }
+    let last = main_of(&runtime).navigate.turns[39];
+    assert!(first + 4 < last, "it went over several turns: {first}");
+}
+
+#[test]
 fn find_opens_a_long_message_and_an_answered_question_where_its_hit_is() {
     let mut runtime = scene("thread-find-folded");
     // With one line for a finished turn an answered question is in sight.

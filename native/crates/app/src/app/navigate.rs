@@ -195,6 +195,10 @@ impl Main {
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
             self.navigate.top = None;
+        } else if let Some(seen) = self.rows_on_screen() {
+            // The same rows have other places when some came before them. The list says so only
+            // after this view, which would be made again for it.
+            self.navigate.seen = seen;
         }
         match self.thread().map(|thread| thread.older) {
             Some(Older::Loading) => self.navigate.earlier.loading(),
@@ -475,6 +479,26 @@ impl Main {
         if let Some(entry) = self.rows.get(at).filter(|_| replied) {
             self.navigate.scroll = Some(Scroll::Top(entry.row.key().to_owned()));
         }
+    }
+
+    /// These rows are in sight now. Whether the view shows something else for it: while a thread is
+    /// scrolled most rows come and go within one turn, and a view for each would be for nothing.
+    /// What else is drawn after [`State::seen`] has to be compared here too.
+    pub fn sees_rows(&mut self, seen: Range<usize>) -> bool {
+        if self.navigate.seen == seen {
+            self.rows_are_placed();
+            return false;
+        }
+        let shown = |main: &Self| {
+            let State { seen, turns, .. } = &main.navigate;
+            let marks = navigate::turns_in_sight(turns, seen);
+            (marks, main.current_turn(), main.reading_left())
+        };
+        let before = shown(self);
+        self.navigate.seen = seen;
+        self.rows_are_placed();
+        // A thread that is not shown yet waits for the pages on the screen.
+        self.navigate.opened.veil != super::page_room::Veil::Lifted || shown(self) != before
     }
 
     /// The row that stands at `number` of the overview.

@@ -205,7 +205,9 @@ fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_
     });
     let top = taller(Line::Top, top);
     let top = el().child(top.w_full()).children(it.buttons.take());
-    let lines = col().child(top).children(middle).children(bottom);
+    // A middle line that comes or goes leaves the buttons of the last one their place in the tree.
+    let middle = middle.unwrap_or_else(el);
+    let lines = col().child(top).child(middle).children(bottom);
     (lines, height)
 }
 

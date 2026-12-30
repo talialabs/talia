@@ -83,7 +83,7 @@ impl Main {
     }
 
     /// The rows on the screen, also when others came before them since the list told of them.
-    fn rows_on_screen(&self) -> Option<Range<usize>> {
+    pub(in crate::app) fn rows_on_screen(&self) -> Option<Range<usize>> {
         let (seen, first) = (&self.navigate.seen, self.seen.first.as_deref()?);
         let is_first = |entry: &Entry| entry.row.key() == first;
         let start = if self.rows.get(seen.start).is_some_and(is_first) {

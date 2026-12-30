@@ -142,7 +142,10 @@ What `native/` does with a thread. The layout of the workspace is in
   frame: a change that makes scrolling cheaper must not change how it feels. It says nothing of the graphics chip.
 - While one scrolls the view is made anew each time other rows come in sight. So nothing in it goes through all rows
   of a thread or reads the server's list of keys: `Main::whole` (made with the rows) and `Main::rules` have the answers.
-  A frame in which older messages are laid in makes it up to three times. What only a hover card says is made for that card
+  Rows that come into sight ask for a view only where it shows something else for them (`Main::sees_rows`: what is newly
+  drawn after `navigate.seen` has to be compared there), and older messages move `navigate.seen` themselves. Two views of
+  the page's frame are left, both Rune's: what the poll changed is laid out before a wheel event of that frame is
+  taken, and what that event uncovers after it. What only a hover card says is made for that card
   (`Main::lineage_row`), and what holds for a whole list (`App::own_row_layout`) is read once for it, not for each row. The
   case `page` of `scroll-frames.mjs` has such a frame.
 - Earlier messages are asked for further ahead than in the web app (`client/src/earlier.rs`), a wanted difference: its

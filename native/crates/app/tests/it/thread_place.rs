@@ -110,6 +110,36 @@ fn a_thread_keeps_its_place_when_the_wheel_reached_the_top() {
 }
 
 #[test]
+fn the_rows_in_sight_are_known_at_once_when_a_page_comes_before_them() {
+    let mut runtime = scene("turns-older");
+    runtime.wheel(OVER.0, OVER.1, 900.0);
+    drawn(&mut runtime);
+    let before = main_of(&runtime).navigate.seen.clone();
+    assert!(before.start > 0 && !before.is_empty(), "{before:?}");
+    // Twenty messages, each a row, before the list has said anything of them.
+    let mut at_once = 0..0;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        let new = (0..20).map(|n| {
+            let mut new = (*thread.items[0]).clone();
+            new.id = format!("older-{n}");
+            new.message = Some(new.id.clone());
+            Arc::new(new)
+        });
+        let items: Vec<_> = new.chain(thread.items.iter().cloned()).collect();
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+        at_once = main.navigate.seen.clone();
+    });
+    assert_eq!(at_once, before.start + 20..before.end + 20);
+    drawn(&mut runtime);
+    assert_eq!(main_of(&runtime).navigate.seen, at_once, "the list agrees");
+}
+
+#[test]
 fn a_thread_keeps_its_place_at_a_larger_text_size() {
     let mut runtime = scene("turns-older");
     runtime.state.set_look("fontSizeInterface", json!(20));
