@@ -693,8 +693,7 @@ fn a_second_message_stands_behind_the_first() {
 fn a_steer_stands_in_the_conversation_with_dots_that_say_it_is_on_its_way() {
     let mut runtime = scene_timed("streaming", goes_on);
     let message = send(&mut runtime, "Now");
-    let dots = keyed(&runtime, "pending");
-    assert_eq!(dots.label.as_deref(), Some("Waiting to be read"));
+    assert!(runtime.find("pending").is_none());
     takes_long(&mut runtime);
     assert!(!message.queue);
     let row = ours(&runtime, &message.id).expect("its row");
@@ -711,6 +710,19 @@ fn a_steer_stands_in_the_conversation_with_dots_that_say_it_is_on_its_way() {
     // It comes after the work that runs.
     let last = main_of(&runtime).rows.last().expect("rows");
     assert_eq!(last.row.key(), row_id(&message));
+    // Only what the server has can wait for the agent.
+    server_says(&mut runtime, |view| {
+        row_of(view, "theirs", &message);
+        let mut items = view.items.to_vec();
+        let item = Arc::make_mut(items.last_mut().expect("its row"));
+        item.status = Status::Running;
+        if let Kind::User { steer, .. } = &mut item.kind {
+            *steer = Some(Steer::Sent);
+        }
+        view.items = items.into();
+    });
+    let dots = keyed(&runtime, "pending");
+    assert_eq!(dots.label.as_deref(), Some("Waiting to be read"));
 }
 
 #[test]

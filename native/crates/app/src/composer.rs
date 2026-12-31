@@ -730,7 +730,8 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     };
     // Stop comes in its place as soon as the server has started the turn: until then it keeps its
     // look, and does not turn grey for a moment between the two.
-    let starts = !has_words && !editing && connected && main.is_starting_turn();
+    let starting = { main.thread_id() }.is_some_and(|id| main.is_starting_turn(id));
+    let starts = !has_words && !editing && connected && starting;
     let send = round_as(look, "send", name, sign, can, can || starts);
     let send = takes_the_place(send, main, "send");
     let send = match blocked.or(held) {

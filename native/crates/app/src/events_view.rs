@@ -380,7 +380,7 @@ pub(crate) fn pending(look: &Look, item: &Item, main: &Main) -> Option<El> {
         matches!(item.kind, Kind::User { steer: Some(_), .. }) && item.status == Status::Running;
     let (label, help) = if main.is_slow_to_arrive(&item.id) {
         ("Sending message", "Sending message")
-    } else if unread {
+    } else if unread && !main.is_on_its_way(&item.id) {
         (
             "Waiting to be read",
             "Waiting for the agent to read this. It reads new messages between steps, after a \

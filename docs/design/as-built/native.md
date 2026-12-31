@@ -438,7 +438,11 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   a view takes away in its first call is missing in the one that is shown: so what was asked of
   `News` lasts until the window next hears something (`News::over`). Before, Send and Stop faded
   over each other for ten frames whenever the turn and the list of threads changed in one frame.
-- The dots come after 300 ms, and the send button keeps its look until Stop takes its place.
+- The dots come after 300 ms and say "Sending message"; "Waiting to be read" is only said of what the
+  server has.
+- The send button keeps its look until Stop takes its place, in a side chat too: until the server
+  tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
+  On a slow line or while a picture goes up it is dark that long, and takes no press.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
 
