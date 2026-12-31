@@ -231,6 +231,15 @@ fn copy_answer(runtime: &Runtime<App>) -> ([f32; 4], Option<rune::Color>) {
     (one.rect, ink)
 }
 
+/// The same to the eye: at the end of its way a colour differs in the last digit.
+#[track_caller]
+fn alike(is: Option<rune::Color>, should: rune::Color) {
+    let is = is.expect("a colour");
+    let near = |one: f32, other: f32| (one - other).abs() < 0.001;
+    let same = near(is.r, should.r) && near(is.g, should.g) && near(is.b, should.b);
+    assert!(same && near(is.a, should.a), "{is:?} for {should:?}");
+}
+
 #[test]
 fn a_button_under_a_message_is_the_shared_one_and_its_icon_lights_up() {
     let mut runtime = scene("tools");
@@ -240,10 +249,10 @@ fn a_button_under_a_message_is_the_shared_one_and_its_icon_lights_up() {
     };
     let ([x, y, wide, high], ink) = copy_answer(&runtime);
     assert_eq!((wide, high), (24.0, 24.0));
-    assert_eq!(ink, Some(muted));
+    alike(ink, muted);
     runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
     settle(&mut runtime);
-    assert_eq!(copy_answer(&runtime).1, Some(words));
+    alike(copy_answer(&runtime).1, words);
 }
 
 #[test]
