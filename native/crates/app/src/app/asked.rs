@@ -611,7 +611,8 @@ impl Main {
                 if let Some((_, question, answer)) = field {
                     answers.insert(question.clone(), answer.clone());
                 }
-                let half = half(request, ask.index, &ask.questions, answers);
+                let mut half = half(request, ask.index, &ask.questions, answers);
+                half.waited.clone_from(&ask.waited);
                 (ask.thread.clone(), half)
             })
             .collect();
@@ -640,6 +641,7 @@ impl Main {
             index: half.index.min(half.answers.len().saturating_sub(1)),
             answers: half.answers.into_iter().collect(),
             restored: true,
+            waited: half.waited,
             ..Ask::default()
         };
         self.asks.insert(half.request, ask);
@@ -782,6 +784,7 @@ pub(super) fn half(
         request: request.to_owned(),
         index,
         answers: questions.iter().map(answer).collect(),
+        waited: Vec::new(),
     }
 }
 

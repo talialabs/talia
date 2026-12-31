@@ -9,6 +9,7 @@ use talia_native::scenes;
 use talia_native_client::background::action::Action as Asks;
 use talia_native_client::background::{RunState, Task};
 use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::requests::Reply;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView};
@@ -629,6 +630,29 @@ fn a_question_goes_first() {
     assert!(read(&runtime).contains(&"2 of 2".to_owned()));
 }
 
+/// Gone to by an arrow, it stays in front of what waited then. What comes later goes first here
+/// too, unless one writes.
+#[test]
+fn one_gone_to_makes_way_for_what_comes_later() {
+    for writes in [false, true] {
+        still::forget();
+        let mut runtime = scene("action-open");
+        comes(&mut runtime, "question");
+        rest(&mut runtime);
+        runtime.click("ask-after");
+        settle(&mut runtime);
+        server_says(&mut runtime, |_, _| {});
+        assert_eq!(asked(&runtime).as_deref(), Some(MOVE));
+        if writes {
+            write(&mut runtime, "There is");
+        }
+        comes(&mut runtime, "approval");
+        assert_eq!(asked(&runtime).is_some(), writes);
+        assert_eq!(shown(&runtime, "approve").is_some(), !writes);
+        assert_eq!(draft(&runtime), "");
+    }
+}
+
 /// Closed for later, it keeps nothing an agent asks out of the pill: not with words in its field,
 /// nor where an arrow led to it, nor what waited behind it. The words wait with it.
 #[test]
@@ -695,16 +719,19 @@ fn an_arrow_goes_to_a_closed_one_at_once() {
     assert!(shown(&runtime, "action-done").is_some());
 }
 
+/// The second command waits for the same as the first.
+fn both_wait(tasks: &mut [Task]) {
+    tasks[1].needs_user = true;
+    tasks[1].needs_user_at = Some("2026-12-21T12:01:00Z".to_owned());
+    tasks[1].action = tasks[0].action.clone();
+}
+
 /// Two commands wait for the same, and the first of them ends: what is written, and that something
 /// was sent, stay with what the other one waits for.
 #[test]
 fn the_words_stay_while_one_of_the_commands_waits() {
     let mut runtime = scene("action-open");
-    server_says(&mut runtime, |_, tasks| {
-        tasks[1].needs_user = true;
-        tasks[1].needs_user_at = Some("2026-12-21T12:01:00Z".to_owned());
-        tasks[1].action = tasks[0].action.clone();
-    });
+    server_says(&mut runtime, |_, tasks| both_wait(tasks));
     assert!(!read(&runtime).contains(&"1 of 2".to_owned()));
     write(&mut runtime, "First");
     let message = press_send(&mut runtime).pop().expect("a message");
@@ -797,6 +824,42 @@ fn the_words_are_there_again_after_a_restart() {
     }
 }
 
+/// The first of two commands that wait for the same ends, the app is closed, and only then the words
+/// are read again: they are for what the other one waits for.
+#[test]
+fn the_words_find_the_other_command_after_a_restart() {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    still::forget();
+    let mut runtime = scene("action-open");
+    server_says(&mut runtime, |_, tasks| both_wait(tasks));
+    main_mut(&mut runtime).keep_unsent_of(&store, "server", true);
+    write(&mut runtime, "There is");
+    server_says(&mut runtime, |_, tasks| {
+        tasks.remove(0);
+    });
+    let told = main_of(&runtime).view.clone();
+    main_mut(&mut runtime).flush_unsent();
+    drop(runtime);
+
+    still::forget();
+    let mut runtime = scene("action-open");
+    let mut early = told.clone();
+    let shell = Arc::make_mut(&mut early.shell);
+    shell.loaded = false;
+    shell.threads.clear();
+    main_mut(&mut runtime).show_at_once(early.clone());
+    settle(&mut runtime);
+    main_mut(&mut runtime).keep_unsent_of(&store, "server", true);
+    main_mut(&mut runtime).show_at_once(early);
+    settle(&mut runtime);
+    main_mut(&mut runtime).show_at_once(told);
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).as_deref(), Some(MOVE));
+    assert_eq!(field(&runtime), "There is");
+    assert_eq!(draft(&runtime), "");
+}
+
 /// Without a connection it stands as a question does, and the words are not lost.
 #[test]
 fn it_stays_without_a_connection() {
@@ -867,6 +930,29 @@ fn nothing_goes_past_an_approval() {
     settle(&mut runtime);
     assert!(sent(&runtime).is_empty());
     assert_eq!(field(&runtime), "There is");
+}
+
+/// Nobody hears an answer to that approval any more, and its buttons are off: it holds nothing back.
+#[test]
+fn a_dead_approval_is_not_in_the_way() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "There is");
+    comes(&mut runtime, "approval");
+    server_says(&mut runtime, |thread, _| {
+        let dead = |item: &Arc<Item>| {
+            let mut item = Item::clone(item);
+            if let Kind::Approval(approval) = &mut item.kind {
+                approval.waiting.reply = Reply::Lost;
+            }
+            Arc::new(item)
+        };
+        let items: Vec<_> = thread.items.iter().map(dead).collect();
+        thread.items = items.into();
+    });
+    assert_eq!(asked(&runtime).as_deref(), Some(MOVE));
+    let message = press_send(&mut runtime).pop().expect("a message");
+    assert_eq!(message.text, format!("About: {MOVE}\n\nThere is"));
+    assert_eq!(press_done(&mut runtime).done, ["move"]);
 }
 
 /// Where the user has closed it, news is seen over it, and it can be opened again from there.

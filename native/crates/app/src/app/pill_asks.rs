@@ -21,8 +21,8 @@ const SAID_FOR: Millis = 1_200;
 pub struct State {
     /// The request that is shown.
     shown: Option<String>,
-    /// The person went to it.
-    by_hand: bool,
+    /// The person went to it, past these requests, which waited then.
+    by_hand: Option<Vec<String>>,
     /// What was just answered.
     said: Option<Said>,
 }
@@ -206,13 +206,14 @@ impl Main {
     /// Looks at what waits now. The shown one stays, but a question that nobody has begun to
     /// answer makes way for an approval, and what is to be done for whatever an agent asks. Closed,
     /// that makes way whatever is written there: the agent stands still, and nobody would see why.
+    /// Gone to by hand, it stays in front of what waited then, and not of what comes later.
     /// Closed over one thing to do, the pill goes to one that is new.
     pub(super) fn settle_pill_ask(&mut self) {
         let all = self.pill_waits();
         let place = |request: &String| all.iter().position(|one| one.request == *request);
         let at = self.pill.asks.shown.as_ref().and_then(place);
         if let Some(gone) = self.pill.asks.shown.take_if(|_| at.is_none()) {
-            self.pill.asks.by_hand = false;
+            self.pill.asks.by_hand = None;
             if let Some(words) = self.answered_here(&gone) {
                 let until = self.time_noted() + SAID_FOR;
                 self.pill.asks.said = Some(Said { words, until });
@@ -226,18 +227,23 @@ impl Main {
             one.about == About::ForUser
                 && (self.is_shut(&one.request) || !self.pill_is_open(About::ForUser))
         };
+        let by_hand = self.pill.asks.by_hand.as_ref();
+        let comes = |one: &&Waits| {
+            let passed = by_hand.is_some_and(|passed| passed.contains(&one.request));
+            one.about != About::ForUser && !one.lost && !passed
+        };
         let next = match at.and_then(|at| all.get(at)) {
             Some(shown) if closed(shown) => match first {
                 Some(first) if first.about != About::ForUser => Some(first),
                 _ => Some(shown),
             },
-            Some(shown) if shown.about == About::Approval || self.pill.asks.by_hand => Some(shown),
+            Some(shown) if shown.about == About::ForUser => match all.iter().find(comes) {
+                Some(one) if !self.has_begun(shown) => Some(one),
+                _ => Some(shown),
+            },
+            Some(shown) if shown.about == About::Approval || by_hand.is_some() => Some(shown),
             Some(shown) => match first {
-                Some(first)
-                    if (first.about == About::Approval
-                        || shown.about == About::ForUser && first.about != About::ForUser)
-                        && !self.has_begun(shown) =>
-                {
+                Some(first) if first.about == About::Approval && !self.has_begun(shown) => {
                     Some(first)
                 }
                 _ => Some(shown),
@@ -250,7 +256,7 @@ impl Main {
         if next != self.pill.asks.shown {
             let came = next.is_some();
             self.pill.answering = false;
-            self.pill.asks.by_hand = false;
+            self.pill.asks.by_hand = None;
             self.pill.asks.shown = next;
             if came {
                 self.pill_is_asked();
@@ -331,9 +337,10 @@ impl Main {
 
     /// Opens the pill at this request.
     pub(crate) fn show_ask(&mut self, request: &str) {
+        let waited = self.pill_waits().into_iter().map(|one| one.request);
         self.pill.asks = State {
             shown: Some(request.to_owned()),
-            by_hand: true,
+            by_hand: Some(waited.collect()),
             said: None,
         };
         // Before it is looked at: from one that is closed the pill goes to one that is new.

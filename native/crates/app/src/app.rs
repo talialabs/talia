@@ -884,6 +884,8 @@ pub struct Ask {
     pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
+    /// The tasks that waited for it, where it is something the user has to do.
+    waited: Vec<String>,
 }
 
 /// A row and a number that changes with it, for `memo`.

@@ -6,6 +6,7 @@
 use rune::Tx;
 use talia_native_client::Action;
 use talia_native_client::background::action::Need;
+use talia_native_client::requests::Reply;
 use talia_native_client::send::Outgoing;
 
 use super::background::Done;
@@ -68,12 +69,11 @@ impl Main {
             // also when that was the one it is named after.
             let begun = { need.tasks.iter().map(name) }.find(|name| self.knows_ask(name));
             let begun = begun.or_else(|| {
-                let mut waited = self.background.waited.iter();
-                let (name, _) = waited.find(|(name, tasks)| {
-                    self.knows_ask(name)
+                let (name, _) = self.asks.iter().find(|(name, ask)| {
+                    ask.thread == thread
                         && !listed.contains(name)
                         && !taken.contains(*name)
-                        && tasks.iter().any(|task| need.tasks.contains(task))
+                        && ask.waited.iter().any(|task| need.tasks.contains(task))
                 })?;
                 taken.push(name.clone());
                 Some(name.clone())
@@ -95,7 +95,7 @@ impl Main {
             return true;
         }
         self.thread().is_some_and(|thread| {
-            let waited = self.background.waited.get(request);
+            let waited = self.asks.get(request).map(|ask| &ask.waited);
             let is_it = |task: &str| {
                 request == format!("{TO_DO}{}:{task}", row.id)
                     || waited.is_some_and(|waited| waited.iter().any(|one| one == task))
@@ -108,14 +108,10 @@ impl Main {
     /// Notes which tasks wait for each thing that something is written about.
     fn note_waited(&mut self) {
         for (request, need) in self.to_do() {
-            if self.knows_ask(&request) {
-                self.background.waited.insert(request, need.tasks);
+            if let Some(ask) = self.asks.get_mut(&request) {
+                ask.waited = need.tasks;
             }
         }
-        let asks = &self.asks;
-        self.background
-            .waited
-            .retain(|name, _| asks.contains_key(name));
     }
 
     /// The one in the pill, with its request.
@@ -178,8 +174,9 @@ impl Main {
     /// Why nothing about it can go to the agent now: where the thread takes no message it cannot.
     #[must_use]
     pub fn to_do_held(&self) -> Option<&'static str> {
-        if self.approvals().next().is_some() {
-            // A message would decline it.
+        // A message would decline it. One that nobody hears any more is not in the way.
+        let mut approvals = self.approvals();
+        if approvals.any(|approval| approval.waiting.reply != Reply::Lost) {
             Some("Answer the approval first.")
         } else if self.rewinding() {
             Some("The thread is being rewound.")
@@ -388,6 +385,7 @@ impl Main {
         self.asks.entry(request.clone()).or_insert_with(|| Ask {
             thread: thread.clone(),
             questions: vec![WORDS.to_owned()],
+            waited: told.of.iter().map(|(task, _)| task.clone()).collect(),
             ..Ask::default()
         });
         let since = self.answer_words(&request);
