@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::{BoxFuture, FutureExt, join_all};
+use futures_util::stream::{self, StreamExt};
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_app::Want;
@@ -55,6 +56,8 @@ const CACHE_CAPACITY: usize = 512;
 const DIFF_BUDGET_BYTES: usize = 32 * 1024 * 1024;
 const VIEWER_TTL_MS: i64 = 10 * 60_000;
 const COVERAGE_TTL_MS: i64 = 60 * 60_000;
+/// How many repositories a list asks about at once (`SEARCH_COVERAGE_CONCURRENCY`).
+const COVERAGE_CONCURRENCY: usize = 4;
 const MERGEABILITY_DELAY: Duration = Duration::from_millis(350);
 const MERGEABILITY_TIMEOUT: Duration = Duration::from_secs(2);
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -838,14 +841,14 @@ impl Listing {
     }
 
     /// Forgets what has been answered, after a write, a push or a change of
-    /// the accounts. Whose each token is stays known.
+    /// the accounts. Whose each token is stays known, and for its hour what
+    /// GitHub's search covers for each login, as upstream's `searchCoverage`.
     pub fn invalidate(&self) {
         lock(&self.marks).forgot_all();
         lock(&self.seen).clear();
         self.readings.forget(|_| true);
         lock(&self.cache).clear();
         lock(&self.counts).clear();
-        lock(&self.coverage).clear();
         if let Some(kept) = &self.kept {
             kept.forget(|_| true);
         }
@@ -1979,15 +1982,26 @@ impl Listing {
         }
     }
 
-    /// Whether search knows the repository at all.
+    fn held_coverage(&self, key: &str) -> Option<bool> {
+        let now = self.clock.now_millis();
+        let coverage = lock(&self.coverage);
+        let (at, covered) = coverage.get(key)?;
+        (now - at < COVERAGE_TTL_MS).then_some(*covered)
+    }
+
+    /// Whether search knows the repository at all. Lists that are read at the
+    /// same time ask once.
     async fn covered(&self, repository: &Repository, viewer: &str) -> bool {
         let key = format!("{} {}", repository.key(), self.read_as(repository).await);
-        let now = self.clock.now_millis();
-        if let Some((at, covered)) = lock(&self.coverage).get(&key)
-            && now - at < COVERAGE_TTL_MS
-        {
-            return *covered;
+        if let Some(covered) = self.held_coverage(&key) {
+            return covered;
         }
+        let flight = self.flight(format!("coverage {key}"));
+        let _turn = flight.lock().await;
+        if let Some(covered) = self.held_coverage(&key) {
+            return covered;
+        }
+        let now = self.clock.now_millis();
         let input = Input {
             state: "all".to_owned(),
             involvement: "all".to_owned(),
@@ -2165,18 +2179,27 @@ impl Listing {
                     lock(&self.coverage).insert(key, (now, true));
                 }
             }
-            let mut unresolved = HashSet::new();
-            for (repository, _) in chunk {
-                let name = repository.name.to_lowercase();
-                if answered.contains(&name) {
-                    continue;
-                }
-                // A full first slice may only have cut the rows off.
-                if (cursor.is_none() && page.truncated) || !self.covered(repository, viewer).await {
-                    unresolved.insert(name);
-                }
-            }
-            self.resolve_mergeability(first, &mut page.rows).await;
+            // A full first slice may only have cut the rows off.
+            let cut = cursor.is_none() && page.truncated;
+            let silent: Vec<BoxFuture<'_, Option<String>>> = chunk
+                .iter()
+                .map(|&(repository, _)| (repository, repository.name.to_lowercase()))
+                .filter(|(_, name)| !answered.contains(name))
+                .map(|(repository, name)| {
+                    async move {
+                        let known = !cut && self.covered(repository, viewer).await;
+                        (!known).then_some(name)
+                    }
+                    .boxed()
+                })
+                .collect();
+            let silent = stream::iter(silent).buffer_unordered(COVERAGE_CONCURRENCY);
+            let unresolved = silent
+                .filter_map(std::future::ready)
+                .collect::<HashSet<String>>();
+            // Neither waits for the other, and no repository for the one before it.
+            let (unresolved, ()) =
+                tokio::join!(unresolved, self.resolve_mergeability(first, &mut page.rows));
             request_viewer(&mut page.rows, input, viewer);
             let boundary = page.rows.iter().map(|row| row.updated_at.as_str()).min();
 
