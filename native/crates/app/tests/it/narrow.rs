@@ -672,6 +672,37 @@ fn a_row_keeps_its_controls_in_their_places_at_every_width() {
     }
 }
 
+/// The periods of the older history stay in one line, with what stands beside them.
+#[test]
+fn the_periods_of_the_older_history_stay_in_one_line() {
+    for width in [400.0, 1360.0] {
+        let all = narrow("settings-diagnostics-older", width).elements();
+        let middle = |key: &str| {
+            let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+            let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {key} at {width}")).rect;
+            assert!(
+                x >= 0.0 && x + w <= width,
+                "{width}: {key} leaves the window"
+            );
+            y + h / 2.0
+        };
+        let first = middle("older-window-300000");
+        for key in [
+            "older-window-900000",
+            "older-window-1800000",
+            "older-window-3600000",
+            "older-checked",
+            "refresh-older",
+        ] {
+            let at = middle(key);
+            assert!(
+                (at - first).abs() < 1.0,
+                "{width}: {key} at {at}, not {first}"
+            );
+        }
+    }
+}
+
 /// A long span name stays in its column and out of the cause beside it.
 #[test]
 fn a_long_span_name_wraps_in_its_column() {
