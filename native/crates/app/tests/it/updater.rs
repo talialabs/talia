@@ -192,8 +192,8 @@ pub(crate) mod restart {
 
     use rune::{Env, Key, Shell};
     use talia_native::app::everything::Own;
-    use talia_native::app::outside::{Claimed, claim_in};
-    use talia_native::app::updater::{Found, Installed, after_the_update};
+    use talia_native::app::outside::{Claimed, Then, claim_in};
+    use talia_native::app::updater::{Found, Installed, wait_apart};
     use talia_native::{SIZE, host_with, scenes};
     use talia_native_client::first_run::{Local, Marker};
     use talia_native_client::outside::Request;
@@ -537,6 +537,30 @@ pub(crate) mod restart {
         assert!(matches!(starts("0.2.0", false), Claimed::Runs(_)));
     }
 
+    /// On a Mac the start has one other process wait, and that one has none and never becomes the app.
+    #[test]
+    fn who_waits_for_an_update_and_who_becomes_the_app() {
+        let home = tempfile::tempdir().expect("a folder");
+        let store = Store::new(home.path().join("own"));
+        let runs = || claim_in(&store, Request::default(), None, false);
+        assert!(matches!(runs().then(true, false), Then::Runs(_)));
+        assert!(matches!(runs().then(true, true), Then::Opens(_)));
+        assert!(matches!(runs().then(false, true), Then::Runs(_)));
+        let waits = |is_mac, is_apart| Claimed::Waits.then(is_mac, is_apart);
+        assert!(matches!(waits(true, false), Then::HasAnotherWait));
+        assert!(matches!(waits(true, true), Then::Waits { is_apart: true }));
+        assert!(matches!(
+            waits(false, false),
+            Then::Waits { is_apart: false }
+        ));
+        assert!(matches!(
+            waits(false, true),
+            Then::Waits { is_apart: false }
+        ));
+        let ends = Claimed::Ends(ExitCode::SUCCESS);
+        assert!(matches!(ends.then(true, true), Then::Ends(_)));
+    }
+
     /// A Mac's Dock gave the new version a second icon while the start that waited was still there.
     #[test]
     fn a_start_that_the_dock_shows_does_not_stay_while_the_update_decides() {
@@ -558,7 +582,7 @@ pub(crate) mod restart {
         program(&new, "0.2.0", &waits);
         std::fs::rename(new, &copy.app).expect("swapped");
         let given = vec!["a folder".into()];
-        let ended = after_the_update(&copy.installed("0.2.0"), given, true);
+        let ended = wait_apart(&copy.installed("0.2.0"), given);
         assert_eq!(format!("{ended:?}"), format!("{:?}", ExitCode::SUCCESS));
         // It has ended, and the watcher has not. Another process has what it was given.
         assert!(swap::is_watched(&copy.app));

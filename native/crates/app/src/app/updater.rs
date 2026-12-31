@@ -135,27 +135,46 @@ fn check(app: &Path, version: &str) -> ExitCode {
 }
 
 /// A start by the person while an update decides which version runs. It waits for that, and goes on in
-/// this process as the version under the app's name, with what it was given.
+/// this process as the version under the app's name, with what it was given. `is_apart`: that one hands
+/// over or has the system start the app ([`open`]), and the wait ends when the person signs out.
 ///
-/// `is_seen`: the system shows this start as an app (a Mac's Dock). The new version would come beside it
-/// and get a second icon, so another process waits and this one ends at once.
-///
-/// Else it answers only when that version cannot be started.
-pub fn after_the_update(installed: &Installed, given: Vec<OsString>, is_seen: bool) -> ExitCode {
-    let program = installed.package.program(&installed.app);
-    if is_seen && swap::wait_apart(&program, &given).is_ok() {
+/// Answers only when that version cannot be started, or nobody is there any more.
+pub fn after_the_update(installed: &Installed, given: Vec<OsString>, is_apart: bool) -> ExitCode {
+    let goes_on = || !is_apart || swap::is_signed_in();
+    let decided = swap::wait_while(&installed.app, swap::DECIDES, goes_on);
+    if !goes_on() {
         return ExitCode::SUCCESS;
     }
-    let decided = swap::wait_for_watcher(&installed.app, swap::DECIDES);
     // Not waited for a second time.
     let by_update = (!decided).then_some(swap::STARTED);
-    let error = Command::new(program)
-        .args(by_update)
-        .args(given)
-        .env_remove(swap::APART)
-        .exec();
+    let mut program = Command::new(installed.package.program(&installed.app));
+    become_program(program.args(by_update).args(given))
+}
+
+fn become_program(program: &mut Command) -> ExitCode {
+    let error = program.exec();
     eprintln!("talia: the app could not be started after its update: {error}");
     ExitCode::FAILURE
+}
+
+/// The same for a start that the system shows as an app (a Mac's Dock): the new version would come
+/// beside it and get a second icon. So another process waits, and this one ends at once.
+pub fn wait_apart(installed: &Installed, given: Vec<OsString>) -> ExitCode {
+    let program = installed.package.program(&installed.app);
+    match swap::wait_apart(&program, &given) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => after_the_update(installed, given, false),
+    }
+}
+
+/// A process that waited apart, once no app runs. macOS starts the app; only where it does not, this
+/// process becomes it.
+pub fn open(installed: &Installed, given: &[OsString]) -> ExitCode {
+    if !swap::is_signed_in() || swap::open(&installed.app, given) {
+        return ExitCode::SUCCESS;
+    }
+    let mut program = Command::new(installed.package.program(&installed.app));
+    become_program(program.args(given).env_remove(swap::APART))
 }
 
 /// Before the window is made, by the only app that runs. True when this version was just installed

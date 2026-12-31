@@ -4843,10 +4843,15 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   `--started-by-update` and does not wait.
 - **One icon in a Mac's Dock.** An app that starts while another of the same bundle is still counted gets an icon of its own, and
   the kept one stays without its dot; it outlives later updates. So on a Mac the start by the person ends at once and a plain
-  process of the program waits in its place (`swap::wait_apart`, `TALIA_WAITS_FOR_UPDATE`), and the watcher starts a version only
-  when `lsappinfo` has no talia any more, or after three seconds all the same. Tried on macOS 15, 26 and 27: the first press on the
+  process of the program waits in its place (`swap::wait_apart`, `TALIA_WAITS_FOR_UPDATE`). It never becomes the app: it hands over
+  to the one that runs or has macOS open one, so that window, dot and permissions are talia's; only when `open` fails does it
+  go on itself. It ends when the console is no longer this user's (a sign-out). The watcher starts a version only
+  when `lsappinfo` has no talia any more, or after three seconds all the same; what it starts last, after a refusal or the way back,
+  it stays for until that app holds `running.lock` (15 s at most). Between the last look at `lsappinfo` and `open` some
+  milliseconds stay in which a press can still make a second icon. In a Mac's terminal a start during an update answers 0 at
+  once, whatever comes of it. Tried on macOS 15, 26 and 27: the first press on the
   icon during an update made a second one each time (four Macs of four); stand-ins started right after the quit 17 of 90, once gone 0 of 90.
-  `mac-update-trial` presses the icon and counts. A link opened in those seconds is not handed on.
+  `mac-update-trial` presses the icon, in an update and in one that is undone, and counts. A link opened in those seconds is not handed on.
 - A new version that **ends well** without having shown its window (it handed over to an app from another place, or was quit
   within two seconds) is undecided: nothing is swapped back or noted, and its next two starts decide. On a Mac `open -W`
   succeeds after a crash too, so there the app leaves a file `left` to say that it ended well.

@@ -242,14 +242,25 @@ picture 1-start
 one=$(runs)
 "$dir/dock" keep || give_up "talia cannot be kept in the Dock"
 
-# Somebody presses the icon while the update is at work, and no app runs.
-"$dir/dock" press "$one" 0.6 >"$out/dock-press.txt" &
-pressed=$!
+# presses <process>: somebody presses the icon while the update is at work, and no app runs. The start waits as a process that was
+# given nothing: the watcher and what it starts have an argument.
+presses() {
+  "$dir/dock" press "$1" 0.6 || exit 1
+  for _ in $(seq 40); do pgrep -f "^$program\$" && exit 0; sleep 0.05; done
+  echo "no start came of it"; exit 1
+}
+# pressed <when>: it was, a start came of it, and that one is gone again.
+pressed() {
+  wait "$pressing" || give_up "the press $1 did nothing: $(cat "$out/dock-press.txt")"
+  for _ in $(seq 40); do pgrep -f "^$program\$" >/dev/null || { note "ok      the start by the press $1 has ended"; one_icon "$1"; return; }; sleep 0.5; done
+  give_up "the start by the press $1 stays: $(pgrep -fl "^$program")"
+}
+presses "$one" >"$out/dock-press.txt" 2>&1 &
+pressing=$!
 put 0.1.0-rehearsal.92 "$dir/92" "Lists scroll again" || error "0.92 was not put there"
 if is 0.1.0-rehearsal.92 "$one" 120; then note "ok      91 replaced itself with 92 in /Applications"; else give_up "91 did not replace itself with 92: $(grep '^talia: ' "$out/first.err" | tail -1)"; fi
 sleep 6; picture 2-forward
-wait "$pressed" || give_up "the icon in the Dock was not pressed: $(cat "$out/dock-press.txt")"
-one_icon pressed-during-the-update
+pressed in-an-update
 two=$(runs)
 server_goes_on && note "ok      the server went on" || give_up "the server was touched"
 
@@ -270,12 +281,31 @@ put 0.1.0-rehearsal.98 "$dir/98" "Without a signature"
 refused 0.1.0-rehearsal.98 "one without a signature"
 picture 6-unsigned; rm -rf "$versions/0.1.0-rehearsal.98"
 
+presses "$two" >"$out/dock-press.txt" 2>&1 &
+pressing=$!
 put 0.1.0-rehearsal.93 "$dir/93" "Does not start"
 if is 0.1.0-rehearsal.92 "$two" 150; then note "ok      93 does not start: 92 is back"; else give_up "92 did not come back after 93: $(version) runs as '$(runs)'"; fi
-sleep 2; picture 7-back
+sleep 6; picture 7-back
+pressed in-one-that-is-undone
 three=$(runs)
 put 0.1.0-rehearsal.94 "$dir/94" "Good again"
 if is 0.1.0-rehearsal.94 "$three" 120; then note "ok      92 replaced itself with 94 after that"; else give_up "92 did not replace itself with 94"; fi
 sleep 6; picture 8-after
 one_icon after-the-next-update
+# The updater is lost while a start by a press waits for it: macOS has to start the app then, not the process that waited, which
+# would have neither talia's permissions nor its place in front.
+four=$(runs)
+{ presses "$four" && pkill -9 -f "^$program --finish-update"; } >"$out/dock-press.txt" 2>&1 &
+pressing=$!
+put 0.1.0-rehearsal.95 "$dir/95" "Its updater is lost"
+wait "$pressing" || give_up "the updater was not ended after a press: $(cat "$out/dock-press.txt")"
+rm -rf "$versions/0.1.0-rehearsal.95"
+five=
+for _ in $(seq 160); do five=$(runs); [ -n "$five" ] && [ "$five" != "$four" ] && break; sleep 0.25; done
+front=$(lsappinfo info -only pid "$(lsappinfo front)")
+[ -n "$five" ] && [ "$five" != "$four" ] || give_up "no app came after the updater was lost"
+if grep -qx "$five" "$out/dock-press.txt"; then error "the process that waited became the app"
+elif ! grep -qE "=\"?$five\"?$" <<<"$front"; then error "the app is not in front after the updater was lost: $front, not $five"
+else note "ok      macOS started the app after the updater was lost, and it is in front"; fi
+one_icon after-the-updater-was-lost
 server_goes_on && note "ok      the server went on to the end" || error "the server was touched"
