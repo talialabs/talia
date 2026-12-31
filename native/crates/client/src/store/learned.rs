@@ -255,6 +255,7 @@ mod tests {
                 origin: origin.to_owned(),
                 tailscale: true,
                 held: false,
+                account_only: false,
             },
             own: own.to_owned(),
             pairing: session("", own).token.digest(),

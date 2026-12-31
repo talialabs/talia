@@ -20,7 +20,7 @@ use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, beside, scene_folder, settle};
+use crate::{FRAME, beside, rests, scene_folder, settle};
 
 /// All players of the thread are to be seen in it.
 const SIZE: (f32, f32) = (1100.0, 1300.0);
@@ -323,6 +323,8 @@ fn an_address_that_has_run_out_is_asked_for_again_and_it_goes_on_where_it_was() 
 #[test]
 fn a_video_that_has_something_new_to_draw_is_drawn_once() {
     let (mut runtime, made) = ready(|| scenes::NOW);
+    let formulas = rune_kit::math::Client::default();
+    formulas.changed();
     woken(&mut runtime);
     // One's player steps in for its picture: nothing that is told of it is another.
     let draws = |runtime: &mut Runtime<App>| {
@@ -330,10 +332,11 @@ fn a_video_that_has_something_new_to_draw_is_drawn_once() {
         runtime.update(|app, tx| news = talia_native::app::poll(app, 0.0, tx));
         news
     };
-    assert!(!draws(&mut runtime), "it rests");
+    assert!(rests(&mut runtime, &formulas), "it rests");
     made.clip("run.mp4").brings.set(true);
+    formulas.changed();
     assert!(draws(&mut runtime));
-    assert!(!draws(&mut runtime), "it rests again");
+    assert!(rests(&mut runtime, &formulas), "it rests again");
 }
 
 #[test]

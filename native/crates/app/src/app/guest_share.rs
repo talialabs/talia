@@ -103,7 +103,7 @@ impl Main {
     /// The dialog can make a link now.
     #[must_use]
     pub fn can_make_guest_link(&self) -> bool {
-        self.may_share_with_guests() && self.hears_guests()
+        self.may_share_with_guests() && self.hears_guests() && !self.is_at_the_port_at_home()
     }
 
     /// The switch in Labs is off: no guest is let in.
