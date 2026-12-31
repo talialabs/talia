@@ -12,7 +12,7 @@
 //! - the service vouched for that session less than [`MOST`] ago, for the link this server has now;
 //! - neither the session nor the device was revoked here;
 //! - this server itself finds the service out ([`ConnectOutage`]). What the device says does not
-//!   count.
+//!   count. Whoever can keep this machine's line full can still make it look so.
 //!
 //! **What it does not give access to.** A session that goes on so
 //!
@@ -20,6 +20,10 @@
 //!   [`GoingOn`]): what it would leave behind would last longer than it. It can still take access
 //!   away;
 //! - makes or changes no webhook and turns no scheduled task on (`scopes::lets_in`).
+//!
+//! The day is the end of the session. The signed addresses of files (about an hour) and of uploads (ten
+//! minutes) ask for no session: one that was made just before the end works until its own time is
+//! over, as ever.
 //!
 //! **The public tunnel.** All of it holds there as at any other address, so what comes that way has
 //! neither more nor less. Whoever is at the other end of the internet can send requests: without the
@@ -77,8 +81,8 @@ pub trait ConnectOutage: Send + Sync {
     /// it.
     async fn link(&self) -> Option<String>;
 
-    /// Asks the service of the link, now: true only when there is no answer, or one that says that
-    /// the service itself is broken.
+    /// Asks the service of the link, now: true only when there is no answer, also not to a second
+    /// question, or one that says that the service itself is broken.
     async fn is_out(&self) -> bool;
 }
 

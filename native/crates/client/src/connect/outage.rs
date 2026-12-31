@@ -77,14 +77,23 @@ pub(super) struct Without {
     pub(super) since: u64,
 }
 
+/// What a machine gave at one address without the service.
+#[derive(Clone, Copy)]
+struct GoesOn {
+    /// The end of the day that it can go on for.
+    until: Millis,
+    /// The end of the session. Had there been another one, it would be known.
+    ends: Millis,
+}
+
 #[derive(Default)]
 struct Seen {
     /// What is not on the disk yet, in turn.
     waits: Vec<Change>,
     /// For which machines the disk has something. None: nobody has looked.
     kept: Option<HashSet<String>>,
-    /// Which machines let this device in without the service now, and until when.
-    until: HashMap<String, Millis>,
+    /// Which machines let this device in without the service now, and at which address.
+    going_on: HashMap<String, HashMap<String, GoesOn>>,
     noes: u64,
     /// The number of the last no to everything, and to each machine.
     to_all: u64,
@@ -103,21 +112,21 @@ impl Seen {
     fn no(&mut self, machine: &str) {
         self.noes += 1;
         self.to.insert(machine.to_owned(), self.noes);
-        self.until.remove(machine);
+        self.going_on.remove(machine);
         self.waits(Change::Forget(machine.to_owned()));
     }
 
     fn no_to_all(&mut self) {
         self.noes += 1;
         self.to_all = self.noes;
-        self.until.clear();
+        self.going_on.clear();
         self.turned_down.clear();
         self.waits = vec![Change::Only(HashSet::new())];
     }
 
     /// False when all that is known of is among `machines`.
     fn only(&mut self, machines: HashSet<String>) -> bool {
-        let known = self.kept.iter().flatten().chain(self.until.keys());
+        let known = self.kept.iter().flatten().chain(self.going_on.keys());
         let gone: HashSet<String> = known
             .filter(|one| !machines.contains(*one))
             .cloned()
@@ -132,10 +141,28 @@ impl Seen {
         for machine in &gone {
             self.noes += 1;
             self.to.insert(machine.clone(), self.noes);
-            self.until.remove(machine);
+            self.going_on.remove(machine);
         }
         self.waits(Change::Only(machines));
         true
+    }
+
+    /// Until when the machine lets this device in, by any way that goes on at `now`.
+    fn until(&self, machine: &str, now: Millis) -> Option<Millis> {
+        let ways = self.going_on.get(machine)?.values();
+        let going_on = ways.filter(|way| way.ends > now && way.until > now);
+        going_on.map(|way| way.until).max()
+    }
+
+    fn goes_on(&mut self, machine: &str, origin: &str, way: Option<GoesOn>) {
+        let ways = self.going_on.entry(machine.to_owned()).or_default();
+        match way {
+            Some(way) => ways.insert(origin.to_owned(), way),
+            None => ways.remove(origin),
+        };
+        if ways.is_empty() {
+            self.going_on.remove(machine);
+        }
     }
 
     fn holds(&self, machine: &str, since: u64) -> bool {
@@ -203,14 +230,11 @@ fn written(
 
 impl Account {
     /// Until when at most the machine lets this device in although Talia Connect cannot be reached.
-    /// None while it does not go by that.
+    /// None while no way to it goes by that.
     #[must_use]
     pub fn let_in_until(&self, environment_id: &str) -> Option<Millis> {
-        let until = lock(&self.inner().outage.seen)
-            .until
-            .get(environment_id)
-            .copied()?;
-        (until > self.inner().asker.world.now()).then_some(until)
+        let now = self.inner().asker.world.now();
+        lock(&self.inner().outage.seen).until(environment_id, now)
     }
 
     /// The person removed this machine from this device: nothing that opens it stays here.
@@ -240,7 +264,7 @@ impl Inner {
     pub(super) fn vouched(self: &Arc<Self>, turn: u64, session: Lasting) {
         let mut was_shown = false;
         self.notes(turn, |seen| {
-            was_shown = seen.until.remove(&session.environment_id).is_some();
+            was_shown = seen.going_on.remove(&session.environment_id).is_some();
             let at = (session.environment_id.clone(), session.origin.clone());
             seen.turned_down.remove(&at);
             seen.waits(Change::Keep(session));
@@ -257,7 +281,7 @@ impl Inner {
             let at = (machine.to_owned(), origin.to_owned());
             lock(&self.outage.seen).turned_down.insert(at)
         });
-        self.goes_on(turn, machine, None);
+        self.ends_at(turn, machine, origin);
     }
 
     /// The service or the person does not want this device to use the machine.
@@ -295,15 +319,30 @@ impl Inner {
         }
     }
 
-    /// The machine lets this device in without the service until then, or not now.
-    pub(super) fn goes_on(&self, turn: u64, machine: &str, until: Option<Millis>) {
+    /// The machine lets this device in at `origin` without the service: until when at most, and until
+    /// when with what it gave now.
+    pub(super) fn goes_on(
+        &self,
+        turn: u64,
+        (machine, origin): (&str, &str),
+        until: Millis,
+        ends: Millis,
+    ) {
+        self.shows(turn, machine, origin, Some(GoesOn { until, ends }));
+    }
+
+    /// Not at `origin` now. What it lets this device do at another address stays.
+    pub(super) fn ends_at(&self, turn: u64, machine: &str, origin: &str) {
+        self.shows(turn, machine, origin, None);
+    }
+
+    fn shows(&self, turn: u64, machine: &str, origin: &str, way: Option<GoesOn>) {
+        let now = self.asker.world.now();
         let news = self.during(turn, || {
             let mut seen = lock(&self.outage.seen);
-            let before = match until {
-                Some(until) => seen.until.insert(machine.to_owned(), until),
-                None => seen.until.remove(machine),
-            };
-            before != until
+            let before = seen.until(machine, now);
+            seen.goes_on(machine, origin, way);
+            before != seen.until(machine, now)
         });
         if news {
             (self.wake)();
@@ -483,8 +522,26 @@ mod tests {
         assert!(!seen.only(list(&["a", "b"])));
         assert!(seen.waits.is_empty());
         let since = seen.noes;
-        seen.until.insert("a".to_owned(), 1);
+        let way = GoesOn { until: 1, ends: 1 };
+        seen.goes_on("a", "one", Some(way));
         assert!(seen.only(list(&["b"])));
-        assert!(!seen.holds("a", since) && seen.until.is_empty());
+        assert!(!seen.holds("a", since) && seen.going_on.is_empty());
+    }
+
+    #[test]
+    fn a_machine_lets_this_device_in_while_any_way_to_it_goes_on() {
+        let way = |until, ends| Some(GoesOn { until, ends });
+        let mut seen = Seen::default();
+        seen.goes_on("a", "one", way(100, 10));
+        seen.goes_on("a", "two", way(90, 20));
+        assert_eq!(seen.until("a", 0), Some(100));
+        assert_eq!(seen.until("b", 0), None);
+        // Nobody asked for the next session at the first.
+        assert_eq!(seen.until("a", 10), Some(90));
+        assert_eq!(seen.until("a", 20), None);
+        seen.goes_on("a", "one", None);
+        assert_eq!(seen.until("a", 0), Some(90));
+        seen.goes_on("a", "two", None);
+        assert!(seen.until("a", 0).is_none() && seen.going_on.is_empty());
     }
 }

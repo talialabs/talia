@@ -137,6 +137,9 @@ service does not count. The answer has `connect_outage_ends_in` in seconds.
     request is worth nothing after the first.
   - Whoever has the key can ask often. An answer about the service counts for five seconds
     (`talia-connect`), so that is one question to it in that time at most, whoever asks.
+  - The day is the end of the session. The signed addresses of files (about an hour) and of uploads (ten
+    minutes) ask for no session: one that was made just before the end works over the tunnel too until its
+    own time is over, as ever.
   - The tunnel needs the account service only to be made or repaired: the link and the tunnel's token lie on the
     disk, and `cloudflared` goes by these alone, also after a restart. A tunnel that is deleted, or an edge
     or name of Cloudflare's that is out, is not helped by any of this.
@@ -157,13 +160,22 @@ one where agents read files. "Revoke" at the machine ends it at once, as does `t
 T3 Code's limit is the same day: 23 hours, and an hour for the last session.
 
 **Three limits.** (1) This server does not hear that one device was signed out; only the app does. An
-app that was changed to ignore that no is refused while the service answers, but gets in again if
-the service goes out once more within the 24 hours. (2) A clock that is set back while talia is off,
+app that was changed to ignore that no is refused while this server hears the service, but gets in again if
+the service goes out once more within the 24 hours. It can also make it look so, from the internet too: with
+its last session it can load so much that this machine's line is full, and the service's answers come late.
+Silence therefore counts only when a second question, over a new connection, was not answered either, ten
+seconds in all (`talia-connect.md`). That makes it harder and does not close it: a line that is full for so
+long cannot be told from an outage. It gains ten minutes each time, never beyond the 24 hours, and
+"Revoke" here ends it. (2) A clock that is set back while talia is off,
 or the machine asleep, to a time after the last one that was written down cannot be noticed. Whoever
 can do that controls the machine already. (3) Through such a session, as through any, a person can leave
 behind something that lasts longer: with a terminal (`talia pair`), an agent, or a scheduled task that runs
 at a time; and the list of the tasks shows the addresses of the webhooks that are there. The refusals close the
 direct ways, not these.
+
+Such a session can take access away, also that of the owner's other devices ("Revoke", "Revoke others"), and
+those cannot come back before the service does. That is on purpose: the owner has to be able to end a
+lost computer from afar. The commands on the machine ask for no session and always work.
 
 ## Left out
 

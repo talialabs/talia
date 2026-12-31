@@ -624,7 +624,7 @@ impl Machine {
                 let until = left.map_or(session.until, |left| given.given_at.saturating_add(left));
                 given.without = Some(Without { since });
                 if self.holds(&given) {
-                    inner.goes_on(turn, id, Some(until));
+                    inner.goes_on(turn, (id, &there_at), until, given.expires_at);
                 }
                 Ok(given)
             }
@@ -634,7 +634,7 @@ impl Machine {
             }
             // It cannot be reached now, or finds the service where this device does not.
             Err(_) => {
-                inner.goes_on(turn, id, None);
+                inner.ends_at(turn, id, &there_at);
                 Err(refusal)
             }
         }

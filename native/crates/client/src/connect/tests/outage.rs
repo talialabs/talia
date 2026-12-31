@@ -94,8 +94,14 @@ impl Out {
     }
 
     async fn stays_out(&self, what: &str) -> Refusal {
-        let refusal = self.machine.pass().await.err();
+        let refusal = self.is_refused(what).await;
         assert_eq!(self.account.let_in_until(MACHINE), None, "{what}");
+        refusal
+    }
+
+    /// This way. Another one may go on.
+    async fn is_refused(&self, what: &str) -> Refusal {
+        let refusal = self.machine.pass().await.err();
         refusal.unwrap_or_else(|| panic!("{what}: it is let in"))
     }
 
@@ -500,12 +506,32 @@ async fn the_tunnel_and_an_address_of_the_machine_go_on_side_by_side() {
         "reason": "invalid_credential", "traceId": "t"});
     *out.stage.there.on_outage.lock().expect("the answer") = Some((401, no));
     out.stage.there.later(NEXT);
-    out.stays_out("the machine says no").await;
+    out.is_refused("the machine says no").await;
     { out.stage.there.on_outage.lock().expect("the answer") }.take();
     let asks = out.asks();
-    out.stays_out("it is not asked again").await;
+    out.is_refused("it is not asked again").await;
     assert_eq!(out.asks(), asks);
+    // What is said of the machine stays, before its own address is asked again and after that.
+    assert_eq!(out.account.let_in_until(MACHINE), Some(START + DAY));
     direct.pass().await.expect("still at its own address");
+    assert_eq!(out.account.let_in_until(MACHINE), Some(START + DAY));
+
+    // The machine finds the service, and says so at one way after the other.
+    out.stage.there.finds_out.store(false, Ordering::SeqCst);
+    out.stage.there.later(NEXT);
+    assert!(out.account.let_in_until(MACHINE).is_some());
+    assert!(direct.pass().await.is_err());
+    assert_eq!(out.account.let_in_until(MACHINE), None, "no way goes on");
+    out.stage.there.finds_out.store(true, Ordering::SeqCst);
+    direct.pass().await.expect("at its own address again");
+    // Nobody asks there any more, as when this computer has left the house.
+    out.stage.there.later(NEXT + 60);
+    assert_eq!(
+        out.account.let_in_until(MACHINE),
+        None,
+        "it was not renewed"
+    );
+    direct.pass().await.expect("at its own address again");
 
     // The person removes the machine: none of it is left for either way.
     out.account.forget_machine(MACHINE);

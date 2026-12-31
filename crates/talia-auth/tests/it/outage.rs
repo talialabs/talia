@@ -560,6 +560,58 @@ async fn whoever_is_revoked_here_is_out_at_once_also_during_an_outage() {
     }
 }
 
+/// The owner presses "Revoke others", or somebody does with a computer that they should not have. It is
+/// over for all others at once, and a device that should be in comes back with the service.
+#[tokio::test]
+async fn whoever_revokes_the_others_ends_what_goes_on_for_them_and_not_their_own() {
+    let path = "/api/auth/clients/revoke-others";
+    for via_tunnel in [false, true] {
+        for by_owner in [true, false] {
+            let stage = Stage::by(via_tunnel).await;
+            let owner = stage.server.sign_in().await;
+            let (session, token) = stage.gets_in().await;
+            let lost = Phone::called("a lost computer");
+            let (_, of_lost) = gets_in_with(&stage.server, &lost, &stage.id()).await;
+            let parts = Server::session(&session);
+            let socket = stage.server.sessions.connected(&parts).await;
+            stage.minutes(55).await;
+            let (token, ..) = stage.went_on(&token).await;
+            let asks_as_lost = async |token: &str| {
+                let proof = stage.proof(&lost);
+                stage.sends(asks(token, &proof, true)).await
+            };
+            let answer = asks_as_lost(&of_lost).await;
+            assert_eq!(answer.status, 200, "{}", answer.body);
+            let answer: Value = serde_json::from_str(&answer.body).unwrap();
+            let of_lost = answer["access_token"].as_str().unwrap();
+
+            let answer = if by_owner {
+                let request = post(path, &json!({}), &[("cookie", &owner.cookie)]);
+                stage.server.send(request).await
+            } else {
+                let id = stage.id();
+                let proof = lost.proof(&stage.server, &id, ("POST", path), Some(of_lost));
+                let shown = format!("DPoP {of_lost}");
+                let shown = [("authorization", shown.as_str()), ("dpop", &proof)];
+                stage.sends(post(path, &json!({}), &shown)).await
+            };
+            assert_eq!(answer.status, 200, "{}", answer.body);
+            ends(&socket).await;
+            assert!(!stage.is_in(&token).await);
+            let asked = stage.asked();
+            stage.is_turned_away(&token, "revoked").await;
+            assert_eq!(stage.asked(), asked);
+            let of_lost = asks_as_lost(of_lost).await.status;
+            assert_eq!(of_lost, if by_owner { 401 } else { 200 });
+
+            // The service vouches for it again, and then it goes on again as well.
+            let (_, token) = stage.gets_in().await;
+            let (token, ..) = stage.went_on(&token).await;
+            assert!(stage.is_in(&token).await);
+        }
+    }
+}
+
 /// The service said that this machine is no longer in the account, or it is in another.
 #[tokio::test]
 async fn a_clear_no_that_this_machine_hears_ends_it_at_once() {
