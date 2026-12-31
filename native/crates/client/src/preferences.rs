@@ -324,7 +324,7 @@ pub const JOIN_REQUESTS: &str = "talia-connect-join-requests";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 11]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 12]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {

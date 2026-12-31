@@ -234,7 +234,7 @@ fn address_of(endpoint: &Value) -> Option<SocketAddr> {
 }
 
 /// What is answered there without a session of a device of the account, and why.
-fn is_open(method: &Method, path: &str) -> bool {
+pub(crate) fn is_open(method: &Method, path: &str) -> bool {
     let reads = matches!(*method, Method::GET | Method::HEAD);
     match path {
         // Whose server it is. Asked before anything is sent to it, and the tunnel says it too.
@@ -287,7 +287,6 @@ async fn admit(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use std::sync::Mutex;
 
