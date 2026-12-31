@@ -1601,13 +1601,13 @@ pub fn claim(installed: Option<&Installed>) -> Result<Start, ExitCode> {
     let claimed = claim_in(&store, request, installed, by_update);
     let is_apart = std::env::var_os(swap::APART).is_some();
     match (claimed.then(cfg!(target_os = "macos"), is_apart), installed) {
-        (Then::Runs(start), _) => Ok(start),
-        (Then::Ends(code), _) => Err(code),
-        (Then::Waits { is_apart }, Some(installed)) => {
+        (Turn::Runs(start), _) => Ok(start),
+        (Turn::Ends(code), _) => Err(code),
+        (Turn::Waits { is_apart }, Some(installed)) => {
             Err(updater::after_the_update(installed, given, is_apart))
         }
-        (Then::HasAnotherWait, Some(installed)) => Err(updater::wait_apart(installed, given)),
-        (Then::Opens(start), Some(installed)) => {
+        (Turn::HasAnotherWait, Some(installed)) => Err(updater::wait_apart(installed, given)),
+        (Turn::Opens(start), Some(installed)) => {
             // It lets go of the place of the app, for the one that the system starts.
             drop(start);
             if by_update {
@@ -1615,14 +1615,14 @@ pub fn claim(installed: Option<&Installed>) -> Result<Start, ExitCode> {
             }
             Err(updater::open(installed, &whole))
         }
-        (Then::Opens(start), None) => Ok(start),
-        (Then::Waits { .. } | Then::HasAnotherWait, None) => Err(ExitCode::FAILURE),
+        (Turn::Opens(start), None) => Ok(start),
+        (Turn::Waits { .. } | Turn::HasAnotherWait, None) => Err(ExitCode::FAILURE),
     }
 }
 
 /// What this process does then.
 #[derive(Debug)]
-pub enum Then {
+pub enum Turn {
     Runs(Start),
     Ends(ExitCode),
     /// It waits for the update itself.
@@ -1639,14 +1639,14 @@ impl Claimed {
     /// `is_mac`: the system shows a start as an app. `is_apart`: this is the process that waits in the
     /// place of one ([`swap::APART`]): it has none wait in its turn, and never becomes the app.
     #[must_use]
-    pub fn then(self, is_mac: bool, is_apart: bool) -> Then {
+    pub fn then(self, is_mac: bool, is_apart: bool) -> Turn {
         let is_apart = is_mac && is_apart;
         match self {
-            Self::Ends(code) => Then::Ends(code),
-            Self::Runs(start) if is_apart => Then::Opens(start),
-            Self::Runs(start) => Then::Runs(start),
-            Self::Waits if is_mac && !is_apart => Then::HasAnotherWait,
-            Self::Waits => Then::Waits { is_apart },
+            Self::Ends(code) => Turn::Ends(code),
+            Self::Runs(start) if is_apart => Turn::Opens(start),
+            Self::Runs(start) => Turn::Runs(start),
+            Self::Waits if is_mac && !is_apart => Turn::HasAnotherWait,
+            Self::Waits => Turn::Waits { is_apart },
         }
     }
 }

@@ -192,7 +192,7 @@ pub(crate) mod restart {
 
     use rune::{Env, Key, Shell};
     use talia_native::app::everything::Own;
-    use talia_native::app::outside::{Claimed, Then, claim_in};
+    use talia_native::app::outside::{Claimed, Turn, claim_in};
     use talia_native::app::updater::{Found, Installed, wait_apart};
     use talia_native::{SIZE, host_with, scenes};
     use talia_native_client::first_run::{Local, Marker};
@@ -543,22 +543,22 @@ pub(crate) mod restart {
         let home = tempfile::tempdir().expect("a folder");
         let store = Store::new(home.path().join("own"));
         let runs = || claim_in(&store, Request::default(), None, false);
-        assert!(matches!(runs().then(true, false), Then::Runs(_)));
-        assert!(matches!(runs().then(true, true), Then::Opens(_)));
-        assert!(matches!(runs().then(false, true), Then::Runs(_)));
+        assert!(matches!(runs().then(true, false), Turn::Runs(_)));
+        assert!(matches!(runs().then(true, true), Turn::Opens(_)));
+        assert!(matches!(runs().then(false, true), Turn::Runs(_)));
         let waits = |is_mac, is_apart| Claimed::Waits.then(is_mac, is_apart);
-        assert!(matches!(waits(true, false), Then::HasAnotherWait));
-        assert!(matches!(waits(true, true), Then::Waits { is_apart: true }));
+        assert!(matches!(waits(true, false), Turn::HasAnotherWait));
+        assert!(matches!(waits(true, true), Turn::Waits { is_apart: true }));
         assert!(matches!(
             waits(false, false),
-            Then::Waits { is_apart: false }
+            Turn::Waits { is_apart: false }
         ));
         assert!(matches!(
             waits(false, true),
-            Then::Waits { is_apart: false }
+            Turn::Waits { is_apart: false }
         ));
         let ends = Claimed::Ends(ExitCode::SUCCESS);
-        assert!(matches!(ends.then(true, true), Then::Ends(_)));
+        assert!(matches!(ends.then(true, true), Turn::Ends(_)));
     }
 
     /// A Mac's Dock gave the new version a second icon while the start that waited was still there.
