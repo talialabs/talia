@@ -146,6 +146,22 @@ async fn at_rest_a_dead_line_is_given_up_fifteen_seconds_after_the_last_word() {
     assert!(matches!(ended, Ended::Lost(reason) if reason == "The server stopped answering."));
     assert_eq!(millis(began), 15_000);
     assert_eq!(opened.load(Ordering::Relaxed), 0);
+    assert!(link.fell_silent);
+    assert_eq!(worker.signs.count(), 0);
+}
+
+/// Somebody closed it, and that came through the line.
+#[tokio::test(start_paused = true)]
+async fn a_connection_that_is_closed_did_not_fall_silent() {
+    let (mut worker, _actions, _said) = worker_at(FAR);
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    server.send(Frame::text(PONG)).await.unwrap();
+    drop(server);
+    let ended = worker.converse(&mut link, &mut incoming).await;
+    assert!(matches!(ended, Ended::Lost(_)));
+    assert!(!link.fell_silent);
+    assert_eq!(worker.signs.count(), 1);
 }
 
 #[tokio::test(start_paused = true)]

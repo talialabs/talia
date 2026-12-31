@@ -217,6 +217,7 @@ impl Worker {
                 doubt.by = held;
                 return Ok(());
             }
+            link.fell_silent = true;
             return Err(if doubt.woken {
                 Ended::Stale
             } else {
@@ -297,6 +298,7 @@ impl Worker {
     /// Something has come: the socket lives, unless it may be from before the wake. `answers`: the
     /// bytes of the ping that it is the answer to.
     pub(super) fn settle_doubt(&mut self, link: &mut Link, answers: Option<&[u8]>) {
+        self.signs.add();
         let now = Instant::now();
         link.heard = now;
         link.asked = None;

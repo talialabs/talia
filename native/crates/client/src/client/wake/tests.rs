@@ -105,6 +105,19 @@ async fn a_socket_that_is_silent_after_a_wake_is_given_up_soon() {
     assert_eq!(began.elapsed(), Duration::from_millis(1500));
 }
 
+/// The app may not have heard of the sleep yet, and must not go by the silence from before it.
+#[tokio::test(start_paused = true)]
+async fn a_sleep_that_the_clocks_tell_of_counts_as_a_sign() {
+    let (mut worker, _actions, _said) = worker();
+    let ahead = wall(&mut worker);
+    ahead.store(3600, Ordering::Relaxed);
+    let (mut link, _server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let ended = worker.converse(&mut link, &mut incoming).await;
+    assert!(matches!(ended, Ended::Stale));
+    assert_eq!(worker.signs.count(), 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_socket_that_answers_after_a_wake_stays() {
     let (mut worker, actions, _said) = worker();

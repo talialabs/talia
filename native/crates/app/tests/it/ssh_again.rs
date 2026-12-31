@@ -390,6 +390,43 @@ fn a_connection_that_died_in_a_sleep_is_made_again_without_a_press() {
     assert!(machines.log().contains("nothing comes through it"));
 }
 
+/// A message that comes more than half a second after the wake counts as a sign of life, so the
+/// client still takes itself for connected when the question whether the server is there is answered.
+#[test]
+fn a_connection_that_died_after_one_more_message_is_made_again_too() {
+    let (machines, mut runtime, id) = unasked();
+    // Longer than the client waits for its own answer, so the message has come by then or never does.
+    runtime.state.ssh.silence = Some(Duration::from_secs(5));
+    // On a busy computer the message may come when the client has given up. That tells nothing of
+    // what is tried here, and it is tried again.
+    for _ in 0..3 {
+        until(&mut runtime, "the machine's first messages", |runtime| {
+            let shell = runtime.state.main().map(|main| &main.view.shell);
+            shell.is_some_and(|shell| shell.loaded && !shell.copied)
+        });
+        let tries = machines.sign_ins();
+        machines.goes_silent("late");
+        // Not a sleep: after that the client waits half as long.
+        runtime.state.woke(Wake::Network);
+        until(&mut runtime, "the look", |runtime| {
+            !runtime.state.ssh.is_looking()
+        });
+        let was_heard = connected(&runtime) && runtime.state.ssh.linked(&id);
+        until(&mut runtime, "the end", |runtime| {
+            !runtime.state.ssh.linked(&id)
+        });
+        passes(left(&runtime, &id).expect("it is tried again"));
+        until(&mut runtime, "the connection", |runtime| {
+            connected(runtime) && runtime.state.ssh.linked(&id)
+        });
+        assert_eq!(machines.sign_ins(), tries + 1);
+        if was_heard {
+            return;
+        }
+    }
+    panic!("the message came too late each time");
+}
+
 /// The question whether it is there gets no answer in time, and the client still hears its server.
 #[test]
 fn a_slow_line_keeps_its_connection() {
@@ -406,6 +443,62 @@ fn a_slow_line_keeps_its_connection() {
         assert!(runtime.state.ssh.linked(&id));
     }
     assert!(connected(&runtime));
+
+    // Nor is it ended because the client is away for another reason than silence.
+    machines.stop_server();
+    until(&mut runtime, "the server's end", |runtime| {
+        !connected(runtime)
+    });
+    some_frames(&mut runtime);
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(machines.sign_ins(), tries);
+}
+
+/// The answer comes, only later than the question waits for it.
+#[test]
+fn a_machine_that_answers_late_is_left_alone() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.ssh.silence = Some(Duration::from_millis(100));
+    let tries = machines.sign_ins();
+    machines.goes_silent("all");
+    runtime.state.woke(Wake::Network);
+    until(&mut runtime, "the doubt", |runtime| {
+        runtime.state.ssh.is_doubted(&id)
+    });
+    assert!(connected(&runtime));
+    // What was held up comes through now.
+    machines.goes_silent("none");
+    until(&mut runtime, "a sign of life", |runtime| {
+        !runtime.state.ssh.is_doubted(&id)
+    });
+    some_frames(&mut runtime);
+    assert!(connected(&runtime));
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(machines.sign_ins(), tries);
+}
+
+/// What was found out before the second wake says nothing of the line after it.
+#[test]
+fn a_second_wake_asks_again_and_forgets_the_first_answer() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.ssh.silence = Some(Duration::from_millis(100));
+    let tries = machines.sign_ins();
+    machines.goes_silent("all");
+    runtime.state.woke(Wake::Network);
+    until(&mut runtime, "the doubt", |runtime| {
+        runtime.state.ssh.is_doubted(&id)
+    });
+    // This question is still open when the client gives up.
+    runtime.state.ssh.silence = Some(Duration::from_secs(60));
+    machines.goes_silent("all");
+    runtime.state.woke(Wake::Slept);
+    assert!(!runtime.state.ssh.is_doubted(&id));
+    until(&mut runtime, "the client to notice", |runtime| {
+        !connected(runtime)
+    });
+    some_frames(&mut runtime);
+    assert!(runtime.state.ssh.is_looking());
+    assert!(runtime.state.ssh.linked(&id));
     assert_eq!(machines.sign_ins(), tries);
 }
 

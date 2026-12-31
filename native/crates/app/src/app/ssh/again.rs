@@ -12,14 +12,14 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use talia_native_client::Wake;
 use talia_native_client::connection::{Effect, Event, State as Standing, WayOut, step};
 use talia_native_client::failure::{Cause, Failure, OverSsh};
 use talia_native_client::ssh::{self, Again, Link, SshError};
 use talia_native_client::time::Millis;
+use talia_native_client::{Signs, Wake};
 
-use super::super::App;
 use super::super::notices::Notice;
+use super::super::{App, Main};
 use super::{Behind, Purpose, State};
 
 /// No wait is longer. One that is, is of a clock that was set back.
@@ -43,8 +43,36 @@ const AFTER_NETWORK: Duration = Duration::from_secs(10);
 pub(super) struct Look {
     id: String,
     link: Weak<Link>,
-    /// Whether nothing came back.
-    silent: Receiver<bool>,
+    /// Of the machine's client.
+    signs: Signs,
+    /// What came back: nothing, with the count of the signs at that time, or something.
+    answer: Receiver<Option<u64>>,
+    /// Nothing came back while the client was connected. That is kept until the client has another
+    /// sign (the line is only slow) or falls silent as well (it is dead).
+    silent: Option<u64>,
+}
+
+/// What follows from a connection's silence.
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    Lives,
+    Dead,
+    NotKnown,
+}
+
+impl Verdict {
+    /// By the client that is there `now`. `silent`: the count of `asked`, the client of the question,
+    /// when that had no answer.
+    fn of(asked: &Signs, silent: Option<u64>, now: &Signs, is_connected: bool) -> Self {
+        // One that was started since has yet to try the line, and its count says nothing of the other's.
+        if asked != now || silent != Some(now.count()) {
+            Self::Lives
+        } else if is_connected {
+            Self::NotKnown
+        } else {
+            Self::Dead
+        }
+    }
 }
 
 /// How it stands with the connection to one machine, for as long as one is wanted.
@@ -195,7 +223,14 @@ impl State {
     #[doc(hidden)]
     #[must_use]
     pub fn is_looking(&self) -> bool {
-        !self.looks.is_empty()
+        self.looks.iter().any(|look| look.silent.is_none())
+    }
+
+    /// Whether a connection gave no answer, and its client has yet to say whether it lives.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn is_doubted(&self, environment_id: &str) -> bool {
+        { self.looks.iter() }.any(|look| look.id == environment_id && look.silent.is_some())
     }
 
     /// Whether a machine that is not connected is tried again by itself. None where it was not
@@ -457,20 +492,25 @@ impl App {
             if !self.ssh.unasked.contains(id) {
                 continue;
             }
-            let (tell, silent) = channel();
+            let (tell, answer) = channel();
             let (origin, waker) = (held.door.origin(), self.waker.clone());
+            let signs = { self.screen_of(id) }.map_or_else(Signs::default, Main::signs);
+            let counted = signs.clone();
             std::thread::spawn(move || {
-                let told = tell.send(ssh::is_silent(&origin, patience));
+                let is_silent = ssh::is_silent(&origin, patience);
+                let told = tell.send(is_silent.then(|| counted.count()));
                 if let (Ok(()), Some(waker)) = (told, waker) {
                     waker();
                 }
             });
-            // The one of before asked on the network of before.
+            // The one of before asked on the network of before, also when its answer is kept.
             self.ssh.looks.retain(|look| look.id != *id);
             self.ssh.looks.push(Look {
                 id: id.clone(),
                 link: Arc::downgrade(link),
-                silent,
+                signs,
+                answer,
+                silent: None,
             });
         }
     }
@@ -478,30 +518,54 @@ impl App {
     /// The machines whose connection is dead though its `ssh` runs. Not one over which the client hears
     /// its server: that line is only slow.
     pub(super) fn ssh_silent(&mut self) -> Vec<String> {
-        let mut silent = Vec::new();
-        self.ssh.looks.retain(|look| match look.silent.try_recv() {
-            Ok(is_silent) => {
-                if is_silent {
-                    silent.push((look.id.clone(), look.link.clone()));
+        let mut dead = Vec::new();
+        for mut look in std::mem::take(&mut self.ssh.looks) {
+            let is_new = look.silent.is_none();
+            if is_new {
+                match look.answer.try_recv() {
+                    Ok(Some(signs)) => look.silent = Some(signs),
+                    Ok(None) | Err(TryRecvError::Disconnected) => continue,
+                    Err(TryRecvError::Empty) => {
+                        self.ssh.looks.push(look);
+                        continue;
+                    }
                 }
-                false
             }
-            Err(TryRecvError::Empty) => true,
-            Err(TryRecvError::Disconnected) => false,
-        });
+            match self.ssh_verdict(&look) {
+                Verdict::Lives => {}
+                Verdict::Dead => {
+                    self.ssh_notes(&look.id, "let go: nothing comes through it");
+                    dead.push(look.id);
+                }
+                Verdict::NotKnown => {
+                    if is_new {
+                        self.ssh_notes(&look.id, "no answer in time: its client decides");
+                    }
+                    self.ssh.looks.push(look);
+                }
+            }
+        }
+        dead
+    }
+
+    /// What the silence of a connection means by now. In doubt it lives: `ssh` itself notices the end.
+    fn ssh_verdict(&self, look: &Look) -> Verdict {
+        let held = self.ssh.held.get(&look.id);
+        let link = held.and_then(|held| held.link.as_ref());
+        let is_same = link.is_some_and(|link| std::ptr::eq(Arc::as_ptr(link), look.link.as_ptr()));
         // Without a network all are silent, and the next one asks again.
-        if self.is_offline() {
-            return Vec::new();
+        if !is_same || self.is_offline() {
+            return Verdict::Lives;
         }
-        silent.retain(|(id, link)| {
-            let held = self.ssh.held.get(id).and_then(|held| held.link.as_ref());
-            let is_same = held.is_some_and(|held| std::ptr::eq(Arc::as_ptr(held), link.as_ptr()));
-            is_same && !self.ssh_is_used(id)
-        });
-        for (id, _) in &silent {
-            self.ssh_notes(id, "let go: nothing comes through it");
+        let Some(main) = self.screen_of(&look.id) else {
+            return Verdict::Lives;
+        };
+        // What its client hears over another way says nothing of this one.
+        if main.server_updating() || self.is_carried_without_ssh(&look.id) {
+            return Verdict::Lives;
         }
-        silent.into_iter().map(|(id, _)| id).collect()
+        let is_connected = matches!(main.view.connection, Standing::Connected { .. });
+        Verdict::of(&look.signs, look.silent, &main.signs(), is_connected)
     }
 
     /// Whether the machine's client is connected, or an update there needs the connection.
@@ -617,6 +681,21 @@ mod tests {
 
     fn away() -> Failure {
         Failure::over_ssh("no route", OverSsh::Away)
+    }
+
+    #[test]
+    fn a_client_that_was_started_since_does_not_end_the_connection() {
+        let (asked, new) = (Signs::default(), Signs::default());
+        for is_connected in [false, true] {
+            // Neither has heard anything: their counts are the same.
+            let verdict = Verdict::of(&asked, Some(0), &new, is_connected);
+            assert_eq!(verdict, Verdict::Lives);
+        }
+        let same = asked.clone();
+        assert_eq!(Verdict::of(&asked, Some(0), &same, false), Verdict::Dead);
+        assert_eq!(Verdict::of(&asked, Some(0), &same, true), Verdict::NotKnown);
+        // It has heard something since.
+        assert_eq!(Verdict::of(&asked, Some(1), &same, false), Verdict::Lives);
     }
 
     /// Upstream's `retryDelayMs`: doubled from a second on, half of it by chance, five minutes at most.
