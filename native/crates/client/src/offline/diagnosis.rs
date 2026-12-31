@@ -52,6 +52,9 @@ pub fn headline(host: &str, failure: &Failure) -> String {
         Cause::Refused => format!("{host}'s tunnel refused the connection"),
         Cause::Timeout => format!("{host} did not answer in time"),
         Cause::Ssh(how) => over_ssh(host, how),
+        // The web app does not know these two.
+        Cause::NoNetwork => over_ssh(host, OverSsh::NoNetwork),
+        Cause::NoInternet => "This device seems to have no internet".to_owned(),
     }
 }
 
@@ -148,6 +151,38 @@ pub fn in_short(host: &str, failure: &Failure, way_out: WayOut) -> String {
         WayOut::None | WayOut::Link => "",
     };
     format!("{reason}{helps}")
+}
+
+/// The same while it is tried again: what went wrong last, in a few words that are the same after each
+/// attempt that fails in the same way. The machine's name stands before them.
+#[must_use]
+pub fn meanwhile(host: &str, failure: &Failure) -> String {
+    let stop = &failure.stop;
+    let words = match (stop.cause, hop(failure), stop.class) {
+        (Some(Cause::NoNetwork), ..) => "This device has no network.",
+        (Some(Cause::NoInternet), ..) => "No internet here, it seems.",
+        (Some(Cause::Ssh(how)), ..) => match how {
+            OverSsh::Away => "SSH does not reach it.",
+            OverSsh::Ended => "The SSH connection ended.",
+            OverSsh::Updating => "talia is being updated there.",
+            _ => return in_short(host, failure, WayOut::None),
+        },
+        (Some(Cause::TunnelDown), ..) => "Its tunnel is offline.",
+        (Some(Cause::TunnelPending), ..) => "Its tunnel is being set up.",
+        (Some(Cause::OriginUnreachable), ..) => "talia does not answer there.",
+        (Some(Cause::Timeout), ..) => "It does not answer.",
+        (Some(Cause::Dns | Cause::Tls | Cause::Refused), ..)
+        | (None, Hop::Tunnel, Class::Unreachable) => "Its tunnel does not answer.",
+        (Some(Cause::ServerError), ..) => "talia has an error there.",
+        (None, Hop::Service, Class::Unreachable) => "Talia Connect does not answer.",
+        (Some(Cause::ServiceError), ..) | (None, Hop::Service, Class::Other) => {
+            "Talia Connect has an error."
+        }
+        (None, Hop::Machine, Class::Other) if stop.status.is_some() => "It answers with an error.",
+        (None, Hop::Machine, Class::Unreachable | Class::Other) => "It does not answer.",
+        _ => return format!("{}.", headline(host, failure)),
+    };
+    words.to_owned()
 }
 
 /// Said instead of a fault while the machine waits for somebody to approve this device.
@@ -297,6 +332,59 @@ mod tests {
             ),
             "Workshop's tunnel address did not resolve"
         );
+    }
+
+    #[test]
+    fn a_closed_notice_has_a_few_words_while_it_is_tried_again() {
+        let says = |stop: Stop, via: Via| {
+            let failure = Failure {
+                via,
+                ..Failure::new("The words of it.", stop)
+            };
+            meanwhile("Workshop", &failure)
+        };
+        // Refused, too late or without a word: it stays the same from one attempt to the next.
+        for stop in [Stop::UNREACHABLE, Stop::default()] {
+            assert_eq!(says(stop, Via::Direct), "It does not answer.");
+        }
+        let status = Stop::default().status(502);
+        assert_eq!(says(status, Via::Direct), "It answers with an error.");
+        let service = Stop::at(Hop::Service).class(Class::Unreachable);
+        assert_eq!(
+            says(service, Via::Connect),
+            "Talia Connect does not answer."
+        );
+        let tunnel = Stop::at(Hop::Tunnel).cause(Cause::TunnelDown);
+        assert_eq!(says(tunnel, Via::Connect), "Its tunnel is offline.");
+        let ssh = Stop::at(Hop::Ssh).cause(Cause::Ssh(OverSsh::Away));
+        assert_eq!(says(ssh, Via::Ssh), "SSH does not reach it.");
+    }
+
+    #[test]
+    fn this_computers_network_explains_a_silence_and_no_answer() {
+        let of = |stop: Stop| {
+            let failure = Failure::new("The words of it.", stop);
+            failure.of_the_network(Cause::NoInternet)
+        };
+        let failure = of(Stop::UNREACHABLE).expect("nothing came back");
+        assert_eq!(
+            headline("Workshop", &failure),
+            "This device seems to have no internet"
+        );
+        assert_eq!(failure.words, "The words of it.");
+        assert_eq!(
+            meanwhile("Workshop", &failure),
+            "No internet here, it seems."
+        );
+        for answered in [
+            Stop::default().status(502),
+            Stop::at(Hop::Tunnel).cause(Cause::TunnelDown),
+            Stop::at(Hop::Machine).class(Class::Authentication),
+            Stop::at(Hop::Machine).cause(Cause::ApprovalPending),
+            Stop::at(Hop::Ssh).cause(Cause::Ssh(OverSsh::SignIn)),
+        ] {
+            assert!(of(answered).is_none(), "{answered:?}");
+        }
     }
 
     #[test]

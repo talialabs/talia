@@ -90,6 +90,10 @@ pub enum Cause {
     /// And a newer one.
     Newer,
     Ssh(OverSsh),
+    /// This computer has no network.
+    NoNetwork,
+    /// It has one, and nothing on the internet seems to answer over it.
+    NoInternet,
 }
 
 impl Cause {
@@ -151,8 +155,10 @@ impl Cause {
             Self::TunnelNotEnabled => "tunnel_not_enabled",
             Self::ApprovalPending => "approval_pending",
             Self::Outdated => "outdated",
-            // Upstream has no word for this one.
+            // Upstream has no word for these.
             Self::Newer => "newer",
+            Self::NoNetwork => "no_network",
+            Self::NoInternet => "no_internet",
             Self::Ssh(how) => match how {
                 OverSsh::NoNetwork => "ssh_no_network",
                 OverSsh::Ended => "ssh_ended",
@@ -320,6 +326,25 @@ impl Failure {
     pub fn sign_in() -> Self {
         let stop = Stop::at(Hop::Machine).class(Class::Authentication);
         Self::new(crate::offline::SIGN_IN, stop)
+    }
+
+    /// The same failure where this computer's own network explains it: `cause` is
+    /// [`Cause::NoNetwork`] or [`Cause::NoInternet`]. None where something answered, or it says more
+    /// itself. The words stay those of what failed.
+    #[must_use]
+    pub fn of_the_network(&self, cause: Cause) -> Option<Self> {
+        let is_silence = match (self.stop.cause, self.stop.class) {
+            (Some(Cause::Ssh(how)), _) => matches!(how, OverSsh::Away | OverSsh::Ended),
+            (None, Class::Unreachable) => true,
+            // A connection that broke says only that.
+            (None, Class::Other) => self.stop.hop.is_none() && self.stop.status.is_none(),
+            _ => false,
+        };
+        let stop = Stop::at(Hop::Device).class(Class::Unreachable).cause(cause);
+        is_silence.then(|| Self {
+            stop,
+            ..self.clone()
+        })
     }
 
     /// Nothing is wrong: somebody has to approve this device on the machine.

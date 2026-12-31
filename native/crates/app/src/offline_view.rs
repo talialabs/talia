@@ -33,8 +33,7 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
     };
     let said = main.connection_banner()?;
     let line = |words: String| text(words).font(TINY).color(look.muted).wrap_anywhere();
-    // While it reconnects its name is the whole story; the reason matters once it gives up, and
-    // where the code of this device is compared with the one on the machine.
+    // Unlike the web app's, which gives no reason while it reconnects.
     let more = said.reason.filter(|_| said.trouble.is_none());
     // The first of "What to try" stands in the opened details as well.
     let open = main.shows_details();

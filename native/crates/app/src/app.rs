@@ -91,6 +91,7 @@ pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
 pub mod in_use;
+pub mod internet;
 pub mod issue_links;
 mod issue_watch;
 pub mod issues;
@@ -518,6 +519,8 @@ pub struct App {
     pub(crate) rows: talia_native_parts::list::Rows,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
+    /// Whether the internet answers over it.
+    pub internet: internet::State,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
     /// The update of this app itself.
@@ -1104,6 +1107,7 @@ impl App {
             page_turns: page_turns::PageTurns::default(),
             rows: talia_native_parts::list::Rows::default(),
             network: None,
+            internet: internet::State::default(),
             dragging: drag::State::default(),
             sweep: None,
             second: second_machine::State::default(),
@@ -1760,6 +1764,7 @@ pub fn setup(app: &mut App, waker: Waker) {
     app.updater.versions.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
     app.icons.set_waker(waker.clone());
+    app.internet.heard.on_change(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -1903,6 +1908,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.usage_tick(now);
     changed |= app.limits_tick(now, tx);
     changed |= app.ssh_tick(tx);
+    // After every connection was heard, and before their notices look at the time.
+    changed |= app.tend_internet();
     let now = (app.clock)();
     changed |= app.each_on_window(|app| {
         app.follow_pull_media();

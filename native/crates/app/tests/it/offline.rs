@@ -440,6 +440,115 @@ fn the_banner_says_why_and_when() {
     assert_eq!(refused, Some("Sign-in refused. Pair again."));
 }
 
+fn becomes(runtime: &mut Runtime<App>, connection: Connection) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server");
+        let mut view = main.view.clone();
+        view.connection = connection;
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+/// The few words of the closed notice.
+fn reason(runtime: &Runtime<App>) -> Option<String> {
+    banner(runtime).reason
+}
+
+/// It stays while the next attempt is under way, and after a press.
+#[test]
+fn the_closed_notice_says_why_while_it_is_tried_again() {
+    let mut runtime = scene("offline-banner");
+    let words = Some("It does not answer.".to_owned());
+    assert_eq!(reason(&runtime), words);
+    assert!(is_drawn(&runtime, "It does not answer."));
+    for failures in [2, 0] {
+        becomes(&mut runtime, Connection::Connecting { failures });
+        assert_eq!(reason(&runtime), words);
+    }
+    let service = reason(&scene("offline-service"));
+    assert_eq!(service.as_deref(), Some("Talia Connect does not answer."));
+    let tunnel = reason(&scene("offline-tunnel"));
+    assert_eq!(tunnel.as_deref(), Some("Its tunnel is offline."));
+    // Nothing is known of what follows a press after it was given up.
+    let mut runtime = scene("offline-refused");
+    becomes(&mut runtime, Connection::Connecting { failures: 0 });
+    let main = runtime.state.main().expect("a server");
+    assert!(
+        main.connection_banner()
+            .is_none_or(|it| it.reason.is_none())
+    );
+}
+
+const NO_NETWORK: &str = "This device has no network.";
+const NO_INTERNET: &str = "No internet here, it seems.";
+
+#[test]
+fn without_a_network_the_machine_is_not_blamed_and_it_goes_when_the_network_is_back() {
+    let mut runtime = scene("offline-no-network");
+    let said = banner(&runtime);
+    assert_eq!(said.reason.as_deref(), Some(NO_NETWORK));
+    assert_eq!(said.headline.as_deref(), Some("This device has no network"));
+    let before = wakes(&runtime).len();
+    let wifi = NetworkStatus::new(true, false, false, NetworkKind::Wifi);
+    runtime.state.network_changed(wifi);
+    assert_ne!(reason(&runtime).as_deref(), Some(NO_NETWORK));
+    assert_eq!(wakes(&runtime)[before..], [Wake::Network]);
+    // The system goes by the way to the internet: this computer still has a number in a network.
+    runtime.state.internet.in_a_network = || true;
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    assert_ne!(reason(&runtime).as_deref(), Some(NO_NETWORK));
+}
+
+#[test]
+fn without_internet_it_says_so_and_the_first_answer_ends_it_and_has_it_tried() {
+    let mut runtime = scene("offline-no-internet");
+    assert_eq!(reason(&runtime).as_deref(), Some(NO_INTERNET));
+    let before = wakes(&runtime).len();
+    let place = url::Url::parse("https://service.example.com").expect("an address");
+    let heard = runtime.state.internet.heard.clone();
+    heard.answered(&place, tokio::time::Instant::now());
+    settle(&mut runtime);
+    assert_ne!(reason(&runtime).as_deref(), Some(NO_INTERNET));
+    assert_eq!(wakes(&runtime)[before..], [Wake::Network]);
+    // One place alone may be at fault itself.
+    heard.silent(&place, tokio::time::Instant::now());
+    settle(&mut runtime);
+    assert_ne!(reason(&runtime).as_deref(), Some(NO_INTERNET));
+}
+
+/// Something that answered is at fault itself, whatever else is silent.
+#[test]
+fn a_machine_that_refuses_is_not_excused_by_the_network() {
+    let mut runtime = scene("offline-refused");
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    settle(&mut runtime);
+    let refused = Some("Sign-in refused. Pair again.");
+    assert_eq!(reason(&runtime).as_deref(), refused);
+}
+
+#[test]
+fn the_machines_say_once_that_there_is_no_internet_and_never_of_one_at_home() {
+    const WORDS: &str = "This device seems to have no internet";
+    const FAILED: &str = "talia on Tower did not answer";
+    for name in ["offline-no-internet-list", "offline-no-internet-map"] {
+        let mut runtime = scene(name);
+        settle(&mut runtime);
+        assert!(runtime.find("network-trouble").is_some(), "{name}");
+        assert!(is_drawn(&runtime, WORDS) && !is_drawn(&runtime, FAILED));
+    }
+    let mut runtime = scene("offline-no-internet-sidebar");
+    settle(&mut runtime);
+    assert!(runtime.find("environments-lost").is_some());
+    assert!(is_drawn(&runtime, WORDS));
+
+    let mut runtime = scene("offline-no-internet-list");
+    runtime.state.machines.known[1].origin = "http://192.168.1.21:3773".to_owned();
+    settle(&mut runtime);
+    assert!(!is_drawn(&runtime, WORDS));
+    assert!(is_drawn(&runtime, FAILED));
+}
+
 /// Every few seconds another attempt begins and fails. The buttons stay where they are, and one that
 /// is pressed right then answers.
 #[test]

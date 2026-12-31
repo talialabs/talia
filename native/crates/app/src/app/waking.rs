@@ -27,6 +27,9 @@ impl App {
             old != status && (old.online, old.kind) == (status.online, status.kind)
         });
         if !estimates {
+            self.forget_internet();
+            // At once: a machine is not blamed for what is over, or has just begun.
+            self.tend_internet();
             self.woke(Wake::Network);
             self.limits_on_new_network(status.online);
         }

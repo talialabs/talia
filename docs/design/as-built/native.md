@@ -3612,6 +3612,21 @@ thread and the width of the list stay.
     be the tunnel's outer end. The web app takes it for the machine.
   - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
     it cannot be reached.
+- The closed notice has a few words of the reason also while it is tried again (`diagnosis::meanwhile`). They name
+  the kind of failure and not its details, so they stay the same from one attempt to the next. The hover card of a
+  row has them too.
+- This computer's own network can be why (`app/internet.rs`, `client/src/internet.rs`). No request is made to find
+  out; `transport::open_to_cut` notes what came of each connection that the app makes anyway:
+  - **No network:** the system says so, and this computer has no number in any. The system goes by the way to the
+    internet: with a number, or with a machine at home connected, it counts as "no internet".
+  - **No internet:** two places on the internet that have nothing to do with each other (two domains, over https) did
+    not answer within ten minutes, and none answered in the 30 seconds before. It says "seems": two places can be out at
+    once. The first answer or another network ends it, and the machines are tried at once.
+  - One silent place is that place's fault. A machine that is connected over more than the home network proves that there
+    is internet. A certificate out of its time counts for nothing: the clock may be wrong.
+  - It takes the place of a failure that is a silence (`Failure::of_the_network`), never of an answer. This computer's
+    own server is left out, and a machine with nothing but addresses at home as far as "no internet" goes.
+  - It is said once for all machines: in the sidebar's line and over the map or the list. A row has its headline alone.
 - The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
   in no `Debug`, and in nothing that is copied.
 - "Details" (`offline/details.rs`, `connection_details_view.rs`) stands in the notice and in the

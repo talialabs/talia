@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 use rune::Tx;
 use talia_native_client::View;
 use talia_native_client::connection::{State as Connection, WayOut};
-use talia_native_client::failure::Failure;
+use talia_native_client::failure::{Cause, Class, Failure, Hop, OverSsh, Stop};
 use talia_native_client::glance::Link;
 use talia_native_client::offline::details::{Around, advice, copied};
-use talia_native_client::offline::{awaiting, countdown, headline, in_short};
+use talia_native_client::offline::{awaiting, countdown, headline, in_short, meanwhile};
 use talia_native_client::time::Millis;
 use talia_native_client::updates;
 
@@ -42,6 +42,10 @@ pub struct State {
     lost: bool,
     /// Why the last attempt failed, for while the next one is under way.
     reason: Option<Failure>,
+    /// The same, or that nothing can be tried, where this computer's own network explains it.
+    here: Option<Failure>,
+    /// It was given up, and somebody has it tried again: what was wrong may be over.
+    anew: bool,
     /// "Details" of it stand open, here and in the row of the server.
     details: bool,
     /// The connection changed, and the next tick says when: to the next attempt from then.
@@ -61,8 +65,7 @@ pub struct Banner {
     /// "Trying again in 4s", while an attempt is waited for.
     pub countdown: Option<String>,
     pub headline: Option<String>,
-    /// Beside the title, where nothing happens by itself: why in a few words, for the closed notice
-    /// only, or how the device is approved.
+    /// Beside the title: why in a few words, for the closed notice only, or how the device is approved.
     pub reason: Option<String>,
     /// What to try first.
     pub advice: Option<String>,
@@ -183,17 +186,20 @@ impl Main {
                 offline.since = None;
                 offline.away = None;
                 offline.reason = None;
+                offline.anew = false;
                 offline.changed = None;
                 offline.lost = false;
                 offline.details = false;
             }
             Connection::Waiting { reason, failures } => {
                 offline.reason = Some(reason.clone());
+                offline.anew = false;
                 offline.lost |= *failures > 1;
             }
             Connection::Connecting { .. } => {}
             Connection::Blocked { reason, .. } => {
                 offline.reason = Some(reason.clone());
+                offline.anew = true;
                 offline.lost = true;
             }
         }
@@ -277,12 +283,68 @@ impl Main {
     /// Why there is no connection. While the next attempt is under way it is why the last one failed.
     pub(crate) fn why_unconnected(&self) -> Option<&Failure> {
         match self.standing() {
+            Connection::Waiting { .. } | Connection::Connecting { .. } => {
+                self.offline.here.as_ref().or_else(|| self.why_of_it())
+            }
+            Connection::Blocked { .. } | Connection::Connected { .. } => self.why_of_it(),
+        }
+    }
+
+    /// The same as the connection says it, which knows nothing of the others.
+    fn why_of_it(&self) -> Option<&Failure> {
+        match self.standing() {
             Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. } => Some(reason),
             Connection::Connecting { .. } => match self.ssh_instead() {
                 Some(told) => told.why.as_ref(),
                 None => self.offline.reason.as_ref(),
             },
             Connection::Connected { .. } => None,
+        }
+    }
+
+    /// Whether this computer's own network is why it is not reached.
+    pub(crate) fn lacks_network(&self) -> bool {
+        let tries = matches!(
+            self.standing(),
+            Connection::Connecting { .. } | Connection::Waiting { .. }
+        );
+        tries && self.offline.here.is_some()
+    }
+
+    /// `cause`: what is known of this computer's own network, where the server is reached over it.
+    /// True when that changes what is said.
+    pub(super) fn network_explains(&mut self, cause: Option<Cause>) -> bool {
+        let here = cause.and_then(|cause| match self.why_of_it() {
+            // SSH says it itself.
+            Some(why) if why.stop.cause == Some(Cause::Ssh(OverSsh::NoNetwork)) => {
+                Some(why.clone())
+            }
+            Some(why) => why.of_the_network(cause),
+            // Nothing failed yet, and without a network nothing else can come of it.
+            None if cause == Cause::NoNetwork => {
+                let stop = Stop::at(Hop::Device).class(Class::Unreachable);
+                Failure::new("This device has no network.", stop).of_the_network(cause)
+            }
+            None => None,
+        });
+        if cause.is_none() && self.offline.here.is_some() {
+            // Why the last attempt failed is over with it.
+            self.offline.reason = None;
+        }
+        let is_new = self.offline.here != here;
+        self.offline.here = here;
+        is_new
+    }
+
+    /// Why it is not reached, for a line that has the machine's name already.
+    pub(crate) fn why_in_short(&self) -> Option<String> {
+        let host = self.environment.as_str();
+        let why = self.why_unconnected()?;
+        match self.standing() {
+            _ if why.awaits_approval() => None,
+            Connection::Blocked { way_out, .. } => Some(in_short(host, why, *way_out)),
+            Connection::Connecting { .. } if self.offline.anew && !self.lacks_network() => None,
+            _ => Some(meanwhile(host, why)),
         }
     }
 
@@ -346,16 +408,14 @@ impl Main {
             Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
-        let given_up = match state {
-            Connection::Blocked { way_out, .. } => Some(*way_out),
-            _ => None,
-        };
         // An attempt that somebody asked for begins anew.
         let failure = self.why_unconnected().filter(|_| awaits || !first);
         let reason = if awaits {
             failure.map(approval)
         } else {
-            { failure.zip(given_up) }.map(|(why, way_out)| in_short(host, why, way_out))
+            // Also while a press or a look at the window has it tried anew: the words stay in their
+            // place until something else is known.
+            self.why_in_short()
         };
         let advice = { failure.filter(|_| !awaits) }
             .map(|why| advice(host, why, blocked))

@@ -15,21 +15,37 @@ use crate::{icons, keys, sidebar};
 /// Over the foot of the sidebar while a server that is not on the window cannot be reached: which,
 /// and the way to the page where something can be done about it. One on the window has its banner.
 pub(crate) fn lost(app: &App, look: &Look) -> Option<El> {
-    let names: Vec<&str> = { app.machines.every_parked_by_id() }
-        .filter(|(_, main)| main.aside && main.is_lost())
-        .map(|(_, main)| main.environment.as_str())
-        .collect();
-    if names.is_empty() {
-        return None;
-    }
-    let words = format!("Not connected: {}", names.join(", "));
+    let away = || app.machines.every_parked_by_id().map(|(_, main)| main);
+    let named = |main: &Main| main.aside && (main.is_lost() || main.lacks_network());
+    let names = |only: fn(&Main) -> bool| -> Option<String> {
+        let names: Vec<&str> = { away() }
+            .filter(|main| named(main) && only(main))
+            .map(|main| main.environment.as_str())
+            .collect();
+        (!names.is_empty()).then(|| format!("Not connected: {}", names.join(", ")))
+    };
+    let whole = names(|_| true)?;
+    // What is wrong here is said once, and not of each machine.
+    let here = { app.network_said() }.filter(|_| names(Main::lacks_network).is_some());
+    let (words, whole) = match here {
+        Some(said) => {
+            let others = names(|main| !main.lacks_network());
+            let whole = format!("{}. {whole}", said.headline);
+            let words = match others {
+                Some(others) => format!("{}. {others}", said.headline),
+                None => said.headline,
+            };
+            (words, whole)
+        }
+        None => (whole.clone(), whole),
+    };
     let line = row()
         .key("environments-lost")
         .role("button")
         .focusable(true)
         .press_on_return()
-        .label(words.as_str())
-        .help(words.as_str())
+        .label(whole.as_str())
+        .help(whole.as_str())
         .h(32.0)
         .px(8.0)
         .gap(8.0)

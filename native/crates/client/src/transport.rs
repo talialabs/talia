@@ -25,6 +25,8 @@ use tokio::net::{TcpStream, lookup_host};
 use tokio_rustls::TlsConnector;
 use url::Url;
 
+use crate::internet::Internet;
+
 /// An open connection, encrypted or not.
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
@@ -197,6 +199,20 @@ fn held() -> Vec<Held> {
     }
     #[cfg(not(unix))]
     Vec::new()
+}
+
+/// Whether this computer has a number in some network. The system can say that there is none, which
+/// goes by the way to the internet, while a network without one still leads to machines at home.
+#[must_use]
+pub fn is_in_a_network() -> bool {
+    held().iter().any(|one| {
+        let ip = one.ip.to_canonical();
+        let is_own = match ip {
+            IpAddr::V4(ip) => ip.is_link_local(),
+            IpAddr::V6(ip) => ip.is_unicast_link_local(),
+        };
+        !(ip.is_loopback() || is_own || one.is_point_to_point)
+    })
 }
 
 /// Tailscale's interface, when this number of this computer is the one that Tailscale gave it. Any
@@ -387,6 +403,38 @@ pub(crate) async fn open_to_cut(url: &Url, trust: &Trust) -> io::Result<(Box<dyn
         "http" | "ws" => false,
         _ => return Err(io::ErrorKind::Unsupported.into()),
     };
+    let tried = Internet::of_this_program().tries(url);
+    let opened = open_there(url, trust, encrypted).await;
+    tried.ends(match &opened {
+        Ok(_) => Some(true),
+        Err(error) if is_of_this_computer(error) => None,
+        Err(_) => Some(false),
+    });
+    opened.map_err(in_words)
+}
+
+/// Whether a connection failed for a reason of this computer's own: it may not go there, or the time of a
+/// certificate is not right, as with a clock that is wrong.
+fn is_of_this_computer(error: &io::Error) -> bool {
+    let inner = { error.get_ref() }.and_then(|inner| inner.downcast_ref::<rustls::Error>());
+    match inner {
+        Some(rustls::Error::InvalidCertificate(certificate)) => match certificate {
+            CertificateError::Expired
+            | CertificateError::ExpiredContext { .. }
+            | CertificateError::NotValidYet
+            | CertificateError::NotValidYetContext { .. } => true,
+            CertificateError::Other(said) => said.to_string().contains(EXPIRED_ON_MACOS),
+            _ => false,
+        },
+        _ => error.kind() == io::ErrorKind::PermissionDenied,
+    }
+}
+
+async fn open_there(
+    url: &Url,
+    trust: &Trust,
+    encrypted: bool,
+) -> io::Result<(Box<dyn Stream>, Cut)> {
     let host = host_of(url);
     let cut = Cut::default();
     let socket = Line {
@@ -400,7 +448,7 @@ pub(crate) async fn open_to_cut(url: &Url, trust: &Trust) -> io::Result<(Box<dyn
     }
     let name = ServerName::try_from(host).map_err(io::Error::other)?;
     let connector = TlsConnector::from(trust.config()?);
-    let secured = connector.connect(name, socket).await.map_err(in_words)?;
+    let secured = connector.connect(name, socket).await?;
     Ok((Box::new(secured), cut))
 }
 
