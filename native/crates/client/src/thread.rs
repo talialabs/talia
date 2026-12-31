@@ -1335,7 +1335,7 @@ impl ThreadFold {
                 if !self.is_new(sequence) {
                     return Ok(false);
                 }
-                self.event(&event.kind, event.payload)
+                self.event(&event.kind, event.payload, event.occurred_at.as_deref())
             }
             ThreadItem::TextDelta(delta) => {
                 if !self.is_new(delta.sequence) {
@@ -1522,7 +1522,7 @@ impl ThreadFold {
         self.entries.insert(index, entry);
     }
 
-    fn event(&mut self, kind: &str, payload: Value) -> Result<bool, Gap> {
+    fn event(&mut self, kind: &str, payload: Value, at: Option<&str>) -> Result<bool, Gap> {
         fn read<T: for<'a> Deserialize<'a>>(payload: Value) -> Result<T, Gap> {
             serde_json::from_value(payload).map_err(|error| Gap(error.to_string()))
         }
@@ -1626,7 +1626,7 @@ impl ThreadFold {
                 Ok(true)
             }
             "provider-thread.updated" => {
-                let agent = read::<ProviderThread>(payload)?;
+                let mut agent = read::<ProviderThread>(payload)?;
                 // A conversation of this thread's own becomes the one it goes on with; one that a
                 // queued message only holds a place for does not.
                 let held = agent.status.as_deref() == Some("not_loaded")
@@ -1636,7 +1636,12 @@ impl ThreadFold {
                 if agent.app_thread_id.as_ref() == Some(&self.id) && !held {
                     self.record.active_provider_thread_id = Some(agent.id.clone());
                 }
-                match self.agents.iter().position(|old| old.id == agent.id) {
+                let known = self.agents.iter().position(|old| old.id == agent.id);
+                let before = known.map_or(&[][..], |one| {
+                    self.agents[one].pending_background_tasks.as_slice()
+                });
+                background::stamp(&mut agent.pending_background_tasks, before, at);
+                match known {
                     Some(index) => self.agents[index] = agent,
                     None => self.agents.push(agent),
                 }

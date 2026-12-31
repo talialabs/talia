@@ -266,6 +266,7 @@ pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
+pub mod to_do;
 pub mod tools;
 pub mod trackers;
 mod trial;
@@ -891,6 +892,8 @@ pub struct Ask {
     pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
+    /// The tasks that waited for it, where it is something the user has to do.
+    waited: Vec<String>,
 }
 
 /// A row and a number that changes with it, for `memo`.
@@ -2873,7 +2876,7 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.done_taken(&message, sequence);
+                self.about_taken(&message, sequence);
                 if !self.app_message_ended(&thread, &message, Ok(sequence)) {
                     self.sending_ended(&thread, &message);
                     self.sent_answered(&thread, &message.id, Some(sequence));
@@ -2887,7 +2890,7 @@ impl Main {
                 maybe_arrived,
             } => {
                 let failed = Err((reason.as_str(), maybe_arrived));
-                if self.done_not_sent(&thread, &message, &reason, maybe_arrived)
+                if self.about_not_sent(&thread, &message, &reason, maybe_arrived)
                     || self.app_message_ended(&thread, &message, failed)
                 {
                     self.sync_full();

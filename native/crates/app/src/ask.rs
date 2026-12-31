@@ -244,6 +244,7 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
     });
     let words = match &child {
         Some(child) => child.title.clone(),
+        None if shown.waits.about == About::ForUser => "For you to do".to_owned(),
         None => format!("This thread's {what}"),
     };
     Some(
@@ -448,82 +449,12 @@ fn own_answer(
             }),
         }
     });
-    let pane = main.pane();
     let field = takes_words.then(|| {
-        let field = TextArea::new(&main.answer_field)
-            .label("Your answer")
-            .placeholder(if question.options.is_empty() {
-                "Type an answer…"
-            } else {
-                "Or type an answer…"
-            })
-            .plain()
-            .width(None)
-            .auto_grow(1, 4)
-            .disabled(off)
-            .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.answer_field)))
-            .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-                // It leaves the field, and stops no turn.
-                let leaves = event.key == Key::Escape && event.mods == Mods::default();
-                if leaves {
-                    tx.blur();
-                }
-                let files = app.main().and_then(Main::answer_files);
-                leaves
-                    || files.is_some_and(|files| composer::paste(app, event, &files))
-                    || event.key == Key::Enter && enter(app, event, tx)
-            })
-            .on_change(|app: &mut App, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.write_own();
-                }
-            })
-            // A key is kept out of this field too.
-            .on_input_paste(|app: &mut App, content: &ClipboardContent, _: &mut Tx| {
-                let formatted = words_of(content);
-                let content = formatted.as_ref().unwrap_or(content);
-                let Some(main) = app.main_mut() else {
-                    return false;
-                };
-                if let Some(files) = main.answer_files()
-                    && (files_of(main, content, &files) || picture_of(main, content, &files))
-                {
-                    return true;
-                }
-                if main.paste_answer_keys(content.text()) {
-                    return true;
-                }
-                // The field would find no words on the clipboard.
-                if formatted.is_some() {
-                    main.answer_field.insert(content.text());
-                    main.write_own();
-                }
-                formatted.is_some()
-            })
-            .on_submit(|app: &mut App, tx: &mut Tx| returned(app, tx))
-            .build(&look.field)
-            .prose()
-            .data(Mask::Written)
-            .key(ANSWER);
-        col()
-            .grow(1.0)
-            .min_w(0.0)
-            .min_h(32.0)
-            .justify_center()
-            .radius(12.0)
-            .fill(
-                look.text
-                    .alpha(if main.pill.answering { 0.08 } else { 0.05 }),
-            )
-            .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.pill.answering = within;
-                    if within {
-                        main.write_own();
-                    }
-                }
-            })
-            .child(field)
+        let placeholder = match question.options.is_empty() {
+            true => "Type an answer…",
+            false => "Or type an answer…",
+        };
+        own_field(look, main, "Your answer", placeholder, off)
     });
     let speaks = takes_words
         .then(|| dictation_view::answer_button(look, main, !ask.responding))
@@ -537,78 +468,188 @@ fn own_answer(
     let given = main.answer_is_given(thread, &asked.request, question, answer);
     let waits = main.answer_waits(thread, &asked.request, of_one);
     let ready = given && waits.is_none() && !off && !held;
-    let files = main.answer_files();
-    let strip = { files.as_ref() }.and_then(|files| attachments::low(look, main, files));
-    let secrets = { place.as_ref() }.and_then(|place| pasted_view::view(look, main, place));
     let send = (takes_words || many).then(|| {
         let label = if last {
             "Submit answer"
         } else {
             "Next question"
         };
-        let button = reached(row().key("answer").role("button"))
-            .label(label)
-            .help(label)
-            .aria_disabled(!ready)
-            .h(32.0)
-            .min_w(32.0)
-            .shrink_by(0.0)
-            .center()
-            .radius(16.0)
-            .fill(look.text)
-            .opacity(if ready { 1.0 } else { 0.4 });
-        let button = if ask.responding {
-            button.child(look.spinner(14.0, look.panel))
-        } else if last {
-            button.child(icon(&icons::SEND, 16.0).color(look.panel))
-        } else {
-            button
-                .px(12.0)
-                .child(text("Next").font(TINY_MEDIUM).color(look.panel))
+        let shows = match (ask.responding, last) {
+            (true, _) => look.spinner(14.0, look.panel),
+            (_, true) => icon(&icons::SEND, 16.0).color(look.panel),
+            _ => text("Next").font(TINY_MEDIUM).color(look.panel).mx(12.0),
         };
-        let button = match waits.filter(|_| given) {
-            Some(why) => button.help(why),
-            None => button,
-        };
-        let button = keys::comes(button, format!("{name}:answer"));
-        match ready {
-            false => button,
-            true => button.on_press(pill_view::once_still(keys::answers_question(
-                None,
-                |app, _| {
-                    if let Some(main) = app.main_mut() {
-                        main.advance();
-                    }
-                },
-            ))),
-        }
+        let why = waits.filter(|_| given);
+        own_send(look, label, shows, ready, why, name)
     });
+    let attached = "Attach files to the answer";
+    let after = speaks.into_iter().chain(send);
+    let line = own_line(look, main, previous, field, attached, off, after);
+    // What is over it comes and goes: a press or the caret in it is not lost by that.
+    Some(line.key("answer-line"))
+}
+
+/// The field for one's own words in the pill: the answer to a question, or what is said about
+/// something the user has to do.
+pub(crate) fn own_field(
+    look: &Look,
+    main: &Main,
+    label: &'static str,
+    placeholder: &'static str,
+    off: bool,
+) -> El {
+    let pane = main.pane();
+    let field = TextArea::new(&main.answer_field)
+        .label(label)
+        .placeholder(placeholder)
+        .plain()
+        .width(None)
+        .auto_grow(1, 4)
+        .disabled(off)
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.answer_field)))
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            // It leaves the field, and stops no turn.
+            let leaves = event.key == Key::Escape && event.mods == Mods::default();
+            if leaves {
+                tx.blur();
+            }
+            let files = app.main().and_then(Main::answer_files);
+            leaves
+                || files.is_some_and(|files| composer::paste(app, event, &files))
+                || event.key == Key::Enter && enter(app, event, tx)
+        })
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.write_own();
+            }
+        })
+        // A key is kept out of this field too.
+        .on_input_paste(|app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+            let formatted = words_of(content);
+            let content = formatted.as_ref().unwrap_or(content);
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            if let Some(files) = main.answer_files()
+                && (files_of(main, content, &files) || picture_of(main, content, &files))
+            {
+                return true;
+            }
+            if main.paste_answer_keys(content.text()) {
+                return true;
+            }
+            // The field would find no words on the clipboard.
+            if formatted.is_some() {
+                main.answer_field.insert(content.text());
+                main.write_own();
+            }
+            formatted.is_some()
+        })
+        .on_submit(|app: &mut App, tx: &mut Tx| returned(app, tx))
+        .build(&look.field)
+        .prose()
+        .data(Mask::Written)
+        .key(ANSWER);
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(32.0)
+        .justify_center()
+        .radius(12.0)
+        .fill(
+            look.text
+                .alpha(if main.pill.answering { 0.08 } else { 0.05 }),
+        )
+        .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.pill.answering = within;
+                if within {
+                    main.write_own();
+                }
+            }
+        })
+        .child(field)
+}
+
+/// The round button that sends those words, or goes on to the next question. `why` it does not yet.
+pub(crate) fn own_send(
+    look: &Look,
+    label: &'static str,
+    shows: El,
+    ready: bool,
+    why: Option<&'static str>,
+    name: &str,
+) -> El {
+    let button = reached(row().key("answer").role("button"))
+        .label(label)
+        .help(why.unwrap_or(label))
+        .aria_disabled(!ready)
+        .h(32.0)
+        .min_w(32.0)
+        .shrink_by(0.0)
+        .center()
+        .radius(16.0)
+        .fill(look.text)
+        .opacity(if ready { 1.0 } else { 0.4 })
+        .child(shows);
+    let button = keys::comes(button, format!("{name}:answer"));
+    match ready {
+        false => button,
+        true => button.on_press(pill_view::once_still(keys::answers_question_with(
+            None,
+            |app, _, tx| {
+                if let Some(main) = app.main_mut() {
+                    go_on(main, tx);
+                }
+            },
+        ))),
+    }
+}
+
+/// Sends what is in the field, or goes on to the next question.
+fn go_on(main: &mut Main, tx: &mut Tx) {
+    match main.to_do_in_pill() {
+        Some((request, _)) => main.say_about(&request, tx),
+        None => main.advance(),
+    }
+}
+
+/// The field with what stands beside it, and over it what is heard, the keys that wait and the
+/// files. `attached` is what the button for those says.
+pub(crate) fn own_line(
+    look: &Look,
+    main: &Main,
+    before: Option<El>,
+    field: Option<El>,
+    attached: &'static str,
+    off: bool,
+    after: impl IntoIterator<Item = El>,
+) -> El {
+    let (files, place) = (main.answer_files(), main.answer_place());
+    let strip = { files.as_ref() }.and_then(|files| attachments::low(look, main, files));
+    let secrets = { place.as_ref() }.and_then(|place| pasted_view::view(look, main, place));
     let line = row()
         .key("own-answer")
         .items_end()
         .gap(4.0)
         .pt(4.0)
-        .children(previous)
+        .children(before)
         .child(field.unwrap_or_else(|| el().grow(1.0)))
-        .children(files.map(|files| attach(look, files, off)))
-        .children(speaks)
-        .children(send);
+        .children(files.map(|files| attach(look, files, attached, off)))
+        .children(after);
     let heard = dictation_view::answer_preview(look, main);
-    Some(
-        col()
-            .gap(4.0)
-            .children(heard)
-            .children(secrets)
-            .children(strip)
-            .child(line),
-    )
+    col()
+        .gap(4.0)
+        .children(heard)
+        .children(secrets)
+        .children(strip)
+        .child(line)
 }
 
 /// The button for files that go with the answer.
-fn attach(look: &Look, into: String, off: bool) -> El {
-    const NAME: &str = "Attach files to the answer";
-    let button = IconButton::new(&icons::ATTACH, NAME)
-        .help(NAME)
+fn attach(look: &Look, into: String, name: &'static str, off: bool) -> El {
+    let button = IconButton::new(&icons::ATTACH, name)
+        .help(name)
         .size(Square::Lg)
         .icon_size(16.0)
         .disabled(off)
@@ -645,7 +686,7 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// Return in the answer's field: on to the next question, or the answers are sent. Not a key that
+/// Return in the answer's field: on to the next question, or what is written is sent. Not a key that
 /// repeats, nor one that was meant for what was there before.
 fn returned(app: &mut App, tx: &mut Tx) {
     let (clock, wait) = (tx.clock(), tx.double_click_interval());
@@ -655,7 +696,7 @@ fn returned(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut()
         && main.question_settled(None, clock, wait)
     {
-        main.advance();
+        go_on(main, tx);
     }
 }
 
@@ -708,8 +749,9 @@ pub(crate) fn seen(
 pub(crate) fn to_pill(main: &mut Main, tx: &mut Tx) {
     main.question_reached(tx.clock());
     let writes = |question: &Question| question.allow_custom_answer != Some(false);
-    let field =
-        { main.asks() }.is_some_and(|(_, ask, question)| !ask.responding && writes(question));
+    let field = { main.asks() }
+        .is_some_and(|(_, ask, question)| !ask.responding && writes(question))
+        || main.to_do_ask().is_some();
     pane_view::focus(main, tx, if field { ANSWER } else { "pill-line" });
 }
 

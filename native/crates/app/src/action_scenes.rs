@@ -33,6 +33,18 @@ pub const ALL: &[(&str, Scene)] = &[
     ("action-two-open", |app| {
         scene(app, &[MOVE, SIGN], true, true)
     }),
+    ("action-two-open-light", |app| {
+        scene(app, &[MOVE, SIGN], false, true)
+    }),
+    ("action-plain-open", |app| scene(app, &[PLUG], true, true)),
+    ("action-plain-open-light", |app| {
+        scene(app, &[PLUG], false, true);
+    }),
+    ("action-written", |app| written(app, true)),
+    ("action-told", |app| told(app, true)),
+    ("action-told-light", |app| told(app, false)),
+    ("action-work", |app| unfolded(app, true)),
+    ("action-work-light", |app| unfolded(app, false)),
     ("action-none", |app| scene(app, &[SERVE, WATCH], true, true)),
 ];
 
@@ -93,6 +105,19 @@ const GAUGE: Runs = Runs {
         json!({"awaited": true, "needsUserAction": true, "userAction": {
             "action": "Plug the tide gauge back into the grey box by the window, wait until its \
                        light stays green, and check that its screen shows today\u{2019}s date"}})
+    },
+};
+
+const PLUG: Runs = Runs {
+    id: "plug",
+    command: "harbour devices wait --for tablet",
+    ago: 96_000,
+    printed: "",
+    more: || {
+        json!({"awaited": true, "needsUserAction": true, "userAction": {
+        "action": "Plug the tablet into this computer and unlock it",
+        "why": "The chart app is built and signed. It installs and opens by itself as soon as \
+                the tablet is there."}})
     },
 };
 
@@ -164,6 +189,34 @@ fn merge(into: &mut Value, more: Value) {
     }
 }
 
+/// The one thing to do with something written about it, and a file that goes along.
+fn written(app: &mut App, dark: bool) {
+    scene(app, &[MOVE, SERVE], dark, true);
+    if let Some(files) = app.main().and_then(crate::app::Main::answer_files) {
+        crate::scenes::attach_both(app, &files);
+    }
+    if let Some(main) = app.main_mut() {
+        main.answer_field
+            .insert("There is no such button for me, only \u{201c}Request access\u{201d}");
+    }
+}
+
+/// What was said of it has gone to the agent, and it is still to be done.
+fn told(app: &mut App, dark: bool) {
+    scene(app, &[PLUG, SERVE], dark, true);
+    if let Some(main) = app.main_mut() {
+        main.note_told("It says that the tablet is not trusted");
+    }
+}
+
+/// All that runs is unfolded under it.
+fn unfolded(app: &mut App, dark: bool) {
+    scene(app, &[MOVE, SERVE, WATCH], dark, true);
+    if let Some(main) = app.main_mut() {
+        main.fold_work();
+    }
+}
+
 fn scene(app: &mut App, tasks: &[Runs], dark: bool, open: bool) {
     let has = |id: &str| tasks.iter().any(|runs| runs.id == id);
     let (title, asked, said) = if has("sign") && !has("move") {
@@ -172,6 +225,12 @@ fn scene(app: &mut App, tasks: &[Runs], dark: bool, open: bool) {
             "Fetch last night\u{2019}s soundings from the harbour server.",
             "The harbour server has signed me out. I have asked for a new sign-in, and go on by \
              myself once it is there.",
+        )
+    } else if has("plug") {
+        (
+            "Put the charts on the tablet",
+            "Put the new charts on the tablet.",
+            "The chart app is ready. I wait for the tablet, and go on by myself once it is there.",
         )
     } else if has("gauge") {
         (
