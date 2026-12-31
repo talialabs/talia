@@ -46,7 +46,7 @@ pub(crate) fn answer(name: &str, answer: Result<&Value, &Refusal>) {
 /// Faults that are being repaired: how the message begins or what it says, and where the value
 /// is made. Every line goes with its repair.
 #[cfg(feature = "contract-check")]
-const KNOWN: [(&str, &str); 5] = [
+const KNOWN: [(&str, &str); 4] = [
     // tests/it/mcp_sign_in.rs: a link no server may send, to see that it is not offered.
     ("provider.mcpSignIn.start answer", "file:///etc/passwd"),
     // tests/it/trackers.rs: an answer that cannot be read, to see that it is not an empty list.
@@ -58,8 +58,6 @@ const KNOWN: [(&str, &str); 5] = [
         "server.updateServerWithProgress item",
         "`$.note` is a field",
     ),
-    // talia's own server makes smaller copies for it; upstream's drops it.
-    ("assets.createUrl payload", "`$.fit` is a field"),
 ];
 
 #[cfg(feature = "contract-check")]

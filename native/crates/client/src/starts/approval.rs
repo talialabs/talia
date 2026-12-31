@@ -20,6 +20,14 @@ pub fn said(project: &str) -> String {
     )
 }
 
+/// Over the commands where one yes is for several: the window can be too low to show more than the
+/// first.
+#[must_use]
+pub fn together(commands: &[Command]) -> Option<String> {
+    let count = commands.len();
+    (count > 1).then(|| format!("{count} commands, approved together. Read all of them."))
+}
+
 /// One command that nobody has approved as it is written now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
@@ -174,6 +182,20 @@ mod tests {
         assert_eq!(
             length(&"x".repeat(2000)).as_deref(),
             Some("1 line of 2000 characters. Scroll to read all of it.")
+        );
+    }
+
+    #[test]
+    fn several_commands_are_counted_and_one_is_not() {
+        let one = Command {
+            kind: "create".to_owned(),
+            command: "make trees".to_owned(),
+        };
+        assert_eq!(together(&[]), None);
+        assert_eq!(together(std::slice::from_ref(&one)), None);
+        assert_eq!(
+            together(&[one.clone(), one]).as_deref(),
+            Some("2 commands, approved together. Read all of them.")
         );
     }
 

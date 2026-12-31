@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lowers the numbers of what the app still makes by hand to what the sources have now.
 
-  native/scripts/by-hand [file ...]   corners, words, colours, dialogs and choices of one
+  native/scripts/by-hand [file ...]   corners, badges, keys, words, colours, dialogs and choices of one
                                       (crates/app/tests/it/by_hand.txt), and then every list that
                                       has a script of its own (buttons-by-hand ...)
   native/scripts/by-hand --all        prints what every file has, and changes nothing
@@ -42,6 +42,8 @@ def choices(text):
 
 KINDS = {
     "corner": corners,
+    "badge": lambda text: text.count(".radius(values::BADGE)"),
+    "keys": lambda text: text.count(".radius(values::KBD)"),
     "words": lambda text: len(re.findall(r"TextStyle::new\((?=[0-9])", text)),
     "colour": lambda text: len(
         re.findall(r'"#(?=[0-9a-fA-F]{6})|Color::(?:BLACK|WHITE)\.alpha\((?=[0-9])', text)),

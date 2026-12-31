@@ -60,6 +60,14 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// Presses a button of the question about a project's commands. It comes by itself, when the server
+/// has answered: only once it has been there for a while is it pressed.
+fn answer(runtime: &mut Runtime<App>, key: &str) {
+    until(runtime, key, |runtime| element(runtime, key).is_some());
+    crate::threads::wait_out_a_double_click(runtime);
+    press(runtime, key);
+}
+
 fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
     element(runtime, key)?.accessible_name
 }
@@ -394,7 +402,7 @@ fn a_thread_starts_from_a_pull_request_on_the_real_server() {
     ask_for_request(&mut runtime, "42");
     press(&mut runtime, "pull-worktree");
     until(&mut runtime, "why not", |runtime| {
-        label(runtime, "pull-error")
+        label(runtime, "pull-dialog-error")
             .is_some_and(|words| words.contains("already checked out in the main repo"))
     });
     press(&mut runtime, "pull-cancel");
@@ -733,15 +741,15 @@ fn a_new_worktree_waits_until_the_project_s_commands_are_approved() {
     };
     assert!(shown(&runtime, CREATE), "the command, as it is written");
     assert!(!shown(&runtime, "rm-trees"), "what is approved already");
-    // The Return that sent the message approves nothing.
+    // The Return that sent the message answers nothing, nor does a press that was on its way.
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
+    press(&mut runtime, "layout-approve:1");
     assert!(sent(&runtime, APPROVE).is_empty());
+    assert!(element(&runtime, "layout-dialog").is_some());
 
     // Cancelled: nothing was sent, and the words are still there.
-    if element(&runtime, "layout-dialog").is_some() {
-        press(&mut runtime, "layout-cancel:1");
-    }
+    answer(&mut runtime, "layout-cancel:1");
     assert!(element(&runtime, "layout-dialog").is_none());
     assert_eq!(launches(&runtime), 0);
     let main = runtime.state.main().expect("the main screen");
@@ -750,7 +758,7 @@ fn a_new_worktree_waits_until_the_project_s_commands_are_approved() {
     press(&mut runtime, "send");
     heard(&mut runtime, "workspace.layoutCommands", commands());
     session(&mut runtime, "terminal:operate");
-    press(&mut runtime, "layout-approve:2");
+    answer(&mut runtime, "layout-approve:2");
     let approved = sent(&runtime, APPROVE);
     assert_eq!(approved.len(), 1);
     assert_eq!(
@@ -760,6 +768,84 @@ fn a_new_worktree_waits_until_the_project_s_commands_are_approved() {
     assert_eq!(launches(&runtime), 0, "not before the yes is recorded");
     heard(&mut runtime, APPROVE, Ok(json!({})));
     assert_eq!(launches(&runtime), 1);
+}
+
+/// A press beside the card, on the ground behind it.
+pub(crate) fn press_beside(runtime: &mut Runtime<App>) {
+    runtime.pointer_move(3.0, 3.0);
+    runtime.pointer_down(3.0, 3.0);
+    runtime.pointer_up(3.0, 3.0);
+    settle(runtime);
+}
+
+#[test]
+fn escape_does_not_take_back_a_question_about_commands_that_has_just_come() {
+    let mut runtime = scene("new-thread");
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let commands = json!({"commands": [{"kind": "create", "command": "make-trees"}]});
+    heard(&mut runtime, "workspace.layoutCommands", Ok(commands));
+    session(&mut runtime, "terminal:operate");
+    assert!(element(&runtime, "layout-dialog").is_some());
+    // One command is not counted.
+    assert!(element(&runtime, "layout-count").is_none());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(element(&runtime, "layout-dialog").is_some());
+
+    crate::threads::wait_out_a_double_click(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert!(sent(&runtime, "workspace.approveLayoutCommands").is_empty());
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.draft_words(), "Trim the wick");
+}
+
+#[test]
+fn a_press_beside_a_pull_request_s_dialog_closes_it_only_while_its_field_is_empty() {
+    for (name, dialog) in [
+        ("start-checkout", "pull-dialog"),
+        ("link-pull", "link-pull-dialog"),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        // Also at once, before what is typed has been taken up.
+        runtime.key(KeyEvent::from(Key::Text("4".to_owned())));
+        press_beside(&mut runtime);
+        assert!(element(&runtime, dialog).is_some(), "{name}: it is lost");
+        // The press left the field.
+        let field = { runtime.elements().into_iter() }
+            .find(|one| one.role == "textbox" && one.path.contains(dialog));
+        runtime.click(&field.expect("its field").path);
+        runtime.key(KeyEvent::from(Key::End));
+        for _ in 0..60 {
+            runtime.key(KeyEvent::from(Key::Backspace));
+        }
+        settle(&mut runtime);
+        press_beside(&mut runtime);
+        assert!(element(&runtime, dialog).is_none(), "{name}: it stays");
+    }
+}
+
+#[test]
+fn a_press_beside_a_new_project_closes_it_only_before_it_has_a_name() {
+    let mut runtime = scene("start-new-project");
+    let beside = |runtime: &mut Runtime<App>| {
+        press_beside(runtime);
+        element(runtime, "making-dialog").is_some()
+    };
+    runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+    settle(&mut runtime);
+    assert!(beside(&mut runtime), "what is typed is not lost");
+    runtime.click("new-project-name");
+    runtime.key(KeyEvent::from(Key::End));
+    for _ in 0..40 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    settle(&mut runtime);
+    assert!(!beside(&mut runtime));
 }
 
 #[test]
@@ -783,10 +869,42 @@ fn a_command_that_runs_past_its_box_says_so_outside_it() {
 fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
     let small = (640.0, 420.0);
     let runtime = scene_in("start-commands-long", small, || talia_native::scenes::NOW);
-    for key in ["layout-title", "layout-buttons"] {
+    for key in ["layout-dialog", "layout-cancel:1", "layout-approve:1"] {
         let [_, y, _, h] = element(&runtime, key).expect(key).rect;
         assert!(y >= 0.0 && y + h <= small.1, "{key}: {y} + {h}");
     }
+}
+
+/// "Approve" is for both: the second one is under the edge there.
+#[test]
+fn a_low_window_says_that_a_second_command_is_approved_too() {
+    let runtime = scene_in("start-commands-long", (640.0, 420.0), || {
+        talia_native::scenes::NOW
+    });
+    let inside = element(&runtime, "layout-dialog-body")
+        .expect("what scrolls")
+        .rect;
+    let end = inside[1] + inside[3];
+    let second = element(&runtime, "layout-command:remove").expect("the second");
+    assert!(second.rect[1] >= end, "{:?} in {inside:?}", second.rect);
+
+    let [_, y, _, h] = element(&runtime, "layout-count").expect("how many").rect;
+    assert!(y >= inside[1] && y + h <= end, "{y} + {h} in {inside:?}");
+    let said = "2 commands, approved together. Read all of them.";
+    let mut all = runtime.elements().into_iter();
+    assert!(all.any(|one| one.accessible_name.as_deref() == Some(said)));
+
+    // The bar of the whole, not that of the first command's box.
+    let mut all = runtime.elements().into_iter();
+    let bar = all.find(|one| {
+        one.key.as_deref() == Some("thumb")
+            && one
+                .path
+                .contains("layout-dialog-body-scroll-area/scroll-bar")
+    });
+    let [_, top, wide, high] = bar.expect("the bar").rect;
+    assert!(wide > 0.0 && high > 0.0 && high < inside[3]);
+    assert!(top >= inside[1] && top + high <= end);
 }
 
 /// The branches of a new thread's folder could not be read: git's words, not the error's JSON.
@@ -842,7 +960,7 @@ fn a_second_start_does_not_drop_the_first_one_that_waits() {
         session(&mut runtime, "terminal:operate");
     }
 
-    press(&mut runtime, "layout-approve:2");
+    answer(&mut runtime, "layout-approve:2");
     heard(
         &mut runtime,
         "workspace.approveLayoutCommands",
@@ -855,7 +973,7 @@ fn a_second_start_does_not_drop_the_first_one_that_waits() {
         }
     });
     settle(&mut runtime);
-    press(&mut runtime, "layout-approve:1");
+    answer(&mut runtime, "layout-approve:1");
     heard(
         &mut runtime,
         "workspace.approveLayoutCommands",
@@ -1000,7 +1118,7 @@ fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
         element(runtime, "layout-dialog").is_some()
     });
     assert!(shows(&runtime, &create));
-    press(&mut runtime, "layout-cancel:1");
+    answer(&mut runtime, "layout-cancel:1");
     assert!(element(&runtime, "layout-dialog").is_none());
     assert_eq!(main_of(&runtime).draft_words(), "Trim the wick");
     assert!(main_of(&runtime).view.shell.thread(&first).is_none());
@@ -1008,7 +1126,7 @@ fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
 
     // Sent again, it is asked again; after the yes the command makes the worktree.
     press(&mut runtime, "send");
-    press(&mut runtime, "layout-approve:2");
+    answer(&mut runtime, "layout-approve:2");
     started(&mut runtime, &first);
     assert_eq!((ran().as_str(), worktrees()), ("one\n", 2));
 
@@ -1037,7 +1155,7 @@ fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
     assert!(shows(&runtime, &create));
     assert_eq!(worktrees(), 3);
     // Each send that reads the commands has its own number, also one that had nothing to ask.
-    press(&mut runtime, "layout-approve:4");
+    answer(&mut runtime, "layout-approve:4");
     started(&mut runtime, &third);
     assert_eq!((ran().as_str(), worktrees()), ("one\none\ntwo\n", 4));
     assert_ne!(main_of(&runtime).thread_id(), Some(third.as_str()));
