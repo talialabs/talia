@@ -536,7 +536,7 @@ impl App {
 
     /// A thread that is opened and that the filter hides ends the filter, also the one of another
     /// server. With one server [`Main::reveal_thread`] has done it.
-    pub(super) fn reveal_across(&mut self) {
+    pub(crate) fn reveal_across(&mut self) {
         let Screen::Main(main) = &self.screen else {
             return;
         };

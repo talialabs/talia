@@ -16,11 +16,24 @@ pub fn context_id(thread: &str) -> String {
     scoped_id("thread", thread)
 }
 
+/// Whether this is the [`context_id`] of the thread. Makes no words for the ids that servers give.
+#[must_use]
+pub fn names(id: &str, thread: &str) -> bool {
+    const KIND: &str = "thread_";
+    if KIND.len() + thread.len() <= 128 && thread.chars().all(fits) {
+        return id.strip_prefix(KIND) == Some(thread);
+    }
+    context_id(thread) == id
+}
+
+fn fits(letter: char) -> bool {
+    letter.is_ascii_alphanumeric() || letter == '_' || letter == '-'
+}
+
 /// `toKindScopedComposerContextId`.
 #[must_use]
 pub fn scoped_id(kind: &str, producer: &str) -> String {
     let id = format!("{kind}_{producer}");
-    let fits = |letter: char| letter.is_ascii_alphanumeric() || letter == '_' || letter == '-';
     if id.len() <= 128 && id.chars().all(fits) {
         return id;
     }
@@ -146,6 +159,8 @@ mod tests {
             let said = |name: &str| case[name].as_str().expect(name);
             let (thread, title) = (said("thread"), said("title"));
             assert_eq!(context_id(thread), said("contextId"), "{thread}");
+            assert!(names(said("contextId"), thread), "{thread}");
+            assert!(!names(said("contextId"), "another"), "{thread}");
             assert_eq!(label(title), said("label"), "{title}");
             assert_eq!(link(title, thread), said("link"), "{title}");
             assert_eq!(linked(said("link")), Some(said("contextId")), "{title}");

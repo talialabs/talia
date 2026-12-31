@@ -190,9 +190,12 @@ const ICON: &str = "project_setup_view/icon.rs";
 /// call it otherwise and another server may have one of that name.
 const BY_NAME: &[(&str, &[&str])] = &[
     (
-        "::monogram(",
+        "monogram(",
         &[
             ICON,
+            // The letters of a sample, and the parts of a form of that name.
+            "row_samples_view.rs",
+            "group_icon_view.rs",
             // What the form for an icon begins with, and the letters of a group of threads.
             "project_setup_view/picker.rs",
             "app/project_setup/picker.rs",
@@ -206,6 +209,32 @@ const BY_NAME: &[(&str, &[&str])] = &[
         &[ICON, "archive_view.rs"],
     ),
 ];
+
+/// Where a source without its white space compares a title: a project that was found by it may be
+/// another one.
+fn finds_by_title(text: &str) -> Option<&str> {
+    let of_name = |letter: char| letter.is_alphanumeric() || "_.*&()".contains(letter);
+    text.match_indices("==").find_map(|(at, _)| {
+        let before = &text[..at];
+        let from = before.trim_end_matches(of_name).len();
+        let after = &text[at + 2..];
+        let to = after.len() - after.trim_start_matches(of_name).len();
+        let named = &text[from..at + 2 + to];
+        named.contains("title").then_some(named)
+    })
+}
+
+#[test]
+fn a_title_that_is_compared_is_found() {
+    for text in [
+        "find(|one|one.title==name)",
+        "find(|one|name==&*one.title)",
+        "|one|title==name",
+    ] {
+        assert!(finds_by_title(text).is_some(), "{text}");
+    }
+    assert_eq!(finds_by_title("one.id==project,title:one.title"), None);
+}
 
 #[test]
 fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
@@ -226,8 +255,14 @@ fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
                 ));
             }
         }
-        if name == ICON && text.contains(".title==") {
-            wrong.push(format!("{name}: a project is looked for by its title"));
+        let draws = ["icon::on(", "icon::of(", "icon::mark("];
+        if (name == ICON || draws.iter().any(|call| text.contains(call)))
+            && let Some(found) = finds_by_title(&text)
+        {
+            wrong.push(format!(
+                "{name}: `{found}` looks for something by its title, in a file that draws projects' \
+                 icons: go by the project's id"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

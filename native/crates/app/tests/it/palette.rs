@@ -492,6 +492,9 @@ fn a_thread_of_another_machine_has_the_icon_of_its_project() {
         let words = crate::project_icons::words_in(runtime, "palette-list");
         words.iter().any(|one| one == "🐟")
     };
+    // The recent ones are the last of the list, below what one sees of it at first.
+    press(&mut runtime, Key::Up);
+    settle(&mut runtime);
     assert!(has(&runtime), "among the recent ones");
     typed(&mut runtime, "trim the lamp wick");
     assert!(has(&runtime), "among those found");

@@ -5033,7 +5033,8 @@ Missing or not tried:
   `of` with that server's screen, never by its name. A list calls the copies of a repository by the repository
   (`owner/name`), which is no project's title, and only another machine may have the project. The archive alone may name one
   that no list has, which stands as its letters (`of_archived`). `tests/it/parts_only.rs` is red where another file makes a
-  sign out of a name.
+  sign out of a name, or looks for something by its title in a file that draws these icons. The rows of a conversation are
+  kept: `Main::follow_links` notes for each what its chips of threads are drawn with, and runs again when an icon changes.
 - A picture as the icon is a path in the project's folder. A machine without that file has its automatic icon there
   (`ProjectFaviconResolver`) and is drawn with the file of another copy. One picked in this machine's own file dialog that is
   inside the folder is saved by its place in it.

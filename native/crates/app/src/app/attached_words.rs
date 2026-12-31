@@ -8,6 +8,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use rune::{Icon, PillStyle, Pixels, TextEdit};
 use talia_native_client::attached::{bytes, words};
@@ -17,6 +18,7 @@ use talia_native_client::places::files::{File, Upload};
 use talia_native_client::quotes::{labelled, reference_insertion};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::send::Picture;
+use talia_native_client::shell::ThreadRow;
 
 use super::Main;
 use super::answer_files::is_answer_key;
@@ -228,8 +230,8 @@ fn chips_to_names(edit: &mut TextEdit, lost: &HashSet<String>) -> Vec<String> {
 pub(crate) struct Signs {
     /// By the id of the picture or the file.
     attached: HashMap<String, Sign>,
-    /// Those of threads, by their links.
-    threads: HashMap<String, Sign>,
+    /// Those of threads.
+    threads: Vec<(Arc<ThreadRow>, Sign)>,
 }
 
 struct Sign {
@@ -240,8 +242,10 @@ struct Sign {
 
 impl Signs {
     fn of(&self, link: &str) -> Option<&Sign> {
-        if let Some(thread) = self.threads.get(link) {
-            return Some(thread);
+        if let Some(id) = aside::linked(link) {
+            let mut threads = self.threads.iter();
+            let found = threads.find(|(row, _)| aside::names(id, &row.id));
+            return found.map(|(_, sign)| sign);
         }
         self.attached.get(words::named(link)?)
     }
@@ -294,14 +298,14 @@ impl Main {
         let threads = field.pills().filter_map(|(_, link)| {
             let id = aside::linked(link)?;
             let mut rows = self.view.shell.threads.iter();
-            let row = rows.find(|row| aside::context_id(&row.id) == id)?;
+            let row = rows.find(|row| aside::names(id, &row.id))?;
             let picture = project_icon::mark(look, self, self.project_of_thread(&row.id)?);
             let sign = Sign {
                 picture,
                 icon: &icons::MESSAGES,
                 fg: None,
             };
-            Some((link.to_owned(), sign))
+            Some((Arc::clone(row), sign))
         });
         Signs {
             threads: threads.collect(),

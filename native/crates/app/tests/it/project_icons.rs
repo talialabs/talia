@@ -1,6 +1,7 @@
 //! One icon for all copies of a project, with two machines: "Desk" is shown, "Tower" beside it. With
 //! three there is "Quay" too. And that every place that shows a project shows that icon.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -615,6 +616,79 @@ fn has_fish(runtime: &Runtime<App>, key: &str) -> bool {
     words_in(runtime, key).iter().any(|one| one == FISH)
 }
 
+/// What an icon is painted with, in the element whose path ends with this key: of a picture the
+/// colour most of it has, of anything else its colour. An empty box has nothing.
+fn painted(runtime: &mut Runtime<App>, key: &str) -> BTreeSet<String> {
+    let end = format!("/{key}");
+    let all = runtime.elements();
+    let mut of = all.iter();
+    let of = of.find(|one| one.path == key || one.path.ends_with(&end));
+    painted_in(runtime, of.unwrap_or_else(|| panic!("no {key}")).rect)
+}
+
+fn painted_in(runtime: &mut Runtime<App>, rect: [f32; 4]) -> BTreeSet<String> {
+    let [left, top, wide, high] = rect;
+    let nodes: Vec<[f32; 2]> = { runtime.spatial_nodes().iter() }
+        .map(|node| node.offset)
+        .collect();
+    let paint = runtime.paint_buffers_mut();
+    let within = paint.instances.iter().filter(|one| {
+        let moved = match usize::from(one.spatial_id()) {
+            0 => [0.0; 2],
+            node => nodes.get(node).copied().unwrap_or_default(),
+        };
+        let [x, y, w, h] = one.rect;
+        let (x, y) = (x + moved[0] + w / 2.0, y + moved[1] + h / 2.0);
+        x >= left && x <= left + wide && y >= top && y <= top + high
+    });
+    within
+        .filter_map(|one| {
+            if format!("{:?}", one.kind()) != "Some(Image)" {
+                let shown = one.fill[3] > 0.0;
+                return shown.then(|| format!("colour {:.2?}", one.fill));
+            }
+            let page = &paint.images.pages[one.params[0] as usize];
+            let [x, y, w, h] = one.uv.map(|at| at as usize);
+            let mut colours: HashMap<[u8; 4], usize> = HashMap::new();
+            for line in y..y + h {
+                let from = (line * page.width as usize + x) * 4;
+                for texel in page.data()[from..from + w * 4].as_chunks::<4>().0 {
+                    if texel[3] > 0 {
+                        *colours.entry(*texel).or_default() += 1;
+                    }
+                }
+            }
+            let most = { colours.into_iter() }.max_by_key(|(colour, count)| (*count, *colour))?;
+            Some(format!("picture {:?}", most.0))
+        })
+        .collect()
+}
+
+/// Only the pictures of [`painted`].
+fn pictures(painted: BTreeSet<String>) -> BTreeSet<String> {
+    let pictures = painted.into_iter();
+    pictures.filter(|one| one.starts_with("picture")).collect()
+}
+
+/// The button has the icon of each of these cards, and nothing else.
+fn button_is_as(runtime: &mut Runtime<App>, cards: &[&str]) -> BTreeSet<String> {
+    let button = painted(runtime, BUTTON);
+    assert!(!button.is_empty(), "the button is empty");
+    let cards: Vec<BTreeSet<String>> = { cards.iter() }
+        .map(|card| painted(runtime, card))
+        .collect();
+    for one in &button {
+        assert!(
+            cards.iter().any(|card| card.contains(one)),
+            "{one}: {cards:?}"
+        );
+    }
+    for card in cards {
+        assert!(!card.is_disjoint(&button), "{card:?}: {button:?}");
+    }
+    button
+}
+
 /// The button beside the search that narrows the list.
 const BUTTON: &str = "project-list";
 
@@ -651,6 +725,9 @@ fn the_button_that_narrows_the_list_has_the_icon_of_the_threads_card() {
     assert_eq!(shown.len(), 1);
     assert!(shown[0].1.starts_with("picture"), "{shown:?}");
     assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+    let cards = ["desk-t1/card", "tower-t1/card"];
+    let picture = button_is_as(&mut runtime, &cards);
+    assert_eq!(pictures(picture.clone()).len(), 1, "{picture:?}");
     for (icon, words) in [
         (json!({"kind": "emoji", "emoji": FISH}), FISH),
         (
@@ -663,7 +740,7 @@ fn the_button_that_narrows_the_list_has_the_icon_of_the_threads_card() {
             change(&mut runtime, server, |one| one.project_icon = icon);
         }
         assert_eq!(words_in(&runtime, BUTTON), [words]);
-        for card in ["desk-t1/card", "tower-t1/card"] {
+        for card in cards {
             let on_card = words_in(&runtime, card);
             assert!(on_card.iter().any(|one| one == words), "{on_card:?}");
         }
@@ -672,6 +749,8 @@ fn the_button_that_narrows_the_list_has_the_icon_of_the_threads_card() {
     change(&mut runtime, DESK, |one| one.project_icon = Some(anchor));
     assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
     assert!(on_the_button(&mut runtime)[0].1.contains("anchor"));
+    let anchor = button_is_as(&mut runtime, &["desk-t1/card"]);
+    assert!(anchor.is_disjoint(&picture), "{anchor:?}");
 }
 
 #[test]
@@ -683,6 +762,8 @@ fn the_button_has_the_icons_of_two_projects() {
     assert!({ shown.iter() }.all(|one| one.1.starts_with("picture")));
     assert_ne!(shown[0].1, shown[1].1);
     assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+    let button = button_is_as(&mut runtime, &["desk-t1/card", "desk-t2/card"]);
+    assert_eq!(pictures(button).len(), 2);
 }
 
 /// Also while that machine is away: this device keeps its list and its icons.
@@ -695,12 +776,15 @@ fn the_button_has_the_icon_of_a_project_that_only_another_machine_has() {
     assert_eq!(shown[0].0, "tower-tide");
     assert!(shown[0].1.starts_with("picture"), "{shown:?}");
     assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+    let button = button_is_as(&mut runtime, &["tower-t3/card"]);
+    assert_eq!(pictures(button.clone()).len(), 1);
     on(&mut runtime, TOWER, |main| {
         main.view.connection = Connection::Connecting { failures: 3 };
     });
     tick(&mut runtime);
     assert_eq!(on_the_button(&mut runtime), shown);
     assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+    assert_eq!(painted(&mut runtime, BUTTON), button);
 }
 
 /// All projects of the shown server have the fish.
@@ -728,7 +812,6 @@ fn every_list_that_names_a_project_has_its_icon() {
             vec!["pull-project:p1", "pull-project:p2"],
         ),
         ("project-filter", None, vec!["scope:p1", BUTTON]),
-        ("palette-search", None, vec!["palette-list"]),
     ] {
         let mut runtime = crate::scene(name);
         give_fish(&mut runtime);
@@ -740,6 +823,65 @@ fn every_list_that_names_a_project_has_its_icon() {
             assert!(has_fish(&runtime, place), "{name}: {place}");
         }
     }
+}
+
+/// Two messages and a thread are found: each has the icon of its project.
+#[test]
+fn every_row_of_a_search_in_the_palette_has_the_icon_of_its_project() {
+    let mut runtime = crate::scene("palette-search");
+    give_fish(&mut runtime);
+    let words = words_in(&runtime, "palette-list");
+    let fish = words.iter().filter(|one| *one == FISH).count();
+    assert_eq!(fish, 3, "{words:?}");
+}
+
+/// The words on the screen that begin so: where they are, and what the row they are in was kept by.
+fn row_of(runtime: &Runtime<App>, begins: &str) -> ([f32; 4], Option<(String, u64)>) {
+    let mut all = runtime.elements().into_iter();
+    let one = all.find(|one| {
+        one.text
+            .as_ref()
+            .is_some_and(|text| text.starts_with(begins))
+    });
+    let one = one.unwrap_or_else(|| panic!("no words {begins:?}"));
+    (one.rect, one.memo)
+}
+
+/// The rows of a conversation are kept. Those that name a thread are drawn again when its
+/// project's icon comes or changes, and no others.
+#[test]
+fn a_thread_that_messages_name_has_the_icon_its_project_has_now() {
+    const NAMED: [&str; 2] = ["Go on from", "It is told in"];
+    const PLAIN: [&str; 2] = ["Then paint", "The door is red"];
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open_scene(folder.path(), "icons-in-words");
+    let kept = |runtime: &Runtime<App>| PLAIN.map(|begins| row_of(runtime, begins).1);
+    let shown = |runtime: &mut Runtime<App>| {
+        let [sent, answer] = NAMED.map(|begins| {
+            let (rect, _) = row_of(runtime, begins);
+            pictures(painted_in(runtime, rect))
+        });
+        assert_eq!(sent, answer, "the message and the answer");
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        sent
+    };
+    let plain = kept(&runtime);
+    assert!(plain.iter().all(Option::is_some), "{plain:?}");
+    let letters = shown(&mut runtime);
+
+    found(&mut runtime, DESK, OLD, "favicon.svg", Some(100));
+    let picture = shown(&mut runtime);
+    assert_ne!(picture, letters);
+    let card = painted(&mut runtime, "desk-t1/card");
+    assert!(picture.is_subset(&card), "{picture:?}: {card:?}");
+    assert_eq!(kept(&runtime), plain);
+
+    let anchor = json!({"kind": "lucide", "name": "anchor", "color": "teal"});
+    change(&mut runtime, DESK, |one| one.project_icon = Some(anchor));
+    let chosen = shown(&mut runtime);
+    assert_ne!(chosen, picture);
+    assert_ne!(chosen, letters);
+    assert_eq!(kept(&runtime), plain);
 }
 
 /// The archive's answer may name a project that the list no longer has: its letters say which.

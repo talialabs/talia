@@ -6,12 +6,13 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::{Action, Event};
 
 use crate::app::{App, Main, Server};
 use crate::folders_scenes::{fill, project, thread};
-use crate::scenes::{Scene, answer, show, thread_of};
+use crate::scenes::{Scene, answer, show, thread_of, user};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("icons-two-machines", |app| two(app, false)),
@@ -32,6 +33,13 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         narrowed(app, true, &["light", "harbour"])
     }),
     ("icons-elsewhere-chosen", elsewhere),
+    // A thread as a chip in a sent message and as a link in an answer, before its project's icon
+    // is there and after.
+    ("icons-in-words", |app| in_words(app, false)),
+    ("icons-in-words-drawn-dark", |app| {
+        in_words(app, true);
+        draw(app, true);
+    }),
     ("icons-letters", |app| letters(app, false)),
     ("icons-letters-dark", |app| letters(app, true)),
     ("icons-three-machines", |app| three(app, false)),
@@ -176,9 +184,47 @@ fn answered(main: &mut Main, number: u64, answer: Value, bytes: &[u8]) {
     }
 }
 
+/// The open thread names itself in each way, and one message names none.
+fn in_words(app: &mut App, dark: bool) {
+    two(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.quotes.environment = DESK.into();
+    let mut sent = user(
+        "sent",
+        "r1",
+        "Go on from [Fog signal starts late](t3-context://v1/thread/thread_desk-t1).",
+    );
+    if let Kind::User { context, .. } = &mut Arc::make_mut(&mut sent).kind {
+        *context = json!({"records": [
+            {"kind": "thread", "contextId": "thread_desk-t1", "threadId": "desk-t1"},
+        ]});
+    }
+    let items = vec![
+        sent,
+        answer(
+            "linked",
+            "r1",
+            "It is told in [it](t3-thread://v1/desk-t1).",
+        ),
+        user("plain", "r2", "Then paint the door."),
+        answer("done", "r2", "The door is red now."),
+    ];
+    let runs = [("r1", RunStatus::Completed), ("r2", RunStatus::Completed)];
+    let mut thread = thread_of(items, &runs);
+    thread.id = "desk-t1".into();
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
 /// "Desk" has the lighthouse's and the tide gauge's old logos, "Tower" the harbour's.
 fn drawn(app: &mut App, dark: bool, timed: bool) {
     two(app, dark);
+    draw(app, timed);
+}
+
+/// The servers have found those logos.
+fn draw(app: &mut App, timed: bool) {
     let now = app.time();
     app.icons_tick(now);
     let tower = "M13 6h6l2 20H11z";
@@ -226,6 +272,8 @@ fn narrowed(app: &mut App, dark: bool, projects: &[&str]) {
         owned(main);
     }
     app.share_project_icons();
+    // The filter is chosen after the thread was opened, else that would end it.
+    app.reveal_across();
     let only: Vec<(Arc<str>, String)> = [(DESK, "desk"), (TOWER, "tower")]
         .into_iter()
         .flat_map(|(server, name)| {

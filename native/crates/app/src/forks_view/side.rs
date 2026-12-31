@@ -581,6 +581,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         around.clone(),
         main.sent_players_drawn(),
         main.tall.get(line.key()).copied(),
+        main.links.stamp(line.key()),
     );
     let deps = (
         revision,
