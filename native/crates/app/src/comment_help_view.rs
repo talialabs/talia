@@ -5,6 +5,7 @@ use std::rc::Rc;
 use rune::{El, Icon, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::comment_help::Completion;
+use talia_native_parts::values;
 
 use crate::app::comment_help::{Field, List};
 use crate::app::dictation::Phase;
@@ -316,7 +317,7 @@ fn suggestions(look: &Look, field: Field, list: &List, over: &str) -> El {
         .anchored_fit(over, rune::Side::Bottom, rune::Align::Start, 4.0)
         .w(width)
         .padding(4.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)

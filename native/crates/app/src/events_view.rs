@@ -18,6 +18,7 @@ use talia_native_client::reply;
 use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::conversation::Loaded;
 use crate::app::links::Said;
@@ -919,7 +920,7 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                 .px(12.0)
                 .py(8.0)
                 .gap(4.0)
-                .radius(10.0)
+                .radius(values::ROW_CARD)
                 .border(1.0, look.line)
                 .children(annotation_card::parts(look, card, picture, open, &told));
             let ids = attachment.into_iter().cloned().collect();
@@ -965,7 +966,7 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
             .px(12.0)
             .py(8.0)
             .gap(4.0)
-            .radius(10.0)
+            .radius(values::ROW_CARD)
             .border(1.0, look.line)
             .child(text(held.title).font(TINY).color(look.muted))
             .children(note)
@@ -1153,7 +1154,7 @@ pub fn created(look: &Look, item: &Item, card: bool, opens: bool) -> El {
             .padding(12.0)
             .gap(12.0)
             .items_center()
-            .radius(12.0)
+            .radius(values::CARD)
             .fill(look.raised)
             .border(1.0, look.line)
             .child(icon(&icons::MESSAGES, 16.0).color(look.muted))

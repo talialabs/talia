@@ -5,6 +5,7 @@ use rune::{El, col, icon, row, text};
 use talia_native_client::pull_empty;
 use talia_native_client::pull_list::{Involvement, ListState};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::{App, Main, settings};
 use crate::icons;
@@ -65,7 +66,7 @@ fn tile(
         .padding(12.0)
         .gap(6.0)
         .items_start()
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .child(icon(sign, 16.0).color(look.muted))
         .child(text(title.to_owned()).font(SMALL_MEDIUM).color(look.text))

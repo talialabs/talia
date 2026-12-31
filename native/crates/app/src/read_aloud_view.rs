@@ -12,6 +12,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
@@ -202,7 +203,7 @@ fn frame(look: &Look) -> El {
         .h(36.0)
         .gap(6.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
 }

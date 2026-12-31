@@ -11,6 +11,7 @@ use talia_native_client::upkeep::telemetry::{
 };
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use super::note;
 use crate::app::upkeep::diagnostics::From;
@@ -228,7 +229,7 @@ fn tile(look: &Look, key: &str, name: &str, value: String, detail: String, help:
         .px(12.0)
         .py(10.0)
         .gap(3.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         .child(

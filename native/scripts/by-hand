@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Lowers the numbers of what the app still makes by hand to what the sources have now.
+
+  native/scripts/by-hand         corners, words, colours, dialogs and choices of one
+                                 (crates/app/tests/it/by_hand.txt), and then every list that has a
+                                 script of its own (buttons-by-hand ...)
+  native/scripts/by-hand --all   prints what every file has, and changes nothing
+
+Counts as tests/it/by_hand.rs does. Never raises a number and adds no line: that is done by hand,
+with a reason.
+"""
+
+import re, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent / "crates/app"
+LIST = APP / "tests/it/by_hand.txt"
+KINDS = {
+    "corner": r"\.(?:(?:radius|clip_rounded)\(|corners\(\[)(?=[0-9])",
+    "words": r"TextStyle::new\((?=[0-9])",
+    "colour": r'"#(?=[0-9a-fA-F]{6})|Color::(?:BLACK|WHITE)\.alpha\((?=[0-9])',
+    "dialog": r'\.role\("(?:alert)?dialog"\)|\{"(?:alert)?dialog"\}',
+    "choice": r'\.role\("radio(?:group)?"\)|\{"radio"\}',
+}
+
+
+def count(kind, name):
+    file = APP / "src" / name
+    if not file.exists() or name.endswith("_scenes.rs") or (kind, name) == ("colour", "look.rs"):
+        return 0
+    return len(re.findall(KINDS[kind], "".join(file.read_text().split())))
+
+
+if sys.argv[1:] == ["--all"]:
+    names = sorted(file.relative_to(APP / "src").as_posix() for file in (APP / "src").rglob("*.rs"))
+    for kind in KINDS:
+        for name in names:
+            if now := count(kind, name):
+                print(kind, name, now)
+    sys.exit()
+
+lines = []
+for line in LIST.read_text().splitlines():
+    kind, name, most = line.split(" ")
+    if now := min(int(most), count(kind, name)):
+        lines.append(f"{kind} {name} {now}\n")
+LIST.write_text("".join(lines))
+for other in sorted(HERE.glob("*-by-hand")):
+    subprocess.run([other], check=True)

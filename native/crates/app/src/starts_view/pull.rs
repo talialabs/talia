@@ -6,6 +6,7 @@ use rune_kit::TextInput;
 use talia_native_client::commits::Term;
 use talia_native_client::starts::pull::{self, Found};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use super::{dim, line, mark, over, words};
 use crate::app::starts::pull::Dialog;
@@ -138,7 +139,7 @@ fn found_card(look: &Look, found: &Found) -> El {
         .label(label)
         .padding(12.0)
         .gap(12.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .child(
             col()

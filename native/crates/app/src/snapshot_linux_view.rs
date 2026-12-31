@@ -10,6 +10,7 @@ use talia_native_client::snapshot::linux::setup::{
 };
 use talia_native_client::snapshot::linux::{Action, Backend};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::snapshot_settings::{Choices, Step};
 use crate::app::{App, Main};
@@ -407,7 +408,7 @@ fn diff(look: &Look, preview: &Preview) -> El {
     col()
         .key("snap-shot-diff")
         .padding(12.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .children(lines)
 }

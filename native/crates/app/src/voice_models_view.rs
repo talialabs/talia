@@ -9,6 +9,7 @@ use talia_native_client::dictation::browser::{
 use talia_native_client::dictation::{Model, Models};
 use talia_native_client::pull_edit::fold;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
@@ -237,7 +238,7 @@ pub fn region(look: &Look, rows: Vec<El>) -> El {
         .label("Transcription models")
         .max_h(384.0)
         .scroll(ScrollSpec::default())
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .children(none)
         .children(rows)

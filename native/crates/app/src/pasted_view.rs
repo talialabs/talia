@@ -5,6 +5,7 @@ use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::pasted::{AS_IS, NameProblem, PRIVACY};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::pasted::{self, Place};
 use crate::app::{App, Main, PaneId};
@@ -107,7 +108,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .max_w_full()
         .padding(10.0)
         .gap(8.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         // As the popover of the web app: Escape closes it and does nothing else.

@@ -6,6 +6,7 @@ use rune::{El, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::acp_registry::{Agent, icon_url};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -140,7 +141,7 @@ pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
         })
         .build(&look.kit)
         .key("registry-search")
-        .radius(8.0);
+        .radius(values::CONTROL);
     let preparing = registry.preparing.is_some();
     let typed = |key, label, local| {
         button(
@@ -199,7 +200,7 @@ pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
             let list = col()
                 .key("registry-list")
                 .max_h(208.0)
-                .radius(10.0)
+                .radius(values::ROW_CARD)
                 .border(1.0, look.line)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
@@ -253,7 +254,7 @@ pub(crate) fn picked(look: &Look, main: &Main) -> Option<El> {
             .py(10.0)
             .gap(8.0)
             .items_center()
-            .radius(10.0)
+            .radius(values::ROW_CARD)
             .border(1.0, look.line)
             .child(sign(look, agent))
             .child(about)

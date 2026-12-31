@@ -7,6 +7,7 @@ use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::providers::SourceAt;
@@ -85,7 +86,7 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
             .padding(24.0)
             .gap(4.0)
             .items_center()
-            .radius(12.0)
+            .radius(values::CARD)
             .border(1.0, look.line)
             .fill(look.raised)
             .child(text("No text generators yet").font(TITLE).color(look.text))
@@ -845,7 +846,7 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         .label("Models")
                         .max_h((window.1 - 320.0).clamp(160.0, 320.0))
                         .min_h(0.0)
-                        .radius(10.0)
+                        .radius(values::ROW_CARD)
                         .border(1.0, look.line)
                         .scroll(ScrollSpec {
                             stick_bottom: false,

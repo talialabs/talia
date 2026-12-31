@@ -11,6 +11,7 @@ use rune_kit::{Case, Markdown, TextInput};
 use talia_native_client::navigate::{self, TARGET_OFFSET};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
+use talia_native_parts::values;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
@@ -439,7 +440,7 @@ fn card(look: &Look, main: &Main, at: usize, mark: usize) -> El {
         .w(320.0)
         .padding(12.0)
         .gap(4.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
@@ -556,7 +557,7 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         })
         .build(&look.kit)
         .key(FIELD)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .on_key_preview(field_keys);
     let button = |key: &'static str, label: &'static str, sign| {
         el().key(key)
@@ -590,7 +591,7 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         .px(4.0)
         .gap(2.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)

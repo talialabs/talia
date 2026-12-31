@@ -107,21 +107,23 @@ pub struct Look {
     pub(crate) finishes: Option<Finishes>,
 }
 
-pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
-pub const TITLE: TextStyle = TextStyle::new(14.0, 500.0);
-pub const SMALL: TextStyle = TextStyle::new(13.0, 400.0);
-pub const SMALL_MEDIUM: TextStyle = TextStyle::new(13.0, 500.0);
-pub const TINY: TextStyle = TextStyle::new(12.0, 400.0);
-pub const TINY_MEDIUM: TextStyle = TextStyle::new(12.0, 500.0);
+/// The sizes and weights are the web app's, by what the words are for (`values.rs`, and
+/// `docs/design/design-system.md` for which one to take when).
+pub const BODY: TextStyle = TextStyle::new(values::TEXT_BODY, values::NORMAL);
+pub const TITLE: TextStyle = TextStyle::new(values::TEXT_LABEL, values::MEDIUM);
+pub const SMALL: TextStyle = TextStyle::new(values::TEXT_CONTROL, values::NORMAL);
+pub const SMALL_MEDIUM: TextStyle = TextStyle::new(values::TEXT_CONTROL, values::MEDIUM);
+pub const TINY: TextStyle = TextStyle::new(values::TEXT_META, values::NORMAL);
+pub const TINY_MEDIUM: TextStyle = TextStyle::new(values::TEXT_META, values::MEDIUM);
 /// A line of the agent's work in the conversation (`text-xs leading-relaxed`).
 pub const WORK: TextStyle = TINY.lh(19.5);
 pub const WORK_MEDIUM: TextStyle = TINY_MEDIUM.lh(19.5);
 /// Above and under a paragraph, a list, a code block or a table (`0.65rem`).
 pub const PARAGRAPH: f32 = 10.4;
-pub const HEADING: TextStyle = TextStyle::new(18.0, 600.0);
-pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
+pub const HEADING: TextStyle = TextStyle::new(values::TEXT_HEADING, values::STRONG);
+pub const BADGE: TextStyle = TextStyle::new(values::TEXT_LETTER, values::BOLD);
 /// The letters on an account's tab: the web app keeps them at 9 px or more.
-pub const ACCOUNT: TextStyle = TextStyle::new(9.0, 700.0);
+pub const ACCOUNT: TextStyle = TextStyle::new(9.0, values::BOLD);
 
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;

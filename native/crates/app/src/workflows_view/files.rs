@@ -4,6 +4,7 @@ use rune::{El, KeyEvent, PointerPress, TextDecoration, TextEdit, Tx, col, el, ic
 use rune_kit::{CodeEditor, GutterMarker, MarkerTone, TextInput};
 use talia_native_client::workflows::definitions::{self, Files, Problem};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use super::{empty, small_button};
 use crate::app::workflows::Leave;
@@ -344,7 +345,11 @@ fn list(look: &Look, main: &Main, files: &Files) -> El {
                                 )
                                 .children(new),
                         )
-                        .child(held.radius(10.0).border(1.0, look.line).clip_rounded(10.0)),
+                        .child(
+                            held.radius(values::ROW_CARD)
+                                .border(1.0, look.line)
+                                .clip_rounded(values::ROW_CARD),
+                        ),
                 ),
         )
 }

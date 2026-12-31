@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rune::{Color, El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::adding::{Machine, Then};
 use crate::app::places::{Adding, Step};
@@ -371,7 +372,7 @@ fn foot(look: &Look, adding: &Adding) -> El {
                     .px(4.0)
                     .h(16.0)
                     .items_center()
-                    .radius(4.0)
+                    .radius(values::KBD)
                     .fill(look.code)
                     .child(text(keys).font(TINY).color(look.muted)),
             )

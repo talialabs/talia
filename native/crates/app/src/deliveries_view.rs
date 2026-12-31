@@ -6,6 +6,7 @@ use rune_kit::ButtonVariant;
 use talia_native_client::deliveries::{Delivery, Summary, Tone};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
+use talia_native_parts::values;
 
 use crate::app::deliveries::Deliveries;
 use crate::app::{App, Main};
@@ -117,7 +118,7 @@ fn badge(look: &Look, one: &Summary) -> El {
     row()
         .h(18.0)
         .px(6.0)
-        .radius(5.0)
+        .radius(values::BADGE)
         .border(1.0, look.line)
         .items_center()
         .child(text(one.label()).font(TINY_MEDIUM).color(color))
@@ -178,7 +179,7 @@ fn block(look: &Look, key: &'static str, title: &str, said: String) -> El {
                     stick_bottom: false,
                 })
                 .padding(8.0)
-                .radius(8.0)
+                .radius(values::CONTROL)
                 .fill(look.code)
                 .child(
                     text(said)

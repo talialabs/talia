@@ -8,6 +8,7 @@ use talia_native_client::about_licenses::{self as licenses, Entry};
 use talia_native_client::command_link::{PathLine, State as Command, Status};
 use talia_native_client::preferences;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -114,7 +115,7 @@ fn path_help(look: &Look, app: &App) -> Option<El> {
         .gap(8.0)
         .px(10.0)
         .py(6.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .items_center()
         .child(
@@ -315,7 +316,7 @@ pub(crate) fn licenses_page(look: &Look, app: &App, main: &Main) -> El {
         .build(&look.kit)
         .key(SEARCH)
         .fill(look.raised)
-        .radius(8.0);
+        .radius(values::CONTROL);
     let own = setting(
         look,
         "talia",

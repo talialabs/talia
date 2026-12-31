@@ -9,6 +9,7 @@ use rune::{
 };
 use talia_native_client::pictures::{self, Named};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::drawing::Drawing;
 use crate::app::notices::Notice;
@@ -152,7 +153,7 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
         col()
             .key("snap-shot-source")
             .padding(10.0)
-            .radius(12.0)
+            .radius(values::CARD)
             .fill(look.panel)
             .on_press(|_: &mut App| {})
             .child(text(app).font(SMALL).color(look.text))
@@ -429,7 +430,7 @@ fn titled(look: &Look, open: &Open, back: El) -> El {
         .px(6.0)
         .gap(8.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.panel)
         .on_press(|_: &mut App| {})
         .child(back)
@@ -545,8 +546,8 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
             col()
                 .size(drawn.frame[0], drawn.frame[1])
                 .fill(look.panel)
-                .radius(12.0)
-                .clip_rounded(12.0)
+                .radius(values::CARD)
+                .clip_rounded(values::CARD)
                 .child(area)
         }
         _ if tile.failed() => said(

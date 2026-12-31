@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use std::collections::HashMap;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::html;
 use crate::callouts;
@@ -1496,7 +1497,7 @@ fn home_widget(look: &Look) -> El {
         .py(10.0)
         .gap(12.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.card)
         .child(icon(&icons::LAYOUT, 16.0).color(look.muted))

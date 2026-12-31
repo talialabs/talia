@@ -8,6 +8,7 @@ use talia_native_client::first_run::welcome::{self, Git};
 use talia_native_client::time::{self, Millis};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::values;
 
 use crate::app::first_run::Welcome;
 use crate::app::sessions::{Listing, ROWS};
@@ -42,7 +43,7 @@ pub(crate) fn listed(app: &App, look: &Look, welcome: &Welcome, list: &List) -> 
         .on_edit(search_field)
         .build(&look.kit)
         .key("sessions-search")
-        .radius(8.0);
+        .radius(values::CONTROL);
     let pick = |words: &'static str, which: Which| {
         Button::new(words)
             .variant(Variant::Ghost)
@@ -75,7 +76,7 @@ pub(crate) fn listed(app: &App, look: &Look, welcome: &Welcome, list: &List) -> 
         .key("sessions")
         .padding(12.0)
         .gap(10.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.line)
         .child(field)
@@ -261,7 +262,7 @@ pub(crate) fn result(look: &Look, came: &Came) -> El {
         .role("status")
         .padding(12.0)
         .gap(10.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.line)
         .child(
