@@ -263,15 +263,81 @@ fn a_press_or_a_key_goes_first_and_the_pointer_alone_does_not() {
     }
 }
 
+/// The computer may be off the network when the window is looked at again.
 #[test]
-fn nothing_goes_on_for_a_window_that_is_hidden() {
-    let mut runtime = under_way();
+fn for_a_hidden_window_only_those_come_that_wait_for_the_person() {
+    let mut runtime = app();
+    told(&mut runtime, |shell| {
+        news(shell, "t3", ThreadState::Working);
+        news(shell, "t5", ThreadState::Idle);
+    });
     runtime.update(|app, tx| app.window_seen(false, tx));
-    assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+    passes(&mut runtime, 1.0);
+    assert_eq!(asked(&runtime), [["t4"]]);
+    comes(&mut runtime, "t4");
+    passes(&mut runtime, 10_000.0);
+    assert_eq!(asked(&runtime), [vec!["t4"], vec![]]);
+    told(&mut runtime, |shell| {
+        news(shell, "t3", ThreadState::Completed)
+    });
+    passes(&mut runtime, 1.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+    comes(&mut runtime, "t3");
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+    runtime.update(|app, tx| app.window_seen(true, tx));
+    passes(&mut runtime, 2_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t5"]));
+}
+
+#[test]
+fn one_that_only_may_be_wanted_is_let_go_when_the_window_is_hidden() {
+    let mut runtime = app();
+    told(&mut runtime, |shell| {
+        news(shell, "t3", ThreadState::Working);
+        news(shell, "t4", ThreadState::Working);
+        news(shell, "t5", ThreadState::Idle);
+    });
+    passes(&mut runtime, 1.0);
+    assert_eq!(asked(&runtime), [["t5"]]);
+    runtime.update(|app, tx| app.window_seen(false, tx));
+    assert_eq!(asked(&runtime), [vec!["t5"], vec![]]);
     passes(&mut runtime, 10_000.0);
     assert_eq!(asked(&runtime).len(), 2);
-    runtime.update(|app, tx| app.window_seen(true, tx));
-    assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+}
+
+#[test]
+fn eight_of_those_that_wait_come_and_five_with_the_others() {
+    for (state, most) in [(ThreadState::Completed, 8), (ThreadState::Idle, 5)] {
+        let mut runtime = app();
+        told(&mut runtime, |shell| {
+            let row = { shell.threads.iter() }.find(|row| row.id == "t4");
+            let row = Arc::clone(row.expect("the thread"));
+            for id in ["t2", "t3", "t4", "t5"] {
+                news(shell, id, ThreadState::Working);
+            }
+            for number in 0..10 {
+                let mut more = (*row).clone();
+                more.id = format!("more-{number}");
+                more.at += number;
+                more.state = state;
+                shell.threads.push(Arc::new(more));
+            }
+        });
+        passes(&mut runtime, 1.0);
+        let mut came = Vec::new();
+        loop {
+            let next = asked(&runtime)
+                .last()
+                .and_then(|threads| threads.first().copied());
+            let Some(id) = next.map(str::to_owned) else {
+                break;
+            };
+            comes(&mut runtime, &id);
+            came.push(id);
+        }
+        let newest: Vec<_> = (0..10).rev().map(|it| format!("more-{it}")).collect();
+        assert_eq!(came, newest[..most], "{state:?}");
+    }
 }
 
 #[test]

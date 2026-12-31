@@ -8,6 +8,10 @@
 //! for a moment, and only over a line that is neither metered nor slow. Never from this computer's own
 //! server, which answers before anybody notices. Nothing wakes the app for it at rest: it looks when a
 //! list has news.
+//!
+//! For a window that is not seen only those are brought that wait for the person ([`waits_for_you`]):
+//! what ended meanwhile is then there also if the computer is taken away from the network before the app
+//! is looked at again (`idleThreadPages.ts`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
@@ -25,6 +29,9 @@ use super::{App, Main};
 const REST: Millis = 2_000;
 /// Of each machine.
 const MOST: usize = 5;
+/// The same of those that wait for the person: many can end while nobody looks
+/// (`MAX_IDLE_PAGES_PER_UPDATE`).
+const MOST_WAITING: usize = 8;
 /// A line over which one takes longer is slow: it is ended, and that machine is left alone.
 const PATIENCE: Millis = 4_000;
 const LEFT_ALONE: Millis = 10 * 60_000;
@@ -57,6 +64,15 @@ fn asks(row: &ThreadRow) -> bool {
     )
 }
 
+/// It asks something, or is over and was not looked at since.
+fn waits_for_you(row: &ThreadRow) -> bool {
+    asks(row)
+        || matches!(
+            row.state,
+            ThreadState::Completed | ThreadState::Failed | ThreadState::Woke
+        )
+}
+
 #[derive(Default)]
 pub(crate) struct LikelyNext {
     machines: HashMap<Arc<str>, Machine>,
@@ -65,6 +81,8 @@ pub(crate) struct LikelyNext {
     /// The last input, and when it was seen.
     input: Option<Instant>,
     touched: Millis,
+    /// The window was not seen when it was looked last.
+    hidden: bool,
     /// Somebody pressed something since it was looked last.
     pressed: bool,
     /// How many messages were sent, to every server ([`Main::sent`]).
@@ -129,8 +147,9 @@ enum Course {
     GivesWay,
 }
 
-/// Of one machine, those that are most likely opened next, the likeliest first.
-fn likeliest<'a>(shell: &'a ShellView, shown: &HashSet<&str>) -> Vec<&'a ThreadRow> {
+/// Of one machine, those that are most likely opened next, the likeliest first. `hidden`: only those
+/// that wait for the person.
+fn likeliest<'a>(shell: &'a ShellView, shown: &HashSet<&str>, hidden: bool) -> Vec<&'a ThreadRow> {
     let mut rows: Vec<(u8, &ThreadRow)> = { shell.threads.iter() }
         // One that works is another again a moment later.
         .filter(|row| row.listed && row.section == Section::Active && !shown.contains(&*row.id))
@@ -146,7 +165,12 @@ fn likeliest<'a>(shell: &'a ShellView, shown: &HashSet<&str>) -> Vec<&'a ThreadR
         })
         .collect();
     rows.sort_by_key(|(rank, row)| (*rank, std::cmp::Reverse(row.at)));
-    rows.into_iter().map(|(_, row)| row).take(MOST).collect()
+    { rows.into_iter().map(|(_, row)| row).enumerate() }
+        .take_while(|(place, row)| {
+            *place < MOST && !hidden || *place < MOST_WAITING && waits_for_you(row)
+        })
+        .map(|(_, row)| row)
+        .collect()
 }
 
 /// The server has said that nothing of it is missing.
@@ -238,11 +262,20 @@ impl App {
         let costs = self
             .network
             .is_some_and(|it| !it.online || it.expensive || it.constrained);
-        let held = busy || self.is_hidden() || costs;
+        let held = busy || costs;
+        let hidden = self.is_hidden();
+        if std::mem::replace(&mut likely.hidden, hidden) && !hidden {
+            // The others have their turn now.
+            for machine in likely.machines.values_mut() {
+                machine.looked = Weak::new();
+            }
+        }
         if let Some(((server, thread), state, until)) = &likely.now {
             let screen = screens.iter().find(|(id, _)| **id == **server);
             let course = screen.map_or(Course::GivesWay, |(_, screen)| {
-                course(screen, thread, *until, now, held || gives_way)
+                let row = screen.view.shell.thread(thread);
+                let unseen = hidden && row.is_none_or(|row| !waits_for_you(row));
+                course(screen, thread, *until, now, held || gives_way || unseen)
             });
             let machine = likely.machines.entry(Arc::clone(server)).or_default();
             match course {
@@ -283,7 +316,7 @@ impl App {
             for row in shell.threads.iter().filter(|row| whole.contains(&*row.id)) {
                 machine.tried.insert(row.id.clone(), state_of(row));
             }
-            let next = { likeliest(shell, &shown).into_iter() }
+            let next = { likeliest(shell, &shown, hidden).into_iter() }
                 .find(|row| machine.tried.get(&row.id) != Some(&state_of(row)));
             let Some(row) = next else {
                 machine.looked = Arc::downgrade(shell);

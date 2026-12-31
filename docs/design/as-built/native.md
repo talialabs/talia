@@ -3641,11 +3641,12 @@ thread and the width of the list stay.
   a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
 - What will probably be opened next on another machine gets its copy brought up to date before it is pressed (`app/src/app/likely_next.rs`):
-  those that ask, those that are over, the pinned and the newest, five of each machine. It is the loading ahead of a row under the
+  those that ask, those that are over, the pinned and the newest, five of each machine, or eight if so many ask or are over. It is the loading ahead of a row under the
   pointer (`load_ahead.rs`), once, one thread at a time, and it is let go when all of it is there, which writes the copy. No stream stays. The web app
-  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server, over a
-  metered line, or for a window that is not seen. On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
-  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden, and when the connection is lost.
+  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server or over a
+  metered line. For a window that is not seen or closed only those come that ask or are over, so that an answer that a notification told of
+  is there without a connection too (`idleThreadPages.ts`, which has no such limits). On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
+  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden and the thread neither asks nor is over, and when the connection is lost.
     One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes.
   - The limits: 40 threads and 10 MB in an hour of each machine, and 1 MB a thread, over Talia Connect too. The client counts the bytes as they were on the line, packed (`View::brought`), and with them what the
     pointer loaded ahead. A server sends a thread in one go, so what is left of one that was too large still arrives. It is counted, and nothing more is asked for until there is room for a whole thread again.
