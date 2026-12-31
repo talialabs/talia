@@ -180,7 +180,7 @@ fn copy<const N: usize>(
     }
     // What stands behind the picture is part of the file: a broken end is a broken file.
     reader.finish().ok()?;
-    let seen_through = N % 2 == 0 && made.iter().any(|pixel| pixel[N - 1] < 255);
+    let seen_through = N.is_multiple_of(2) && made.iter().any(|pixel| pixel[N - 1] < 255);
     encode(reader.info(), &made, (width, height), seen_through)
 }
 
@@ -192,7 +192,7 @@ fn read<const N: usize>(line: &[u8], row: &mut [[f32; N]]) -> Option<()> {
         return None;
     }
     for (pixel, values) in row.iter_mut().zip(pixels) {
-        let seen = if N % 2 == 0 {
+        let seen = if N.is_multiple_of(2) {
             f32::from(values[N - 1]) / 255.0
         } else {
             1.0
@@ -200,7 +200,7 @@ fn read<const N: usize>(line: &[u8], row: &mut [[f32; N]]) -> Option<()> {
         for (to, value) in pixel.iter_mut().zip(values) {
             *to = light[usize::from(*value)] * seen;
         }
-        if N % 2 == 0 {
+        if N.is_multiple_of(2) {
             pixel[N - 1] = seen;
         }
     }

@@ -37,7 +37,7 @@ pub enum Loaded {
     /// Its turn comes, or it is seen before that.
     Waiting,
     Loading,
-    Ready(Picture),
+    Ready(Box<Picture>),
     /// It cannot be got or read.
     Gone,
 }
@@ -609,7 +609,7 @@ impl Main {
         }
         let picture = file.and_then(|file| Some(Picture::of(file.bytes, file.decoded?)));
         let picture = picture.map(|picture| picture.with_frames(self, SMALL.0));
-        let loaded = picture.map_or(Loaded::Gone, Loaded::Ready);
+        let loaded = picture.map_or(Loaded::Gone, |picture| Loaded::Ready(Box::new(picture)));
         self.conversation.pictures.insert(id.to_owned(), loaded);
         self.conversation.arrived += 1;
     }
