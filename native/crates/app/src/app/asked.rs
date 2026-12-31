@@ -356,17 +356,20 @@ impl Main {
         Some((asked, ask, asked.questions.get(ask.index)?))
     }
 
-    /// How far the question in the pill is.
+    /// How far the question in the pill is, or what is written about what the user has to do there.
     #[must_use]
     pub fn ask(&self) -> Option<&Ask> {
-        self.asks().map(|(_, ask, _)| ask)
+        self.asks()
+            .map(|(_, ask, _)| ask)
+            .or_else(|| self.to_do_ask())
     }
 
     /// The answer to the current question, with what is in its field.
     #[must_use]
     pub fn answer(&self) -> Option<Answer> {
-        let (_, ask, question) = self.asks()?;
-        let mut answer = ask.answers.get(&question.id).cloned().unwrap_or_default();
+        let ask = self.ask()?;
+        let question = ask.questions.get(ask.index)?;
+        let mut answer = ask.answers.get(question).cloned().unwrap_or_default();
         answer.custom = self.answer_field.text.to_string();
         Some(answer)
     }
@@ -420,7 +423,8 @@ impl Main {
     }
 
     pub(super) fn current_question(&self) -> Option<String> {
-        self.asks().map(|(.., question)| question.id.clone())
+        let ask = self.ask()?;
+        ask.questions.get(ask.index).cloned()
     }
 
     pub(super) fn ask_mut(&mut self) -> Option<&mut Ask> {
@@ -670,6 +674,7 @@ impl Main {
             let questions: Vec<String> = asked.questions.iter().map(|one| one.id.clone()).collect();
             (thread.to_owned(), asked.request.clone(), questions)
         });
+        let asked = asked.or_else(|| self.to_do_asked());
         if self.asking.as_ref() != asked.as_ref().map(|(_, request, _)| request) {
             self.advance_at = None;
             self.leave_question();
@@ -685,6 +690,7 @@ impl Main {
                 self.load_field();
             }
         }
+        self.settle_to_do();
         // What could not be read says nothing of its questions.
         if !loaded {
             return;
@@ -709,6 +715,9 @@ impl Main {
     /// Whether the question waits, as far as this pane knows. What a thread under it asks is known
     /// only while that is followed.
     fn may_ask(&self, request: &str, thread: &str) -> bool {
+        if let Some(waits) = self.may_do(request, thread) {
+            return waits;
+        }
         if self.thread_id() != Some(thread) {
             return self.child_may_ask(thread, request);
         }

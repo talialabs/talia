@@ -2,16 +2,20 @@
 
 use std::sync::Arc;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::scenes;
+use talia_native_client::background::action::Action as Asks;
 use talia_native_client::background::{RunState, Task};
-use talia_native_client::send::Outgoing;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView};
 use talia_native_client::{Action, Event};
 
 use crate::double_press::{middle, places, press};
+use crate::panes::main_mut;
+use crate::requests::ANSWER;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter_text, scene, scene_in, settle, still};
 
@@ -41,6 +45,12 @@ fn asks(runtime: &Runtime<App>) -> Option<String> {
 /// The server says something else of the thread and what it left running. While a turn runs the
 /// thread's row has no list of that: it is with the thread itself.
 fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mut Vec<Task>)) {
+    server_said(runtime, say);
+    settle(runtime);
+}
+
+/// The same before the window has come to rest.
+fn server_said(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mut Vec<Task>)) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("paired");
         let mut view = main.view.clone();
@@ -67,7 +77,6 @@ fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mu
         view.thread = Some(Arc::new(thread));
         main.show_at_once(view);
     });
-    settle(runtime);
 }
 
 /// The message in a turn of its own.
@@ -149,11 +158,21 @@ fn the_count_is_that_of_the_list() {
         assert_eq!(read(&runtime).contains(&said), count > 0);
         runtime.click("pill-line");
         settle(&mut runtime);
-        let entries = runtime.elements().into_iter();
-        let entries = entries
-            .filter_map(|one| one.key)
-            .filter(|key| key.starts_with("entry:"));
-        assert_eq!(entries.count(), count + 1);
+        let entries = |runtime: &Runtime<App>| {
+            let entries = runtime.elements().into_iter().filter(|one| !one.exiting);
+            let keys = entries.filter_map(|one| one.key);
+            keys.filter(|key| key.starts_with("entry:")).count()
+        };
+        // It steps back behind what the user has to do.
+        assert_eq!(entries(&runtime), 0);
+        assert!(shown(&runtime, "action-work-stop").is_none());
+        let folded = format!("Running in the background ({})", count + 1);
+        assert!(read(&runtime).contains(&folded));
+        rest(&mut runtime);
+        runtime.click("action-work-fold");
+        settle(&mut runtime);
+        assert_eq!(entries(&runtime), count + 1);
+        assert!(shown(&runtime, "action-work-stop").is_some());
         let waits = read(&runtime)
             .into_iter()
             .filter(|words| words == "Waiting for you");
@@ -310,34 +329,357 @@ fn of_two_things_one_is_done() {
     assert!(!sent[0].text.ends_with(&left));
 }
 
-/// In a low window the buttons of the only thing to do stand still while the rest scrolls. Where
-/// there is room, or are several, they stand with what they are for.
+/// In a low window and in a narrow one what is pressed and written stands still and in full while
+/// the words scroll; where there is room nothing scrolls.
 #[test]
-fn the_buttons_stay_in_sight() {
-    let foot = |runtime: &Runtime<App>| {
-        let key = format!("{}-foot", main_of(runtime).pill_key());
-        shown(runtime, &key).is_some()
+fn what_is_pressed_and_written_stays_in_sight() {
+    let whole = |runtime: &Runtime<App>, key: &str| {
+        let one = shown(runtime, key).unwrap_or_else(|| panic!("no {key}"));
+        assert_eq!(one.rect, one.visible, "{key}");
+        one.rect
     };
-    let open = |name: &str, size: (f32, f32)| {
+    for (name, size) in [
+        ("action-open", (1000.0, 1000.0)),
+        ("action-open", (400.0, 860.0)),
+        ("action-two-open", (700.0, 480.0)),
+        ("action-open", (700.0, 420.0)),
+        ("action-plain-open", (400.0, 420.0)),
+    ] {
         still::forget();
-        scene_in(name, size, || scenes::NOW)
+        let mut runtime = scene_in(name, size, || scenes::NOW);
+        let keys = ["action-done", ANSWER, "answer"];
+        let before = keys.map(|key| whole(&runtime, key));
+        let words = shown(&runtime, "pill-more").expect("the words");
+        if size.1 > 800.0 {
+            assert_eq!(words.rect, words.visible, "{name} {size:?}");
+            let need = main_of(&runtime).to_do_in_pill().expect("a need").1.key;
+            whole(&runtime, &format!("action:{need}"));
+        }
+        runtime.update(|_, tx| tx.scroll_to_instant("pill-more", 0.0, 60.0));
+        settle(&mut runtime);
+        assert_eq!(keys.map(|key| whole(&runtime, key)), before, "{name}");
+    }
+}
+
+fn write(runtime: &mut Runtime<App>, words: &str) {
+    rest(runtime);
+    runtime.click(ANSWER);
+    settle(runtime);
+    enter_text(runtime, words);
+    assert_eq!(field(runtime), words);
+}
+
+fn field(runtime: &Runtime<App>) -> String {
+    main_of(runtime).answer_field.text.to_string()
+}
+
+fn press_send(runtime: &mut Runtime<App>) -> Vec<Outgoing> {
+    let before = sent(runtime).len();
+    rest(runtime);
+    runtime.click("answer");
+    settle(runtime);
+    sent(runtime).split_off(before)
+}
+
+fn draft(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
+}
+
+/// The sentence in the pill.
+fn asked(runtime: &Runtime<App>) -> Option<String> {
+    let need = main_of(runtime).to_do_in_pill();
+    need.map(|(_, need)| need.words)
+}
+
+/// Words about it say which thing they are about, and are no "Done": it waits on, and the card says
+/// that they went.
+#[test]
+fn words_go_to_the_agent_and_it_waits_on() {
+    for by_key in [false, true] {
+        let mut runtime = scene("action-open");
+        write(&mut runtime, "There is no such button");
+        let message = if by_key {
+            rest(&mut runtime);
+            runtime.key(KeyEvent::from(Key::Enter));
+            settle(&mut runtime);
+            sent(&runtime).pop().expect("a message")
+        } else {
+            press_send(&mut runtime).pop().expect("a message")
+        };
+        let words = format!("About: {MOVE}\n\nThere is no such button");
+        assert_eq!(message.text, words);
+        assert!(message.done.is_empty());
+        assert!(!message.queue);
+        assert_eq!(asks(&runtime).as_deref(), Some(MOVE));
+        assert_eq!(field(&runtime), "");
+        let said = |runtime: &Runtime<App>, what: &str| {
+            let said = format!("{what}: \u{201c}There is no such button\u{201d}");
+            read(runtime).contains(&said)
+        };
+        assert!(said(&runtime, "Sending"));
+        accepted(&mut runtime, &message);
+        assert!(said(&runtime, "Sent to the agent"));
+        // Nothing is there to be sent twice, and it can still be done.
+        assert!(press_send(&mut runtime).is_empty());
+        assert_eq!(press_done(&mut runtime).text, format!("Done: {MOVE}"));
+        assert_eq!(asks(&runtime), None);
+    }
+}
+
+/// The agent answers by asking for it another way: what was said is not said of that.
+#[test]
+fn what_was_said_goes_with_what_it_was_said_of() {
+    let mut runtime = scene("action-told");
+    assert!(shown(&runtime, "action-said").is_some());
+    server_says(&mut runtime, |_, tasks| {
+        tasks[0].needs_user_at = Some("2026-12-21T12:01:00Z".to_owned());
+    });
+    assert!(shown(&runtime, "action-said").is_none());
+    assert!(shown(&runtime, "action-done").is_some());
+}
+
+#[test]
+fn done_takes_the_words_along() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "It took two tries");
+    let message = press_done(&mut runtime);
+    assert_eq!(message.text, format!("Done: {MOVE}\n\nIt took two tries"));
+    assert_eq!(message.done, ["move"]);
+    assert_eq!((asks(&runtime), draft(&runtime).as_str()), (None, ""));
+
+    let failed = Event::NotSent {
+        thread: "t1".to_owned(),
+        message,
+        reason: "The connection broke.".to_owned(),
+        maybe_arrived: false,
     };
-    assert!(!foot(&open("action-open", (1000.0, 1000.0))));
-    assert!(!foot(&open("action-two-open", (700.0, 480.0))));
-    let mut runtime = open("action-open", (700.0, 420.0));
-    assert!(foot(&runtime));
-    let places = |runtime: &Runtime<App>| {
-        ["action-done", "action-link"].map(|key| {
-            let one = shown(runtime, key).expect("a button");
-            assert_eq!(one.rect, one.visible, "{key}");
-            one.rect
-        })
+    hear(&mut runtime, failed);
+    assert_eq!(asks(&runtime).as_deref(), Some(MOVE));
+    assert_eq!(field(&runtime), "It took two tries");
+    assert_eq!(draft(&runtime), "");
+}
+
+/// Words that did not arrive stand in their field again, before what was written since, and the
+/// card says why.
+#[test]
+fn words_that_do_not_arrive_come_back() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "First");
+    let message = press_send(&mut runtime).pop().expect("a message");
+    write(&mut runtime, "Second");
+    let failed = Event::NotSent {
+        thread: "t1".to_owned(),
+        message,
+        reason: "The connection broke.".to_owned(),
+        maybe_arrived: false,
     };
-    let before = places(&runtime);
-    let words = shown(&runtime, "action:move").expect("the words").rect;
-    runtime.update(|_, tx| tx.scroll_to_instant("pill-more", 0.0, 60.0));
+    hear(&mut runtime, failed);
+    assert_eq!(field(&runtime), "First\n\nSecond");
+    assert!(shown(&runtime, "action-said").is_none());
+    assert!(read(&runtime).contains(&"Not sent. The connection broke.".to_owned()));
+    assert_eq!(draft(&runtime), "");
+    let again = press_send(&mut runtime).pop().expect("a message");
+    assert!(again.text.ends_with("\n\nFirst\n\nSecond"));
+    assert!(shown(&runtime, "action-error").is_none());
+}
+
+/// The same work asks for something else while one writes: the words and the caret stay, a Return
+/// that was on its way sends nothing, and what is sent then names the new thing.
+#[test]
+fn another_thing_for_the_same_work_keeps_the_words() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "Not");
+    server_said(&mut runtime, |_, tasks| {
+        tasks[0].needs_user_at = Some("2026-12-21T12:01:00Z".to_owned());
+        tasks[0].action = Some(Asks {
+            words: "Ask Rook to approve it".to_owned(),
+            ..Asks::default()
+        });
+    });
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
+    assert_eq!(asked(&runtime).as_deref(), Some("Ask Rook to approve it"));
+    runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
-    assert_eq!(places(&runtime), before);
-    let after = shown(&runtime, "action:move").expect("the words").rect;
-    assert!(after[1] < words[1], "{after:?}");
+    assert!(sent(&runtime).is_empty());
+    enter_text(&mut runtime, " today");
+    assert_eq!(field(&runtime), "Not today");
+    let message = press_send(&mut runtime).pop().expect("a message");
+    assert_eq!(message.text, "About: Ask Rook to approve it\n\nNot today");
+}
+
+/// What nobody has to do any more leaves its words with the message.
+#[test]
+fn the_words_about_a_thing_that_is_gone_are_with_the_message() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "Half a sentence");
+    server_says(&mut runtime, |_, tasks| tasks[0].needs_user = false);
+    assert_eq!(asked(&runtime), None);
+    assert_eq!(field(&runtime), "");
+    assert_eq!(draft(&runtime), "Half a sentence");
+    assert!(sent(&runtime).is_empty());
+}
+
+/// One of two is shown at a time, each with its own words.
+#[test]
+fn each_of_two_things_has_its_own_words() {
+    let mut runtime = scene("action-two-open");
+    assert!(read(&runtime).contains(&"1 of 2".to_owned()));
+    let first = asked(&runtime).expect("a need");
+    write(&mut runtime, "About the first");
+    rest(&mut runtime);
+    runtime.click("ask-after");
+    settle(&mut runtime);
+    let second = asked(&runtime).expect("a need");
+    assert_ne!(first, second);
+    assert_eq!(field(&runtime), "");
+    assert!(press_send(&mut runtime).is_empty());
+    runtime.click("ask-before");
+    settle(&mut runtime);
+    assert_eq!(field(&runtime), "About the first");
+    let message = press_send(&mut runtime).pop().expect("a message");
+    assert_eq!(message.text, format!("About: {first}\n\nAbout the first"));
+    // The first is still in front, and says what became of the words.
+    assert_eq!(asked(&runtime), Some(first));
+}
+
+/// A question goes before what is to be done, unless one writes about that.
+#[test]
+fn a_question_goes_first() {
+    let asks_too = |runtime: &mut Runtime<App>| {
+        let from = scene("question");
+        let items = main_of(&from).thread().expect("a thread").items.clone();
+        let question = { items.iter() }.find(|item| {
+            matches!(&item.kind, Kind::Question(asked) if asked.waiting.pending)
+        });
+        let question = Arc::clone(question.expect("a question"));
+        still::forget();
+        server_says(runtime, |thread, _| {
+            let mut items = thread.items.to_vec();
+            items.push(question);
+            thread.items = items.into();
+        });
+    };
+    let mut runtime = scene("action-open");
+    asks_too(&mut runtime);
+    assert_eq!(asked(&runtime), None);
+    assert!(main_of(&runtime).asks().is_some());
+    assert!(read(&runtime).contains(&"1 of 2".to_owned()));
+
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "There is");
+    asks_too(&mut runtime);
+    assert_eq!(asked(&runtime).as_deref(), Some(MOVE));
+    assert_eq!(field(&runtime), "There is");
+    assert!(read(&runtime).contains(&"2 of 2".to_owned()));
+}
+
+/// Without a connection it stands as a question does, and the words are not lost.
+#[test]
+fn it_stays_without_a_connection() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "There is");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        view.connection = Connection::Connecting { failures: 2 };
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).as_deref(), Some(MOVE));
+    assert_eq!(field(&runtime), "There is");
+    assert!(shown(&runtime, "action-done").is_some());
+}
+
+/// Escape leaves the field and keeps the words; closed, the pill keeps them too.
+#[test]
+fn the_words_outlast_a_closed_pill() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "Later");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(field(&runtime), "Later");
+    assert!(shown(&runtime, "action-done").is_some());
+    for open in [false, true] {
+        runtime.click("pill-line");
+        settle(&mut runtime);
+        assert_eq!(shown(&runtime, "action-done").is_some(), open);
+    }
+    assert_eq!(field(&runtime), "Later");
+    assert!(sent(&runtime).is_empty());
+}
+
+/// Another thread and back: the words are with what they were for.
+#[test]
+fn the_words_outlast_another_thread() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "Later");
+    let view = main_of(&runtime).view.clone();
+    for id in ["t2", "t1"] {
+        runtime.update(|app, _| app.main_mut().expect("paired").open_thread(id));
+        settle(&mut runtime);
+        assert_eq!(asked(&runtime), None, "{id}");
+        assert_eq!((field(&runtime), draft(&runtime)), Default::default());
+    }
+    runtime.update(|app, _| app.main_mut().expect("paired").show_at_once(view));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).as_deref(), Some(MOVE));
+    assert_eq!(field(&runtime), "Later");
+}
+
+/// A message would decline an approval that waits: the field takes words, and nothing goes.
+#[test]
+fn nothing_goes_past_an_approval() {
+    let mut runtime = scene("action-open");
+    write(&mut runtime, "There is");
+    let from = scene("approval");
+    let items = main_of(&from).thread().expect("a thread").items.clone();
+    let waits = |item: &&Arc<Item>| matches!(&item.kind, Kind::Approval(one) if one.waiting.pending);
+    let approval = Arc::clone(items.iter().find(waits).expect("an approval"));
+    still::forget();
+    server_says(&mut runtime, |thread, _| {
+        let mut items = thread.items.to_vec();
+        items.push(approval);
+        thread.items = items.into();
+    });
+    assert_eq!(asked(&runtime).as_deref(), Some(MOVE));
+    assert!(press_send(&mut runtime).is_empty());
+    runtime.click("action-done");
+    settle(&mut runtime);
+    assert!(sent(&runtime).is_empty());
+    assert_eq!(field(&runtime), "There is");
+}
+
+/// Where the user has closed it, news is seen over it, and it can be opened again from there.
+#[test]
+fn news_is_seen_over_a_closed_one() {
+    let mut runtime = scene("action-open");
+    runtime.click("pill-line");
+    settle(&mut runtime);
+    main_mut(&mut runtime).notice = Some("The branch could not be read.".to_owned());
+    settle(&mut runtime);
+    assert!(read(&runtime).contains(&"The branch could not be read.".to_owned()));
+    rest(&mut runtime);
+    runtime.click("pill-line");
+    settle(&mut runtime);
+    rest(&mut runtime);
+    runtime.click("pill-later");
+    settle(&mut runtime);
+    assert!(shown(&runtime, "action-done").is_some());
+}
+
+/// A picture beside the words goes with them, and is gone from the card.
+#[test]
+fn a_file_goes_along() {
+    let mut runtime = scene("action-open");
+    let files = main_of(&runtime).answer_files().expect("a place");
+    let picture = Picture::new("lamp.png", b"\x89PNG\r\n\x1a\n".to_vec()).expect("a picture");
+    main_mut(&mut runtime).attach_to(&files, picture);
+    settle(&mut runtime);
+    let message = press_send(&mut runtime).pop().expect("a message");
+    assert_eq!(message.text, format!("About: {MOVE}"));
+    let names: Vec<_> = message.pictures.iter().map(|one| &*one.name).collect();
+    assert_eq!(names, ["lamp.png"]);
+    assert!(main_of(&runtime).pictures_for(&files).is_empty());
 }

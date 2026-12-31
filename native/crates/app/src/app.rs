@@ -264,6 +264,7 @@ pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
+pub mod to_do;
 pub mod tools;
 pub mod trackers;
 mod trial;
@@ -2836,7 +2837,7 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.done_taken(&message, sequence);
+                self.to_do_taken(&message, sequence);
                 if !self.app_message_ended(&thread, &message, Ok(sequence)) {
                     self.sending_ended(&thread, &message);
                     self.sent_answered(&thread, &message.id, Some(sequence));
@@ -2850,7 +2851,7 @@ impl Main {
                 maybe_arrived,
             } => {
                 let failed = Err((reason.as_str(), maybe_arrived));
-                if self.done_not_sent(&thread, &message, &reason, maybe_arrived)
+                if self.to_do_not_sent(&thread, &message, &reason, maybe_arrived)
                     || self.app_message_ended(&thread, &message, failed)
                 {
                     self.sync_full();

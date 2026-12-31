@@ -108,6 +108,29 @@ pub struct Need {
     pub action: Option<Action>,
     pub tasks: Vec<String>,
     pub since: Option<Millis>,
+    /// Since when it is marked, as the server wrote it: marked anew, it is another wait.
+    pub marked: Option<String>,
+}
+
+impl Need {
+    /// What the agent reads when the user has done it. `words` are the user's own, if any.
+    #[must_use]
+    pub fn done(&self, words: &str) -> String {
+        self.said("Done", words)
+    }
+
+    /// What the agent reads when the user says something about it, which is not done by that.
+    #[must_use]
+    pub fn about(&self, words: &str) -> String {
+        self.said("About", words)
+    }
+
+    fn said(&self, what: &str, words: &str) -> String {
+        match words.trim() {
+            "" => format!("{what}: {}", self.words),
+            words => format!("{what}: {}\n\n{words}", self.words),
+        }
+    }
 }
 
 /// What is to be done for `tasks`: what the agent asked for once is one thing, however many of its
@@ -129,6 +152,7 @@ pub(super) fn needs(tasks: &[Shown]) -> Vec<Need> {
             action: action.cloned(),
             tasks: vec![shown.task.id.clone()],
             since: shown.started,
+            marked: shown.task.needs_user_at.clone(),
         });
     }
     needs
@@ -166,6 +190,27 @@ mod tests {
         ] {
             assert_eq!(link(refused), None, "{refused}");
         }
+    }
+
+    #[test]
+    fn a_message_says_what_it_is_about() {
+        let need = Need {
+            key: "phone".to_owned(),
+            words: "Plug in the phone".to_owned(),
+            action: None,
+            tasks: Vec::new(),
+            since: None,
+            marked: None,
+        };
+        assert_eq!(need.done(" \n"), "Done: Plug in the phone");
+        assert_eq!(
+            need.done("It took two tries"),
+            "Done: Plug in the phone\n\nIt took two tries"
+        );
+        assert_eq!(
+            need.about(" I have no cable\n"),
+            "About: Plug in the phone\n\nI have no cable"
+        );
     }
 
     #[test]

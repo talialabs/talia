@@ -1,5 +1,5 @@
 //! What waits for an answer in the pill: the approvals and questions of the open thread and of
-//! those under it. One is shown at a time, their order does not change, and the shown one stays
+//! those under it, and what the user has to do for what runs ([`super::to_do`]). One is shown at a time, their order does not change, and the shown one stays
 //! until it is answered or the arrows go to another. After an answer the pill says so for a moment
 //! before the next one comes.
 
@@ -35,7 +35,7 @@ struct Said {
 /// One request that waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Waits {
-    /// [`About::Approval`], [`About::Asked`] or [`About::Card`].
+    /// [`About::Approval`], [`About::Asked`], [`About::Card`] or [`About::ForUser`].
     pub about: About,
     /// For a card, its item.
     pub request: String,
@@ -54,7 +54,8 @@ pub struct Shown {
 }
 
 impl Main {
-    /// All that wait: what the thread itself asks, then what those under it ask, approvals first.
+    /// All that wait: what the thread itself asks, then what those under it ask, approvals first,
+    /// and last what is to be done, for which no agent stands still.
     fn pill_waits(&self) -> Vec<Waits> {
         if !self.has_pill() {
             return Vec::new();
@@ -91,6 +92,12 @@ impl Main {
             below
                 .map(|(thread, of)| one(About::Asked, &of.request, Some(thread), of.waiting.reply)),
         );
+        all.extend(self.to_do().into_iter().map(|(request, _)| Waits {
+            about: About::ForUser,
+            request,
+            child: None,
+            lost: false,
+        }));
         all
     }
 
@@ -173,6 +180,9 @@ impl Main {
             return Some(says(About::Answered, said.words.to_owned()));
         }
         let shown = self.pill_ask()?;
+        if shown.waits.about == About::ForUser {
+            return self.to_do_face();
+        }
         let child = self.pill_ask_of(&shown);
         let words = match (shown.waits.about, child) {
             (About::Approval, Some(child)) => format!("Approval from {}", child.title),
@@ -194,7 +204,8 @@ impl Main {
     }
 
     /// Looks at what waits now. The shown one stays, but a question that nobody has begun to
-    /// answer makes way for an approval.
+    /// answer makes way for an approval, and what is to be done for whatever an agent asks. Closed
+    /// over one thing to do, the pill goes to one that is new.
     pub(super) fn settle_pill_ask(&mut self) {
         let all = self.pill_waits();
         let place = |request: &String| all.iter().position(|one| one.request == *request);
@@ -213,14 +224,20 @@ impl Main {
         let next = match at.and_then(|at| all.get(at)) {
             Some(shown) if shown.about == About::Approval || self.pill.asks.by_hand => Some(shown),
             Some(shown) => match first {
-                Some(first) if first.about == About::Approval && !self.has_begun(shown) => {
+                Some(first)
+                    if (first.about == About::Approval
+                        || shown.about == About::ForUser && first.about != About::ForUser)
+                        && !self.has_begun(shown) =>
+                {
                     Some(first)
                 }
                 _ => Some(shown),
             },
             None => first,
         };
-        let next = next.map(|one| one.request.clone());
+        let shut = |one: &&Waits| one.about == About::ForUser && self.is_shut(&one.request);
+        let new = next.filter(shut).and_then(|_| self.new_to_do());
+        let next = new.or_else(|| next.map(|one| one.request.clone()));
         if next != self.pill.asks.shown {
             let came = next.is_some();
             self.pill.answering = false;
@@ -310,6 +327,7 @@ impl Main {
             said: None,
         };
         self.settle_requests();
+        self.unshut(request);
         self.open_ask();
     }
 

@@ -1,19 +1,17 @@
-//! Background tasks and monitors: seeing and stopping them, and saying that what one of them waited
-//! for is done: the state, and what changes it.
+//! Background tasks and monitors: seeing and stopping them, and what the user has said to be done of
+//! what they wait for ([`super::to_do`]): the state, and what changes it.
 
 use std::collections::{HashMap, HashSet};
 
-use rune::Tx;
-use talia_native_client::background::action::Need;
 use talia_native_client::background::{
     self, Line, STOP_AGAIN_AFTER, STOP_FAILED, Shown, Task, Work,
 };
-use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{RunStatus, ThreadView};
 use talia_native_client::time::Millis;
-use talia_native_client::{Action, Call};
+use talia_native_client::Call;
 
 use super::Main;
+use super::to_do::Told;
 
 #[derive(Default)]
 pub struct State {
@@ -22,22 +20,33 @@ pub struct State {
     /// The Stop sent last, by thread.
     stops: HashMap<String, Stop>,
     /// What the user has said to be done, while the server still lists it as theirs.
-    done: Vec<Done>,
+    pub(super) done: Vec<Done>,
+    /// What was sent about what the user has to do.
+    pub(super) told: Vec<Told>,
 }
 
 /// A "Done". Its mark is hidden here at once. A talia server takes it down when it takes the
 /// message; with any other one that is the agent's to do, and it shows again if the agent has not
 /// by the end of its turn.
-struct Done {
+pub(super) struct Done {
     thread: String,
-    message: String,
+    pub(super) message: String,
     /// The work that waited for it, each with since when: marked anew, it is another wait.
     tasks: Vec<(String, Option<String>)>,
     /// Where the server put the message in its log, once it has it.
-    sequence: Option<i64>,
+    pub(super) sequence: Option<i64>,
 }
 
 impl Done {
+    pub(super) fn new(thread: &str, message: &str, tasks: Vec<(String, Option<String>)>) -> Self {
+        Self {
+            thread: thread.to_owned(),
+            message: message.to_owned(),
+            tasks,
+            sequence: None,
+        }
+    }
+
     fn is_of(&self, task: &Task) -> bool {
         let mut tasks = self.tasks.iter();
         task.needs_user && tasks.any(|(id, at)| *id == task.id && *at == task.needs_user_at)
@@ -99,114 +108,28 @@ impl Main {
         background::lines(tasks, work)
     }
 
-    /// Whether a "Done" can go to the agent now: where the thread takes no message it cannot.
-    #[must_use]
-    pub fn takes_done(&self) -> bool {
-        !self.rewinding()
-            && !self.handoff_closes_composer()
-            && self.missing_folder().is_none()
-            && self.open_clone().is_none()
-            // A message would decline what is asked.
-            && self.approvals().next().is_none()
-    }
-
-    /// The user has done what `need` names: a message of theirs says so, which wakes the agent. What
-    /// is written in the field stays there, as do the changes that wait for the next message.
-    pub fn say_done(&mut self, need: &str, tx: &mut Tx) {
-        let (user, _) = self.background_lines();
-        let needs = user.iter().flat_map(Line::needs);
-        let need = { needs }.find(|one| one.key == need);
-        let (Some(need), Some(row)) = (need, self.thread_row().filter(|_| self.takes_done()))
-        else {
-            return;
-        };
-        let (thread, leave_plan) = (row.id.clone(), row.plan_mode);
-        // As they are shown: while a turn runs the row has no list of them.
-        let listed = user.iter().flat_map(|line| &line.tasks);
-        let tasks = { listed.map(|shown| &shown.task) }
-            .filter(|task| need.tasks.contains(&task.id))
-            .map(|task| (task.id.clone(), task.needs_user_at.clone()))
-            .collect();
-        let message = Outgoing {
-            id: self.new_id("command"),
-            text: done_words(&need),
-            queue: self.follow_up_queues(false),
-            leave_plan,
-            done: need.tasks,
-            ..Outgoing::default()
-        };
-        self.background.done.push(Done {
-            thread: thread.clone(),
-            message: message.id.clone(),
-            tasks,
-            sequence: None,
-        });
-        self.notice = self.field_says(&thread);
-        self.stay();
-        tx.scroll_to_bottom(self.scroll_key());
-        self.record_branch();
-        // Not counted among what is written: what fails does not go into the field.
-        self.message_sent_off(&thread);
-        self.show_sent(&thread, &message);
-        self.act(Action::Send { thread, message });
-        self.follow_background();
-    }
-
-    /// The server has the message `message`, if that is a "Done".
-    pub(super) fn done_taken(&mut self, message: &Outgoing, sequence: i64) {
-        let mut done = self.background.done.iter_mut();
-        if let Some(done) = done.find(|done| done.message == message.id) {
-            done.sequence = Some(sequence);
-        }
-    }
-
-    /// A "Done" did not arrive, or nobody knows: what it was about waits for the user again, and
-    /// that is said. False for any other message.
-    pub(super) fn done_not_sent(
-        &mut self,
-        thread: &str,
-        message: &Outgoing,
-        reason: &str,
-        maybe_arrived: bool,
-    ) -> bool {
-        if message.done.is_empty() {
-            return false;
-        }
-        let of_it = |done: &Done| done.message == message.id;
-        self.background.done.retain(|done| !of_it(done));
-        self.message_answered(thread, None);
-        self.sent_gone(thread, &message.id);
-        let said = match maybe_arrived {
-            true => format!(
-                "It is not known whether \u{201c}Done\u{201d} was sent. {reason} \
-                 Look at the thread before you press it again."
-            ),
-            false => format!("\u{201c}Done\u{201d} was not sent. {reason}"),
-        };
-        self.say(Some(thread), said);
-        true
-    }
-
     /// Lets go of each "Done" that has nothing left to hide, or that the agent has had its turn
-    /// with: what still waits then is for the user after all.
-    fn settle_done(&mut self) {
+    /// with: what still waits then is for the user after all. True where one went.
+    fn settle_done(&mut self) -> bool {
         let Some(row) = self.thread_row() else {
-            return;
+            return false;
         };
         if !{ self.background.done.iter() }.any(|done| done.thread == row.id) {
-            return;
+            return false;
         }
         // None while a turn runs or is to come: that says nothing of what still waits.
         let tasks = row.background.clone();
         let id = row.id.clone();
         let running = self.is_running();
         let thread = { self.view.thread.as_deref() }.filter(|thread| thread.id == id);
+        let before = self.background.done.len();
         self.background.done.retain(|done| {
             let listed =
                 { tasks.as_deref() }.is_none_or(|tasks| tasks.iter().any(|task| done.is_of(task)));
             done.thread != id
                 || listed && !thread.is_some_and(|thread| done.is_heard(thread, running))
         });
+        self.background.done.len() != before
     }
 
     #[must_use]
@@ -224,10 +147,10 @@ impl Main {
     }
 
     /// The commands whose output can be read now: those in the window, and all of them under what
-    /// the user has to do, in the opened pill.
+    /// the user has to do, where that part of the pill is open.
     fn background_shown(&self) -> impl Iterator<Item = Shown> {
         let (user, own) = self.background_lines();
-        let pill = user.is_some() && self.pill_shows_action();
+        let pill = user.is_some() && self.pill_shows_work();
         let window = self.background_open();
         let user = user.filter(|_| pill);
         let own = own.filter(|_| pill || window);
@@ -317,7 +240,11 @@ impl Main {
 
     /// Asks for the output that open details show, and lets go of what they show no more.
     pub(super) fn follow_background(&mut self) {
-        self.settle_done();
+        if self.settle_done() {
+            // It is in the pill again, with its field.
+            self.settle_requests();
+        }
+        self.forget_told();
         // All of it has ended: what runs next does not open the window again.
         if self.background_open() && self.background_details().is_none() {
             self.background.open = None;
@@ -363,9 +290,4 @@ impl Main {
             .filter(|at| *at > now);
         counted.chain(again).min()
     }
-}
-
-/// What the agent reads: its own sentence, and that it is done.
-fn done_words(need: &Need) -> String {
-    format!("Done: {}", need.words)
 }

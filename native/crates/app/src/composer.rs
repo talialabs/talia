@@ -423,7 +423,7 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     // second of two presses of Space was meant for that.
     if ask::takes_digit(main, &letter)
         || surfaces::opens_with(main, event)
-        || letter == " " && main.asks().is_some()
+        || letter == " " && main.ask().is_some()
         || ask::repeats_digit(main, &letter, tx)
         || main.shortcut(event, tx).as_deref() == Some("chat.citeSelection")
     {
