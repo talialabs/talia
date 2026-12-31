@@ -8,15 +8,16 @@ use talia_native_client::pull_branch;
 use talia_native_client::pull_checks;
 use talia_native_client::pull_reviews::Reviewer;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
-use crate::floats::Floats as _;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener};
 use crate::look::{Look, SMALL, TINY};
-use crate::opened::opened;
+use crate::opened::menu_opened;
 use crate::{icons, pane_view};
 
 /// A row and, where it is open, what it holds.
@@ -411,6 +412,11 @@ pub(crate) fn waits(look: &Look, detail: &Detail, words: Option<&str>) -> Option
 
 const WAYS: &str = "pull-methods";
 
+/// The key of the row of a way of merging.
+fn method_key(method: &str) -> String {
+    format!("pull-method:{method}")
+}
+
 /// The button beside the merge button under which the ways of merging are listed.
 pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bool) -> El {
     let page = main.pull_key().unwrap_or_default();
@@ -420,9 +426,16 @@ pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bo
         .size(Square::Xs)
         .disabled(merging)
         .build(look.paint())
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_pull_methods(&page);
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            main.toggle_pull_methods(&page);
+            // The keys go to the one that is chosen.
+            if main.pull_methods_open()
+                && let Some(chosen) = main.merge_method()
+            {
+                menu_opened(None, tx, &method_key(&chosen));
             }
         })
         .key(WAYS)
@@ -451,29 +464,15 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         let on = method == chosen;
         let method = method.to_owned();
         let words = method_words(&method);
-        let key = format!("pull-method:{method}");
-        let choice = row()
-            .key(key.clone())
-            .role("menuitemradio")
-            .checked(on)
-            .focusable(true)
-            .label(words)
-            .h(28.0)
-            .px(8.0)
-            .gap(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(text(words).font(SMALL).color(look.text).grow(1.0))
-            .children(on.then(|| sign(&icons::CHECK, look.text)))
+        Row::choice(words, on)
+            .build(look.paint())
+            .key(method_key(&method))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.choose_merge_method(&method);
                     main.close_pull_methods();
                 }
-            });
-        // The keys go to the one that is chosen.
-        if on { opened(choice, key) } else { choice }
+            })
     });
     let scrim = crate::floats::scrim(
         "pull-methods-scrim",
@@ -484,28 +483,20 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
             }
         },
     );
-    let list = col()
+    let at = At {
+        anchor: pane_view::way_back(main, WAYS),
+        side: Side::Bottom,
+        align: Align::Start,
+    };
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_pull_methods();
+        }
+    };
+    let list = menu::menu::<App>(look.paint(), at, 420.0, rows)
         .key("pull-methods-menu")
-        .surface("menu")
-        .focus_group()
         .label("Merge method")
         .w(220.0)
-        .padding(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_pull_methods();
-            }
-        })
-        .children(rows)
-        .anchored(
-            pane_view::way_back(main, WAYS),
-            Side::Bottom,
-            Align::Start,
-            4.0,
-        );
+        .closes_to(close, Opener::Pane(WAYS));
     Some([scrim, list])
 }

@@ -124,14 +124,19 @@ pub fn later(app: &App, pane: PaneId, draw: impl FnOnce(&Main) -> El) -> El {
 /// pane's, and what is typed next goes to that one's agent or shell. `tests/it/focus.rs` refuses
 /// such a key.
 pub fn focus(main: &Main, tx: &mut Tx, key: &str) {
+    focus_when_shown(main, tx, key, false);
+}
+
+/// The same, with `ring` for whether the keyboard asked.
+pub(crate) fn focus_when_shown(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
     // Another server on the window has it, and keeps it until a person goes here.
     if main.beside.behind {
         return;
     }
     if alone(main) {
-        tx.focus_when_shown(key, false);
+        tx.focus_when_shown(key, ring);
     } else {
-        tx.focus_when_shown_in(main.pane_key(), key, false);
+        tx.focus_when_shown_in(main.pane_key(), key, ring);
     }
 }
 
