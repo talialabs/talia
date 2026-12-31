@@ -153,6 +153,8 @@ fn of(
         .unavailable(!there)
         .build(look.paint())
         .key(key)
+        // Which sign it is, for the tests.
+        .test_id(sign.name)
         .preserve_focus_on_press(true)
         .press_on_return()
         .expanded(on)
