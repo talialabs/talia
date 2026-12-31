@@ -195,6 +195,28 @@ fn clock_in(then: Millis, now: Millis, zone: &jiff::tz::TimeZone) -> String {
     format!("{date} {time}")
 }
 
+/// When something ends that lasts a day at most: `3:04 PM`, `3:04 PM tomorrow`.
+#[must_use]
+pub fn end(then: Millis, now: Millis) -> String {
+    end_in(then, now, &jiff::tz::TimeZone::system())
+}
+
+fn end_in(then: Millis, now: Millis, zone: &jiff::tz::TimeZone) -> String {
+    let at = |millis| {
+        let time = jiff::Timestamp::from_millisecond(millis).ok()?;
+        Some(time.to_zoned_datetime(zone.clone()))
+    };
+    let (Some(then), Some(now)) = (at(then), at(now)) else {
+        return String::new();
+    };
+    let time = of_day(&then);
+    if then.date() > now.date() {
+        format!("{time} tomorrow")
+    } else {
+        time
+    }
+}
+
 /// How long ago something was: `now`, `5m`, `3h`, `2d`.
 #[must_use]
 pub fn age(then: Millis, now: Millis) -> String {
@@ -305,6 +327,16 @@ mod tests {
         assert_eq!(said("2026-12-21T15:04:00Z"), "yesterday at 3:04 PM");
         assert_eq!(said("2026-12-20T15:04:00Z"), "12/20 3:04 PM");
         assert_eq!(said("2025-12-20T15:04:00Z"), "12/20/2025 3:04 PM");
+    }
+
+    #[test]
+    fn an_end_says_that_it_is_tomorrow() {
+        let zone = jiff::tz::TimeZone::UTC;
+        let at = |text| millis(text).unwrap();
+        let now = at("2026-12-31T15:05:00Z");
+        let said = |then| end_in(at(then), now, &zone);
+        assert_eq!(said("2026-12-31T23:59:00Z"), "11:59 PM");
+        assert_eq!(said("2027-01-01T15:04:00Z"), "3:04 PM tomorrow");
     }
 
     #[test]

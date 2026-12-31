@@ -89,6 +89,9 @@ pub struct Capabilities {
     /// A pairing code can be made that is good for the key of the asking session alone.
     #[serde(default)]
     pub session_key_pairing: Option<bool>,
+    /// A device of Talia Connect goes on being let in for a while when its service is out.
+    #[serde(default)]
+    pub connect_outage_renewal: Option<bool>,
 }
 
 impl Capabilities {

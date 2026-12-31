@@ -72,6 +72,9 @@ struct SessionView {
     last_connected_at: Option<DateTimeUtc>,
     connected: bool,
     current: bool,
+    /// Not upstream's: it is let in while the account service is out, until then at most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    connect_outage_until: Option<DateTimeUtc>,
 }
 
 #[derive(Serialize)]
@@ -149,6 +152,7 @@ fn session_view(session: Session, connected: bool, current: &str) -> SessionView
         expires_at: session.expires_at,
         last_connected_at: session.last_connected_at,
         connected,
+        connect_outage_until: session.without_service_until,
     }
 }
 

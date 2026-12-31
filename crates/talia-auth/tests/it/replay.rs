@@ -30,7 +30,7 @@ const TABLES: [(&str, &str); 3] = [
     ("auth_connect_devices", "proof_key_thumbprint"),
 ];
 
-struct Chan(UnboundedSender<Value>);
+pub struct Chan(pub UnboundedSender<Value>);
 
 #[async_trait]
 impl RpcSink for Chan {
@@ -140,7 +140,7 @@ async fn copy_rows(server: &Server, rows: &Value) {
     write.await.unwrap();
 }
 
-async fn next_events(events: &mut UnboundedReceiver<Value>, count: usize) -> Vec<Value> {
+pub async fn next_events(events: &mut UnboundedReceiver<Value>, count: usize) -> Vec<Value> {
     let mut got = Vec::new();
     while got.len() < count {
         // Only a failing test waits this long.
@@ -228,6 +228,7 @@ async fn replay(name: &str) {
                     key: step["key"].as_str().unwrap(),
                     label: "T3 Connect",
                     ask: step["ask"].as_bool().unwrap(),
+                    link: "a link",
                 };
                 let made = server.connect.connect_code(device).await.unwrap();
                 assert_eq!(made.credential, step["credential"], "{at}");

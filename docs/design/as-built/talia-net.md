@@ -21,6 +21,8 @@ past those that `NO_PROXY` names, as upstream's server (Node) sends them.
   or 300 s where the proxy is asked for a `CONNECT`, as upstream waits for its
   answer. The connection to an HTTP proxy itself always has 10 s. A proxy's 407
   to a request it was to forward is an error, not the server's answer.
+- `RequestError::is_refused_by_proxy` tells a proxy that said no from one that is not there. For a
+  `CONNECT` the status is not known (`hyper-util` keeps only a 407); a SOCKS refusal is not told apart.
 - `talia-source-rules` fails a client that opens connections of its own
   (`HttpConnector`, `TcpStream::connect`, `connect_async`,
   `hyper::client::conn`), but for the files it names, which reach this machine,

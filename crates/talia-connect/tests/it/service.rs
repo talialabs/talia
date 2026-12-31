@@ -223,7 +223,7 @@ pub async fn a_moment() {
 /// A server that can be asked over HTTP, and that has data for the sessions of commands.
 pub struct Listens {
     task: tokio::task::JoinHandle<()>,
-    _store: Store,
+    pub store: Store,
 }
 
 impl Listens {
@@ -454,7 +454,7 @@ impl Linked {
             .layer(map_request(|request| std::future::ready(by_token(request))));
         Listens {
             task: tokio::spawn(async move { axum::serve(listener, router).await.unwrap() }),
-            _store: store.unwrap(),
+            store: store.unwrap(),
         }
     }
 

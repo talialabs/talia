@@ -24,7 +24,7 @@ use super::proof::Key;
 use super::refusal::{Kind, Refusal, Shut};
 use super::service::Bound;
 use super::sign_in::{Asker, Browse, CALLBACK_PORTS, Failure, Step, Tokens, Who};
-use super::{Place, World, requests, roster};
+use super::{Place, World, outage, requests, roster};
 use crate::store::Store;
 use crate::store::connect::{Kept, Trouble};
 use crate::transport::Trust;
@@ -70,6 +70,7 @@ pub(super) struct Inner {
     pub(super) wake: Box<dyn Fn() + Send + Sync>,
     pub(super) roster: Mutex<roster::Kept>,
     pub(super) requests: Mutex<requests::Kept>,
+    pub(super) outage: outage::Outage,
     /// The files could not be read, so nobody knows whether somebody is signed in.
     unread: AtomicBool,
     turn: watch::Sender<u64>,
@@ -232,6 +233,7 @@ impl Account {
             wake: Box::new(wake),
             roster: Mutex::default(),
             requests: Mutex::default(),
+            outage: outage::Outage::default(),
             unread: AtomicBool::new(false),
             turn: watch::Sender::new(0),
             live: tokio::sync::Mutex::default(),
@@ -450,6 +452,15 @@ impl Inner {
         self.unread.load(Ordering::SeqCst)
     }
 
+    /// [`Account::job`], for whoever has no account at hand.
+    pub(super) fn runs(self: &Arc<Self>, work: impl Future<Output = ()> + Send + 'static) {
+        Account(Arc::clone(self)).job(|_| work);
+    }
+
+    pub(super) fn shown_now(&self) -> SignIn {
+        self.view.borrow().clone()
+    }
+
     fn put(&self, state: SignIn) -> bool {
         self.view.send_if_modified(|now| {
             let news = *now != state;
@@ -488,6 +499,7 @@ impl Inner {
             self.unread.store(false, Ordering::SeqCst);
             *lock(&self.roster) = roster::Kept::default();
             *lock(&self.requests) = requests::Kept::default();
+            self.outage.signed_out();
             self.put(state);
             true
         });
@@ -861,7 +873,14 @@ impl Inner {
             }
             // Good for a few minutes more.
             Err(_) if good(tokens, SPENT) => Ok(tokens.access.clone()),
-            Err(failure) => Err(Refusal::new(Kind::Later, failure.to_string()).at(failure.stop())),
+            Err(failure) => {
+                let refusal = Refusal::new(Kind::Later, failure.to_string()).at(failure.stop());
+                Err(if failure.is_outage() {
+                    refusal.out()
+                } else {
+                    refusal
+                })
+            }
         }
     }
 

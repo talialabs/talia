@@ -64,6 +64,24 @@ impl RequestError {
     pub fn is_connect(&self) -> bool {
         matches!(self, Self::Client(error) if error.is_connect())
     }
+
+    /// A proxy was reached, and would not open the way to the server asked. Its
+    /// reason is not known but for a missing login: also "I cannot reach it" is
+    /// such an answer.
+    #[must_use]
+    pub fn is_refused_by_proxy(&self) -> bool {
+        let Self::Client(error) = self else {
+            return true;
+        };
+        let mut cause = std::error::Error::source(error);
+        while let Some(one) = cause {
+            if route::is_refusal(one) {
+                return true;
+            }
+            cause = one.source();
+        }
+        false
+    }
 }
 
 /// The answer to a request of a [`Client`], still to come.

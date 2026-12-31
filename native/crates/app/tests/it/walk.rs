@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use rune::{ElementInfo, Env, Pick, Runtime};
 use talia_native::app::pill::About;
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
@@ -263,6 +264,16 @@ fn list_is_beside(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         .any(|one| !one.exiting && name(&one) == "tab \"Subagents\"" && chosen(runtime, &one))
 }
 
+/// Whether it leads to the start of the settings and that is open already. Many screens show it, and
+/// which of them presses the button differs from run to run.
+fn start_is_open(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let main = runtime.state.main();
+    element.key.as_deref() == Some("open-settings")
+        && main.is_some_and(|main| {
+            main.settings_page() == Some(Page::Home) && main.settings_about().is_none()
+        })
+}
+
 /// Whether it scrolls to an approval that is in sight already and stands open in the pill.
 fn approval_is_in_sight(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     let scrolls = { element.accessible_name.as_deref() }
@@ -497,6 +508,7 @@ fn walk(
             || shown_in_the_tree(&runtime, &here)
             || pins_a_card(&runtime, &here)
             || list_is_beside(&runtime, &here)
+            || start_is_open(&runtime, &here)
             || approval_is_in_sight(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
@@ -793,6 +805,27 @@ fn step_of(runtime: &mut Runtime<App>, folder: &str) -> ElementInfo {
     { controls(runtime).into_iter() }
         .find(|one| one.path.ends_with(&end))
         .expect("the step")
+}
+
+/// The walk takes the button of the settings for right as it is on every screen at their start, and on
+/// no other.
+#[test]
+fn the_button_of_the_settings_leads_to_their_start() {
+    for (screen, is_there) in [
+        ("connect-settings", true),
+        ("connect-settings-in", true),
+        ("settings-home", true),
+        ("connect-environments", false),
+        ("connect-account", false),
+    ] {
+        let mut runtime = Screens { screen }.open();
+        let mut all = controls(&runtime).into_iter();
+        let button = all.find(|one| one.key.as_deref() == Some("open-settings"));
+        let button = button.expect("the button");
+        assert_eq!(start_is_open(&runtime, &button), is_there, "{screen}");
+        assert_eq!(press(&mut runtime, &button), Some(!is_there), "{screen}");
+        assert!(start_is_open(&runtime, &button), "{screen}");
+    }
 }
 
 /// The walk takes a step whose folder the tree shows for right as it is: this is what the step does

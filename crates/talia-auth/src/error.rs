@@ -30,6 +30,12 @@ pub(crate) enum AuthError {
     /// The device has to be approved here first. Holds the id of its code.
     #[error("the device waits for approval")]
     Waiting(String),
+    /// A device asked this server to let it in without the account service, which is there.
+    #[error("Talia Connect can be reached")]
+    ServiceIsThere,
+    /// What goes on without the account service lets nobody in, itself for longer neither.
+    #[error("the session goes on without Talia Connect and cannot give access")]
+    WithoutService,
     #[error("a client cannot revoke its own session")]
     OwnSession,
     #[error(transparent)]
@@ -60,6 +66,8 @@ impl AuthError {
             Self::Ended(_) => Some("the session has ended"),
             Self::ScopeNotGranted => Some("the credential does not grant the requested scopes"),
             Self::Waiting(_) => Some("the device waits for approval"),
+            Self::ServiceIsThere => Some("Talia Connect can be reached"),
+            Self::WithoutService => Some("a session without Talia Connect cannot give access"),
             _ => None,
         }
     }

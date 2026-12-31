@@ -224,6 +224,34 @@ fn a_machine_of_the_account_says_which_end_is_to_be_updated() {
     assert_eq!(main.settings_page(), Some(Page::About));
 }
 
+/// Without opening anything, also where the window is narrow.
+#[test]
+fn a_machine_that_lets_this_device_in_without_talia_connect_says_so_and_until_when() {
+    for (name, key, there) in [
+        ("connect-out", "machine-without-connect:studio", true),
+        (
+            "connect-environments",
+            "machine-without-connect:studio",
+            false,
+        ),
+    ] {
+        let runtime = scene_in(name, (400.0, 860.0), || scenes::NOW);
+        let said = element(&runtime, key);
+        assert_eq!(said.is_some(), there, "{name}");
+        let Some(said) = said else {
+            continue;
+        };
+        let words = said.text.unwrap_or_default();
+        assert!(
+            words.starts_with("Talia Connect cannot be reached. This machine lets this device in"),
+            "{words}"
+        );
+        assert!(words.contains(" until "), "{words}");
+        let [x, _, w, _] = said.rect;
+        assert!(x >= 0.0 && x + w <= 384.0, "it ends at {}", x + w);
+    }
+}
+
 #[test]
 fn a_restart_for_an_update_is_not_a_failed_connection() {
     let runtime = scene("machines-behind-running");

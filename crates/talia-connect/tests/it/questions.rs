@@ -14,7 +14,7 @@ use crate::support::{PORT, START, Server, settings};
 
 const KEPT_HEADERS: [&str; 3] = ["content-type", "cache-control", "pragma"];
 
-fn recorded() -> Value {
+pub fn recorded() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream/expected/questions.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
@@ -30,7 +30,7 @@ fn unhex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-fn link(recorded: &Value) -> Link {
+pub fn link(recorded: &Value) -> Link {
     Link {
         service: text(&recorded["link"]["issuer"]).to_owned(),
         issuer: text(&recorded["link"]["issuer"]).to_owned(),
@@ -48,7 +48,7 @@ fn link(recorded: &Value) -> Link {
     }
 }
 
-async fn server(recorded: &Value) -> Server {
+pub async fn server(recorded: &Value) -> Server {
     Server::start(
         text(&recorded["environmentId"]),
         &unhex(text(&recorded["serverSeed"])),
@@ -131,7 +131,7 @@ async fn the_account_service_gets_upstreams_answers() {
 }
 
 /// The answer to the step with this note, on a server of its own.
-async fn sent(server: &Server, recorded: &Value, note: &str) -> u16 {
+pub async fn sent(server: &Server, recorded: &Value, note: &str) -> u16 {
     let steps = recorded["steps"].as_array().unwrap();
     let step = steps.iter().find(|step| step["note"] == note).unwrap();
     server.script.uuids.lock().unwrap().push_back("id".into());

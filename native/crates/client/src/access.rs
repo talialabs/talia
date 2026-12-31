@@ -315,6 +315,8 @@ pub struct Device {
     pub current: bool,
     /// It came in through Talia Connect: revoking it ends the server's trust in the device.
     pub through_connect: bool,
+    /// The machine lets it in although Talia Connect cannot be reached, until then at most.
+    pub let_in_until: Option<Millis>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -436,6 +438,7 @@ fn device(value: &Value) -> Option<Device> {
         connected: value["connected"].as_bool().unwrap_or_default(),
         current: value["current"].as_bool().unwrap_or_default(),
         through_connect: value["subject"] == SUBJECT,
+        let_in_until: moment(value, "connectOutageUntil"),
     })
 }
 
@@ -851,6 +854,17 @@ mod tests {
 
     fn all() -> Vec<String> {
         SCOPES.iter().map(|one| one.scope.to_owned()).collect()
+    }
+
+    #[test]
+    fn a_device_says_until_when_it_is_let_in_without_the_service() {
+        let mut value = json!({"sessionId": "a", "subject": SUBJECT, "scopes": [],
+            "client": {}, "issuedAt": "2026-12-23T10:00:00.000Z",
+            "expiresAt": "2026-12-23T11:00:00.000Z"});
+        assert_eq!(device(&value).unwrap().let_in_until, None);
+        value["connectOutageUntil"] = json!("2026-12-24T10:00:00.000Z");
+        let until = crate::time::millis("2026-12-24T10:00:00.000Z");
+        assert_eq!(device(&value).unwrap().let_in_until, until);
     }
 
     #[test]

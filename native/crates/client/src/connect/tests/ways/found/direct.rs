@@ -79,6 +79,19 @@ impl Both {
     }
 }
 
+/// The machine gives a device that it lets in without the service nothing that lasts longer.
+#[tokio::test]
+async fn nothing_is_paired_while_the_machine_goes_on_without_the_service() {
+    let (mut both, near) = at_home().await;
+    let there = Arc::clone(&both.stage.there);
+    let no = json!({"_tag": "TaliaConnectOutageError", "code": "connect_outage", "traceId": "t"});
+    { there.instead.lock().expect("instead") }.insert(CODE.to_owned(), (403, no));
+    both.pairs(&near);
+    let why = both.not_paired().await;
+    assert_eq!(why, crate::http::WITHOUT_CONNECT);
+    assert!(both.kept().is_empty());
+}
+
 #[tokio::test]
 async fn an_address_that_was_paired_needs_the_account_service_no_more() {
     let (mut both, near) = at_home().await;

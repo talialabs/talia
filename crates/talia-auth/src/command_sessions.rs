@@ -13,7 +13,7 @@ use std::sync::Arc;
 use talia_app::ServerOptions;
 use talia_contracts::{AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, RuntimeMode};
 use talia_kernel::Env;
-use talia_prims::Random;
+use talia_prims::{DateTimeUtc, Random};
 use talia_store::{StateDir, Store};
 
 use crate::core::AGENT_SUBJECT;
@@ -139,6 +139,12 @@ impl CommandSessions {
         let lifetime = Some(CLIENT_LIFETIME);
         self.issue(label, CLIENT_SUBJECT, scopes.to_vec(), None, lifetime)
             .await
+    }
+
+    /// The devices that are let in although the account service of Talia Connect is out, and until
+    /// when each is at most.
+    pub async fn without_connect(&self) -> Result<Vec<(String, DateTimeUtc)>, CommandError> {
+        Ok(self.0.read(|core, conn| core.outlasting(conn)).await?)
     }
 
     pub async fn end(&self, id: String) -> Result<(), CommandError> {

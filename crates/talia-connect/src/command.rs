@@ -548,6 +548,35 @@ struct Status<'a> {
     /// What the server found that runs, asked now. Null where there is nothing to look at, or no
     /// answer.
     reachability: Option<&'a Reached>,
+    /// The devices that are let in although Talia Connect is out.
+    let_in_without_connect: Vec<LetIn<'a>>,
+}
+
+#[derive(Serialize)]
+struct LetIn<'a> {
+    device: &'a str,
+    /// At most.
+    until: DateTimeUtc,
+}
+
+/// What `status` says of the devices that this machine lets in by itself.
+fn let_in_words(let_in: &[(String, DateTimeUtc)]) -> String {
+    if let_in.is_empty() {
+        return String::new();
+    }
+    let each = let_in.iter().map(|(device, until)| {
+        let device = if device.is_empty() {
+            "a device"
+        } else {
+            device
+        };
+        format!("\n    {device}, until {until} at the latest")
+    });
+    format!(
+        "\n  Talia Connect cannot be reached. These devices were let in by it before, and this \
+         machine lets them in by itself:{}",
+        each.collect::<String>()
+    )
 }
 
 async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
@@ -579,6 +608,10 @@ async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     let request = request.filter(|request| !request.is_over(now));
     let identity = signed_in.as_ref().and_then(|it| it.identity.as_deref());
     let why = told.as_ref().and_then(|told| told.why.as_deref());
+    let let_in = match running.is_some() && link.as_ref().is_some_and(|link| !link.revoked) {
+        true => looks::let_in(around).await,
+        false => Vec::new(),
+    };
     let other_account = link
         .as_ref()
         .zip(signed_in.as_ref())
@@ -606,6 +639,12 @@ async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
             since: told.as_ref().map(|told| told.since.as_str()),
             request: request.as_ref().map(Shown::of),
             reachability: found.as_ref(),
+            let_in_without_connect: { let_in.iter() }
+                .map(|(device, until)| LetIn {
+                    device,
+                    until: *until,
+                })
+                .collect(),
         };
         return Ok(talia_json::to_string(&status)? + "\n");
     }
@@ -669,9 +708,10 @@ async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
             request.code()
         )
     });
+    let let_in = let_in_words(&let_in);
     Ok(format!(
         "Talia Connect\n  Account: {account}\n  Address: {address}\n  This machine: \
-         {state}.{why}{more}{whose}{asks}{look}\n"
+         {state}.{why}{more}{whose}{asks}{let_in}{look}\n"
     ))
 }
 

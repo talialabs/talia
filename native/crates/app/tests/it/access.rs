@@ -125,6 +125,38 @@ fn a_link_is_gone_when_its_time_is_over() {
     assert!(!said(&runtime).contains("SHORTLIVED"));
 }
 
+/// The machine says of a device that it lets it in without Talia Connect, and until when.
+#[test]
+fn a_device_that_is_let_in_without_talia_connect_says_so_until_it_is_over() {
+    let mut runtime = scene("access");
+    let without = |runtime: &Runtime<App>, id: &str| {
+        let key = format!("without-connect-{id}");
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| !one.exiting && one.key.as_deref() == Some(&*key))
+            .and_then(|one| one.text)
+    };
+    assert_eq!(without(&runtime, "phone"), None);
+    // The scenes' time is 2026-12-21 12:00.
+    for (id, until) in [
+        ("phone", "2026-12-22T09:00:00.000Z"),
+        ("browser", "2026-12-21T11:00:00.000Z"),
+    ] {
+        main_mut(&mut runtime).access_event(&serde_json::json!({
+            "type": "clientUpserted", "payload": {"sessionId": id, "subject": "cloud-connect",
+                "scopes": [], "client": {"label": id, "deviceType": "desktop"},
+                "issuedAt": "2026-12-21T09:00:00.000Z", "expiresAt": "2026-12-21T12:10:00.000Z",
+                "connected": true, "current": false, "connectOutageUntil": until}}));
+    }
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    let said = without(&runtime, "phone").expect("it is said");
+    assert!(
+        said.starts_with("Talia Connect cannot be reached. Let in without it until "),
+        "{said}"
+    );
+    assert_eq!(without(&runtime, "browser"), None, "that is over");
+}
+
 #[test]
 fn a_device_loses_access_only_after_the_question() {
     let mut runtime = scene("access");

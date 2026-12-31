@@ -14,7 +14,7 @@ use talia_prims::DateTimeUtc;
 use talia_store::WriteTx;
 
 use crate::changes::Change;
-use crate::core::{Core, MINUTE, later, live};
+use crate::core::{Core, MINUTE, later};
 use crate::error::Result;
 use crate::rows::{self, Client, Link};
 use crate::scopes;
@@ -36,6 +36,8 @@ pub struct ConnectDevice<'a> {
     pub label: &'a str,
     /// Whether a device that is not known here has to be approved first.
     pub ask: bool,
+    /// Which link of this server the service asked by, as `ConnectOutage::link` names it.
+    pub link: &'a str,
 }
 
 /// What lets the device in, once. No `Debug`: it holds the code.
@@ -55,6 +57,10 @@ pub trait ConnectCodes: Send + Sync {
     /// The caller has checked that the account service asked for it, and that
     /// it is the service and the account this server is linked with.
     async fn connect_code(&self, device: ConnectDevice<'_>) -> Result<ConnectCode, NoConnectCode>;
+
+    /// This server is linked by `link` now, as `ConnectOutage::link` names it, or no longer. What
+    /// goes on without the service by another link ends at once.
+    async fn linked_by(&self, _link: Option<&str>) {}
 }
 
 impl Core {
@@ -67,6 +73,7 @@ impl Core {
         key: String,
         label: String,
         ask: bool,
+        by: &str,
     ) -> Result<ConnectCode> {
         let now = self.now();
         let waits = ask && !rows::is_trusted(tx, &key)?;
@@ -91,6 +98,7 @@ impl Core {
             approved: false,
             requested_client: None,
         };
+        self.note_yes(tx, &link.id, by)?;
         let code = self.keep_code(tx, link, self.random_code())?;
         Ok(ConnectCode {
             credential: code.credential,
@@ -123,7 +131,7 @@ impl Core {
         caller: &str,
         link: &str,
     ) -> Result<bool> {
-        live(tx, caller, self.now())?;
+        self.may_let_in(tx, caller)?;
         let approved = rows::trust_waiting_device(tx, link, self.now())?;
         if approved {
             let changes = vec![Change::LinkRemoved(link.to_owned()), Change::DevicesChanged];
@@ -137,10 +145,10 @@ impl Core {
 impl ConnectCodes for Service {
     async fn connect_code(&self, device: ConnectDevice<'_>) -> Result<ConnectCode, NoConnectCode> {
         let (key, label) = (device.key.to_owned(), device.label.to_owned());
-        let ask = device.ask;
+        let (ask, link) = (device.ask, device.link.to_owned());
         let made = match self.auth() {
             Ok(auth) => {
-                auth.write(move |core, tx| core.connect_code(tx, key, label, ask))
+                auth.write(move |core, tx| core.connect_code(tx, key, label, ask, &link))
                     .await
             }
             Err(error) => Err(error),
@@ -149,5 +157,16 @@ impl ConnectCodes for Service {
             tracing::error!(%error, "could not make a code for a device of Talia Connect");
             NoConnectCode
         })
+    }
+
+    async fn linked_by(&self, link: Option<&str>) {
+        let Ok(auth) = self.auth() else {
+            return;
+        };
+        let link = link.map(str::to_owned);
+        let ended = auth.write(move |core, tx| core.end_outlasting(tx, link.as_deref()));
+        if let Err(error) = ended.await {
+            tracing::error!(%error, "could not end what went on without Talia Connect");
+        }
     }
 }

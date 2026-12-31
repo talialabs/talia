@@ -222,6 +222,21 @@ pub(crate) fn refusal(random: &dyn Random, error: &AuthError, internal: &str) ->
             };
             return json(StatusCode::FORBIDDEN, &refusal);
         }
+        // Not upstream's, and only for an app that asks for what is not upstream's.
+        AuthError::ServiceIsThere => {
+            let refusal = Refusal {
+                reason: None,
+                ..Refusal::new(random, "TaliaConnectIsThereError", "connect_is_there", "")
+            };
+            return json(StatusCode::CONFLICT, &refusal);
+        }
+        AuthError::WithoutService => {
+            let refusal = Refusal {
+                reason: None,
+                ..Refusal::new(random, "TaliaConnectOutageError", "connect_outage", "")
+            };
+            return json(StatusCode::FORBIDDEN, &refusal);
+        }
         AuthError::ScopeNotGranted => return invalid_request(random, "scope_not_granted"),
         AuthError::OwnSession => {
             let refusal = Refusal::new(

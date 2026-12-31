@@ -30,6 +30,7 @@ use crate::link::{Endpoint, Linker, Provider};
 use crate::place::{is_here, secure};
 use crate::reach::{Reach, Reached};
 use crate::service::{Kind, Service, ServiceError};
+use crate::web::Web;
 
 const READ: &str = "relay:read";
 const WRITE: &str = "relay:write";
@@ -52,6 +53,10 @@ pub(crate) struct Clients {
     pub linker: Arc<Linker>,
     pub desk: Arc<Desk>,
     pub reach: Arc<Reach>,
+    /// Asks whether the service is there, on a new connection each time: one that is kept can be
+    /// dead without the service being out.
+    pub afresh: Web,
+    pub outage: crate::outage::Question,
     /// Two changes take turns, each with its way back.
     pub preferring: tokio::sync::Mutex<()>,
     /// The account service of a test is on this machine.

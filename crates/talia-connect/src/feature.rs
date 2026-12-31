@@ -1,8 +1,11 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use talia_app::{AlwaysOn, Environment, Feature, Need, Phase, Registry, ServerOptions, Want};
-use talia_auth::{ConnectCodes, ConnectRights, SessionCheck};
+use talia_app::{
+    AlwaysOn, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions,
+    Want,
+};
+use talia_auth::{ConnectCodes, ConnectOutage, ConnectRights, SessionCheck};
 use talia_kernel::{Env, RelayHooks, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use talia_tunnel::Lent;
@@ -15,9 +18,10 @@ use crate::client::{self, Clients};
 use crate::files::Files;
 use crate::hooks::Hooks;
 use crate::http;
-use crate::internet::Internet;
+use crate::internet::{self, Internet};
 use crate::keeper::Keeper;
 use crate::link::Linker;
+use crate::outage;
 use crate::place::{NoPlace, Place};
 use crate::reach::{Outside, Reach};
 use crate::sign_in::SignIn;
@@ -136,6 +140,9 @@ fn clients(
     service: Option<String>,
 ) -> Result<Clients, NoAnswer> {
     let web = Web::new(Arc::clone(&asked.env.clock))?;
+    let trusted = talia_tls::client_config().map_err(|_| NoAnswer::NoCertificates)?;
+    let afresh = internet::afresh(talia_net::connector(trusted));
+    let afresh = Web::with(afresh, Arc::clone(&asked.env.clock));
     let here = outside.is_some();
     let outside = match outside {
         Some(outside) => outside,
@@ -154,6 +161,8 @@ fn clients(
         }),
         desk: Arc::default(),
         reach: Arc::new(reach),
+        afresh,
+        outage: crate::outage::Question::default(),
         preferring: tokio::sync::Mutex::default(),
         here,
         service,
@@ -210,6 +219,9 @@ impl Feature for ConnectFeature {
         app.provides::<dyn RelayHooks>(Arc::new(Hooks(shared.clone())));
         app.provides::<dyn AlwaysOn>(Arc::new(shared.clone()));
         app.provides::<dyn PushSignatures>(Arc::new(Signatures(shared.clone())));
+        app.provides::<dyn ConnectOutage>(Arc::new(shared.clone()));
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&[outage::CAPABILITY]);
         let made = shared.clone();
         let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {
@@ -261,9 +273,12 @@ impl Feature for ConnectFeature {
         let stop = CancellationToken::new();
         let (task, token) = (Arc::clone(&running), stop.clone());
         app.on_start(Phase::Background, move |_| {
+            let watching = outage::watch(made.clone(), token.clone());
             let (clients, options) = (made.clients(), Arc::clone(options.get()));
             let (lent, task, token) = (Arc::clone(lent.get()), Arc::clone(&task), token.clone());
             async move {
+                // Ends with the token alone: it holds nothing that has to be put away.
+                tokio::spawn(watching);
                 let Some(clients) = clients else {
                     return Ok(());
                 };

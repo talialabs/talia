@@ -9,6 +9,9 @@
 //! removed ([`Held::forget_key`]), and those servers have to be paired again. An app from before had a key for each service in
 //! `connect.json`: the one of the service in use is taken over, and stays there for that app.
 //!
+//! With the sign-in, and as it, are kept the sessions that machines of the account go on with while the
+//! account service is out ([`Lasting`]). They go with it.
+//!
 //! The files name their Keychain entries themselves, before they are made: `keychain-entries` belongs to
 //! the sessions, and an older version of this app removes every entry there that no session names.
 //!
@@ -27,7 +30,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Store, beside, bytes_of, remove, write_private};
+use super::{Store, Token, beside, bytes_of, remove, write_private};
+use crate::time::Millis;
 
 /// Between two looks whether the lock is free.
 const LOOK: Duration = Duration::from_millis(20);
@@ -92,6 +96,36 @@ struct SignIn {
     kept: Kept,
     /// Empty: in the Keychain.
     secret: String,
+    /// [`AllLasting`], as text. Empty: in the Keychain. An app from before drops it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sessions: Option<String>,
+}
+
+/// A session with a machine of the account that this device may still go on with while the account
+/// service is out. It opens the machine only together with this device's key.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Lasting {
+    pub(crate) environment_id: String,
+    /// It is sent nowhere else.
+    pub(crate) origin: String,
+    /// The thumbprint of the key that it is bound to.
+    pub(crate) key: String,
+    #[serde(serialize_with = "as_text")]
+    pub(crate) token: Token,
+    pub(crate) until: Millis,
+}
+
+fn as_text<S: serde::Serializer>(token: &Token, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&token.0)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AllLasting {
+    /// With which sign-in they came: the Keychain can have those of the one before.
+    sign_in: String,
+    sessions: Vec<Lasting>,
 }
 
 /// This device's key, as the file has it.
@@ -110,6 +144,10 @@ fn key_entry(place: &str) -> String {
 
 fn sign_in_entry(place: &str) -> String {
     format!("talia-connect-sign-in {place}")
+}
+
+fn lasting_entry(place: &str) -> String {
+    format!("talia-connect-sessions {place}")
 }
 
 fn put(to: &Path, value: &serde_json::Value) -> io::Result<()> {
@@ -198,6 +236,31 @@ impl Store {
         Ok(found.and_then(|of| of.sign_in).map(|sign_in| sign_in.kept))
     }
 
+    /// What was put in the file or, where that is empty, in the Keychain. None when it is in
+    /// neither any more.
+    fn secret(&self, inline: String, entry: &str) -> Result<Option<String>, Trouble> {
+        if !inline.is_empty() {
+            return Ok(Some(inline));
+        }
+        let vault = self.vault.as_ref().ok_or(Trouble::Elsewhere)?;
+        Ok(vault.get(entry)?.filter(|secret| !secret.is_empty()))
+    }
+
+    /// The sessions that were kept with the sign-in called `sign_in`.
+    pub(crate) fn lasting(&self, place: &str, sign_in: &str) -> Result<Vec<Lasting>, Trouble> {
+        let kept = self.read_place(place)?.and_then(|of| of.sign_in);
+        let inline = kept
+            .filter(|kept| kept.kept.id == sign_in)
+            .and_then(|kept| kept.sessions);
+        let Some(inline) = inline else {
+            return Ok(Vec::new());
+        };
+        let text = self.secret(inline, &lasting_entry(place))?;
+        let all = text.and_then(|text| serde_json::from_str::<AllLasting>(&text).ok());
+        let all = all.filter(|all| all.sign_in == sign_in);
+        Ok(all.map_or_else(Vec::new, |all| all.sessions))
+    }
+
     /// Waits until no other running app renews or changes the sign-in, and [`Trouble::Busy`] when
     /// that takes longer than `patience`: the other one may be waiting for an answer to a question
     /// of the Keychain that nobody sees.
@@ -247,14 +310,8 @@ impl Held {
         Ok((file, at))
     }
 
-    /// What was put in the file or, where that is empty, in the Keychain. None when it is in
-    /// neither any more.
     fn secret(&self, inline: String, entry: &str) -> Result<Option<String>, Trouble> {
-        if !inline.is_empty() {
-            return Ok(Some(inline));
-        }
-        let vault = self.store.vault.as_ref().ok_or(Trouble::Elsewhere)?;
-        Ok(vault.get(entry)?.filter(|secret| !secret.is_empty()))
+        self.store.secret(inline, entry)
     }
 
     /// This device's key, made the first time it is asked for: never while there is one, also where
@@ -385,14 +442,58 @@ impl Held {
         let (mut file, at) = found?;
         let vault = self.store.vault.as_ref();
         let inline = if vault.is_some() { "" } else { secret };
+        let before = file.places[at].sign_in.take();
+        let before = before.filter(|before| before.kept.id == kept.id);
+        let is_new = before.is_none();
         file.places[at].sign_in = Some(SignIn {
             kept: kept.clone(),
             secret: inline.to_owned(),
+            sessions: before.and_then(|before| before.sessions),
         });
         file.places[at].left = false;
         self.write(&file)?;
         if let Some(vault) = vault {
             vault.set(&sign_in_entry(place), secret)?;
+            if is_new {
+                // One that stays names the sign-in that it was for, and is not used.
+                let _ = vault.delete(&lasting_entry(place));
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps these instead of those there are, unless that sign-in is over.
+    pub(crate) fn keep_lasting(
+        &self,
+        place: &str,
+        sign_in: &str,
+        all: &[Lasting],
+    ) -> Result<(), Trouble> {
+        let (mut file, at) = self.at(place)?;
+        let now = file.places[at].sign_in.as_mut();
+        let Some(now) = now.filter(|now| now.kept.id == sign_in) else {
+            return Ok(());
+        };
+        let (vault, entry) = (self.store.vault.as_ref(), lasting_entry(place));
+        if all.is_empty() {
+            if let Some(vault) = vault
+                && !vault.delete(&entry)?
+            {
+                return Err(io::Error::other("the Keychain cannot be reached.").into());
+            }
+            now.sessions = None;
+            return Ok(self.write(&file)?);
+        }
+        let all = AllLasting {
+            sign_in: sign_in.to_owned(),
+            sessions: all.to_vec(),
+        };
+        let text = talia_json::stringify(&serde_json::to_value(all).map_err(io::Error::from)?);
+        let inline = if vault.is_some() { "" } else { &*text };
+        now.sessions = Some(inline.to_owned());
+        self.write(&file)?;
+        if let Some(vault) = vault {
+            vault.set(&entry, &text)?;
         }
         Ok(())
     }
@@ -423,7 +524,9 @@ impl Held {
         let Some(vault) = &self.store.vault else {
             return Ok(());
         };
-        if vault.delete(&sign_in_entry(place))? {
+        let tokens = vault.delete(&sign_in_entry(place))?;
+        // This one also where the first stays.
+        if vault.delete(&lasting_entry(place))? && tokens {
             of.left = false;
             self.write(&file)?;
         }
@@ -601,6 +704,81 @@ mod tests {
         let left: Vec<_> = ring.open().expect("open").keys().cloned().collect();
         assert_eq!(left, [KEY_ENTRY]);
         drop(held);
+    }
+
+    fn lasting(machine: &str) -> Lasting {
+        Lasting {
+            environment_id: machine.to_owned(),
+            origin: "http://192.0.2.10:4773".to_owned(),
+            key: "a thumbprint".to_owned(),
+            token: "made-up session".into(),
+            until: 1,
+        }
+    }
+
+    /// In the file only where the sign-in is there, too.
+    #[test]
+    fn the_sessions_for_an_outage_lie_with_the_sign_in_and_go_with_it() {
+        for keychain in [false, true] {
+            let folder = tempfile::tempdir().expect("a folder");
+            let ring = Arc::new(Ring::default());
+            let mut store = Store::new(folder.path());
+            if keychain {
+                store = store.kept_in(ring.clone());
+            }
+            let held = store.hold_connect(Duration::ZERO).expect("the lock");
+            let count = |id: &str| store.lasting(PLACE, id).expect("read").len();
+            let is_kept = || {
+                let entries = ring.open().expect("open");
+                let is_in_ring = entries.values().any(|one| one.contains("made-up session"));
+                assert!(!is_in_ring || keychain);
+                let is_in_file = text(&store).contains("made-up session");
+                assert!(!is_in_file || !keychain);
+                is_in_ring || is_in_file
+            };
+            // Nobody is signed in.
+            held.keep_lasting(PLACE, "a", &[lasting("one")])
+                .expect("nothing to do");
+            assert_eq!(count("a"), 0);
+            held.keep(PLACE, &kept("a"), "tokens").expect("kept");
+            assert!(!is_kept());
+            let two = [lasting("one"), lasting("two")];
+            held.keep_lasting(PLACE, "a", &two).expect("kept");
+            assert!(is_kept());
+            assert!(store.lasting(PLACE, "a").expect("read") == two);
+            // The next tokens of the same sign-in leave them, and another sign-in has none of them.
+            held.keep(PLACE, &kept("a"), "the next").expect("kept");
+            assert_eq!((count("a"), count("b")), (2, 0));
+            held.keep_lasting(PLACE, "b", &[]).expect("nothing to do");
+            assert_eq!(count("a"), 2);
+            held.keep_lasting(PLACE, "a", &[]).expect("forgotten");
+            assert!(!is_kept() && count("a") == 0);
+
+            held.keep_lasting(PLACE, "a", &two).expect("kept");
+            held.keep(PLACE, &kept("b"), "others").expect("kept");
+            assert!(!is_kept() && count("b") == 0);
+            held.keep_lasting(PLACE, "b", &two).expect("kept");
+            held.forget(PLACE).expect("forgotten");
+            assert!(!is_kept() && count("b") == 0);
+        }
+    }
+
+    #[test]
+    fn a_locked_keychain_gives_up_the_sessions_for_an_outage_later() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let ring = Arc::new(Ring::default());
+        let store = Store::new(folder.path()).kept_in(ring.clone());
+        let held = store.hold_connect(Duration::ZERO).expect("the lock");
+        held.keep(PLACE, &kept("a"), "tokens").expect("kept");
+        held.keep_lasting(PLACE, "a", &[lasting("one")])
+            .expect("kept");
+        ring.lock(true);
+        assert!(store.lasting(PLACE, "a").is_err());
+        assert!(held.forget(PLACE).is_err());
+        assert!(store.lasting(PLACE, "a").expect("nobody").is_empty());
+        ring.lock(false);
+        held.clear(PLACE).expect("cleared");
+        assert!(ring.open().expect("open").is_empty());
     }
 
     #[test]

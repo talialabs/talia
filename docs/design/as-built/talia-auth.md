@@ -106,6 +106,49 @@ that does not renew. Whoever calls it must have checked the service's signature;
 - The label of the code becomes the session's in the list of clients, so the
   caller gives it: upstream's is its product's name.
 
+### While the account service is out (`outage.rs`)
+
+Not upstream's. A device that the service vouched for asks `POST /oauth/token` with its last
+session, over or not, and `connect_outage=1`; the same session row then goes on for ten minutes.
+All of it has to hold each time: the proof is new and by the session's key, neither session nor
+device was revoked, the link with Talia Connect is the one the service vouched by, the request did
+not come through the tunnel, less than 24 hours passed since the service asked for the code, and
+`ConnectOutage::is_out` finds the service out (`talia-connect` asks it). What the app says of the
+service does not count. The answer has `connect_outage_ends_in` in seconds.
+
+- `talia_connect_yes` has the time of the yes for each session. Only another code of the service
+  makes another one: no renewal, restart or short return of the service moves it.
+- A no that reaches this server (unlinked, taken out of the account, linked anew) ends all that goes
+  on so, at once (`ConnectCodes::linked_by`). Revoking here is as it always was.
+- The service answers: 409 `TaliaConnectIsThereError`, nothing gets longer, and the session ends at
+  its own time.
+- **It gives nobody access.** Such a session makes no code (for another device, for its own key, for a
+  link or an agent), approves no device or agent, gets no `relay:configure`, and does not have that
+  scope towards `talia-connect` (`Core::may_let_in`, `ClientSession`): 403 `TaliaConnectOutageError`.
+  Over the socket every method that needs `access:write` is refused but `peerLinks.unlink`
+  (`scopes::lets_in`); `GoingOn` has the sessions for that, also those a socket was opened with before.
+  It can take access away. Nor does it make, change or turn on a webhook, whose address starts agents from
+  the internet: `scheduledTasks.rotateWebhookToken`, an `upsert` with a webhook, and `setEnabled` with
+  `true`, for any task, since the call does not say whether it is a webhook's.
+- **It is over for the public tunnel** (`Core::is_over`, the one place): a request or a ticket that came
+  through it is refused, and a socket that was opened over it ends with the hour of the service and does
+  not move on to such a session. The signed addresses of files (about an hour) and of uploads (ten minutes)
+  ask for no session and work over the tunnel until their own time is over, as ever.
+- A socket of a session that the service vouched for looks at the time every half minute, also before that
+  goes on without the service: a machine that sleeps stops the wait and not the time.
+- The day is counted on a clock that does not go back (`Steady`, written down at every use). Steps
+  back of up to two minutes are added to the age. After a larger one every yes is forgotten and what
+  went on by it ends: nobody can say how long the machine slept.
+
+**Three limits.** (1) This server does not hear that one device was signed out; only the app does. An
+app that was changed to ignore that no is refused while the service answers, but gets in again if
+the service goes out once more within the 24 hours. (2) A clock that is set back while talia is off,
+or the machine asleep, to a time after the last one that was written down cannot be noticed. Whoever
+can do that controls the machine already. (3) Through such a session, as through any, a person can leave
+behind something that lasts longer: with a terminal (`talia pair`), an agent, or a scheduled task that runs
+at a time; and the list of the tasks shows the addresses of the webhooks that are there. The refusals close the
+direct ways, not these.
+
 ## Left out
 
 Each of these is refused, never half accepted:

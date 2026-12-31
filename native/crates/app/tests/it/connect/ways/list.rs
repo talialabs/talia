@@ -368,6 +368,24 @@ fn an_address_the_machine_tells_is_paired_directly() {
     until(&mut runtime, "the end of it", |_| !kept.exists());
 }
 
+/// What the machine gives without Talia Connect is not to last longer than that is out.
+#[test]
+fn nothing_is_paired_directly_while_talia_connect_is_out() {
+    for (scene, is_out) in [
+        ("connect-routes-found", false),
+        ("connect-routes-out", true),
+    ] {
+        let runtime = crate::scene(scene);
+        let button = "route-direct:http://192.168.1.20:3773";
+        let mut all = runtime.elements().into_iter();
+        let button = all.find(|one| one.key.as_deref() == Some(button));
+        let button = button.expect("the button");
+        assert_eq!(button.disabled, is_out, "{scene}");
+        let why = button.help.as_deref().expect("its help");
+        assert_eq!(why.starts_with("Talia Connect cannot be reached"), is_out);
+    }
+}
+
 /// Over an address that was paired directly no other can be paired, so there is no button that helps.
 #[test]
 fn a_refused_pairing_says_what_helps_where_nothing_can_be_paired() {

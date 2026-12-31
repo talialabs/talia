@@ -26,16 +26,53 @@ struct Refused {
 }
 
 fn missing(scope: Scope) -> RpcError {
+    let scope_name = scope.as_str();
+    let message = format!("The authenticated token is missing required scope: {scope_name}.");
+    refused(message, scope)
+}
+
+fn refused(message: String, scope: Scope) -> RpcError {
     let refused = Refused {
         tag: "EnvironmentAuthorizationError",
-        message: format!(
-            "The authenticated token is missing required scope: {}.",
-            scope.as_str()
-        ),
+        message,
         required: scope.into(),
     };
     serde_json::to_value(&refused)
         .map_or_else(|error| RpcError::Die(error.to_string()), RpcError::Fail)
+}
+
+/// Whether the call can give somebody access to this server, or takes a guard away from that. All
+/// of these need `access:write`, which to end a link needs too, but for the webhooks.
+pub(crate) fn lets_in(method: &str, payload: &Value) -> bool {
+    if opens_a_webhook(method, payload) {
+        return true;
+    }
+    let needs = table::scope_of(method).and_then(|scope| required(method, scope, payload));
+    method != "peerLinks.unlink" && needs.is_some_and(|needs| needs.contains(&Scope::AccessWrite))
+}
+
+/// Whether it can leave behind a webhook that works: an address that starts an agent for whoever
+/// knows it, over the tunnel too, for as long as the task is there. What a task that is turned on
+/// goes by is not said in the call, so none can be.
+fn opens_a_webhook(method: &str, payload: &Value) -> bool {
+    match method {
+        "scheduledTasks.rotateWebhookToken" => true,
+        "scheduledTasks.upsert" => {
+            let kind = payload.pointer("/schedule/type").and_then(Value::as_str);
+            !matches!(kind, Some("interval" | "fixed_time" | "once"))
+        }
+        "scheduledTasks.setEnabled" => payload.get("enabled") != Some(&Value::Bool(false)),
+        _ => false,
+    }
+}
+
+/// The refusal of such a call for a session that goes on without the account service (`outage.rs`).
+/// It has the shape of a missing scope, the one refusal that every method's client can read.
+pub(crate) fn without_service() -> RpcError {
+    let message = "Talia Connect cannot be reached, and this device is let in without it for now. \
+                   Until Talia Connect can be reached again it cannot give access, change a \
+                   webhook or turn a scheduled task on.";
+    refused(message.to_owned(), Scope::AccessWrite)
 }
 
 pub(crate) fn authorize(

@@ -14,7 +14,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum::routing::{MethodRouter, get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use talia_app::{BodyDeadline, Registry};
+use talia_app::{BodyDeadline, Registry, ViaTunnel};
 use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess, ServerAuthSessionMethod as Method,
@@ -26,7 +26,8 @@ use crate::check::TicketUse;
 use crate::connect_right::ConnectRight;
 use crate::core::{Descriptor, Issued, Verified, replayed};
 use crate::desktop;
-use crate::error::AuthError;
+use crate::dpop;
+use crate::error::{AuthError, Ended};
 use crate::links;
 use crate::request::{self, Source};
 use crate::rows::DeviceType;
@@ -359,6 +360,9 @@ struct TokenRequest {
     client_label: Option<TrimmedNonEmptyString>,
     client_device_type: Option<DeviceType>,
     client_os: Option<TrimmedNonEmptyString>,
+    /// `1`: talia's own app asks for the session to go on because it cannot reach the account
+    /// service (`outage.rs`).
+    connect_outage: Option<String>,
 }
 
 fn token_request(form: &[u8]) -> Option<TokenRequest> {
@@ -406,6 +410,9 @@ struct AccessToken {
     token_type: &'static str,
     expires_in: i64,
     scope: String,
+    /// In seconds, when the session goes on without the account service: when that ends for good.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    connect_outage_ends_in: Option<i64>,
 }
 
 /// Exchanges a pairing code for a token, or a token that renews for its next
@@ -435,8 +442,10 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
         None
     };
     let proven = proof.is_some();
+    let is_outage = request.connect_outage.as_deref() == Some("1");
     let answered = async {
         let auth = service.opened(FAILED)?;
+        let mut ends_in = None;
         let renewal = request.subject_token_type == ACCESS_TOKEN;
         let issued = if renewal {
             // Only a token bound to a key can be renewed.
@@ -448,12 +457,20 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                 let refusal = service.refuse(&error, FAILED);
                 return Err(answer::with_dpop_challenge(refusal, true));
             };
-            auth.write(move |core, tx| {
-                let token = request.subject_token.as_str();
-                let issued = core.renew_token(tx, token, &proof)?;
-                Ok((Some(issued), core.now()))
-            })
-            .await
+            let token = String::from(request.subject_token);
+            if is_outage {
+                let outlasted = outlasted(&service, auth, &parts, token, proof).await;
+                outlasted.map(|(issued, left, now)| {
+                    ends_in = Some(left / 1000);
+                    (Some(issued), now)
+                })
+            } else {
+                auth.write(move |core, tx| {
+                    let issued = core.renew_token(tx, &token, &proof)?;
+                    Ok((Some(issued), core.now()))
+                })
+                .await
+            }
         } else {
             let mut client = request::client(&parts);
             client.label = request.client_label.map(String::from);
@@ -506,12 +523,60 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             },
             expires_in: (issued.expires_at.millis() - now.millis()).max(0) / 1000,
             scope: scope.join(" "),
+            connect_outage_ends_in: ends_in,
         }))
     };
     match answered.await {
         Ok(response) => Ok(answer::not_stored(response)),
         Err(response) => Err(answer::not_stored(response)),
     }
+}
+
+/// The session of `token` goes on because the account service is out: with how long it can at
+/// most, in millis, and the time.
+async fn outlasted(
+    service: &Service,
+    auth: &Auth,
+    parts: &Parts,
+    token: String,
+    proof: dpop::Proof,
+) -> Result<(Issued, i64, DateTimeUtc), AuthError> {
+    if parts.extensions.get::<ViaTunnel>().is_some() {
+        return Err(AuthError::Invalid("not over the tunnel"));
+    }
+    let not_linked = || AuthError::Invalid("not linked with Talia Connect");
+    let outage = service.outage.get().ok_or_else(not_linked)?;
+    let link = outage.link().await.ok_or_else(not_linked)?;
+    let asked = (token.clone(), proof.clone(), link.clone());
+    let may = auth.write(move |core, tx| {
+        let (token, proof, link) = asked;
+        core.asks_to_outlast(tx, &token, &proof, &link)
+    });
+    if !may.await? {
+        return Err(AuthError::Ended(Ended::Expired));
+    }
+    // Only now, so that no stranger has this server ask.
+    let is_out = outage.is_out().await;
+    if outage.link().await.as_ref() != Some(&link) {
+        return Err(not_linked());
+    }
+    if !is_out {
+        return Err(AuthError::ServiceIsThere);
+    }
+    let by = link.clone();
+    let issued = auth.write(move |core, tx| {
+        let (issued, left) = core.outlast(tx, &token, &proof, &by)?;
+        Ok((issued, left, core.now()))
+    });
+    let issued = issued.await?;
+    // The link may have ended while that was written, and whoever ends what went by it been faster.
+    let now = outage.link().await;
+    if now.as_ref() != Some(&link) {
+        auth.write(move |core, tx| core.end_outlasting(tx, now.as_deref()))
+            .await?;
+        return Err(not_linked());
+    }
+    Ok(issued)
 }
 
 #[derive(Serialize)]

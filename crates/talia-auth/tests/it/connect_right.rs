@@ -373,6 +373,7 @@ async fn no_other_kind_of_session_is_given_it() {
         key: &key,
         label: "Talia Connect",
         ask: false,
+        link: "a link",
     };
     let code = server.connect.connect_code(device).await.unwrap();
     let proof = phone.proof(&server, "account", ("POST", TOKEN), None);

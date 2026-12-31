@@ -20,6 +20,7 @@ mod feature;
 mod files;
 mod http;
 mod links;
+mod outage;
 mod owners;
 mod request;
 mod rows;
@@ -43,6 +44,7 @@ pub use links::{
     Approver, CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller,
     McpClient,
 };
+pub use outage::ConnectOutage;
 pub use owners::{NoOwners, Owner, SessionOwners};
 pub use request::local_origin;
 pub use rows::{Client as ClientMetadata, DeviceType};

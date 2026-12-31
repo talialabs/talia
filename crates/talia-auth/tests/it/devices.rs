@@ -23,6 +23,7 @@ async fn asks(server: &Server, phone: &Phone, id: &str, ask: bool) -> Answer {
         key: &key,
         label: "Talia Connect",
         ask,
+        link: "a link",
     };
     let code = server.connect.connect_code(device).await.unwrap();
     let proof = phone.proof(server, id, TOKEN, None);
@@ -36,7 +37,7 @@ pub async fn gets_in(server: &Server, phone: &Phone, id: &str) -> String {
 }
 
 /// The session the phone got, and its token.
-async fn gets_in_with(server: &Server, phone: &Phone, id: &str) -> (String, String) {
+pub async fn gets_in_with(server: &Server, phone: &Phone, id: &str) -> (String, String) {
     let answer = asks(server, phone, id, false).await;
     assert_eq!(answer.status, 200, "{}", answer.body);
     let answer: Value = serde_json::from_str(&answer.body).unwrap();
@@ -65,7 +66,7 @@ pub async fn changed(server: &Server, session: &str, change: &'static str) {
     assert_eq!(changed.unwrap(), 1);
 }
 
-async fn minutes(server: &Server, minutes: u64) {
+pub async fn minutes(server: &Server, minutes: u64) {
     server.settled().await;
     let time = Duration::from_secs(60 * minutes);
     server.clock.advance(time).await;
@@ -73,9 +74,14 @@ async fn minutes(server: &Server, minutes: u64) {
 }
 
 /// The socket's task has looked at the rows and waits.
-async fn watched(server: &Server) {
+pub async fn watched(server: &Server) {
+    all_watched(server, 1).await;
+}
+
+/// The same of so many sockets.
+pub async fn all_watched(server: &Server, sockets: usize) {
     let waits = async {
-        while server.clock.sleepers() == 0 {
+        while server.clock.sleepers() < sockets {
             server.settled().await;
         }
     };
@@ -85,8 +91,22 @@ async fn watched(server: &Server) {
 }
 
 /// Only a failing test waits this long.
-async fn ends(socket: &Connection) {
+pub async fn ends(socket: &Connection) {
     tokio::time::timeout(Duration::from_secs(10), socket.ended.cancelled())
+        .await
+        .expect("the socket stayed open");
+}
+
+/// The same of a socket that ends by the time. It may have looked just before the time was moved, and
+/// looks again half a minute later.
+pub async fn runs_out(server: &Server, socket: &Connection) {
+    let ends = async {
+        while !socket.ended.is_cancelled() {
+            server.clock.advance(Duration::from_secs(5)).await;
+            server.settled().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), ends)
         .await
         .expect("the socket stayed open");
 }
@@ -114,7 +134,7 @@ async fn a_device_that_signs_in_again_keeps_its_socket() {
 
     // Nobody signed in again this time.
     minutes(&server, 50).await;
-    ends(&socket).await;
+    runs_out(&server, &socket).await;
 }
 
 #[tokio::test]
@@ -147,7 +167,7 @@ async fn a_socket_does_not_go_on_with_somebody_else_or_with_fewer_rights() {
         changed(&server, &second, change).await;
         assert!(!socket.ended.is_cancelled(), "{change}");
         minutes(&server, 10).await;
-        ends(&socket).await;
+        runs_out(&server, &socket).await;
     }
 }
 

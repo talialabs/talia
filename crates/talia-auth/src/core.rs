@@ -27,6 +27,7 @@ use crate::desktop;
 use crate::dpop::{self, Failure};
 use crate::error::{AuthError, Ended, Result};
 use crate::feature::Setup;
+use crate::outage::{GoingOn, Steady};
 use crate::request::{self, CookieNames};
 use crate::rows::{self, Client, Link, Session};
 use crate::scopes;
@@ -75,6 +76,8 @@ struct Grant {
     subject: String,
     scopes: Vec<Scope>,
     label: Option<String>,
+    /// The code, for one that is written down.
+    code: Option<String>,
 }
 
 /// Which ways in this server offers (`ServerAuthDescriptor`).
@@ -98,6 +101,9 @@ pub(crate) struct Core {
     pub cookies: CookieNames,
     pub descriptor: Descriptor,
     pub changes: Changes,
+    /// The clock of [`crate::outage`].
+    pub steady: Steady,
+    pub going_on: GoingOn,
     /// Where the proofs used are written down.
     pub secrets: PathBuf,
     /// When the old ones were last removed, in millis.
@@ -124,6 +130,8 @@ pub(crate) struct Verified {
     /// (`connect_right.rs`). Nobody writes that down: a token says for good what its session was
     /// made with, a renewed one too, and nothing but that press adds to the row.
     pub pressed: bool,
+    /// Whether it goes on without the account service (`outage.rs`).
+    pub without_service: bool,
 }
 
 impl Verified {
@@ -266,8 +274,10 @@ impl Core {
         if (!row_decides && token_expires_at <= now) || row.expires_at <= now {
             return Err(AuthError::Ended(Ended::Expired));
         }
+        let without_service = self.is_without_service(conn, &row)?;
         let has = |scopes: &[Scope]| scopes.contains(&Scope::RelayConfigure);
         Ok(Verified {
+            without_service,
             pressed: has(&row.scopes) && !has(&claims.scopes),
             id: row.id,
             subject: claims.sub.clone(),
@@ -300,7 +310,9 @@ impl Core {
             return Err(AuthError::Invalid("expired ticket"));
         }
         let row = live(conn, claims.sid.as_str(), now)?;
+        let without_service = self.is_without_service(conn, &row)?;
         let session = refuse_agents(Verified {
+            without_service,
             // A ticket does not say it. No route that takes one hands anything on.
             pressed: row.scopes.contains(&Scope::RelayConfigure),
             id: row.id,
@@ -421,6 +433,7 @@ impl Core {
                 .map_or(token_expires_at, |window| later(now, window)),
             last_connected_at: None,
             revoked_at: None,
+            without_service_until: None,
         };
         let id = session.id.clone();
         let token = self.signer.sign(&SessionClaims {
@@ -477,6 +490,7 @@ impl Core {
                 subject: desktop::SUBJECT.to_owned(),
                 scopes: scopes::administrative(),
                 label: None,
+                code: None,
             });
         }
         let credential = code_as_issued(credential);
@@ -493,6 +507,7 @@ impl Core {
             subject: link.subject,
             scopes: link.scopes,
             label: link.label,
+            code: Some(link.id),
         })
     }
 
@@ -636,14 +651,20 @@ impl Core {
             let ended = ended.into_iter().map(Change::SessionRemoved).collect();
             self.announce(tx, ended);
         }
+        let vouched = { link.code }.filter(|_| link.subject == CONNECT_SUBJECT);
+        let vouched = vouched.zip(key.clone());
         let kind = IssueKind {
             lifetime: proof.map(|_| BOUND_TTL),
             window: renewing.map(|_| RENEWAL_WINDOW),
             key,
             ..IssueKind::default()
         };
-        self.issue_as(tx, method, link.subject, scopes, client, None, kind)
-            .map(Some)
+        let issued = self.issue_as(tx, method, link.subject, scopes, client, None, kind)?;
+        if let Some((code, key)) = vouched {
+            let session = self.signer.session(&issued.token)?.sid;
+            self.yes_is_of(tx, &code, session.as_str(), &key)?;
+        }
+        Ok(Some(issued))
     }
 
     /// A new token for a session that renews, asked for with its last one,
@@ -668,11 +689,7 @@ impl Core {
         }
         let expires_at = later(now, BOUND_TTL);
         let method = claims.method;
-        let token = self.signer.sign(&SessionClaims {
-            iat: claim(now),
-            exp: claim(expires_at),
-            ..claims
-        })?;
+        let token = self.signed_again(token, now, expires_at)?;
         let change = self.listed(tx, &row.id)?;
         self.announce(tx, change.into_iter().collect());
         Ok(Issued {
@@ -680,6 +697,20 @@ impl Core {
             method,
             scopes: row.scopes,
             expires_at,
+        })
+    }
+
+    /// `token` with another life.
+    pub(crate) fn signed_again(
+        &self,
+        token: &str,
+        now: DateTimeUtc,
+        expires_at: DateTimeUtc,
+    ) -> Result<String> {
+        self.signer.sign(&SessionClaims {
+            iat: claim(now),
+            exp: claim(expires_at),
+            ..self.signer.session(token)?
         })
     }
 
@@ -779,7 +810,7 @@ impl Core {
         label: Option<String>,
         proof_key: Option<String>,
     ) -> Result<Code> {
-        live(tx, caller, self.now())?;
+        self.may_let_in(tx, caller)?;
         let credential = format!("{}-{}", approval_prefix(access), self.random_code());
         let subject = format!("{APPROVAL_SUBJECT}{}", access.as_str());
         let scopes = crate::links::scopes_of(access);
@@ -841,7 +872,7 @@ impl Core {
         label: Option<String>,
         proof_key: Option<String>,
     ) -> Result<Code> {
-        live(tx, caller, self.now())?;
+        self.may_let_in(tx, caller)?;
         let credential = self.random_code();
         let subject = PAIRING_SUBJECT;
         self.insert_code(tx, credential, subject, scopes, label, None, proof_key)
@@ -952,9 +983,20 @@ impl Core {
     pub(crate) fn listed(&self, conn: &Connection, id: &str) -> Result<Option<Change>> {
         let connected = self.changes.is_connected(id);
         let now = self.now();
-        Ok(rows::session(conn, id)?
-            .filter(|row| row.revoked_at.is_none() && (connected || row.expires_at > now))
+        let session = rows::session(conn, id)?
+            .filter(|row| row.revoked_at.is_none() && (connected || row.expires_at > now));
+        let session = session.map(|session| self.with_end(conn, session));
+        Ok(session
+            .transpose()?
             .map(|session| Change::SessionUpserted { session, connected }))
+    }
+
+    /// With how long it goes on without the account service, if it does.
+    fn with_end(&self, conn: &Connection, mut session: Session) -> Result<Session> {
+        if session.subject == CONNECT_SUBJECT {
+            session.without_service_until = self.goes_on_until(conn, &session.id)?;
+        }
+        Ok(session)
     }
 
     pub(crate) fn socket_opened(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<()> {
@@ -995,9 +1037,9 @@ impl Core {
                 .into_iter()
                 .map(|session| {
                     let connected = connected.contains(&session.id);
-                    (session, connected)
+                    Ok((self.with_end(conn, session)?, connected))
                 })
-                .collect();
+                .collect::<Result<_>>()?;
         sessions.sort_by_key(|(session, connected)| {
             (
                 !session.scopes.contains(&Scope::AccessWrite),

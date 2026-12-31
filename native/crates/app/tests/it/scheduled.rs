@@ -898,6 +898,26 @@ fn a_rotation_asks_first_and_says_a_refusal() {
     assert_eq!(disabled(&runtime, "webhook-rotate"), Some(false));
 }
 
+/// Its address would last longer than what the machine lets this device in for. Another schedule may stay.
+#[test]
+fn no_webhook_is_made_or_changed_while_talia_connect_is_out() {
+    let why = talia_native_client::webhook::WITHOUT_CONNECT;
+    for (name, is_out) in [
+        ("scheduled-webhook", false),
+        ("scheduled-webhook-out", true),
+    ] {
+        let mut runtime = scene_timed(name, goes_on);
+        settle(&mut runtime);
+        assert_eq!(said(&runtime).contains(why), is_out, "{name}");
+        for button in ["webhook-rotate", "task-form-save"] {
+            assert_eq!(disabled(&runtime, button), Some(is_out), "{name} {button}");
+        }
+        click(&mut runtime, "task-form-at-time");
+        assert!(!said(&runtime).contains(why), "{name}");
+        assert_eq!(disabled(&runtime, "task-form-save"), Some(false), "{name}");
+    }
+}
+
 #[test]
 fn a_tasks_thread_opens_from_its_row() {
     let mut runtime = shown();

@@ -94,6 +94,8 @@ pub(crate) enum Direct {
     Can,
     /// Another one is being paired.
     Waits,
+    /// The machine lets this device in without Talia Connect for now, and gives it nothing lasting.
+    Out,
     /// It is being paired.
     Now,
 }
@@ -140,6 +142,7 @@ impl App {
                 Some(now) if now == found.origin => Direct::Now,
                 _ if !pairs || waits || is_done => Direct::No,
                 Some(_) => Direct::Waits,
+                None if self.without_connect(id).is_some() => Direct::Out,
                 None => Direct::Can,
             }
         };

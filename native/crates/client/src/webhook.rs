@@ -10,6 +10,11 @@ use url::{Host, Url};
 use crate::access::Secret;
 
 pub const ROTATE: &str = "scheduledTasks.rotateWebhookToken";
+/// Said where a webhook would be made or changed while Talia Connect is out: its address would let
+/// somebody start an agent for longer than the machine lets this device in.
+pub const WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this machine lets this \
+    device in without it for now. Webhooks cannot be made or changed from here until Talia Connect \
+    can be reached again.";
 /// What the prompt of a task becomes when a webhook is chosen before anything is written.
 pub const DEFAULT_PROMPT: &str = "Handle this webhook:\n{{body}}";
 pub const MAX_FILTERS: usize = 16;

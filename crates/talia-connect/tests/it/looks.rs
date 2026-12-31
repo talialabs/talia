@@ -18,13 +18,13 @@ const NO_TALIA: Endpoint = Endpoint::Status {
     status: 502,
     cloudflare: None,
 };
-const WELL: Endpoint = Endpoint::Status {
+pub const WELL: Endpoint = Endpoint::Status {
     status: 200,
     cloudflare: None,
 };
 
 /// A server whose address answers so, before it starts.
-async fn a_server(endpoint: Endpoint) -> Linked {
+pub async fn a_server(endpoint: Endpoint) -> Linked {
     let server = Linked::new(ID, &[3; 32], descriptor(ID)).await;
     server.has_ids();
     server.connect("before");
@@ -38,7 +38,7 @@ async fn a_server(endpoint: Endpoint) -> Linked {
     server
 }
 
-async fn started(server: &mut Linked) -> Listens {
+pub async fn started(server: &mut Linked) -> Listens {
     server.start().await;
     server.listens().await
 }
@@ -49,7 +49,7 @@ fn answers() -> Vec<Value> {
     recorded["steps"][0]["answers"].as_array().unwrap().clone()
 }
 
-async fn run(server: &Linked, person: Person, command: Command) -> Result<String, String> {
+pub async fn run(server: &Linked, person: Person, command: Command) -> Result<String, String> {
     let state = server.path("");
     let (service, clock) = (&server.service, &server.clock);
     told(service, clock, state, person, command, nothing_typed()).await

@@ -5,6 +5,9 @@
 //! The session is bound to this device's key, lasts an hour, is only in memory, and is had anew
 //! ahead of its end: an open socket goes on with the next session of the same key.
 //!
+//! While the account service is out, the machine goes on letting this device in for a while at the
+//! addresses that it told itself ([`super::outage`]).
+//!
 //! At an address that this device was paired with directly the machine itself gives the next session
 //! for the last one, so the account service is not needed there ([`Direct`]). That one is kept.
 
@@ -19,13 +22,15 @@ use tokio::sync::watch;
 use super::World;
 use super::account::{Account, SignIn, account_read, lock};
 use super::device::DeviceKey;
+use super::outage::{DAY, Without};
 use super::proof::{BadKey, Key, device_code};
-use super::refusal::{Kind, Refusal};
+use super::refusal::{Heard, Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
 use crate::failure::{Cause, Hop, Stop};
 use crate::http;
 use crate::keys::{Keys, OTHER_SERVER};
 use crate::routes::Found;
+use crate::store::connect::Lasting;
 use crate::store::{Direct, Token};
 use crate::time::Millis;
 use crate::transport::{Over, Trust};
@@ -35,6 +40,8 @@ use crate::wire::Environment;
 const EARLY: Millis = 60 * 1000;
 /// How long all of it may take, as upstream (`authorization/service.ts`).
 pub(super) const PATIENCE: Duration = Duration::from_secs(30);
+/// How long of that is for the account service, where the machine can go on without it.
+const SERVICE_PATIENCE: Duration = Duration::from_secs(15);
 /// Between two tries to renew, at least.
 pub(super) const PAUSE: Duration = Duration::from_secs(5);
 /// A computer that slept notices a session's end this much later at most: a pause does not count
@@ -124,6 +131,8 @@ pub(crate) struct Pass {
     world: World,
     given_at: Millis,
     expires_at: Millis,
+    /// Set where the machine gave it while the account service was out.
+    without: Option<Without>,
 }
 
 impl Pass {
@@ -144,6 +153,7 @@ impl Pass {
             world: device.world().clone(),
             given_at,
             expires_at: given_at.saturating_add(HOUR),
+            without: None,
         }
     }
 
@@ -213,6 +223,9 @@ pub(super) struct Given {
     /// What it may do, with a space between.
     #[serde(default)]
     pub(super) scope: String,
+    /// In seconds, where it was given without the account service: when that is over.
+    #[serde(default)]
+    pub(super) connect_outage_ends_in: Option<i64>,
 }
 
 impl Given {
@@ -229,6 +242,11 @@ impl std::fmt::Debug for Machine {
             .field("environment_id", &self.0.environment_id)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether the machine can let this device in while the account service is out.
+fn can_go_on(there: &Environment) -> bool {
+    there.capabilities.connect_outage_renewal == Some(true)
 }
 
 pub(super) fn not_let() -> Refusal {
@@ -382,13 +400,35 @@ impl Machine {
         }
     }
 
+    /// Whether nobody has said no since the machine gave `pass` without the account service.
+    fn holds(&self, pass: &Pass) -> bool {
+        let outage = &self.0.account.inner().outage;
+        { pass.without }.is_none_or(|without| outage.holds(&self.0.environment_id, without))
+    }
+
+    /// Waits until there is a no to the session, where that was given without the service.
+    async fn refused(&self) {
+        let mut noes = self.0.account.inner().outage.noes();
+        loop {
+            noes.borrow_and_update();
+            let pass = lock(&self.0.pass).clone();
+            let is_over = pass.is_some_and(|pass| !self.holds(&pass));
+            if is_over {
+                return;
+            }
+            // The account is held here: its sender does not go.
+            let _ = noes.changed().await;
+        }
+    }
+
     /// The session, if there is one that is good for a while. None is given once the person has
     /// signed out.
     fn held(&self) -> Result<Option<Pass>, Refusal> {
         let mut pass = lock(&self.0.pass);
         self.may_be_sent().inspect_err(|_| *pass = None)?;
         let now = self.now();
-        Ok(pass.clone().filter(|pass| pass.is_good(now)))
+        // One that was refused stays until there is another: whoever is connected with it looks.
+        Ok({ pass.clone() }.filter(|pass| pass.is_good(now) && self.holds(pass)))
     }
 
     /// What opens the machine: the session there is, or a new one.
@@ -405,6 +445,10 @@ impl Machine {
         let mut pass = lock(&self.0.pass);
         self.may_be_sent().inspect_err(|_| *pass = None)?;
         let given = given?;
+        if !self.holds(&given) {
+            let words = "Talia Connect does not let this device in to this machine any more.";
+            return Err(Refusal::new(Kind::Later, words));
+        }
         lock(&self.0.origin).clone_from(&given.origin);
         *pass = Some(given.clone());
         Ok(given)
@@ -478,11 +522,104 @@ impl Machine {
             }
         };
         let there = self.who_is_there(&origin).await?;
-        let credential = match way {
-            Some(credential) => credential,
-            None => inner.way(self.0.turn, id).await?.credential,
+        let Some(credential) = way else {
+            let mut way = std::pin::pin!(inner.way(self.0.turn, id));
+            // Many requests can wait here that nobody answers. A machine that can go on without the
+            // service is asked after a while, and on a slow line the service has the rest of the time.
+            let way = if can_go_on(&there) {
+                match tokio::time::timeout(SERVICE_PATIENCE, &mut way).await {
+                    Ok(way) => way,
+                    Err(_) => match self
+                        .goes_on(origin.clone(), &there, Refusal::silent())
+                        .await
+                    {
+                        Ok(given) => return Ok(given),
+                        Err(_) => way.await,
+                    },
+                }
+            } else {
+                way.await
+            };
+            return match way {
+                Ok(way) => self.vouched(origin, &there, &way.credential).await,
+                Err(refusal) => self.goes_on(origin, &there, refusal).await,
+            };
         };
         self.redeem(origin, &there, &credential).await
+    }
+
+    /// A session at an address that the machine told itself, for a yes of the account service. It is
+    /// kept for when the service is out.
+    async fn vouched(
+        &self,
+        origin: String,
+        there: &Environment,
+        credential: &str,
+    ) -> Result<Pass, Refusal> {
+        let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
+        let there_at = origin.clone();
+        let given = self.redeem(origin, there, credential).await;
+        match &given {
+            Ok(given) if can_go_on(there) => {
+                let session = Lasting {
+                    environment_id: id.clone(),
+                    origin: given.origin.clone(),
+                    key: given.key.thumbprint().to_owned(),
+                    token: given.token.clone(),
+                    until: given.given_at.saturating_add(DAY),
+                };
+                inner.vouched(self.0.turn, session);
+            }
+            Err(no) if no.kind() == Kind::Unapproved => {
+                inner.turned_down(self.0.turn, id, &there_at);
+            }
+            _ => {}
+        }
+        given
+    }
+
+    /// The next session while the account service is out, for the last one that it vouched for. The
+    /// machine finds out itself whether it is out. In every other case `refusal` stands.
+    async fn goes_on(
+        &self,
+        origin: String,
+        there: &Environment,
+        refusal: Refusal,
+    ) -> Result<Pass, Refusal> {
+        let (inner, id, turn) = (self.0.account.inner(), &self.0.environment_id, self.0.turn);
+        if refusal.heard != Some(Heard::Out) || !can_go_on(there) {
+            return Err(refusal);
+        }
+        let Ok(key) = inner.key().await else {
+            return Err(refusal);
+        };
+        let at = (&*origin, key.thumbprint());
+        let Some((session, since)) = inner.lasting(turn, id, at).await else {
+            return Err(refusal);
+        };
+        let there_at = origin.clone();
+        let mut fields = session.token.renewal().to_vec();
+        fields.push(("connect_outage", "1"));
+        match self.exchange(origin, there, &fields).await {
+            Ok((mut given, ends_in)) => {
+                let left = ends_in.map(|seconds| seconds.saturating_mul(1000));
+                let until = left.map_or(session.until, |left| given.given_at.saturating_add(left));
+                given.without = Some(Without { since });
+                if self.holds(&given) {
+                    inner.goes_on(turn, id, Some(until));
+                }
+                Ok(given)
+            }
+            Err(no) if no.bad_token || no.kind() == Kind::Unapproved => {
+                inner.turned_down(turn, id, &there_at);
+                Err(refusal)
+            }
+            // It cannot be reached now, or finds the service where this device does not.
+            Err(_) => {
+                inner.goes_on(turn, id, None);
+                Err(refusal)
+            }
+        }
     }
 
     /// Asks the machine at this address who it is. Nothing else is sent before that is known.
@@ -516,7 +653,7 @@ impl Machine {
         credential: &str,
     ) -> Result<Pass, Refusal> {
         let fields = http::redeeming(credential);
-        self.exchange(origin, there, &fields).await
+        Ok(self.exchange(origin, there, &fields).await?.0)
     }
 
     /// The session that pairing with this address gave, or the next one, which the machine gives for
@@ -534,11 +671,12 @@ impl Machine {
                 // It is not known here: one that is refused is renewed.
                 given_at: 0,
                 expires_at: way.expires_at,
+                without: None,
             });
         }
         let there = self.who_is_there(&origin).await?;
         let given = self.exchange(origin, &there, &way.token.renewal()).await;
-        let given = given.map_err(|mut refusal| {
+        let (given, _) = given.map_err(|mut refusal| {
             if refusal.bad_token {
                 refusal.kind = Kind::NotTaken;
             }
@@ -588,7 +726,10 @@ impl Machine {
             let words = format!("The machine could not issue a pairing code: {why}");
             Refusal::new(Kind::Later, words)
         };
-        let code = code.map_err(|error| no_code(&error))?;
+        let code = code.map_err(|error| match error {
+            http::HttpError::WithoutConnect => Refusal::new(Kind::Later, error.to_string()),
+            error => no_code(&error),
+        })?;
         let code: Code =
             serde_json::from_slice(&code).map_err(|_| no_code(&"its answer cannot be read."))?;
         let given = match goes_on() {
@@ -655,13 +796,14 @@ impl Machine {
         Ok(())
     }
 
-    /// Asks the machine at `origin`, which said that it is this one, for a session with `fields`.
+    /// Asks the machine at `origin`, which said that it is this one, for a session with `fields`. The
+    /// second is what it says of when it lets this device in no longer without the account service.
     async fn exchange(
         &self,
         origin: String,
         there: &Environment,
         fields: &[(&str, &str)],
-    ) -> Result<Pass, Refusal> {
+    ) -> Result<(Pass, Option<i64>), Refusal> {
         let inner = self.0.account.inner();
         let world = &inner.asker.world;
         let trust = &self.trust(&inner.asker.trust);
@@ -693,13 +835,15 @@ impl Machine {
             .at(Stop::at(Hop::Machine).cause(Cause::InvalidResponse))
         })?;
         let pass = Pass::new(&origin, given.access_token.into(), &inner.device, key);
-        Ok(pass.lasting(given.expires_in))
+        Ok((pass.lasting(given.expires_in), given.connect_outage_ends_in))
     }
 
     /// Waits until this address of the machine is not to be used any more: [`Machine::signed_out`],
-    /// or the yes to it is taken back.
+    /// or the yes to it is taken back, or it was only let in without the account service and there
+    /// was a no.
     pub(crate) async fn over(&self) {
         tokio::select! {
+            () = self.refused() => {}
             () = self.signed_out() => {}
             () = self.taken_back() => {}
         }

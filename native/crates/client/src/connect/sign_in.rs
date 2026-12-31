@@ -100,6 +100,11 @@ impl Failure {
             Self::Late | Self::Denied | Self::NoPort | Self::Unkept(_) => Stop::at(Hop::Device),
         }
     }
+
+    /// Whether the sign-in service does not answer, or is itself broken.
+    pub(super) fn is_outage(&self) -> bool {
+        matches!(self, Self::Unreachable | Self::Silent | Self::Failing(_))
+    }
 }
 
 impl From<NoAnswer> for Failure {
