@@ -276,8 +276,10 @@ impl Film {
             self.begins.set(None);
             self.player().play();
         }
-        if matches!(self.look.found.get(), Some(None)) {
-            return Some(self.player());
+        if matches!(self.look.found.get(), Some(None)) && self.there().is_none() {
+            // Nothing of it is drawn anew until it says something, and a player that is not drawn
+            // reads nothing by itself: the video would stay black.
+            self.player().0.preload();
         }
         self.there()
     }
