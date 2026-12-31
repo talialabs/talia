@@ -10,6 +10,7 @@ use serde::Deserialize;
 use url::Url;
 
 use crate::http::HttpError;
+use crate::internet::Witness;
 use crate::store::Store;
 use crate::transport::Trust;
 
@@ -212,7 +213,7 @@ pub fn look(list: &str, this: &str, download: &str) -> Result<Option<Newer>, Loo
         .enable_all()
         .build()
         .map_err(|_| LookError::Unreachable)?;
-    let trust = Trust::default();
+    let trust = Trust::default().asking(Some(Witness::Releases));
     let answer = runtime.block_on(crate::http::public(&url, &trust, "talia", LARGEST_LIST));
     // Dropping the runtime would wait for a name lookup that is still under way.
     runtime.shutdown_background();

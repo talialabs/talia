@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::{Forward, Told, Why};
 use talia_native_client::{Action, Client, Event};
 use talia_native_testing::{Home, PATIENCE, Server, call};
@@ -63,6 +64,47 @@ async fn get(port: u16) -> String {
     };
     let answer = tokio::time::timeout(PATIENCE, answer).await;
     answer.expect("an end").unwrap_or_default()
+}
+
+/// What a program of this computer does while the server is away for a moment, as in a restart or on
+/// another network: it gets its answer late, not a closed connection.
+#[tokio::test]
+async fn a_connection_made_while_the_server_is_away_waits_for_it() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    let port = program().await;
+    let (wake, mut woke) = mpsc::unbounded_channel();
+    let client = Client::start(session, move || {
+        let _ = wake.send(());
+    });
+    let mut client = client.expect("a thread");
+    forward(&client, 1, Forward::Unprobed(port));
+    let Told::Listening(local) = told(&mut client, &mut woke, 1).await else {
+        panic!("not listening");
+    };
+    assert_eq!(get(local).await, "HTTP/1.0 200 OK\r\n\r\nhello");
+
+    let at = server.port();
+    server.kill().await;
+    crate::until(&mut client, "a lost connection", |view| {
+        matches!(view.connection, State::Waiting { .. })
+    })
+    .await;
+    let waits = tokio::spawn(get(local));
+    // Long enough for one that is closed at once.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!waits.is_finished(), "it was closed");
+    let server = Server::start(&home, at).await;
+    client.act(Action::RetryNow);
+    // A slow machine may need longer than such a connection is held. The next one is served then.
+    let mut answer = waits.await.expect("an end");
+    if answer.is_empty() {
+        answer = get(local).await;
+    }
+    assert_eq!(answer, "HTTP/1.0 200 OK\r\n\r\nhello");
+    server.kill().await;
 }
 
 fn forward(client: &Client, number: u64, forward: Forward) {

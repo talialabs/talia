@@ -200,6 +200,7 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
                 .child(words(look, name).color(look.title))
         })
     };
+    let away = { screen.why_in_short() }.map(|why| warning(&icons::CLOUD, look.waiting, why));
     let branch = it
         .branch
         .clone()
@@ -272,6 +273,7 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
         .children(step)
         .children(project)
         .children(machine)
+        .children(away)
         .children(branch)
         .children(worktree)
         .children(pressure)

@@ -1283,6 +1283,219 @@
    "notTaken": []
   },
   {
+   "name": "a farther one that answered does not wait for home",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 100
+    }
+   ],
+   "after": 100,
+   "up": "https://desk.tail1234.ts.net",
+   "notTaken": []
+  },
+  {
+   "name": "nor for the one at home that worked last",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": 100,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {
+    "first": "http://192.168.1.10:3773"
+   },
+   "tried": [
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 200
+    }
+   ],
+   "after": 200,
+   "up": "https://desk.tail1234.ts.net",
+   "notTaken": []
+  },
+  {
+   "name": "nor for two at home",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "http://10.0.0.7:3773",
+     "check": 900,
+     "connect": "up"
+    },
+    {
+     "way": "https://desk.example.com",
+     "check": 200,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "https://desk.example.com",
+     "after": 300
+    }
+   ],
+   "after": 300,
+   "up": "https://desk.example.com",
+   "notTaken": []
+  },
+  {
+   "name": "home is there as soon",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 100,
+     "connect": "up"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": 100,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 100
+    }
+   ],
+   "after": 100,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "home is there later than that",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 200,
+     "connect": "up"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 100
+    }
+   ],
+   "after": 100,
+   "up": "https://desk.tail1234.ts.net",
+   "notTaken": []
+  },
+  {
+   "name": "a farther one that is another machine",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 300,
+     "connect": "up"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": 0,
+     "connect": "up",
+     "other": true
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 300
+    }
+   ],
+   "after": 300,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "a farther one has its whole time",
+   "ways": [
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": 300,
+     "connect": "up"
+    },
+    {
+     "way": "https://desk.example.com",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 300
+    }
+   ],
+   "after": 300,
+   "up": "https://desk.tail1234.ts.net",
+   "notTaken": []
+  },
+  {
    "name": "the late ones as they come",
    "ways": [
     {

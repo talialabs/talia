@@ -60,6 +60,11 @@ The same for the menu and the select, held by `crates/parts/tests/menu.rs`:
 
     node web-menus.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The same for a dialog and a question (`crates/parts/tests/dialog.rs`), in a usual window, a narrow and
+a low one:
+
+    node web-dialog.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
 For the eye, the states of the switch and the checkbox beside the web app's own:
 
     node web-states.mjs --repo <web app checkout> --out <directory>

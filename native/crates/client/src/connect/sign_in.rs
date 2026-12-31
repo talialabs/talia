@@ -31,6 +31,7 @@ use tokio::task::JoinSet;
 use super::web::{Answer, By, NoAnswer, Sent, ask};
 use super::{Place, World};
 use crate::failure::{Class, Hop, Stop};
+use crate::internet::Witness;
 use crate::store::connect::Trouble;
 use crate::time::Millis;
 use crate::transport::Trust;
@@ -300,10 +301,16 @@ pub(super) struct Asker {
 }
 
 impl Asker {
+    /// For what goes to the service and its sign-in, and to no machine.
+    pub(super) fn trust(&self) -> Trust {
+        let witness = self.place.is_talias().then_some(Witness::Connect);
+        self.trust.asking(witness)
+    }
+
     async fn ask(&self, what: &str, fields: &[(&str, &str)]) -> Result<Answer, NoAnswer> {
         let address = format!("{}/oauth/{what}", self.place.sign_in);
         let form = Sent::Form(fields);
-        ask(&self.trust, Method::POST, &address, By::Nobody, form).await
+        ask(&self.trust(), Method::POST, &address, By::Nobody, form).await
     }
 
     /// What was granted. A renewal says less than a sign-in: what it leaves out stays as `before`.

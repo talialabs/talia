@@ -851,7 +851,7 @@ impl Inner {
                 token,
                 proof: shown.as_ref().ok().map(|shown| &*shown.proof),
             };
-            let trust = &self.asker.trust;
+            let trust = &self.asker.trust();
             let answer = ask(trust, Method::POST, &address, by, Sent::Json(&body)).await;
             // Read also when the person has signed out by now: there is a link.
             let answer = answer.map_err(|no| (Failure::from(no.of_service()), true))?;
@@ -910,7 +910,7 @@ impl Inner {
                 token,
                 proof: shown.as_ref().ok().map(|shown| &*shown.proof),
             };
-            let trust = &self.asker.trust;
+            let trust = &self.asker.trust();
             match ask(trust, Method::DELETE, &address, by, Sent::Nothing).await {
                 Ok(answer) if answer.is_yes() => match answer.json::<Taken>() {
                     Some(taken) => return Ok(taken.ok),

@@ -835,7 +835,8 @@ fn a_message_sent_in_a_side_chat_stands_there_at_once() {
     let stands = |runtime: &Runtime<App>| {
         let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
         let theirs = main_of(runtime).rows.iter().map(|entry| &entry.row);
-        let here = |row: &Row| matches!(row, Row::Item(item) if item.id == sent.id);
+        let here =
+            |row: &Row| matches!(row, Row::Item(item) if item.message.as_ref() == Some(&sent.id));
         assert!(!theirs.into_iter().any(here));
         chat.rows.iter().any(here)
     };

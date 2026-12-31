@@ -6,9 +6,10 @@ use std::sync::Arc;
 use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::conversation::Loaded;
-use talia_native::app::{App, Main};
+use talia_native::app::{self, App, Main};
 use talia_native::viewer_scenes::serve;
 use talia_native_client::connection;
+use talia_native_client::devices::component;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
 use talia_native_client::timeline::Row;
@@ -17,7 +18,7 @@ use talia_native_client::{Action, Event, Refusal};
 use crate::attached_words::told;
 use crate::forks::side_faults::{self, ASIDE, item, side_scene};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{beside, enter, scene, settle};
+use crate::{beside, enter, goes_on, later, scene, scene_timed, settle};
 
 fn command(key: Key) -> KeyEvent {
     let mut event = KeyEvent::from(key);
@@ -128,7 +129,7 @@ fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView)) {
 }
 
 /// The server's own row of a message, under an id of its own.
-fn row_of(view: &mut ThreadView, id: &str, message: &Outgoing) {
+pub(crate) fn row_of(view: &mut ThreadView, id: &str, message: &Outgoing) {
     let kind = Kind::User {
         steer: None,
         text: message.text.clone(),
@@ -158,6 +159,26 @@ fn pair(id: &str, words: &str) -> (String, String) {
     (id.to_owned(), words.to_owned())
 }
 
+/// Our own row of it has the name that the server gives it.
+fn mine(message: &Outgoing, words: &str) -> (String, String) {
+    pair(&row_id(message), words)
+}
+
+fn row_id(message: &Outgoing) -> String {
+    format!("turn-item:message:{}", component(&message.id))
+}
+
+/// The messages on their way have been so for half a second.
+fn takes_long(runtime: &mut Runtime<App>) {
+    for _ in 0..2 {
+        runtime.update(|app, tx| {
+            app::poll(app, 0.0, tx);
+        });
+        later(0.5);
+    }
+    settle(runtime);
+}
+
 fn open(runtime: &mut Runtime<App>, thread: &str) {
     runtime.update(|app, _| app.main_mut().expect("paired").open_thread(thread));
     settle(runtime);
@@ -179,24 +200,20 @@ fn a_sent_message_stands_at_once_and_the_servers_row_takes_its_place() {
     let mut runtime = scene("tools");
     let message = send(&mut runtime, "Light the lamp");
     assert!(!message.id.is_empty());
-    assert_eq!(
-        said(main_of(&runtime)),
-        [pair(&message.id, "Light the lamp")]
-    );
+    assert_eq!(said(main_of(&runtime)), [mine(&message, "Light the lamp")]);
     // The server has it, and has not yet told of it: it stays.
     accepted(&mut runtime, "t1", &message, 7);
-    assert_eq!(
-        said(main_of(&runtime)),
-        [pair(&message.id, "Light the lamp")]
-    );
+    assert_eq!(said(main_of(&runtime)), [mine(&message, "Light the lamp")]);
     server_says(&mut runtime, |view| row_of(view, "theirs", &message));
     assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
 }
 
 #[test]
 fn a_message_on_its_way_has_three_dots_and_stays_where_it_is_as_they_go() {
-    let mut runtime = scene("tools");
+    let mut runtime = scene_timed("tools", goes_on);
     let message = send(&mut runtime, "Light the lamp");
+    assert!(runtime.find("pending").is_none());
+    takes_long(&mut runtime);
     let bubble = |runtime: &Runtime<App>| {
         let bubbles = (runtime.elements().into_iter())
             .filter(|one| one.key.as_deref() == Some("bubble") && !one.exiting);
@@ -248,10 +265,7 @@ fn a_message_whose_turn_is_about_to_start_stays() {
         facts.sequence = 7;
         facts.starting_messages = vec![id];
     });
-    assert_eq!(
-        said(main_of(&runtime)),
-        [pair(&message.id, "Light the lamp")]
-    );
+    assert_eq!(said(main_of(&runtime)), [mine(&message, "Light the lamp")]);
     server_says(&mut runtime, |view| {
         Arc::make_mut(&mut view.rewind).starting_messages.clear();
         row_of(view, "theirs", &message);
@@ -671,14 +685,16 @@ fn a_second_message_stands_behind_the_first() {
     server_says(&mut runtime, |view| row_of(view, "theirs", &first));
     assert_eq!(
         said(main_of(&runtime)),
-        [pair("theirs", "One"), pair(&second.id, "Two")]
+        [pair("theirs", "One"), mine(&second, "Two")]
     );
 }
 
 #[test]
 fn a_steer_stands_in_the_conversation_with_dots_that_say_it_is_on_its_way() {
-    let mut runtime = scene("streaming");
+    let mut runtime = scene_timed("streaming", goes_on);
     let message = send(&mut runtime, "Now");
+    assert!(runtime.find("pending").is_none());
+    takes_long(&mut runtime);
     assert!(!message.queue);
     let row = ours(&runtime, &message.id).expect("its row");
     assert_eq!(row.status, Status::Running);
@@ -693,7 +709,20 @@ fn a_steer_stands_in_the_conversation_with_dots_that_say_it_is_on_its_way() {
     assert_eq!(dots.label.as_deref(), Some("Sending message"));
     // It comes after the work that runs.
     let last = main_of(&runtime).rows.last().expect("rows");
-    assert_eq!(last.row.key(), message.id);
+    assert_eq!(last.row.key(), row_id(&message));
+    // Only what the server has can wait for the agent.
+    server_says(&mut runtime, |view| {
+        row_of(view, "theirs", &message);
+        let mut items = view.items.to_vec();
+        let item = Arc::make_mut(items.last_mut().expect("its row"));
+        item.status = Status::Running;
+        if let Kind::User { steer, .. } = &mut item.kind {
+            *steer = Some(Steer::Sent);
+        }
+        view.items = items.into();
+    });
+    let dots = keyed(&runtime, "pending");
+    assert_eq!(dots.label.as_deref(), Some("Waiting to be read"));
 }
 
 #[test]
@@ -946,12 +975,14 @@ fn a_new_threads_first_message_stays_while_the_thread_is_started() {
         .as_str()
         .expect("its id")
         .to_owned();
-    assert_eq!(said(main_of(&runtime)), [pair(&id, "Light the lamp")]);
+    let row = format!("turn-item:message:{}", component(&id));
+    assert_eq!(said(main_of(&runtime)), [pair(&row, "Light the lamp")]);
     assert!(runtime.find("sent-message").is_some());
     let answer = Ok(json!({"sequence": 9}));
     hear(&mut runtime, Event::Answered { number, answer });
-    // The thread is there and nothing of it was read yet: the message does not blink away.
-    assert_eq!(said(main_of(&runtime)), [pair(&id, "Light the lamp")]);
+    // The thread is there and nothing of it was read yet: the message does not blink away, and is
+    // the same row.
+    assert_eq!(said(main_of(&runtime)), [pair(&row, "Light the lamp")]);
 }
 
 #[test]
