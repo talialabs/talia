@@ -39,6 +39,7 @@ struct Page {
     icon_color: Option<Color>,
     help: Option<&'static str>,
     disabled: bool,
+    unavailable: bool,
     presses: usize,
 }
 
@@ -76,7 +77,8 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .font(FONT)
         .tone(page.tone)
         .icon(&DOT)
-        .disabled(page.disabled);
+        .disabled(page.disabled)
+        .unavailable(page.unavailable);
     if let Some(color) = page.icon_color {
         link = link.icon_color(color);
     }
@@ -124,6 +126,7 @@ fn window(theme: &str) -> Runtime<Page> {
             icon_color: None,
             help: None,
             disabled: false,
+            unavailable: false,
             presses: 0,
         }
     });
@@ -281,6 +284,18 @@ fn a_press_and_the_keyboard_do_what_it_says_but_not_while_it_is_off() {
     assert_eq!(press(&mut runtime), 3);
     assert!(line(&runtime).is_none());
     assert!((link(&runtime).opacity - values::DIMMED).abs() < 0.001);
+}
+
+#[test]
+fn while_it_is_unavailable_it_has_no_line_and_keeps_the_keyboard() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.unavailable = true);
+    point_at(&mut runtime);
+    rest(&mut runtime);
+    let link = link(&runtime);
+    assert!(line(&runtime).is_none());
+    assert!((link.opacity - values::DIMMED).abs() < 0.001);
+    assert!(link.focusable);
 }
 
 #[test]

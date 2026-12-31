@@ -517,8 +517,10 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
             _ => (format!("Stop subagent {}", one.title), "Stop subagent"),
         };
         let key = format!("subagent-stop:{}", one.key);
-        super::side::sign(look, &key, &name, &icons::STOP)
+        super::side::sign(&name, &icons::STOP)
             .help(help)
+            .build(look.paint())
+            .key(key)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.stop_line(&target);
@@ -528,8 +530,10 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
     let away = one.thread.clone().map(|thread| {
         let name = "Open in main view";
         let key = format!("subagent-main:{}", one.key);
-        super::side::sign(look, &key, name, &icons::ARROW_UP_RIGHT)
+        super::side::sign(name, &icons::ARROW_UP_RIGHT)
             .help(name)
+            .build(look.paint())
+            .key(key)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_thread(&thread);
@@ -546,7 +550,9 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         };
         let key = format!("subagent-fold:{}", one.key);
         let row = one.key.clone();
-        super::side::sign(look, &key, &name, sign)
+        super::side::sign(&name, sign)
+            .build(look.paint())
+            .key(key)
             .expanded(open)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
