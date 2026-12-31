@@ -74,8 +74,11 @@ fn says_out(answer: &Result<StatusCode, NoAnswer>) -> bool {
             | NoAnswer::NoLookup
             | NoAnswer::Late
             | NoAnswer::NoNetwork => true,
-            // The first two are faults of this machine, and say nothing of the service.
-            NoAnswer::NoCertificates | NoAnswer::Request | NoAnswer::Stranger(_) => false,
+            // All but the last are faults of this machine, and say nothing of the service.
+            NoAnswer::NoCertificates
+            | NoAnswer::Request
+            | NoAnswer::Exhausted(_)
+            | NoAnswer::Stranger(_) => false,
         },
     }
 }
@@ -299,6 +302,7 @@ mod tests {
         for why in [
             NoAnswer::NoCertificates,
             NoAnswer::Request,
+            NoAnswer::Exhausted("too many open files".to_owned()),
             NoAnswer::Stranger("invalid peer certificate".to_owned()),
         ] {
             assert!(!says_out(&Err(why.clone())), "{why:?}");
