@@ -9,6 +9,8 @@
 
 #[doc(hidden)] pub mod device;
 mod facade;
+#[cfg(all(target_os = "linux", feature = "native-surface"))]
+pub(crate) mod warm_film;
 #[doc(hidden)] pub mod gpu_loss;
 #[cfg(all(any(test, feature = "test-hooks"), not(target_arch = "wasm32")))]
 #[doc(hidden)] pub use gpu_loss::DIAGNOSTIC_TEST_LOCK;

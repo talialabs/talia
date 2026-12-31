@@ -12,6 +12,7 @@
 //!   player is gone. A small sound it cannot read is read whole by this app.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -28,7 +29,8 @@ use super::right::Surface;
 use super::tab_player::is_of_tab;
 use super::viewer::{is_attached, kept};
 use super::{Main, PaneId};
-use crate::clips::{self, Clip, Clips, Decoded, State};
+use crate::clips::{self, Clip, Clips, Decoded, Shows, State};
+use crate::player_view;
 
 pub(super) const WAKE: WakeKey = WakeKey::new(231);
 /// How often the place of one that plays is read.
@@ -44,6 +46,8 @@ const READ: u64 = 8 * 1024 * 1024;
 /// One that breaks off is opened again at its place, but not sooner than this after it was opened:
 /// its address may have run out or the server may have been away, or else the file is broken.
 const AGAIN: Millis = 60_000;
+/// The player of a video nobody has started gets ready once nothing has moved for this long.
+const QUIET: Millis = 1_000;
 /// What the button for the speed goes through.
 const SPEEDS: [f32; 5] = [1.0, 1.25, 1.5, 2.0, 0.75];
 
@@ -105,8 +109,16 @@ struct Held {
     open: Arc<()>,
     /// When its clip was made, from the first look at it.
     opened: Option<Millis>,
+    /// When its clip first stood there, ready to be started.
+    stands: Option<Millis>,
+    /// Its clip was told that it may be started soon.
+    nears: bool,
     /// What it got from [`clips::begin`] when it was last started.
     turn: u64,
+    /// Its file was another one once it was started, and it was opened again for that.
+    anew: bool,
+    /// And that was another one again: somebody is writing it.
+    plain: bool,
     /// The person wants it to play.
     wanted: bool,
     fresh: bool,
@@ -141,7 +153,11 @@ impl Held {
             address: None,
             open: Arc::default(),
             opened: None,
+            stands: None,
+            nears: false,
             turn: 0,
+            anew: false,
+            plain: false,
             wanted: false,
             fresh: true,
             rate: 1.0,
@@ -172,7 +188,17 @@ impl Held {
             clip.play();
         }
         self.clip = Some(clip);
+        self.stands = None;
+        self.nears = false;
         self.lost = None;
+    }
+
+    /// One that nobody has started may be soon. True when that brings something to draw.
+    fn comes_near(&mut self) -> bool {
+        let clip = self.clip.as_ref().filter(|_| self.fresh);
+        let clip = clip.filter(|clip| clip.state() != State::Loading);
+        self.nears |= clip.is_some();
+        clip.is_some_and(|clip| clip.nears())
     }
 
     fn pause(&mut self) {
@@ -257,6 +283,8 @@ pub struct Shelf {
     asks: HashMap<String, Call>,
     /// What the server said of the state of each file when it was asked for last.
     revisions: HashMap<String, String>,
+    /// The rows that were on the screen when it was last looked for a video to get ready.
+    rows: Range<usize>,
     /// Another number whenever something of a player is to be drawn anew.
     pub(crate) version: u64,
 }
@@ -343,6 +371,10 @@ pub(super) struct Machine {
     /// The video that fills the window: its pane, its key and its name.
     full: Option<(PaneId, String, String)>,
     now: Millis,
+    /// When something last moved: a conversation was scrolled, or a thread opened.
+    moved: Millis,
+    /// A page lay over the panes when it was last looked.
+    covered: bool,
 }
 
 impl Main {
@@ -458,7 +490,18 @@ impl Main {
         held.opened = None;
         held.put(match held.media {
             Media::Audio => clips.sound(address, waker),
-            _ => clips.video(address, waker),
+            _ => {
+                let in_tab = is_of_tab(key);
+                let shows = Shows {
+                    most: if in_tab {
+                        player_view::TAB
+                    } else {
+                        player_view::VIDEO
+                    },
+                    plain: held.plain,
+                };
+                clips.video(address, shows, waker)
+            }
         });
         self.players_changed();
         self.play_on(key);
@@ -600,6 +643,8 @@ impl Main {
             held.wanted = true;
             held.fresh = false;
             held.turn = clips::begin();
+            held.anew = false;
+            held.plain = false;
             if let Some(clip) = &held.clip {
                 clip.play();
             }
@@ -664,15 +709,16 @@ impl Main {
     }
 
     /// The pointer is over a video or moved over it, or a key was pressed there (`over` none).
-    /// True when its controls come.
+    /// True when there is something to draw for it, as when its controls come.
     pub(crate) fn stir_player(&mut self, key: &str, over: Option<bool>, now: Millis) -> bool {
         self.players.now = now;
         let Some(held) = self.seen.players.held.get_mut(key) else {
             return false;
         };
+        let brings = over != Some(false) && held.comes_near();
         held.hovered = over.unwrap_or(held.hovered);
         held.moved = now;
-        let comes = held.face(now).controls != held.drawn.controls;
+        let comes = brings || held.face(now).controls != held.drawn.controls;
         if comes {
             self.players_changed();
         }
@@ -756,6 +802,7 @@ impl Main {
         let clips = self.players.clips.clone();
         let waker = self.players.waker.clone();
         let mut failed = Vec::new();
+        let mut others = Vec::new();
         let mut sizes = Vec::new();
         let mut changed = false;
         let mut due = None;
@@ -785,14 +832,20 @@ impl Main {
                 held.pause();
             }
             held.note();
+            changed |= held.clip.as_ref().is_some_and(|clip| clip.brings());
             let opened = *held.opened.get_or_insert(now);
             let old = now >= opened + AGAIN;
-            if held.state() == State::Failed {
+            if held.clip.as_ref().is_some_and(|clip| clip.changed()) {
+                others.push(key.clone());
+            } else if held.state() == State::Failed {
                 failed.push((key.clone(), old));
+            }
+            if held.stands.is_none() && held.state() == State::Ready {
+                held.stands = Some(now);
             }
             let face = held.face(now);
             if face.playing {
-                let unseen = held.media == Media::Video && !face.controls;
+                let unseen = held.media == Media::Video && !face.controls && !face.loading;
                 let next = now + if unseen { HIDDEN } else { EVERY };
                 due = Some(due.map_or(next, |due: Millis| due.min(next)));
             }
@@ -809,10 +862,79 @@ impl Main {
             self.player_failed(&key, old);
             changed = true;
         }
+        for key in others {
+            self.player_is_another(&key);
+            changed = true;
+        }
         if changed {
             self.seen.players.version += 1;
         }
         (changed, due)
+    }
+
+    /// A conversation moves under somebody's hand.
+    pub(crate) fn players_wait(&mut self, now: Millis) {
+        self.players.moved = now;
+    }
+
+    /// Has the player of one video in sight get ready, in all panes, once nothing has moved for a
+    /// moment: a press on play is to find it there. Only one, and none while something plays. True
+    /// when something is to be drawn, and when it is to be looked at again.
+    pub(super) fn tick_next_player(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let mut next: Option<(PaneId, String, Millis)> = None;
+        let covered = self.settings_page().is_some() || self.covers_panes();
+        let uncovers = std::mem::replace(&mut self.players.covered, covered) && !covered;
+        let mut taken = covered;
+        let mut moved = if uncovers { now } else { self.players.moved };
+        self.every_pane(|main| {
+            let rows = main.navigate.seen.clone();
+            if main.is_veiled() || main.seen.players.rows != rows {
+                moved = now;
+            }
+            main.seen.players.rows = rows;
+            for (key, held) in &main.seen.players.held {
+                taken |= held.wanted;
+                if held.media != Media::Video || !held.fresh || !main.seen.sees(key) {
+                    continue;
+                }
+                taken |= held.nears;
+                if let Some(stands) = held.stands
+                    && next.as_ref().is_none_or(|(_, other, _)| key < other)
+                {
+                    next = Some((main.pane(), key.clone(), stands));
+                }
+            }
+        });
+        self.players.moved = moved;
+        let Some((pane, key, stands)) = next.filter(|_| !taken) else {
+            return (false, None);
+        };
+        let due = (moved.max(stands) + QUIET).max(clips::next_ready());
+        if now < due {
+            return (false, Some(due));
+        }
+        clips::gets_ready(now);
+        let mut brings = false;
+        self.in_pane(pane, |main| {
+            let shelf = &mut main.seen.players;
+            if let Some(held) = shelf.held.get_mut(&key) {
+                brings = held.comes_near();
+            }
+            shelf.version += u64::from(brings);
+        });
+        (brings, None)
+    }
+
+    /// The file was written anew since the picture of a video was read, and somebody started that: it
+    /// begins with the new one. Where that is another one again, somebody is writing it, and the
+    /// player reads what is there.
+    fn player_is_another(&mut self, key: &str) {
+        if let Some(held) = self.seen.players.held.get_mut(key) {
+            held.plain = std::mem::replace(&mut held.anew, true);
+            held.from = 0.0;
+            held.seconds = None;
+            self.reopen_player(key);
+        }
     }
 
     fn player_failed(&mut self, key: &str, old: bool) {

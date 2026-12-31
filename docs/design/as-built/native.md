@@ -4561,11 +4561,49 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   the host. The tab's player is another than the conversation's of the same file: another tab in its place pauses it,
   and closing the tab ends it. Shown again, the file is asked for again, and begins anew only when the server's
   `fileRevision` is another one. While its tab stays in front, a file that is written again is not looked at.
+- **On Linux a video nobody has started is a picture** (`clips/first.rs`, `clips/parts.rs`): `first_picture` in
+  `native/vendor/rune-media-av` decodes the first one, and it is drawn as any other picture. The player follows and lies
+  over it (`Clip::nears`): when the pointer or the keyboard comes to the video, when it is started, and else by itself once
+  nothing has moved for a second (`tick_next_player`): no conversation was scrolled, no thread or page opened, nothing
+  plays. One at a time, only one that is on the screen, and Rune gives its decoder back after three seconds as before.
+  Where the processor draws the window a video needs the renderer for a graphics chip (`needs_gpu_policy`). The first time
+  ever that takes seconds to get ready (Mesa compiles its programs and keeps them in `~/.cache`), so it begins with the
+  picture, not with the player: an empty surface lies under it. The processor draws the window until all of it is compiled
+  (`warm_film.rs` in `native/vendor/rune-host`), so the app goes on working. Started before its picture is there or before
+  it could be seen (`clips::can_show`), a video says "Loading…" and plays when both are; after ten seconds without a
+  renderer it is at least heard, and from then on every press begins at once.
+  The picture stays under the player for the first five seconds of the film. A player that breaks before anybody
+  has started the video is dropped, and the picture stays. Not on a Mac: its player is made at the press.
+  Only the relay's addresses: a video of the web, and one whose picture cannot be had so, has its player at once. That
+  goes for one whose decoder brings nothing while no byte has come for 15 seconds, for one with more than 4096 x 4096
+  pixels, and for HDR and wide colours, which only the player maps to the window's. The picture is kept in a whole part of its size,
+  the smallest that is no smaller than it is shown (`shrinks_by`): 480 x 270 of 1080p at one pixel for each point.
+- That player reads the file through the same `Parts`, not from the address: what the picture read is there, and
+  GStreamer goes to the places it wants. From an address it read a small file with its index at the end whole first. When
+  a part cannot be had GStreamer takes it for the end of the file, so `Parts` remembers it and the clip says "failed".
+- A file that is written anew while its thread is open is not read from two states. Each part has to say the same size and
+  state (`x-talia-file-revision`, which the relay passes on, else `ETag`) and the same `Last-Modified` as the first, and at each press on play its beginning is asked for once more.
+  Of this computer's own server, and of files the relay cannot keep, that asks the server. What the relay keeps it answers itself for up to 50
+  minutes (`SURE`): a film that is there whole plays as it was, and else the first missing part says that it is another one.
+  Where the server does not say the state, the first 16 KiB and, where they are here, the last are compared: a file of the same
+  size with both alike is taken for the same. Another one is opened anew from its beginning (`Clip::changed`), with "Loading…"
+  until its picture is there. If that changes again, somebody is writing it, and the player reads the address itself.
+- Of a video that was started, what is read on and on past 464 KiB comes in answers of 8 MiB. Part by part, a server at 62 ms whose files the relay cannot keep
+  gave 10 Mbit/s of 20. An answer goes on over sound that lies between the pictures (`NEAR`): with sound in pieces of a second each
+  one was broken off and asked for anew. Each answer says the state of the file; one that is overwritten in place
+  within an answer is not noticed before the next.
+- What it asks for: 16 KiB, which the relay has from its own first question, then 64 KiB more and, at the same time, the
+  index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
+  the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
+  with more it wants a picture for each before it gives the first.
+- GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
+  process of its own and of the lowest priority, has it made five seconds after the start (`first::prepare`), so nothing of it
+  stays in the app. Once for each version, also when it fails (`~/.cache/talia-desktop/players`); then the first video does it.
 - Not there: picture in picture, volume, captions.
 - What a video nobody has played downloads, at 62 ms and 20 Mbit/s. On a Mac 0.03 to 0.3 MB of 4 or 14 MB, in about
   0.3 s: Rune takes one still picture (`AVAssetImageGenerator`) and makes the player only at the press. That player does
-  read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux a small
-  recording whose index is at its end is read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
+  read on to the end of the file when it is paused, whatever `preferredForwardBufferDuration` says. On Linux, from an address, a small
+  recording whose index is at its end was read whole first (4 MB: 1.7 s; one of 14 MB: 0.23 s and 3 MB). GStreamer's
   `ring-buffer-max-size` (2 MiB, with `playbin` for every video from an address) was tried in the whole app and left out:
   the short one opened in 2.6 s instead of 4.4 at 20 Mbit/s, but a long one in 4.0 instead of 2.7, a jump back in the
   short one at 2.5 Mbit/s took 6.6 s instead of 0.2, and in 5 of 9 tries at 20 Mbit/s the picture went away at the press
@@ -4582,7 +4620,7 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   after 10 s without data the copy seeks to where the video stands. In 3 of 13 tries with the server away that seek
   asked nothing, and it took 30 to 36 s (12 to 16 s else; 23 to 30 s before). After 45 s away it is not back within
   40 s, as before.
-- On Linux without a graphics chip, with the server on the same machine, the first video ever takes 2.4 s, the first
+- Before the picture came without a player, on Linux without a graphics chip, with the server on the same machine, the first video ever took 2.4 s, the first
   after a later start 1.0 to 1.1 s (one to four runs each), and each one after that 0.15 s. The processor draws such a window until a video needs
   Rune's renderer for a graphics chip, which then runs in software. The first time 1.1 s go into compiling: the
   programs for the window's first frame (0.7 s) and for the video (0.4 s), which Mesa keeps on the disk. What stays

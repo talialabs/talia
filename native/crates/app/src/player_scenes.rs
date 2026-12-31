@@ -19,7 +19,7 @@ use talia_native_client::thread::{Kind, RunStatus, Status};
 use crate::app::App;
 use crate::app::players::Lost;
 use crate::app::right::Surface;
-use crate::clips::{Clip, Clips, Decoded, State};
+use crate::clips::{Clip, Clips, Decoded, Shows, State};
 use crate::scenes::{Scene, answer, item, show, thread_of, tools};
 use crate::viewer_scenes::serve;
 
@@ -60,14 +60,34 @@ pub struct MadeUp {
     pub muted: Cell<bool>,
     /// Whether it was last gone to roughly.
     pub roughly: Cell<bool>,
+    /// Whether it got ready to be started.
+    pub neared: Cell<bool>,
+    /// Whether its file was written anew meanwhile.
+    pub changed: Cell<bool>,
+    /// Whether it has something new to draw.
+    pub brings: Cell<bool>,
+    /// The most points it takes across, and whether the system's player reads the address itself.
+    pub shows: Cell<(f32, bool)>,
 }
 
 impl Clip for MadeUp {
+    fn nears(&self) -> bool {
+        !self.neared.replace(true)
+    }
+
     fn play(&self) {
         if self.state.get() == State::Ended {
             self.time.set(0.0);
         }
         self.state.set(State::Playing);
+    }
+
+    fn brings(&self) -> bool {
+        self.brings.take()
+    }
+
+    fn changed(&self) -> bool {
+        self.changed.get()
     }
 
     fn pause(&self) {
@@ -175,6 +195,10 @@ impl Made {
             rate: Cell::new(1.0),
             muted: Cell::new(false),
             roughly: Cell::new(false),
+            neared: Cell::new(false),
+            changed: Cell::new(false),
+            brings: Cell::new(false),
+            shows: Cell::default(),
         });
         { self.clips.borrow_mut() }.insert(name, Rc::clone(&clip));
         clip
@@ -184,8 +208,10 @@ impl Made {
 struct Shelf(Rc<Made>);
 
 impl Clips for Shelf {
-    fn video(&self, address: &str, _: Option<Waker>) -> Rc<dyn Clip> {
-        self.0.make(address, true)
+    fn video(&self, address: &str, shows: Shows, _: Option<Waker>) -> Rc<dyn Clip> {
+        let clip = self.0.make(address, true);
+        clip.shows.set((shows.most.0, shows.plain));
+        clip
     }
 
     fn sound(&self, address: &str, _: Option<Waker>) -> Rc<dyn Clip> {

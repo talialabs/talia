@@ -332,6 +332,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                     .main_mut()
                     .is_some_and(|main| main.scrolled_by_hand(pane));
             let now = app.time();
+            if by_hand && let Some(main) = app.main_with_mut(pane) {
+                main.players_wait(now);
+            }
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
             if let Some((rows, thread)) = reads.flatten() {

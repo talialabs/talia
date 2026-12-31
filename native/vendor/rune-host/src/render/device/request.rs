@@ -471,7 +471,7 @@ impl Gpu {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn device_on(adapter: &rune_gpu::Adapter, wanted: rune_gpu::Features) -> Result<(rune_gpu::Device, rune_gpu::Queue), String> {
+    pub(crate) fn device_on(adapter: &rune_gpu::Adapter, wanted: rune_gpu::Features) -> Result<(rune_gpu::Device, rune_gpu::Queue), String> {
         let optional_features = Self::default_optional_features(wanted)
             | crate::gpu::backend::free_features(adapter);
         let (required_features, experimental_features) = crate::gpu::experimental::resolve(adapter.features(), optional_features);

@@ -21,6 +21,8 @@ use super::{GstBusRef, GstCapsRef, GstSampleRef};
 // Chunk bounds for `appsrc` reads.
 const APPSRC_DEFAULT_CHUNK: usize = 64 * 1024;
 const APPSRC_MAX_CHUNK: usize = 256 * 1024;
+/// talia: the most that is read for one question. A picture of a video is far smaller.
+const APPSRC_MOST_ASKED: usize = 64 * 1024 * 1024;
 
 /// Owned, sunk reference to a `GstElement` (always released with `gst_object_unref` on `Drop`).
 pub(crate) struct GstElementRef {
@@ -521,6 +523,29 @@ impl GstElementRef {
         }
     }
 
+    /// talia: `libav` decodes as many pictures at a time as there are cores, and gives the first only
+    /// once it was fed them all. Who wants that one alone would get all of them over the network.
+    pub(in crate::video::linux) fn connect_one_picture_at_a_time(&self) {
+        let ctx = Box::into_raw(Box::new(self.api));
+        let handler: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) = on_element_setup;
+        let destroy: unsafe extern "C" fn(*mut c_void, *mut c_void) = drop_boxed::<GstApi>;
+        // SAFETY: `self.ptr` is a live `playbin`/`playbin3`; `destroy` frees `ctx` on finalize.
+        let id = unsafe {
+            (self.api.g_signal_connect_data)(
+                self.ptr,
+                c"element-setup".as_ptr(),
+                handler as *const c_void,
+                ctx.cast::<c_void>(),
+                destroy as *const c_void,
+                0,
+            )
+        };
+        if id == 0 {
+            // SAFETY: signal connection failed so GLib will not invoke `drop_boxed`.
+            drop(unsafe { Box::from_raw(ctx) });
+        }
+    }
+
     /// Connects `playbin3`/`playbin`'s `source-setup` signal to feed an in-memory
     /// [`MediaStreamSlot`] through GStreamer's `appsrc` (`appsrc://`).
     pub(in crate::video::linux) fn connect_source_setup_stream(&self, stream: MediaStreamSlot) {
@@ -567,6 +592,28 @@ unsafe extern "C" fn drop_boxed<T>(data: *mut c_void, _closure: *mut c_void) {
         // SAFETY: `data` was allocated with `Box::into_raw` and GLib calls `GClosureNotify` once.
         drop(unsafe { Box::from_raw(data.cast::<T>()) });
     }
+}
+
+/// talia: see `connect_one_picture_at_a_time`.
+unsafe extern "C" fn on_element_setup(
+    _playbin: *mut c_void,
+    element: *mut c_void,
+    user_data: *mut c_void,
+) {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if element.is_null() || user_data.is_null() {
+            return;
+        }
+        // SAFETY: `user_data` points to a live `GstApi` owned by the signal closure.
+        let api = unsafe { *user_data.cast::<GstApi>() };
+        if has_property(api, element, c"max-threads") {
+            // SAFETY: `element` is a live `GstElement` for this call, and has the property.
+            unsafe {
+                (api.gst_util_set_object_arg)(element, c"max-threads".as_ptr(), c"1".as_ptr());
+            }
+        }
+    }))
+    .ok();
 }
 
 unsafe extern "C" fn on_source_setup_headers(
@@ -705,21 +752,27 @@ unsafe extern "C" fn on_appsrc_need_data(
             let _flow = unsafe { (ctx.api.gst_app_src_end_of_stream)(appsrc) };
             return;
         }
-        let want = if length == 0 {
-            APPSRC_DEFAULT_CHUNK
-        } else {
-            (length as usize).clamp(4096, APPSRC_MAX_CHUNK)
+        // talia: exactly what is asked for. Who reads here and there (`qtdemux`) takes the buffer for
+        // the picture it asked for: with 4096 bytes in place of 900 the decoder refuses it, and with
+        // a part of a large one too.
+        let want = match length {
+            0 | c_uint::MAX => APPSRC_DEFAULT_CHUNK,
+            length => (length as usize).min(APPSRC_MOST_ASKED),
         };
         let remaining = usize::try_from(total - pos).unwrap_or(APPSRC_MAX_CHUNK);
         let mut buf = vec![0u8; want.min(remaining)];
-        let read = match stream.read_at(pos, &mut buf) {
-            Ok(n) if n > 0 => n.min(buf.len()),
-            _ => {
-                // SAFETY: `appsrc` is a live `GstAppSrc*`.
-                let _flow = unsafe { (ctx.api.gst_app_src_end_of_stream)(appsrc) };
-                return;
+        let mut read = 0;
+        while read < buf.len() {
+            match stream.read_at(pos + read as u64, &mut buf[read..]) {
+                Ok(n) if n > 0 => read = (read + n).min(buf.len()),
+                _ => break,
             }
-        };
+        }
+        if read == 0 {
+            // SAFETY: `appsrc` is a live `GstAppSrc*`.
+            let _flow = unsafe { (ctx.api.gst_app_src_end_of_stream)(appsrc) };
+            return;
+        }
         // SAFETY: `read <= buf.len()`; allocates a `GstBuffer` of `read` bytes, fills it from
         // `buf[..read]`, and transfers ownership to `gst_app_src_push_buffer` (which unrefs the
         // buffer even on non-OK flow returns).

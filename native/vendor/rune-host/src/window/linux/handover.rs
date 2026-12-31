@@ -482,7 +482,12 @@ impl Host {
                 (_, true) => rune_gpu::TextureFormat::Bgra8Unorm,
                 (_, false) => rune_gpu::TextureFormat::Bgra8UnormSrgb,
             };
+            // talia: the window goes to a software GPU only when that has compiled everything.
+            #[cfg(all(target_os = "linux", feature = "native-surface"))]
+            let film = software.then(|| crate::render::warm_film::WarmFilm::begin(gpu, format, srgb, &instances.instances));
             warm_frame_prepared(gpu, renderer, format, srgb, size, &instances);
+            #[cfg(all(target_os = "linux", feature = "native-surface"))]
+            if let Some(film) = film { film.finish(gpu, format, srgb); }
             crate::marks::mark("gpu.window.warmed");
         };
         let started = crate::render::warm_gpu_then(

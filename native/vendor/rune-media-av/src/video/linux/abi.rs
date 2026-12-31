@@ -317,6 +317,8 @@ pub(crate) struct GstApi {
     pub(super) gst_stream_collection_get_stream:
         Option<unsafe extern "C" fn(*mut c_void, c_uint) -> *mut c_void>,
     pub(super) gst_stream_get_stream_type: Option<unsafe extern "C" fn(*mut c_void) -> c_uint>,
+    /// talia: owned `GstCaps*` or NULL.
+    pub(super) gst_stream_get_caps: Option<unsafe extern "C" fn(*mut c_void) -> *mut c_void>,
     pub(super) gst_caps_from_string: unsafe extern "C" fn(*const c_char) -> *mut c_void,
     pub(super) gst_caps_get_size: unsafe extern "C" fn(*const c_void) -> c_uint,
     pub(super) gst_caps_get_structure: unsafe extern "C" fn(*const c_void, c_uint) -> *const c_void,
@@ -546,6 +548,7 @@ fn load_and_init_api() -> Result<GstApi, String> {
             gst_stream_collection_get_size: dlsym_opt(gst, c"gst_stream_collection_get_size"),
             gst_stream_collection_get_stream: dlsym_opt(gst, c"gst_stream_collection_get_stream"),
             gst_stream_get_stream_type: dlsym_opt(gst, c"gst_stream_get_stream_type"),
+            gst_stream_get_caps: dlsym_opt(gst, c"gst_stream_get_caps"),
             gst_caps_from_string: dlsym_fn(gst, c"gst_caps_from_string")?,
             gst_caps_get_size: dlsym_fn(gst, c"gst_caps_get_size")?,
             gst_caps_get_structure: dlsym_fn(gst, c"gst_caps_get_structure")?,

@@ -98,14 +98,72 @@ fn none_starts_by_itself_and_only_one_is_heard() {
 }
 
 #[test]
+fn one_video_in_sight_gets_ready_once_nothing_has_moved_for_a_second() {
+    static NOW: AtomicI64 = AtomicI64::new(scenes::NOW);
+    let host = host_with(Store::new(scene_folder()), || NOW.load(SeqCst));
+    // Not all of it is on the screen, so it can be scrolled.
+    let mut runtime = host.headless_runtime((1100.0, 600.0), Env::new(false, 1.0));
+    let made = set_up(&mut runtime.state, false);
+    settle(&mut runtime);
+    let (run, quay) = (made.clip("run.mp4"), made.clip("quay.mp4"));
+    let count = || [&run, &quay].iter().filter(|one| one.neared.get()).count();
+    let later = |runtime: &mut Runtime<App>, by: i64| {
+        NOW.fetch_add(by, SeqCst);
+        woken(runtime);
+    };
+    woken(&mut runtime);
+    later(&mut runtime, 900);
+    assert_eq!(count(), 0, "it was opened just now");
+    // The conversation is scrolled a little: the second begins anew.
+    runtime.wheel(700.0, 300.0, 40.0);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    later(&mut runtime, 900);
+    assert_eq!(count(), 0, "it was scrolled just now");
+    later(&mut runtime, 200);
+    assert_eq!(count(), 1);
+    later(&mut runtime, 60_000);
+    assert_eq!(count(), 1, "one at a time");
+    assert_eq!(run.state.get(), State::Ready, "nothing plays");
+    assert_eq!(quay.state.get(), State::Ready);
+    assert!(!face(&runtime, RUN).controls && !face(&runtime, QUAY).controls);
+}
+
+#[test]
+fn no_video_gets_ready_under_a_page_or_while_something_plays() {
+    static NOW: AtomicI64 = AtomicI64::new(scenes::NOW);
+    let (mut runtime, made) = ready(|| NOW.load(SeqCst));
+    let (run, quay) = (made.clip("run.mp4"), made.clip("quay.mp4"));
+    let waits = |runtime: &mut Runtime<App>| {
+        for _ in 0..3 {
+            NOW.fetch_add(2_000, SeqCst);
+            woken(runtime);
+        }
+        assert!(!run.neared.get() && !quay.neared.get());
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(talia_native::app::settings::Page::General);
+    waits(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    settle(&mut runtime);
+    press(&mut runtime, 0, "play");
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Playing);
+    waits(&mut runtime);
+}
+
+#[test]
 fn the_keyboard_plays_moves_mutes_and_fills_the_window() {
     let (mut runtime, made) = ready(|| scenes::NOW);
     let run = made.clip("run.mp4");
     assert!(!face(&runtime, RUN).controls, "one nobody touched has none");
+    assert!(!run.neared.get());
     let [x, y, w, h] = rect(&runtime, 1, "position");
     runtime.pointer_move(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     assert!(face(&runtime, RUN).controls, "they come with the pointer");
+    assert!(run.neared.get(), "and it gets ready");
+    assert!(!made.clip("quay.mp4").neared.get(), "the other does not");
     // The slider comes to the keyboard when it is pressed, at the place that was pressed.
     press(&mut runtime, 1, "position");
     assert!((run.time.get() - 21.0).abs() < 0.5, "{}", run.time.get());
@@ -260,6 +318,53 @@ fn an_address_that_has_run_out_is_asked_for_again_and_it_goes_on_where_it_was() 
     assert_eq!(made.times.get(), 5);
     assert_eq!(run.state.get(), State::Playing);
     assert!((run.time.get() - 20.0).abs() < 0.1, "{}", run.time.get());
+}
+
+#[test]
+fn a_video_that_has_something_new_to_draw_is_drawn_once() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    woken(&mut runtime);
+    // One's player steps in for its picture: nothing that is told of it is another.
+    let draws = |runtime: &mut Runtime<App>| {
+        let mut news = false;
+        runtime.update(|app, tx| news = talia_native::app::poll(app, 0.0, tx));
+        news
+    };
+    assert!(!draws(&mut runtime), "it rests");
+    made.clip("run.mp4").brings.set(true);
+    assert!(draws(&mut runtime));
+    assert!(!draws(&mut runtime), "it rests again");
+}
+
+#[test]
+fn a_video_whose_file_was_written_anew_begins_with_the_new_one() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    press(&mut runtime, 1, "start");
+    let old = made.clip("run.mp4");
+    assert_eq!(old.shows.get(), (480.0, false));
+    old.time.set(3.0);
+    woken(&mut runtime);
+    let before = asked(&runtime).0;
+    let again = |runtime: &mut Runtime<App>| {
+        made.clip("run.mp4").changed.set(true);
+        woken(runtime);
+        assert!(face(runtime, RUN).playing, "the person still wants it");
+        runtime.update(|app, _| serve(app.main_mut().expect("an app")));
+        woken(runtime);
+    };
+    again(&mut runtime);
+    assert!(asked(&runtime).0 > before, "its server is asked anew");
+    let new = made.clip("run.mp4");
+    assert!(!Rc::ptr_eq(&old, &new));
+    assert_eq!(new.state.get(), State::Playing);
+    assert!(new.time.get() < 0.1, "from its beginning");
+    assert!(!new.shows.get().1);
+    // Somebody is writing it: the player takes what is there.
+    again(&mut runtime);
+    let plain = made.clip("run.mp4");
+    assert!(plain.shows.get().1);
+    assert_eq!(plain.state.get(), State::Playing);
+    assert_eq!(face(&runtime, RUN).lost, None);
 }
 
 #[test]
@@ -441,7 +546,7 @@ fn every_video_and_sound_has_a_button_that_saves_its_file() {
 
 #[test]
 fn the_keyboard_comes_to_the_controls_of_a_video_nobody_touched() {
-    let (mut runtime, _made) = ready(|| scenes::NOW);
+    let (mut runtime, made) = ready(|| scenes::NOW);
     runtime.state.downloads = Some(DOWNLOADS.into());
     assert!(!face(&runtime, RUN).controls);
     let mut ways: Vec<String> = Vec::new();
@@ -452,6 +557,7 @@ fn the_keyboard_comes_to_the_controls_of_a_video_nobody_touched() {
     }
     settle(&mut runtime);
     assert!(face(&runtime, RUN).controls, "they are seen then");
+    assert!(made.clip("run.mp4").neared.get(), "and it gets ready");
     key(&mut runtime, Key::Enter);
     let (_, _, name) = saves(&mut runtime);
     assert_eq!(name, "run.mp4");

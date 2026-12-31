@@ -2164,6 +2164,11 @@ impl Main {
             changed |= turned;
             wakes.at(players::WAKE, due);
         });
+        if tx.window_visible() {
+            let (turned, due) = self.tick_next_player(now);
+            changed |= turned;
+            wakes.at(players::WAKE, due);
+        }
         self.every_pane(|main| {
             let (turned, due) = main.tick_file_web(now);
             changed |= turned;

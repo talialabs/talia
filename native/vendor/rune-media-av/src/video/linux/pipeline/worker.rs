@@ -209,7 +209,7 @@ impl WorkerRun {
                 self.eos = true;
                 wake_owner(weak, self.kind);
             }
-            BusEvent::StreamCollection { has_audio } => {
+            BusEvent::StreamCollection { has_audio, .. } => {
                 self.stream_has_audio = Some(has_audio);
                 self.has_audio =
                     !self.video_only && pipe.detect_has_audio(self.kind, self.stream_has_audio);

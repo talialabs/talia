@@ -14,7 +14,7 @@ use crate::look::{BODY, Look, SMALL, TINY};
 use crate::{icons, media, pane_view};
 
 /// The most a video takes, across and down.
-const VIDEO: (f32, f32) = (480.0, 360.0);
+pub(crate) const VIDEO: (f32, f32) = (480.0, 360.0);
 /// Under this its controls have no room; one that is narrower stands between two dark strips.
 const NARROWEST: f32 = 260.0;
 /// Of a video whose size was not known when it was first drawn.
@@ -22,7 +22,7 @@ const SHAPE: f32 = 16.0 / 9.0;
 /// A sound's card in an answer, and in a message, where it is as wide as any file's.
 const SOUND: (f32, f32) = (320.0, 256.0);
 /// The most a video and a sound take in a tab of their own, across.
-const TAB: (f32, f32) = (1024.0, 576.0);
+pub(crate) const TAB: (f32, f32) = (1024.0, 576.0);
 /// A video that is narrower or flatter than this stands between dark strips there: its controls want
 /// room.
 const TALLEST: f32 = 9.0 / 16.0;

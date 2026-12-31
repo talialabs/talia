@@ -14,9 +14,61 @@ use rune::{
     Waker,
 };
 use talia_native_client::raw_audio::BARS;
+use talia_native_client::time::Millis;
+
+#[cfg(target_os = "linux")]
+pub mod first;
+#[cfg(target_os = "linux")]
+mod parts;
 
 thread_local! {
     static TURNS: Cell<u64> = const { Cell::new(0) };
+    static READY: Cell<Millis> = const { Cell::new(0) };
+    static SHOWS: Cell<bool> = const { Cell::new(true) };
+    static NEVER: Cell<bool> = const { Cell::new(false) };
+    static SCALE: Cell<f32> = const { Cell::new(1.0) };
+}
+
+/// Rune gives the decoder of a player that stands still back after three seconds.
+const GIVEN_BACK: Millis = 4_000;
+
+/// When a video that nobody has started may get ready after the last that did, in every pane and of
+/// every server: there is one decoder for them at a time.
+#[must_use]
+pub fn next_ready() -> Millis {
+    READY.with(Cell::get)
+}
+
+/// One gets ready now.
+pub fn gets_ready(now: Millis) {
+    READY.with(|next| next.set(now + GIVEN_BACK));
+}
+
+/// Whether what draws the window can draw a video by now. On Linux without a graphics chip that gets
+/// ready only when there is one.
+pub fn can_show(yes: bool) {
+    SHOWS.with(|shows| shows.set(yes));
+    if yes {
+        NEVER.with(|never| never.set(false));
+    }
+}
+
+/// Whether a video that is started now is seen, or nothing would ever draw it: then it is at least
+/// heard, at once.
+#[cfg(target_os = "linux")]
+fn shows() -> bool {
+    SHOWS.with(Cell::get) || NEVER.with(Cell::get)
+}
+
+/// One has waited for that as long as any would.
+#[cfg(target_os = "linux")]
+fn never_shows() {
+    NEVER.with(|never| never.set(true));
+}
+
+/// How many pixels of the screen one point of the views takes.
+pub fn scale(pixels: f32) {
+    SCALE.with(|scale| scale.set(pixels));
 }
 
 /// Something begins to be heard. Whatever began before it is to be silent: each asks
@@ -49,9 +101,21 @@ pub enum State {
 
 /// One video or sound. It starts still; dropping it silences it.
 pub trait Clip {
+    /// It may be started soon. True when that brings something to draw.
+    fn nears(&self) -> bool {
+        false
+    }
+    /// True once when it has something to draw that nothing else it says tells of.
+    fn brings(&self) -> bool {
+        false
+    }
     /// Starts, or goes on; from the beginning after its end.
     fn play(&self);
     fn pause(&self);
+    /// Its file is another one than when it was made, so it cannot go on: a new one is to be made.
+    fn changed(&self) -> bool {
+        false
+    }
     /// Goes to this second. `roughly` while a finger is on the bar: a picture near it, at once.
     fn seek(&self, seconds: f64, roughly: bool);
     fn set_rate(&self, rate: f32);
@@ -69,9 +133,18 @@ pub trait Clip {
     fn draw(&self, place: El) -> El;
 }
 
+/// How a video is made.
+#[derive(Clone, Copy, Debug)]
+pub struct Shows {
+    /// The most points it takes, across and down.
+    pub most: (f32, f32),
+    /// The system's player reads the address itself, which goes for a file that is being written too.
+    pub plain: bool,
+}
+
 pub trait Clips {
     /// A video at an address.
-    fn video(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip>;
+    fn video(&self, address: &str, shows: Shows, waker: Option<Waker>) -> Rc<dyn Clip>;
     /// A sound at an address.
     fn sound(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip>;
     /// A sound that was read by [`Clips::read`]. None where nothing can be heard.
@@ -90,15 +163,30 @@ pub fn machine() -> Rc<dyn Clips> {
 
 struct Machine;
 
+/// So many pixels of the screen are at most in so many points.
+#[cfg(target_os = "linux")]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a few thousand pixels, and none for nonsense"
+)]
+fn pixels(points: (f32, f32)) -> (u32, u32) {
+    let scale = SCALE.with(Cell::get);
+    let pixels = |points: f32| (points * scale).ceil() as u32;
+    (pixels(points.0), pixels(points.1))
+}
+
 impl Clips for Machine {
-    fn video(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip> {
-        let player = Player::new(MediaSource::Url(address.to_owned()));
-        // Rune's are silent at first. This one starts only by a press.
-        player.set_muted(false);
-        if let Some(waker) = waker {
-            player.set_waker(waker);
+    fn video(&self, address: &str, shows: Shows, waker: Option<Waker>) -> Rc<dyn Clip> {
+        #[cfg(target_os = "linux")]
+        if !shows.plain
+            && let Some(film) = first::Film::at(address, pixels(shows.most), waker.clone())
+        {
+            return Rc::new(film);
         }
-        Rc::new(System(player))
+        #[cfg(not(target_os = "linux"))]
+        let _whole = shows;
+        Rc::new(System::video(MediaSource::Url(address.to_owned()), waker))
     }
 
     fn sound(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip> {
@@ -121,6 +209,18 @@ impl Clips for Machine {
 }
 
 struct System(Player);
+
+impl System {
+    fn video(source: MediaSource, waker: Option<Waker>) -> Self {
+        let player = Player::new(source);
+        // Rune's are silent at first. This one starts only by a press.
+        player.set_muted(false);
+        if let Some(waker) = waker {
+            player.set_waker(waker);
+        }
+        Self(player)
+    }
+}
 
 impl Clip for System {
     fn play(&self) {
