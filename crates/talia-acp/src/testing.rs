@@ -19,8 +19,8 @@ use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom};
 use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{
-    AdapterError, AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread,
-    InterruptTurn, McpSessions, OpenAdapterSession, OpenSession, ProviderAdapter, RuntimePolicy,
+    AdapterError, AdapterEvent, ContinuationRequest, Continuations, EnsureThread, InterruptTurn,
+    McpSessions, OpenAdapterSession, OpenSession, ProviderAdapter, ReportedEvents, RuntimePolicy,
     SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -704,7 +704,7 @@ pub struct Session {
     pub turn: Option<ProviderTurnId>,
     /// What the server's own tools answered, as the MCP endpoint keeps it.
     pub mcp: Arc<McpSessions>,
-    events: AdapterEvents,
+    events: ReportedEvents,
     wakes: UnboundedReceiver<ContinuationRequest>,
     turns: i64,
     input: OpenSession,

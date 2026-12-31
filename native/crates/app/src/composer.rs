@@ -732,7 +732,8 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     // look, and does not turn grey for a moment between the two.
     let starting = { main.thread_id() }.is_some_and(|id| main.is_starting_turn(id));
     let starts = !has_words && !editing && connected && starting;
-    let send = round_as(look, "send", name, sign, can, can || starts);
+    // A press on it leaves the keyboard in the field: the next key is for the next message.
+    let send = round_as(look, "send", name, sign, can, can || starts).preserve_focus_on_press(true);
     let send = takes_the_place(send, main, "send");
     let send = match blocked.or(held) {
         Some(why) => send.help(why),

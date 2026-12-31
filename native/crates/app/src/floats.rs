@@ -1,15 +1,14 @@
 //! What lies over the window, in one place: a press on it ends there, and one beside an open list
 //! closes the list. (`tests/it/float_ground.rs` looks for what forgot it, over all scenes.)
 
-use rune::{El, IntoPressHandler, el};
+use rune::{El, IntoPressHandler};
+use talia_native_parts::popover;
 
 use crate::app::App;
 
-/// Farther than any window reaches: the closing layer starts at the window's corner whatever it is
-/// put into, so a share of that would end too early.
-const FAR: f32 = 16_384.0;
-
-/// What closes an open list on a press beside it. The list stands under or over `anchor`.
+/// What closes an open list on a press beside it, or a second one on its button, which has the
+/// keyboard then. The list stands under or over `anchor`, which is that button, or stands in it or
+/// round it.
 ///
 /// It is cut where what it is put into is cut: inside a pane that clips, a press in the sidebar
 /// still acts and leaves the list open. Never put it straight into something that scrolls, which
@@ -19,12 +18,7 @@ pub(crate) fn scrim<M>(
     anchor: impl Into<String>,
     close: impl IntoPressHandler<M>,
 ) -> El {
-    el().key(key)
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .size(FAR, FAR)
-        .anchored_backdrop(anchor)
-        .on_press(close)
+    popover::scrim_back(key, anchor, close)
 }
 
 pub(crate) trait Floats {
