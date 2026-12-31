@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
-use talia_app::{Feature, Registry, RpcRequest, ViaTunnel};
+use talia_app::{Feature, Registry, RpcRequest, ViaHome, ViaTunnel};
 use talia_auth::{ConnectDevice, ConnectOutage};
 use talia_prims::DateTimeUtc;
 use tokio::sync::mpsc::unbounded_channel;
@@ -257,7 +257,7 @@ async fn clients(server: &Server, owner: &SignedIn) -> Value {
     first["payload"]["clientSessions"].clone()
 }
 
-fn asks(token: &str, proof: &str, is_outage: bool) -> Request<Body> {
+pub fn asks(token: &str, proof: &str, is_outage: bool) -> Request<Body> {
     let mut form = format!(
         "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={token}\
          &subject_token_type=urn:ietf:params:oauth:token-type:access_token\
@@ -276,6 +276,24 @@ fn asks(token: &str, proof: &str, is_outage: bool) -> Request<Body> {
 fn time(minutes: i64) -> String {
     let time = DateTimeUtc::from_millis(START + minutes * 60_000);
     time.unwrap().format_iso()
+}
+
+/// The port for the devices of the account, when the tunnel's name cannot be asked for a new session.
+#[tokio::test]
+async fn it_goes_on_at_home_too_while_the_service_is_out() {
+    let stage = Stage::new().await;
+    let (_, token) = stage.gets_in().await;
+    let ask = || {
+        let mut request = asks(&token, &stage.proof(&stage.phone), true);
+        request.extensions_mut().insert(ViaHome);
+        stage.server.send(request)
+    };
+    let answer = ask().await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let answer: Value = serde_json::from_str(&answer.body).unwrap();
+    assert_eq!(answer["token_type"], "DPoP");
+    stage.is_out(false);
+    assert_ne!(ask().await.status, 200);
 }
 
 #[tokio::test]

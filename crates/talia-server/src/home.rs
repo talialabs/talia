@@ -24,6 +24,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use axum::extract::{Request, State};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -32,7 +33,7 @@ use axum::{Extension, Router};
 use serde_json::Value;
 use talia_app::{ACCOUNT_ONLY, HomeDoor, ViaHome};
 use talia_auth::{SessionCheck, TicketUse};
-use talia_config::discovery::HomeNetwork;
+use talia_config::discovery::{HomeNetwork, machine::ThisMachine};
 use talia_prims::Clock;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -83,11 +84,40 @@ impl Home {
     }
 }
 
+/// Where this machine is at home now, as `directEndpoints` of the config has addresses.
+#[async_trait]
+pub(crate) trait Addresses: Send + Sync {
+    async fn now(&self) -> Vec<Value>;
+}
+
+/// Those of this machine, at the server's port.
+pub(crate) struct OfThisMachine {
+    network: HomeNetwork,
+    port: u16,
+    clock: Arc<dyn Clock>,
+}
+
+impl OfThisMachine {
+    pub(crate) fn new(port: u16, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            network: HomeNetwork::new(Arc::new(ThisMachine::default())),
+            port,
+            clock,
+        }
+    }
+}
+
+#[async_trait]
+impl Addresses for OfThisMachine {
+    async fn now(&self) -> Vec<Value> {
+        self.network.endpoints(&*self.clock, self.port).await
+    }
+}
+
 /// Opens and shuts it.
 pub(crate) struct Keeper {
     pub home: Arc<Home>,
-    pub network: HomeNetwork,
-    pub port: u16,
+    pub addresses: Arc<dyn Addresses>,
     /// What the server's own listener serves.
     pub app: Router,
     pub clock: Arc<dyn Clock>,
@@ -136,7 +166,7 @@ impl Keeper {
         doors: &mut HashMap<SocketAddr, Open>,
         refused: &mut HashSet<SocketAddr>,
     ) {
-        let told = self.network.endpoints(&*self.clock, self.port).await;
+        let told = self.addresses.now().await;
         let told: Vec<(SocketAddr, Value)> = { told.into_iter() }
             .filter_map(|one| Some((address_of(&one)?, one)))
             .collect();
@@ -244,4 +274,215 @@ async fn admit(
         return refusal;
     }
     next.run(Request::from_parts(parts, body)).await
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::sync::Mutex;
+
+    use axum::extract::WebSocketUpgrade;
+    use axum::routing::get;
+    use serde_json::json;
+    use talia_prims::ManualClock;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    use tokio::net::TcpStream;
+
+    use super::*;
+
+    /// A machine that is in these networks.
+    struct Made(Mutex<Vec<Value>>);
+
+    #[async_trait]
+    impl Addresses for Made {
+        async fn now(&self) -> Vec<Value> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    struct Stage {
+        home: Arc<Home>,
+        made: Arc<Made>,
+        clock: ManualClock,
+        wanted: watch::Sender<bool>,
+        stop: CancellationToken,
+        at: SocketAddr,
+        keeps: tokio::task::JoinHandle<()>,
+    }
+
+    impl Stage {
+        async fn new() -> Self {
+            // A port that is free.
+            let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let at = free.local_addr().unwrap();
+            drop(free);
+            let who = |home: Option<Extension<ViaHome>>| async move {
+                let word = if home.is_some() {
+                    "at home"
+                } else {
+                    "elsewhere"
+                };
+                word.to_owned()
+            };
+            let socket = |upgrade: WebSocketUpgrade| async move {
+                upgrade
+                    .on_upgrade(|mut socket| async move { while socket.recv().await.is_some() {} })
+            };
+            let app = Router::new()
+                .route("/", get(who))
+                .route("/socket", get(socket));
+            let home = Arc::new(Home::new(true));
+            let made = Arc::new(Made(Mutex::default()));
+            let clock = ManualClock::at(0);
+            let wanted = watch::Sender::new(false);
+            let stop = CancellationToken::new();
+            let keeper = Keeper {
+                home: home.clone(),
+                addresses: made.clone(),
+                app,
+                clock: Arc::new(clock.clone()),
+            };
+            let keeps = tokio::spawn(keeper.keep(wanted.subscribe(), stop.clone()));
+            let stage = Self {
+                home,
+                made,
+                clock,
+                wanted,
+                stop,
+                at,
+                keeps,
+            };
+            stage.is_in(true);
+            stage
+        }
+
+        fn is_in(&self, network: bool) {
+            let one = json!({ "kind": "lan", "httpBaseUrl": format!("http://{}/", self.at) });
+            *self.made.0.lock().unwrap() = network.then_some(one).into_iter().collect();
+        }
+
+        /// Until it is said to be open, or shut.
+        async fn is_open(&self, is_open: bool) {
+            let said = self.home.endpoints();
+            let moves = async {
+                while said.borrow().is_empty() == is_open {
+                    self.clock.advance(LOOK).await;
+                    tokio::task::yield_now().await;
+                }
+            };
+            // Only a failing test waits this long.
+            let moved = tokio::time::timeout(Duration::from_secs(10), moves).await;
+            assert!(moved.is_ok(), "open: {is_open}");
+        }
+
+        /// A connection that has got its answer, and one that is a socket.
+        async fn connected(&self) -> [TcpStream; 2] {
+            let mut plain = TcpStream::connect(self.at).await.unwrap();
+            let ask = b"GET / HTTP/1.1\r\nHost: x\r\n\r\n";
+            plain.write_all(ask).await.unwrap();
+            assert!(heard(&mut plain, "at home").await.contains("200 OK"));
+            let mut socket = TcpStream::connect(self.at).await.unwrap();
+            let ask = b"GET /socket HTTP/1.1\r\nHost: x\r\nConnection: upgrade\r\n\
+                Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+                Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+            socket.write_all(ask).await.unwrap();
+            assert!(heard(&mut socket, "\r\n\r\n").await.contains("101"));
+            [plain, socket]
+        }
+    }
+
+    /// What is said until `ending`, or until it is closed.
+    async fn heard(client: &mut TcpStream, ending: &str) -> String {
+        let mut said = Vec::new();
+        let mut byte = [0];
+        while !String::from_utf8_lossy(&said).ends_with(ending) {
+            if client.read(&mut byte).await.unwrap_or(0) == 0 {
+                break;
+            }
+            said.push(byte[0]);
+        }
+        String::from_utf8(said).unwrap()
+    }
+
+    async fn all_end(clients: [TcpStream; 2]) {
+        for mut client in clients {
+            assert_eq!(heard(&mut client, "never").await, "");
+        }
+    }
+
+    #[tokio::test]
+    async fn it_is_shut_until_it_is_wanted_and_shutting_it_ends_what_came_to_it() {
+        let stage = Stage::new().await;
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert!(stage.home.endpoints().borrow().is_empty());
+        assert!(TcpStream::connect(stage.at).await.is_err());
+
+        stage.wanted.send_replace(true);
+        stage.is_open(true).await;
+        let told = json!([{
+            "kind": "lan",
+            "httpBaseUrl": format!("http://{}/", stage.at),
+            "accountOnly": true,
+        }]);
+        assert_eq!(json!(*stage.home.endpoints().borrow()), told);
+        let clients = stage.connected().await;
+        stage.wanted.send_replace(false);
+        stage.is_open(false).await;
+        all_end(clients).await;
+        assert!(TcpStream::connect(stage.at).await.is_err());
+
+        // It opens again, and ends with the server.
+        stage.wanted.send_replace(true);
+        stage.is_open(true).await;
+        let clients = stage.connected().await;
+        stage.stop.cancel();
+        stage.is_open(false).await;
+        all_end(clients).await;
+        stage.keeps.await.unwrap();
+        assert!(TcpStream::connect(stage.at).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn it_follows_this_machine_into_another_network() {
+        let stage = Stage::new().await;
+        stage.is_in(false);
+        stage.wanted.send_replace(true);
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert!(stage.home.endpoints().borrow().is_empty());
+        stage.is_in(true);
+        stage.is_open(true).await;
+        let clients = stage.connected().await;
+        stage.is_in(false);
+        stage.is_open(false).await;
+        all_end(clients).await;
+        assert!(TcpStream::connect(stage.at).await.is_err());
+    }
+
+    #[test]
+    fn only_what_is_listed_is_open_and_only_for_its_methods() {
+        for (method, path) in [
+            (Method::GET, "/.well-known/t3/environment"),
+            (Method::POST, "/oauth/token"),
+            (Method::GET, "/ws"),
+            (Method::GET, "/api/assets/signed/picture.png"),
+        ] {
+            assert!(is_open(&method, path), "{path}");
+        }
+        for (method, path) in [
+            (Method::GET, "/"),
+            (Method::GET, "/oauth/token"),
+            (Method::POST, "/ws"),
+            (Method::POST, "/oauth/token/"),
+            (Method::GET, "/api/assets"),
+            (Method::GET, "/api/attachments/upload/signed"),
+            (Method::POST, "/mcp"),
+            (Method::POST, "/api/auth/browser-session"),
+        ] {
+            assert!(!is_open(&method, path), "{path}");
+        }
+    }
 }

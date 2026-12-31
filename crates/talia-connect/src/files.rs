@@ -378,7 +378,7 @@ impl Files {
         Ok(is_reached && self.wish()?.is_some())
     }
 
-    /// The same, and once the machine was taken out of the account, or is in another one, it is over:
+    /// The same, and once the machine is in no account, was taken out of it or is in another one, it is over:
     /// it does not come back with the next link.
     pub(crate) fn settle_at_home(&self) -> Result<bool, FileError> {
         if self.is_at_home()? {
@@ -387,7 +387,7 @@ impl Files {
         let Some(home) = read::<AtHome>(&self.open(AT_HOME))? else {
             return Ok(false);
         };
-        if { self.link()? }.is_some_and(|link| link.revoked || link.user != home.user) {
+        if { self.link()? }.is_none_or(|link| link.revoked || link.user != home.user) {
             self.forget_at_home()?;
         }
         Ok(false)

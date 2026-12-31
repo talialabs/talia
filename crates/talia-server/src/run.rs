@@ -11,7 +11,6 @@ use talia_app::{
     ServerOptions, StartHook,
 };
 use talia_auth::{SessionCheck, StartupPairing};
-use talia_config::discovery::{HomeNetwork, machine::ThisMachine};
 use talia_host::Exports;
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, descriptors, timeout};
@@ -577,12 +576,13 @@ impl Running {
             self.stage.send_replace(Stage::Ready(Box::new(routes)));
             tracing::info!("ready on {origin}");
             if let Some(wish) = home_wish.filter(|_| self.home.possible()) {
+                let clock = Arc::clone(&self.env.clock);
+                let addresses = home::OfThisMachine::new(self.server.port, Arc::clone(&clock));
                 let keeper = home::Keeper {
                     home: Arc::clone(&self.home),
-                    network: HomeNetwork::new(Arc::new(ThisMachine::default())),
-                    port: self.server.port,
+                    addresses: Arc::new(addresses),
                     app: self.app.clone(),
-                    clock: Arc::clone(&self.env.clock),
+                    clock,
                 };
                 tokio::spawn(keeper.keep(wish.wanted(), self.sockets_stop.clone()));
             }
@@ -731,6 +731,8 @@ mod tests {
     use axum::handler::Handler as _;
     use axum::http::StatusCode;
 
+    use talia_app::ViaHome;
+
     use super::*;
     use crate::tunnel;
 
@@ -833,6 +835,57 @@ mod tests {
             assert_eq!(answer.status(), StatusCode::UNAUTHORIZED, "{path}");
             closed += 1;
         }
+        assert!(closed > 20, "{closed}");
+        store.close().await;
+        others.close().await;
+    }
+
+    /// The port for the devices of the account at home (`home.rs`).
+    #[tokio::test]
+    async fn every_route_is_closed_at_home_without_a_session_unless_it_is_listed() {
+        let (home, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (Assembled { mut app, .. }, store) = every_feature(&home, false).await;
+        let (Assembled { sessions, .. }, others) = every_feature(&other, true).await;
+        let known: Vec<_> = { app.http.iter() }
+            .map(|route| (route.method.clone(), route.path.clone()))
+            .collect();
+        let socket = axum::routing::get(|| async {});
+        let routes = front::routes(&mut app, socket, &sessions, Arc::new(Example));
+        let (mut open, mut links, mut closed) = (Vec::new(), Vec::new(), 0);
+        for (method, path) in known {
+            let asked = path.replace(['{', '}', '*'], "");
+            if home::is_open(&method, &asked) {
+                open.push(path);
+                continue;
+            }
+            let request = Request::builder()
+                .method(method)
+                .uri(asked)
+                .header("host", "192.168.1.20:3773")
+                .extension(ViaHome)
+                .body(Body::empty())
+                .unwrap();
+            // Before the handler: none of them has been started.
+            let answer = routes.clone().call(request, ()).await;
+            match answer.status() {
+                StatusCode::FORBIDDEN => links.push(path),
+                status => assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}"),
+            }
+            closed += 1;
+        }
+        open.sort();
+        open.dedup();
+        assert_eq!(
+            open,
+            ["/api/voice/synthesis/audio", "/oauth/token"],
+            "the other open ones are answered by the fallback"
+        );
+        // They link the machine with an account, which plain HTTP must not.
+        links.sort();
+        assert_eq!(
+            links,
+            ["/api/connect/link-proof", "/api/connect/relay-config"]
+        );
         assert!(closed > 20, "{closed}");
         store.close().await;
         others.close().await;
