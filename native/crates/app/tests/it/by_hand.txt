@@ -35,7 +35,7 @@ corner connect_view.rs 4
 corner details_card_view.rs 14
 corner device_settings_view.rs 2
 corner devices_fold_view.rs 2
-corner devices_tools_view.rs 2
+corner devices_tools_view.rs 1
 corner devices_view.rs 14
 corner dictation_view.rs 10
 corner diff_base.rs 2
@@ -130,9 +130,8 @@ corner pull_guide_view.rs 8
 corner pull_head_view.rs 4
 corner pull_list_rest_view.rs 3
 corner pull_media_view.rs 1
-corner pull_stack_view.rs 4
+corner pull_stack_view.rs 3
 corner pull_talk_list_view.rs 3
-corner pull_talk_view.rs 1
 corner pulls_stack_view.rs 6
 corner pulls_view.rs 5
 corner pullwork_view.rs 1
@@ -201,7 +200,6 @@ corner updater_view.rs 1
 corner updates_view.rs 1
 corner updates_view/install.rs 1
 corner upkeep_view.rs 1
-corner upkeep_view/diagnostics.rs 1
 corner usage_chart.rs 1
 corner usage_credit_view.rs 1
 corner usage_limits_view.rs 3
@@ -360,7 +358,6 @@ choice browser_style_view.rs 1
 choice composer.rs 1
 choice device_settings_view.rs 2
 choice devices_fold_view.rs 1
-choice devices_tools_view.rs 3
 choice diff_panel.rs 1
 choice draw_view.rs 3
 choice file_tools_view.rs 1
@@ -374,8 +371,6 @@ choice model_picker_view.rs 1
 choice project_setup_view/picker.rs 4
 choice providers_view.rs 1
 choice publish_view.rs 2
-choice pull_stack_view.rs 2
-choice pull_talk_view.rs 2
 choice read_aloud_view.rs 2
 choice secrets_page_view.rs 1
 choice settings_page.rs 2
@@ -388,6 +383,5 @@ choice theme_collections.rs 2
 choice theme_previews.rs 1
 choice themes_view.rs 1
 choice thread_menu_view.rs 2
-choice upkeep_view/diagnostics.rs 2
 choice workflows_view.rs 1
 choice workflows_view/run.rs 1

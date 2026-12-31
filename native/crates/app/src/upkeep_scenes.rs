@@ -275,6 +275,32 @@ fn diagnostics_dark(app: &mut App) {
     diagnostics_page(app, true);
 }
 
+/// The native monitor has stopped, so the older one's history stands on the page.
+fn older_page(app: &mut App, dark: bool) {
+    diagnostics_page(app, dark);
+    let mut stopped = telemetry();
+    stopped["health"]["native"]["status"] = "stopped".into();
+    let buckets: Vec<Value> = (0..12)
+        .map(|at| {
+            json!({"startedAt": format!("2026-12-22T08:{:02}:00.000Z", 45 + at),
+                   "avgCpuPercent": f64::from(at % 5) * 4.0, "maxCpuPercent": 30})
+        })
+        .collect();
+    if let Some(main) = app.main_mut() {
+        main.set_telemetry(&stopped);
+        main.set_older_history(json!({
+            "readAt": "2026-12-22T09:00:00.000Z", "sampleIntervalMs": 5000,
+            "retainedSampleCount": 180, "totalCpuSecondsApprox": 45.0, "buckets": buckets,
+            "topProcesses": [{
+                "processKey": "700:7000", "pid": 700, "command": "lamp-agent serve",
+                "name": "lamp-agent", "depth": 0, "isServerRoot": false,
+                "currentCpuPercent": 2.5, "avgCpuPercent": 8.0, "maxCpuPercent": 61.0,
+                "cpuSecondsApprox": 45.0, "maxRssBytes": 340_000_000,
+            }],
+        }));
+    }
+}
+
 /// The question before a process is stopped.
 fn stopping(app: &mut App) {
     diagnostics_page(app, false);
@@ -315,5 +341,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-maintenance-old-tool-calls", old_tool_calls),
     ("settings-diagnostics", diagnostics),
     ("settings-diagnostics-dark", diagnostics_dark),
+    ("settings-diagnostics-older", |app| older_page(app, false)),
+    ("settings-diagnostics-older-dark", |app| {
+        older_page(app, true)
+    }),
     ("settings-diagnostics-stop", stopping),
 ];

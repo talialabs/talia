@@ -29,7 +29,8 @@ fn scene() -> Runtime<App> {
 
 fn reach(runtime: &mut Runtime<App>, key: &str) {
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
-    if !(100.0..750.0).contains(&found.1) {
+    // The visible part begins at 148, and a button's middle is 12 under its top.
+    if !(160.0..750.0).contains(&found.1) {
         runtime.wheel(1100.0, 450.0, 450.0 - found.1);
         settle(runtime);
     }
