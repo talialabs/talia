@@ -23,11 +23,15 @@ const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// The refreshes still to come, by worktree. A removal stops the one of its
 /// folder, which writes beside the index.
 #[derive(Default)]
-pub(crate) struct IndexRefreshes(Mutex<HashMap<PathBuf, JoinHandle<()>>>);
+pub(crate) struct IndexRefreshes {
+    tasks: Mutex<HashMap<PathBuf, JoinHandle<()>>>,
+    /// Held while one of them has git's lock, for the moment of the swap.
+    swap: tokio::sync::Mutex<()>,
+}
 
 impl IndexRefreshes {
     fn tasks(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, JoinHandle<()>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.tasks.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn take(&self, worktree: &Path) -> Option<JoinHandle<()>> {
@@ -39,6 +43,16 @@ impl IndexRefreshes {
             task.abort();
             let _ = task.await;
         }
+    }
+
+    /// Whether git holds this lock of an index. That of a swap here is waited for: it is over at
+    /// once, and nobody would ask again then.
+    pub(crate) async fn is_locked(&self, lock: &Path) -> io::Result<bool> {
+        if !fs::exists(lock)? {
+            return Ok(false);
+        }
+        drop(self.swap.lock().await);
+        fs::exists(lock)
     }
 }
 
@@ -162,6 +176,7 @@ impl GitDriver {
             .await
             .map_err(io::Error::other)?;
         let lock = beside(index, ".lock");
+        let _swap = self.index_refreshes.swap.lock().await;
         fs::hard_link(&copy.0, &lock)?;
         let swapped = match stamp(index) {
             Ok(now) if now == copied => fs::rename(&lock, index),
@@ -187,6 +202,7 @@ impl GitDriver {
 mod tests {
     use std::sync::Arc;
 
+    use futures_util::FutureExt as _;
     use talia_prims::UuidSource;
 
     use super::*;
@@ -203,6 +219,23 @@ mod tests {
         fn v7(&self) -> String {
             self.v4()
         }
+    }
+
+    #[tokio::test]
+    async fn the_lock_of_a_swap_is_waited_for_and_that_of_git_is_told() {
+        let temp = tempfile::tempdir().expect("a folder");
+        let lock = temp.path().join("index.lock");
+        let refreshes = IndexRefreshes::default();
+        assert!(!refreshes.is_locked(&lock).await.expect("a look"));
+        fs::write(&lock, "").expect("the lock");
+        assert!(refreshes.is_locked(&lock).await.expect("a look"));
+
+        let swap = refreshes.swap.lock().await;
+        let mut asked = std::pin::pin!(refreshes.is_locked(&lock));
+        assert!(asked.as_mut().now_or_never().is_none());
+        fs::remove_file(&lock).expect("the lock");
+        drop(swap);
+        assert!(!asked.await.expect("a look"));
     }
 
     fn copies(git_dir: &Path) -> Vec<String> {
