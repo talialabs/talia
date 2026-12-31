@@ -53,6 +53,12 @@ for `RpcRequest::cancelled`. `RpcError::Die(text)` is
 
 ## What surprised us
 
+- A terminal's window is newer than the pin (upstream 88c8676e4): it starts at
+  64 KiB and follows the line up to 1 MiB or 64 chunks, with at most 60 ms of
+  queue. After a quiet moment it is measured anew. The most in memory for one
+  follower is the 1 MiB and the chunk that reached it. Over 100 Mbit/s, worked
+  out with a simulated line: 12.5 MB/s at 0 and 50 ms and 7.1 at 150, before
+  12.5, 2.4 and 0.8.
 - A count window charges nothing for size; only the terminal streams are
   byte-charged. Note 11 says count-windowed streams are charged 128 bytes an
   event: not so at this pin.
@@ -64,8 +70,10 @@ for `RpcRequest::cancelled`. `RpcError::Die(text)` is
 ## Proof
 
 - `tests/interop/record.sh` records upstream's own `makeWsRoute` with toy
-  methods into `tests/fixtures/`: 91 conversations, the handshake, frame-level
+  methods into `tests/fixtures/`: 66 conversations, the handshake, frame-level
   and compression behaviour, and `splitSocketFrame`. `cargo test` replays them.
+- `tests/interop/window.sh` records upstream's newer output window over a clock
+  that the script moves; only that one file is not of the pin.
 - `tests/interop/run-live.sh`: upstream's `RpcClient` against upstream's route
   and against this crate, with equal reports, and upstream's `RpcSession`.
 - `tests/interop/check-real-server.sh`: upstream's whole server answers the

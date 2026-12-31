@@ -3566,8 +3566,17 @@ thread and the width of the list stay.
   them, 0600 in 0700 folders, at most 200 threads of 4 MiB each. It goes with
   the server's removal; a copy of a revoked sign-in stays until then, as in the
   web app.
-- The list is only shown: no stream goes on from it. If the server's list or a
-  thread cannot be read, what came from the copy is emptied.
+- The list goes on from its copy: the server is asked for what changed after its last number (`afterSequence`). With
+  3,300 threads and a database that is not in memory it takes the server 2.4 s to read the whole list, and 0.04 to 0.4 s
+  to say what changed. It sends the whole list by itself where too much did (`talia-shell`, `missed.rs`). The copy is only
+  shown, and all is asked for, if the server is another release than the one that sent the whole list or does not say
+  which it is, if its database has had another migration since, if the app asks for the list in another way than then
+  (`list_subscription`), or if the last whole list is over twelve hours old, as in the web app: a row can change without
+  an event, and what is wrong would stay. What is added to the copy makes that time no newer. After a row that this
+  version cannot read, or an item of a kind it does not know, the next start asks for all too, since the numbers go past
+  it. `ShellView::copied` stays
+  until the server has said all that changed. If the server's list or a thread cannot be read, what came from the copy is
+  emptied.
 - An opened thread goes on from its copy: that is read first, and the server is asked for what came after its last number
   (`afterSequence`), as the web app does. The server sends all of it by itself where it cannot go on from there or too
   much is new (128 events, 1 MiB). The file has the snapshot and every later item, in its order, also those this
@@ -3618,11 +3627,17 @@ thread and the width of the list stay.
 - The tabs of the last time are shown with the copied list as they are. Those of
   threads that are gone are closed by the server's list only.
 - `config.json` beside the list has the few things of the server's configuration
-  that rows are drawn with (`offline/config.rs`: accounts, kind of machine,
-  thread groups on or off), so that no row changes when the server speaks. The
-  web app keeps the whole configuration. Lists draw with `Main::drawn_config`
-  and `drawn_accounts`; whoever asks what the server can do or allows takes
-  `server_config`, which is empty until the server has said it.
+  that the first page is drawn with (`offline/config.rs`: accounts with their
+  models, options and last limits, kind of machine, thread groups on or off), so
+  that nothing changes when the server speaks. It has no address, plan or token
+  of an account. The web app keeps the whole configuration. Draw with
+  `Main::drawn_config`, `drawn_accounts` and `drawn_catalog`; whoever asks what
+  the server can do or allows, or what a message is sent with, takes
+  `server_config` and `catalog`, which are empty until the server has said it.
+  Until then the effort cannot be changed, and the card's limits are grey with
+  the time they were read, of another day only the day. The limits of an account that goes through a hub or
+  has quotas of another source are not kept: more is shown of them than what the
+  account says of itself.
 - What this device keeps of an SSH server goes by the address in the saved list
   (`pull_sharing::address`), never by `Main::origin`: that is a door on this
   computer with another port at each start.
@@ -5306,8 +5321,13 @@ not taken into account.
 ## Small pictures and signs (row 42, `favicons`)
 
 - A project's icon file (row 73's `project_setup/pictures.rs`) is kept on this device
-  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger ones as a
-  thumbnail, at most 128 and 1 MiB), so it is there at the next start. It is asked for again after
+  (`client/src/favicons.rs`, `project-icons.json`: pictures up to 2 KiB and SVGs up to 24 KiB,
+  larger ones as a thumbnail if that is smaller, at most 1024 and 4 MiB for all servers together), so it is there at the next
+  start. With the web app's limits (128 and 1 MiB, there for one server) the icons of several machines pushed
+  each other out at every start. All of it is written at once, so it is written a second after the first
+  change, by a thread of its own, and when the app closes. A kept icon is made into pixels when it is first drawn
+  (`pictures::Icon`): with 300 of them the frame with the list came 27 ms later when all were made at once. A
+  removed machine's icons go with it. It is asked for again after
   30 minutes, on a new connection and when a clone moves on; the answer's file name carries the
   version, so an unchanged file is not got again.
 - Other sites (links in the conversation, the browser's tabs): the public service the web app asks
@@ -5660,6 +5680,19 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 - A wake (window seen, another network, a machine that slept: `client/wake.rs`,
   `app/waking.rs`) tries every server's connection at once and pings a live one. A plain
   focus wakes too, at most once in five seconds; upstream's never reaches its connection.
+- A socket on a cut line says nothing (`client/silence.rs`). At rest: a ping after 10 s without a frame, the end after 15 s.
+  A request that no frame follows for 1 s, another network or a sleep opens a second connection beside the socket (0.5 s after the ping,
+  0.15 s after a sleep). It takes over when it is open and the socket is still silent: at once in the network at home and after a sleep,
+  elsewhere after 2.5 s. Upstream first asks the host for its description and ends the old one before it dials.
+  After a request the old socket has as long to answer as the new one took to open, at least 0.25 s, and 2 s where that was more than 0.5 s:
+  the server was held up then and answers on both at once when it goes on. Else a secret that was just sent would be told as lost.
+  One that does not open is tried again after 1, 2, 4 and 8 s and leaves the session of Talia Connect as it is.
+  Not while a long message still moves, not before the server has said something, and after a request only every 30 s.
+- A dead socket is closed with linger 0 (`transport::Cut`), or the system would send what it holds when the line is back: a "Stop" that was
+  told as lost would end a later turn. What ssh, a tunnel or the network already has cannot be called back.
+- For up to two minutes after a large message (a second for each 32 KiB, `Outbox::holds`) silence says nothing: what the system still holds
+  of it may be on its way.
+- A server that tells of a freeze (`lastEventLoopStall`, five seconds or more) is warned of once (`client/src/freeze.rs`).
 - A thread's stream that the server ends is asked for again after 250 ms, doubled to 30 s,
   never after "not authorised". The conversation stays, with "Could not sync messages".
 - Messages are written by a task of their own (`client/outbox.rs`), large ones in frames,

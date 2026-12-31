@@ -167,10 +167,10 @@ impl Main {
 
     /// The name of a model, as short as it is known.
     pub(crate) fn model_name<'a>(&'a self, selection: &'a ModelSelection) -> &'a str {
-        if let Some(model) = self.catalog().model(selection) {
+        if let Some(model) = self.drawn_catalog().model(selection) {
             return &model.short;
         }
-        let entry = self.catalog().list.provider(&selection.instance_id);
+        let entry = self.drawn_accounts().provider(&selection.instance_id);
         let listed = entry.and_then(|entry| entry.listed(&selection.model));
         listed.map_or(&selection.model, |model| {
             model.short.as_deref().unwrap_or(&model.name)

@@ -516,3 +516,26 @@ describe("the number of machines that an account may have", () => {
     ),
   );
 });
+
+describe("a name that public DNS lost", () => {
+  const story = Story.make({ name: "lost name", startTime: "2026-08-25T12:00:00.000Z" });
+  const alice = Story.User.ref("user_alice");
+  const host = Story.Host.ref("env-alice");
+  const loseTheName = Story.do("Cloudflare loses the name", ({ ctx }) =>
+    Effect.sync(() => ctx.cloudflare.dnsRecords.clear()),
+  );
+
+  it.effect("is made again when the machine says so, and not when it only asks for its tunnel", () =>
+    story(
+      Story.User.link(alice, host),
+      atCloudflare(1, 1),
+      loseTheName,
+      Story.Host.recoverTunnel(host),
+      Story.ok(),
+      atCloudflare(1, 0),
+      Story.Host.recoverTunnel(host, { dnsMissing: true }),
+      Story.ok(),
+      atCloudflare(1, 1),
+    ),
+  );
+});

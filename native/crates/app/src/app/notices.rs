@@ -278,6 +278,8 @@ pub struct State {
     stood: Stood,
     /// The problem with the keybindings file that was warned of last.
     keybindings: Option<String>,
+    /// When the server saw the freeze that was told last.
+    freeze: Option<String>,
     /// What a screen reader was last told of each message, by its number.
     told: HashMap<u64, String>,
     /// A button that goes somewhere was pressed while this server was out of sight: the window

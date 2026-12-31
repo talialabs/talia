@@ -25,6 +25,8 @@ fn tick(runtime: &mut Runtime<App>) {
     });
     runtime.frame(FRAME);
     settle(runtime);
+    // As if the app were closed after each: these tests start another one on the same folder.
+    runtime.state.keep_icons();
 }
 
 fn open(folder: &Path) -> Runtime<App> {
@@ -209,6 +211,28 @@ fn nothing_changes_while_machines_go_and_come_or_at_the_next_start() {
     // Git was too slow this time: the time that is known of the same file stands.
     found(&mut runtime, TOWER, NEW, "favicon.svg", None);
     assert_eq!(drawn(&mut runtime), both(NEW));
+}
+
+#[test]
+fn a_removed_machine_takes_its_icons_with_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open(folder.path());
+    let places = [DESK, TOWER].map(|server| {
+        let place = format!("https://{server}.example.test");
+        on(&mut runtime, server, |main| main.origin.clone_from(&place));
+        found(&mut runtime, server, server, "/a/favicon.svg", None);
+        place
+    });
+    let kept = || {
+        let file = talia_native_client::Store::new(folder.path().to_owned()).icons_file();
+        let text = std::fs::read_to_string(file).expect("the icons");
+        places.each_ref().map(|place| text.contains(place))
+    };
+    assert_eq!(kept(), [true, true]);
+    runtime.update(|app, tx| app.remove_machine(TOWER, tx));
+    settle(&mut runtime);
+    tick(&mut runtime);
+    assert_eq!(kept(), [true, false]);
 }
 
 #[test]

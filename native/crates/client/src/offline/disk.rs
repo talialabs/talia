@@ -16,6 +16,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
+use super::list::Whole;
 use crate::store::{DirectWays, Learned, Session, Store};
 use crate::time::Millis;
 
@@ -327,6 +328,8 @@ fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
 pub(super) enum Job {
     List {
         sequence: i64,
+        /// Who sent the whole list that it began with, and when.
+        whole: Option<Whole>,
         projects: Vec<Arc<RawValue>>,
         threads: Vec<Arc<RawValue>>,
     },
@@ -360,8 +363,13 @@ pub(super) enum Job {
 
 // These pass on what the server wrote, unchanged, which is as `JSON.stringify` wrote it.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ListFile<'a> {
     version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    whole_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    whole_at: Option<Millis>,
     list: ListBody<'a>,
 }
 
@@ -401,11 +409,14 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
     match job {
         Job::List {
             sequence,
+            whole,
             projects,
             threads,
         } => {
             let file = ListFile {
                 version: VERSION,
+                whole_at: whole.as_ref().map(|whole| whole.at),
+                whole_by: whole.map(|whole| whole.by),
                 list: ListBody {
                     snapshot_sequence: sequence,
                     projects: projects.iter().map(|it| &**it).collect(),

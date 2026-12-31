@@ -225,6 +225,47 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
     tokio.block_on(server.kill());
 }
 
+/// The list that was kept is drawn with the icons that were kept, and not first with letters.
+#[test]
+fn the_kept_list_comes_with_its_icons() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let icon = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+<rect width="8" height="8" fill="#c02"/></svg>"##;
+    let project = home.path().join("project");
+    std::fs::create_dir_all(&project).expect("the project's folder");
+    std::fs::write(project.join("favicon.svg"), icon).expect("an icon");
+    let (server, session) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "Lamp").await;
+        (server, session)
+    });
+    let store = Store::new(own.path().join("app"));
+    store.save(&session).expect("a session file");
+    let pictured = |runtime: &Runtime<App>| {
+        let main = runtime.state.main()?;
+        let mut projects = main.view.shell.projects.iter();
+        let project = projects.find(|one| one.title == "Lighthouse")?;
+        Some(main.project_picture(project).is_some())
+    };
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the icon", |runtime| {
+        pictured(runtime) == Some(true)
+    });
+    runtime.request_quit(rune::QuitReason::User);
+    drop(runtime);
+    tokio.block_on(server.kill());
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the kept list", |runtime| {
+        pictured(runtime).is_some()
+    });
+    assert_eq!(pictured(&runtime), Some(true));
+}
+
 #[test]
 fn waiting_changes_that_cannot_be_read_are_set_aside_and_said() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");

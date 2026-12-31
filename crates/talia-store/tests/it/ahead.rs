@@ -1,4 +1,5 @@
-//! The indexes of upstream's migrations past the pin (`migrations/ahead.rs`).
+//! The indexes of upstream's migrations past the pin, and talia's own
+//! (`migrations/ahead.rs`).
 
 use std::sync::mpsc;
 
@@ -8,8 +9,8 @@ use tempfile::TempDir;
 
 use crate::{number, open, options, script};
 
-/// Each with what upstream's migration of 18a057ef4 and 46297a77e runs.
-pub(crate) const INDEXES: [(&str, &str); 2] = [
+/// The first two with what upstream's migration of 18a057ef4 and 46297a77e runs.
+pub(crate) const INDEXES: [(&str, &str); 3] = [
     (
         "idx_orch_events_command_id",
         "DROP INDEX IF EXISTS idx_orch_events_stream_sequence;
@@ -30,6 +31,7 @@ pub(crate) const INDEXES: [(&str, &str); 2] = [
   END
   ;",
     ),
+    ("talia_messages_counted_idx", ""),
 ];
 
 /// What the first of them also drops.
@@ -40,6 +42,7 @@ const AS_BEFORE: &str = "
     CREATE INDEX idx_orch_events_stream_sequence
       ON orchestration_events(aggregate_kind, stream_id, sequence);
     DROP INDEX orchestration_v2_projection_messages_resuming_idx;
+    DROP INDEX talia_messages_counted_idx;
     DROP INDEX idx_orch_events_command_id;
     CREATE INDEX idx_orch_events_command_id ON orchestration_events(command_id);
     INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version,
@@ -102,7 +105,7 @@ async fn a_database_at_head_gets_them_after_the_start_without_a_copy_or_a_migrat
     assert_eq!((steps, told), (vec![], vec![]));
     let before = made_in(&store).await;
     assert!(!before[0].as_ref().unwrap().contains("IS NOT NULL"));
-    assert_eq!(before[1], None);
+    assert_eq!(before[1..], [None, None]);
     assert_eq!(number(&store, WITH_A_COMMAND).await, 2);
 
     assert!(store.make_missing_indexes().await.unwrap());
@@ -193,6 +196,7 @@ async fn one_that_cannot_be_made_is_left_out() {
     let made = made_in(&store).await;
     assert!(made[0].as_ref().unwrap().contains("IS NOT NULL"));
     assert_eq!(made[1], None);
+    assert!(made[2].is_some(), "the one after it");
     // The old one stays as long as one is missing.
     assert!(store.make_missing_indexes().await.unwrap());
     assert!(has_dropped(&store).await);

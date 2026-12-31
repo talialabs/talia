@@ -41,6 +41,7 @@ pub fn headline(host: &str, failure: &Failure) -> String {
         Cause::ProofRejected => format!("talia on {host} rejected this device's sign-in proof"),
         Cause::NotLinked => format!("{host} is not linked to your Talia Connect account"),
         Cause::ServiceError => SERVICE_ERROR.to_owned(),
+        Cause::ServerError => format!("talia on {host} returned an error"),
         Cause::TunnelPending => format!("{host}'s tunnel is still being set up"),
         Cause::TunnelNotEnabled => format!("Talia Connect is not turned on for {host}"),
         Cause::TunnelDown => format!("{host}'s tunnel is offline"),

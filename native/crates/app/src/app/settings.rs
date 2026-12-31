@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
+use talia_native_client::catalog::Catalog;
 use talia_native_client::limits::{self, Checks, Details, Reading};
 use talia_native_client::model_list::ModelList;
 use talia_native_client::preferences;
@@ -165,12 +166,20 @@ pub enum Choice {
     SnoozeUnit(u64),
 }
 
+/// What is drawn before the server has said its configuration.
+struct Kept {
+    config: Config,
+    catalog: Catalog,
+    /// The limits as they were last read.
+    reading: Reading,
+}
+
 #[derive(Default)]
 pub struct State {
     /// The server's configuration as last heard.
     config: Config,
-    /// What this device kept of it, with its accounts, until the server says it.
-    kept: Option<(Config, ModelList)>,
+    /// What this device kept of it, until the server says it.
+    kept: Option<Box<Kept>>,
     /// What `config` says of the providers' limits.
     reading: Reading,
     /// The section of the settings page that is shown, while it is open.
@@ -536,12 +545,20 @@ impl Main {
     pub(super) fn keep_drawn_config(&mut self, config: Value) {
         let mut kept = Config::default();
         kept.apply(&json!({"type": "snapshot", "config": config}));
-        let accounts = ModelList::read(kept.value());
-        self.settings.kept = Some((kept, accounts));
+        self.settings.kept = Some(Box::new(Kept {
+            catalog: kept.catalog(),
+            reading: Reading::read(kept.value()),
+            config: kept,
+        }));
     }
 
-    fn kept_config(&self) -> Option<&(Config, ModelList)> {
-        { self.settings.kept.as_ref() }.filter(|_| !self.settings.config.loaded())
+    fn kept_config(&self) -> Option<&Kept> {
+        { self.settings.kept.as_deref() }.filter(|_| !self.settings.config.loaded())
+    }
+
+    /// Whether the models and the limits on the screen are what this device kept.
+    pub(crate) fn draws_kept(&self) -> bool {
+        self.kept_config().is_some()
     }
 
     /// The configuration for the signs and the groups of the lists: until the server has spoken,
@@ -549,12 +566,19 @@ impl Main {
     /// else, and nothing may be asked or allowed by it.
     #[must_use]
     pub fn drawn_config(&self) -> &Config {
-        self.kept_config().map_or(&self.settings.config, |it| &it.0)
+        self.kept_config()
+            .map_or(&self.settings.config, |it| &it.config)
     }
 
     /// The accounts for their signs, as [`Self::drawn_config`].
     pub(crate) fn drawn_accounts(&self) -> &ModelList {
-        self.kept_config().map_or(&self.catalog().list, |it| &it.1)
+        &self.drawn_catalog().list
+    }
+
+    /// The models for the words of a button, as [`Self::drawn_config`]. What is chosen or sent
+    /// goes by [`Self::catalog`].
+    pub(crate) fn drawn_catalog(&self) -> &Catalog {
+        self.kept_config().map_or(self.catalog(), |it| &it.catalog)
     }
 
     /// Whether the lists have this server's threads in their groups.
@@ -693,7 +717,11 @@ impl Main {
         let before = self.settings.config.value()["environment"]["label"]
             .as_str()
             .map(str::to_owned);
-        if self.settings.config.apply(event) {
+        let is_new = self.settings.config.apply(event);
+        if self.settings.config.loaded() {
+            self.settings.kept = None;
+        }
+        if is_new {
             self.config_is_new();
             self.settings.reread();
             self.heard_name(before);
@@ -741,6 +769,7 @@ impl Main {
             self.sync_secrets_page();
             self.trackers_follow_settings();
             self.warn_of_keybindings();
+            self.warn_of_freeze();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 self.check_publish_session();
@@ -777,6 +806,37 @@ impl Main {
             now,
             self.limits_checks(false),
         )
+    }
+
+    /// The same as this device kept them, until the server has spoken, and when they were read.
+    #[must_use]
+    pub fn limits_kept(&self, now: Millis) -> Option<(Details, Millis)> {
+        let kept = self.kept_config()?;
+        let row = self.thread_row()?;
+        let own = if row.provider.is_empty() {
+            &row.selection.instance_id
+        } else {
+            &row.provider
+        };
+        let chosen = self.selection_of(row);
+        // Whose limits count where another account was chosen is not known yet.
+        let account = { kept.reading.account(own) }
+            .filter(|one| one.enabled && one.available && chosen.instance_id == *own)?;
+        let read = account.limits.as_ref()?.checked_at;
+        let mut details = limits::details(
+            &kept.reading,
+            kept.config.value(),
+            own,
+            Some(&chosen.model),
+            now,
+            Checks::default(),
+        )?;
+        // How fast it is spent cannot be said of numbers that are not of now.
+        for row in details.groups.iter_mut().flat_map(|group| &mut group.rows) {
+            row.ahead = false;
+            (row.pace, row.runs_out) = (None, None);
+        }
+        Some((details, read))
     }
 
     /// Whether the card can offer to allow this thread's login its usage access: the Usage page

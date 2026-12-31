@@ -48,6 +48,27 @@ pub(crate) struct Unstopped {
     pub(crate) is_final: bool,
 }
 
+/// A turn whose result could not be read.
+#[derive(Debug)]
+pub(crate) struct Unread {
+    pub(crate) reason: String,
+    pub(crate) is_final: bool,
+    /// The turn was seen at work first, so this goes on from no earlier
+    /// failure.
+    pub(crate) reached: bool,
+}
+
+impl Unread {
+    /// What failed on this machine, which asking again does not help.
+    pub(crate) fn here(reason: String) -> Self {
+        Self {
+            reason,
+            is_final: true,
+            reached: false,
+        }
+    }
+}
+
 /// What an answer that lacks what it is asked for is refused with
 /// (`PeerMcpClient`).
 const NOT_THIS_VERSION: &str =
@@ -181,8 +202,18 @@ impl There<'_> {
     }
 
     async fn call(&self, tool: &str, arguments: Value) -> Result<Value, String> {
+        let read = self.read(tool, arguments).await;
+        read.map_err(|unread| unread.reason)
+    }
+
+    /// One call about a turn's result.
+    async fn read(&self, tool: &str, arguments: Value) -> Result<Value, Unread> {
         let done = self.retried(tool, arguments).await;
-        done.map_err(|error| self.refused(tool, &error))
+        done.map_err(|error| Unread {
+            reason: self.refused(tool, &error),
+            is_final: is_final(&error),
+            reached: false,
+        })
     }
 
     async fn listed(&self, path: &str) -> Result<Option<String>, String> {
@@ -299,7 +330,7 @@ impl There<'_> {
     }
 
     /// The whole text of the turn's last assistant message.
-    async fn reply(&self, thread: &str, turn: &str) -> Result<String, String> {
+    async fn reply(&self, thread: &str, turn: &str) -> Result<String, Unread> {
         let mut last: Option<Value> = None;
         let (mut before, mut after): (Option<i64>, Option<i64>) = (None, None);
         loop {
@@ -310,7 +341,7 @@ impl There<'_> {
             if let Some(after) = after {
                 arguments["afterPosition"] = after.into();
             }
-            let read = self.call("t3_thread_read", arguments).await?;
+            let read = self.read("t3_thread_read", arguments).await?;
             if let Some(found) = read["items"].as_array().and_then(|items| {
                 items
                     .iter()
@@ -359,7 +390,7 @@ impl There<'_> {
                 "maxCharsPerItem": 50_000,
                 "runLimit": 1,
             });
-            let rest = self.call("t3_thread_read", arguments).await?;
+            let rest = self.read("t3_thread_read", arguments).await?;
             let Some(part) = rest["items"].get(0) else {
                 break;
             };
@@ -371,7 +402,7 @@ impl There<'_> {
 
     /// The result a later turn submits, or nothing once the thread has been
     /// quiet for `quiet_ms`.
-    async fn owed(&self, thread: &str, turn: &str, quiet_ms: i64) -> Result<Option<Value>, String> {
+    async fn owed(&self, thread: &str, turn: &str, quiet_ms: i64) -> Result<Option<Value>, Unread> {
         let mut left = quiet_ms;
         // The newest turn already seen to end without the result, so it does
         // not start the quiet again.
@@ -384,7 +415,7 @@ impl There<'_> {
                 "untilOutput": true,
                 "timeoutMs": piece,
             });
-            let mut waited = self.call("t3_thread_wait", arguments).await?;
+            let mut waited = self.read("t3_thread_wait", arguments).await?;
             if waited.get("output").is_some() {
                 return Ok(Some(waited["output"].take()));
             }
@@ -397,7 +428,7 @@ impl There<'_> {
                 continue;
             }
             let arguments = json!({ "threadId": thread, "limit": 1, "runLimit": 1 });
-            let read = self.call("t3_thread_read", arguments).await?;
+            let read = self.read("t3_thread_read", arguments).await?;
             let latest = &read["recentRuns"][0];
             let Some(run) = latest["runId"].as_str().filter(|run| *run != counted) else {
                 return Ok(None);
@@ -416,12 +447,25 @@ impl There<'_> {
         thread: &str,
         turn: &str,
         quiet_ms: Option<i64>,
-    ) -> Result<LinkedResult, String> {
+    ) -> Result<LinkedResult, Unread> {
+        let mut reached = false;
+        let ended = self.ended(thread, turn, quiet_ms, &mut reached).await;
+        ended.map_err(|unread| Unread { reached, ..unread })
+    }
+
+    async fn ended(
+        &self,
+        thread: &str,
+        turn: &str,
+        quiet_ms: Option<i64>,
+        reached: &mut bool,
+    ) -> Result<LinkedResult, Unread> {
         loop {
             let arguments =
                 json!({ "threadId": thread, "runId": turn, "timeoutMs": WAIT_PIECE_MS });
-            let mut waited = self.call("t3_thread_wait", arguments).await?;
+            let mut waited = self.read("t3_thread_wait", arguments).await?;
             if waited["timedOut"] == true {
+                *reached = true;
                 continue;
             }
             // The wait follows restart continuations, so the run it names may
@@ -430,7 +474,7 @@ impl There<'_> {
             // The newest activity carries a turn's error.
             let arguments =
                 json!({ "threadId": thread, "view": "activity", "limit": 10, "runLimit": 50 });
-            let read = self.call("t3_thread_read", arguments).await?;
+            let read = self.read("t3_thread_read", arguments).await?;
             let status = status_of(&read["recentRuns"], &ran)
                 .or_else(|| waited["status"].as_str())
                 .unwrap_or_default()
@@ -469,6 +513,7 @@ impl There<'_> {
                     output: None,
                 });
             }
+            *reached = true;
             self.env.clock.sleep(NOT_OVER).await;
         }
     }

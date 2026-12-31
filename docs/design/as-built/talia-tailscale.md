@@ -13,6 +13,17 @@ on the way out.
 **Gives access:** `ensure_serve` makes the server reachable from the tailnet over
 https. Sign-in still applies.
 
+**A new name of the machine.** A route of ours counts only under the current
+name. One under a former name alone is nobody's, so the next repair publishes
+under the new one; the old entry is left as it is, and the log names it once.
+This takes a `tailscale status` with every repair. Where the name cannot be had,
+a route of ours alone still counts.
+
+**`status` without the peers** (`--peers=false`), everywhere: talia reads only
+what it says of this machine, and on a large tailnet the list of the others can
+outlast the 3.5 s limit. A program that does not know the option is asked again
+without it.
+
 **Unlike upstream:** where a route of ours and another, live or dead, hold a port
 (after the machine got a new name), ours counts only under the current name;
 upstream takes the port for ours and overwrites a live one. If `tailscale status`

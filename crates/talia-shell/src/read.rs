@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 use talia_store::rusqlite::{Connection, Row, params_from_iter};
+use tokio::sync::oneshot;
 
 use crate::ReadError;
 use crate::background::Item;
@@ -104,6 +105,31 @@ pub(crate) fn json(text: &str) -> Result<Value, ReadError> {
 
 fn id_list<S: serde::Serialize>(ids: &[S]) -> Result<String, ReadError> {
     Ok(talia_json::to_string(ids)?)
+}
+
+/// [`shells`] of a whole list. Its threads are told before their rows are read.
+pub(crate) fn whole(
+    conn: &Connection,
+    select: &Select,
+    order: oneshot::Sender<Vec<String>>,
+) -> Result<Vec<Shell>, ReadError> {
+    let archived = match select.location {
+        Some(Location::Active) => " AND t.archived_at IS NULL",
+        Some(Location::Archive) => " AND t.archived_at IS NOT NULL",
+        None => "",
+    };
+    let sql = format!(
+        "SELECT t.thread_id FROM orchestration_v2_projection_threads t
+         WHERE t.deleted_at IS NULL{archived} {ORDER}"
+    );
+    let mut threads: Vec<String> = all(conn, &sql, &[], |row| row.get(0))?;
+    if let Some(ids) = &select.ids {
+        let ids: HashSet<&String> = ids.iter().collect();
+        threads.retain(|id| ids.contains(id));
+    }
+    // Nobody listens any more where the list is not waited for.
+    let _ = order.send(threads);
+    shells(conn, select)
 }
 
 /// The rows of `select`, in upstream's order: oldest change first.

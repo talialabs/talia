@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Instant;
 
 use base64::Engine as _;
 use serde_json::{Map, Value};
@@ -12,7 +13,10 @@ use talia_kernel::{Cause, SinkError};
 use talia_model::ThreadId;
 use talia_prims::Clock;
 use talia_store::Store;
+use talia_store::rusqlite::Connection;
+use tokio::sync::oneshot;
 
+mod ahead;
 mod background;
 mod feature;
 mod http;
@@ -137,12 +141,35 @@ impl ShellReader {
         Ok((listed, resolved))
     }
 
+    /// `work` on one connection, which reads a whole list of threads and tells
+    /// their order ([`read::whole`]). Where that takes long, others read ahead.
+    async fn whole_list<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Connection, oneshot::Sender<Vec<String>>) -> Result<T, ReadError>
+        + Send
+        + 'static,
+    ) -> Result<T, ReadError> {
+        let (tell, order) = oneshot::channel();
+        let list = self.store.read(move |conn| work(conn, tell));
+        ahead::read(list, order, |part| {
+            let part = Select {
+                ids: Some(part),
+                ..Select::default()
+            };
+            let read = self.store.read(move |conn| {
+                let begun = Instant::now();
+                read::shells(conn, &part).map(|_| begun.elapsed())
+            });
+            async move { read.await.ok() }
+        })
+        .await
+    }
+
     /// `loadSubscriberShellSnapshot`: the active threads and the projects.
     async fn subscriber_snapshot(&self, trims: Trims) -> Result<Snapshot, ReadError> {
         let now = self.clock.now_millis();
         let (shells, sequence, facts) = self
-            .store
-            .read(move |conn| {
+            .whole_list(move |conn, order| {
                 // The index decides which shells to build.
                 let mut select = Select::active();
                 let mut facts = None;
@@ -152,8 +179,8 @@ impl ShellReader {
                     select.ids = Some(trims.select(&index, &found));
                     facts = Some(found);
                 }
-                let shells = read::shells(conn, &select)?;
-                Ok::<_, ReadError>((shells, read::latest_sequence(conn)?, facts))
+                let shells = read::whole(conn, &select, order)?;
+                Ok((shells, read::latest_sequence(conn)?, facts))
             })
             .await?;
         // Read after the sequence: a change in between is delivered again.
@@ -195,10 +222,9 @@ impl ShellReader {
     /// (`getShellSnapshot`).
     pub async fn thread_snapshot(&self) -> Result<Value, ReadError> {
         let (shells, sequence) = self
-            .store
-            .read(|conn| {
-                let shells = read::shells(conn, &Select::default())?;
-                Ok::<_, ReadError>((shells, read::snapshot_sequence(conn)?))
+            .whole_list(|conn, order| {
+                let shells = read::whole(conn, &Select::default(), order)?;
+                Ok((shells, read::snapshot_sequence(conn)?))
             })
             .await?;
         let (archived, active): (Vec<_>, Vec<_>) = shells.into_iter().partition(Shell::is_archived);

@@ -134,6 +134,7 @@ async fn the_ways_are_tried_as_upstream_tries_them() {
             cooled: cooled.iter().map(|way| at(way.as_str().unwrap())).collect(),
             first: one["plan"]["first"].as_str().map(at),
             offset: usize::try_from(one["plan"]["offset"].as_u64().unwrap_or(0)).unwrap(),
+            beside: false,
         };
         let played = Played {
             ways: ways.clone(),

@@ -24,6 +24,7 @@ use crate::desk::{Brought, Desk};
 use crate::files::{FileError, Files, Link, Told, Word};
 use crate::link::{LinkError, Linker};
 use crate::place::Place;
+use crate::reach::{Reach, Wanted};
 use crate::service::{Kind, Registered};
 use crate::sign_in::{SignIn, SignInError};
 use asking::Asking;
@@ -177,6 +178,8 @@ pub(crate) struct Keeper {
     pub own: talia_tunnel::Files,
     pub sign_in: SignIn,
     pub linker: Arc<Linker>,
+    /// What the checks of the address ask for.
+    pub reach: Arc<Reach>,
     pub desk: Arc<Desk>,
     pub lent: Arc<Lent>,
     pub env: Env,
@@ -714,8 +717,23 @@ impl Keeper {
         let state = self.state(&link);
         let now = self.now();
         let ill = !fits || self.is_ill(course, state.as_ref(), now) || course.broken;
+        let wanted = self.reach.wanted(link.host.as_deref());
         if ill && course.repair.is_over(now) {
-            return self.repair(course, link).await;
+            // A repair asks for the tunnel, so it is this ask too. Not where
+            // somebody changed its settings: then registering may be enough.
+            let elsewhere = matches!(state, Some(State::Failed(Failure::Elsewhere(_))));
+            if let Some(wanted) = wanted.filter(|_| !elsewhere) {
+                self.reach.asked(wanted);
+            }
+            return self
+                .repair(course, link, wanted == Some(Wanted::Name))
+                .await;
+        }
+        if let Some(wanted) = wanted
+            && !ill
+        {
+            self.reach.asked(wanted);
+            return self.ask_again(course, link, wanted).await;
         }
         if !ill && course.asking.is_over(now) {
             self.register(course, &mut link).await?;
@@ -859,12 +877,62 @@ impl Keeper {
         Ok(())
     }
 
-    async fn repair(&self, course: &mut Course, mut link: Link) -> Result<(), FileError> {
+    /// What a check found, which only the service can put right. The tunnel
+    /// stays as it is, unless the service hands out another one.
+    async fn ask_again(
+        &self,
+        course: &mut Course,
+        mut link: Link,
+        wanted: Wanted,
+    ) -> Result<(), FileError> {
+        tracing::warn!(
+            "Talia Connect: {}",
+            match wanted {
+                Wanted::Name =>
+                    "public DNS does not have this machine's name; asking for it to be published \
+                     again",
+                Wanted::Tunnel => "the tunnel does not get through; asking for it again",
+            }
+        );
+        let asked = self.linker.recover(&link, wanted == Wanted::Name);
+        let (answered, wanted) = self.while_wanted(course, asked).await;
+        if !wanted {
+            return Ok(());
+        }
+        match answered {
+            Ok((given, token)) => {
+                let tunnel = |link: &Link| link.tunnel.as_ref().map(|it| it.id.clone());
+                if (tunnel(&given), &given.host) == (tunnel(&link), &link.host)
+                    && self.files.holds_token(&token)
+                {
+                    return Ok(());
+                }
+                self.keeps(&given, Some(token)).await?;
+                self.is_new(course);
+                self.lend(&given)?;
+                self.tell(course, Word::Opening, given.host.as_deref(), None);
+            }
+            Err(error) => {
+                self.refused(course, &mut link, error.into()).await?;
+                if link.revoked {
+                    return self.revoked(course, link).await;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn repair(
+        &self,
+        course: &mut Course,
+        mut link: Link,
+        lost: bool,
+    ) -> Result<(), FileError> {
         let state = self.state(&link);
         self.show(course, &link, state.as_ref(), true);
         course.repair.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
         let drifted = matches!(state, Some(State::Failed(Failure::Elsewhere(_))));
-        let asked = self.linker.mend(&link, drifted);
+        let asked = self.linker.mend(&link, drifted, lost);
         let (recovered, wanted) = self.while_wanted(course, asked).await;
         if !wanted {
             return Ok(());

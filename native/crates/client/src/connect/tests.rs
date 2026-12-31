@@ -1055,6 +1055,34 @@ async fn open(gate: &Gate) -> Result<Landed, Unopened> {
     gate.connect(Plan::default()).await.0
 }
 
+/// What goes on over a connection keeps its session while another connection is tried beside it.
+#[tokio::test]
+async fn a_spare_that_does_not_reach_the_machine_leaves_the_session_as_it_is() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let gate = gate(&machine);
+    assert!(open(&gate).await.is_ok());
+    let service = format!("/v1/environments/{MACHINE}/connect");
+    let asked = stage.times(&service);
+    let away = "machine/.well-known/t3/environment".to_owned();
+    { stage.there.instead.lock().expect("instead") }.insert(away.clone(), (503, json!({})));
+    for _ in 0..4 {
+        let plan = Plan {
+            beside: true,
+            ..Plan::default()
+        };
+        let (opened, _) = gate.connect(plan).await;
+        assert!(matches!(opened, Err(Unopened::Failed(_))));
+    }
+    assert_eq!(stage.times(&service), asked);
+    // An attempt of its own asks the service where the machine is by now.
+    assert!(open(&gate).await.is_err());
+    { stage.there.instead.lock().expect("instead") }.remove(&away);
+    assert!(open(&gate).await.is_ok());
+    assert_eq!(stage.times(&service), asked + 1);
+}
+
 /// `POST`s this with the session and gives what came back.
 async fn post(gate: &Gate, body: &'static str) -> (u16, Value) {
     let request = Request::builder()

@@ -1065,8 +1065,11 @@ pub struct ShellFold {
     sequence: Option<i64>,
     /// The sequence before the first item that could not be read, since the last snapshot.
     unread: Option<i64>,
-    /// What is here came from the copy on this computer: no stream goes on from it.
+    /// What is here came from the copy on this computer, and the server has not said yet what is
+    /// different.
     copied: bool,
+    /// The server in use can say what is different from the copy, and need not send all of it.
+    goes_on: bool,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
@@ -1093,7 +1096,8 @@ impl ShellFold {
                 snapshot,
                 resolved_roots: Some(roots),
             } => identity::resolve(&mut self.projects, &snapshot.projects, &roots),
-            ShellItem::Synchronized | ShellItem::Other => false,
+            ShellItem::Synchronized => self.caught_up(),
+            ShellItem::Other => false,
             ShellItem::Snapshot { snapshot, .. } => {
                 self.restore(snapshot);
                 true
@@ -1166,12 +1170,29 @@ impl ShellFold {
     /// that a snapshot mends it.
     #[must_use]
     pub fn resume_after(&self) -> Option<i64> {
-        { self.sequence }.filter(|_| self.unread.is_none() && !self.copied)
+        { self.sequence }.filter(|_| self.unread.is_none() && (!self.copied || self.goes_on))
     }
 
-    /// After a kept list was put in: it is shown, and the next subscription asks for all of it.
+    /// After a kept list was put in: it is shown, and the next subscription asks for all of it,
+    /// unless [`ShellFold::can_go_on`] says otherwise.
     pub(crate) fn set_copied(&mut self) {
         self.copied = true;
+    }
+
+    /// Whether the server that is asked next can go on from the kept list. Said before each time.
+    pub(crate) fn can_go_on(&mut self, can: bool) {
+        self.goes_on = can && self.copied;
+    }
+
+    /// All that was different from the kept list has come: it is the server's list now, as if that
+    /// had sent the whole of it.
+    fn caught_up(&mut self) -> bool {
+        let caught_up = self.goes_on;
+        if caught_up {
+            (self.copied, self.goes_on) = (false, false);
+            self.lists += 1;
+        }
+        caught_up
     }
 
     /// Whether what is here came from the copy and the server has not sent its list.
@@ -1235,7 +1256,7 @@ impl ShellFold {
             Arc::new(project)
         });
         self.projects = projects.collect();
-        self.copied = false;
+        (self.copied, self.goes_on) = (false, false);
         self.threads = snapshot
             .threads
             .into_iter()

@@ -100,6 +100,130 @@ fn an_opened_row_of_limits_stays_open_for_its_server_alone() {
     assert!(again.find("limit-five_hour").is_none(), "another machine");
 }
 
+/// Until the server has spoken: the model and its effort stand there as they will, the limits are
+/// said to be old, and nothing can be chosen by what may not hold any more.
+#[test]
+fn a_start_shows_the_model_and_the_last_limits_before_the_server_has_spoken() {
+    let mut runtime = scene("limits-plain");
+    let hear = |runtime: &mut Runtime<App>, kept: bool, config: &Value| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            if kept {
+                main.heard(Event::KeptConfig(config.clone()));
+            } else {
+                main.set_config(config);
+            }
+        });
+        settle(runtime);
+    };
+    let labels = |runtime: &Runtime<App>| ["model", "effort"].map(|key| said(runtime, key));
+    let config = |used: u8| {
+        let mut one = login("claudeAgent", self::used(used));
+        one["models"][0]["capabilities"] = json!({"optionDescriptors": [
+            {"id": "effort", "label": "Effort", "type": "select", "options": [
+                {"id": "low", "label": "Low"},
+                {"id": "high", "label": "High", "isDefault": true}]}]});
+        json!({"providers": [one], "settings": {}})
+    };
+    hear(&mut runtime, false, &config(38));
+    let live = labels(&runtime);
+    assert!(!said(&runtime, "limit-five_hour").contains("Last read"));
+
+    // A start: nothing was said yet.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.view.catalog = Arc::default();
+    });
+    hear(&mut runtime, false, &Value::Null);
+    assert!(find(&runtime, "effort").is_none());
+    assert!(find(&runtime, "limits").is_none());
+    hear(&mut runtime, true, &config(38));
+    assert_eq!(labels(&runtime), live);
+    let row = said(&runtime, "limit-five_hour");
+    assert!(row.starts_with("Session: 62% left"), "{row}");
+    assert!(row.contains("Last read: "), "{row}");
+    let old = ink(&runtime, "limit-five_hour", "62%");
+    assert!(at(&runtime, "effort").focusable, "one hears why it is off");
+    runtime.click("effort");
+    settle(&mut runtime);
+    assert!(
+        main_of(&runtime).menu().is_none(),
+        "its list is the server's"
+    );
+    assert!(!main_of(&runtime).server_config().loaded());
+
+    hear(&mut runtime, false, &config(5));
+    assert_eq!(labels(&runtime), live);
+    let row = said(&runtime, "limit-five_hour");
+    assert!(row.starts_with("Session: 95% left"), "{row}");
+    assert!(!row.contains("Last read"), "{row}");
+    assert_ne!(ink(&runtime, "limit-five_hour", "95%"), old);
+    press(&mut runtime, "effort");
+    assert!(main_of(&runtime).menu().is_some());
+}
+
+/// Where the words of a row stand and how wide they are, by the font they are drawn with.
+fn words_of(runtime: &Runtime<App>, key: &str) -> Vec<(String, [f32; 4])> {
+    let inside = format!("{}/", at(runtime, key).path);
+    let all = runtime.elements().into_iter();
+    all.filter(|one| one.path.starts_with(&inside) && !one.exiting)
+        .filter_map(|one| Some((one.text?, one.rect)))
+        .collect()
+}
+
+/// The words of both rows of limits in `name`, none of which is cut or leaves its row.
+fn whole_rows(name: &str) -> [Vec<String>; 2] {
+    let runtime = scene(name);
+    // There a name has all the room it wants.
+    let plain = scene("limits-plain");
+    ["limit-five_hour", "limit-seven_day"].map(|key| {
+        let (words, free) = (words_of(&runtime, key), words_of(&plain, key));
+        assert_eq!(words[0].0, free[0].0);
+        assert!((words[0].1[2] - free[0].1[2]).abs() < 0.5, "{words:?}");
+        let row = at(&runtime, key).rect;
+        let mut from = row[0];
+        for (said, [x, _, width, _]) in &words {
+            assert!(
+                *x >= from - 0.5,
+                "{said} lies over what is before it: {words:?}"
+            );
+            from = x + width;
+        }
+        assert!(from <= row[0] + row[2] + 0.5, "{words:?}");
+        words.into_iter().map(|(said, _)| said).collect()
+    })
+}
+
+#[test]
+fn a_kept_limit_whose_reset_has_passed_says_that_and_its_name_is_whole() {
+    let [session, week] = whole_rows("limits-kept-reset");
+    assert_eq!(session, ["Session", "reset", "not read yet"]);
+    assert_eq!(week[0], "Weekly");
+    assert!(
+        week[1].starts_with("read ") && week[1].ends_with('M'),
+        "{week:?}"
+    );
+}
+
+#[test]
+fn a_kept_limit_of_another_day_says_which_in_its_row() {
+    let [session, week] = whole_rows("limits-kept-yesterday");
+    assert_eq!(session, ["Session", "reset", "not read yet"]);
+    assert_eq!(week, ["Weekly", "read yesterday", "8%", "left"]);
+    let [session, week] = whole_rows("limits-kept-days");
+    for row in [&session, &week] {
+        // The seventeenth, or the day beside it where this computer's clock is far from UTC.
+        assert!(row[1].starts_with("read 12/1"), "{row:?}");
+        assert_eq!(row.len(), 4, "{row:?}");
+    }
+    let runtime = scene("limits-kept-days");
+    let said = said(&runtime, "limit-seven_day");
+    assert!(
+        said.contains("Last read: 12/1") && said.ends_with('M'),
+        "{said}"
+    );
+}
+
 /// A login of Claude's with `usage` as its limits, none when `Null`.
 fn login(instance: &str, usage: Value) -> Value {
     let mut one = json!({"instanceId": instance, "driver": "claudeAgent", "enabled": true,

@@ -72,7 +72,7 @@ fn keep_list(place: &Place, items: &[Value]) {
 }
 
 #[test]
-fn the_kept_list_reads_as_the_live_one_and_is_not_gone_on_from() {
+fn the_kept_list_reads_as_the_live_one_and_goes_when_the_server_sends_all() {
     let (_folder, store, session) = saved();
     let place = Place::new(store, &session);
     let mut live = ShellFold::default();
@@ -80,7 +80,7 @@ fn the_kept_list_reads_as_the_live_one_and_is_not_gone_on_from() {
         live.apply(serde_json::from_value::<ShellItem>(item).unwrap());
     }
     keep_list(&place, &list_items());
-    let kept = list::read(&place).unwrap();
+    let kept = list::read(&place).unwrap().fold;
     assert_eq!(titles(&kept), titles(&live));
     assert_eq!(
         titles(&kept),
@@ -98,6 +98,119 @@ fn the_kept_list_reads_as_the_live_one_and_is_not_gone_on_from() {
     );
     assert_eq!(titles(&kept), [("New".to_owned(), String::new())]);
     assert_eq!(kept.resume_after(), Some(2));
+}
+
+const HOUR: Millis = 3_600_000;
+/// The first start of the tests of the kept list.
+const NOON: Millis = 1_797_854_400_000;
+
+/// One run of the app: what was kept is shown, then this release of the server is reached at this
+/// time, and what it says is kept. What the list goes on from, and how it is then.
+fn start(
+    store: &Store,
+    session: &Session,
+    release: Option<&str>,
+    now: Millis,
+    says: &[Value],
+) -> (Option<i64>, ShellFold) {
+    let mut keeper = Keeper::new(store.clone(), session);
+    let kept = list::read(&keeper.place).map(|kept| keeper.go_on_with_list(kept));
+    let mut fold = kept.unwrap_or_default();
+    keeper.reached(release.map(str::to_owned));
+    fold.can_go_on(keeper.list_goes_on(now));
+    let from = fold.resume_after();
+    for one in says {
+        fold.apply(serde_json::from_value::<ShellItem>(one.clone()).unwrap());
+        keeper.list_item(&raw(one.clone()), now);
+    }
+    written(&mut keeper);
+    (from, fold)
+}
+
+/// What was wrong in it, and what changed without an event, is not kept for longer.
+#[test]
+fn the_kept_list_is_gone_on_from_for_half_a_day_after_the_last_whole_one() {
+    let (_folder, store, session) = saved();
+    let from = |now: Millis, says: &[Value]| start(&store, &session, Some("1"), now, says).0;
+    assert_eq!(from(NOON, &list_items()), None);
+    // What is written later makes the whole list no newer.
+    let news = json!({"kind": "thread.updated", "sequence": 11, "location": "active",
+        "thread": thread("new", "New")});
+    assert_eq!(from(NOON + 11 * HOUR, &[news]), Some(9));
+    assert_eq!(from(NOON + 12 * HOUR - 1, &[]), Some(11));
+    assert_eq!(from(NOON + 12 * HOUR, &[]), None);
+    assert_eq!(from(NOON - 1, &[]), None, "it is of the future");
+    // A new whole list begins anew.
+    assert_eq!(from(NOON + 13 * HOUR, &list_items()), None);
+    assert_eq!(from(NOON + 24 * HOUR, &[]), Some(9));
+
+    let place = Place::new(store.clone(), &session);
+    let mut file: Value = serde_json::from_slice(&std::fs::read(place.list()).unwrap()).unwrap();
+    assert!(file.as_object_mut().unwrap().remove("wholeAt").is_some());
+    std::fs::write(place.list(), file.to_string()).unwrap();
+    assert_eq!(from(NOON + 13 * HOUR, &[]), None, "it is not known when");
+}
+
+/// The numbers after it go past it, and a later version may read it.
+#[test]
+fn a_list_with_something_unknown_in_it_is_not_gone_on_from() {
+    let (_folder, store, session) = saved();
+    let from = |says: &[Value]| start(&store, &session, Some("1"), NOON, says).0;
+    let mut whole = list_items();
+    whole.push(json!({"kind": "cursor", "sequence": 10}));
+    from(&whole);
+    let news = json!({"kind": "thread.updated", "sequence": 12, "location": "active",
+        "thread": thread("new", "New")});
+    assert!(from(&[json!({"kind": "something.new", "sequence": 11}), news]).is_some());
+    assert_eq!(from(&[]), None);
+}
+
+/// A start asks for what is different only: to read the whole list of thousands of threads takes the
+/// server seconds.
+#[test]
+fn the_kept_list_is_gone_on_from_with_the_server_that_sent_it() {
+    let (_folder, store, session) = saved();
+    let run = |release: Option<&str>, says: &[Value]| start(&store, &session, release, NOON, says);
+    let done = json!({"kind": "synchronized", "throughSequence": 12});
+    let mut whole = list_items();
+    whole.push(done.clone());
+    assert_eq!(run(Some("1"), &whole).0, None, "nothing was kept");
+
+    // While the app was closed one came and one went.
+    let news = [
+        json!({"kind": "thread.updated", "sequence": 11, "location": "active",
+            "thread": thread("new", "New")}),
+        json!({"kind": "thread.removed", "sequence": 12, "location": "active", "threadId": "one"}),
+        done.clone(),
+    ];
+    let (from, fold) = run(Some("1"), &news);
+    assert_eq!(from, Some(9));
+    let view = fold.view();
+    assert_eq!(
+        titles(&fold),
+        [("New".to_owned(), "Renamed project".to_owned())]
+    );
+    assert!(!view.copied, "it is the server's now");
+    // As after a whole list: what was asked beside the one before is asked again.
+    assert_eq!(view.lists, 2);
+    assert_eq!(fold.resume_after(), Some(12));
+
+    // It was written on from there, and the next start goes on from that.
+    let (from, fold) = run(Some("1"), &[]);
+    assert_eq!(from, Some(12));
+    assert_eq!(
+        titles(&fold),
+        [("New".to_owned(), "Renamed project".to_owned())]
+    );
+    assert!(fold.view().copied, "the server has not spoken yet");
+
+    // Another release may tell more of each row, and one that does not say which it is too.
+    assert_eq!(run(Some("2"), &[]).0, None);
+    assert_eq!(run(None, &[]).0, None);
+    // Nor from a list that such a one sent.
+    run(None, &whole);
+    assert_eq!(run(None, &[]).0, None);
+    assert_eq!(run(Some("1"), &[]).0, None);
 }
 
 /// The Keychain did not give the token by which the copy is named.
@@ -584,8 +697,8 @@ fn what_cannot_be_read_is_left_alone() {
     let odd = list.replace("\"title\":\"Renamed project\"", "\"title\":7");
     assert_ne!(odd, list);
     std::fs::write(place.list(), odd).unwrap();
-    let fold = list::read(&place).expect("the threads");
-    assert_eq!(titles(&fold).len(), 1);
+    let kept = list::read(&place).expect("the threads");
+    assert_eq!(titles(&kept.fold).len(), 1);
 }
 
 #[test]
@@ -628,7 +741,7 @@ fn a_client_that_started_before_its_session_was_saved_keeps_its_copy() {
     written(&mut keeper);
     store.save(&session).unwrap();
     for item in list_items() {
-        keeper.list_item(&raw(item));
+        keeper.list_item(&raw(item), NOON);
     }
     written(&mut keeper);
     assert!(Place::new(store, &session).list().is_file());
@@ -666,7 +779,7 @@ fn rows_of_the_copy_do_not_stay_when_the_servers_list_cannot_be_read() {
     let (_folder, store, session) = saved();
     let place = Place::new(store, &session);
     keep_list(&place, &list_items());
-    let mut fold = list::read(&place).unwrap();
+    let mut fold = list::read(&place).unwrap().fold;
     assert!(!fold.view().threads.is_empty());
     // The snapshot, and the one that is asked for once more.
     assert!(fold.unread());
@@ -799,7 +912,7 @@ fn an_archived_thread_that_comes_back_is_kept_again() {
     let mut keeper = Keeper::new(store.clone(), &session);
     let place = Place::new(store, &session);
     let list = |index: usize| raw(list_items()[index].clone());
-    assert_eq!(keeper.list_item(&list(0)), None);
+    assert_eq!(keeper.list_item(&list(0), NOON), None);
     keeper.opened(Some("one"));
     keeper.thread_item("one", &raw(stream()[0].clone()));
     keeper.thread_changed("one", true);
@@ -808,12 +921,12 @@ fn an_archived_thread_that_comes_back_is_kept_again() {
 
     let archived = json!({"kind": "thread.removed", "sequence": 20, "location": "active",
         "threadId": "one"});
-    assert_eq!(keeper.list_item(&raw(archived)), None);
+    assert_eq!(keeper.list_item(&raw(archived), NOON), None);
     written(&mut keeper);
     assert!(place.thread("one").is_none());
     let back = json!({"kind": "thread.updated", "sequence": 21, "location": "active",
         "thread": thread("one", "First")});
-    let whole = keeper.list_item(&raw(back));
+    let whole = keeper.list_item(&raw(back), NOON);
     assert_eq!(whole.as_deref(), Some("one"), "asked for whole");
     keeper.thread_item("one", &raw(stream()[0].clone()));
     keeper.thread_changed("one", true);
@@ -943,6 +1056,79 @@ fn of_the_configuration_only_what_rows_are_drawn_with_is_kept() {
     perform(&place, copy.hear(&providers("#445566")).unwrap()).unwrap();
     let kept = config::read(&place).unwrap();
     assert_eq!(kept["providers"][1]["accentColor"], "#445566");
+}
+
+/// The button of the model and the card's limits are drawn with it at the next start.
+#[test]
+fn models_and_the_last_limits_are_kept_without_whose_they_are() {
+    let account = |id: &str, used: u8, auth: Value| {
+        json!({"instanceId": id, "driver": "codex", "enabled": true, "installed": true,
+            "auth": auth,
+            "models": [{"slug": "a-model", "name": "A Model", "isCustom": false,
+                "capabilities": {"other": "made-up", "optionDescriptors": [
+                    {"id": "effort", "label": "Effort", "type": "select", "description": "made-up",
+                        "options": [{"id": "low", "label": "Low", "description": "made-up"},
+                            {"id": "high", "label": "High", "isDefault": true}]}]}}],
+            "usageLimits": {"checkedAt": "2026-12-21T11:59:00.000Z", "source": "made-up",
+                "windows": [{"id": "five_hour", "kind": "session", "label": "Session",
+                    "usedPercent": used, "resetsAt": "2026-12-21T15:00:00.000Z",
+                    "windowDurationMins": 300}]}})
+    };
+    let mut refused = account("refused", 1, json!({}));
+    refused["usageLimits"]["unavailable"] =
+        json!({"reason": "probeFailed", "message": "no answer for made-up-address"});
+    let providers = |used: u8| {
+        json!([
+            account(
+                "own",
+                used,
+                json!({"email": "made-up-address", "label": "made-up-plan"})
+            ),
+            account("hub", 2, json!({"endpoint": "http://made-up"})),
+            account("quoted", 3, json!({})),
+            refused.clone(),
+        ])
+    };
+    let source = |id: &str| {
+        json!([{"kind": "http", "quotaAccounts": [
+            {"providerInstanceId": id, "label": "made-up"}]}])
+    };
+    let whole = json!({"providers": providers(38), "usageLimitSources": source("quoted")});
+
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    place.prepare();
+    let mut copy = ConfigCopy::default();
+    let event = json!({"type": "snapshot", "config": whole.clone()});
+    perform(&place, copy.hear(&event).unwrap()).unwrap();
+    let text = std::fs::read_to_string(place.config()).unwrap();
+    assert!(!text.contains("made-up"), "{text}");
+
+    let kept = config::read(&place).unwrap();
+    let models = |config: &Value| {
+        let catalog = crate::catalog::Catalog::read(config);
+        catalog.provider("own").map(|one| one.models.clone())
+    };
+    assert_eq!(models(&kept), models(&whole));
+    let limits = |config: &Value| {
+        let accounts = crate::limits::Reading::read(config).accounts.into_iter();
+        accounts.map(|one| one.limits).collect::<Vec<_>>()
+    };
+    assert_eq!(limits(&kept)[0], limits(&whole)[0]);
+    // Of these there is more to show than what an account says of itself.
+    assert_eq!(limits(&kept)[1..], [None, None, None]);
+
+    // Each new reading is kept, and one that is quoted from now on goes.
+    let news = json!({"type": "providerStatuses", "payload": {"providers": providers(50)}});
+    perform(&place, copy.hear(&news).unwrap()).unwrap();
+    let kept = config::read(&place).unwrap();
+    assert_eq!(
+        limits(&kept)[0],
+        limits(&json!({"providers": providers(50)}))[0]
+    );
+    let news = json!({"type": "usageLimitSourcesUpdated", "payload": {"sources": source("own")}});
+    perform(&place, copy.hear(&news).unwrap()).unwrap();
+    assert_eq!(limits(&config::read(&place).unwrap())[0], None);
 }
 
 /// A sign-in that is gone takes the kept configuration with it, as the list.

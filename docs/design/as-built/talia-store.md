@@ -102,7 +102,7 @@ request addresses as it was when they were written, not the one of today.
 
 ## Ahead of the pin
 
-`migrations/ahead.rs` makes two indexes of upstream's later migrations and drops one, without a row in the ledger:
+`migrations/ahead.rs` makes two indexes of upstream's later migrations and one of its own, and drops one, without a row in the ledger:
 the command index without the events that have no command (185, 18a057ef4) and the one that tells when a person or an
 agent last wrote to a thread (186, 46297a77e). Taking the migrations themselves would need 174 to 184 before them,
 since a ledger with a gap is refused, and would cost each user what a migration costs: a copy of the database first (one
@@ -129,6 +129,12 @@ and a half times its size has to be free), and no way back to an older talia wit
 - Going back by hand afterwards: 0.1.0-rehearsal.40 and later need nothing. In an older one everything opens and nothing
   is lost, but the search within a thread fails ("no such index"), and a reconnect looks for a thread's events among
   all. The last command of "How to go back" in `docs/running.md` makes the index again; a newer talia drops it again.
+- **One is talia's own**, `talia_messages_counted_idx`: the thread and nothing else of each settled message of the user
+  or an agent. The archive says how long each thread is, and without it that reads the row of every message. No
+  migration of upstream makes it, so none removes it either: its name begins with `talia_` so that none can be in its
+  way. It goes with its table where upstream makes that anew. A migration that takes `streaming` or `role` out of
+  the messages would fail on it; whoever moves the pin over such a one drops it first. T3 Code and an older talia
+  open the database with it and keep it up to date without knowing it.
 
 Pages written for one made-up tool call (its node and item begin, print and end; 300 of them after 60,000 others,
 345 MB, node's SQLite of the same version, the same rows after each):

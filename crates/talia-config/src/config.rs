@@ -16,7 +16,7 @@ use talia_kernel::Env;
 use talia_prims::clock::timeout;
 use tokio::sync::OnceCell;
 
-use crate::discovery::Discovery;
+use crate::discovery::{Discovery, direct};
 use crate::{Host, die, now};
 
 const SERVED_TIMEOUT: Duration = Duration::from_secs(3);
@@ -131,6 +131,7 @@ impl Config {
             .endpoints(clock.as_ref(), options.host.clone(), options.port)
             .await;
         if let Some(url) = served {
+            direct::drop_shadowed(&mut endpoints, &url, options.port);
             endpoints.push(json!({ "kind": "tailnet", "httpBaseUrl": url }));
         }
         endpoints

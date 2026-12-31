@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use tokio::time::Instant;
 
+use super::silence::SILENT_AFTER;
 use super::*;
 use crate::places::actions::address::is_private;
 
@@ -76,10 +77,10 @@ impl Wakes {
 /// How long a connected server has to show that it still is (upstream's probe timeouts).
 fn answer_within(wake: Wake, origin: &str) -> Duration {
     match wake {
-        Wake::Seen => PING_TIMEOUT,
+        Wake::Seen => SILENT_AFTER,
         // Only this machine and this network answer this quickly.
         Wake::Network if near(origin) => Duration::from_secs(3),
-        Wake::Network => PING_TIMEOUT,
+        Wake::Network => SILENT_AFTER,
         // What is on the screen is old: a slow socket is replaced as a dead one is.
         Wake::Slept => Duration::from_millis(1500),
     }
@@ -95,21 +96,14 @@ fn near(origin: &str) -> bool {
 impl Worker {
     /// Asks a connected server whether it still is one.
     pub(super) async fn probe(&mut self, link: &mut Link, wake: Wake) -> Result<(), Ended> {
-        let by = Instant::now() + answer_within(wake, &self.gate.keys().origin());
-        // A ping from before the machine slept may never have left it.
-        let ask = link.answer_by.is_none() || wake == Wake::Slept;
-        link.answer_by = Some(link.answer_by.map_or(by, |old| old.min(by)));
-        link.woken = true;
         if wake != Wake::Seen {
             self.gate.clear_idle();
         }
         if wake == Wake::Slept {
             link.out.slept();
         }
-        if ask {
-            link.send(Conversation::ping()).await?;
-        }
-        Ok(())
+        let within = answer_within(wake, &self.gate.keys().origin());
+        self.doubt_woken(link, wake, within).await
     }
 }
 

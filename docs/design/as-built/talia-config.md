@@ -14,7 +14,13 @@ machine then offers only its tailnet address. A stream sends the SSH targets
 after the first snapshot when they are not known yet. A direct connection is
 told files may be 2 GiB (`ClientSession::direct_route`). The address another
 part publishes the server under (`ServedAddress`) is appended to
-`directEndpoints`, and a stream sends the list again when it changes.
+`directEndpoints`, and a stream sends the list again when it changes. While it
+is at the server's own port, the plain tailnet addresses are left out: Tailscale
+Serve answers there with a 400. Upstream (938fbfa6d, newer than the pin) leaves
+them out also when Serve holds the port and answers as something else; talia is
+not told of that and goes on offering them. Upstream asks Tailscale for its
+addresses; talia goes by the interface, and by the numbers 100.64.0.0/10 only
+when no interface is known as Tailscale's.
 
 ## For other features
 

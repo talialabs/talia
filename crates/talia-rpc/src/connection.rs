@@ -5,6 +5,7 @@
 //! [`Outbound::next`] gives each message to send back.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
@@ -172,10 +173,20 @@ struct State {
     counter: u64,
 }
 
-#[derive(Debug)]
 struct Shared {
     state: Mutex<State>,
     options: Options,
+    /// Times the `Ack`s of a terminal.
+    clock: Arc<dyn Clock>,
+}
+
+impl fmt::Debug for Shared {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Shared")
+            .field("state", &self.state)
+            .field("options", &self.options)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Shared {
@@ -277,7 +288,7 @@ pub struct Connection {
 
 impl Connection {
     /// A connection and the messages it will have for its client. `clock`
-    /// times the heartbeat.
+    /// times the heartbeat and the client's `Ack`s.
     #[must_use]
     pub fn new(
         router: Arc<Router>,
@@ -295,6 +306,7 @@ impl Connection {
                 counter: 0,
             }),
             options,
+            clock: Arc::clone(&clock),
         });
         let outbound = Outbound {
             frames,
@@ -487,7 +499,10 @@ impl Connection {
         let mut state = self.shared.lock();
         if let Some(window) = id.and_then(|id| state.windows.get_mut(id)) {
             let was_full = window.is_full();
-            window.acknowledge(self.shared.options.ack_window);
+            window.acknowledge(
+                self.shared.options.ack_window,
+                self.shared.clock.monotonic(),
+            );
             // Only an `Ack` that makes room reaches the stream.
             if !was_full || window.is_full() {
                 return;
@@ -636,7 +651,7 @@ impl Feed {
             state.windows.get_mut(&self.id)
         };
         let open = window.is_some_and(|window| {
-            window.push(window.charge(values));
+            window.push(window.charge(values), self.shared.clock.monotonic());
             !window.is_full()
         });
         if let Some(running) = self.running(&mut state) {
