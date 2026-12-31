@@ -182,6 +182,7 @@ fn several_models_wait_for_the_project_s_commands_too() {
     assert!(calls(&runtime, LAUNCH).is_empty());
     assert_eq!(main_of(&runtime).draft.text, "Trim the wick");
 
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "layout-approve:1");
     let (number, _) = calls(&runtime, "workspace.approveLayoutCommands")
         .pop()
@@ -274,6 +275,20 @@ fn a_model_that_fails_is_named_and_gets_the_words_back() {
     let launches = calls(&runtime, LAUNCH);
     assert_eq!(launches.len(), 3);
     assert_eq!(launches[2].1.payload["modelSelection"]["model"], "gpt-6");
+}
+
+/// The pictures of what failed show it.
+#[test]
+fn the_scenes_of_models_that_failed_show_what_they_are_named_for() {
+    let failed = scene("many-failed");
+    let mut said = titles(&failed);
+    said.retain(|one| one.starts_with("Could not start"));
+    assert_eq!(said.len(), 2, "{:?}", titles(&failed));
+    assert!(failed.find("retry-question").is_none());
+    let held = titles(&scene("many-held"));
+    assert!(held.iter().any(|one| one.contains("prompt")), "{held:?}");
+    assert!(scene("many-retry").find("retry-question").is_some());
+    assert!(scene("many-retry-dark").find("retry-question").is_some());
 }
 
 /// Its question is drawn for the server on the window: the press goes there.

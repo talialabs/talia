@@ -61,10 +61,14 @@ fn list(app: &mut App, dark: bool) {
     }
 }
 
-/// Presses send and answers the launches from the first on: `None` for one that started.
-fn send(main: &mut Main, answers: &[Option<&str>]) {
-    let mut tx = rune::Tx::default();
-    main.send(&mut tx);
+/// Presses send. The project has no commands of its own to ask about first.
+fn send(main: &mut Main) {
+    main.send(&mut rune::Tx::default());
+    answer_call(main, "workspace.layoutCommands", json!({"commands": []}));
+}
+
+/// Answers the launches from the first on: `None` for one that started.
+fn answer(main: &mut Main, answers: &[Option<&str>]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -92,7 +96,8 @@ fn send(main: &mut Main, answers: &[Option<&str>]) {
 fn failed(app: &mut App, dark: bool) -> Option<&mut Main> {
     let main = writing(app, dark)?;
     let why = "The worktree could not be made: the branch is locked.";
-    send(main, &[Some(why), Some(why)]);
+    send(main);
+    answer(main, &[Some(why), Some(why)]);
     Some(main)
 }
 
@@ -101,10 +106,9 @@ fn held(app: &mut App, dark: bool) {
         return;
     };
     // The newer words are written before the answers come.
-    let mut tx = rune::Tx::default();
-    main.send(&mut tx);
+    send(main);
     main.draft.replace_text("And the lamp?");
-    send(main, &[Some("No room."), Some("No room.")]);
+    answer(main, &[Some("No room."), Some("No room.")]);
 }
 
 fn retry(app: &mut App, dark: bool) {
