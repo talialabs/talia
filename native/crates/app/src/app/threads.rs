@@ -585,10 +585,8 @@ impl Main {
             );
             self.threads.drafts.push(draft);
         }
-        let turns = self.thread_id() != Some(id.as_str());
         place(self, &id);
         self.open_thread(&id);
-        self.begun.set(turns);
         self.ask_refs(&id);
     }
 

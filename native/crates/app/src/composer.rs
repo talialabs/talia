@@ -55,11 +55,6 @@ pub(crate) fn takes_path(look: &Look, corners: [f32; 4]) -> El {
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    // A new thread stands at once, as in the web app. Rune would fade the conversation out under it
-    // for a third of a second, the old message field through the new one.
-    if main.begun.take() {
-        tx.instant();
-    }
     if main.passes_focus() {
         return;
     }
