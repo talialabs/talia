@@ -561,7 +561,8 @@ mod tests {
             if hangs_up {
                 drop(held);
                 // That it comes again says that it has seen the failure, before the app has.
-                (held, _) = dead.accept().await.expect("it tries once more");
+                let again = tokio::time::timeout(CONNECT_TIMEOUT, dead.accept()).await;
+                (held, _) = again.expect("in time").expect("it tries once more");
             }
             let serves = tokio::spawn(serves_one(there));
             gate.close();

@@ -231,9 +231,9 @@ impl Stop {
     }
 
     /// Whether the way to the machine failed, and not the machine: nothing came back, or what stands
-    /// before it, a proxy or the outer end of the tunnel, says that it does not get there. The server
-    /// itself answers with none of these (Cloudflare has 520 to 530 for its own), and who else
-    /// answered would be named.
+    /// before it, a proxy or the outer end of the tunnel, says that it does not get there (Cloudflare
+    /// has 520 to 530 for its own). The server itself says 503 while it starts or stops, where another
+    /// try helps too. Who else answered would be named.
     pub(crate) fn is_of_the_way(&self) -> bool {
         let is_before_it = matches!(self.status, Some(502..=504 | 520..=530));
         self.class == Class::Unreachable || (self.hop.is_none() && is_before_it)

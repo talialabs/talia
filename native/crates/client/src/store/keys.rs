@@ -1529,8 +1529,10 @@ impl Keys {
     /// [`Keys::socket`] once there is a connection, and what it goes over: it ends with that, whatever
     /// other way there is by then. When the connection is lost before the socket is open, or the way
     /// turns out to be dead without the app knowing yet, as after sleep or in another network, it
-    /// begins again over the next one. Nobody's words have gone over it by then, so none go twice. It
-    /// has no end of its own: the caller gives it one.
+    /// begins again over the next one. Nobody's words have gone over it by then, so none go twice. A
+    /// session that cannot be had is not asked for again over the same connection: over Talia Connect
+    /// that would go to the account's service each time. It has no end of its own: the caller gives it
+    /// one.
     pub(crate) async fn socket_when_connected(
         &self,
         path: &str,
@@ -1547,12 +1549,17 @@ impl Keys {
                     std::future::pending::<()>().await;
                 }
             };
+            let opening = async {
+                // Once it is there it is kept, and the socket takes it.
+                keys.pass().await.map_err(|why| (why, true))?;
+                keys.socket(path, signed).await.map_err(|why| (why, false))
+            };
             let opened = tokio::select! {
-                opened = keys.socket(path, signed) => opened,
+                opened = opening => opened,
                 () = lost => continue,
                 () = keys.over() => return Err(no_connection()),
             };
-            let why = match opened {
+            let (why, is_without_session) = match opened {
                 Ok(socket) => return Ok((socket, keys)),
                 Err(why) => why,
             };
@@ -1568,7 +1575,10 @@ impl Keys {
                 return Err(why);
             }
             // The app notices soon. If it was only this one, it is tried again.
-            let _ = tokio::time::timeout(AGAIN, self.lost_after(number)).await;
+            let lost = tokio::time::timeout(AGAIN, self.lost_after(number)).await;
+            if is_without_session && lost.is_err() {
+                return Err(why);
+            }
         }
     }
 
