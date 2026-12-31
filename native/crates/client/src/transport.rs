@@ -384,7 +384,8 @@ impl Trust {
         if self.proxies.is_outside(host, network) {
             return (asks.await, None);
         }
-        let (mut asks, mut looks) = (pin!(asks), pin!(self.addresses(host, port)));
+        let mut asks = pin!(asks);
+        let mut looks = pin!(self.addresses(host, port));
         let mut there = None;
         let ways = loop {
             tokio::select! {
@@ -980,7 +981,7 @@ mod tests {
     }
 
     /// A proxy that leads each to this address, and tells what it was asked.
-    async fn a_proxy(there: SocketAddr) -> (Way, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    async fn a_proxy(there: SocketAddr) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
         let listener = listener.expect("a port");
@@ -1128,7 +1129,11 @@ mod tests {
 
     #[tokio::test]
     async fn what_a_proxy_says_no_to_goes_no_other_way() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port");
         let at = listener.local_addr().expect("an address");
         tokio::spawn(async move {
             while let Ok((mut from, _)) = listener.accept().await {

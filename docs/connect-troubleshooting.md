@@ -69,6 +69,16 @@ The trouble is at the device in front of you, not at the machine.
 1. Open any web page. A Wi-Fi that asks you to sign in first stops everything else too.
 2. Switch off a VPN, firewall, ad blocker or DNS filter for a moment, and try again.
 3. Try another network, for example mobile data.
+4. If the message names a proxy, it is the one that is set on this device. Look whether these settings are right, and
+   whether a page opens in a browser that uses the same ones:
+   - **Linux:** the desktop's (in GNOME **Settings > Network > Proxy**). Where it has none, the variables
+     `https_proxy`, `all_proxy` and `no_proxy` that the app was started with, also in capitals.
+   - **Mac:** **System Settings > Network > Details > Proxies**: the secure web proxy (HTTPS), then SOCKS, with the
+     hosts to bypass. Where neither is on, the same variables. A script that sets the proxy (PAC) is not followed.
+
+   HTTP, HTTPS and SOCKS 5 proxies work, with a name and a password in the variables, where `#`, `/` and `?`
+   have to be written as `%23`, `%2F` and `%3F`. A login with Kerberos or NTLM does not work. A machine at home or
+   over Tailscale never goes through a proxy.
 
 If only the machine's tunnel cannot be reached from here, it is the same: something on this network is in the way.
 

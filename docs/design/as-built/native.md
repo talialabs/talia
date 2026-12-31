@@ -5885,12 +5885,21 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 - Small writes go out at once (`TCP_NODELAY` in `transport.rs`, as a browser's and the server's do). Held back, each waits until the
   server has got the one before, so a terminal's `Ack`s let one piece of output through for each round trip.
 - The computer's proxy (`proxy.rs`, called by `transport.rs`) leads to `https` and `wss` addresses outside; the web app has it from
-  its browser. Linux asks the desktop (portal `ProxyResolver`, which also runs PAC scripts), else `https_proxy`, `all_proxy` and
-  `no_proxy` count; a Mac's settings are read with `scutil`, its PAC scripts are not run. It is told a name and a port (`CONNECT` or SOCKS 5),
-  and the machine's certificate is checked behind it.
+  its browser. Linux asks the desktop (portal `ProxyResolver`, which also runs PAC scripts), a Mac's settings are read with `scutil`
+  (its PAC scripts are not run). `https_proxy`, `all_proxy` and `no_proxy` count where the system has no proxy. It is told a name and a
+  port (`CONNECT` or SOCKS 5), and the machine's certificate is checked behind it.
   - Never by it: this computer, a network at home, Tailscale, names without a dot, `.local`, plain `http`, and SSH. So that a name of a
-    machine at home stays direct, it is looked up here first (1 s at most), which a browser with a proxy does not do.
-  - Nothing goes around a proxy that is set and refuses or is away, unless the desktop itself names `direct://` after it.
+    machine at home stays direct, it is looked up here too, at the same time (1 s longer at most, then not again for a minute). One near
+    number among several is enough.
+  - The portal says `direct://` both for a host that is left out and where nothing is set, so `gsettings` (KDE: `kioslaverc`) is asked
+    which it is before a variable counts. A desktop that is neither is taken as one without a proxy.
+  - Nothing goes around a proxy that is set and refuses, is away or cannot be used (`Way::Barred`). Only what the settings name after it
+    is tried, `DIRECT` too, and not after a "no", as in Chromium; one that was not reached comes last for 5 minutes.
+  - Who has none waits for nothing long: answers count 10 s for a host and port, and are dropped when the network changes. After 100 ms it is
+    looked whether a proxy is set at all; if not, the open goes on, and a desktop that hangs is left alone for 5 minutes. Where one is set,
+    a script may take 8 s, and then it is an error, not "direct".
+  - What goes wrong there is a `proxy::Fault` inside the `io::Error`, `HttpError::Proxy` and `Cause::Proxy`: 4 s to reach it, 8 s until it
+    leads on, shorter than all who wait for a server. With a proxy in use nothing is told of the internet (`internet.rs`).
   - Only a name and a password are given to it (Basic, from the address in the variable), no Kerberos or NTLM.
 - For up to two minutes after a large message (a second for each 32 KiB, `Outbox::holds`) silence says nothing: what the system still holds
   of it may be on its way.
