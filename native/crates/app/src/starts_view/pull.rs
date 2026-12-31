@@ -319,7 +319,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .sign(icon(&icons::PULL_REQUEST, 16.0).color(look.text))
             .words(description)
             // What was typed is not lost by a press beside it.
-            .closes_outside(!dialog.dirty)
+            .closes_outside(dialog.field.text.trim().is_empty())
             .body(std::iter::once(field).chain(found).chain(resolving))
             .error(complaint)
             .foot([cancel, local, worktree])

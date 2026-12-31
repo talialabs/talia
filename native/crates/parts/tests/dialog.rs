@@ -98,6 +98,7 @@ fn asked(page: &Page) -> El {
     let question = Question::new(page.over, "card", page.title, close, ("no", "Cancel"));
     let question = match page.story {
         "question-sign" => question.sign(el().key("sign").w(16.0).h(16.0)),
+        "question-bar" => question.shows_bar(),
         _ => question,
     };
     question
@@ -138,6 +139,14 @@ fn shown(page: &Page) -> El {
             _ => (inside, dialog),
         };
         let dialog = dialog.body([inside]).act(act);
+        return dialog.build(paint(&page.kit));
+    }
+    if page.story == "dialog-crossed" {
+        let crossed = |page: &mut Page| {
+            page.done.push("cross");
+            page.open = false;
+        };
+        let dialog = dialog.cross("cross", &DOT).cross_does(crossed);
         return dialog.build(paint(&page.kit));
     }
     if page.story == "dialog-words" {
@@ -504,6 +513,45 @@ fn a_sign_stands_before_the_first_line_of_the_heading() {
     );
     assert!(several > one, "{several} and {one}");
     assert!((long[1] - place[1]).abs() < 0.5, "{long:?} and {place:?}");
+}
+
+#[test]
+fn a_question_that_shows_a_bar_has_it_where_not_all_of_it_fits() {
+    let mut runtime = window("question-bar", [400.0, 240.0]);
+    runtime.state.times = 60;
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let [left, top, wide, high] = rect(&runtime, "card-body");
+    let [x, y, thick, long] = rect(&runtime, "thumb");
+    assert!(thick > 0.0 && long > 0.0 && long < high, "{thick}, {long}");
+    assert!(x >= left && x + thick <= left + wide);
+    assert!(y >= top && y + long <= top + high);
+    // The keys still move it, and the bar goes along.
+    press(&mut runtime, Key::PageDown);
+    pass(&mut runtime, 1.0);
+    assert!(rect(&runtime, "thumb")[1] > y);
+
+    let mut runtime = window("question", [400.0, 240.0]);
+    runtime.state.times = 60;
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    assert!(element(&runtime, "thumb").is_none(), "only where asked for");
+}
+
+#[test]
+fn a_cross_can_do_something_else_than_escape() {
+    let mut runtime = window("dialog-crossed", [800.0, 600.0]);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let cross = middle(rect(&runtime, "cross"));
+    go_to(&mut runtime, cross);
+    tap(&mut runtime, cross);
+    assert_eq!(runtime.state.done, ["cross"]);
+    pass(&mut runtime, 1.0);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    press(&mut runtime, Key::Escape);
+    assert_eq!(runtime.state.done, ["cross", "close"]);
 }
 
 #[test]

@@ -35,6 +35,7 @@ use rune::{
     Color, El, Icon, IntoPressHandler, Key, KeyEvent, Live, PointerEvent, ScrollFade, ScrollSpec,
     Transition, Tx, TxHandler, col, el, row, runtime_slot, text,
 };
+use rune_kit::{ScrollBar, ScrollBarStyle};
 
 use crate::Paint;
 use crate::button::{Button, IconButton, Square, Variant};
@@ -80,6 +81,10 @@ struct Card {
     /// The buttons that wait where the card came by itself.
     waits: Vec<Rc<RefCell<Stood>>>,
     cross: Option<(String, &'static Icon)>,
+    /// What it does, where that is not what Escape does.
+    crossed: Option<TxHandler>,
+    /// A bar stands beside what scrolls for as long as not all of it fits.
+    bar: bool,
     outside: bool,
     close: TxHandler,
 }
@@ -182,12 +187,7 @@ impl Card {
             let head = col().gap(DIALOG_GAP).children(title).children(words);
             let all = col().gap(DIALOG_UNDER + DIALOG_OVER).child(head);
             let all = pad(all.children(rest)).pb(DIALOG_PAD);
-            let all = self.scroller(all);
-            let all = match most {
-                Some(most) => all.max_h(most),
-                None => all,
-            };
-            return [None, Some(all), None];
+            return [None, Some(self.scroller(paint, all, most)), None];
         }
         if words.is_none() && rest.is_none() {
             return [
@@ -206,18 +206,28 @@ impl Card {
         let all = all.px(DIALOG_PAD).pt(over).pb(DIALOG_PAD);
         // One line of it always stays, and what is longer gives way too.
         let title = title.map(|title| gives_way(pad(col().child(title))));
-        [title, Some(self.scroller(all)), None]
+        [title, Some(self.scroller(paint, all, None)), None]
     }
 
-    fn scroller(&self, all: El) -> El {
-        col()
+    /// What scrolls, at most so high.
+    fn scroller(&self, paint: Paint, all: El, most: Option<f32>) -> El {
+        let scrolls = col()
             .key(self.inside())
             .scroll(PLAIN)
             .scroll_fade(ScrollFade::feather(DIALOG_FADE))
             .scroll_margin(DIALOG_PAD)
             .shrink()
             .min_h(0.0)
-            .child(all)
+            .child(all);
+        let scrolls = match most {
+            Some(most) => scrolls.max_h(most),
+            None => scrolls,
+        };
+        if !self.bar {
+            return scrolls;
+        }
+        let bar = ScrollBarStyle::native(paint.muted, paint.words);
+        scrolls.scroll_bar_styled(bar.inside().always_visible())
     }
 
     fn foot(&mut self, paint: Paint) -> Option<El> {
@@ -253,7 +263,7 @@ impl Card {
             .build(paint)
             .key(key)
             .pin(None, edge, edge, None)
-            .on_press(self.close.clone())
+            .on_press(self.crossed.take().unwrap_or_else(|| self.close.clone()))
             .press_on_return();
         Some(if first {
             cross.focusable(true).autofocus()
@@ -378,6 +388,8 @@ impl Dialog {
             acts: Vec::new(),
             waits: Vec::new(),
             cross: None,
+            crossed: None,
+            bar: false,
             outside: false,
             close: close.into_tx_handler(),
         })
@@ -460,6 +472,14 @@ impl Dialog {
     #[must_use]
     pub fn cross(mut self, key: impl Into<String>, glyph: &'static Icon) -> Self {
         self.0.cross = Some((key.into(), glyph));
+        self
+    }
+
+    /// What the cross does, where that is not what Escape does: as "Cancel", where that puts the
+    /// keyboard into the message field.
+    #[must_use]
+    pub fn cross_does<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
+        self.0.crossed = Some(press.into_tx_handler());
         self
     }
 
@@ -777,6 +797,14 @@ impl Question {
     #[must_use]
     pub fn sign(mut self, sign: El) -> Self {
         self.card.sign = Some(sign);
+        self
+    }
+
+    /// Where not all of it fits, a bar says so for as long as that is so, whatever the system is set
+    /// to: for what is agreed to unread otherwise. Without it, it only fades where it goes on.
+    #[must_use]
+    pub fn shows_bar(mut self) -> Self {
+        self.card.bar = true;
         self
     }
 

@@ -750,7 +750,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .on_press(|app: &mut App| act(app, Main::submit_link))
         .key("link-pull-submit");
     let cancel = Button::new("Cancel")
-        .variant(Variant::Ghost)
+        .variant(Variant::Secondary)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link_dialog))
         .key("link-pull-cancel");
@@ -768,7 +768,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .wide(WIDE)
         .words("Paste a pull request URL or enter 123 / #123.")
         // What was typed is not lost by a press beside it.
-        .closes_outside(!dialog.dirty)
+        .closes_outside(written.is_empty())
         .body(std::iter::once(field).chain(found))
         .error(wrong.or_else(|| dialog.error.clone()))
         .foot([cancel, link])

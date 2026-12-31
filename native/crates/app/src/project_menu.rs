@@ -47,12 +47,15 @@ pub fn dialog(look: &Look, app: &App, main: &Main) -> Option<El> {
         }
     };
     let remove = |app: &mut App, _: &mut Tx| {
-        let now = app.time();
         if let Some(main) = app.main_mut() {
-            main.remove_project(now);
+            main.remove_project();
         }
     };
-    let remove = keys::act("confirm-remove", words, remove)
+    let read = |app: &App| {
+        let main = app.main();
+        main.is_some_and(|main| main.removal_is_read(app.time()))
+    };
+    let remove = keys::act_once("confirm-remove", words, read, remove)
         .variant(Variant::DestructiveOutline)
         .busy(busy);
     Some(

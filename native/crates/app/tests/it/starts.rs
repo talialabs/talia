@@ -770,15 +770,69 @@ fn a_new_worktree_waits_until_the_project_s_commands_are_approved() {
     assert_eq!(launches(&runtime), 1);
 }
 
-/// A press beside the card takes the pointer to the ground behind it.
+/// A press beside the card, on the ground behind it.
+pub(crate) fn press_beside(runtime: &mut Runtime<App>) {
+    runtime.pointer_move(3.0, 3.0);
+    runtime.pointer_down(3.0, 3.0);
+    runtime.pointer_up(3.0, 3.0);
+    settle(runtime);
+}
+
+#[test]
+fn escape_does_not_take_back_a_question_about_commands_that_has_just_come() {
+    let mut runtime = scene("new-thread");
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let commands = json!({"commands": [{"kind": "create", "command": "make-trees"}]});
+    heard(&mut runtime, "workspace.layoutCommands", Ok(commands));
+    session(&mut runtime, "terminal:operate");
+    assert!(element(&runtime, "layout-dialog").is_some());
+    // One command is not counted.
+    assert!(element(&runtime, "layout-count").is_none());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(element(&runtime, "layout-dialog").is_some());
+
+    crate::threads::wait_out_a_double_click(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert!(sent(&runtime, "workspace.approveLayoutCommands").is_empty());
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.draft_words(), "Trim the wick");
+}
+
+#[test]
+fn a_press_beside_a_pull_request_s_dialog_closes_it_only_while_its_field_is_empty() {
+    for (name, dialog) in [
+        ("start-checkout", "pull-dialog"),
+        ("link-pull", "link-pull-dialog"),
+    ] {
+        let mut runtime = scene(name);
+        // Also at once, before what is typed has been taken up.
+        runtime.key(KeyEvent::from(Key::Text("4".to_owned())));
+        press_beside(&mut runtime);
+        assert!(element(&runtime, dialog).is_some(), "{name}: it is lost");
+        // The press left the field.
+        let field = { runtime.elements().into_iter() }
+            .find(|one| one.role == "textbox" && one.path.contains(dialog));
+        runtime.click(&field.expect("its field").path);
+        runtime.key(KeyEvent::from(Key::End));
+        for _ in 0..60 {
+            runtime.key(KeyEvent::from(Key::Backspace));
+        }
+        settle(&mut runtime);
+        press_beside(&mut runtime);
+        assert!(element(&runtime, dialog).is_none(), "{name}: it stays");
+    }
+}
+
 #[test]
 fn a_press_beside_a_new_project_closes_it_only_before_it_has_a_name() {
     let mut runtime = scene("start-new-project");
     let beside = |runtime: &mut Runtime<App>| {
-        runtime.pointer_move(3.0, 3.0);
-        runtime.pointer_down(3.0, 3.0);
-        runtime.pointer_up(3.0, 3.0);
-        settle(runtime);
+        press_beside(runtime);
         element(runtime, "making-dialog").is_some()
     };
     runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
@@ -818,6 +872,38 @@ fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
         let [_, y, _, h] = element(&runtime, key).expect(key).rect;
         assert!(y >= 0.0 && y + h <= small.1, "{key}: {y} + {h}");
     }
+}
+
+/// "Approve" is for both: the second one is under the edge there.
+#[test]
+fn a_low_window_says_that_a_second_command_is_approved_too() {
+    let runtime = scene_in("start-commands-long", (640.0, 420.0), || {
+        talia_native::scenes::NOW
+    });
+    let inside = element(&runtime, "layout-dialog-body")
+        .expect("what scrolls")
+        .rect;
+    let end = inside[1] + inside[3];
+    let second = element(&runtime, "layout-command:remove").expect("the second");
+    assert!(second.rect[1] >= end, "{:?} in {inside:?}", second.rect);
+
+    let [_, y, _, h] = element(&runtime, "layout-count").expect("how many").rect;
+    assert!(y >= inside[1] && y + h <= end, "{y} + {h} in {inside:?}");
+    let said = "2 commands, approved together. Read all of them.";
+    let mut all = runtime.elements().into_iter();
+    assert!(all.any(|one| one.accessible_name.as_deref() == Some(said)));
+
+    // The bar of the whole, not that of the first command's box.
+    let mut all = runtime.elements().into_iter();
+    let bar = all.find(|one| {
+        one.key.as_deref() == Some("thumb")
+            && one
+                .path
+                .contains("layout-dialog-body-scroll-area/scroll-bar")
+    });
+    let [_, top, wide, high] = bar.expect("the bar").rect;
+    assert!(wide > 0.0 && high > 0.0 && high < inside[3]);
+    assert!(top >= inside[1] && top + high <= end);
 }
 
 /// The branches of a new thread's folder could not be read: git's words, not the error's JSON.

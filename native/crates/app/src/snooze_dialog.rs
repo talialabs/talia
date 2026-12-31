@@ -17,6 +17,17 @@ use crate::look::{Look, SMALL, TINY};
 /// `max-w-md`, as on the web.
 const WIDE: f32 = 448.0;
 
+/// "Cancel" and the cross: the message field has the keyboard afterwards.
+fn leave(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let server = Arc::clone(server);
+    move |app, tx| {
+        if let Some(main) = app.server_mut(&server) {
+            main.close_snooze_form();
+            composer::focus_shown(app, tx);
+        }
+    }
+}
+
 fn submit(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
     let server = Arc::clone(server);
     move |app: &mut App, tx: &mut Tx| {
@@ -278,7 +289,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     } else {
         length(app, look, &server, form).key("snooze-length")
     };
-    let (closed, cancelled) = (Arc::clone(&server), Arc::clone(&server));
+    let closed = Arc::clone(&server);
     // What had the keyboard before has it again.
     let close = move |app: &mut App| {
         if let Some(main) = app.server_mut(&closed) {
@@ -304,12 +315,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
         .build(look.paint())
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.server_mut(&cancelled) {
-                main.close_snooze_form();
-                composer::focus_shown(app, tx);
-            }
-        })
+        .on_press(leave(&server))
         .key("snooze-cancel")
         .press_on_return();
     let confirm = Button::new("Snooze")
@@ -324,7 +330,9 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .wide(WIDE)
         .words("Choose when snoozed threads return to your inbox.")
         .cross("snooze-close", &icons::CLOSE)
-        .closes_outside(true)
+        .cross_does(leave(&server))
+        // What was entered is not lost by a press beside it.
+        .closes_outside(form.is_untouched())
         .body([mode.autofocus(), fields])
         .error(form.error.map(str::to_owned))
         .foot([cancel, confirm]);

@@ -65,6 +65,8 @@ fn list(app: &mut App, dark: bool) {
 fn send(main: &mut Main) {
     main.send(&mut rune::Tx::default());
     answer_call(main, "workspace.layoutCommands", json!({"commands": []}));
+    // What the next frame does.
+    main.send_approved(&mut rune::Tx::default());
 }
 
 /// Answers the launches from the first on: `None` for one that started.

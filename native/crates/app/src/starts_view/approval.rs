@@ -6,7 +6,7 @@ use talia_native_client::starts::approval::{self, Command};
 use talia_native_parts::dialog::Question;
 
 use crate::app::{App, Main};
-use crate::look::{Look, TINY};
+use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{composer, keys};
 
 /// A bar that is there for as long as something does not fit, whatever the system is set to.
@@ -92,14 +92,23 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     );
     let no = format!("layout-cancel:{number}");
     let no = (no.as_str(), "Cancel");
-    let over = format!("layout-scrim:{number}");
+    // Each server counts its questions anew: the first of another one is another question.
+    let over = format!("layout-scrim:{}:{number}", app.shown_server());
+    // Before the first of them, where no window is too low for it.
+    let count = approval::together(question.commands).map(|count| {
+        col()
+            .key("layout-count")
+            .child(text(count).font(TINY_MEDIUM).color(look.text).wrap())
+    });
+    let commands = question.commands.iter().map(|one| command(look, one));
     layer.push(
         Question::new(over, "layout-dialog", approval::TITLE, close, no)
             .declines(cancel)
             .by_itself(true)
             .wide(WIDE)
             .words(approval::said(question.project))
-            .body(question.commands.iter().map(|one| command(look, one)))
+            .shows_bar()
+            .body(count.into_iter().chain(commands))
             .act(approve)
             .build(look.paint()),
     );

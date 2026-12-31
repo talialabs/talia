@@ -120,7 +120,8 @@ these forms:
 - In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
   place (700 ms, or the system's double click where that is longer). So who pressed too early with a
   mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
-  early one. A place needs no clock of its own for that.
+  early one. A place needs no clock of its own for that; one that has it all the same gives it to
+  `keys::act_once`, so that a press it does not take is answered and counts for nothing.
 - **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
   700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
   long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
@@ -135,12 +136,16 @@ these forms:
   is low. `Dialog::plain` is a body with its own room and scrolling,
   `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
   heading, in the middle of its first line.
+- `Question::shows_bar` puts a bar beside what scrolls for as long as not all of it fits. For what one
+  yes agrees to unread otherwise, as several commands: they are counted over the first too.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
-  would be lost: `closes_outside(name.is_empty())`. A question never.
+  would be lost: `closes_outside(name.is_empty())`. Ask what the fields say now, no mark that something
+  was typed once: it never goes back, or comes too late. A question never.
 - `close` gives the keyboard back to what had it by itself. A "Cancel" that puts it elsewhere, as into
-  the message field, is the caller's own (`foot`, or `declines` of a question).
+  the message field, is the caller's own (`foot`, or `declines` of a question), and a cross that does
+  as "Cancel" says `cross_does`.
 - The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
   `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
