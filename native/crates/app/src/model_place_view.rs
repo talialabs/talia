@@ -177,7 +177,7 @@ fn close(app: &mut App, tx: &mut Tx) {
 fn list(look: &Look, main: &Main, place: &Place, part: Part) -> El {
     let key = place.key(part);
     let at = popover::At {
-        anchor: format!("{key}-trigger"),
+        anchor: format!("{key}-trigger").into(),
         side: Side::Bottom,
         align: Align::Start,
     };

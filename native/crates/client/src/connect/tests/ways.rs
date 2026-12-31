@@ -11,6 +11,7 @@ use crate::connection::WayOut;
 use crate::keys::Shut;
 use crate::store::Session;
 
+mod back;
 mod found;
 
 const PAIRED: &str = "made-up token of the pairing";

@@ -275,6 +275,14 @@ fn tailscales_interface(ip: IpAddr, held: &[Held]) -> Option<&str> {
     (is_tailscales(ip) && are_its).then_some(first.interface.as_str())
 }
 
+/// The numbers that Tailscale gave this computer. None while it is off.
+pub(crate) fn tailscales_numbers() -> Vec<IpAddr> {
+    let held = held();
+    { held.iter().map(|one| one.ip) }
+        .filter(|ip| tailscales_interface(*ip, &held).is_some())
+        .collect()
+}
+
 /// From now on the connection sends over this interface or not at all. The system picks the way anew
 /// for each packet and may change it: over IPv6 a connection with Tailscale's number at our end can
 /// leave by an ordinary interface, from its beginning or once Tailscale goes off.

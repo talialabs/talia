@@ -335,7 +335,7 @@ pub(crate) fn float(
         mark_of(menu)
     };
     let at = popover::At {
-        anchor: pane_view::way_back(main, mark),
+        anchor: pane_view::way_back(main, mark).into(),
         side: stands.side,
         align: stands.align,
     };

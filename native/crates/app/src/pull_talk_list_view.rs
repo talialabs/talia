@@ -127,19 +127,21 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
         .variant(Variant::Ghost)
         .size(Size::Xs)
         .build(look.paint())
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            act(app, |main| {
-                main.toggle_pull_talk_menu();
-                if main.pull_talk_menu() {
-                    menu_opened(Some(main), tx, BOTS);
-                }
-            });
-        })
         .key(FILTER)
         .label("Filter comments")
-        .opens_list(main.pull_talk_menu(), "pull-talk-menu", |app: &mut App| {
-            act(app, Main::close_pull_talk_menu)
-        });
+        .opens_menu(
+            main.pull_talk_menu(),
+            "pull-talk-menu",
+            |app, tx| {
+                act(app, |main| {
+                    main.toggle_pull_talk_menu();
+                    if main.pull_talk_menu() {
+                        menu_opened(tx, "pull-talk-menu", false);
+                    }
+                });
+            },
+            |app| act(app, Main::close_pull_talk_menu),
+        );
     let newest = main.pull_talk_newest_first();
     let order = press(
         look,
@@ -208,7 +210,7 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
         |app: &mut App| act(app, Main::close_pull_talk_menu),
     );
     let at = At {
-        anchor: pane_view::way_back(main, FILTER),
+        anchor: pane_view::way_back(main, FILTER).into(),
         side: Side::Bottom,
         align: Align::End,
     };
@@ -219,7 +221,7 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
         .w(220.0)
         .closes_to(
             |app: &mut App| act(app, Main::close_pull_talk_menu),
-            Opener::Pane(FILTER),
+            Opener::pane(FILTER),
         );
     vec![scrim, list]
 }
