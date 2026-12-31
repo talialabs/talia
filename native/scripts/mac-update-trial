@@ -245,9 +245,9 @@ one=$(runs)
 # presses <process>: somebody presses the icon while the update is at work, and no app runs. The start waits as a process that was
 # given nothing: the watcher and what it starts have an argument.
 presses() {
-  "$dir/dock" press "$1" 0.6 || exit 1
-  for _ in $(seq 40); do pgrep -f "^$program\$" && exit 0; sleep 0.05; done
-  echo "no start came of it"; exit 1
+  "$dir/dock" press "$1" 0.6 || return 1
+  for _ in $(seq 40); do pgrep -f "^$program\$" && return 0; sleep 0.05; done
+  echo "no start came of it"; return 1
 }
 # pressed <when>: it was, a start came of it, and that one is gone again.
 pressed() {
@@ -295,17 +295,31 @@ one_icon after-the-next-update
 # The updater is lost while a start by a press waits for it: macOS has to start the app then, not the process that waited, which
 # would have neither talia's permissions nor its place in front.
 four=$(runs)
-{ presses "$four" && pkill -9 -f "^$program --finish-update"; } >"$out/dock-press.txt" 2>&1 &
+# The one updater there is, by its number: that it was there, and that it is gone.
+loses_updater() {
+  local updater
+  presses "$four" || return 1
+  updater=$(pgrep -f "^$program --finish-update\$")
+  [[ "$updater" =~ ^[0-9]+$ ]] || { echo "not one updater: '$updater'"; return 1; }
+  kill -9 "$updater" || return 1
+  for _ in $(seq 40); do kill -0 "$updater" 2>/dev/null || { echo "updater $updater ended"; return 0; }; sleep 0.05; done
+  echo "updater $updater stays"; return 1
+}
+loses_updater >"$out/dock-press.txt" 2>&1 &
 pressing=$!
 put 0.1.0-rehearsal.95 "$dir/95" "Its updater is lost"
-wait "$pressing" || give_up "the updater was not ended after a press: $(cat "$out/dock-press.txt")"
+wait "$pressing" && grep -q '^updater [0-9]* ended$' "$out/dock-press.txt" || give_up "the updater was not ended after a press: $(cat "$out/dock-press.txt")"
 rm -rf "$versions/0.1.0-rehearsal.95"
 five=
 for _ in $(seq 160); do five=$(runs); [ -n "$five" ] && [ "$five" != "$four" ] && break; sleep 0.25; done
-front=$(lsappinfo info -only pid "$(lsappinfo front)")
 [ -n "$five" ] && [ "$five" != "$four" ] || give_up "no app came after the updater was lost"
-if grep -qx "$five" "$out/dock-press.txt"; then error "the process that waited became the app"
+came=$(ps -o command= -p "$five")
+for _ in $(seq 20); do front=$(lsappinfo info -only pid "$(lsappinfo front)"); grep -qE "=\"?$five\"?$" <<<"$front" && break; sleep 0.25; done
+echo "$five: $came; in front: $front" >>"$out/dock-press.txt"
+if [[ "$came" == *--started-by-update* ]]; then error "the updater was not lost: it started $five"
+elif grep -qx "$five" "$out/dock-press.txt"; then error "the process that waited became the app"
 elif ! grep -qE "=\"?$five\"?$" <<<"$front"; then error "the app is not in front after the updater was lost: $front, not $five"
 else note "ok      macOS started the app after the updater was lost, and it is in front"; fi
+sleep 3
 one_icon after-the-updater-was-lost
 server_goes_on && note "ok      the server went on to the end" || error "the server was touched"

@@ -87,11 +87,10 @@ const OPEN: &str = "/usr/bin/open";
 const QUIET: Duration = Duration::from_secs(1);
 /// How long that is waited for.
 const LEAVES: Duration = Duration::from_secs(5);
-/// How long it is looked whether a start by the person was taken for the app.
-const TAKES: Duration = Duration::from_secs(2);
 /// Written by a start of the person that ends because of an update; its time is what counts.
 const PRESSED: &str = "pressed";
-/// How long the watcher stays for an app it started last, until that runs.
+/// How long an app may take from its start until it has the place of the app that runs. The watcher stays
+/// that long for one that it started last, and to see whether a start by the person was taken for it.
 const COMES: Duration = Duration::from_secs(15);
 /// In the surroundings of a start that waits for the watcher as a process of its own ([`wait_apart`]).
 pub const APART: &str = "TALIA_WAITS_FOR_UPDATE";
@@ -250,7 +249,9 @@ fn alone(program: &Path) -> Command {
         .stderr(Stdio::null())
         // Of the start before.
         .env_remove("XDG_ACTIVATION_TOKEN")
-        .env_remove("DESKTOP_STARTUP_ID");
+        .env_remove("DESKTOP_STARTUP_ID")
+        // `open` hands its surroundings on: the app would take itself for the process that waits.
+        .env_remove(APART);
     command
 }
 
@@ -346,7 +347,8 @@ impl Opener<'_> {
             let began = Instant::now();
             let mut child = self.opens(&["-W"], app, given)?;
             let goes_on = || matches!(child.try_wait(), Ok(None));
-            until_runs(self.runs, goes_on, TAKES);
+            // One that has the place of the app is no start by a press, and one that made way has ended.
+            until_runs(self.runs, goes_on, COMES);
             let is_taken = pressed(app).is_some_and(|ago| ago <= began.elapsed());
             if !is_taken || matches!(child.try_wait(), Ok(None)) {
                 return Ok(child);
@@ -1718,6 +1720,60 @@ pub(super) mod tests {
             // Not for ever: then beside whatever is there.
             assert!(opened[starts - 1].starts_with(last), "{opened:?}");
         }
+    }
+
+    /// Where the variable is set, which only another process can have: the test starts itself with it.
+    #[test]
+    fn an_app_that_the_waiting_process_opens_does_not_take_itself_for_it() {
+        if std::env::var_os(APART).is_none() {
+            let name = "updater::swap::tests::an_app_that_the_waiting_process_opens_does_not_take_itself_for_it";
+            let ran = Command::new(std::env::current_exe().unwrap())
+                .args([name, "--exact"])
+                .env(APART, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+            assert!(ran.status.success() && said.contains("1 passed"), "{said}");
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let then = format!("echo \"${{{APART}-not set}}\" >>\"$home/opened\"");
+        let open = opens(home.path(), &then);
+        let opener = Opener {
+            open: &open,
+            is_counted: &|| false,
+            runs: &|| false,
+            quiet: LOOK,
+            patience: DECIDES,
+            ended: Instant::now(),
+        };
+        let mut child = opener.opens(&[], Path::new("/a/talia.app"), &[]).unwrap();
+        assert!(child.wait().unwrap().success());
+        assert_eq!(opened(home.path()), ["/a/talia.app", "not set"]);
+        // The process that waits has it.
+        let program = home.path().join("waits");
+        put(
+            &program,
+            &format!(
+                "#!/bin/sh\necho \"${{{APART}-not set}}\" >\"$0.new\"\nmv \"$0.new\" \"$0.said\"\n"
+            ),
+        );
+        wait_apart(Path::new("/a/talia.app"), &program, &[]).unwrap();
+        let said = home.path().join("waits.said");
+        assert!(until_runs(|| said.exists(), || true, DECIDES));
+        assert_eq!(std::fs::read_to_string(said).unwrap(), "1\n");
+    }
+
+    /// Whoever has the console, a machine of GitHub's or a person's: what the system's own program says.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn who_sits_at_the_mac_is_who_has_its_console() {
+        let ask = |program: &str, given: &[&str]| {
+            let said = Command::new(program).args(given).output().unwrap();
+            String::from_utf8(said.stdout).unwrap().trim().to_owned()
+        };
+        let console = ask("/usr/bin/stat", &["-f", "%u", "/dev/console"]);
+        assert_eq!(is_signed_in(), console == ask("/usr/bin/id", &["-u"]));
     }
 
     #[test]

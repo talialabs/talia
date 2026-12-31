@@ -173,6 +173,10 @@ pub fn open(installed: &Installed, given: &[OsString]) -> ExitCode {
     if !swap::is_signed_in() || swap::open(&installed.app, given) {
         return ExitCode::SUCCESS;
     }
+    // The start fails at a sign-out too.
+    if !swap::is_signed_in() {
+        return ExitCode::SUCCESS;
+    }
     let mut program = Command::new(installed.package.program(&installed.app));
     become_program(program.args(given).env_remove(swap::APART))
 }

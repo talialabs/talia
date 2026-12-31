@@ -4864,7 +4864,7 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   the kept one stays without its dot; it outlives later updates. So on a Mac the start by the person ends at once and a plain
   process of the program waits in its place (`swap::wait_apart`, `TALIA_WAITS_FOR_UPDATE`). It never becomes the app: it hands over
   to the one that runs or has macOS open one, so that window, dot and permissions are talia's; only when `open` fails does it
-  go on itself. It ends when the console is no longer this user's (a sign-out). The watcher starts a version only
+  go on itself. It ends when the console is not this user's (a sign-out, or another user in front). The watcher starts a version only
   when `lsappinfo` had no talia, and no start made way (`pressed`), for a second: the Dock hears later that one has ended (a
   second icon at 0.4 s on macOS 26). It uses `open` without `-n`: a press in the last moment is then taken for the app, ends and
   leaves its mark, and the version is started again. Where another app stays for five seconds, or that happened three
