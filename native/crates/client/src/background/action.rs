@@ -107,8 +107,11 @@ pub struct Need {
     pub words: String,
     pub action: Option<Action>,
     pub tasks: Vec<String>,
+    /// Those tasks, each with since when it is marked, as the server wrote it: marked anew, it is
+    /// another wait.
+    pub marks: Vec<(String, Option<String>)>,
     pub since: Option<Millis>,
-    /// Since when it is marked, as the server wrote it: marked anew, it is another wait.
+    /// Since when the first of them is.
     pub marked: Option<String>,
 }
 
@@ -139,10 +142,12 @@ pub(super) fn needs(tasks: &[Shown]) -> Vec<Need> {
     let mut needs: Vec<Need> = Vec::new();
     for shown in tasks.iter().filter(|shown| shown.task.needs_user) {
         let action = shown.task.action.as_ref();
+        let mark = (shown.task.id.clone(), shown.task.needs_user_at.clone());
         let same =
             { needs.iter_mut() }.find(|one| action.is_some() && one.action.as_ref() == action);
         if let Some(same) = same {
             same.tasks.push(shown.task.id.clone());
+            same.marks.push(mark);
             same.since = same.since.into_iter().chain(shown.started).min();
             continue;
         }
@@ -151,6 +156,7 @@ pub(super) fn needs(tasks: &[Shown]) -> Vec<Need> {
             words: action.map_or_else(|| shown.label.clone(), |action| action.words.clone()),
             action: action.cloned(),
             tasks: vec![shown.task.id.clone()],
+            marks: vec![mark],
             since: shown.started,
             marked: shown.task.needs_user_at.clone(),
         });

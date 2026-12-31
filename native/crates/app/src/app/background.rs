@@ -23,6 +23,8 @@ pub struct State {
     pub(super) done: Vec<Done>,
     /// What was sent about what the user has to do.
     pub(super) told: Vec<Told>,
+    /// The tasks that waited for each thing something is written about, by its request.
+    pub(super) waited: HashMap<String, Vec<String>>,
 }
 
 /// A "Done". Its mark is hidden here at once. A talia server takes it down when it takes the

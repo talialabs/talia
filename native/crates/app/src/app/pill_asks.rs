@@ -1,7 +1,7 @@
 //! What waits for an answer in the pill: the approvals and questions of the open thread and of
-//! those under it, and what the user has to do for what runs ([`super::to_do`]). One is shown at a time, their order does not change, and the shown one stays
-//! until it is answered or the arrows go to another. After an answer the pill says so for a moment
-//! before the next one comes.
+//! those under it, and what the user has to do for what runs ([`super::to_do`]). One is shown at a
+//! time, their order does not change, and the shown one stays until it is answered or the arrows go
+//! to another. After an answer the pill says so for a moment before the next one comes.
 
 use std::sync::Arc;
 
@@ -204,8 +204,9 @@ impl Main {
     }
 
     /// Looks at what waits now. The shown one stays, but a question that nobody has begun to
-    /// answer makes way for an approval, and what is to be done for whatever an agent asks. Closed
-    /// over one thing to do, the pill goes to one that is new.
+    /// answer makes way for an approval, and what is to be done for whatever an agent asks. Closed,
+    /// that makes way whatever is written there: the agent stands still, and nobody would see why.
+    /// Closed over one thing to do, the pill goes to one that is new.
     pub(super) fn settle_pill_ask(&mut self) {
         let all = self.pill_waits();
         let place = |request: &String| all.iter().position(|one| one.request == *request);
@@ -221,7 +222,15 @@ impl Main {
             return;
         }
         let first = { all.iter() }.find(|one| !one.lost).or(all.first());
+        let closed = |one: &Waits| {
+            one.about == About::ForUser
+                && (self.is_shut(&one.request) || !self.pill_is_open(About::ForUser))
+        };
         let next = match at.and_then(|at| all.get(at)) {
+            Some(shown) if closed(shown) => match first {
+                Some(first) if first.about != About::ForUser => Some(first),
+                _ => Some(shown),
+            },
             Some(shown) if shown.about == About::Approval || self.pill.asks.by_hand => Some(shown),
             Some(shown) => match first {
                 Some(first)
@@ -241,6 +250,7 @@ impl Main {
         if next != self.pill.asks.shown {
             let came = next.is_some();
             self.pill.answering = false;
+            self.pill.asks.by_hand = false;
             self.pill.asks.shown = next;
             if came {
                 self.pill_is_asked();
@@ -326,8 +336,9 @@ impl Main {
             by_hand: true,
             said: None,
         };
-        self.settle_requests();
+        // Before it is looked at: from one that is closed the pill goes to one that is new.
         self.unshut(request);
+        self.settle_requests();
         self.open_ask();
     }
 

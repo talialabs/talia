@@ -1022,7 +1022,9 @@ fn words_about_what_is_to_be_done_are_spoken_into_its_field() {
     assert_eq!(draft(&runtime), "");
     assert!(sent(&runtime).is_empty());
     crate::stands(&mut runtime);
-    click(&mut runtime, "answer");
+    // A message of this conversation has the key of the button.
+    runtime.click("own-answer/answer");
+    settle(&mut runtime);
     let about = format!("About: {}\n\n{words}", crate::user_action::MOVE);
     assert_eq!(sent(&runtime), [about]);
 }

@@ -482,15 +482,11 @@ fn own_answer(
         let why = waits.filter(|_| given);
         own_send(look, label, shows, ready, why, name)
     });
-    Some(own_line(
-        look,
-        main,
-        previous,
-        field,
-        "Attach files to the answer",
-        off,
-        speaks.into_iter().chain(send),
-    ))
+    let attached = "Attach files to the answer";
+    let after = speaks.into_iter().chain(send);
+    let line = own_line(look, main, previous, field, attached, off, after);
+    // What is over it comes and goes: a press or the caret in it is not lost by that.
+    Some(line.key("answer-line"))
 }
 
 /// The field for one's own words in the pill: the answer to a question, or what is said about

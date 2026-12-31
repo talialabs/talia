@@ -974,13 +974,18 @@ task).
   `app/src/action_view.rs`. For the pill it is one more question (request
   `to-do:<thread>:<task>`): it stands in the ring of `pill_asks.rs`, last, and its
   field, files, keys, dictation and draft are those of an answer. A question or an
-  approval goes in front of it unless its answer has been begun. All else that runs
+  approval goes in front of it unless its answer has been begun. Closed, it makes way
+  for them also then. All else that runs
   is folded under it. What is written goes as `About: <action>` and the words, a
   plain message with no `doneTaskIds`: any server takes it, and the mark stays the
   agent's to take down. The card says that it went (`Told`) until the task is marked
   anew. A message that does not arrive puts its words back into that field. Marked
   anew while one writes, the words stay and a press on its way is not heard.
   Side chats and subagents have no pill, and so no card: their own field is there.
+  Until the server's list and the thread are here (a restart), what is written about a
+  thing that is not in the list is kept (`knows_to_do`). An event of the server leaves
+  out since when a task is marked, its lists have it: `background::stamp` puts it back,
+  else each turn of the agent would look like a new mark.
 - "Done" (`Main::say_done`) is a message of its own: it takes along what is written
   on the card, and nothing out of the message's field. It hides the mark by its task and time (`Done` in
   `app/src/app/background.rs`), so one set anew shows. A server that does not know

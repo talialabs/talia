@@ -5,7 +5,6 @@
 
 use rune::Tx;
 use talia_native_client::Action;
-use talia_native_client::background::Line;
 use talia_native_client::background::action::Need;
 use talia_native_client::send::Outgoing;
 
@@ -30,8 +29,8 @@ pub struct Told {
     thread: String,
     message: String,
     request: String,
-    /// The task that waits, and since when: marked anew, it is another wait.
-    of: (String, Option<String>),
+    /// The tasks that wait, and since when: marked anew, it is another wait.
+    of: Vec<(String, Option<String>)>,
     done: bool,
     pub words: String,
     /// How many pictures and files went along.
@@ -59,14 +58,64 @@ impl Main {
             return Vec::new();
         };
         let needs = self.background_lines().0.map(|line| line.needs());
+        let needs = needs.unwrap_or_default();
+        let name = |task: &String| format!("{TO_DO}{thread}:{task}");
+        let listed = needs.iter().flat_map(|need| &need.tasks).map(name);
+        let listed: Vec<String> = listed.collect();
+        let mut taken = Vec::new();
         let named = |need: Need| {
-            let name = |task: &String| format!("{TO_DO}{thread}:{task}");
-            // Where one of several commands that wait for the same ends, what was written stays.
-            let mut names = need.tasks.iter().map(name);
-            let begun = names.find(|name| self.knows_ask(name));
+            // Where one of several commands that wait for the same ends, what was written stays,
+            // also when that was the one it is named after.
+            let begun = { need.tasks.iter().map(name) }.find(|name| self.knows_ask(name));
+            let begun = begun.or_else(|| {
+                let mut waited = self.background.waited.iter();
+                let (name, _) = waited.find(|(name, tasks)| {
+                    self.knows_ask(name)
+                        && !listed.contains(name)
+                        && !taken.contains(*name)
+                        && tasks.iter().any(|task| need.tasks.contains(task))
+                })?;
+                taken.push(name.clone());
+                Some(name.clone())
+            });
             (begun.unwrap_or_else(|| name(&need.key)), need)
         };
-        needs.into_iter().flatten().map(named).collect()
+        needs.into_iter().map(named).collect()
+    }
+
+    /// Whether what is not in that list is known to wait no more. The thread can be here before the
+    /// server's list with its row, and while a turn runs the row says nothing: then the agents'
+    /// own lists do, of which not all is shown.
+    fn knows_to_do(&self, request: &str) -> bool {
+        let shell = &self.view.shell;
+        let Some(row) = self.thread_row().filter(|_| shell.loaded && !shell.copied) else {
+            return false;
+        };
+        if row.background.is_some() {
+            return true;
+        }
+        self.thread().is_some_and(|thread| {
+            let waited = self.background.waited.get(request);
+            let is_it = |task: &str| {
+                request == format!("{TO_DO}{}:{task}", row.id)
+                    || waited.is_some_and(|waited| waited.iter().any(|one| one == task))
+            };
+            let mut tasks = thread.work.agents.iter().flat_map(|(_, tasks)| tasks);
+            thread.loaded && !thread.behind && !tasks.any(|task| task.needs_user && is_it(&task.id))
+        })
+    }
+
+    /// Notes which tasks wait for each thing that something is written about.
+    fn note_waited(&mut self) {
+        for (request, need) in self.to_do() {
+            if self.knows_ask(&request) {
+                self.background.waited.insert(request, need.tasks);
+            }
+        }
+        let asks = &self.asks;
+        self.background
+            .waited
+            .retain(|name, _| asks.contains_key(name));
     }
 
     /// The one in the pill, with its request.
@@ -95,17 +144,20 @@ impl Main {
         self.asks.get(request).filter(|_| shown)
     }
 
-    /// Whether a request is still to be done; none for one that is not of this kind. Of a thread
-    /// that is not open nobody knows.
+    /// Whether a request may still have to be done; none for one that is not of this kind. Of a
+    /// thread that is not open nobody knows.
     pub(super) fn may_do(&self, request: &str, thread: &str) -> Option<bool> {
         is_to_do(request).then(|| {
-            self.thread_id() != Some(thread) || self.to_do().iter().any(|(one, _)| one == request)
+            self.thread_id() != Some(thread)
+                || self.to_do().iter().any(|(one, _)| one == request)
+                || !self.knows_to_do(request)
         })
     }
 
     /// The same task asks for something else now, or anew. A press that was on its way is not for
     /// that; the words stay, and so does the caret.
     pub(super) fn settle_to_do(&mut self) {
+        self.note_waited();
         let now = self.to_do_in_pill().filter(|_| self.to_do_ask().is_some());
         let now = now.map(|(request, need)| (request, need.words, need.marked));
         if now == self.pill.to_do {
@@ -169,8 +221,7 @@ impl Main {
         let of_it = |told: &&Told| {
             !told.done
                 && Some(told.thread.as_str()) == self.thread_id()
-                && need.tasks.contains(&told.of.0)
-                && told.of.1 == need.marked
+                && need.marks.iter().any(|mark| told.of.contains(mark))
         };
         self.background.told.iter().rfind(of_it)
     }
@@ -194,7 +245,16 @@ impl Main {
             return;
         };
         let (thread, leave_plan) = (row.id.clone(), row.plan_mode);
-        if self.to_do_held().is_some() || self.dictating_answer() {
+        if self.dictating_answer() {
+            return;
+        }
+        let words = self.answer_words(request).trim().to_owned();
+        let written = !words.is_empty() || self.answer_has_files(&thread, request, WORDS);
+        // Return comes here too, where the button would not be pressed and says why.
+        if let Some(why) = self.to_do_held() {
+            if done || written {
+                self.notify(Notice::error(why));
+            }
             return;
         }
         if let Some(why) = self.keys_block_at(&Place::answer(&thread, request)) {
@@ -204,18 +264,9 @@ impl Main {
         if self.answer_is_held(&thread, request, None) {
             return;
         }
-        let words = self.answer_words(request).trim().to_owned();
-        let written = !words.is_empty() || self.answer_has_files(&thread, request, WORDS);
         if !done && !written {
             return;
         }
-        // As they are shown: while a turn runs the row has no list of them.
-        let user = self.background_lines().0;
-        let listed = user.iter().flat_map(|line: &Line| &line.tasks);
-        let tasks: Vec<_> = { listed.map(|shown| &shown.task) }
-            .filter(|task| need.tasks.contains(&task.id))
-            .map(|task| (task.id.clone(), task.needs_user_at.clone()))
-            .collect();
         let files = answer_files::key(&thread, request, WORDS);
         let message = Outgoing {
             id: self.new_id("command"),
@@ -238,14 +289,14 @@ impl Main {
             thread: thread.clone(),
             message: message.id.clone(),
             request: request.to_owned(),
-            of: (need.key, need.marked),
+            of: need.marks.clone(),
             done,
             words,
             files: message.pictures.len() + message.files.len(),
             arrived: false,
         });
         if done {
-            let done = Done::new(&thread, &message.id, tasks);
+            let done = Done::new(&thread, &message.id, need.marks);
             self.background.done.push(done);
         }
         self.notice = self.field_says(&thread);
@@ -375,7 +426,7 @@ impl Main {
                 thread,
                 message: String::new(),
                 request,
-                of: (need.key, need.marked),
+                of: need.marks,
                 done: false,
                 words: words.to_owned(),
                 files: 0,
@@ -393,9 +444,8 @@ impl Main {
         };
         let waits = self.to_do();
         self.background.told.retain(|told| {
-            let of_it = |(_, need): &(String, Need)| {
-                need.tasks.contains(&told.of.0) && need.marked == told.of.1
-            };
+            let of_it =
+                |(_, need): &(String, Need)| need.marks.iter().any(|mark| told.of.contains(mark));
             !told.arrived || told.thread != thread || !told.done && waits.iter().any(of_it)
         });
     }

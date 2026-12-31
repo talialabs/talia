@@ -578,6 +578,10 @@ impl Main {
         if matches!(about, About::Asked | About::ForUser) && !self.pill_is_open(about) {
             self.finish_answer_dictation();
         }
+        if about == About::ForUser && open {
+            // What an agent asks may have waited behind it.
+            self.settle_requests();
+        }
         self.follow_background();
     }
 

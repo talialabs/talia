@@ -115,6 +115,7 @@ fn told(look: &Look, need: &Need) -> El {
             .children(steps.map(|(one, number)| step(look, one, many.then_some(number))))
     });
     col()
+        .key("action-told")
         .py(4.0)
         .gap(8.0)
         .child(col().gap(4.0).child(head).children(why))
@@ -172,7 +173,6 @@ fn ends(
     (given, held, speaks): (bool, Option<&'static str>, bool),
 ) -> El {
     let link = { need.action.as_ref() }.and_then(|action| action.link.as_ref());
-    let equal = |button: El| button.grow(1.0).flex_basis(0.0).min_w(0.0);
     let off = held.is_some() || speaks;
     let done = Button::new("Done").unavailable(off).variant(match link {
         Some(_) => Variant::Secondary,
@@ -182,7 +182,7 @@ fn ends(
         Some(words) => done.help(words),
         None => done,
     };
-    let done = equal(done.build(look.paint()))
+    let done = { done.build(look.paint()).grow(1.0).shrink_by(0.0) }
         .key("action-done")
         .label(format!("Done: {}", need.words))
         .preserve_focus_on_press(true);
@@ -206,7 +206,8 @@ fn ends(
             .trailing(&icons::EXTERNAL)
             .help(link.href.as_str())
             .build(look.paint());
-        equal(button)
+        // In a narrow window its name gets the room that "Done" does not need.
+        { button.grow(1.0).min_w(0.0) }
             .key("action-link")
             .on_press(once_still(move |app: &mut App, tx: &mut Tx| {
                 crate::about_view::open_link(app, &href, tx);
