@@ -1260,19 +1260,23 @@ async fn a_command_says_so_when_no_server_runs_and_never_opens_t3_codes_data() {
     assert!(!home.path().join("home/.t3").exists());
 
     // A server that was killed leaves its record. Another program may have its
-    // pid and its port by now: nothing is sent to it.
+    // pid and its port by now: nothing is sent to it. The port is one that this
+    // test has: the server's own is anybody's from the moment it ended.
     let (server, _) = server(&home).await;
     server.kill().await;
     let record = home.state_dir().join("server-runtime.json");
     let text = std::fs::read_to_string(&record).expect("the record");
     let mut left: Value = serde_json::from_str(&text).expect("JSON");
+    let other = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = other.local_addr().expect("its address").port();
+    assert!(
+        left["port"].is_u64() && left["origin"].is_string(),
+        "{left}"
+    );
     left["pid"] = std::process::id().into();
+    left["port"] = port.into();
+    left["origin"] = format!("http://127.0.0.1:{port}").into();
     std::fs::write(&record, left.to_string()).expect("the record");
-    let port = left["origin"]
-        .as_str()
-        .and_then(|origin| origin.rsplit(':').next()?.parse::<u16>().ok())
-        .expect("a port");
-    let other = std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port is free");
     other.set_nonblocking(true).expect("a listener");
     let ran = talia(&home, &["thread", "list"]).await;
     assert_eq!(ran.code, 1);

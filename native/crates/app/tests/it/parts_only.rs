@@ -183,6 +183,91 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The one place that draws a project's icon. It goes by the server and the project's id.
+const ICON: &str = "project_setup_view/icon.rs";
+
+/// What draws a sign out of a name, and the files that may: a name is not a project, for a list may
+/// call it otherwise and another server may have one of that name.
+const BY_NAME: &[(&str, &[&str])] = &[
+    (
+        "monogram(",
+        &[
+            ICON,
+            // The letters of a sample, and the parts of a form of that name.
+            "row_samples_view.rs",
+            "group_icon_view.rs",
+            // What the form for an icon begins with, and the letters of a group of threads.
+            "project_setup_view/picker.rs",
+            "app/project_setup/picker.rs",
+            "app/thread_groups.rs",
+        ],
+    ),
+    ("project_mark::", &[ICON]),
+    (
+        "of_archived(",
+        // The archive's answer names projects that the list may not have.
+        &[ICON, "archive_view.rs"],
+    ),
+];
+
+/// Where a source without its white space compares a title: a project that was found by it may be
+/// another one.
+fn finds_by_title(text: &str) -> Option<&str> {
+    let of_name = |letter: char| letter.is_alphanumeric() || "_.*&()".contains(letter);
+    text.match_indices("==").find_map(|(at, _)| {
+        let before = &text[..at];
+        let from = before.trim_end_matches(of_name).len();
+        let after = &text[at + 2..];
+        let to = after.len() - after.trim_start_matches(of_name).len();
+        let named = &text[from..at + 2 + to];
+        named.contains("title").then_some(named)
+    })
+}
+
+#[test]
+fn a_title_that_is_compared_is_found() {
+    for text in [
+        "find(|one|one.title==name)",
+        "find(|one|name==&*one.title)",
+        "|one|title==name",
+    ] {
+        assert!(finds_by_title(text).is_some(), "{text}");
+    }
+    assert_eq!(finds_by_title("one.id==project,title:one.title"), None);
+}
+
+#[test]
+fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&folder, &mut files);
+    let mut wrong = Vec::new();
+    for file in files {
+        let text = squeezed(&fs::read_to_string(&file).expect("a source file"));
+        let name = file.strip_prefix(&folder).expect("a file of the app");
+        let name = name.to_string_lossy().replace('\\', "/");
+        for (call, may) in BY_NAME {
+            let listed = may.contains(&name.as_str());
+            if text.contains(call) && !listed {
+                wrong.push(format!(
+                    "{name}: `{call}` makes a project's sign out of its name, take \
+                     project_setup_view::icon::on (server and project) or ::of (its screen)"
+                ));
+            }
+        }
+        let draws = ["icon::on(", "icon::of(", "icon::mark("];
+        if (name == ICON || draws.iter().any(|call| text.contains(call)))
+            && let Some(found) = finds_by_title(&text)
+        {
+            wrong.push(format!(
+                "{name}: `{found}` looks for something by its title, in a file that draws projects' \
+                 icons: go by the project's id"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// How many menus, lists of choices and rows of them each file may still make by hand, as with
 /// [`BUTTONS`]; `scripts/menus-by-hand` lowers the numbers.
 const MENUS: &str = include_str!("menus_by_hand.txt");

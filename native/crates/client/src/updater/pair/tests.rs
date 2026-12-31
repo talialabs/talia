@@ -444,21 +444,26 @@ fn going_back_leaves_the_file_of_somebodys_server_until_it_has_ended() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_server_is_found_by_the_file_it_runs_from() {
+    use std::io::Write as _;
     use std::process::{Command, Stdio};
 
     let home = tempfile::tempdir().unwrap();
     let start = |name: &str, given: &[&str]| {
         let program = home.path().join(name);
         std::fs::copy("/bin/cat", &program).unwrap();
-        let child = loop {
+        let mut child = loop {
             let mut one = Command::new(&program);
-            let one = one.args(given).stdin(Stdio::piped());
+            let one = one.args(given).stdin(Stdio::piped()).stdout(Stdio::piped());
             match one.stderr(Stdio::null()).spawn() {
                 // Another test starts a program at this moment.
                 Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy => {}
                 done => break done.unwrap(),
             }
         };
+        // It is started when `spawn` returns, but the system may not tell yet with what words. Once it
+        // gives back what it is given, it does.
+        child.stdin.as_mut().unwrap().write_all(b"!").unwrap();
+        child.stdout.as_mut().unwrap().read_exact(&mut [0]).unwrap();
         (program, child)
     };
     let (server, mut serving) = start("talia", &[]);
