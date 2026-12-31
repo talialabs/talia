@@ -6,12 +6,14 @@ use std::error::Error;
 use std::path::Path;
 
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
-use rune::{El, Tx, col, row, text};
+use rune::{Align, El, Side, Tx, col, el, row, text};
 use rune_kit::Checkbox;
 use serde_json::{Value, json};
 use talia_native_parts::button::{Button, IconButton, Variant};
-use talia_native_parts::checkbox;
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::{self, At};
 use talia_native_parts::switch::{Size, Switch};
+use talia_native_parts::{Paint, checkbox, select};
 
 use super::{
     Gallery, MESSAGES, RATE, SCALE, SMALL, SWITCH, Shown, THREADS, VARIANTS, asked, host, line_of,
@@ -62,6 +64,116 @@ pub enum Piece {
     Offer {
         shown: bool,
     },
+    /// The button of a select, and its list while that is open.
+    Select {
+        open: bool,
+        disabled: bool,
+        long: bool,
+    },
+    /// A menu with every kind of row. The pointer and the keyboard go to one of them.
+    Menu {
+        at: Of,
+        long: bool,
+    },
+}
+
+/// The kinds of a menu's row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Of {
+    Action,
+    Destroys,
+    Off,
+    On,
+    NotOn,
+    Chosen,
+    NotChosen,
+}
+
+const KINDS: [(&str, Of); 7] = [
+    ("action", Of::Action),
+    ("destroys", Of::Destroys),
+    ("off", Of::Off),
+    ("check-on", Of::On),
+    ("check-off", Of::NotOn),
+    ("choice-on", Of::Chosen),
+    ("choice-off", Of::NotChosen),
+];
+
+/// Under the element with this key.
+fn under(anchor: &str) -> At {
+    At {
+        anchor: anchor.to_owned(),
+        side: Side::Bottom,
+        align: Align::Start,
+    }
+}
+
+fn select_of(paint: Paint, open: bool, disabled: bool, long: bool) -> El {
+    let chosen = if long {
+        "A choice with a name too long to stand whole in the button"
+    } else {
+        "Newest first"
+    };
+    let button = select::button(paint, chosen, open, disabled)
+        .key("opener")
+        .label(PIECE);
+    let list = open.then(|| {
+        let rows = [(chosen, true), ("Oldest first", false), ("By name", false)];
+        let rows = rows.map(|(words, on)| Row::choice(words, on).build(paint).key(words));
+        menu::menu::<Gallery>(paint, under("opener"), 640.0, rows).key("list")
+    });
+    col()
+        .padding(8.0)
+        .w_full()
+        .items_start()
+        .child(button)
+        .child(popover::layer())
+        .child(popover::float("floated", list))
+}
+
+fn menu_of(paint: Paint, marked: Of, long: bool) -> El {
+    let glyph = &super::CHEVRON;
+    let away = if long {
+        "Take away what has a name too long for the menu"
+    } else {
+        "Take away"
+    };
+    let one = |of: Of, row: Row| {
+        let row = row.build(paint).key(format!("{}", of as u8));
+        if of == marked { row.label(PIECE) } else { row }
+    };
+    let rows = [
+        menu::heading(paint, "What to do").key("heading"),
+        one(
+            Of::Action,
+            Row::new("Keep it").icon(paint, glyph).keys("⌘K"),
+        ),
+        Row::new("Snooze")
+            .inset()
+            .detail("18:00")
+            .build(paint)
+            .key("detail"),
+        one(Of::Destroys, Row::new(away).destroys().icon(paint, glyph)),
+        one(
+            Of::Off,
+            Row::new("Not now")
+                .icon(paint, glyph)
+                .off("The server is away"),
+        ),
+        menu::separator(paint).key("line"),
+        one(Of::On, Row::check("Wrap lines", true)),
+        one(Of::NotOn, Row::check("Whole files", false)),
+        menu::separator(paint).key("second-line"),
+        one(Of::Chosen, Row::choice("Newest first", true)),
+        one(Of::NotChosen, Row::choice("Oldest first", false)),
+    ];
+    let panel = menu::menu::<Gallery>(paint, under("opener"), 640.0, rows).key("panel");
+    col()
+        .padding(8.0)
+        .w_full()
+        .child(el().key("opener").size(1.0, 1.0))
+        .child(popover::layer())
+        .child(popover::float("floated", [panel]))
 }
 
 pub fn view(page: &Gallery) -> El {
@@ -144,13 +256,19 @@ pub fn view(page: &Gallery) -> El {
             return col().padding(8.0).w_full().child(line);
         }
         Piece::Offer { shown } => {
-            let under = text("The list under it").font(SMALL).color(paint.muted);
+            let list = text("The list under it").font(SMALL).color(paint.muted);
             return col()
                 .padding(8.0)
                 .w_full()
                 .children(shown.then(|| offer_line(paint)))
-                .child(under);
+                .child(list);
         }
+        Piece::Select {
+            open,
+            disabled,
+            long,
+        } => return select_of(paint, open, disabled, long),
+        Piece::Menu { at, long } => return menu_of(paint, at, long),
     };
     alone.child(part)
 }
@@ -491,6 +609,62 @@ fn lines(stories: &mut Vec<Story>) {
     }
 }
 
+fn menus(stories: &mut Vec<Story>) {
+    const BUTTON: (f32, f32) = (200.0, 44.0);
+    const LIST: (f32, f32) = (240.0, 150.0);
+    const MENU: (f32, f32) = (280.0, 350.0);
+    let select = |open, disabled, long| Piece::Select {
+        open,
+        disabled,
+        long,
+    };
+    for (look_name, look) in LOOKS {
+        stories.push(story(
+            format!("select-{look_name}"),
+            BUTTON,
+            piece(select(false, false, false)),
+            Then::Still(look),
+        ));
+    }
+    for (name, size, part) in [
+        ("select-disabled", BUTTON, select(false, true, false)),
+        ("select-long", BUTTON, select(false, false, true)),
+        ("select-open", LIST, select(true, false, false)),
+        ("select-open-long", LIST, select(true, false, true)),
+    ] {
+        stories.push(story(name, size, piece(part), Then::Still(Look::Rest)));
+    }
+    for (name, at) in KINDS {
+        for (look_name, look) in [("pointer", Look::Pointer), ("keys", Look::Keys)] {
+            stories.push(story(
+                format!("menu-{name}-{look_name}"),
+                MENU,
+                piece(Piece::Menu { at, long: false }),
+                Then::Still(look),
+            ));
+        }
+    }
+    // The last is lower than the menu, which scrolls in it.
+    for (name, size, long) in [
+        ("menu-rest", MENU, false),
+        ("menu-long", MENU, true),
+        ("menu-narrow", (180.0, 350.0), true),
+        ("menu-low", (280.0, 160.0), false),
+    ] {
+        let at = Of::Action;
+        stories.push(story(
+            name,
+            size,
+            piece(Piece::Menu { at, long }),
+            Then::Still(Look::Rest),
+        ));
+    }
+    let (shut, open) = (select(false, false, false), select(true, false, false));
+    for (name, from, to) in [("select-opens", shut, open), ("select-shuts", open, shut)] {
+        stories.push(story(name, LIST, piece(from), moves(turn(to), 50.0)));
+    }
+}
+
 fn surfaces(stories: &mut Vec<Story>) {
     const WIDE: (f32, f32) = (480.0, 240.0);
     let filled = |face: Option<(&'static str, [f32; 2])>| {
@@ -750,6 +924,7 @@ pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     buttons(&mut stories);
     boxes(&mut stories);
     lines(&mut stories);
+    menus(&mut stories);
     surfaces(&mut stories);
     messages(&mut stories);
     threads(&mut stories);

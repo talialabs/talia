@@ -375,6 +375,98 @@ pub const KEY_GAP: f32 = 4.0;
 /// `refurnish, apps/web/src/components/ui/kbd.tsx:19`
 pub const KEY_GROUND: f32 = 0.07;
 
+// A menu, and the list of a select.
+
+/// Between the edge of the panel and its rows.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:80`
+pub const MENU_PAD: f32 = 4.0;
+
+/// The least width of a menu.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:74`
+pub const MENU_WIDE: f32 = 160.0;
+
+/// Left and right in a row.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ROW_PAD: f32 = 8.0;
+
+/// Over and under the words of a row, which grows with them.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ROW_HIGH: f32 = 4.0;
+
+/// Between the icon, the words and what is at the end of a row.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_GAP: f32 = 8.0;
+
+/// The icon of a row, and the column of its tick.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ICON: f32 = 16.0;
+
+/// How much is seen of that icon.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ICON_SEEN: f32 = 0.8;
+
+/// The size of a row's words, `text-body`.
+///
+/// `refurnish, apps/web/src/index.css:3064`
+pub const MENU_TEXT: f32 = 13.0;
+
+/// The size of a heading and of the keys at the end, `text-meta`.
+///
+/// `refurnish, apps/web/src/index.css:3062`
+pub const MENU_HEAD_TEXT: f32 = 11.0;
+
+/// How far the keys at the end stand apart, as a part of their size.
+///
+/// `Tailwind 4.3.3, theme.css:389`
+pub const MENU_KEYS_APART: f32 = 0.1;
+
+/// Beside the line between two groups.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:327`
+pub const MENU_RULE_SIDE: f32 = 8.0;
+
+/// Over and under that line.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:327`
+pub const MENU_RULE_HIGH: f32 = 4.0;
+
+/// Left and right in the button of a select.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:40`
+pub const SELECT_PAD: f32 = 10.0;
+
+/// Between its words and its arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:24`
+pub const SELECT_GAP: f32 = 8.0;
+
+/// Its arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_ARROW: f32 = 14.0;
+
+/// How much is seen of the arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_ARROW_SEEN: f32 = 0.7;
+
+/// The arrow is this much nearer to the edge.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_PULL: f32 = 4.0;
+
+/// The least width of that button.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:33`
+pub const SELECT_WIDE: f32 = 144.0;
+
 // A button.
 
 /// An icon in a button is drawn this much nearer to what is on its two sides.
@@ -660,4 +752,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 02c791980e04c638634b0e97f59290fb850b302722fcb557069c84379aeda415
+// 98415693bd9de3fb350eff9b70c5a319640109298b7e56a10e5a237db42efd72

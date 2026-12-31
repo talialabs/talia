@@ -56,6 +56,10 @@ The button's boxes and colours are not looked at but measured, on refurnish's ow
 
     node web-buttons.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The same for the menu and the select, held by `crates/parts/tests/menu.rs`:
+
+    node web-menus.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
 For the eye, the states of the switch and the checkbox beside the web app's own:
 
     node web-states.mjs --repo <web app checkout> --out <directory>

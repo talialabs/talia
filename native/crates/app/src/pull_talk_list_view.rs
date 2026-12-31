@@ -1,19 +1,19 @@
 //! The list of a pull request's conversation around its cards: the heading with its counts, the
 //! filter and the order, what is pinned on top, the ten newest, and the folded end.
 
-use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{Align, El, Side, Tx, col, el, icon, row, text};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::issues::ago;
 use talia_native_client::pull_talk::Talk;
 use talia_native_client::pull_talk_order::{self as order, Arranged, Filter, PAGE, Pinned};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
 
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main};
-use crate::floats::Floats as _;
 use crate::git_actions::pull::{card, heading, quiet, waiting};
-use crate::issues_view::entry;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::opened::opened_in_pane;
 use crate::{icons, pane_view, pull_talk_view};
@@ -172,7 +172,9 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
     }
     let filter = main.pull_talk_filter();
     let choice = |key: &str, words: &str, on: bool, set: Filter| {
-        entry(look, key.to_owned(), words, Some(on))
+        Row::check(words, on)
+            .build(look.paint())
+            .key(key.to_owned())
             .on_press(move |app: &mut App| act(app, |main| main.set_pull_talk_filter(set)))
     };
     let bots = choice(
@@ -198,32 +200,24 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
         pane_view::way_back(main, FILTER),
         |app: &mut App| act(app, Main::close_pull_talk_menu),
     );
-    let list = col()
+    let at = At {
+        anchor: pane_view::way_back(main, FILTER),
+        side: Side::Bottom,
+        align: Align::End,
+    };
+    let rows = [
+        menu::heading(look.paint(), "Show"),
+        opened_in_pane(bots, BOTS),
+        resolved,
+    ];
+    let list = menu::menu::<App>(look.paint(), at, 200.0, rows)
         .key("pull-talk-menu")
-        .surface("menu")
-        .focus_group()
         .label("Filter comments")
-        .anchored(
-            pane_view::way_back(main, FILTER),
-            Side::Bottom,
-            Align::End,
-            4.0,
-        )
         .w(220.0)
-        .max_h(200.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .px(4.0)
-        .py(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| act(app, Main::close_pull_talk_menu))
-        .child(text("Show").font(TINY).color(look.faint).px(8.0).py(4.0))
-        .child(opened_in_pane(bots, BOTS))
-        .child(resolved);
+        .closes_to(
+            |app: &mut App| act(app, Main::close_pull_talk_menu),
+            Opener::Pane(FILTER),
+        );
     vec![scrim, list]
 }
 

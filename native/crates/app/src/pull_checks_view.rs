@@ -8,13 +8,14 @@ use talia_native_client::pull_branch;
 use talia_native_client::pull_checks;
 use talia_native_client::pull_reviews::Reviewer;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
-use crate::floats::Floats as _;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener};
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened;
 use crate::{icons, pane_view};
@@ -452,20 +453,9 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         let method = method.to_owned();
         let words = method_words(&method);
         let key = format!("pull-method:{method}");
-        let choice = row()
+        let choice = Row::choice(words, on)
+            .build(look.paint())
             .key(key.clone())
-            .role("menuitemradio")
-            .checked(on)
-            .focusable(true)
-            .label(words)
-            .h(28.0)
-            .px(8.0)
-            .gap(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(text(words).font(SMALL).color(look.text).grow(1.0))
-            .children(on.then(|| sign(&icons::CHECK, look.text)))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.choose_merge_method(&method);
@@ -484,28 +474,20 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
             }
         },
     );
-    let list = col()
+    let at = At {
+        anchor: pane_view::way_back(main, WAYS),
+        side: Side::Bottom,
+        align: Align::Start,
+    };
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_pull_methods();
+        }
+    };
+    let list = menu::menu::<App>(look.paint(), at, 420.0, rows)
         .key("pull-methods-menu")
-        .surface("menu")
-        .focus_group()
         .label("Merge method")
         .w(220.0)
-        .padding(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_pull_methods();
-            }
-        })
-        .children(rows)
-        .anchored(
-            pane_view::way_back(main, WAYS),
-            Side::Bottom,
-            Align::Start,
-            4.0,
-        );
+        .closes_to(close, Opener::Pane(WAYS));
     Some([scrim, list])
 }

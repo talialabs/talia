@@ -4,12 +4,15 @@ use rune::{Align, El, ScrollSpec, Side, col, icon, row, text};
 use talia_native_client::dictation::{
     AUTO, CLOUD_LANGUAGES, Way, effective_language, language_name,
 };
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
+use talia_native_parts::select;
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::icons;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener};
 use crate::look::{Look, SMALL};
 use crate::preferences_view::around;
 use crate::settings_page::setting;
@@ -59,35 +62,72 @@ fn said(languages: &[String], detects: bool, wanted: &str) -> String {
     }
 }
 
-/// The button that opens the list of languages.
-fn button(look: &Look, main: &Main, now: String) -> El {
-    let open = main.voice_picking() == Some(Pick::Language);
-    row()
-        .key(LANGUAGE)
-        .role("button")
-        .focusable(true)
-        .label(format!("Language: {now}"))
-        .opens_list(open, "voice-pick", |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice(None);
-            }
-        })
-        .h(32.0)
-        .px(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text(now).font(SMALL).color(look.text).nowrap())
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
+/// The button of a list, with what is chosen in it. `off`: nothing can be chosen now.
+pub(crate) fn select(
+    look: &Look,
+    main: &Main,
+    pick: Pick,
+    (key, name): (&'static str, &str),
+    now: &str,
+    off: bool,
+) -> El {
+    let open = main.voice_picking() == Some(pick) && !off;
+    let button = select::button(look.paint(), now, open, off)
+        .key(key)
+        .label(format!("{name}: {now}"));
+    if off {
+        return button.expanded(false);
+    }
+    button
+        .opens_list(open, "voice-pick", close)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.pick_voice((!open).then_some(Pick::Language));
+                main.pick_voice((!open).then_some(pick));
             }
         })
 }
 
+fn close(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.pick_voice(None);
+    }
+}
+
+/// The open list of the [`select`] with the key `anchor`, and what closes it on a press beside it.
+pub(crate) fn choices(
+    look: &Look,
+    (anchor, name): (&'static str, &str),
+    rows: impl IntoIterator<Item = El>,
+) -> [El; 2] {
+    let at = At {
+        anchor: anchor.to_owned(),
+        side: Side::Bottom,
+        align: Align::End,
+    };
+    let list = menu::menu::<App>(look.paint(), at, 280.0, rows)
+        .key("voice-pick")
+        .label(name.to_owned())
+        .w(240.0)
+        .closes_to(close, Opener::Window(anchor));
+    [
+        crate::floats::scrim("voice-pick-scrim", anchor, close),
+        list,
+    ]
+}
+
+/// A row of [`choices`].
+pub(crate) fn choice(
+    look: &Look,
+    key: String,
+    words: &str,
+    on: bool,
+    press: impl Fn(&mut App) + 'static,
+) -> El {
+    let row = Row::choice(words, on).build(look.paint());
+    row.key(key).on_press(press)
+}
+
+/// An entry of a list with a search field, which keeps the keyboard.
 pub(crate) fn entry(
     look: &Look,
     key: String,
@@ -165,20 +205,29 @@ pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option
             .map(|code| (language_name(code), code.as_str()))
             .collect();
         named.sort();
-        let mut entries = vec![entry(
+        let mut rows = vec![choice(
             look,
             "language:auto".to_owned(),
             "Auto",
             wanted == AUTO,
             choose(AUTO),
         )];
-        entries.extend(named.into_iter().map(|(name, code)| {
+        rows.extend(named.into_iter().map(|(name, code)| {
             let key = format!("language:{code}");
-            entry(look, key, &name, wanted == code, choose(code))
+            choice(look, key, &name, wanted == code, choose(code))
         }));
-        layers.extend(list(look, LANGUAGE, "Transcription language", entries));
+        let list = (LANGUAGE, "Transcription language");
+        layers.extend(choices(look, list, rows));
     }
-    let button = button(look, main, said(&languages, detects, wanted));
+    let now = said(&languages, detects, wanted);
+    let button = select(
+        look,
+        main,
+        Pick::Language,
+        (LANGUAGE, "Language"),
+        &now,
+        false,
+    );
     let row = setting(look, "Language", &about, None, vec![button]);
     Some(around(look, main, "speech-language", row))
 }
