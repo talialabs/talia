@@ -5,9 +5,8 @@ add_project.rs 1
 answer.rs 1
 appearance_view.rs 1
 approval.rs 1
-ask.rs 5
-attached_view.rs 2
-attachments.rs 5
+ask.rs 1
+attachments.rs 3
 background_view.rs 2
 banners_view.rs 3
 branch_menu_view.rs 1
@@ -21,7 +20,7 @@ browser_view.rs 2
 choose.rs 1
 code_blocks_view.rs 2
 comment_help_view.rs 2
-composer.rs 4
+composer.rs 3
 connect_view.rs 1
 deliveries_view.rs 1
 details_card_view.rs 9
@@ -29,7 +28,7 @@ device_settings_view.rs 2
 devices_fold_view.rs 1
 devices_tools_view.rs 1
 devices_view.rs 6
-dictation_view.rs 7
+dictation_view.rs 5
 diff_comments.rs 1
 diff_panel.rs 4
 draft_heading_view.rs 2
@@ -44,7 +43,7 @@ find_view.rs 1
 folders_view.rs 2
 forks_view.rs 1
 forks_view/lineage.rs 6
-forks_view/side.rs 3
+forks_view/side.rs 2
 forks_view/subagents.rs 3
 git_actions.rs 7
 git_actions/pull.rs 1
@@ -76,7 +75,6 @@ panel.rs 3
 pasted_view.rs 1
 pill_view.rs 3
 pin_view.rs 1
-plan.rs 2
 player_view.rs 3
 preferences_view.rs 2
 pressure_view.rs 3
@@ -101,7 +99,7 @@ pull_stack_view.rs 1
 pull_talk_list_view.rs 1
 pull_timeline_view.rs 4
 pulls_stack_view.rs 3
-queue_view.rs 5
+queue_view.rs 1
 quotes_view.rs 2
 read_aloud_view.rs 1
 readable_error_view.rs 1

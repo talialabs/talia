@@ -10,6 +10,7 @@ use hyper::{Method, Request, header};
 use hyper_util::rt::TokioIo;
 use url::Url;
 
+use crate::proxy;
 use crate::transport::{self, Trust};
 
 const MOST_HOPS: usize = 5;
@@ -28,6 +29,8 @@ pub struct Answer {
 pub enum Trouble {
     /// The registry was not reached.
     Unreachable,
+    /// The proxy of this computer does not lead there.
+    Proxy,
     TooLarge,
 }
 
@@ -83,9 +86,11 @@ impl Web for Net {
                 return Err(Trouble::Unreachable);
             }
             let asked = async {
-                let socket = transport::open(&url, &self.trust)
-                    .await
-                    .map_err(unreachable)?;
+                let socket = transport::open(&url, &self.trust).await;
+                let socket = socket.map_err(|error| match proxy::Fault::of(&error) {
+                    Some(_) => Trouble::Proxy,
+                    None => Trouble::Unreachable,
+                })?;
                 let made = hyper::client::conn::http1::handshake(TokioIo::new(socket)).await;
                 let (mut sender, connection) = made.map_err(unreachable)?;
                 tokio::spawn(connection);
@@ -93,7 +98,10 @@ impl Web for Net {
                 sender.send_request(request).await.map_err(unreachable)
             };
             let answer = tokio::time::timeout(PATIENCE, asked).await;
-            let mut answer = answer.map_err(unreachable)??;
+            let mut answer = answer.map_err(|_| match self.trust.gave_up(&url) {
+                Some(_) => Trouble::Proxy,
+                None => Trouble::Unreachable,
+            })??;
             if answer.status().is_redirection() {
                 let to = answer.headers().get(header::LOCATION);
                 let to = to.and_then(|to| to.to_str().ok());

@@ -88,6 +88,25 @@ pub struct Task {
     pub action: Option<Action>,
 }
 
+/// Gives each task that waits for the user the time since when, which an event of the server leaves
+/// out though its lists have it (`attribute_tasks` in `talia-fold`): `before` is what the agent had,
+/// `at` when the event was.
+pub(crate) fn stamp(tasks: &mut [BackgroundTask], before: &[BackgroundTask], at: Option<&str>) {
+    let waits =
+        |task: &&mut BackgroundTask| task.needs_user_action && task.needs_user_action_at.is_none();
+    for task in tasks.iter_mut().filter(waits) {
+        // Another thing to do is another wait.
+        let same = |old: &&BackgroundTask| {
+            old.task_id == task.task_id
+                && old.needs_user_action
+                && old.user_action == task.user_action
+        };
+        let since = before.iter().rfind(same);
+        let since = since.and_then(|old| old.needs_user_action_at.clone());
+        task.needs_user_action_at = since.or_else(|| at.map(str::to_owned));
+    }
+}
+
 impl Task {
     #[must_use]
     pub fn read(raw: &BackgroundTask) -> Option<Self> {
@@ -968,6 +987,36 @@ mod tests {
 
     fn title_of(tasks: Vec<Task>) -> String {
         lines(tasks, &Work::default()).1.unwrap().title
+    }
+
+    /// As the server's own fold has it (`another_thing_to_do_is_another_wait` in `talia-fold`).
+    #[test]
+    fn a_wait_for_the_user_keeps_its_time() {
+        let marked = |lists: &[Value]| -> Vec<Option<String>> {
+            let mut before: Vec<BackgroundTask> = Vec::new();
+            let each = lists.iter().enumerate().map(|(index, more)| {
+                let mut task = json!({"taskId": "a", "kind": "command"});
+                let fields = more.as_object().unwrap().clone();
+                task.as_object_mut().unwrap().extend(fields);
+                let mut now: Vec<BackgroundTask> = serde_json::from_value(json!([task])).unwrap();
+                stamp(&mut now, &before, Some(&format!("event {index}")));
+                before = now;
+                before[0].needs_user_action_at.clone()
+            });
+            each.collect()
+        };
+        let at = |time: &str| Some(time.to_owned());
+        let asks = |words: &str| json!({"needsUserAction": true, "userAction": {"action": words}});
+        let said = json!({"needsUserAction": true, "needsUserActionAt": "earlier",
+            "userAction": {"action": "Sign in"}});
+        assert_eq!(
+            marked(&[said, asks("Sign in"), asks("Press Allow")]),
+            [at("earlier"), at("earlier"), at("event 2")]
+        );
+        assert_eq!(
+            marked(&[asks("Sign in"), json!({}), asks("Sign in")]),
+            [at("event 0"), None, at("event 2")]
+        );
     }
 
     #[test]

@@ -201,6 +201,13 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
                 main.typing_address(focused);
             }
         });
+    let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
+    // A long address ends before the button that comes with the pointer.
+    let address = if web && !main.page.typing {
+        address.pr(30.0)
+    } else {
+        address
+    };
     // An empty tab has the keyboard in its address, ready for one.
     let address = if tab.url.is_empty() && yours {
         address.autofocus()
@@ -219,7 +226,6 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
             .cursor(Cursor::Text)
             .on_press(|app: &mut App, tx: &mut Tx| to_address(app, tx, false))
     });
-    let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
     let outside = (web && !main.page.typing).then(|| outside(look, &tab.url));
     let moves = row()
         .key("browser-moves")
