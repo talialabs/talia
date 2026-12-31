@@ -453,11 +453,21 @@ fn a_server_that_was_stopped_is_left_so_until_a_press() {
     assert_eq!(machines.sign_ins(), tries + 1);
 }
 
+/// Whether the process is over, also where nobody has asked how it ended.
+fn has_ended(pid: u32) -> bool {
+    let asked = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output();
+    let state = asked.expect("ps").stdout;
+    state.trim_ascii().is_empty() || state.trim_ascii().starts_with(b"Z")
+}
+
 /// As with a service that starts its server again.
 #[test]
 fn a_server_that_is_back_only_after_the_first_question_is_followed() {
     let (machines, mut runtime, id) = unasked();
     let tries = machines.sign_ins();
+    let before = machines.serving().expect("a server there");
     machines.stop_server();
     let asks = until_noticed(&mut runtime, &id);
     until(&mut runtime, "its last word", |_| {
@@ -465,6 +475,8 @@ fn a_server_that_is_back_only_after_the_first_question_is_followed() {
     });
     passes(5_000);
     until_heard(&mut runtime, &id, asks);
+    // Its record goes before it lets go of its data, and a service waits for the end of the process.
+    until(&mut runtime, "its end", |_| has_ended(before));
     let mut server = machines.serves_again();
     until(&mut runtime, "the new server", |_| {
         machines.serving() == Some(server.id())
