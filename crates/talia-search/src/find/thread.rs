@@ -742,60 +742,71 @@ pub(crate) fn scan(
             (document, count)
         })
     };
-    let next = AtomicUsize::new(0);
-    let count_all = || {
-        while !gone() {
-            let at = next.fetch_add(1, Ordering::Relaxed);
-            if at >= length {
-                break;
-            }
-            count(at);
-        }
-    };
-
     let at_start = |at: usize| start.filter(|s| s.entry_id.as_str() == entry_of(at));
-    let mut send_first = || {
-        let anchor = (0..length).find(|&at| at_start(at).is_some()).unwrap_or(0);
-        for step in 0..=length {
-            if gone() {
-                return;
-            }
-            let at = (anchor + step) % length;
-            let (document, found) = count(at);
-            let occurrence = match at_start(at) {
-                Some(start) if step == 0 => {
-                    start_occurrence(document, &occurrences, query, start).min(*found)
-                }
-                _ => 0,
-            };
-            if occurrence >= *found {
-                continue;
-            }
-            send(Answer {
-                complete: Some(false),
-                snapshot_sequence: loaded.sequence,
-                total_matches: 1,
-                active_index: 0,
-                navigation: None,
-                r#match: Some(Match {
-                    entry_id: document.entry.entry_id.clone(),
-                    run_id: document.entry.run_id.clone(),
-                    occurrence,
-                }),
-            });
-            return;
+    // Where the search starts, and from there once around.
+    let anchor = (0..length).find(|&at| at_start(at).is_some()).unwrap_or(0);
+    let next = AtomicUsize::new(0);
+    // Counts one more entry. False when none is left, or nobody waits.
+    let count_next = || {
+        if gone() {
+            return false;
         }
+        let step = next.fetch_add(1, Ordering::Relaxed);
+        if step < length {
+            count((anchor + step) % length);
+        }
+        step < length
     };
-    // A long thread is rendered on several threads, while this one looks for
-    // the first match.
+    let first_match = |step: usize| {
+        let at = (anchor + step) % length;
+        let (document, found) = count(at);
+        let occurrence = match at_start(at) {
+            Some(start) if step == 0 => {
+                start_occurrence(document, &occurrences, query, start).min(*found)
+            }
+            _ => 0,
+        };
+        (occurrence < *found).then(|| Answer {
+            complete: Some(false),
+            snapshot_sequence: loaded.sequence,
+            total_matches: 1,
+            active_index: 0,
+            navigation: None,
+            r#match: Some(Match {
+                entry_id: document.entry.entry_id.clone(),
+                run_id: document.entry.run_id.clone(),
+                occurrence,
+            }),
+        })
+    };
+    // A long thread is counted on several threads. This one also looks for the
+    // first match, in what is counted: waiting for an entry that another thread
+    // is at would cost a core.
     std::thread::scope(|scope| {
         for _ in 1..threads(length) {
-            scope.spawn(count_all);
+            scope.spawn(|| while count_next() {});
         }
-        if input.index.is_none() && input.offset.unwrap_or(0) == 0 && length > 0 {
-            send_first();
+        let wanted = input.index.is_none() && input.offset.unwrap_or(0) == 0 && length > 0;
+        let mut looked = if wanted { 0 } else { length + 1 };
+        loop {
+            let more = count_next();
+            while looked <= length {
+                if more && counted[(anchor + looked) % length].get().is_none() {
+                    break;
+                }
+                if gone() {
+                    return;
+                }
+                looked += 1;
+                if let Some(first) = first_match(looked - 1) {
+                    send(first);
+                    looked = length + 1;
+                }
+            }
+            if !more {
+                break;
+            }
         }
-        count_all();
     });
     // An entry without a count: the search was given up.
     let counted: Vec<(Arc<Document>, u64)> = counted
