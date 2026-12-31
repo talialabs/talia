@@ -53,10 +53,26 @@ pub(super) struct Look {
 }
 
 /// What follows from a connection's silence.
+#[derive(Debug, PartialEq, Eq)]
 enum Verdict {
     Lives,
     Dead,
     NotKnown,
+}
+
+impl Verdict {
+    /// By the client that is there `now`. `silent`: the count of `asked`, the client of the question,
+    /// when that had no answer.
+    fn of(asked: &Signs, silent: Option<u64>, now: &Signs, is_connected: bool) -> Self {
+        // One that was started since has yet to try the line, and its count says nothing of the other's.
+        if asked != now || silent != Some(now.count()) {
+            Self::Lives
+        } else if is_connected {
+            Self::NotKnown
+        } else {
+            Self::Dead
+        }
+    }
 }
 
 /// How it stands with the connection to one machine, for as long as one is wanted.
@@ -544,18 +560,12 @@ impl App {
         let Some(main) = self.screen_of(&look.id) else {
             return Verdict::Lives;
         };
-        let signs = main.signs();
-        // All signs of a client that was started since are new.
-        let before = { look.silent }.filter(|_| signs == look.signs);
-        if main.server_updating() || signs.count() != before.unwrap_or(0) {
+        // What its client hears over another way says nothing of this one.
+        if main.server_updating() || self.is_carried_without_ssh(&look.id) {
             return Verdict::Lives;
         }
-        match main.view.connection {
-            // What its client hears then says nothing of this one.
-            Standing::Connected { .. } if self.is_carried_without_ssh(&look.id) => Verdict::Lives,
-            Standing::Connected { .. } => Verdict::NotKnown,
-            _ => Verdict::Dead,
-        }
+        let is_connected = matches!(main.view.connection, Standing::Connected { .. });
+        Verdict::of(&look.signs, look.silent, &main.signs(), is_connected)
     }
 
     /// Whether the machine's client is connected, or an update there needs the connection.
@@ -671,6 +681,21 @@ mod tests {
 
     fn away() -> Failure {
         Failure::over_ssh("no route", OverSsh::Away)
+    }
+
+    #[test]
+    fn a_client_that_was_started_since_does_not_end_the_connection() {
+        let (asked, new) = (Signs::default(), Signs::default());
+        for is_connected in [false, true] {
+            // Neither has heard anything: their counts are the same.
+            let verdict = Verdict::of(&asked, Some(0), &new, is_connected);
+            assert_eq!(verdict, Verdict::Lives);
+        }
+        let same = asked.clone();
+        assert_eq!(Verdict::of(&asked, Some(0), &same, false), Verdict::Dead);
+        assert_eq!(Verdict::of(&asked, Some(0), &same, true), Verdict::NotKnown);
+        // It has heard something since.
+        assert_eq!(Verdict::of(&asked, Some(1), &same, false), Verdict::Lives);
     }
 
     /// Upstream's `retryDelayMs`: doubled from a second on, half of it by chance, five minutes at most.

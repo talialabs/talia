@@ -5,7 +5,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Counted up by each frame, each connection that opens, and each that ends otherwise than by silence.
+/// Counted up by each frame, each connection that opens, and each that ends otherwise than by silence;
+/// also when the machine has slept, as the silence from before that proves nothing.
 /// Nobody is woken for it. Two are equal when they are of the same client.
 #[derive(Clone, Debug, Default)]
 pub struct Signs(Arc<AtomicU64>);

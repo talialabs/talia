@@ -174,15 +174,14 @@ held = None
 
 
 def holds(ready):
-    """`slow`: the first answer takes a second and a half, on each connection. `late`: over half a
-    second for the one message that still comes over what was open before, and it is the last."""
+    """`late`: one message still comes over what was open before, after more than half a second, and
+    it is the last."""
     global held
-    wait = 1.5 if silent("slow") else 0.6 if silent("late") else None
-    if wait is None:
+    if not silent("late"):
         return False
     if held is None and 0 in ready:
         held = time.monotonic()
-    return held is None or time.monotonic() < held + wait
+    return held is None or time.monotonic() < held + 0.6
 
 
 while True:

@@ -125,7 +125,7 @@ impl Machines {
     }
 
     /// Nothing gets through the connection any more, and its `ssh` does not notice. `new`: only what
-    /// is open already still does.
+    /// is open already still does. `late`: that has one more message. `none`: all gets through again.
     pub(crate) fn goes_silent(&self, which: &str) {
         let at = self.folder.path();
         let master = std::fs::read_to_string(at.join("master")).expect("a master");

@@ -108,8 +108,11 @@ there), a refusal before everything:
 - That question is asked once for each wake. When it stays without an answer while the client still counts as connected (up to 15
   seconds after the last word), the answer is kept until the client decides: a sign of its server (`client/signs.rs`: a frame, a
   new connection, also one that is closed) says that the line lives, and its end by silence that the `ssh` is dead, which is then ended at once.
-  Also forgotten at the next wake, which asks again, without a network, during an update, and when another way carries the
+  Also forgotten at the next wake, which asks again (the client's own clocks may tell of a sleep before the system does), when the
+  client is started anew, without a network, during an update, and when another way carries the
   machine. A server that is held up for so long that it answers neither the question nor the client is taken for a dead line, as upstream does.
+  So is a line that a file fills for so long: only a long message on the socket itself keeps the client from calling silence an end, and files go
+  beside it.
 - A try that began during a burst of changes of the network may still be on the route of before, and stay there until `ssh` gives up,
   up to 20 seconds. "Retry now" replaces it at once.
 - What a last connection asked is forgotten with the app: after a start an unknown failure is final until a press, as without a network

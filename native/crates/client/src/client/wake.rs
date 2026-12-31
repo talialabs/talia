@@ -101,6 +101,9 @@ impl Worker {
         }
         if wake == Wake::Slept {
             link.out.slept();
+            // What was found out before says nothing any more. The app may hear of this sleep later than
+            // the clocks here tell of it.
+            self.signs.add();
         }
         let within = answer_within(wake, &self.gate.keys().origin());
         self.doubt_woken(link, wake, within).await
