@@ -13,6 +13,7 @@ use talia_native_client::access::Secret;
 use talia_native_client::mcp_apps::{self, APPS, AgentApp, Handover, OTHER_STEPS};
 use talia_native_client::network;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::access_extras_view::connect_row;
 use crate::access_view::copy;
@@ -184,7 +185,7 @@ fn choice_box(look: &Look, key: &str, label: &str, on: bool, off: bool) -> El {
         .px(12.0)
         .py(10.0)
         .gap(10.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, if on { look.link } else { look.line });
     if on || off {
         entry
@@ -273,7 +274,12 @@ fn cloud_way(look: &Look, main: &Main) -> El {
         col()
             .gap(10.0)
             .child(words(look, gives))
-            .child(col().radius(10.0).border(1.0, look.line).child(connect))
+            .child(
+                col()
+                    .radius(values::ROW_CARD)
+                    .border(1.0, look.line)
+                    .child(connect),
+            )
             .children(again)
     });
     col()
@@ -354,7 +360,7 @@ fn copy_row(look: &Look, main: &Main, key: &str, label: &str, value: Secret, hid
         .px(10.0)
         .py(6.0)
         .gap(10.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .items_center()
         .child(text(label.to_owned()).font(TINY).color(look.muted))
@@ -459,7 +465,7 @@ fn commands(look: &Look, main: &Main, app: &AgentApp, url: &str) -> El {
                 .px(10.0)
                 .py(6.0)
                 .gap(10.0)
-                .radius(8.0)
+                .radius(values::CONTROL)
                 .fill(look.code)
                 .items_center()
                 .child(

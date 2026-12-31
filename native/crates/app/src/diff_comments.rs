@@ -6,6 +6,7 @@ use rune_kit::diff::Annotation;
 use serde_json::Value;
 use talia_native_client::review::{self, Record};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
@@ -45,7 +46,7 @@ fn card_of(look: &Look) -> El {
         .my(8.0)
         .padding(10.0)
         .gap(8.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .fill(look.raised)
 }
@@ -326,7 +327,7 @@ pub fn details(look: &Look, record: &Record) -> Vec<El> {
                 stick_bottom: false,
             })
             .py(4.0)
-            .radius(8.0)
+            .radius(values::CONTROL)
             .fill(look.code)
             .children(lines)
     });
@@ -346,7 +347,7 @@ pub fn sent(look: &Look, context: &Value) -> Vec<El> {
                 .px(12.0)
                 .py(8.0)
                 .gap(4.0)
-                .radius(10.0)
+                .radius(values::ROW_CARD)
                 .border(1.0, look.line)
                 .children(details(look, &record))
         })

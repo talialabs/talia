@@ -14,8 +14,9 @@ use super::{App, Main};
 
 /// A pointer that has not moved for this long is only left lying there: it presses nothing unseen.
 const RESTS: Millis = 5_000;
-/// How soon a press that is still held is looked at again: nothing says that it was let go.
-const HELD: Millis = 100;
+/// And after a press that was not followed by a move without a button. Only such a move says that it
+/// was let go (`Tx::pressing` is never set in a poll), so it may be held until then.
+const HELD: Millis = 30_000;
 const WAKE: WakeKey = WakeKey::new(300);
 
 /// The warning's room at the foot of the thread list. It is made and given back only while nobody
@@ -30,7 +31,7 @@ pub(crate) struct Room {
     /// When it was last moved, pressed or used to scroll. None once a key was pressed after that:
     /// the hands are on the keyboard.
     used: Cell<Option<Millis>>,
-    /// A press that began in the list goes on, wherever it was carried.
+    /// A press that began in the list may go on, wherever it was carried.
     held: Cell<bool>,
     /// The list was scrolled by hand since the clock was last looked at.
     scrolled: Cell<bool>,
@@ -70,6 +71,7 @@ impl Room {
     /// A key was pressed. True where the list may have waited for that.
     pub(crate) fn typed(&self) -> bool {
         self.used.set(None);
+        self.held.set(false);
         self.scrolled.set(false);
         self.waits.get()
     }
@@ -79,11 +81,10 @@ impl Room {
         if self.scrolled.take() {
             self.used.set(Some(now));
         }
-        if self.held.get() {
-            return Some(now + HELD);
-        }
-        let due = self.used.get()? + RESTS;
-        (self.x.get() < self.wide.get() && now < due).then_some(due)
+        let held = self.held.get();
+        let due = self.used.get()? + if held { HELD } else { RESTS };
+        let there = held || self.x.get() < self.wide.get();
+        (there && now < due).then_some(due)
     }
 
     /// The list is not drawn. Drawn again it has the room that it needs then.
@@ -98,11 +99,6 @@ pub(super) fn tick(app: &App, now: Millis, tx: &mut Tx) -> bool {
     let Some(main) = app.main().filter(|_| room.wide.get() > 0.0) else {
         return false;
     };
-    if room.held.get() && !tx.pressing() {
-        // Let go of just now.
-        room.held.set(false);
-        room.used.set(Some(now));
-    }
     if app.list_menu_is_open(main) {
         // What closes it draws the list.
         return false;

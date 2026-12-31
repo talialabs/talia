@@ -697,7 +697,8 @@ pub enum Pointed {
 /// lies over a word, and the height stays.
 #[must_use]
 pub fn either(rest: El, pointed: El, when: Pointed) -> El {
-    let (rest, pointed) = (rest.w_full(), pointed.absolute(0.0, 0.0).w_full());
+    let pointed = pointed.key(LINE).absolute(0.0, 0.0).w_full();
+    let rest = rest.w_full();
     // What is pressed is always the line that has the buttons: it lies on top, seen or not. It is never
     // inert, or a button that is held would lose its press when the line changes under it, and the
     // keyboard would leave it.
@@ -710,6 +711,16 @@ pub fn either(rest: El, pointed: El, when: Pointed) -> El {
     };
     el().w_full().child(rest).child(pointed)
 }
+
+/// The same line while it has no buttons. What is in it keeps its place in the tree, as the field of
+/// a title and the mark of a pinned thread.
+#[must_use]
+pub fn alone(line: El) -> El {
+    el().w_full().child(line.key(LINE).w_full())
+}
+
+/// The line that is pressed, with buttons and without.
+const LINE: &str = "line";
 
 /// `part`, which changes with the pointer on its row at once instead of fading.
 #[must_use]

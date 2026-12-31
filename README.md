@@ -2,7 +2,7 @@
 
 # talia: a native app for coding agents, written in Rust
 
-talia is a free, open source desktop app for Claude Code, Codex, Antigravity, OpenCode and Kiro. See how it works with [Claude Code](https://talialabs.dev/claude-code), [Codex](https://talialabs.dev/codex), [Antigravity](https://talialabs.dev/antigravity), [OpenCode](https://talialabs.dev/opencode), [Kiro](https://talialabs.dev/kiro) and [T3 Code](https://talialabs.dev/t3-code). Your agents work side by side in one window, with your own accounts. It is an alpha for Macs with Apple silicon and for 64-bit Linux PCs.
+talia is a free, open source desktop app for Claude Code, Codex, Antigravity, OpenCode and Kiro. See how it works with [Claude Code](https://talialabs.dev/claude-code), [Codex](https://talialabs.dev/codex), [Antigravity](https://talialabs.dev/antigravity), [OpenCode](https://talialabs.dev/opencode), [Kiro](https://talialabs.dev/kiro), how to install it on [Linux](https://talialabs.dev/linux), and how it compares as a [T3 Code alternative](https://talialabs.dev/t3-code). Your agents work side by side in one window, with your own accounts. It is an alpha for Macs with Apple silicon and for 64-bit Linux PCs.
 
 **[Website](https://talialabs.dev/)** · **[Download for Mac](https://talialabs.dev/download/mac)** · **[Download for Linux](https://talialabs.dev/download/linux)** · [All versions](https://github.com/talialabs/talia/releases) · [Docs](https://talialabs.dev/docs) · [What is talia?](https://talialabs.dev/about)
 

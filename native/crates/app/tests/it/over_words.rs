@@ -10,7 +10,7 @@ use talia_native::{SIZE, scenes, settings_scenes};
 
 use crate::walk::{STACK, screens};
 use crate::window::main_of;
-use crate::{goes_on, later, scene, scene_in, scene_timed, settle};
+use crate::{goes_on, later, scene, scene_in, scene_timed, settle, still};
 
 /// A list as narrow as it gets.
 const NARROW: (f32, f32) = (800.0, 860.0);
@@ -183,8 +183,10 @@ fn look_at(screens: impl Iterator<Item = &'static str>) {
             .map(|_| {
                 let worker = std::thread::Builder::new().stack_size(STACK);
                 let work = move || {
-                    let looks = std::iter::from_fn(next)
-                        .map(|screen| look(&mut scene(screen), screen, known));
+                    let looks = std::iter::from_fn(next).map(|screen| {
+                        still::forget();
+                        look(&mut scene(screen), screen, known)
+                    });
                     looks.fold((0, Vec::new()), |mut all, (seen, wrong)| {
                         all.0 += seen;
                         all.1.extend(wrong);
@@ -232,6 +234,7 @@ fn nor_in_a_narrow_list_with_long_names() {
             wrong.push(format!("no scene {screen}"));
             continue;
         }
+        still::forget();
         let mut runtime = scene_in(screen, NARROW, || scenes::NOW);
         let main = runtime.state.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -272,6 +275,7 @@ fn warned(runtime: &Runtime<App>) -> Vec<(String, [f32; 4], f32)> {
 fn the_warning_of_a_low_limit_is_read_also_with_the_pointer_or_the_keyboard_on_its_cross() {
     for screen in ["limits-low", "limits-low-dark"] {
         for size in [NARROW, SIZE] {
+            still::forget();
             let mut runtime = scene_in(screen, size, || scenes::NOW);
             let rest = warned(&runtime);
             assert!(
@@ -313,7 +317,10 @@ fn rows(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
 fn used(runtime: &mut Runtime<App>, session: u8) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.set_config(&settings_scenes::config(session));
+        // What else the scene has set stays, as whether there are groups.
+        let mut config = main.server_config().value().clone();
+        config["providers"] = settings_scenes::config(session)["providers"].clone();
+        main.set_config(&config);
     });
     settle(runtime);
 }
@@ -509,13 +516,20 @@ fn a_press_that_is_held_is_work_in_the_list() {
     used(&mut runtime, 87);
     assert!(runtime.find("low-limit").is_none(), "it is held");
     runtime.pointer_up(120.0, 760.0);
-    passes(&mut runtime, 0.1);
+    over(&mut runtime, 761.0);
     passes(&mut runtime, 4.0);
     assert!(
         runtime.find("low-limit").is_none(),
         "it was let go just now"
     );
     passes(&mut runtime, 1.5);
+    assert!(runtime.find("low-limit").is_some());
+
+    // Let go of without any move after it, it does not keep the warning away for good.
+    let (mut runtime, _) = waits();
+    runtime.pointer_down(120.0, 760.0);
+    runtime.pointer_up(120.0, 760.0);
+    passes(&mut runtime, 30.5);
     assert!(runtime.find("low-limit").is_some());
 }
 
@@ -547,8 +561,22 @@ fn no_row_takes_a_press_right_after_the_warning_moved_it() {
 fn a_row_says_what_its_buttons_take_the_place_of() {
     const SYNCS: &str = ", Waiting to sync with its environment";
     let mut runtime = scene("limits");
-    let main = runtime.state.main_mut().expect("the main screen");
-    let id = main.listed_order().into_iter().next().expect("a thread");
+    let named = |end: &str| {
+        let mut rows = { runtime.elements().into_iter() }.filter(|one| one.role == "listitem");
+        rows.find(|one| {
+            one.accessible_name
+                .as_deref()
+                .is_some_and(|name| name.contains(end))
+        })
+    };
+    // A word such as "Done" stands in place of the age, so none is said.
+    let done = named(", completed").and_then(|one| one.accessible_name);
+    assert!(done.is_some_and(|name| name.ends_with(", completed")));
+    let idle = named(", idle, ").expect("a row with an age").path;
+    let id = idle
+        .strip_suffix("/card")
+        .and_then(|path| path.rsplit('/').next());
+    let id = id.expect("its thread").to_owned();
     let name = |runtime: &Runtime<App>| {
         let end = format!("/{id}/card");
         let card = { runtime.elements().into_iter() }.find(|one| one.path.ends_with(&end));

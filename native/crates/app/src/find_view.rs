@@ -12,8 +12,10 @@ use talia_native_client::find::{self, Match};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::groups::Member;
 use talia_native_client::time::age;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::find::FoundAt;
+use crate::app::one_list::Scoped;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
@@ -52,19 +54,18 @@ pub(crate) fn row_key(thread: &str) -> String {
 
 /// The button beside the search that filters the list by project (`SidebarProjectScopeMenu`).
 pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
-    let scoped = app.scoped_titles(main);
+    let scoped = app.scoped(main);
     let name = if scoped.is_empty() {
         "Projects".to_owned()
     } else {
-        format!("Projects: {}", scoped.join(", "))
+        let names: Vec<&str> = scoped.iter().map(|one| one.name.as_str()).collect();
+        format!("Projects: {}", names.join(", "))
     };
+    let of = |one: &Scoped| icon::on(app, look, &one.stands.0, &one.stands.1, 16.0);
     let sign = match &scoped[..] {
         [] => icon(&icons::FOLDER, 16.0).color(look.muted),
-        [one] => icon::named(look, main, one, 16.0),
-        [first, second, ..] => row()
-            .gap(1.0)
-            .child(icon::named(look, main, first, 16.0))
-            .child(icon::named(look, main, second, 16.0)),
+        [one] => of(one),
+        [first, second, ..] => row().gap(1.0).child(of(first)).child(of(second)),
     };
     el().key(SCOPE)
         .size(28.0, 28.0)
@@ -263,22 +264,14 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         away,
     } = line;
     let on = is_on(app, &members);
-    let sign = match app.server_screen(&server) {
-        Some(screen) => icon::of(look, screen, &id, 16.0),
-        None => el().size(16.0, 16.0),
-    };
+    let sign = icon::on(app, look, &server, &id, 16.0);
     let (name_of_pin, pins) = (name.clone(), members.clone());
-    let settings = el()
+    let settings = IconButton::new(&icons::SETTINGS, format!("Project settings for {name}"))
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .build(look.paint())
         .key(format!("manage:{key}"))
-        .size(22.0, 22.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
         .preserve_focus_on_press(true)
-        .label(format!("Project settings for {name}"))
-        .hover_fill(look.hover)
-        .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
         .on_press(move |app: &mut App| {
             close(app);
             app.open_project_page_on(&server, &id);
@@ -520,7 +513,7 @@ fn every_project(app: &mut App, tx: &mut Tx) {
 
 /// What stands where the filter or the server leaves no thread to list (`showEmptyState`).
 pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
-    let scoped = app.scoped_titles(main);
+    let scoped = app.scoped(main);
     let narrowed = app.narrowed(main);
     let settled = app.every_screen(main).any(|(_, screen)| {
         screen.view.shell.threads.iter().any(|thread| {
@@ -538,8 +531,8 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
         match &scoped[..] {
             [] if filtered => "No threads in the selected environments".to_owned(),
             [] => "No threads yet".to_owned(),
-            [one] if settled => format!("No active threads in {one}"),
-            [one] => format!("No threads in {one} yet"),
+            [one] if settled => format!("No active threads in {}", one.name),
+            [one] => format!("No threads in {} yet", one.name),
             _ if settled => "No active threads in these projects".to_owned(),
             _ => "No threads in these projects yet".to_owned(),
         }
@@ -661,10 +654,13 @@ fn result(
         .items_center()
         .radius(8.0)
         // Its own server's: two servers may have a project of one id.
-        .children(
-            app.server_screen(&row_of.server)
-                .map(|main| icon::of(look, main, &thread.project_id, 16.0)),
-        )
+        .child(icon::on(
+            app,
+            look,
+            &row_of.server,
+            &thread.project_id,
+            16.0,
+        ))
         .child(words)
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app.close_thread_card();
@@ -751,11 +747,11 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
             line.hover_fill(look.hover)
         }
     });
-    let clear = row()
+    let clear = Button::new("Clear search history")
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .build(look.paint())
         .key(CLEAR_SEARCHES)
-        .role("button")
-        .label("Clear search history")
-        .focusable(true)
         // A stop of Tab of its own, and one more step of the arrows.
         .focus_group_item(false)
         .on_key_preview(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
@@ -768,17 +764,9 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
         .press_on_return()
         .preserve_focus_on_press(true)
         .mt(8.0)
+        // Its words begin where those of the lines above it do.
         .px(10.0)
-        .py(4.0)
-        .radius(6.0)
-        .hover_fill(look.hover)
-        .child(
-            text("Clear search history")
-                .font(TINY)
-                .color(look.faint)
-                .wrap()
-                .min_w(0.0),
-        )
+        .self_start()
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.forget_searches();
             if let Some(main) = app.main_mut() {

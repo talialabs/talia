@@ -14,7 +14,7 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 
 1. **Client:** read the wire type into a plain struct in `shell.rs` or `thread.rs` (unknown kinds must not break the rest), with a unit test. A thing to do is an `Action`, sent in `client.rs`. What can go wrong comes back as an `Event`.
 2. **State:** a field in `app::Main`, an `enum` if it has steps (like `Phase`), and a method per thing the user can do. Nothing there waits. Drafts and folds live here, not in the view.
-3. **View:** a function `(&App, &Main, dark) -> El` in its own file. Handlers only call the methods of step 2. Give everything pressable a `key`, `role` and `label`: the tests and screen readers find it by them.
+3. **View:** a function `(&App, &Main, dark) -> El` in its own file. Parts, corners, words and colours: `docs/design/design-system.md`. Handlers only call the methods of step 2. Give everything pressable a `key`, `role` and `label`: the tests and screen readers find it by them.
 4. **Scene:** one entry in `scenes::ALL`; `Server::Scripted` collects the actions. Look at the picture, light and dark.
 5. **Tests:** `tests/it/window.rs` for what a press does; `tests/it/server.rs` only if the path to the real server is new.
 

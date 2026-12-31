@@ -44,6 +44,7 @@ mod browser_pick;
 mod browser_record;
 mod browser_settings;
 mod browser_style;
+mod by_hand;
 mod calls;
 mod card_keys;
 mod cards_above;

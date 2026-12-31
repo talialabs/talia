@@ -12,6 +12,7 @@ use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, h
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
 use talia_native_client::places::actions::address;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed, VIEW};
 use crate::app::notices::Notice;
@@ -774,7 +775,7 @@ fn empty(look: &Look, main: &Main) -> El {
             .px(12.0)
             .gap(10.0)
             .items_center()
-            .radius(10.0)
+            .radius(values::ROW_CARD)
             .fill(look.card)
             .border(1.0, look.line)
             .child(el().size(7.0, 7.0).radius(3.5).fill(look.done))

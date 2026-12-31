@@ -3,6 +3,7 @@
 
 use rune::{Color, El, ScrollSpec, col, el, icon, text};
 use talia_native_client::html::Page;
+use talia_native_parts::values;
 
 use crate::app::App;
 use crate::app::html::{Place, Spot, State, ZOOM, zoomed_width};
@@ -226,7 +227,7 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
         .w(width + 32.0)
         .max_h(height)
         .padding(16.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.panel)
         .items_center()
         .scroll(ScrollSpec::default())

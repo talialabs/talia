@@ -1,6 +1,6 @@
 // Claude takes long to connect to its MCP servers: what shows meanwhile, Stop
 // during it, and that the next message works.
-import { createProject, createThread, eventOf, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { createProject, createThread, eventOf, sendMessage, turnEnds, turnIsKept, watchThread } from "./shared/flows.mjs";
 
 const connecting = (item) => JSON.stringify(item).includes('"startupPhase":"mcp"');
 
@@ -25,7 +25,7 @@ export default {
     await slow.thread.waitFor(connecting, "the CLI to connect");
     await t.settle();
     t.startClaude("connects");
-    await turnEnds(slow.thread, "completed", 1);
+    await turnIsKept(slow.thread, "completed", 1);
     await t.settle();
     await slow.thread.close();
 
@@ -45,7 +45,7 @@ export default {
     await t.settle();
     t.startClaude("connects");
     await sendMessage(t, stopped.threadId, "after-stop", "PARITY hello again");
-    await turnEnds(stopped.thread, "completed", 2);
+    await turnIsKept(stopped.thread, "completed", 2);
     await t.settle();
     await stopped.thread.close();
   },

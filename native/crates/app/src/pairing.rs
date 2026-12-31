@@ -3,6 +3,7 @@
 use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::{App, Pairing, Phase, Screen};
 use crate::environments;
@@ -282,7 +283,7 @@ fn account(look: &Look) -> El {
         .padding(12.0)
         .gap(12.0)
         .items_center()
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .child(
             text("This machine is on your Talia Connect account. Use it as a fallback route.")

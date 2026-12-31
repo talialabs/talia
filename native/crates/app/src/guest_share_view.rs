@@ -12,6 +12,7 @@ use talia_native_client::guest_share::{self, Waiting};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_menu::{self as rules, Item};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::guest_share::{Dialog, Step};
 use crate::app::{App, Main};
@@ -159,7 +160,7 @@ fn shown(look: &Look, open: &Dialog, server: &Arc<str>, link: &Secret) -> El {
         .gap(8.0)
         .px(10.0)
         .py(6.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .items_center()
         .child(

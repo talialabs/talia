@@ -9,6 +9,7 @@ use talia_native_client::attached::bytes;
 use talia_native_client::browser::{Tab, origin};
 use talia_native_client::browser_extras::{Chooser, endings};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
 use crate::app::{App, Main, PaneId};
@@ -25,7 +26,7 @@ fn card(look: &Look) -> El {
         .px(14.0)
         .py(12.0)
         .gap(10.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
@@ -333,7 +334,7 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
         .py(8.0)
         .gap(8.0)
         .items_center()
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)

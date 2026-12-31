@@ -2,16 +2,14 @@
 //! (`refused-credentials`, `origins`, `tickets`, `pairing-codes`); here is what
 //! a recording cannot show.
 
-use std::io;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use talia_contracts::AuthEnvironmentScope as Scope;
-use tracing_subscriber::fmt::MakeWriter;
 
+use crate::log;
 use crate::support::{Server, get_with, post};
 
 #[tokio::test]
@@ -110,34 +108,9 @@ async fn a_token_of_another_server_is_refused() {
     assert_eq!(me["authenticated"], false);
 }
 
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
-
-impl io::Write for Log {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for Log {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
-    }
-}
-
 #[tokio::test]
 async fn no_secret_reaches_the_log_or_a_refusal() {
-    let log = Log::default();
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_ansi(false)
-        .with_writer(log.clone())
-        .init();
+    log::keep_all();
     let server = Server::unscripted().await;
     let used = server.code().await;
     let credential = |code: &str| json!({ "credential": code });
@@ -206,7 +179,7 @@ async fn no_secret_reaches_the_log_or_a_refusal() {
         said += &format!("{:?} {}\n", answer.headers, answer.body);
     }
     server.settled().await;
-    let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let logged = log::all();
     assert!(logged.contains("Rejected authenticated session credential."));
     let key = "talia-auth recordings, not a key";
     let secrets = [&used, &unused, &ticket, key, owner.token(), guest.token()];
@@ -276,21 +249,14 @@ async fn a_client_session_does_not_hold_its_ticket() {
 /// says so, and keeps what else is in it.
 #[tokio::test]
 async fn a_flood_of_bad_credentials_is_a_line_a_minute() {
-    let log = Log::default();
-    let written = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_writer(log.clone())
-        .finish();
-    let _log = tracing::subscriber::set_default(written);
     let server = Server::unscripted().await;
     let form = "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token=WRONG\
                 &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
                 &requested_token_type=urn:ietf:params:oauth:token-type:access_token";
     let told = |what: &str| {
-        let bytes = std::mem::take(&mut *log.0.lock().unwrap());
-        let text = String::from_utf8(bytes).unwrap();
-        let lines = text.lines().filter(|line| line.contains(what));
-        lines.map(str::to_owned).collect::<Vec<_>>()
+        let mut lines = log::of_this_test();
+        lines.retain(|line| line.contains(" talia_app::refusals: ") && line.contains(what));
+        lines
     };
     for _ in 0..200 {
         let wrong = json!({ "credential": "WRONG" });

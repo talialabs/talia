@@ -321,15 +321,17 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
     let main = app.main().expect("the main screen");
     let listed = main.palette_listed(app.appearance(), NOW);
     let entries = listed.groups.iter().flat_map(|group| &group.entries);
-    let names: Vec<String> = entries
+    let names: Vec<String> = { entries.clone() }
         .map(talia_native::app::palette::Entry::name)
         .collect();
     let index = names.iter().position(|name| name == title);
     let index = index.unwrap_or_else(|| panic!("no {title}: {names:?}"));
+    let command = entries.map(|entry| entry.command.clone()).nth(index);
     runtime.update(|app, _| {
-        app.main_mut()
-            .expect("the main screen")
-            .palette_point(index);
+        let main = app.main_mut().expect("the main screen");
+        main.palette_point(index);
+        // As the keys do: a server that has just connected still brings rows.
+        main.palette_hold(&command.expect("its command"));
     });
     runtime.key(KeyEvent::from(Key::Enter));
     settle(runtime);
