@@ -648,7 +648,7 @@ impl Listing {
             self.hold_about(key.clone(), about, detail.clone());
             self.seed_checks(&repository, number, &detail);
         });
-        // For the watch alone: what a page is shown does not have it.
+        // For who waits for checks alone: what a page is shown does not have it.
         if !missing.is_empty() {
             detail["missingRequiredChecks"] = json!(missing);
         }

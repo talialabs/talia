@@ -10,6 +10,7 @@
 
 use serde_json::{Map, Value, json};
 use talia_fold::change_request_key;
+use talia_kernel::{MISSING_CHECK_MS, WATCHED_DETAIL};
 
 use crate::engine::Engine;
 use crate::host::Answer;
@@ -183,19 +184,20 @@ impl Forge {
         Ok(found)
     }
 
+    /// A pull request as it now is, and as a run touches it. `method` is
+    /// `detail`, or [`WATCHED_DETAIL`] to learn which required checks are missing.
     /// Fresh, not a held copy: checks that passed before a push must not end a
     /// wait after it.
-    async fn read_pull_request(&self, address: &Value) -> Result<Value, Refused> {
+    async fn look_at(
+        &self,
+        method: &str,
+        address: &Value,
+    ) -> Result<(Value, Option<Reference>), Refused> {
         let input = self.pull_request_ref(address).await?;
+        let named = Value::Object(input.clone());
         let input = with(input, "allowStale", false.into());
-        self.pull_request("detail", input, "Could not read the pull request")
-            .await
-    }
-
-    /// A pull request as it now is, and as a run touches it.
-    async fn look_at(&self, address: &Value) -> Result<(Value, Option<Reference>), Refused> {
-        let named = Value::Object(self.pull_request_ref(address).await?);
-        let detail = self.read_pull_request(&named).await?;
+        let reason = "Could not read the pull request";
+        let detail = self.pull_request(method, input, reason).await?;
         let seen = references::pull_request(
             &named,
             detail["title"].as_str().unwrap_or_default(),
@@ -296,7 +298,7 @@ impl Forge {
                 Ok(Value::Array(listed.entries))
             }
             "pullRequests.read" => {
-                let (detail, seen) = self.look_at(address).await?;
+                let (detail, seen) = self.look_at("detail", address).await?;
                 *touched = seen;
                 Ok(detail)
             }
@@ -347,8 +349,26 @@ impl Watched {
     }
 }
 
+/// Whether the base branch requires a check that the head does not list. GitHub
+/// lists one only once its job exists.
+fn lacks_required(detail: &Value) -> bool {
+    detail["missingRequiredChecks"]
+        .as_array()
+        .is_some_and(|names| !names.is_empty())
+}
+
+/// Whether any listed check still runs, one that is not required too: a missing
+/// one may start after it.
+fn runs_any(detail: &Value) -> bool {
+    let checks = detail["checks"].as_array().into_iter().flatten();
+    checks
+        .filter(|check| check["placeholder"] != true)
+        .any(|check| check["status"] == "pending")
+}
+
 /// Where a pull request stands (`standingOf`). Required checks decide when the
-/// host marks any as required; otherwise all of them do.
+/// host marks any as required; otherwise all of them do. Unlike upstream, a
+/// required one that is missing counts as pending, unless one has failed.
 fn standing_of(detail: &Value) -> Value {
     let listed: Vec<&Value> = detail["checks"]
         .as_array()
@@ -371,12 +391,14 @@ fn standing_of(detail: &Value) -> Value {
     // Nothing moves an `action-required` check but a person, so a run waiting
     // for it would wait for good. Pending first: the wait is for none of them
     // still running, even once one has failed.
-    let checks = if counted.is_empty() {
+    let checks = if counted.is_empty() && !lacks_required(detail) {
         "none"
     } else if any(&["pending"]) {
         "pending"
     } else if any(&["failure", "cancelled", "action-required"]) {
         "failing"
+    } else if lacks_required(detail) {
+        "pending"
     } else {
         "passing"
     };
@@ -479,7 +501,11 @@ impl Engine {
                 }
                 looks.watched.insert(id.clone(), now);
             }
-            let (detail, seen) = match forge.look_at(&watch.pull_request).await {
+            let method = match watch.until.as_str() {
+                "checks" => WATCHED_DETAIL,
+                _ => "detail",
+            };
+            let (detail, seen) = match forge.look_at(method, &watch.pull_request).await {
                 Ok(looked) => looked,
                 Err(error) => {
                     tracing::warn!(
@@ -504,8 +530,13 @@ impl Engine {
                     0
                 }
             };
-            if !is_settled(&watch.until, &standing, without) {
+            let overdue = watch.until == "checks" && self.is_overdue(&id, &detail, now).await;
+            if !overdue && !is_settled(&watch.until, &standing, without) {
                 continue;
+            }
+            if overdue && standing["checks"] == "pending" {
+                let missing = &detail["missingRequiredChecks"];
+                tracing::warn!(wait = id, %missing, "a required check never came");
             }
             let woke = json!({ "expired": false, "value": standing });
             self.write(&run_id, move |run| run.wait_claimed(&name, &woke))
@@ -513,8 +544,29 @@ impl Engine {
             let mut looks = self.looks.lock().await;
             looks.watched.remove(&id);
             looks.no_checks_since.remove(&id);
+            looks.missing_since.remove(&id);
         }
         Ok(())
+    }
+
+    /// Whether a required check of this commit has stayed missing for too long
+    /// with nothing else running: one that never comes (renamed, or its workflow
+    /// skipped) must not hold the wait for good.
+    async fn is_overdue(&self, id: &str, detail: &Value, now: i64) -> bool {
+        let mut looks = self.looks.lock().await;
+        if !lacks_required(detail) || runs_any(detail) {
+            looks.missing_since.remove(id);
+            return false;
+        }
+        let head = &detail["headSha"];
+        let since = looks
+            .missing_since
+            .entry(id.to_owned())
+            .or_insert_with(|| (now, head.clone()));
+        if since.1 != *head {
+            *since = (now, head.clone());
+        }
+        now - since.0 >= MISSING_CHECK_MS
     }
 }
 

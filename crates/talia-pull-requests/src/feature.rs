@@ -58,12 +58,13 @@ use talia_kernel::{
     OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout,
     PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor,
     Reads, RepositoryCloner, ReviewGuideModel, SecretReader, SettingsReader,
-    SettlementPullRequests, SignInStore, cause,
+    SettlementPullRequests, SignInStore, WATCHED_DETAIL, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
 use crate::agent_env::AgentLogins;
 use crate::branch::BranchLookup;
+use crate::checks::failed;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
 use crate::discovery::{Claims, Discovery};
@@ -1094,6 +1095,11 @@ impl PullRequestActions for Shared {
             "list" => listing.list(&input).await,
             // The agents' tools decide by it, so never an earlier answer.
             "detail" => listing.detail(&strict(input)).await,
+            // For a workflow's wait on checks, which goes by what is missing too.
+            WATCHED_DETAIL => {
+                let detail = listing.fresh_detail(&input).await;
+                detail.map_err(failed("detail"))
+            }
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,

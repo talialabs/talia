@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
-use talia_kernel::{Cause, IssueActions, PullRequestActions};
+use talia_kernel::{Cause, IssueActions, PullRequestActions, WATCHED_DETAIL};
 use talia_shell::{ProjectChange, ProjectShells};
 use tokio::sync::watch;
 
@@ -22,6 +22,10 @@ use crate::store;
 pub(super) struct Forged {
     calls: Mutex<Vec<(String, Value)>>,
     checks: Mutex<&'static str>,
+    /// Whether the branch requires a check that is not listed yet.
+    missing: AtomicBool,
+    /// The commit the pull request is at.
+    head: Mutex<&'static str>,
     /// While set, a pull request comment is not answered until `free` says.
     held: AtomicBool,
     free: watch::Sender<bool>,
@@ -96,11 +100,23 @@ impl PullRequestActions for Forged {
             let _ = free.wait_for(|free| *free).await;
         }
         Ok(match method {
-            "detail" => json!({
-                "state": "open", "mergeability": "mergeable",
-                "url": "https://github.com/acme/app/pull/7",
-                "checks": [{ "name": "ci", "status": *self.checks.lock().unwrap() }],
-            }),
+            "detail" | WATCHED_DETAIL => {
+                let status = *self.checks.lock().unwrap();
+                let mut detail = json!({
+                    "state": "open", "mergeability": "mergeable",
+                    "url": "https://github.com/acme/app/pull/7",
+                    "headSha": *self.head.lock().unwrap(),
+                    "checks": [{ "name": "ci", "status": status, "required": true }],
+                });
+                if status == "none" {
+                    detail["checks"] = json!([]);
+                }
+                // As the service: a page's answer never names them.
+                if method == WATCHED_DETAIL && self.missing.load(Ordering::Relaxed) {
+                    detail["missingRequiredChecks"] = json!(["late"]);
+                }
+                detail
+            }
             "list" if input["query"] == "none" => json!({
                 "entries": [], "errors": [unread()], "nextCursors": {},
             }),
@@ -195,10 +211,10 @@ async fn a_step_acts_once_and_a_wait_on_checks_goes_on_after_restarts() {
     world.looked_after(60).await;
     world.reaches(&run, "waiting").await;
     // Not asked again within the minute by one server.
-    let looks = forge.calls("detail").len();
+    let looks = forge.calls(WATCHED_DETAIL).len();
     world.engine.sweep().await.unwrap();
     assert_eq!(
-        forge.calls("detail").len(),
+        forge.calls(WATCHED_DETAIL).len(),
         looks,
         "asked again within a minute"
     );
@@ -269,6 +285,97 @@ async fn a_step_acts_once_and_a_wait_on_checks_goes_on_after_restarts() {
             "action": "ready",
         })
     );
+}
+
+const WAITS: &str = r#"import { appendFileSync } from "node:fs";
+const { workflow, step, pullRequests } = T3;
+const change = { projectId: "p", host: "github.com", repository: "acme/app", number: 7 };
+export default workflow(
+  "t",
+  { version: 1, payload: Schema.Struct({ dir: Schema.String }) },
+  Effect.fn(function* ({ dir }) {
+    const standing = yield* pullRequests.wait("checks", change, { until: "checks" });
+    yield* step("after", { returns: Schema.Void }, Effect.sync(() =>
+      appendFileSync(dir + "/log", Option.getOrThrow(standing).checks)));
+  }),
+);
+"#;
+
+impl World {
+    /// `seconds` pass and the same server looks again.
+    async fn looks_after(&self, seconds: u64) {
+        self.clock.advance(Duration::from_secs(seconds)).await;
+        self.engine.sweep().await.unwrap();
+    }
+}
+
+/// A run that waits for the checks of a pull request whose branch requires a
+/// check that has not begun, the listed one being as `checks` says.
+async fn waits_for_a_missing_one(checks: &'static str) -> Option<(World, Arc<Forged>, String)> {
+    let mut world = world_of(WAITS).await?;
+    let forge = Arc::new(Forged::default());
+    *forge.checks.lock().unwrap() = checks;
+    forge.missing.store(true, Ordering::Relaxed);
+    world.outside.forge = Some(Forge {
+        issues: forge.clone(),
+        pull_requests: forge.clone(),
+        projects: forge.clone(),
+    });
+    world.restart().await;
+    let run = world.start("k").await;
+    world.reaches(&run, "waiting").await;
+    Some((world, forge, run))
+}
+
+#[tokio::test]
+async fn a_wait_on_checks_does_not_pass_before_a_required_one_has_begun() {
+    for listed in ["success", "none"] {
+        let Some((world, forge, run)) = waits_for_a_missing_one(listed).await else {
+            return;
+        };
+        for _ in 0..3 {
+            world.looks_after(61).await;
+        }
+        assert_eq!(world.status(&run).await, "waiting", "{listed}");
+        // It begins, and then has passed.
+        forge.missing.store(false, Ordering::Relaxed);
+        *forge.checks.lock().unwrap() = "pending";
+        world.looks_after(61).await;
+        assert_eq!(world.status(&run).await, "waiting", "{listed}");
+        *forge.checks.lock().unwrap() = "success";
+        world.looks_after(61).await;
+        world.ends(&run, "completed").await;
+        assert_eq!(world.log(), "passing", "{listed}");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_check_ends_a_wait_while_a_required_one_is_missing() {
+    let Some((world, _, run)) = waits_for_a_missing_one("failure").await else {
+        return;
+    };
+    world.looks_after(61).await;
+    world.ends(&run, "completed").await;
+    assert_eq!(world.log(), "failing");
+}
+
+#[tokio::test]
+async fn a_required_check_that_never_comes_ends_the_wait_but_not_as_passed() {
+    let Some((world, forge, run)) = waits_for_a_missing_one("pending").await else {
+        return;
+    };
+    // The time counts from when nothing else runs, and anew after a push.
+    world.looks_after(20 * 60).await;
+    *forge.checks.lock().unwrap() = "success";
+    world.looks_after(61).await;
+    world.looks_after(14 * 60).await;
+    *forge.head.lock().unwrap() = "pushed";
+    world.looks_after(61).await;
+    world.looks_after(14 * 60).await;
+    assert_eq!(world.status(&run).await, "waiting");
+    world.looks_after(61).await;
+    world.ends(&run, "completed").await;
+    assert_eq!(world.log(), "pending");
 }
 
 const WRITES: &str = r#"import { appendFileSync } from "node:fs";
