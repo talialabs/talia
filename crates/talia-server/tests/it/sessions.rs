@@ -228,8 +228,8 @@ async fn every_session_is_listed_and_the_chosen_ones_come_whole() {
     let config = client.next(&id).await["exit"]["value"].take();
     let told = &config["environment"]["capabilities"];
     for name in talia_contracts::ADDED_CAPABILITIES {
-        // A server with a test's session calls no phone.
-        let has = *name != "phoneNotices";
+        // A server with a test's session lets nobody sign in and calls no phone.
+        let has = !["ownKeyPairing", "phoneNotices"].contains(name);
         assert_eq!(told[name] == true, has, "{name}: {told}");
     }
     let first = list(&mut client).await;
