@@ -413,6 +413,62 @@ async fn one_that_is_silent_is_learned_later_and_not_called_all_the_time() {
     learns.over(&other).await;
 }
 
+/// The machine left that network and is there again. What was tried before says nothing of it now.
+#[tokio::test]
+async fn one_that_goes_and_comes_back_is_not_held_to_what_it_was() {
+    let stage = Stage::new().await;
+    let (listener, port) = a_port().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = format!("http://0.0.0.0:{port}");
+    let mut learns = Learns::telling(stage, door, near.clone()).await;
+    learns.says(true);
+    learns.hears(1).await;
+    for number in [2, 4, 6] {
+        let called = tokio::time::timeout(PATIENCE, listener.accept()).await;
+        drop(called.expect("a call").expect("a line"));
+        // It is there all the while: nobody calls again.
+        learns.hears(number + 100).await;
+        assert!(listener.accept().now_or_never().is_none());
+        tells(&learns.stage.there, &[]);
+        learns.hears(number).await;
+        tells(&learns.stage.there, &[&near]);
+        learns.hears(number + 1).await;
+    }
+}
+
+/// It says so of every address, so it is not asked at each time that one goes and comes back.
+#[tokio::test]
+async fn a_machine_that_gives_nothing_is_not_asked_again_because_an_address_came_back() {
+    let mut learns = Learns::new().await;
+    let near = learns.near.clone();
+    learns
+        .stage
+        .there
+        .gives_no_codes
+        .store(true, Ordering::SeqCst);
+    learns.says(true);
+    learns.hears(1).await;
+    learns
+        .comes("a question", |one| one.stage.times(FOR_A_CODE) == 1)
+        .await;
+    for number in [2, 4, 6] {
+        tells(&learns.stage.there, &[]);
+        learns.hears(number).await;
+        tells(&learns.stage.there, &[&near]);
+        learns.hears(number + 1).await;
+    }
+    // Time for another question, if there were one.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(learns.stage.times(FOR_A_CODE), 1);
+    // The network may be another one.
+    learns
+        .stage
+        .there
+        .gives_no_codes
+        .store(false, Ordering::SeqCst);
+    learns.tries_again().await;
+}
+
 /// Whoever answers at the first of two addresses says that it cannot pair directly.
 #[tokio::test]
 async fn one_where_nothing_can_be_had_holds_up_no_other() {

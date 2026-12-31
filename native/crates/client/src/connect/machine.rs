@@ -622,10 +622,9 @@ impl Machine {
             Ok((mut given, ends_in)) => {
                 let left = ends_in.map(|seconds| seconds.saturating_mul(1000));
                 let until = left.map_or(session.until, |left| given.given_at.saturating_add(left));
-                given.without = Some(Without { since });
-                if self.holds(&given) {
-                    inner.goes_on(turn, (id, &there_at), until, given.expires_at);
-                }
+                let without = Without { since };
+                given.without = Some(without);
+                inner.goes_on(turn, (id, &there_at), (until, given.expires_at), without);
                 Ok(given)
             }
             Err(no) if no.bad_token || no.kind() == Kind::Unapproved => {

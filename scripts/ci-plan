@@ -31,7 +31,8 @@ else:
     scope = "--workspace" if "whole workspace" in listed else " ".join(f"-p {n}" for n in names[1].split()) if names else ""
     # The app is made of these crates of the server's workspace too, and reads its contract.
     app = [p for p in changed if re.match(r"native/|crates/talia-(json|prims|contracts|contracts-rpc|managed-policy)/|crates/talia-thread-stream/src/command_output/", p)]
-    native = bool(app)
+    # A test of the app's client reads how long the server looks for a service that is out.
+    native = bool(app) or "crates/talia-connect/src/outage.rs" in changed
     # What both workspaces are compiled with and from. talia-service holds the text of scripts/install.
     both = [p for p in changed if re.match(r"(Cargo\.(toml|lock)|rust-toolchain\.toml)$|\.cargo/", p)]
     if both:

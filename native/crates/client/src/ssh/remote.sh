@@ -54,6 +54,14 @@ if [ -f "$starting" ]; then
   fi
 fi
 
+# Whether the last server in the log ended in order: somebody stopped it. Who asks it twice to stop, or
+# kills it while it stops, wants it stopped, too. One that ended before it was ready says "stopping" and
+# "stopped" in any case, and after that the error, when it was no stop but a start that failed.
+ended_in_order() {
+  awk 'BEGIN{r=1} /listening on /{r=0;s=0} /ready on /{r=1} /stopping$/{s=r} /stopped$/{s=1}
+    / ERROR /{if(!r)s=0} /asked to stop twice/{s=1} END{exit !s}' "$log" 2>/dev/null
+}
+
 # How the program with the number $1 was called. Nothing where that cannot be told.
 words_of() {
   # Small machines have no `ps`, or one without these options.
@@ -204,7 +212,9 @@ fi
 # The server is away and the connection is not. It is started again only when it surely crashed: it
 # takes its record away when it is stopped, and one that crashed or was killed cannot. "seen" starts
 # none from here on.
+revives=
 if [ "$mode" = revive ]; then
+  revives=yes
   if replacing || at_work "$own/update.pid" "update "; then
     echo talia-updating
     exit 0
@@ -240,10 +250,9 @@ if [ "$mode" = revive ]; then
       echo talia-not-own
       exit 0
     fi
-    # Who asks it twice to stop, or kills it while it stops, wants it stopped: the record stays then.
-    # A start that failed before it was ready says "stopping" too, and wrote no record of its own.
-    if awk 'BEGIN{r=1} /listening on /{r=0;s=0} /ready on /{r=1} /stopping$/{s=r}
-      /asked to stop twice/{s=1} END{exit !s}' "$log" 2>/dev/null; then
+    # The record is still there then: of one that was killed while it stopped, or of the one that
+    # crashed, where the next was stopped before it was ready and had written none.
+    if ended_in_order; then
       echo talia-was-stopped
       exit 0
     fi
@@ -317,6 +326,9 @@ fi
 if alive && [ -n "$(field port)" ]; then
   echo "talia-port $(field port)"
   if own_one && serving "$(field pid)"; then echo talia-own; fi
+elif [ -n "$revives" ] && ! begun && ended_in_order; then
+  # Somebody stopped the new one before it was ready.
+  echo talia-was-stopped
 else
   echo talia-failed
   tail -n 20 "$log" 2>/dev/null | sed 's/^/talia-log /'

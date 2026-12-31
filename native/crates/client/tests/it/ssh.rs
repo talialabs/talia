@@ -562,7 +562,8 @@ fn only_a_server_that_surely_crashed_is_started_again() {
 
     // A start that failed before it was ready says so too, and nobody stopped anything.
     let failed = "INFO talia_server::run: listening on http://127.0.0.1:1\n\
-                  INFO talia_server::run: stopping\nINFO talia_server::run: stopped\n";
+                  INFO talia_server::run: stopping\nINFO talia_server::run: stopped\n\
+                  2026-12-31T08:00:00Z ERROR talia: Could not start\n";
     std::fs::write(&log, format!("{was}{failed}")).expect("the log");
     assert!(matches!(link.revive("ab"), Ok(Revived::Started { .. })));
 
@@ -594,6 +595,115 @@ fn only_a_server_that_surely_crashed_is_started_again() {
     assert_eq!(recorded(&scripted), None, "a stop takes the record away");
     assert_eq!(link.revive("ab"), Ok(Revived::Stopped));
     assert_eq!(recorded(&scripted), None, "it was started");
+}
+
+/// Stands in for a server that is never ready. It says what the real one says when it is stopped, or,
+/// once the file `fails` is there, when its start fails.
+const NEVER_READY: &str = r#"#!/bin/sh
+says() { echo "2026-12-31T08:00:00.000000Z $1" >&2; }
+ends() { says " INFO talia_server::run: stopping"; says " INFO talia_server::run: stopped"; }
+trap 'ends; exit 0' TERM
+says " INFO talia_server::run: listening on http://127.0.0.1:1"
+if [ -e "$HOME/fails" ]; then
+  ends
+  says "ERROR talia: No space left on device"
+  exit 1
+fi
+echo $$ >"$HOME/begun.part" && mv "$HOME/begun.part" "$HOME/begun"
+left=300
+while [ $left -gt 0 ]; do sleep 0.1; left=$((left - 1)); done
+"#;
+
+impl Scripted {
+    /// The program there is [`NEVER_READY`], and a server that this app had started has crashed.
+    fn never_ready(self) -> Self {
+        let there = self.there();
+        let program = there.join(".local/share/talia-app/talia");
+        std::fs::write(&program, NEVER_READY).expect("the program");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("a program");
+        let mut gone = std::process::Command::new("true").spawn().expect("true");
+        gone.wait().expect("its end");
+        let own = there.join(".talia/ssh-launch/ab");
+        std::fs::create_dir_all(&own).expect("a folder");
+        std::fs::create_dir_all(there.join(".talia/userdata")).expect("a folder");
+        let record = json!({"pid": gone.id(), "port": 1}).to_string();
+        std::fs::write(there.join(".talia/userdata/server-runtime.json"), record)
+            .expect("the record");
+        std::fs::write(own.join("server.pid"), gone.id().to_string()).expect("its number");
+        let log = "INFO talia_server::run: listening on http://127.0.0.1:1\n\
+                   INFO talia_server::run: ready on http://127.0.0.1:1\n";
+        std::fs::write(own.join("server.log"), log).expect("the log");
+        self
+    }
+}
+
+/// Somebody stops the server that was started after a crash, once, before it is ready.
+#[test]
+fn a_start_that_somebody_stops_is_told_from_one_that_fails() {
+    let scripted = Scripted::new(json!({})).never_ready();
+    let there = scripted.there();
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let link = connect(&scripted.options(), &target, |_, _| String::new()).expect("connected");
+    let begun = there.join("begun");
+    std::thread::scope(|scope| {
+        let revives = scope.spawn(|| link.revive("ab"));
+        let started = Instant::now();
+        while !begun.exists() {
+            assert!(started.elapsed() < PATIENCE, "no start");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let pid = std::fs::read_to_string(&begun).expect("its number");
+        ends(pid.trim().parse().expect("a number"), "-TERM");
+        assert_eq!(revives.join().expect("an answer"), Ok(Revived::Stopped));
+    });
+    std::fs::remove_file(&begun).expect("its number");
+    assert_eq!(link.revive("ab"), Ok(Revived::Stopped));
+    assert!(!begun.exists(), "it was started");
+
+    // One that fails by itself is started again and again.
+    std::fs::write(there.join("fails"), "").expect("a file");
+    assert!(matches!(link.server("ab", false), Err(SshError::Failed(_))));
+    for _ in 0..2 {
+        let failed = link.revive("ab");
+        let Err(SshError::Failed(words)) = failed else {
+            panic!("{failed:?}");
+        };
+        assert!(words.contains("No space left"), "{words}");
+    }
+}
+
+/// After a restart of the machine the number of a start can be any program's.
+#[test]
+fn another_program_with_the_number_of_a_start_is_not_waited_for_nor_stopped() {
+    let scripted = Scripted::new(json!({})).never_ready();
+    let there = scripted.there();
+    std::fs::write(there.join("fails"), "").expect("a file");
+    let mut other = std::process::Command::new("sleep")
+        .arg("300")
+        .spawn()
+        .expect("a program");
+    let names = || {
+        let starting = there.join(".talia/ssh-launch/ab/starting.pid");
+        std::fs::write(starting, format!("{}\n", other.id())).expect("its number");
+    };
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let link = connect(&scripted.options(), &target, |_, _| String::new()).expect("connected");
+    names();
+    // A new one was begun, and nobody waited for a minute.
+    let since = Instant::now();
+    let failed = link.revive("ab");
+    let is_new = matches!(&failed, Err(SshError::Failed(words)) if words.contains("No space left"));
+    let took = since.elapsed();
+    names();
+    let stopped = link.stop_server("ab");
+    let runs = matches!(other.try_wait(), Ok(None));
+    let _ = other.kill();
+    let _ = other.wait();
+    assert!(is_new, "{failed:?}");
+    assert!(took < Duration::from_secs(40), "{took:?}");
+    assert_eq!(stopped, Ok(()));
+    assert!(runs, "it was stopped");
 }
 
 /// Also when each comes over a connection of its own.

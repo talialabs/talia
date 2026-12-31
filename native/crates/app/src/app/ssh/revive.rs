@@ -30,6 +30,9 @@ const WELL: Millis = 30_000;
 /// After an answer by which nothing is started: a service that starts its server again, or another
 /// app, has this long until the machine is asked once more.
 const PASSES: Millis = 10_000;
+/// A press that has to wait counts for so long. A question has an end of its own before that
+/// (`Options::patience`), and the one after it, too.
+const KEPT: Millis = 300_000;
 
 type Answer = Result<Revived, SshError>;
 
@@ -38,11 +41,26 @@ type Answer = Result<Revived, SshError>;
 pub(super) enum Asked {
     #[default]
     NotKnown,
-    /// The answer is on its way, or is asked for once more. `first`: nobody had pressed since.
+    /// The answer is on its way, or is asked for once more. `news`: the person was not told so yet.
     Waits {
-        first: bool,
+        news: bool,
     },
     NothingRuns,
+}
+
+/// A press on "Retry now" that waits until the machine has said whether anything runs.
+#[derive(Clone, Copy)]
+struct Press {
+    at: Millis,
+    /// There was no network then, and the person was told so.
+    is_offline: bool,
+}
+
+/// Why nothing came of a press that was kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InVain {
+    TooLate,
+    NoAnswer,
 }
 
 /// What became of the machine while it was asked.
@@ -57,8 +75,7 @@ struct Fate {
 pub(super) struct Revival {
     waits: Tries,
     asks: Option<Receiver<Answer>>,
-    /// Somebody pressed "Retry now", and the machine has yet to say whether anything runs.
-    pressed: bool,
+    pressed: Option<Press>,
     fate: Arc<Fate>,
     why: Option<Failure>,
     /// It is not started by itself.
@@ -74,7 +91,7 @@ impl Revival {
         Self {
             waits: Tries::from(now + AWAY),
             asks: None,
-            pressed: false,
+            pressed: None,
             fate: Arc::default(),
             why: None,
             rests: false,
@@ -94,16 +111,33 @@ impl Revival {
     /// A press on "Retry now". One that comes while the machine is asked counts once it has answered:
     /// it may be starting the server at that moment, and another connection would only wait for the
     /// same. The question has an end of its own (`Options::patience`), and with a line that is dead
-    /// `ssh` ends.
-    pub(super) fn is_pressed(&mut self) -> Asked {
+    /// `ssh` ends. Without a network nothing is asked, so it does not count for ever ([`KEPT`]).
+    pub(super) fn is_pressed(&mut self, now: Millis, is_offline: bool) -> Asked {
         if self.asks.is_some() || (self.doubted && !self.rests) {
-            let first = !std::mem::replace(&mut self.pressed, true);
-            Asked::Waits { first }
+            let press = Press {
+                at: now,
+                is_offline,
+            };
+            let before = self.pressed.replace(press);
+            let news = before.is_none_or(|before| before.is_offline != is_offline);
+            Asked::Waits { news }
         } else if self.rests {
             Asked::NothingRuns
         } else {
             Asked::NotKnown
         }
+    }
+
+    /// When the press that waits counts no longer.
+    fn press_ends(&self) -> Option<Millis> {
+        self.pressed.map(|press| press.at + KEPT)
+    }
+
+    /// Lets go of a press that has waited for too long. Whether there was one.
+    fn press_is_over(&mut self, now: Millis) -> bool {
+        // One from the future is of a clock that was set back.
+        let is_old = |press: &mut Press| !(0..KEPT).contains(&(now - press.at));
+        self.pressed.take_if(is_old).is_some()
     }
 
     /// For the server's screen. None where there is no more to say than its client does.
@@ -235,6 +269,7 @@ impl App {
             .collect();
         self.ssh.revivals.retain(|id, _| linked.contains(id));
         let (mut due, mut changed, mut pressed) = (None::<Millis>, false, Vec::new());
+        let mut in_vain = Vec::new();
         for id in linked {
             let Some(main) = self.screen_of(&id) else {
                 continue;
@@ -248,14 +283,22 @@ impl App {
                 continue;
             }
             let mut one = known.unwrap_or_else(|| Revival::new(now));
+            // Before the answer: that may come long after the press.
+            if one.press_is_over(now) && !is_connected {
+                changed = true;
+                in_vain.push((id.clone(), InVain::TooLate));
+            }
             if let Some(answer) = one.heard() {
                 changed = true;
+                let is_silent = matches!(answer, Err(SshError::Away(_)));
                 self.ssh_hears_of_server(&id, &mut one, answer);
                 // Kept while the machine is to be asked once more.
                 if one.rests || !one.doubted {
-                    let is_pressed = std::mem::take(&mut one.pressed);
+                    let is_pressed = one.pressed.take().is_some();
                     if is_pressed && one.rests && !is_connected {
                         pressed.push(id.clone());
+                    } else if is_pressed && is_silent && !is_connected {
+                        in_vain.push((id.clone(), InVain::NoAnswer));
                     }
                 }
             }
@@ -263,7 +306,7 @@ impl App {
                 if one.waits.up().is_none() {
                     one.waits.opened(now);
                 }
-                (one.rests, one.doubted, one.pressed) = (false, false, false);
+                (one.rests, one.doubted, one.pressed) = (false, false, None);
                 let is_well = one.waits.up().is_some_and(|up| now - up >= WELL);
                 if !is_well || one.asks.is_some() {
                     self.ssh.revivals.insert(id, one);
@@ -293,7 +336,11 @@ impl App {
                 }
                 due = due.into_iter().chain(one.waits.at()).min();
             }
+            due = due.into_iter().chain(one.press_ends()).min();
             self.ssh.revivals.insert(id, one);
+        }
+        for (id, why) in in_vain {
+            self.ssh_pressed_in_vain(&id, why);
         }
         for id in pressed {
             self.ssh_connect_asked(&id);
@@ -326,15 +373,49 @@ impl App {
     }
 
     /// A press that begins nothing new.
-    pub(super) fn ssh_says_it_is_asked(&mut self, id: &str) {
+    pub(super) fn ssh_says_it_waits(&mut self, id: &str) {
         let Some(main) = self.screen_of(id) else {
             return;
         };
-        let title = format!("Looking after talia on {}", main.environment);
-        let words = "Its machine is asked over SSH what became of the server, and starts it where \
-                     that is needed. This can take a minute.";
+        let name = &main.environment;
+        let (title, words) = match self.is_offline() {
+            true => (
+                format!("talia on {name} is not started yet"),
+                "This device has no network, so its machine cannot be asked now. If the network is \
+                 back within five minutes, the server is started then where that is needed.",
+            ),
+            false => (
+                format!("Looking after talia on {name}"),
+                "Its machine is asked over SSH what became of the server, and starts it where \
+                 that is needed. This can take a minute.",
+            ),
+        };
         if let Some(main) = self.main_mut() {
             main.notify(Notice::info(title).text(words));
+        }
+    }
+
+    /// Nothing came of a press, and it does not count any more.
+    fn ssh_pressed_in_vain(&mut self, id: &str, why: InVain) {
+        let what = match why {
+            InVain::TooLate => "a press came to nothing: too long ago",
+            InVain::NoAnswer => "a press came to nothing: no answer over SSH",
+        };
+        self.ssh_notes(id, what);
+        let is_offline = self.is_offline();
+        let Some(main) = self.screen_of(id) else {
+            return;
+        };
+        let title = format!("talia on {} was not started", main.environment);
+        let words = match why {
+            InVain::TooLate if is_offline => "This device has no network.",
+            InVain::TooLate => "Its machine did not say in five minutes what became of the server.",
+            InVain::NoAnswer => "Its machine did not answer over SSH.",
+        };
+        let notice =
+            Notice::error(title).text(format!("{words}\nPress the button once more to try again."));
+        if let Some(main) = self.main_mut() {
+            main.notify(notice);
         }
     }
 
@@ -467,8 +548,8 @@ mod tests {
         assert!(one.told().is_none());
         assert_eq!(one.waits.at(), Some(AWAY + PASSES));
         // A press is kept until then.
-        assert_eq!(one.is_pressed(), Asked::Waits { first: true });
-        assert_eq!(one.is_pressed(), Asked::Waits { first: false });
+        assert_eq!(one.is_pressed(AWAY, false), Asked::Waits { news: true });
+        assert_eq!(one.is_pressed(AWAY, false), Asked::Waits { news: false });
         let now = one.waits.at().unwrap();
         one.waits.goes_on(now);
         assert_eq!(one.takes(Ok(Revived::Runs(2)), now, 1.0), Some((2, false)));
@@ -476,15 +557,31 @@ mod tests {
     }
 
     #[test]
+    fn a_press_counts_for_a_few_minutes_and_what_is_said_of_it_is_so() {
+        let mut one = Revival::new(0);
+        one.takes(Ok(Revived::Stopped), 0, 1.0);
+        assert_eq!(one.is_pressed(0, false), Asked::Waits { news: true });
+        // The network went meanwhile: nothing is asked any more.
+        assert_eq!(one.is_pressed(1_000, true), Asked::Waits { news: true });
+        assert_eq!(one.is_pressed(2_000, true), Asked::Waits { news: false });
+        // It counts from the last one.
+        assert_eq!(one.press_ends(), Some(2_000 + KEPT));
+        assert!(!one.press_is_over(2_000 + KEPT - 1));
+        assert!(one.press_is_over(2_000 + KEPT));
+        assert!(!one.press_is_over(2_000 + KEPT), "it is said once");
+        assert_eq!(one.press_ends(), None);
+    }
+
+    #[test]
     fn what_was_stopped_rests_and_a_press_starts_it() {
         for answer in [Revived::Stopped, Revived::NotOwn, Revived::Unsure] {
             let mut one = Revival::new(0);
-            assert_eq!(one.is_pressed(), Asked::NotKnown);
+            assert_eq!(one.is_pressed(AWAY, false), Asked::NotKnown);
             one.takes(Ok(answer.clone()), AWAY, 1.0);
             assert_eq!(one.takes(Ok(answer), AWAY, 1.0), None);
             let told = one.told().unwrap();
             assert!(matches!(told.state, Standing::Blocked { .. }));
-            assert_eq!(one.is_pressed(), Asked::NothingRuns);
+            assert_eq!(one.is_pressed(AWAY, false), Asked::NothingRuns);
         }
     }
 }

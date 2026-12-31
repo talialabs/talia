@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::connect::machine::Yes;
+use crate::connect::outage::Without;
 use crate::routes::Found;
 
 const HOUR: i64 = 60 * 60;
@@ -385,6 +386,60 @@ async fn a_machine_that_waits_for_a_silent_service_is_waited_for() {
         assert_eq!(out.asks(), 1);
         assert_eq!(out.account.let_in_until(MACHINE), Some(START + DAY));
     }
+}
+
+/// How many noes there were, as somebody notes it who is about to ask the machine.
+async fn noted(out: &Out) -> Without {
+    let inner = out.account.inner();
+    let key = inner.key().await.expect("a key");
+    let address = out.address();
+    let of = (Some(address.as_str()), key.thumbprint());
+    let (_, since) = inner
+        .lasting(inner.turn(), MACHINE, of)
+        .await
+        .expect("a session");
+    Without { since }
+}
+
+/// Nobody asks for the next session, as when the computer has left the house, and nothing else happens.
+#[tokio::test]
+async fn the_app_is_woken_when_a_session_without_the_service_runs_out() {
+    const FIRST: i64 = 200;
+    const LAST: i64 = 400;
+    let out = Out::new().await;
+    let (inner, without) = (out.account.inner(), noted(&out).await);
+    let now = out.stage.there.now.load(Ordering::SeqCst);
+    for (origin, until, ends) in [("one", DAY, FIRST), ("two", DAY / 2, LAST)] {
+        let ends = (now + until, now + ends);
+        inner.goes_on(inner.turn(), (MACHINE, origin), ends, without);
+    }
+    assert!(finish(&out.account, PATIENCE).await);
+    // What is said is another time first, and then nothing.
+    for (at, left) in [(FIRST, Some(now + DAY / 2)), (LAST, None)] {
+        let woken = out.stage.woken.load(Ordering::SeqCst);
+        out.stage.there.now.store(now + at, Ordering::SeqCst);
+        until(|| out.stage.woken.load(Ordering::SeqCst) > woken).await;
+        assert_eq!(out.account.let_in_until(MACHINE), left);
+    }
+    // It is over, and nobody is woken again and again.
+    let woken = out.stage.woken.load(Ordering::SeqCst);
+    out.stage.there.later(HOUR);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(out.stage.woken.load(Ordering::SeqCst), woken);
+}
+
+/// The no comes after the machine gave the session, and before that is noted.
+#[tokio::test]
+async fn a_no_that_comes_just_before_it_is_shown_leaves_nothing_on_the_screen() {
+    let out = Out::new().await;
+    let (inner, without) = (out.account.inner(), noted(&out).await);
+    let now = out.stage.there.now.load(Ordering::SeqCst);
+    let ends = (now + DAY, now + 600_000);
+    inner.goes_on(inner.turn(), (MACHINE, "one"), ends, without);
+    assert_eq!(out.account.let_in_until(MACHINE), Some(now + DAY));
+    inner.says_no(inner.turn(), MACHINE);
+    inner.goes_on(inner.turn(), (MACHINE, "one"), ends, without);
+    assert_eq!(out.account.let_in_until(MACHINE), None);
 }
 
 async fn until(is: impl Fn() -> bool) {
