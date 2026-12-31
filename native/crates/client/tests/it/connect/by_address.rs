@@ -11,7 +11,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::*;
 
-const DAY: i64 = 24 * 60 * 60 * 1000;
+pub(super) const DAY: i64 = 24 * 60 * 60 * 1000;
 
 /// An app that nobody is signed in to.
 async fn signed_out(home: &Home) -> (Arc<StandIn>, Account) {
@@ -35,7 +35,7 @@ fn opens(session: &Session, key: &DeviceKey) -> Client {
     Client::start_over(route, Vec::new(), None, || {}).expect("a thread")
 }
 
-async fn is_connected(client: &mut Client) {
+pub(super) async fn is_connected(client: &mut Client) {
     until(client, "the connection", |view| {
         matches!(view.connection, State::Connected { .. })
     })
@@ -56,7 +56,7 @@ async fn is_refused(client: &mut Client) {
 }
 
 /// Posts `body`, or gets without one, and hangs up.
-async fn says(
+pub(super) async fn says(
     origin: &str,
     path: &str,
     authorization: &str,
@@ -85,7 +85,7 @@ async fn says(
 }
 
 /// What the server says of the session that the client goes by.
-async fn own(client: &mut Client) -> Value {
+pub(super) async fn own(client: &mut Client) -> Value {
     client.act(Action::Fetch {
         number: 1,
         source: Source::Own("/api/auth/session".to_owned()),

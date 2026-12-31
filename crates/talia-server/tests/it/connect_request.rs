@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::Request;
+use axum::http::StatusCode;
 use axum::routing::any;
 use axum::{Json, Router};
 use base64::Engine as _;
@@ -27,6 +28,8 @@ pub struct Service {
     pub address: String,
     /// How the request stands, and what was asked.
     pub status: Arc<Mutex<&'static str>>,
+    /// What it says to whoever asks whether it is there.
+    pub health: Arc<Mutex<StatusCode>>,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
@@ -36,12 +39,18 @@ impl Service {
         let service = Self {
             address: format!("http://{}", listener.local_addr().unwrap()),
             status: Arc::new(Mutex::new("pending")),
+            health: Arc::default(),
             asked: Arc::default(),
         };
         let (at, id) = (service.clone(), environment_id.to_owned());
         let answer = move |request: Request| {
-            let answer = at.answer(request.uri().path(), &id);
-            async move { Json(answer) }
+            let path = request.uri().path();
+            let status = match path {
+                "/health" => *at.health.lock().unwrap(),
+                _ => StatusCode::OK,
+            };
+            let answer = at.answer(path, &id);
+            async move { (status, Json(answer)) }
         };
         let app = Router::new().fallback(any(answer));
         tokio::spawn(async move { axum::serve(listener, app).await });

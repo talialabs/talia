@@ -20,6 +20,7 @@ use crate::{ONE_AT_A_TIME, event, until};
 mod stand_in;
 
 mod by_address;
+mod outage;
 
 use stand_in::{Real, StandIn};
 
