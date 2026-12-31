@@ -1270,6 +1270,8 @@ fn a_secret_that_waits_for_one_before_it_is_still_sent_or_named() {
             answer(&mut runtime, number, Err("No room."));
             let said = format!("{:?}", runtime.elements());
             assert!(said.contains("the typed secret of Work"), "{said}");
+            // It comes by itself, and is not answered at once.
+            runtime.frame(1.0);
             press(&mut runtime, "quit-stay");
         } else {
             answer(&mut runtime, number, Ok(saved));

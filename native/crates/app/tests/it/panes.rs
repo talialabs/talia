@@ -542,6 +542,8 @@ fn a_thread_goes_back_in_its_pane_and_leaves_the_keyboard_where_it_is() {
     let mut runtime = scene("beside-streaming");
     let (left, right) = with_turns(&mut runtime);
     press(&mut runtime, right, "again/sent/buttons/edit-from-here");
+    // Not as the second press of a double one.
+    runtime.frame(1.0);
     runtime.click("rewind-keep");
     settle(&mut runtime);
     let Some(Action::Call { number, call }) = actions(&runtime).last().cloned() else {

@@ -1286,8 +1286,8 @@ task).
   thread too. A read that failed is not tried again before the next list.
 - A worktree is removed only after its own question, and only if
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
-  after the thread is gone, and without force. No button of a question answers
-  until a double click would be over.
+  after the thread is gone, and without force. The second press of a double
+  click answers no question.
   Known difference: a worktree with a submodule that is checked out stays, and
   the server's reason is shown. The web app's question and the storage cleanup
   remove it when nothing in the submodule would be lost. The web app asks with
