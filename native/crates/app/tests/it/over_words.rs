@@ -1,16 +1,16 @@
 //! Nothing that comes under the pointer lies over words: every control of every screen that is not
 //! seen at rest is brought up, and the boxes that are drawn then are held against the words'.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes, settings_scenes};
 
 use crate::walk::{STACK, screens};
 use crate::window::main_of;
-use crate::{scene, scene_in, settle};
+use crate::{goes_on, later, scene, scene_in, scene_timed, settle};
 
 /// A list as narrow as it gets.
 const NARROW: (f32, f32) = (800.0, 860.0);
@@ -21,6 +21,7 @@ const TOUCHES: f32 = 2.5;
 
 /// What takes the place of words, which are gone while it is there. As in the web app: how old or
 /// how far a thread is, "Draft", a count, a pull request's age. All of it is read without the pointer.
+/// A key of it, or how one begins (with ":" at the end) or ends (with "-" at the start).
 const TAKES_THE_PLACE: [&str; 9] = [
     "row-snooze",
     "row-settle",
@@ -69,7 +70,15 @@ fn common([ax, ay, aw, ah]: [f32; 4], [bx, by, bw, bh]: [f32; 4]) -> bool {
 fn is_one_of(control: &ElementInfo, all: &[&str]) -> bool {
     let steps = control.path.split('/');
     let mut last = steps.rev().take(2);
-    last.any(|step| all.iter().any(|one| step.contains(one)))
+    last.any(|step| {
+        // So a key is written that has a sign of its own in it.
+        let step = step.trim_start_matches("#!");
+        all.iter().any(|one| match one {
+            one if one.ends_with(':') => step.starts_with(one),
+            one if one.starts_with('-') => step.ends_with(one),
+            one => step == *one,
+        })
+    })
 }
 
 /// The words that `control` lies over, or that are gone from under it.
@@ -116,18 +125,23 @@ fn kind(control: &ElementInfo) -> String {
     steps.collect::<Vec<_>>().join("/")
 }
 
-/// Brings up what the pointer brings up on this screen, each kind once in `known`. How many were
+/// How often each kind was tried without being seen. None: it was seen.
+type Known = Mutex<BTreeMap<String, Option<usize>>>;
+
+/// One that something covers wherever it is looked for is given up after so many screens.
+const TRIES: usize = 8;
+
+/// Brings up what the pointer brings up on this screen, each kind until it was seen once. How many were
 /// seen, and what is wrong.
-fn look(
-    runtime: &mut Runtime<App>,
-    screen: &str,
-    known: &Mutex<BTreeSet<String>>,
-) -> (usize, Vec<String>) {
+fn look(runtime: &mut Runtime<App>, screen: &str, known: &Known) -> (usize, Vec<String>) {
     let before = runtime.elements();
     let (mut seen, mut wrong) = (0, Vec::new());
     for control in before.iter().filter(|one| comes_with_the_pointer(one)) {
-        let new =
-            { known.lock().expect("no look fails while it holds this") }.insert(kind(control));
+        let kind = kind(control);
+        let tried = { known.lock().expect("no look fails while it holds this") }
+            .get(&kind)
+            .copied();
+        let new = tried.is_none_or(|tries| tries.is_some_and(|tries| tries < TRIES));
         if !new || is_one_of(control, &OVER_A_PICTURE) {
             continue;
         }
@@ -139,8 +153,15 @@ fn look(
         // Something else lies over it, or it went with what the pointer did.
         if let Some(shown) = shown.filter(|one| is_seen(one)) {
             seen += 1;
+            { known.lock().expect("no look fails while it holds this") }.insert(kind, None);
             let over = lies_over(&before, &now, shown);
             wrong.extend({ over.iter() }.map(|over| format!("{screen}: {} {over}", shown.path)));
+        } else {
+            let mut known = known.lock().expect("no look fails while it holds this");
+            // Another screen may have shown it meanwhile.
+            if let Some(tries) = known.entry(kind).or_insert(Some(0)) {
+                *tries += 1;
+            }
         }
         runtime.pointer_leave();
         settle(runtime);
@@ -149,7 +170,7 @@ fn look(
 }
 
 fn look_at(screens: impl Iterator<Item = &'static str>) {
-    let known = &Mutex::new(BTreeSet::new());
+    let known = &Mutex::new(BTreeMap::new());
     let left = &Mutex::new(screens.collect::<Vec<_>>().into_iter());
     let next = || {
         left.lock()
@@ -221,7 +242,9 @@ fn nor_in_a_narrow_list_with_long_names() {
         }
         main.show_at_once(view);
         settle(&mut runtime);
-        wrong.extend(look(&mut runtime, screen, &Mutex::new(BTreeSet::new())).1);
+        let (seen, over) = look(&mut runtime, screen, &Mutex::new(BTreeMap::new()));
+        assert!(seen > 2, "only {seen} were seen in {screen}");
+        wrong.extend(over);
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -295,17 +318,97 @@ fn used(runtime: &mut Runtime<App>, session: u8) {
     settle(runtime);
 }
 
+/// A thread list with the pointer at work in it, on a clock that the test moves, and where its
+/// rows were before a limit got low and after that.
+fn waits() -> (Runtime<App>, Vec<(String, [f32; 4])>) {
+    let mut runtime = scene_timed("limits", goes_on);
+    over(&mut runtime, 760.0);
+    let before = rows(&runtime);
+    used(&mut runtime, 86);
+    assert!(runtime.find("low-limit").is_none(), "it waits");
+    assert_eq!(rows(&runtime), before);
+    (runtime, before)
+}
+
+fn over(runtime: &mut Runtime<App>, y: f32) {
+    runtime.pointer_move(120.0, y);
+    settle(runtime);
+}
+
+fn away(runtime: &mut Runtime<App>) {
+    runtime.pointer_move(700.0, 400.0);
+    settle(runtime);
+}
+
+/// The time goes by, and what the window is to be woken for by then wakes it.
+fn passes(runtime: &mut Runtime<App>, seconds: f64) {
+    later(seconds);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_pointer_that_only_lies_there_does_not_keep_the_warning_away() {
+    let (mut runtime, before) = waits();
+    passes(&mut runtime, 4.0);
+    assert!(runtime.find("low-limit").is_none(), "it may still press");
+    over(&mut runtime, 761.0);
+    passes(&mut runtime, 4.0);
+    assert!(runtime.find("low-limit").is_none(), "it moved since");
+    passes(&mut runtime, 1.5);
+    assert!(runtime.find("low-limit").is_some());
+
+    // Nor does its empty room stay for good.
+    over(&mut runtime, 760.0);
+    used(&mut runtime, 46);
+    assert_ne!(rows(&runtime), before);
+    passes(&mut runtime, 5.5);
+    assert_eq!(rows(&runtime).len(), before.len());
+    assert_eq!(rows(&runtime), before);
+}
+
+#[test]
+fn a_key_says_that_the_pointer_is_left_alone() {
+    let (mut runtime, _) = waits();
+    runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+    passes(&mut runtime, 0.1);
+    assert!(runtime.find("low-limit").is_some());
+}
+
+#[test]
+fn a_window_that_is_left_shows_the_warning() {
+    let (mut runtime, _) = waits();
+    runtime.window_focus(false);
+    settle(&mut runtime);
+    assert!(runtime.find("low-limit").is_some());
+}
+
+#[test]
+fn no_row_moves_under_its_open_menu() {
+    let mut runtime = scene_timed("limits", goes_on);
+    let row = { runtime.elements().into_iter() }
+        .find(|one| one.role == "listitem" && one.path.contains("/threads/"))
+        .expect("a row");
+    let [x, y, width, height] = row.rect;
+    runtime.secondary_down(x + width / 2.0, y + height / 2.0);
+    runtime.secondary_up(x + width / 2.0, y + height / 2.0);
+    settle(&mut runtime);
+    let before = rows(&runtime);
+    away(&mut runtime);
+    used(&mut runtime, 86);
+    passes(&mut runtime, 60.0);
+    assert!(runtime.find("low-limit").is_none(), "the menu is open");
+    assert_eq!(rows(&runtime), before);
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_row_menu());
+    settle(&mut runtime);
+    assert!(runtime.find("low-limit").is_some());
+}
+
 #[test]
 fn the_warning_neither_comes_nor_goes_while_the_pointer_is_on_the_list() {
     let mut runtime = scene("limits");
-    let over = |runtime: &mut Runtime<App>, y: f32| {
-        runtime.pointer_move(120.0, y);
-        settle(runtime);
-    };
-    let away = |runtime: &mut Runtime<App>| {
-        runtime.pointer_move(700.0, 400.0);
-        settle(runtime);
-    };
     assert!(main_of(&runtime).list_wanted() > 120.0);
     away(&mut runtime);
     let without = rows(&runtime);

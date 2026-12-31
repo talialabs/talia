@@ -260,7 +260,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     col()
         .key("sidebar")
         .on_key(crate::left::into_card)
-        .on_hover_change(crate::app::low_limits::pointed)
         .w(wide)
         .h_full()
         .role("navigation")
@@ -294,7 +293,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .children(shelves.into_iter().flatten())
         }))
         .children(updates_view::sidebar(look, main))
-        .children(low_limits_view::view(app, look, main))
+        .children(low_limits_view::view(app, look, main, wide))
         .children(environments::lost(app, look))
         .child(
             pages_view::footer(app, look, main)
@@ -1127,7 +1126,9 @@ pub(crate) struct Row<'a> {
     pub(crate) lit: bool,
 }
 
-pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
+/// `said`: what stands at the end of its first line, for one who hears the list. It is drawn where
+/// the buttons come, and what is drawn there is not read out.
+pub(crate) fn surface(look: &Look, row: El, it: Row, said: &str) -> El {
     let Row {
         thread,
         server,
@@ -1151,9 +1152,11 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         .key("card")
         .role("listitem")
         .label(format!(
-            "{}, {}",
+            "{}, {}{}{}",
             thread.title,
-            shown.mark.map_or("idle", Mark::spoken)
+            shown.mark.map_or("idle", Mark::spoken),
+            if said.is_empty() { "" } else { ", " },
+            said,
         ))
         .focus_selected(chosen)
         // A stop of Tab before its buttons: Return and Space open it, the Menu key and Shift+F10
@@ -1549,7 +1552,7 @@ fn card(
     let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
     let lines = at_work(lines, whole, shown);
     let body = col().min_h(height).px(10.0).py(8.0).child(lines);
-    surface(look, body, it)
+    surface(look, body, it, said_at_end(thread, when))
 }
 
 /// What a row shows. While its agent works it is 70 % there, and whole under the pointer: there is
@@ -1609,12 +1612,19 @@ pub(crate) fn folder_lines(
     row_layout_view::folder_lines(look, layout, marks, outline, pieces)
 }
 
+/// The words of a row's corner beside its state, which the row says itself.
+pub(crate) fn said_at_end<'a>(thread: &ThreadRow, when: &'a str) -> &'a str {
+    if thread.pending { SYNCS } else { when }
+}
+
+const SYNCS: &str = "Waiting to sync with its environment";
+
 /// What a row says while a change of it waits for its server (`PendingSyncLabel`).
 pub(crate) fn waits_to_sync(look: &Look) -> El {
     text("Pending")
         .font(TINY_MEDIUM)
         .color(look.muted)
-        .label("Waiting to sync with its environment")
+        .label(SYNCS)
 }
 
 /// The pen of a thread that something is written in.
@@ -1910,7 +1920,7 @@ fn slim(
                 }
             },
         );
-    surface(look, line, it)
+    surface(look, line, it, "")
 }
 
 /// The keys that open the row, over what the slot holds, which keeps its width

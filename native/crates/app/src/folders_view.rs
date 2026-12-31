@@ -487,7 +487,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .pr(10.0)
         .justify_center()
         .child(sidebar::at_work(lines, whole, shown));
-    sidebar::surface(look, body, it)
+    sidebar::surface(look, body, it, sidebar::said_at_end(thread, when))
 }
 
 /// The open menu of a folder, over the window.

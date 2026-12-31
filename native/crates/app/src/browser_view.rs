@@ -223,7 +223,11 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         });
     let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
     // A long address ends before the button that comes with the pointer.
-    let address = if web { address.pr(30.0) } else { address };
+    let address = if web && !main.page.typing {
+        address.pr(30.0)
+    } else {
+        address
+    };
     // An empty tab has the keyboard in its address, ready for one.
     let address = if tab.url.is_empty() && yours {
         address.autofocus()

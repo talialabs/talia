@@ -14,10 +14,10 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM};
 /// Two lines of words, whatever they are: the list above never moves because they change.
 const HEIGHT: f32 = 36.0;
 
-/// The warning, or its empty room while the pointer is on the list (`low_limits::Room`).
-pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
+/// The warning, or its empty room while the pointer is at work in the list (`low_limits::Room`).
+pub(crate) fn view(app: &App, look: &Look, main: &Main, wide: f32) -> Option<El> {
     let low = app.low_limit(main);
-    if !app.low_limit_room.is_kept(low.is_some()) {
+    if !app.low_limit_has_room(main, wide, low.is_some()) {
         return None;
     }
     let shown = match low {
@@ -76,13 +76,14 @@ fn warning(app: &App, look: &Look, low: Tight) -> El {
                 .flex_wrap()
                 .items_center()
                 .child(
-                    text(name)
+                    text(name.clone())
                         .font(SMALL_MEDIUM)
                         .color(look.title)
                         .grow(1.0)
                         .max_w_full()
                         .pr(8.0)
-                        .truncate(),
+                        .truncate()
+                        .help_when_truncated(name),
                 )
                 .child(
                     text(detail)

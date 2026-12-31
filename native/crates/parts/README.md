@@ -29,7 +29,10 @@ each value stands the file and the line it is from. The colours are the app's (`
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
-  gives it back, only while the pointer is not on that list (`app/low_limits.rs::Room`).
+  gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
+  or still for 5 s, or a key was pressed since, or the window is left. Two at the foot of the thread list do
+  not follow this yet and still move it: the news of an update (`updates_view::sidebar`) and a machine that is
+  lost (`environments::lost`).
 - What approves, sends, stops or deletes takes no press while it moves, and never comes under the
   pointer by a movement that somebody else caused. A row that leaves takes no press, key or focus.
 - A row that would cross the others fades out where it was and in where it lands.

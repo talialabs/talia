@@ -2454,8 +2454,9 @@ counted from its lines, not measured (scene `usage-pointed`).
   opens the Usage page at its limits; "Hide until it resets" is kept in `hidden-limits` of the app's
   folder. There is no notice over the message field any more, nor its "Switch to".
   Its cross has a place of its own, so the figures are read also with the pointer on it. Its room (always 36
-  high) comes and goes only while the pointer is not on the thread list (`low_limits::Room`), or a server's
-  answer would put another row under a press: until then a new one waits, and one that is over leaves its room empty.
+  high) comes and goes only while the pointer is not at work in the thread list and no menu of it is open
+  (`low_limits::Room`), or a server's answer would put another row under a press: until then a new one waits, and
+  one that is over leaves its room empty. Still for 5 s, a key, or another window in front: it is not at work.
 - `/usage-limits` is the app's own command where something is known of the provider's
   limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
   `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
