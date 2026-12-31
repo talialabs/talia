@@ -994,7 +994,7 @@ impl Main {
             return;
         }
         // A file needs no place to send sound to be written down.
-        let answers = self.pill.answering && self.asks().is_some();
+        let answers = self.pill.answering && self.ask().is_some();
         let audio = !answers && self.next_attaches_audio();
         let way = if audio {
             Some(Way::Server)

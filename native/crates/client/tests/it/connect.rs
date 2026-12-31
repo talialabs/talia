@@ -197,7 +197,7 @@ async fn stands(client: &mut Client) -> LinkState {
     let ask = Ask::State;
     client.act(Action::Connect { number: 1, ask });
     match heard(client).await {
-        Heard::State(Known::Read(state)) => state,
+        Heard::State(Known::Read(state)) => *state,
         said => panic!("{said:?}"),
     }
 }

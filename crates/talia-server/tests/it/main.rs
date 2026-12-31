@@ -1,3 +1,4 @@
+mod at_home;
 mod boot;
 #[path = "../../../talia-import/tests/it/busy.rs"]
 mod busy;

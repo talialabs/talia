@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{SegmentedControl, TextInput};
+use rune_kit::TextInput;
 use serde_json::Value;
 use talia_native_client::group_icon::{self, Draft, Kind, picker};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 
 use crate::app::App;
 use crate::app::group_icon::IconEdit;
@@ -312,17 +313,18 @@ pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize, roo
                 .min_w(0.0),
         )
         .child(said(look, &count.to_string()));
-    let at = match draft.kind {
-        Kind::Lucide => 0,
-        Kind::Emoji => 1,
-        Kind::Monogram => 2,
-    };
-    let kinds = SegmentedControl::new(&["Icons", "Emoji", "Monogram"], Some(at))
-        .label("Icon type")
-        .width(None)
-        .on_pick(|app: &mut App, picked, _: &mut Tx| app.group_icon_kind(picked))
-        .build(&look.kit)
-        .key("group-icon-kind");
+    let kinds = [
+        (Kind::Lucide, "group-icon-kind-icons", "Icons"),
+        (Kind::Emoji, "group-icon-kind-emoji", "Emoji"),
+        (Kind::Monogram, "group-icon-kind-monogram", "Monogram"),
+    ];
+    let kinds = Segmented::new("group-icon-kind", "Icon type")
+        .fill()
+        .choices(kinds.map(|(kind, key, words)| {
+            Choice::new(key, words, draft.kind == kind)
+                .on_press(move |app: &mut App| app.group_icon_kind(kind))
+        }))
+        .build(look.paint());
     let inside = match draft.kind {
         Kind::Lucide => lucide(look, edit, &draft, room),
         Kind::Emoji => emoji(look, edit, &draft, room),

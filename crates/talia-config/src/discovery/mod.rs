@@ -76,6 +76,12 @@ impl Discovery {
         host: Option<String>,
         port: u16,
     ) -> Vec<Value> {
+        let found = self.look(clock, host, port).await;
+        found.unwrap_or_default()
+    }
+
+    /// The same. None: the machine did not say in time.
+    async fn look(&self, clock: &dyn Clock, host: Option<String>, port: u16) -> Option<Vec<Value>> {
         let on_cloud_vm = self.on_cloud_vm().await;
         let machine = self.machine.clone();
         let found = tokio::task::spawn_blocking(move || {
@@ -96,10 +102,8 @@ impl Discovery {
                 isolated_bridges: &isolated,
             })
         });
-        timeout(clock, CONFIG_TIMEOUT, found)
-            .await
-            .and_then(Result::ok)
-            .unwrap_or_default()
+        let found = timeout(clock, CONFIG_TIMEOUT, found).await;
+        found.and_then(Result::ok)
     }
 
     /// Starts a scan unless one is under way, and hands out its end.
@@ -163,5 +167,25 @@ impl Discovery {
         // Nothing is sent: it ends when the sender is dropped.
         let _ = running.changed().await;
         lock(&self.targets).value.clone().unwrap_or_default()
+    }
+}
+
+/// The local networks and the tailnet this machine is in, for a server that listens on this machine
+/// alone and opens its port there beside that (`PrivateNetworkListener` in upstream's `server.ts`,
+/// newer than the pin).
+pub struct HomeNetwork(Discovery);
+
+impl HomeNetwork {
+    #[must_use]
+    pub fn new(machine: Arc<dyn Machine>) -> Self {
+        // A cloud machine's private network is left out: its neighbours are strangers.
+        Self(Discovery::new(machine, true))
+    }
+
+    /// Its addresses there now, as `directEndpoints` has them, for a listener on `port`. None: it
+    /// is not known now.
+    pub async fn endpoints(&self, clock: &dyn Clock, port: u16) -> Option<Vec<Value>> {
+        let everywhere = Some("0.0.0.0".to_owned());
+        self.0.look(clock, everywhere, port).await
     }
 }

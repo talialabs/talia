@@ -35,6 +35,12 @@ async fn what_a_turn_left_is_found() {
     assert_eq!(found["matches"][0]["source"], "assistant", "{found}");
 
     let find = json!({"threadId": THREAD, "query": "hello"});
+    let (_, first) = path
+        .client
+        .open::<OrchestrationSearchThreadStreamRpc>(find.clone())
+        .await
+        .unwrap_or_else(|| panic!("{}\n{}", path.client.report, path.trouble()));
+    assert_eq!(first.first().and_then(|frame| frame.complete), Some(false));
     let counted = path
         .client
         .call::<OrchestrationSearchThreadRpc>(find.clone())
@@ -42,12 +48,16 @@ async fn what_a_turn_left_is_found() {
         .unwrap_or_else(|| panic!("{}\n{}", path.client.report, path.trouble()));
     // The prompt, and the reply that repeats it.
     assert_eq!(counted.total_matches, 2, "{}", path.trouble());
-    let (_, first) = path
+    // What was counted is answered at once, whichever of the two asked.
+    let (_, again) = path
         .client
         .open::<OrchestrationSearchThreadStreamRpc>(find)
         .await
         .unwrap_or_else(|| panic!("{}\n{}", path.client.report, path.trouble()));
-    assert_eq!(first.first().and_then(|frame| frame.complete), Some(false));
+    let again: Vec<_> = { again.iter() }
+        .map(|frame| (frame.complete, frame.total_matches))
+        .collect();
+    assert_eq!(again, [(None, 2)], "{}", path.trouble());
 
     let log = server.log.clone();
     drop(path);

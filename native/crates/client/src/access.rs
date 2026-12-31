@@ -745,6 +745,13 @@ pub fn loopback(base: &str) -> bool {
     }
 }
 
+/// Whether only the devices of the machine's Talia Connect account get in at an address that the server
+/// lists (`accountOnly`, talia's own): it takes no pairing code there, and no other server.
+#[must_use]
+pub fn is_account_only(listed: &Value) -> bool {
+    listed["accountOnly"] == true
+}
+
 /// The addresses a link can name, the one to show first at the front: where this app reaches the
 /// server and where the server says that it listens (`directEndpoints`), the ones another device can
 /// reach before those that only this machine can.
@@ -754,6 +761,7 @@ pub fn addresses(origin: &str, config: &Value) -> Vec<String> {
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|one| !is_account_only(one))
         .filter_map(|one| one["httpBaseUrl"].as_str());
     let mut all: Vec<String> = Vec::new();
     for base in std::iter::once(origin).chain(direct) {
@@ -1015,6 +1023,8 @@ mod tests {
         assert!(!loopback("https://box.tail1234.ts.net"));
         let config = json!({"directEndpoints": [
             {"kind": "lan", "httpBaseUrl": "http://192.168.1.20:4773/"},
+            // A code is not taken there.
+            {"kind": "lan", "httpBaseUrl": "http://192.168.7.7:4773/", "accountOnly": true},
         ]});
         assert_eq!(
             addresses("http://127.0.0.1:4773", &config),

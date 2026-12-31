@@ -19,8 +19,14 @@ one (`ThreadFind.ts`).
   says `threadFind`, `threadFindProgressive` and `threadFindServerSkills`,
   without which the web app does not ask.
 - A search takes turns for two of the store's four readers and stops when its
-  caller gives up. Find renders off the runtime and keeps the last thread
-  rendered (8192 entries, 2 MiB) until one of the threads it shows changes.
+  caller gives up. Find renders off the runtime, a long thread with up
+  to three helping threads, which all searches of a server share, and keeps the last thread rendered (8192 entries, 2 MiB) until one
+  of the threads it shows changes.
+- Find keeps how often each entry held each of the last eight queries, as
+  upstream does, until a thread it shows changes. The same query again, the
+  next hit and going back to words that were typed before read only the
+  thread's last sequence, however long the thread is, and answer in one frame.
+- What find keeps goes after a minute without a find, as upstream's does.
 - Find reads the rows' columns first (`talia_timeline::read::history_projection`),
   as upstream reads an index, and in full only messages, plans, cards and
   compactions, and the tools of a run with an empty reply. The rest, most of a
@@ -61,8 +67,6 @@ and two typed letters 105 to 150 ms.
   CJK text, a plan's mentions of skills.
 - A legacy message whose composer context is still in its text is searched as
   written (`upgradeLegacyContextMessage` is not ported).
-- Find sends the first match again for a query it has just counted.
-- Upstream drops the kept rendering after a minute without a search.
 - An agent's search reads and decodes every thread each time; upstream reuses
   the unchanged ones there too.
 - Upstream also keeps folded fields by their text, so past the bounds above it
