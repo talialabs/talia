@@ -391,7 +391,7 @@ impl Inner {
         body: Option<&Value>,
     ) -> Result<Bytes, Refusal> {
         let address = format!("{}{path}", self.asker.place.service);
-        let trust = &self.asker.trust;
+        let trust = &self.asker.trust();
         self.introduce(turn).await?;
         let mut token = self.token(turn, None).await?;
         let key = self.key().await;
@@ -460,7 +460,7 @@ impl Inner {
                 token: Some(&token),
             };
             let sent = body.map_or(Sent::Nothing, Sent::Json);
-            let answer = ask(&self.asker.trust, Method::POST, &address, by, sent).await;
+            let answer = ask(&self.asker.trust(), Method::POST, &address, by, sent).await;
             self.same(turn)?;
             let answer = answer.map_err(super::web::NoAnswer::of_service)?;
             if answer.is_yes() {
@@ -519,7 +519,7 @@ impl Inner {
             };
             self.same(turn)?;
             let sent = Sent::Form(&fields);
-            let answer = ask(&self.asker.trust, Method::POST, &address, by, sent).await;
+            let answer = ask(&self.asker.trust(), Method::POST, &address, by, sent).await;
             self.same(turn)?;
             let answer = answer.map_err(super::web::NoAnswer::of_service)?;
             if answer.is_yes() {

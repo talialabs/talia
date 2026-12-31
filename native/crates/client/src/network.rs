@@ -189,7 +189,8 @@ pub fn public(address: &str) -> bool {
     match url.host() {
         Some(Host::Domain(name)) => {
             let name = name.trim_end_matches('.');
-            name.contains('.') && !name.ends_with(".ts.net") && !name.ends_with(".local")
+            let near = [".ts.net", ".local", ".lan", ".home.arpa"];
+            name.contains('.') && name != "home.arpa" && !near.iter().any(|end| name.ends_with(end))
         }
         Some(Host::Ipv4(ip)) => !inner(IpAddr::V4(ip)),
         Some(Host::Ipv6(ip)) => !inner(IpAddr::V6(ip)),
@@ -273,6 +274,8 @@ mod tests {
             "http://box.example",
             "https://box.tail1.ts.net",
             "https://box.local",
+            "https://box.lan",
+            "https://box.home.arpa",
             "https://box",
             "https://10.0.0.2",
             "https://100.101.1.2",
