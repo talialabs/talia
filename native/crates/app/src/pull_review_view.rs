@@ -3,12 +3,13 @@
 use rune::{Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_review;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::issues_view::{chevron, entry};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
+use crate::issues_view::entry;
+use crate::look::{Look, SMALL};
 use crate::pulls_view::{dropdown, dropper, tall};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -43,33 +44,23 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Optio
         let (label, numbered, sign) = words(action);
         let entry = one.clone();
         let busy = running == Some(action);
-        let color = if action == "close" {
-            look.failed
-        } else {
-            look.text
-        };
-        let button = row()
-            .key(format!("pull-quick:{action}:{key}"))
-            .role("button")
-            .focusable(true)
-            .label(format!("{numbered} #{}", one.number))
-            .h(BUTTON)
-            .px(8.0)
-            .gap(5.0)
-            .radius(7.0)
-            .items_center()
-            .fill(look.raised)
-            .border(1.0, look.line)
-            .child(if busy {
-                look.spinner(12.0, look.muted)
+        let button = Button::new(label)
+            .size(Size::Xs)
+            .variant(if action == "close" {
+                Variant::DestructiveOutline
             } else {
-                icon(sign, 12.0).color(color)
+                Variant::Outline
             })
-            .child(text(label).font(TINY_MEDIUM).color(color));
+            .icon(sign)
+            .icon_size(12.0)
+            .loading(busy)
+            .unavailable(running.is_some() && !busy)
+            .build(look.paint())
+            .key(format!("pull-quick:{action}:{key}"))
+            .label(format!("{numbered} #{}", one.number));
         if running.is_some() {
-            return button.aria_disabled(true);
+            return button;
         }
-        let button = button.hover_fill(look.hover);
         if action == "close" {
             return sweeps_from(look, button, swept, entry, across);
         }
@@ -162,22 +153,14 @@ pub(crate) fn host_button(look: &Look, main: &Main) -> El {
         "Filter by provider: {}",
         chosen.unwrap_or_else(|| "All forges".to_owned())
     );
-    let button = row()
+    let button = Button::new(words)
+        .size(Size::Lg)
+        .variant(Variant::Outline)
+        .icon(&icons::PLUG)
+        .trailing(&icons::CHEVRON_DOWN)
+        .build(look.paint())
         .key("pull-host")
-        .role("button")
-        .focusable(true)
-        .label(label)
-        .h(32.0)
-        .px(10.0)
-        .gap(7.0)
-        .radius(8.0)
-        .items_center()
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .hover_fill(look.hover)
-        .child(icon(&icons::PLUG, 14.0).color(look.muted))
-        .child(text(words).font(SMALL_MEDIUM).color(look.text))
-        .child(chevron(look));
+        .label(label);
     dropper(button, Dropdown::Host, "pull-host", main)
 }
 

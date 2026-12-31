@@ -5,7 +5,7 @@ use rune_kit::TextArea;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_talk::{self, Item, Remark};
 use talia_native_client::reactions::Reaction;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
@@ -352,19 +352,15 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             .items_center()
             .child(quiet(look, words).key("count"))
             .child(
-                row()
+                IconButton::new(&icons::TRASH, "Discard pending line comments")
+                    .size(Square::Xs)
+                    .icon_size(14.0)
+                    .help("Discard pending line comments")
+                    .build(look.paint())
                     .key("pull-held-discard")
-                    .role("button")
-                    .focusable(true)
-                    .label("Discard pending line comments")
-                    .size(20.0, 20.0)
-                    .radius(6.0)
-                    .center()
-                    .hover_fill(look.hover)
                     .on_press(move |app: &mut App| {
                         act(app, |main| main.discard_pull_held(&page, None));
-                    })
-                    .child(icon(&icons::CLOSE, 11.0).color(look.muted)),
+                    }),
             )
     });
     Some(
