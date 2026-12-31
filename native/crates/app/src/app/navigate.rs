@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rune::{ScrollAnchor, ScrollPos, TextEdit, WakeKey};
+use talia_native_client::Follow;
 use talia_native_client::earlier::{Earlier, Place};
 use talia_native_client::navigate::{self, Found, Hit, Start};
 use talia_native_client::requests::Reply;
