@@ -334,7 +334,7 @@ fn line(look: &Look, thread: &str, file: &File) -> El {
     };
     let retry = matches!(file.upload, Upload::Failed(_)).then(|| {
         let name = format!("Retry upload for {}", file.name);
-        let button = at_end(look, &icons::RESET, name).key(format!("retry-file-{tag}"));
+        let button = at_end(look, &icons::SYNC, name).key(format!("retry-file-{tag}"));
         button.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.retry_file(&retried, tag);
