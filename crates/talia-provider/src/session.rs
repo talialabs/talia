@@ -76,8 +76,9 @@ pub type AdapterEvents = mpsc::Receiver<Result<AdapterEvent, AdapterError>>;
 /// The same as an adapter gives it, with no limit, as upstream's queue has none.
 ///
 /// It is the very queue that the adapter reports into, with nothing in between that carries the
-/// events on: the session counts what waits here to know when all that was reported is stored
-/// (`caught_up` in `talia-sessions`), and what is still on its way would be missed.
+/// events on: the session counts what waits here to know when all that the adapter has reported is
+/// stored (`caught_up` in `talia-sessions`), and what is still on its way would be missed. What the
+/// agent has written and the adapter has not reported yet is not counted.
 pub type ReportedEvents = mpsc::UnboundedReceiver<Result<AdapterEvent, AdapterError>>;
 
 /// A live agent process (`ProviderAdapterSessionRuntime`).

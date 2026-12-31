@@ -10,8 +10,8 @@ use talia_model::*;
 use talia_muse::{Host, MuseFactory};
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterEvent, EnsureThread, OpenSession, ReportedEvents, RequestResponse, RuntimePolicy,
-    SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
+    AdapterEvent, EnsureThread, OpenAdapterSession, OpenSession, ReportedEvents, RequestResponse,
+    ResumeThread, RuntimePolicy, SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
 };
 
 /// Takes every turn and ends one when it is interrupted, or at once when its
@@ -33,7 +33,7 @@ while IFS= read -r line; do
   case "$method" in
     initialize)
       say "\"id\":$id,\"result\":{\"schema\":{\"version\":1,\"fingerprint\":\"f\"}}" ;;
-    session/start)
+    session/start|session/resume)
       session=$(value sessionId)
       say "\"id\":$id,\"result\":{\"session\":{\"sessionId\":\"$session\"}}" ;;
     turn/start)
@@ -67,7 +67,7 @@ fn read<T: serde::de::DeserializeOwned>(value: Value) -> T {
 }
 
 struct Muse {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     log: std::path::PathBuf,
     runtime: std::sync::Arc<dyn SessionRuntime>,
     events: ReportedEvents,
@@ -79,18 +79,16 @@ fn selection() -> ModelSelection {
     read(json!({ "instanceId": "muse", "model": "default" }))
 }
 
-fn program(dir: &Path) -> std::path::PathBuf {
+fn program(dir: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
     let path = dir.join("muse");
     std::fs::write(&path, MUSE).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
 }
 
 impl Muse {
-    async fn open() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+    /// A session of the program in `root`, with no thread yet.
+    async fn session(root: &Path) -> (OpenAdapterSession, RuntimePolicy) {
         let clock = ManualClock::default();
         let factory = MuseFactory::new(Host {
             env: Env {
@@ -98,8 +96,8 @@ impl Muse {
                 uuids: std::sync::Arc::new(CountingUuids::default()),
             },
             process_env: std::env::vars_os().collect(),
-            home: root.clone(),
-            cwd: root.clone(),
+            home: root.to_owned(),
+            cwd: root.to_owned(),
             attachments_dir: root.join("attachments"),
             mcp: std::sync::Arc::default(),
             rate_limits: None,
@@ -107,8 +105,7 @@ impl Muse {
             continuations: std::sync::Arc::default(),
             scopes: Default::default(),
         });
-        let program = program(&root);
-        let config = json!({ "enabled": true, "config": { "binaryPath": program } });
+        let config = json!({ "enabled": true, "config": { "binaryPath": root.join("muse") } });
         let adapter = factory.adapter(&read(json!("muse")), &config).unwrap();
         let policy = RuntimePolicy {
             runtime_mode: read(json!("full-access")),
@@ -131,7 +128,14 @@ impl Muse {
             initial_native_thread_id: None,
             item_identity_v2: true,
         });
-        let opened = opened.await.unwrap();
+        (opened.await.unwrap(), policy)
+    }
+
+    async fn open() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        program(&root);
+        let (opened, policy) = Self::session(&root).await;
         let thread = opened.runtime.ensure_thread(EnsureThread {
             thread_id: read(json!("thread-1")),
             title: None,
@@ -144,7 +148,31 @@ impl Muse {
         let thread = thread.await.unwrap();
         Self {
             log: root.join("muse.log"),
-            _dir: dir,
+            dir,
+            runtime: opened.runtime,
+            events: opened.events,
+            thread,
+            policy,
+        }
+    }
+
+    /// Its thread in a new session, as after the server was restarted.
+    async fn opened_again(self) -> Self {
+        self.runtime.close().await;
+        let root = self.dir.path().canonicalize().unwrap();
+        let (opened, policy) = Self::session(&root).await;
+        let thread = opened.runtime.resume_thread(ResumeThread {
+            provider_thread: self.thread,
+            thread_id: Some(read(json!("thread-1"))),
+            model_selection: Some(selection()),
+            runtime_policy: Some(policy.clone()),
+            imported_native_session: false,
+            restart_continuation_run: None,
+        });
+        let thread = thread.await.unwrap();
+        Self {
+            log: self.log,
+            dir: self.dir,
             runtime: opened.runtime,
             events: opened.events,
             thread,
@@ -249,16 +277,25 @@ impl Muse {
 /// The session stores all of it before the run that starts next is stored. What is still carried
 /// from one queue to another then would be stored after that, as "resuming" was.
 #[tokio::test]
-async fn what_it_reported_can_be_read_once_the_thread_is_loaded() {
-    let mut muse = Muse::open().await;
-    let mut last = None;
+async fn what_a_thread_opened_again_reported_can_be_read_at_once() {
+    let mut muse = Muse::open().await.opened_again().await;
+    let mut said = Vec::new();
     while let Ok(event) = muse.events.try_recv() {
-        last = Some(event.unwrap());
+        said.push(match event.unwrap() {
+            AdapterEvent::SessionUpdated(session) => {
+                match json!(session)["startupPhase"].as_str() {
+                    Some(phase) => format!("begins to {phase}"),
+                    None => "has begun".to_owned(),
+                }
+            }
+            AdapterEvent::ThreadUpdated { thread, .. } => {
+                assert_eq!(thread.id, muse.thread.id);
+                "the thread".to_owned()
+            }
+            other => format!("{other:?}"),
+        });
     }
-    let Some(AdapterEvent::ThreadUpdated { thread, .. }) = last else {
-        panic!("the thread was reported last: {last:?}");
-    };
-    assert_eq!(thread.id, muse.thread.id);
+    assert_eq!(said, ["begins to resume", "has begun", "the thread"]);
 }
 
 /// Nobody stopped the turn before, but its run is over: the next run of the

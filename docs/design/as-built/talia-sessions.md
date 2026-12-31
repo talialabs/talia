@@ -108,7 +108,9 @@ failing store.
   the run the session as it was opened. Upstream orders them only by how its fibers happen to run. Here a
   thread counts as loaded once all that was reported is stored (`Live::caught_up`), which sees only what
   has reached the session. So an adapter gives its own queue (`ReportedEvents`): with a task in between
-  that carried events on, "resuming" was now and then stored after the run was running.
+  that carried events on, "resuming" was now and then stored after the run was running. Only what the
+  adapter has reported is covered: what the agent has written may still wait in the adapter (Muse and Pi
+  have an inbox for it), as upstream.
 - The same session id can be opened again while the old process is still closing. Entries are told
   apart by a number, and an old process may not store its end over a newer one.
 - Upstream notices when a run has read its stream to the end because the run closes it. A Rust channel

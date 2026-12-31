@@ -666,17 +666,28 @@ async fn what_an_agent_says_after_a_release_changes_nothing() {
         world.settle().await;
         let failed = next(&mut events).unwrap().unwrap();
         assert!(failed.is_err());
-        // More than its channel holds: an agent that cannot get rid of its
-        // events may never close.
-        for _ in 0..200 {
-            agent.emit(terminal(P1, 1)).await;
-        }
+        agent.emit(terminal(P1, 1)).await;
         agent.emit(question()).await;
         let mut running = agent.provider_session().clone();
         running.status = Status::Running;
         let running = AdapterEvent::SessionUpdated(Box::new(running));
         agent.emit(running).await;
+        // The first error ends the pump. What comes after it is read all the same and thrown away:
+        // the queue has no limit and would grow until the agent has closed.
+        let died = |cause: Cause| AdapterError::EventStream {
+            driver: id("codex"),
+            session: id(S),
+            detached_thread: None,
+            raised_by_server: false,
+            cause: Some(cause),
+        };
+        agent.fail(died(cause("the first"))).await;
         world.settle().await;
+        let second = cause("the second");
+        let unread = Arc::downgrade(&second);
+        agent.fail(died(second)).await;
+        world.settle().await;
+        assert!(unread.upgrade().is_none(), "nobody reads it");
         assert!(!agent.closed.load(Ordering::Relaxed));
         gate.cancel();
     };
