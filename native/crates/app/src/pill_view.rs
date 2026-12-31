@@ -213,7 +213,7 @@ pub(crate) fn once_still(
 }
 
 /// How wide the message field is, as far as it has been laid out.
-fn room(look: &Look, main: &Main) -> f32 {
+pub(crate) fn room(look: &Look, main: &Main) -> f32 {
     match main.navigate.size.0 {
         wide if wide > 0.0 => (wide - 2.0 * main.lane_pad() - 8.0).clamp(1.0, look.column),
         _ => look.column,

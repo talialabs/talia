@@ -13,11 +13,14 @@ use crate::app::to_do::Told;
 use crate::app::{App, Main};
 use crate::ask::{self, ANSWER};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::pill_view::once_still;
+use crate::pill_view::{once_still, room};
 use crate::{background_view, dictation_view, icons, keys, pane_view, printed, rows};
 
 /// A code of so many characters fits on one line in the lowest and narrowest window.
 const SHORT: usize = 14;
+
+/// Where the pill is narrower than this, half of it is too little for "Open GitHub" and its sign.
+const HALVES: f32 = 320.0;
 
 /// So many lines of what was last said of it are shown.
 const SAID: usize = 2;
@@ -156,7 +159,9 @@ fn answer(look: &Look, main: &Main, request: &str, need: &Need, name: &str) -> V
             .role("alert")
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
-    { Some(ends(look, request, need, name, (given, held, speaks))).into_iter() }
+    let narrow = room(look, main) < HALVES;
+    let ends = ends(look, narrow, request, need, name, (given, held, speaks));
+    { Some(ends).into_iter() }
         .chain(last.map(|last| said(look, last)))
         .chain([line.key("action-line")])
         .chain(error)
@@ -167,6 +172,7 @@ fn answer(look: &Look, main: &Main, request: &str, need: &Need, name: &str) -> V
 /// place of one that goes. `given`: there are words, which go along; `held`: why nothing goes now.
 fn ends(
     look: &Look,
+    narrow: bool,
     request: &str,
     need: &Need,
     name: &str,
@@ -206,8 +212,9 @@ fn ends(
             .trailing(&icons::EXTERNAL)
             .help(link.href.as_str())
             .build(look.paint());
-        // In a narrow window its name gets the room that "Done" does not need.
-        { button.grow(1.0).min_w(0.0) }
+        // In a narrow window its name gets the room that "Done" does not need: how much each takes
+        // goes by these shares alone, not by its words.
+        { button.grow(if narrow { 2.0 } else { 1.0 }).min_w(0.0) }
             .key("action-link")
             .on_press(once_still(move |app: &mut App, tx: &mut Tx| {
                 crate::about_view::open_link(app, &href, tx);

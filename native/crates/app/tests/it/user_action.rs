@@ -415,13 +415,36 @@ fn what_is_pressed_and_written_stays_in_sight() {
         let mut runtime = scene_in(name, size, || scenes::NOW);
         let keys = ["action-done", ANSWER, "answer"];
         let before = keys.map(|key| whole(&runtime, key));
+        // Nor are the names of the buttons cut.
+        for button in ["/action-done/", "/action-link/"] {
+            let names = runtime.elements().into_iter().filter(|one| {
+                one.path.contains(button) && one.text.as_ref().is_some_and(|text| !text.is_empty())
+            });
+            let cut: Vec<bool> = names.map(|one| one.text_cut).collect();
+            assert!(!cut.contains(&true), "{name} {size:?}: {button}");
+            let is_there = button == "/action-done/" || name != "action-plain-open";
+            assert_eq!(!cut.is_empty(), is_there, "{name} {size:?}: {button}");
+        }
         let words = shown(&runtime, "pill-more").expect("the words");
         if size.1 > 800.0 {
             // All of it but what lies under the border.
             let hidden = words.rect[3] - words.visible[3];
             assert!(hidden <= 2.0, "{name} {size:?}: {hidden}");
+            // The group of the words lies under the pill's border with its empty rim. What is read
+            // in it is whole.
             let need = main_of(&runtime).to_do_in_pill().expect("a need").1.key;
-            whole(&runtime, &format!("action:{need}"));
+            let inside = format!("/action:{need}/");
+            let read = runtime.elements().into_iter().filter(|one| {
+                let has_words = one.text.as_ref().is_some_and(|text| !text.is_empty());
+                !one.exiting && has_words && one.path.contains(&inside)
+            });
+            let read: Vec<ElementInfo> = read.collect();
+            assert!(read.iter().any(|one| one.text.as_deref() == Some(MOVE)));
+            for one in read {
+                let mut sides = one.rect.iter().zip(one.visible);
+                let seen = sides.all(|(side, seen)| (side - seen).abs() < 0.01);
+                assert!(seen, "{name} {size:?}: {one:?}");
+            }
         }
         runtime.update(|_, tx| tx.scroll_to_instant("pill-more", 0.0, 60.0));
         settle(&mut runtime);
@@ -667,16 +690,20 @@ fn a_closed_one_makes_way_for_what_an_agent_asks() {
                 "action-open"
             });
             if by_hand {
+                // The arrow leads past it. One that comes later would go first at once.
+                if behind {
+                    comes(&mut runtime, asks);
+                }
                 rest(&mut runtime);
                 runtime.click("ask-after");
                 settle(&mut runtime);
             } else {
                 write(&mut runtime, "There is");
+                if behind {
+                    comes(&mut runtime, asks);
+                }
             }
-            if behind {
-                comes(&mut runtime, asks);
-                assert!(asked(&runtime).is_some(), "{case}");
-            }
+            assert!(asked(&runtime).is_some(), "{case}");
             rest(&mut runtime);
             runtime.click("pill-line");
             settle(&mut runtime);
