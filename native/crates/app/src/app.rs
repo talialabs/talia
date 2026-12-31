@@ -143,6 +143,7 @@ pub mod outside;
 pub mod own_page;
 mod own_sign_in;
 mod page_room;
+pub(crate) mod page_turns;
 pub mod pages;
 pub mod palette;
 pub(crate) mod palette_rest;
@@ -513,6 +514,7 @@ pub struct App {
     pub(crate) answering: Option<String>,
     /// What the next drawing moves although nobody pressed anything.
     pub(crate) news: news::News,
+    pub(crate) page_turns: page_turns::PageTurns,
     pub(crate) rows: talia_native_parts::list::Rows,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
@@ -684,8 +686,6 @@ pub struct Main {
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
     pub(crate) corner_room: std::cell::Cell<f32>,
-    /// A new thread has taken the place of another page since the last drawing.
-    pub(crate) begun: std::cell::Cell<bool>,
     /// As last drawn: the dialog in front of the window.
     pub(crate) front: std::cell::Cell<Front>,
     /// As last drawn: a menu or a list lies over the window.
@@ -1101,6 +1101,7 @@ impl App {
             pressed_at: [None, None],
             answering: None,
             news: news::News::default(),
+            page_turns: page_turns::PageTurns::default(),
             rows: talia_native_parts::list::Rows::default(),
             network: None,
             dragging: drag::State::default(),
@@ -2285,7 +2286,6 @@ impl Main {
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             corner_room: std::cell::Cell::new(0.0),
-            begun: std::cell::Cell::new(false),
             front: std::cell::Cell::default(),
             listed_over: std::cell::Cell::default(),
             actions_open: false,

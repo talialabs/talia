@@ -180,6 +180,7 @@ mod own_place;
 mod page_files;
 mod page_jump;
 mod page_panel;
+mod page_turns;
 mod pages;
 mod palette;
 mod palette_rest;
