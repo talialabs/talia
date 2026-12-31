@@ -52,14 +52,22 @@ fn apart(runtime: &Runtime<App>, key: &str) -> Vec<(String, [f32; 4], bool)> {
     words
 }
 
+/// A narrow page shows the list of runs until one is pressed.
+fn open_run(runtime: &mut Runtime<App>, size: (f32, f32)) {
+    if size == NARROW {
+        runtime.click("workflow-row-run:r-ship");
+        settle(runtime);
+    }
+}
+
 #[test]
 fn a_step_of_hours_leaves_its_state_readable() {
     let named = |name: &str| {
         let mut run = talia_native::workflows_scenes::ship();
         let last = &mut run["steps"][3];
         last["name"] = name.into();
-        // Ten days ago, as a run that was left.
-        last["startedAt"] = "2020-01-01T00:00:00.000Z".into();
+        // Ten days before the scenes' `NOW`, as a run that was left: a time with each of its parts.
+        last["startedAt"] = "2026-12-11T05:32:10.000Z".into();
         run
     };
     let long = "look-over-all-that-changed-in-the-catalogue-of-lamps";
@@ -71,18 +79,13 @@ fn a_step_of_hours_leaves_its_state_readable() {
                 talia_native::workflows_scenes::page(app, false, Some(("r-ship", run)));
             });
             settle(&mut runtime);
-            if size == NARROW && runtime.find("workflow-row-r-ship").is_some() {
-                runtime.click("workflow-row-r-ship");
-                settle(&mut runtime);
-            }
+            open_run(&mut runtime, size);
             let said = apart(&runtime, &format!("workflow-step:{name}"));
             let of = |words: &str| said.iter().find(|one| one.0.contains(words));
             let state = of("working").expect("its state");
             assert!(!state.2, "the state is whole: {said:?}");
-            let time = said
-                .iter()
-                .find(|one| one.0.ends_with('s') && one.0.contains("h "));
-            assert!(!time.expect("its time").2, "the time is whole: {said:?}");
+            let time = of("246h 27m 50s").unwrap_or_else(|| panic!("its time: {said:?}"));
+            assert!(!time.2, "the time is whole: {said:?}");
         }
     }
 }
@@ -91,10 +94,7 @@ fn a_step_of_hours_leaves_its_state_readable() {
 fn what_a_step_came_to_gives_way_before_its_name() {
     for size in [WIDE, NARROW] {
         let mut runtime = sized("workflows", size);
-        if runtime.find("workflow-step:fix-links").is_none() {
-            runtime.click("workflow-row-r-ship");
-            settle(&mut runtime);
-        }
+        open_run(&mut runtime, size);
         let said = apart(&runtime, "workflow-step:fix-links");
         let of = |words: &str| said.iter().find(|one| one.0.contains(words)).expect("said");
         assert!(!of("fix-links").2 && of("Two links").2, "{said:?}");
