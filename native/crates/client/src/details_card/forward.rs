@@ -503,7 +503,7 @@ fn lsof_owner(output: &str, client: SocketAddr, listener: SocketAddr) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::routes::Route;
+    use crate::Route;
     use crate::store::Session;
     use crate::store::keys::Gate;
     use crate::transport::Trust;
@@ -577,13 +577,17 @@ mod tests {
             () = gave_up(&connection) => panic!("it is there"),
             () = std::future::ready(()) => {}
         }
-        drop(program);
         // There is no connection to the server, and none comes.
         let gate = Gate::by(way_to(&listener), Vec::new(), Trust::default());
         let server = Arc::new(Server { keys: gate.keys() });
         let began = tokio::time::Instant::now();
-        serve(server, connection, client, address, 3000).await;
-        assert!(began.elapsed() < CONNECT_TIMEOUT);
+        let goes = async {
+            // Whose it is has been looked up by then.
+            tokio::time::sleep(FIRST_WAIT).await;
+            drop(program);
+        };
+        tokio::join!(serve(server, connection, client, address, 3000), goes);
+        assert!((FIRST_WAIT..CONNECT_TIMEOUT).contains(&began.elapsed()));
     }
 
     fn end(port: u16) -> SocketAddr {
