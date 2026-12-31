@@ -6,7 +6,7 @@
 //! is to be seen asks ([`News::ask`]), and in the drawing that follows the window holds
 //! everything still ([`News::window`]) but the places that asked ([`News::moves`]).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use rune::{Anim, El, Tx};
 
@@ -15,6 +15,7 @@ use rune::{Anim, El, Tx};
 pub struct News<P> {
     asked: RefCell<Vec<P>>,
     drawing: RefCell<Vec<P>>,
+    held: Cell<bool>,
 }
 
 impl<P> Default for News<P> {
@@ -22,6 +23,7 @@ impl<P> Default for News<P> {
         Self {
             asked: RefCell::default(),
             drawing: RefCell::default(),
+            held: Cell::default(),
         }
     }
 }
@@ -40,9 +42,28 @@ impl<P: PartialEq> News<P> {
         }
     }
 
-    /// A drawing begins: what was asked for is for this one.
+    /// The window begins to draw itself: what was asked for is for this drawing. Rune may begin it
+    /// several times before it shows it, as a list learns how high its new rows are: each of them
+    /// has all that was asked for, until it is [`over`].
+    ///
+    /// [`over`]: Self::over
     pub fn begin(&self) {
-        self.drawing.replace(self.asked.take());
+        self.drawing
+            .borrow_mut()
+            .append(&mut self.asked.borrow_mut());
+    }
+
+    /// The window hears what is new, so the last drawing is over: call it first of all in what the
+    /// host polls, which comes before each new one.
+    pub fn over(&self) {
+        self.drawing.borrow_mut().clear();
+        self.held.set(false);
+    }
+
+    /// This drawing lands at once, also what a press or a key changed in it: what the person sent
+    /// stands where it belongs from its first moment. The places that asked still move.
+    pub fn hold(&self) {
+        self.held.set(true);
     }
 
     /// Whether `place` asked to move in this drawing.
@@ -51,12 +72,14 @@ impl<P: PartialEq> News<P> {
         self.drawing.borrow().contains(place)
     }
 
-    /// The whole window: in a drawing that news move, all of it lands at once but what [`moves`].
+    /// The whole window: in a drawing that news move, or that is held ([`hold`]), all of it lands
+    /// at once but what [`moves`].
     ///
+    /// [`hold`]: Self::hold
     /// [`moves`]: Self::moves
     #[must_use]
     pub fn window(&self, window: El) -> El {
-        if self.drawing.borrow().is_empty() {
+        if self.drawing.borrow().is_empty() && !self.held.get() {
             window
         } else {
             window.instant_changes()

@@ -215,12 +215,7 @@ impl Look {
                 lit: None,
             };
         }
-        let [over, held] = if paint.kit.dark {
-            [values::FILL_HOVER_DARK, values::FILL_ACTIVE_DARK]
-        } else {
-            [values::FILL_HOVER, values::FILL_ACTIVE]
-        }
-        .map(|share| paint.words.alpha(share));
+        let [over, held] = paint.grounds();
         let plain = Color::TRANSPARENT;
         let through = |color: Color| color.alpha(values::FILLED_HOVER);
         let [rest, over, held] = match self.variant {

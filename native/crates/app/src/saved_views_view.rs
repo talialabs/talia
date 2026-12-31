@@ -2,16 +2,17 @@
 //! Each takes the page as `V`: a page puts [`button`] among its controls, [`menu`] into the same
 //! tree and [`dialog`] over the window.
 
-use rune::{Color, El, Icon, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Align, Color, El, Side, TextEdit, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::saved_views::view_name_error;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
 
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
-use crate::floats::Floats as _;
 use crate::icons;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pane_view;
 
@@ -70,32 +71,6 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
     pane_view::opens(main, BUTTON, button)
 }
 
-fn line(look: &Look, key: String, sign: Option<&'static Icon>, words: &str, color: Color) -> El {
-    row()
-        .key(key)
-        .role("menuitem")
-        .focusable(true)
-        .label(words.to_owned())
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(
-            el().w(14.0)
-                .children(sign.map(|sign| icon(sign, 14.0).color(color))),
-        )
-        .child(
-            text(words.to_owned())
-                .font(SMALL)
-                .color(color)
-                .truncate()
-                .min_w(0.0)
-                .grow(1.0),
-        )
-}
-
 /// The views and what is done with them, while the menu is open; with what closes it.
 pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
     if !V::menu_open(main) {
@@ -112,42 +87,40 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
             };
             let id = view.id.clone();
             let key = format!("view:{}", view.name);
-            line(look, key, Some(sign), &view.name, look.text)
+            let row = Row::new(&view.name).icon(sign);
+            row.build(look.paint())
+                .key(key)
                 .on_press(move |app: &mut App| act(app, |main| main.apply_view::<V>(&id)))
         })
         .collect();
     if !rows.is_empty() {
-        rows.push(el().key("view-rule").h(1.0).w_full().fill(look.line));
+        rows.push(menu::separator(look.paint()).key("view-rule"));
     }
-    let save = line(
-        look,
-        "view-save".to_owned(),
-        Some(&icons::PLUS),
-        "Save current view…",
-        look.text,
+    let save = Row::new("Save current view…").icon(&icons::PLUS);
+    rows.push(
+        save.build(look.paint())
+            .key("view-save")
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                act(app, |main| main.name_view::<V>(false));
+                tx.focus_when_shown(VIEW_NAME, true);
+            }),
     );
-    rows.push(save.on_press(|app: &mut App, tx: &mut Tx| {
-        act(app, |main| main.name_view::<V>(false));
-        tx.focus_when_shown(VIEW_NAME, true);
-    }));
     if let Some((_, modified)) = chosen {
+        let line = |row: Row, key: &str| row.inset().build(look.paint()).key(key.to_owned());
         if modified {
-            let key = "view-update".to_owned();
             rows.push(
-                line(look, key, None, "Update saved view", look.text)
+                line(Row::new("Update saved view"), "view-update")
                     .on_press(|app: &mut App| act(app, Main::update_view::<V>)),
             );
         }
-        let key = "view-rename".to_owned();
-        rows.push(line(look, key, None, "Rename view…", look.text).on_press(
+        rows.push(line(Row::new("Rename view…"), "view-rename").on_press(
             |app: &mut App, tx: &mut Tx| {
                 act(app, |main| main.name_view::<V>(true));
                 tx.focus_when_shown(VIEW_NAME, true);
             },
         ));
-        let key = "view-delete".to_owned();
         rows.push(
-            line(look, key, None, "Delete view", look.failed)
+            line(Row::new("Delete view").destroys(), "view-delete")
                 .on_press(|app: &mut App| act(app, Main::delete_view::<V>)),
         );
     }
@@ -156,28 +129,18 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
         pane_view::way_back(main, BUTTON),
         |app: &mut App| act(app, V::close_menu),
     );
-    let list = col()
+    let at = At {
+        anchor: pane_view::way_back(main, BUTTON),
+        side: Side::Bottom,
+        align: Align::End,
+    };
+    let list = menu::menu::<App>(look.paint(), at, 420.0, rows)
         .key("views-menu")
-        .surface("menu")
-        .focus_group()
         .label(V::WORDS.saved)
         .w(250.0)
-        .max_h(420.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .padding(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| act(app, V::close_menu))
-        .children(rows)
-        .anchored(
-            pane_view::way_back(main, BUTTON),
-            Side::Bottom,
-            rune::Align::End,
-            4.0,
+        .closes_to(
+            |app: &mut App| act(app, V::close_menu),
+            Opener::Pane(BUTTON),
         );
     Some([scrim, list])
 }

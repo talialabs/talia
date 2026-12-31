@@ -25,7 +25,7 @@ use serde_json::value::RawValue;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-pub use diagnosis::{SIGN_IN, awaiting, countdown, headline, in_short};
+pub use diagnosis::{SIGN_IN, awaiting, countdown, headline, in_short, meanwhile};
 pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;

@@ -58,6 +58,11 @@ impl Place {
         })
     }
 
+    /// Not a service that somebody runs themselves, which may be off as any machine.
+    pub(super) fn is_talias(&self) -> bool {
+        self.service == BUILT_IN[0].1
+    }
+
     /// What is kept for one place is never read for another.
     pub(super) fn name(&self) -> String {
         format!("{} {} {}", self.service, self.sign_in, self.client)

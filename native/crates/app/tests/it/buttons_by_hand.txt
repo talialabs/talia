@@ -164,8 +164,6 @@ usage_rest_view.rs 3
 usage_segment_view.rs 1
 usage_view.rs 8
 viewer_view.rs 2
-voice_device_view.rs 1
-voice_engines_view.rs 1
 voice_page_view.rs 1
 warnings_view.rs 1
 ways_view.rs 5

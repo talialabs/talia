@@ -803,7 +803,9 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     } else {
         ("side-send", send_words, &icons::SEND)
     };
-    let (fill, ink) = if can {
+    // As the thread's own: it keeps its look until Stop takes its place.
+    let starts = !written && connected && main.is_starting_turn(thread);
+    let (fill, ink) = if can || starts {
         (look.text, look.raised)
     } else {
         (look.code, look.muted)
