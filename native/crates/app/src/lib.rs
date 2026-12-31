@@ -1333,12 +1333,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             corner_view::buttons(look, main, width, expanded)
                 .map(|buttons| app.page_turns.panes(under(buttons))),
         )
-        // There without it too: it renames nothing when it comes and goes.
+        // There without it too: it renames nothing when it comes and goes. With a key, or its own
+        // name went by what stands before it, and it counted as new when the card closes.
         .child(if low {
             let rail = sidebar::low(main, app.look(app.chrome_dark(dark)));
             if covered { rail.inert() } else { rail }
         } else {
-            el().absolute(0.0, 0.0).size(0.0, 0.0)
+            el().key("sidebar-shown").absolute(0.0, 0.0).size(0.0, 0.0)
         })
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
