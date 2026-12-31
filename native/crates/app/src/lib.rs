@@ -1322,11 +1322,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(viewer.take_if(|_| !over_all))
         .children(settings.is_none().then(settings_page::away))
         .children(usage.is_none().then(usage_view::away))
-        .child(
-            app.page_turns
-                .covers(settings.into_iter().chain(usage).flatten()),
-        )
-        .child(app.page_turns.applied())
+        .child(app.page_turns.covers(settings.or(usage)))
         .children(viewer)
         // It is no thread's: it stays where the settings come, over them.
         .children(add_project::overlay(app, look, main))

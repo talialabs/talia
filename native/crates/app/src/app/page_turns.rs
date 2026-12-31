@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher, Hash};
 use std::rc::Rc;
 
-use rune::{El, Transition, Tx, el};
+use rune::{Anim, El, Transition, Tx, el};
 use talia_native_client::tabs::{Layout, Pane, Tab};
 
 use super::beside::Shown;
@@ -110,9 +110,9 @@ impl PageTurns {
         self.now.replace(now);
     }
 
-    /// To be put into the window: it is new there with every drawing that has other pages, and
-    /// Rune tells it only of the one that it keeps.
-    pub(crate) fn applied(&self) -> El {
+    /// It is new in the window with every drawing that has other pages, and Rune tells it only of
+    /// the one that it keeps.
+    fn applied(&self) -> El {
         let now = self.now.borrow().clone();
         let last = Rc::clone(&self.last);
         el().key(format!("pages-{:x}", page(&now)))
@@ -135,10 +135,15 @@ impl PageTurns {
     }
 
     /// The place of the settings and the usage, which is there without them too: what it gains and
-    /// loses can land at once only while it stays.
-    pub(crate) fn covers(&self, shown: impl IntoIterator<Item = El>) -> El {
-        let place = el().key("covers").absolute(0.0, 0.0).w_full().h_full();
-        at_once(self.cover.get(), place.children(shown))
+    /// loses can land at once only while it stays. Empty it has no size, from the first drawing on.
+    pub(crate) fn covers(&self, shown: Option<[El; 2]>) -> El {
+        let place = el().key("covers").absolute(0.0, 0.0);
+        let place = match shown {
+            Some(shown) => place.w_full().h_full().children(shown),
+            None => place.size(0.0, 0.0),
+        };
+        let place = place.frame_motion(Anim::INSTANT).child(self.applied());
+        at_once(self.cover.get(), place)
     }
 
     /// The column with a thread's details, which comes and goes with its thread at once, and in the

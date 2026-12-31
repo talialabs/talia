@@ -20,12 +20,12 @@ fn half(runtime: &Runtime<App>) -> Vec<String> {
         .collect()
 }
 
-/// The conversation goes on fading under what is not there yet.
-fn fades(runtime: &mut Runtime<App>, way: &str) {
+/// This part of the conversation goes on fading under what is not there yet.
+fn fades(runtime: &mut Runtime<App>, part: &str, way: &str) {
     runtime.frame(FRAME);
     let going = half(runtime);
     assert!(
-        going.iter().any(|path| path.contains("rows")),
+        going.iter().any(|path| path.contains(part)),
         "{way}: {going:?}"
     );
     settle(runtime);
@@ -78,20 +78,21 @@ fn a_thread_in_memory_stands_at_once() {
     }
 }
 
-/// Rune draws again for the same press when the keyboard comes into the message field, and when the
-/// height of an open question is another one.
+/// With the keyboard on another control, and with a question that is open.
 #[test]
-fn a_thread_stands_at_once_when_the_press_is_drawn_twice() {
+fn a_thread_stands_at_once_and_has_the_keyboard() {
     for shown in ["light", "question"] {
         let mut runtime = on_a_new_thread(shown);
         runtime.key(KeyEvent::from(Key::Tab));
         settle(&mut runtime);
-        assert!(!has_keyboard(&runtime).ends_with("/message"), "{shown}");
+        let held = has_keyboard(&runtime);
+        assert!(!held.contains("/message/"), "{shown}: {held:?}");
         runtime.click("t1/card");
         stands(&mut runtime, "/rows", shown);
         assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
         if shown == "light" {
-            assert!(has_keyboard(&runtime).ends_with("/message"));
+            let held = has_keyboard(&runtime);
+            assert!(held.contains("/message/"), "{held:?}");
         }
     }
 }
@@ -118,13 +119,15 @@ fn a_thread_stands_at_once_beside_a_panel_that_changes_too() {
     assert_eq!(going.iter().find(here), None);
 }
 
-/// Its first time there may be nothing in it yet, and again after it was closed.
+/// Its first time there may be nothing in it yet, and again after it was closed. Rune draws the way
+/// back to the conversation twice, as it does a new thread by its key and one provider: these are
+/// red where the page is noted while drawing.
 #[test]
 fn a_tab_that_was_shown_stands_at_once_until_it_is_closed() {
     let mut runtime = scene("tabs");
     let (talk, file) = (tab(&runtime, 0), tab(&runtime, 2));
     runtime.click(&file);
-    fades(&mut runtime, "the first time");
+    fades(&mut runtime, "composer", "the first time");
     runtime.click(&talk);
     stands(&mut runtime, "/rows", "the conversation");
     runtime.click(&file);
@@ -141,8 +144,8 @@ fn a_tab_that_was_shown_stands_at_once_until_it_is_closed() {
     runtime.click(&tab(&runtime, 0));
     settle(&mut runtime);
     press(&mut runtime, 't', true);
+    fades(&mut runtime, "composer", "after it was closed");
     assert!(main_of(&runtime).held().is_some(), "it is back");
-    fades(&mut runtime, "after it was closed");
 }
 
 /// Under the palette, which goes in its own way.
@@ -163,7 +166,7 @@ fn a_thread_that_still_loads_has_the_old_page_going_under_it() {
     runtime.click("t4/card");
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
     assert!(main_of(&runtime).thread().is_none());
-    fades(&mut runtime, "t4");
+    fades(&mut runtime, "rows", "t4");
 }
 
 #[test]
@@ -179,7 +182,8 @@ fn the_settings_come_and_go_at_once() {
 
 #[test]
 fn a_page_of_the_settings_takes_the_place_of_another_at_once() {
-    let mut runtime = scene("settings-providers");
+    // Wide enough for the list of the pages beside the page.
+    let mut runtime = crate::scene_in("settings-providers", (1720.0, 900.0), || scenes::NOW);
     for page in ["nav-threads", "nav-general", "nav-providers"] {
         runtime.click(page);
         stands(&mut runtime, "/settings", page);
@@ -209,4 +213,46 @@ fn the_settings_fade_over_a_thread_that_still_loads() {
     };
     assert!(of("settings"), "{going:?}");
     assert!(!of("main-column"), "{going:?}");
+}
+
+/// The place of the settings is as large as the window, and there without them too.
+#[test]
+fn a_press_reaches_what_was_under_the_settings_as_soon_as_they_close() {
+    let mut runtime = scene("light");
+    let [x, y, wide, high] = {
+        let all = runtime.elements();
+        let there = all.iter().find(|one| one.path.ends_with("/model"));
+        there.expect("a button").rect
+    };
+    let (x, y) = (x + wide / 2.0, y + high / 2.0);
+    let on_top = |runtime: &Runtime<App>| {
+        let hit = runtime.element_at(x, y);
+        hit.map(|hit| hit.path().to_owned()).unwrap_or_default()
+    };
+    assert!(!on_top(&runtime).contains("/covers"));
+    let menu = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| !one.exiting && ["menu", "listbox", "dialog"].contains(&one.role))
+    };
+    for loads in [false, true] {
+        runtime.click("open-settings");
+        settle(&mut runtime);
+        assert!(on_top(&runtime).contains("/settings"));
+        if loads {
+            // They fade over it, and take nothing any more.
+            runtime.click("t4/card");
+        } else {
+            runtime.key(KeyEvent::from(Key::Escape));
+        }
+        runtime.frame(FRAME);
+        let on_it = on_top(&runtime);
+        assert!(!on_it.contains("/covers"), "{loads}: {on_it}");
+        assert!(!menu(&runtime));
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert!(menu(&runtime), "{loads}: the press opens its list");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+    }
 }

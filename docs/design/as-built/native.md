@@ -1074,8 +1074,8 @@ task).
   one press and keeps the last drawing, so what the window has is noted by an element that is mounted with it, never while drawing. The
   palette and the menus keep their own fade over it, and a pane that comes beside another still slides. A thread that still loads, and a tab
   beside a conversation that is opened for the first time or again after it was closed, has the page before it fading as Rune does it: its
-  pane would else be blank until the server has answered. The settings and the usage are in a place of their own (`covers`), which stays: only
-  so can they go at once. Left for a thread that still loads, they fade.
+  pane would else be blank until the server has answered. The settings and the usage are in a place of their own (`covers`), which stays and has no
+  size while it is empty: only so can they go at once. Left for a thread that still loads, they fade.
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
