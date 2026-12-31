@@ -4530,12 +4530,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   GStreamer goes to the places it wants. From an address it read a small file with its index at the end whole first. When
   a part cannot be had GStreamer takes it for the end of the file, so `Parts` remembers it and the clip says "failed".
 - A file that is written anew while its thread is open is not read from two states. Each part has to say the same size and
-  state (`x-talia-file-revision`, which the relay passes on, else `ETag`) and the same `Last-Modified` as the first, and at each press on play the file is asked for once more.
+  state (`x-talia-file-revision`, which the relay passes on, else `ETag`) and the same `Last-Modified` as the first, and at each press on play its beginning is asked for once more.
+  Of this computer's own server, and of files the relay cannot keep, that asks the server. What the relay keeps it answers itself for up to 50
+  minutes (`SURE`): a film that is there whole plays as it was, and else the first missing part says that it is another one.
   Where the server does not say the state, the first 16 KiB and, where they are here, the last are compared: a file of the same
   size with both alike is taken for the same. Another one is opened anew from its beginning (`Clip::changed`), with "Loading…"
   until its picture is there. If that changes again, somebody is writing it, and the player reads the address itself.
-- Of a video that was started, what is read on and on past 464 KiB comes in one answer. Part by part, a server at 62 ms whose files the relay cannot keep would
-  give 12 Mbit/s at most.
+- Of a video that was started, what is read on and on past 464 KiB comes in answers of 8 MiB. Part by part, a server at 62 ms whose files the relay cannot keep
+  gave 10 Mbit/s of 20. An answer goes on over sound that lies between the pictures (`NEAR`): with sound in pieces of a second each
+  one was broken off and asked for anew. Each answer says the state of the file; one that is overwritten in place
+  within an answer is not noticed before the next.
 - What it asks for: 16 KiB, which the relay has from its own first question, then 64 KiB more and, at the same time, the
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:

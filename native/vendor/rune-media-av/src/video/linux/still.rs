@@ -208,6 +208,12 @@ fn is_too_large((width, height): (u32, u32)) -> bool {
     u64::from(width) * u64::from(height) > MOST_PIXELS
 }
 
+/// talia: the player brings light that a screen does not have, and colours of a wider range, into what
+/// the window shows. That is not done here, and the colours would jump when the film begins.
+fn is_for_the_player(transfer: Transfer, gamut: ColorGamut) -> bool {
+    !matches!(transfer, Transfer::Bt709 | Transfer::Srgb) || gamut != ColorGamut::Srgb
+}
+
 /// talia: how many pixels of a picture of `size`, across and down, are one of what is kept of it,
 /// so that it is not smaller than shown in a room of `most`.
 fn shrinks_by((width, height): (u32, u32), most: (u32, u32)) -> u32 {
@@ -295,10 +301,7 @@ pub fn first_picture(
     if is_too_large(size) {
         return Err("its pictures are too large".into());
     }
-    // The player brings light that a screen does not have, and colours of a wider range, into what the
-    // window shows. That is not done here, and the colours would jump when the film begins.
-    let is_plain = matches!(caps.color.transfer, Transfer::Bt709 | Transfer::Srgb);
-    if caps.has_colorimetry && !(is_plain && caps.color.gamut == ColorGamut::Srgb) {
+    if caps.has_colorimetry && is_for_the_player(caps.color.transfer, caps.color.gamut) {
         return Err("its colours are for the player".into());
     }
     // A file that does not say is taken for BT.709, by the player too.
@@ -351,6 +354,17 @@ mod tests {
         let red: Vec<u8> = small.chunks_exact(4).map(|px| px[0]).collect();
         assert_eq!(red, [20, 35, 65, 80]);
         assert!(small.chunks_exact(4).all(|px| px[1..] == [0, 100, 255]));
+    }
+
+    #[test]
+    fn light_and_colours_that_only_the_player_maps_are_refused() {
+        for transfer in [Transfer::Bt709, Transfer::Srgb] {
+            assert!(!is_for_the_player(transfer, ColorGamut::Srgb));
+            assert!(is_for_the_player(transfer, ColorGamut::Bt2020));
+        }
+        for transfer in [Transfer::Pq, Transfer::Hlg, Transfer::Linear] {
+            assert!(is_for_the_player(transfer, ColorGamut::Srgb));
+        }
     }
 
     #[test]

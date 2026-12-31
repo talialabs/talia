@@ -128,7 +128,7 @@ impl Film {
                 stream,
             })
         };
-        film.look_for(reads, waker);
+        film.look_for(reads, waker, LOOKS, Instant::now);
         Some(film)
     }
 
@@ -138,6 +138,8 @@ impl Film {
         &self,
         reads: impl FnOnce() -> Option<Found> + Send + 'static,
         waker: Option<Waker>,
+        every: Duration,
+        clock: impl Fn() -> Instant + Send + 'static,
     ) {
         let look = Arc::clone(&self.look);
         let (tell, told) = channel();
@@ -149,11 +151,11 @@ impl Film {
                     let _late = tell.send(reads());
                 });
             let mut silence = Silence {
-                since: Instant::now(),
+                since: clock(),
                 came: 0,
             };
             let found = loop {
-                match told.recv_timeout(LOOKS) {
+                match told.recv_timeout(every) {
                     Ok(found) => break found,
                     Err(RecvTimeoutError::Disconnected) => break None,
                     Err(RecvTimeoutError::Timeout) => {}
@@ -162,7 +164,7 @@ impl Film {
                     return;
                 }
                 let came = look.wish.came.load(Ordering::Relaxed);
-                if silence.is_over(Instant::now(), came) {
+                if silence.is_over(clock(), came) {
                     look.wish.wanted.store(false, Ordering::Relaxed);
                     break None;
                 }
@@ -555,11 +557,35 @@ mod tests {
         let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
         let (woken, wakes) = channel();
         let waker: Waker = Arc::new(move || woken.send(()).expect("somebody waits"));
-        film.look_for(|| panic!("as a decoder may"), Some(waker));
+        let decodes = || panic!("as a decoder may");
+        film.look_for(decodes, Some(waker), LOOKS, Instant::now);
         wakes.recv().expect("it is told");
         assert!(matches!(film.look.found.get(), Some(None)));
         let _said = film.state();
         assert!(film.there().is_some());
+    }
+
+    #[test]
+    fn a_decoder_that_never_comes_back_leaves_the_video_to_the_player() {
+        let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
+        let (woken, wakes) = channel();
+        let waker: Waker = Arc::new(move || woken.send(()).expect("somebody waits"));
+        let (ends, hangs) = channel::<()>();
+        let decodes = move || {
+            let _until_the_test_is_over = hangs.recv();
+            None
+        };
+        // Ten seconds pass between two looks.
+        let looks = std::sync::atomic::AtomicU32::new(0);
+        let start = Instant::now();
+        let clock = move || start + looks.fetch_add(1, Ordering::Relaxed) * 10 * LOOKS;
+        film.look_for(decodes, Some(waker), Duration::ZERO, clock);
+        wakes.recv().expect("it is told");
+        assert!(matches!(film.look.found.get(), Some(None)));
+        assert!(!film.look.wish.wanted.load(Ordering::Relaxed));
+        let _said = film.state();
+        assert!(film.there().is_some());
+        drop(ends);
     }
 
     #[test]

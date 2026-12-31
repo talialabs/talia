@@ -17,6 +17,12 @@ const BLOCK: u64 = 16 * 1024;
 const LEAST: u64 = 4 * BLOCK;
 /// One that goes on after another part is twice as long as that, up to this.
 const LONGEST: u64 = 16 * BLOCK;
+/// Of a video that plays so much comes in one answer. With each its server says the state of the
+/// file again, which one that is written while it plays may have changed.
+const ANSWER: u64 = 8 * 1024 * 1024;
+/// Where somebody reads on so far behind the place an answer has come to, it is read on until there:
+/// that takes no longer than another question. Sound lies between the pictures, and is here already.
+const NEAR: u64 = LONGEST;
 /// So much is held of what is read after the first parts, the latest. What was read before that is
 /// asked for again. The relay has a file of this machine near, and what it keeps of another one; of one
 /// that it cannot keep, as its server does not say which state the file is in, that costs the way there.
@@ -79,9 +85,9 @@ pub(super) struct Parts {
 struct Got {
     /// The first parts, which stay, and then the latest.
     parts: Vec<Part>,
-    /// Where one is read on and on, the rest of it comes in one answer: a server far away would else
-    /// be waited for before each part. With the place of its next byte.
-    goes_on: Option<(u64, Answer)>,
+    /// Where one is read on and on, more of it comes in one answer: a server far away would else be
+    /// waited for before each part. With the place of its next byte, also once it has ended.
+    goes_on: Option<(u64, Option<Answer>)>,
 }
 
 struct Relayed {
@@ -107,6 +113,17 @@ fn end((first, bytes): &Part) -> u64 {
 
 fn holding(got: &[Part], at: u64) -> Option<&Part> {
     got.iter().find(|part| (part.0..end(part)).contains(&at))
+}
+
+/// How much is here without a gap up to `at`, as far as it matters.
+fn run_before(got: &[Part], at: u64) -> u64 {
+    let mut from = at;
+    while at - from < LONGEST
+        && let Some(part) = from.checked_sub(1).and_then(|last| holding(got, last))
+    {
+        from = part.0;
+    }
+    at - from
 }
 
 impl Parts {
@@ -219,17 +236,18 @@ impl Parts {
         Some(part.1[from..until].to_vec())
     }
 
-    /// The bytes from `first` to `last`. With `on` the ones after them are asked for too.
+    /// The bytes from `first` to `last`, of which some before may come too, and the last may not. With
+    /// `on` the ones after them are asked for as well.
     fn part(
         &self,
         first: u64,
         last: u64,
         on: bool,
-        goes_on: &mut Option<(u64, Answer)>,
-    ) -> io::Result<Vec<u8>> {
+        goes_on: &mut Option<(u64, Option<Answer>)>,
+    ) -> io::Result<Part> {
         let part = self.had(first, last, on, goes_on);
         match &part {
-            Ok(bytes) => {
+            Ok((_, bytes)) => {
                 (self.read).fetch_add(bytes.len() as u64, Ordering::Relaxed);
                 self.broke.store(false, Ordering::Relaxed);
             }
@@ -244,26 +262,36 @@ impl Parts {
         first: u64,
         last: u64,
         on: bool,
-        goes_on: &mut Option<(u64, Answer)>,
-    ) -> io::Result<Vec<u8>> {
-        let count = last + 1 - first;
-        if let Some((_, mut answer)) = goes_on.take_if(|(at, _)| *at == first)
-            && let Ok(bytes) = answer.take(count)
+        goes_on: &mut Option<(u64, Option<Answer>)>,
+    ) -> io::Result<Part> {
+        let near = goes_on.take_if(|(at, _)| (*at..=*at + NEAR).contains(&first));
+        // The next answer begins where that one ended, or what lies between would be asked for alone.
+        let start = near.as_ref().map_or(first, |(at, _)| *at);
+        let on = on || near.is_some();
+        if let Some((at, Some(mut answer))) = near
+            && at + answer.left > first
+            && let Ok(bytes) = answer.take((last + 1 - at).min(answer.left))
         {
-            *goes_on = (answer.left > 0).then_some((last + 1, answer));
-            return Ok(bytes);
+            let answer = Some(answer).filter(|answer| answer.left > 0);
+            *goes_on = Some((at + bytes.len() as u64, answer));
+            return Ok((at, bytes));
         }
         // Also where that one broke off.
-        let until = if on { self.told.size - 1 } else { last };
-        let mut answer = self.from.asked(first, until)?;
+        let until = if on {
+            last.max(start + ANSWER - 1).min(self.told.size - 1)
+        } else {
+            last
+        };
+        let mut answer = self.from.asked(start, until)?;
         if answer.told != self.told {
             return Err(stale());
         }
-        let bytes = answer.take(count)?;
-        if answer.left > 0 {
+        let bytes = answer.take(last + 1 - start)?;
+        if on {
+            let answer = Some(answer).filter(|answer| answer.left > 0);
             *goes_on = Some((last + 1, answer));
         }
-        Ok(bytes)
+        Ok((start, bytes))
     }
 }
 
@@ -325,9 +353,9 @@ impl ByteStream for Parts {
             let until = (offset + into.len() as u64)
                 .max(first + (2 * before).clamp(LEAST, LONGEST))
                 .min(next.min().unwrap_or(size));
-            let on = before >= LONGEST && self.from.wish.started.load(Ordering::Relaxed);
-            let part = self.part(first, until - 1, on, goes_on)?;
-            got.push((first, part));
+            let on =
+                run_before(got, first) >= LONGEST && self.from.wish.started.load(Ordering::Relaxed);
+            got.push(self.part(first, until - 1, on, goes_on)?);
             let held = |got: &[Part]| got.iter().map(|part| part.1.len() as u64).sum::<u64>();
             while got.len() > self.stays + 1 && held(&got[self.stays..]) > HELD {
                 got.remove(self.stays);
@@ -639,7 +667,8 @@ mod tests {
             assert_eq!(bytes, file[at..at + bytes.len()]);
         }
         let got = parts.got.lock().expect("parts");
-        assert!(got.goes_on.is_none(), "all of it came");
+        let rest = got.goes_on.as_ref().map(|(at, rest)| (*at, rest.is_some()));
+        assert_eq!(rest, Some((6_000_000, false)), "all of it came");
         let held: usize = got.parts.iter().map(|part| part.1.len()).sum();
         drop(got);
         assert!(held < 4_500_000, "{held}");
@@ -654,6 +683,95 @@ mod tests {
         assert_eq!(asked.lock().expect("notes").len(), before, "the beginning");
         assert!(parts.read_at(200_000, &mut bytes).is_ok());
         assert_eq!(asked.lock().expect("notes").len(), before + 1, "came anew");
+    }
+
+    /// All of a film, as whoever plays it reads it: sound that lies `apart` bytes from the next, a
+    /// little of it with each picture.
+    fn play(parts: &Parts, file: &[u8], apart: usize) {
+        let read = |at: usize, count: usize| {
+            let mut bytes = vec![0; count.min(file.len() - at)];
+            let mut done = 0;
+            while done < bytes.len() {
+                let some = parts.read_at((at + done) as u64, &mut bytes[done..]);
+                done += some.expect("a part");
+            }
+            assert!(bytes == file[at..at + done], "{at}");
+        };
+        for film in (0..file.len()).step_by(apart) {
+            for part in 0..10 {
+                read(film + part * apart / 10, apart / 10);
+                // The sound of that second lies at its end.
+                read(
+                    (film + apart - 20_000 + part * 2_000).min(file.len() - 1),
+                    2_000,
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sound_between_the_pictures_does_not_break_an_answer_off() {
+        let file: Vec<u8> = { (0..=250).cycle() }.take(20_000_000).collect();
+        for apart in [200_000, 1_000_000, 2_000_000] {
+            let (host, asked) = relay(file.clone());
+            let parts = open(host);
+            parts.from.wish.started.store(true, Ordering::Relaxed);
+            play(&parts, &file, apart);
+            let asked = asked.lock().expect("notes");
+            let long = asked
+                .iter()
+                .filter(|(first, last)| last - first > 1_000_000);
+            // Eight MB each.
+            assert_eq!(long.count(), 3, "{apart}: {asked:?}");
+            // And the sound of each second at most.
+            assert!(asked.len() <= 8 + file.len() / apart, "{apart}: {asked:?}");
+        }
+    }
+
+    #[test]
+    fn an_answer_that_breaks_off_in_the_middle_is_asked_for_again() {
+        let file: Vec<u8> = { (0..=250).cycle() }.take(6_000_000).collect();
+        let (whole, asked) = relay(file.clone());
+        // Between them, a line that gives no more than this of any answer.
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let host = listener.local_addr().expect("its address").to_string();
+        std::thread::spawn(move || {
+            let cuts = |mut socket: TcpStream, whole: &str| {
+                let mut there = TcpStream::connect(whole).expect("a relay");
+                let mut some = [0; 1024];
+                let count = socket.read(&mut some).expect("a question");
+                there.write_all(&some[..count]).expect("it is passed on");
+                let _gone = io::copy(&mut there.take(1_000_000), &mut socket);
+            };
+            for socket in listener.incoming() {
+                let whole = whole.clone();
+                std::thread::spawn(move || cuts(socket.expect("a connection"), &whole));
+            }
+        });
+        let parts = open(host);
+        parts.from.wish.started.store(true, Ordering::Relaxed);
+        play(&parts, &file, 6_000_000);
+        assert!(!parts.broke());
+        assert!(asked.lock().expect("notes").len() > 6);
+    }
+
+    #[test]
+    fn a_file_that_is_written_anew_while_it_plays_is_seen_with_the_next_answer() {
+        let (host, _, written) = relay_of(vec![1; 20_000_000], Some("1"));
+        let parts = open(host);
+        parts.from.wish.started.store(true, Ordering::Relaxed);
+        let mut at = 0;
+        let end = loop {
+            match parts.read_at(at, &mut [0; 100_000]) {
+                Ok(0) | Err(_) => break at,
+                Ok(some) => at += some as u64,
+            }
+            if at > 1_000_000 {
+                written.lock().expect("a file").1 = Some("2");
+            }
+        };
+        assert!(parts.changed());
+        assert!(end < 1_000_000 + ANSWER, "{end}");
     }
 
     #[test]
