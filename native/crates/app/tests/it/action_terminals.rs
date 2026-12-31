@@ -225,6 +225,45 @@ fn quick_presses_before_the_list_comes_share_a_terminal() {
     assert_eq!(last(&runtime), (one, true));
 }
 
+/// A command typed into a server that runs is worse than one terminal more.
+#[test]
+fn before_the_list_comes_nothing_is_typed_into_what_may_run() {
+    let run = |runtime: &mut Runtime<App>, action: &str| {
+        press(runtime, "actions");
+        press(runtime, action);
+        last(runtime)
+    };
+    let mut runtime = scene("actions");
+    // One that was opened by hand, where anything may have been typed.
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
+    settle(&mut runtime);
+    let by_hand = ids(&runtime);
+    let (dev, was_there) = run(&mut runtime, "run-action-0");
+    assert!(!was_there && !by_hand.contains(&dev), "{dev}");
+    // Another action does not go where the first may still run, and each finds its own again.
+    let (test, was_there) = run(&mut runtime, "run-action-1");
+    assert!(!was_there && test != dev, "{test}");
+    assert_eq!(run(&mut runtime, "run-action-0"), (dev.clone(), true));
+    assert_eq!(run(&mut runtime, "run-action-1"), (test.clone(), true));
+
+    // Then the person types into it.
+    answer(&mut runtime, "terminal.open");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.terminal_paste(&test, "ssh beacon");
+    });
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "terminal.write").len(), 1);
+    let (other, was_there) = run(&mut runtime, "run-action-1");
+    assert!(!was_there && other != test && other != dev, "{other}");
+
+    // The list says that nothing runs there.
+    let idle = json!({"type": "snapshot", "terminals": [listed(&dev, true), listed(&test, false),
+        listed(&other, true), listed(&by_hand[0], true)]});
+    list_says(&mut runtime, News::Values(vec![idle]));
+    assert_eq!(run(&mut runtime, "run-action-0"), (test, true));
+}
+
 /// Nobody ever hears then whether a command still runs there.
 #[test]
 fn without_a_list_each_press_has_a_terminal_of_its_own() {
@@ -525,7 +564,11 @@ mod real {
         assert_eq!(first.len(), 1, "{first:?}");
         assert_eq!(lines(&noted), vec![first[0].to_string(); 3]);
 
-        // So is the other action. While that runs, the first gets a second shell, once.
+        // So is the other action, once the list says that nothing runs there. While that runs, the
+        // first gets a second shell, once.
+        until(&mut runtime, "the list", |runtime| {
+            main_of(runtime).knows_terminals()
+        });
         run(&mut runtime, 1);
         until(&mut runtime, "the server", |runtime| busy(runtime) == 1);
         assert_eq!(lines(&served), [first[0].to_string()]);

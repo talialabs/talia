@@ -99,3 +99,23 @@ fn what_a_shell_runs_for_itself_is_a_command_only_if_it_stays() {
     // A job has a group of its own and is told of at once, behind the prompt too.
     assert_eq!(look(own, Some((203, 203))), (Some("cat".into()), true));
 }
+
+/// `while :; do x=$(curl …); done`: each look sees another process.
+#[test]
+fn a_loop_of_the_shells_own_work_is_a_command_after_some_looks() {
+    let own = &mut OwnWork::default();
+    for pid in 200..204 {
+        assert_eq!(look(own, Some((pid, 100))), (None, false));
+    }
+    let busy = (Some("cat".to_owned()), true);
+    assert_eq!(look(own, Some((204, 100))), busy);
+    assert_eq!(look(own, Some((205, 100))), busy);
+    // A look between two of them does not begin the count anew.
+    assert_eq!(look(own, None), (None, true));
+    assert_eq!(look(own, Some((206, 100))), busy);
+    // Over for good, it is forgotten.
+    for _ in 0..5 {
+        assert_eq!(look(own, None), (None, true));
+    }
+    assert_eq!(look(own, Some((207, 100))), (None, false));
+}

@@ -315,7 +315,8 @@ impl Main {
         };
         let project = thread.project_id.clone();
         let stop_on_settle = action.raw["stopOnSettle"] == true;
-        let Some((terminal, reused)) = self.terminal_for_an_action(stop_on_settle) else {
+        let found = self.terminal_for_an_action(stop_on_settle, &action.command);
+        let Some((terminal, reused)) = found else {
             return;
         };
         let tag = self.places.runs + 1;

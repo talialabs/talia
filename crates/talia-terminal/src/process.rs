@@ -190,10 +190,11 @@ mod tests {
 
     #[test]
     fn a_name_with_spaces_and_parentheses_is_read_whole() {
-        let line = "41 (a) b (c) Z 7 41 41 34816 -1 0";
+        let line = "41 (a) b (c) Z 7 40 39 34816 -1 0";
         let process = parse_stat(line).expect("a line");
         assert_eq!(process.name, "a) b (c <defunct>");
-        assert_eq!((process.pid, process.parent, process.session), (41, 7, 41));
+        assert_eq!((process.pid, process.parent), (41, 7));
+        assert_eq!((process.group, process.session), (40, 39));
         assert_eq!(process.foreground_group, 0);
         assert!(process.zombie);
     }

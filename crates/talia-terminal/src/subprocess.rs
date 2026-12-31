@@ -24,20 +24,35 @@ pub struct Running {
     pub own_work: Option<i32>,
 }
 
-/// What the last look at a shell took for work of its own.
+/// So many looks in a row at ever other work of the shell itself are a command all the same: a loop
+/// that is typed and runs only `$(…)`, or startup files that take several seconds.
+const OWN_LOOKS: u8 = 5;
+
+/// What the looks at a shell took for work of its own.
 #[derive(Debug, Default)]
-pub struct OwnWork(Option<i32>);
+pub struct OwnWork {
+    last: Option<i32>,
+    /// How many looks saw another one. A look that saw none takes one away, as such a loop has
+    /// moments without.
+    looks: u8,
+}
 
 impl OwnWork {
     /// A new look at the shell: the command to tell of, and whether that is certain. Work of the
     /// shell itself is over in a moment, and until the next look the shell would pass for busy: a
     /// second press of an action got a second shell. So it is told of only when the next look
-    /// sees the same process, as with a program that a startup file leaves in front.
+    /// sees the same process, as with a program that a startup file leaves in front, or after
+    /// [`OWN_LOOKS`].
     pub fn look(&mut self, running: Option<Running>) -> (Option<Running>, bool) {
         let own = running.as_ref().and_then(|running| running.own_work);
-        let before = std::mem::replace(&mut self.0, own);
-        if own.is_some() && own != before {
-            return (None, false);
+        let before = std::mem::replace(&mut self.last, own);
+        if own.is_none() {
+            self.looks = self.looks.saturating_sub(1);
+        } else if own != before {
+            self.looks = OWN_LOOKS.min(self.looks + 1);
+            if self.looks < OWN_LOOKS {
+                return (None, false);
+            }
         }
         (running, true)
     }

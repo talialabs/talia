@@ -353,6 +353,9 @@ pub struct State {
     withheld: bool,
     /// Ids of new terminals that the server has not listed yet.
     given: HashSet<Id>,
+    /// What was last typed into a terminal that the list has not told of since: the command of an
+    /// action, or nothing where the person typed.
+    last_typed: HashMap<Id, Option<String>>,
     /// Those whose shell is being ended: the server may still list them.
     ending: HashSet<Id>,
     metadata: Option<u64>,
@@ -568,6 +571,7 @@ impl Main {
             listed,
             given,
             ending,
+            last_typed,
             ..
         } = &mut self.terminal;
         let is_listed = |(thread, id): &Id| {
@@ -575,6 +579,7 @@ impl Main {
         };
         ending.retain(|id| is_listed(id) || given.contains(id));
         given.retain(|id| !is_listed(id));
+        last_typed.retain(|id, _| !is_listed(id));
         self.terminal.known = true;
         self.terminal.withheld = false;
         match event["type"].as_str() {
@@ -717,19 +722,41 @@ impl Main {
             .map(|(_, id)| id.as_str());
         let taken = open.chain(listed).chain(held).chain(split).chain(given);
         let id = wire::next_id(taken, suffix.as_deref());
-        self.terminal.given.insert((thread, id.clone()));
+        let key = (thread, id.clone());
+        self.terminal.last_typed.remove(&key);
+        self.terminal.given.insert(key);
         Some(id)
     }
 
     /// The terminal that a project action of the open thread runs in, and whether it was there:
     /// the thread's idle one, or a new one where all are busy, where it is not known what they
     /// do, or where the action's shell ends with the thread (`runProjectScript`).
-    pub(crate) fn terminal_for_an_action(&mut self, stops: bool) -> Option<(String, bool)> {
-        let idle = if stops { None } else { self.idle_terminal() };
-        match idle {
-            Some(id) => Some((id, true)),
-            None => Some((self.free_terminal_id()?, false)),
+    pub(crate) fn terminal_for_an_action(
+        &mut self,
+        stops: bool,
+        command: &str,
+    ) -> Option<(String, bool)> {
+        let idle = if stops {
+            None
+        } else {
+            self.idle_terminal(command)
+        };
+        let is_there = idle.is_some();
+        let id = match idle {
+            Some(id) => id,
+            None => self.free_terminal_id()?,
+        };
+        if !is_there || !self.terminal.known {
+            let key = (self.thread_id()?.to_owned(), id.clone());
+            self.terminal.last_typed.insert(key, Some(command.to_owned()));
         }
+        Some((id, is_there))
+    }
+
+    /// Whether the server's list of terminals is here, over this connection.
+    #[must_use]
+    pub fn knows_terminals(&self) -> bool {
+        self.terminal.known
     }
 
     /// The one in front goes first, then the others as they stand
@@ -737,23 +764,27 @@ impl Main {
     /// surroundings of its own: opened again it would be restarted.
     ///
     /// Until the server's list comes, also over a new connection, the one before it holds, as in the
-    /// web app, and one that was opened here since: else each of some quick presses had a shell of
-    /// its own. Where the list was refused, what they do is never heard.
-    fn idle_terminal(&self) -> Option<String> {
+    /// web app. Where something was typed since, nobody has heard whether that still runs: such a
+    /// terminal is used only for the same command again, so that quick presses of one action share
+    /// a shell. Where the list was refused, that is never heard.
+    fn idle_terminal(&self, command: &str) -> Option<String> {
         let thread = self.thread_id()?;
         let State {
             known,
             withheld,
-            given,
+            last_typed,
             ..
         } = &self.terminal;
         if !known && *withheld {
             return None;
         }
-        let is_told = |id: &Id| given.contains(id) || self.is_listed(id);
+        let is_usable = |id: &Id| match last_typed.get(id) {
+            Some(typed) => typed.as_deref() == Some(command),
+            None => self.is_listed(id),
+        };
         let is_idle = |id: &String| {
             wire::number(id).is_some()
-                && (*known || is_told(&(thread.to_owned(), id.clone())))
+                && (*known || is_usable(&(thread.to_owned(), id.clone())))
                 && !self.is_ending(thread, id)
                 && !self.running_terminals(thread).any(|one| one == id)
         };
@@ -1116,6 +1147,13 @@ impl Main {
         if !term.opened {
             return;
         }
+        let is_unheard = !self.terminal.known || self.terminal.given.contains(id);
+        if is_unheard && matches!(input, Input::Typed(_)) {
+            self.terminal.last_typed.insert(id.clone(), None);
+        }
+        let Some(term) = self.term_mut(id) else {
+            return;
+        };
         let parts = wire::writes(&id.0, &id.1, &input);
         // Ctrl+C and Ctrl+D do not wait behind a long paste; they end it.
         let interrupts = matches!(&input, Input::Typed(data) if data == "\x03" || data == "\x04");
