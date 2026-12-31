@@ -143,8 +143,10 @@ async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
     let mut waits = Vec::new();
     for _ in 0..6 {
         worker.take_looked(vec![(OWN.to_owned(), None)]);
-        let (until, _) = worker.ways.silent[OWN];
-        waits.push(until.duration_since(Instant::now()).as_secs() / 60);
+        let silence = &worker.ways.silent[OWN];
+        waits.push(seconds_to(silence.until(LONGEST_SILENCE)) / 60);
+        let in_use = seconds_to(silence.until(LONGEST_IN_USE));
+        assert_eq!(in_use, LONGEST_IN_USE.as_secs());
     }
     assert_eq!(waits, [2, 4, 8, 16, 30, 30]);
     worker.look(false);
@@ -152,6 +154,135 @@ async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
     // On another network it may be there at once.
     worker.look_anew();
     assert!(worker.ways.looking.is_some());
+}
+
+fn seconds_to(at: Instant) -> u64 {
+    at.duration_since(Instant::now()).as_secs()
+}
+
+/// How often the better way is looked at within so many minutes, while nobody answers there.
+async fn looks(worker: &mut Worker, link: &Link, minutes: u32) -> u32 {
+    let end = Instant::now() + Duration::from_secs(60) * minutes;
+    let mut looks = 0;
+    while let Some(at) = worker.ways.when().filter(|at| *at <= end) {
+        tokio::time::sleep_until(at).await;
+        assert!(worker.switch_or_look(link).is_ok());
+        // Nothing is opened for this test.
+        if worker.ways.looking.take().is_some() {
+            looks += 1;
+            // As long as it takes to find nobody.
+            tokio::time::sleep(crate::routes::CHECK).await;
+            worker.looked(vec![(OWN.to_owned(), None)], Vec::new());
+        }
+    }
+    looks
+}
+
+/// What it costs in data and battery.
+#[tokio::test(start_paused = true)]
+async fn a_better_way_is_looked_at_every_two_minutes_in_use_and_twice_an_hour_hidden() {
+    let (mut worker, _said) = over_the_second();
+    let (link, _server) = link().await;
+    assert_eq!(looks(&mut worker, &link, 60).await, 30);
+    // It was silent for so long that the wait is the longest at once: half an hour, and the rest of
+    // the minute.
+    worker.ways.hide(true);
+    assert_eq!(looks(&mut worker, &link, 120).await, 3);
+    worker.ways.hide(false);
+    assert_eq!(looks(&mut worker, &link, 10).await, 5);
+
+    let (mut worker, _said) = over_the_second();
+    worker.ways.hide(true);
+    assert_eq!(looks(&mut worker, &link, 60).await, 5, "the first hour");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_that_is_seen_again_looks_once_the_last_look_is_a_minute_old() {
+    let (mut worker, _said) = over_the_second();
+    worker.ways.hide(true);
+    for _ in 0..6 {
+        worker.take_looked(vec![(OWN.to_owned(), None)]);
+    }
+    worker.ways.hide(false);
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none(), "it was tried just now");
+    tokio::time::sleep(LOOK_AFTER).await;
+    worker.look_if_seen();
+    assert!(worker.ways.looking.take().is_some());
+    // Somebody who comes and goes.
+    worker.looked(vec![(OWN.to_owned(), None)], Vec::new());
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none());
+
+    // One that waits for something to end is not thrown away.
+    tokio::time::sleep(LOOK_AFTER).await;
+    worker.take_looked(vec![(OWN.to_owned(), Some(Ok(landed(OWN).await)))]);
+    worker.look_if_seen();
+    assert!(worker.ways.ready.is_some() && worker.ways.looking.is_none());
+}
+
+/// Each time it is asked it is sent the sign-in, and it may shut out who comes too often.
+#[tokio::test(start_paused = true)]
+async fn a_way_that_takes_no_sign_in_is_not_asked_more_often() {
+    let (mut worker, _said) = over_the_second();
+    for _ in 0..6 {
+        let no = Unopened::SignIn("no".into());
+        worker.take_looked(vec![(OWN.to_owned(), Some(Err(no)))]);
+    }
+    tokio::time::sleep(LONGEST_IN_USE).await;
+    worker.look(false);
+    assert!(worker.ways.looking.is_none());
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none());
+}
+
+/// Its numbers come back at this computer, and the system says nothing.
+#[tokio::test(start_paused = true)]
+async fn tailscale_that_is_back_has_the_better_way_looked_at_but_not_one_that_did_not_hold() {
+    let (mut worker, _said) = over_the_second();
+    let is_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let numbers = Arc::clone(&is_on);
+    let set = |on| is_on.store(on, std::sync::atomic::Ordering::Relaxed);
+    worker.ways.tailscale.numbers = Box::new(move || {
+        let on = numbers.load(std::sync::atomic::Ordering::Relaxed);
+        let number = std::net::IpAddr::from([100, 64, 0, 1]);
+        on.then_some(number).into_iter().collect()
+    });
+    worker.went_over(Some(&Tried::default()), false);
+    worker.take_looked(vec![(OWN.to_owned(), None)]);
+    assert_eq!(worker.ways.read_when(), Some(Instant::now() + READ_EVERY));
+    // It was on all the while: the fault is at the other end.
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none());
+    set(false);
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none());
+    set(true);
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.take().is_some());
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none(), "once");
+
+    // Hidden, the look of each minute reads them.
+    let (link, _server) = link().await;
+    worker.take_looked(vec![(OWN.to_owned(), None)]);
+    worker.ways.hide(true);
+    assert_eq!(worker.ways.read_when(), None);
+    set(false);
+    assert!(worker.switch_or_look(&link).is_ok());
+    set(true);
+    assert!(worker.switch_or_look(&link).is_ok());
+    assert!(worker.ways.looking.take().is_some());
+
+    let until = Instant::now() + COOL_DOWN;
+    worker.ways.cooled.insert(OWN.to_owned(), until);
+    worker.ways.hide(false);
+    set(false);
+    worker.mind_tailscale();
+    set(true);
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none(), "it did not hold");
 }
 
 #[tokio::test(start_paused = true)]

@@ -121,6 +121,29 @@ fn ssh_that_ends_waits_for_the_way_before_it() {
     until_looked(&mut runtime, "SSH", is_at(&origin));
 }
 
+/// Its address was away, as when Tailscale is off, and SSH carries the machine.
+#[test]
+fn from_ssh_it_goes_back_to_the_address_without_a_break() {
+    let (_stage, door, _ssh, origin, mut runtime) = with_ssh();
+    goes_away(&mut runtime, &door);
+    passes(3_000);
+    until_looked(&mut runtime, "SSH", is_at(&origin));
+    let main = runtime.state.main_mut().expect("its screen");
+    main.draft.insert("half a message");
+
+    door.opens();
+    runtime.state.woke(talia_native_client::Wake::Network);
+    let broke = Cell::new(false);
+    until(&mut runtime, "its own way", |runtime| {
+        let way = over(runtime);
+        broke.set(broke.get() || way.is_none());
+        way.as_ref() == Some(&door.origin)
+    });
+    assert!(!broke.get(), "it was connected all the while");
+    let main = runtime.state.main().expect("its screen");
+    assert_eq!(main.draft.text.to_string(), "half a message");
+}
+
 #[test]
 fn ssh_that_failed_is_tried_again_once_the_machine_was_reached() {
     let (_stage, door, ssh, origin, mut runtime) = with_ssh();
