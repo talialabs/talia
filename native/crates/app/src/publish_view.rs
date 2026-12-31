@@ -5,10 +5,15 @@ use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 use rune_kit::{SegmentedControl, TextInput};
 use talia_native_client::publish::Published;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Dialog as Shared;
 
 use crate::app::publish::{Dialog, Field};
 use crate::app::{App, Main, Screen};
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::starts_view::foot;
+
+/// `max-w-xl`.
+const WIDE: f32 = 576.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -71,7 +76,6 @@ fn input(look: &Look, key: &str, label: &str, edit: &TextEdit, field: Field) -> 
     let shown = TextInput::new(edit)
         .label(label.to_owned())
         .width(None)
-        .height(30.0)
         .text_style(SMALL.mono());
     let shown = match field {
         Field::Owner => shown.placeholder("owner").on_edit(owner),
@@ -166,36 +170,12 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
         .key("publish-advanced")
         .expanded(dialog.advanced);
     let place = place(main, dialog);
-    let publish = Button::new(if pending.is_some() {
-        "Publishing..."
-    } else {
-        "Publish"
-    })
-    .variant(Variant::Default)
-    .size(Size::Xs)
-    .disabled(main.publish_request().is_none())
-    .build(look.paint())
-    .on_press(|app: &mut App| act(app, Main::submit_publish))
-    .key("publish-submit");
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
-        .disabled(pending.is_some())
-        .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::close_publish_dialog))
-        .key("publish-cancel");
-
-    let mut parts = vec![
-        col()
-            .key("publish-head")
-            .gap(4.0)
-            .child(text("Publish repository").font(TITLE).color(look.text))
-            .child(said(
-                "Pick where to host it, then point us at a repo to push to.",
-                look.muted,
-            )),
-        labelled(look, "publish-hosts", "Provider", tiles(look, main)),
-    ];
+    let mut parts = vec![labelled(
+        look,
+        "publish-hosts",
+        "Provider",
+        tiles(look, main),
+    )];
     // Said under the tiles too: a tile's help is out of sight until it is pointed at.
     parts.extend(why.map(|why| said(why, look.waiting).key("publish-not-ready")));
     parts.push(
@@ -290,24 +270,6 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
         let why = "No branch is checked out. Check out a branch before publishing.";
         parts.push(said(why, look.waiting).key("publish-detached"));
     }
-    let error = dialog.error.clone().filter(|_| pending.is_none());
-    parts.extend(error.map(|why| {
-        col()
-            .key("publish-failed")
-            .role("alert")
-            .label(format!("Publish failed: {why}"))
-            .gap(2.0)
-            .child(text("Publish failed").font(TINY_MEDIUM).color(look.failed))
-            .child(said(why, look.failed))
-    }));
-    parts.push(
-        row()
-            .key("publish-buttons")
-            .gap(8.0)
-            .child(el().grow(1.0))
-            .child(cancel)
-            .child(publish),
-    );
     parts
 }
 
@@ -366,81 +328,97 @@ fn place(main: &Main, dialog: &Dialog) -> String {
     }
 }
 
-fn done(look: &Look, published: &Published) -> Vec<El> {
-    let host = talia_native_client::publish::of(&published.repository.provider);
-    let url = published.repository.url.clone();
-    let open = Button::new(format!("Open on {}", host.label))
-        .variant(Variant::Outline)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if tx.open_url(&url).is_err() {
-                act(app, |main| {
-                    main.notice = Some(format!("This link cannot be opened here: {url}"));
-                });
-            }
-        });
-    vec![
-        col()
-            .key("publish-done-head")
-            .gap(4.0)
-            .child(text(published.title()).font(TITLE).color(look.text))
-            .child(said(published.words(), look.muted)),
-        col().key("publish-done-name").child(
+fn done(look: &Look, published: &Published) -> El {
+    col()
+        .key("publish-done")
+        .gap(4.0)
+        .child(
+            text(published.title())
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .wrap(),
+        )
+        .child(said(published.words(), look.muted))
+        .child(
             text(published.repository.name_with_owner.clone())
                 .font(TINY_MEDIUM.mono())
-                .color(look.text),
+                .color(look.text)
+                .wrap_anywhere()
+                .pt(8.0),
+        )
+}
+
+/// What the finished dialog offers.
+fn done_foot(look: &Look, published: &Published) -> [El; 2] {
+    let host = talia_native_client::publish::of(&published.repository.provider);
+    let url = published.repository.url.clone();
+    let words = format!("Open on {}", host.label);
+    let open = move |app: &mut App, tx: &mut Tx| {
+        if tx.open_url(&url).is_err() {
+            act(app, |main| {
+                main.notice = Some(format!("This link cannot be opened here: {url}"));
+            });
+        }
+    };
+    let close = |app: &mut App, _: &mut Tx| act(app, Main::close_publish_dialog);
+    [
+        foot(look, "publish-open", &words, Variant::Outline, false, open),
+        foot(
+            look,
+            "publish-close",
+            "Done",
+            Variant::Default,
+            false,
+            close,
         ),
-        row()
-            .key("publish-done-buttons")
-            .gap(8.0)
-            .child(el().grow(1.0))
-            .child(open.key("publish-open"))
-            .child(
-                Button::new("Done")
-                    .variant(Variant::Default)
-                    .size(Size::Xs)
-                    .build(look.paint())
-                    .on_press(|app: &mut App| act(app, Main::close_publish_dialog))
-                    .key("publish-close"),
-            ),
+    ]
+}
+
+fn form_foot(look: &Look, main: &Main) -> [El; 2] {
+    let pending = main.publishing().is_some();
+    let words = if pending { "Publishing..." } else { "Publish" };
+    let close = |app: &mut App, _: &mut Tx| act(app, Main::close_publish_dialog);
+    let submit = |app: &mut App, _: &mut Tx| act(app, Main::submit_publish);
+    let off = main.publish_request().is_none();
+    [
+        foot(
+            look,
+            "publish-cancel",
+            "Cancel",
+            Variant::Secondary,
+            pending,
+            close,
+        ),
+        foot(look, "publish-submit", words, Variant::Default, off, submit),
     ]
 }
 
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
     let dialog = main.publish_dialog()?;
     let look = app.look(dark);
-    let parts = match &dialog.result {
-        Some(published) => done(look, published),
-        None => form(look, main, dialog),
-    };
-    let card = col()
-        .key("publish-dialog")
-        .role("dialog")
-        .label("Publish repository")
-        .w(520.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            act(app, Main::close_publish_dialog);
-        })
-        .children(parts);
-    Some(
-        col()
-            .key("publish-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(64.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(card),
+    let close = |app: &mut App| act(app, Main::close_publish_dialog);
+    let shared = Shared::new(
+        "publish-backdrop",
+        "publish-dialog",
+        "Publish repository",
+        close,
     )
+    .wide(WIDE);
+    let shared = match &dialog.result {
+        Some(published) => shared
+            .body([done(look, published)])
+            .closes_outside(true)
+            .foot(done_foot(look, published)),
+        None => {
+            let error = dialog.error.as_ref();
+            let error = error.filter(|_| main.publishing().is_none());
+            shared
+                .words("Pick where to host it, then point us at a repo to push to.")
+                .body(form(look, main, dialog))
+                .error(error.map(|why| format!("Publish failed: {why}")))
+                .closes_outside(main.publish_is_untouched())
+                .foot(form_foot(look, main))
+        }
+    };
+    Some(shared.build(look.paint()))
 }

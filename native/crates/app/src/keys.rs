@@ -342,6 +342,28 @@ pub(crate) fn act_once(
     )
 }
 
+/// [`act`], for one that waits for `may` whatever pressed it, a key and what reads the screen aloud
+/// too: its question may come up by itself, or what it lets in is not taken back.
+pub(crate) fn act_after(
+    key: &str,
+    words: &str,
+    may: impl Fn(&App, &Tx) -> bool + 'static,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> Act {
+    let may = Rc::new(may);
+    let held = Rc::clone(&may);
+    Act::when(
+        key,
+        words,
+        move |app: &App, tx: &Tx| is_meant(app, tx) && may(app, tx),
+        move |app: &mut App, tx: &mut Tx| {
+            if held(app, tx) {
+                press(app, tx);
+            }
+        },
+    )
+}
+
 /// A press of a button that asks first and does it on the second. From the pointer neither is
 /// heard in a row of quick presses at one place, as with [`answers`]: [`meant`] waits out the
 /// system's whole double click, which, set slow, outlasts a question that ends by itself. Nor does

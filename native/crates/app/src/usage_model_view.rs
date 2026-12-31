@@ -1,19 +1,22 @@
 //! The details of one model (`UsageModelDialog`): what it cost and took over the span, by day or
 //! hour, by type and by speed.
 
-use rune::{Color, El, ScrollSpec, col, el, row, text};
-use rune_kit::ButtonVariant;
+use rune::{El, Tx, col, row, text};
 use talia_native_client::usage::{self, Model, Segment, Usage};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::Dialog;
 
 use crate::app::usage::{ChartOf, Metric};
 use crate::app::usage_many::Totals;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
-use crate::sign_in_view::button;
+use crate::starts_view::foot;
 use crate::usage_chart::chart;
 use crate::usage_view::{mark, older, share_bar};
+
+/// `max-w-3xl`.
+const WIDE: f32 = 768.0;
 
 /// Over the page, while a model is picked that the shown figures still have.
 pub fn dialog(app: &App, look: &Look, main: &Main, shown: &Totals) -> Option<El> {
@@ -28,79 +31,62 @@ pub fn dialog(app: &App, look: &Look, main: &Main, shown: &Totals) -> Option<El>
             main.close_usage_model();
         }
     };
-    let panel = col()
-        .key("usage-model")
-        .role("dialog")
-        .label(model.name.as_str())
-        .w_full()
-        .max_w(768.0)
-        .min_h(0.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, close)
-        .child(
-            head(look, model).child(el().grow(1.0)).child(
-                IconButton::new(&icons::CLOSE, "Close")
-                    .size(Square::Sm)
-                    .icon_size(14.0)
-                    .build(look.paint())
-                    .key("usage-model-close")
-                    .on_press(close),
-            ),
-        )
-        .child(body(
-            look,
-            main,
-            shown,
-            &app.usage_of_model(picked.provider, &picked.name),
-            model,
-        ));
-    Some(
-        col()
-            .key("usage-model-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .px(24.0)
-            .py(32.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(panel),
-    )
-}
-
-fn head(look: &Look, model: &Model) -> El {
     let share =
         (!model.cost_unknown()).then(|| format!("{} of cost", usage::percent(model.cost_share)));
-    row()
-        .px(20.0)
-        .pt(16.0)
-        .gap(10.0)
-        .items_start()
-        .child(
-            row()
-                .h(22.0)
-                .items_center()
-                .child(mark(look, model.provider, 20.0)),
-        )
-        .child(
-            col()
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    text(model.name.as_str())
-                        .role("heading")
-                        .font(TITLE)
-                        .color(look.title)
-                        .truncate(),
-                )
-                .child(text(model.provider.label()).font(TINY).color(look.muted))
-                .children(share.map(|words| text(words).font(TINY).color(look.muted))),
-        )
+    let words = match share {
+        Some(share) => format!("{} \u{b7} {share}", model.provider.label()),
+        None => model.provider.label().to_owned(),
+    };
+    let data = app.usage_of_model(picked.provider, &picked.name);
+    let shared = Dialog::new(
+        "usage-model-backdrop",
+        "usage-model",
+        model.name.as_str(),
+        close,
+    )
+    .wide(WIDE)
+    .sign(mark(look, model.provider, 20.0))
+    .words(words)
+    .body([body(look, main, shown, &data, model)])
+    .foot([price(look, model)])
+    .cross("usage-model-close", &icons::CLOSE)
+    .closes_outside(true);
+    let shared = match unpriced(look, model) {
+        Some(unpriced) => shared.left(unpriced),
+        None => shared,
+    };
+    Some(shared.build(look.paint()))
+}
+
+/// How much of it has no price.
+fn unpriced(look: &Look, model: &Model) -> Option<El> {
+    (model.unpriced_tokens > 0.0).then(|| {
+        let count = usage::tokens(model.unpriced_tokens);
+        let words = if (model.unpriced_tokens - 1.0).abs() < 0.5 {
+            format!("{count} token has no known price")
+        } else {
+            format!("{count} tokens have no known price")
+        };
+        text(words)
+            .key("usage-model-unpriced")
+            .font(SMALL_MEDIUM)
+            .color(look.muted)
+            .wrap()
+            .shrink()
+            .min_w(0.0)
+    })
+}
+
+fn price(look: &Look, model: &Model) -> El {
+    let name = model.name.clone();
+    let open = move |app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.open_prices(Some(&name));
+        }
+    };
+    let (key, words) = ("usage-model-set-price", "Set price");
+    foot(look, key, words, Variant::Secondary, false, open)
+        .label(format!("Set price for {}", model.name))
 }
 
 fn body(look: &Look, main: &Main, shown: &Totals, data: &Usage, model: &Model) -> El {
@@ -182,59 +168,18 @@ fn body(look: &Look, main: &Main, shown: &Totals, data: &Usage, model: &Model) -
         ));
     }
 
-    let unpriced = (model.unpriced_tokens > 0.0).then(|| {
-        let count = usage::tokens(model.unpriced_tokens);
-        let words = if (model.unpriced_tokens - 1.0).abs() < 0.5 {
-            format!("{count} token has no known price")
-        } else {
-            format!("{count} tokens have no known price")
-        };
-        text(words)
-            .key("usage-model-unpriced")
-            .font(SMALL_MEDIUM)
-            .color(look.muted)
-    });
-    let name = model.name.clone();
-    let price = button(
-        look,
-        "usage-model-set-price",
-        "Set price",
-        ButtonVariant::Neutral,
-        false,
-        move |main| {
-            main.open_prices(Some(&name));
-        },
-    );
-    let price = row()
-        .key("usage-model-price-row")
-        .gap(12.0)
-        .items_center()
-        .children(unpriced)
-        .child(el().grow(1.0))
-        .child(price.label(format!("Set price for {}", model.name)));
     col()
         .key("usage-model-content")
-        .min_h(0.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(
-            col()
-                .px(20.0)
-                .pt(20.0)
-                .pb(20.0)
-                .gap(28.0)
-                .child(older(stats.key("usage-model-stats"), shown))
-                .child(older(trend, shown))
-                .child(older(
-                    row()
-                        .key("usage-model-shares")
-                        .flex_wrap()
-                        .gap(32.0)
-                        .items_start()
-                        .children(bars),
-                    shown,
-                ))
-                .child(price),
-        )
+        .gap(28.0)
+        .child(older(stats.key("usage-model-stats"), shown))
+        .child(older(trend, shown))
+        .child(older(
+            row()
+                .key("usage-model-shares")
+                .flex_wrap()
+                .gap(32.0)
+                .items_start()
+                .children(bars),
+            shown,
+        ))
 }

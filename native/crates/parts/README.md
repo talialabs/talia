@@ -182,7 +182,7 @@ these forms:
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
-  lowers the numbers. 15 files are moved, the rest follows by area.
+  lowers the numbers. 24 files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
@@ -202,11 +202,13 @@ these forms:
   mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
   early one. A place needs no clock of its own for that; one that has it all the same gives it to
   `keys::act_once`, so that a press it does not take is answered and counts for nothing.
+  `keys::act_after` asks that clock for a key too: for what lets a machine in or uses up a credit.
 - **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
   700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
   long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
   only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
-  has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?"
+  has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?",
+  "Use a reset credit?" where the page had to wait for its figures,
   and a project's worktree commands.
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`

@@ -2,16 +2,17 @@
 //! account's page (`HostRequests.tsx` of the web app). What a machine says of itself can be anything:
 //! the code is what counts, so it is drawn largest, and a machine without one cannot be added.
 
-use rune::{Color, El, ElementInfo, Tx, col, el, icon, row, text};
+use rune::{El, ElementInfo, Tx, col, icon, row, text};
 use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, NO_MATCH, TITLE};
 use talia_native_client::connect::{Decision, HostRequest};
 use talia_native_client::issues;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Question;
 
 use crate::app::App;
 use crate::broadcast_view::Mask;
 use crate::icons;
-use crate::keys::{comes, meant, meant_here};
+use crate::keys::{act_after, comes, meant, meant_here};
 use crate::look::{self, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::settings_page::{card, heading};
 
@@ -46,35 +47,17 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
     let request = app.connect_requests.noticed.review.as_ref()?;
     let look = &app.look(dark);
     let busy = app.answers_a_request();
-    let answer = |key: &str, words: &str, variant, decision: Decision| {
+    let answer = |key: &str, words: &str, decision: Decision| {
         let request = request.clone();
-        Button::new(words)
-            .variant(variant)
-            .size(Size::Xs)
-            .disabled(busy)
-            .build(look.paint())
-            .on_press(meant(move |app: &mut App, tx: &mut Tx| {
-                if app.takes_request_answer(tx) {
-                    app.answer_host_request(&request, decision);
-                }
-            }))
-            .key(key.to_owned())
-            .press_on_return()
+        act_after(key, words, App::takes_request_answer, move |app, _| {
+            app.answer_host_request(&request, decision);
+        })
     };
-    let later = Button::new("Not now")
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
-        .disabled(busy)
-        .build(look.paint())
-        .on_press(meant(|app: &mut App, tx: &mut Tx| {
-            if app.takes_request_answer(tx) {
-                app.leave_request_question();
-            }
-        }))
-        .key("join-later")
-        .press_on_return()
-        // It has the keyboard when the question opens, so that Return lets nothing in.
-        .autofocus();
+    let later = meant(|app: &mut App, tx: &mut Tx| {
+        if app.takes_request_answer(tx) {
+            app.leave_request_question();
+        }
+    });
     let compares = match &request.code {
         Some(code) => vec![
             text(code.clone())
@@ -86,65 +69,42 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
         ],
         None => vec![no_match(look)],
     };
-    let add = request.code.is_some().then(|| {
+    // The clock of its answers: another request is another card, which takes none at first.
+    let compares = col()
+        .key(format!("join-compares:{}", request.id))
+        .gap(8.0)
+        .on_mount(|app: &mut App, tx: &mut Tx| app.request_question_opened(tx.clock()))
+        .children(compares);
+    let about = col()
+        .gap(3.0)
+        .child(line(look, format!("Reported name \u{b7} {}", request.host)))
+        .children(details(look, request));
+    // A machine without a code cannot be let in.
+    let adds = request.code.is_some();
+    let reject = answer("join-reject", "Reject", Decision::Reject)
+        .variant(Variant::Secondary)
+        .busy(busy && !adds);
+    let question = Question::new(
+        "join-question",
+        format!("join-card:{}", request.id),
+        TITLE,
+        App::leave_request_question,
+        ("join-later", "Not now"),
+    )
+    .declines(later)
+    .body([compares, about])
+    .act(reject);
+    let question = if adds {
         let words = if busy {
             "Saving\u{2026}"
         } else {
             "Add machine"
         };
-        answer("join-add", words, Variant::Default, Decision::Approve)
-    });
-    let card = col()
-        // Another request is another card, which takes no press at first.
-        .key(format!("join-card:{}", request.id))
-        .role("alertdialog")
-        .label(TITLE)
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(8.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| app.request_question_opened(tx.clock()))
-        .modal(false, App::leave_request_question)
-        .child(text(TITLE).font(look::TITLE).color(look.text).wrap())
-        .children(compares)
-        .child(
-            col()
-                .pt(8.0)
-                .gap(3.0)
-                .child(line(look, format!("Reported name \u{b7} {}", request.host)))
-                .children(details(look, request)),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(later)
-                .child(answer(
-                    "join-reject",
-                    "Reject",
-                    Variant::Secondary,
-                    Decision::Reject,
-                ))
-                .children(add),
-        );
-    Some(
-        col()
-            .key("join-question")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
-    )
+        question.act(answer("join-add", words, Decision::Approve).busy(busy))
+    } else {
+        question
+    };
+    Some(question.build(look.paint()))
 }
 
 /// "Machines waiting to join". None when there are none.

@@ -1,16 +1,21 @@
 //! The question "Add to another machine" (`AddProjectToMachineDialog`).
 
-use rune::{Color, El, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::second_machine::{FILE_MAX_BYTES, FILES_MAX_COUNT, Ignored, Protocol};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
 
 use crate::app::second_machine::Form;
 use crate::app::{App, Main};
 use crate::handoff_view::said;
-use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::look::{Look, TINY};
+use crate::starts_view::foot;
+
+/// `max-w-xl`.
+const WIDE: f32 = 576.0;
 
 fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -90,8 +95,6 @@ fn folder(look: &Look, form: &Form) -> El {
     let field = TextInput::new(&form.path)
         .label("Folder")
         .width(None)
-        .height(30.0)
-        .text_style(SMALL)
         .on_edit(|app: &mut App| {
             app.field(|main| main.handoff.add.as_mut().map(|form| &mut form.path))
         })
@@ -207,81 +210,48 @@ pub fn dialog(app: &App, form: &Form, dark: bool) -> El {
     if form.then.is_some() {
         words = format!("Clone to {} and move", form.label());
     }
-    let button = Button::new(&words)
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .disabled(form.files.is_none())
-        .build(look.paint());
     let target = form.target.clone();
-    let go = button
-        .on_press(move |app: &mut App| app.start_adding(&target, count))
-        .key(format!("add-go:{}:{count}", form.target));
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::close_add_question))
-        .key("add-cancel");
+    let go = foot(
+        look,
+        &format!("add-go:{target}:{count}"),
+        &words,
+        Variant::Default,
+        form.files.is_none(),
+        move |app: &mut App, _: &mut Tx| app.start_adding(&target, count),
+    );
+    let cancel = foot(
+        look,
+        "add-cancel",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        |app: &mut App, _: &mut Tx| act(app, Main::close_add_question),
+    );
     let what = match count {
         0 => format!("git clone {}", form.repository),
         1 => format!("git clone {} + 1 file", form.repository),
         many => format!("git clone {} + {many} files", form.repository),
     };
-    let card = col()
-        .key("add-dialog")
-        .role("dialog")
-        .label("Add to another machine")
-        .w(520.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| act(app, Main::close_add_question))
-        .child(
-            col()
-                .key("add-head")
-                .gap(4.0)
-                .child(text("Add to another machine").font(TITLE).color(look.title))
-                .child(said(
-                    format!(
-                        "Clone {} and bring the local files git does not track.",
-                        form.repository
-                    ),
-                    look.muted,
-                )),
-        )
-        .child(machines(look, form))
-        .child(address(look, form))
-        .child(folder(look, form))
-        .child(files(look, form))
-        .child(said(what, look.faint))
-        .children(form.error.as_ref().map(|why| {
-            col()
-                .key("add-error")
-                .role("alert")
-                .label(why.clone())
-                .child(said(why.clone(), look.failed))
-        }))
-        .child(
-            row()
-                .key("add-buttons")
-                .gap(8.0)
-                .child(el().grow(1.0))
-                .child(cancel)
-                .child(go),
-        );
-    col()
-        .key("add-backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .items_center()
-        .px(24.0)
-        .pt(48.0)
-        .fill(Color::BLACK.alpha(0.2))
-        .hit()
-        .child(card)
+    // A press beside it does nothing: a folder that was typed and the ticks would be lost.
+    Dialog::new(
+        "add-backdrop",
+        "add-dialog",
+        "Add to another machine",
+        |app: &mut App| act(app, Main::close_add_question),
+    )
+    .wide(WIDE)
+    .words(format!(
+        "Clone {} and bring the local files git does not track.",
+        form.repository
+    ))
+    .body([
+        machines(look, form),
+        address(look, form),
+        folder(look, form),
+        files(look, form),
+        said(what, look.faint),
+    ])
+    .error(form.error.clone())
+    .foot([cancel, go])
+    .build(look.paint())
 }
