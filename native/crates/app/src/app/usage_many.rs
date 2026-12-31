@@ -99,8 +99,10 @@ impl Machine<'_> {
 pub struct Totals {
     pub window: Window,
     pub usage: Arc<Usage>,
-    /// Older figures, while new ones are read.
+    /// Older figures: new ones are being read, or could not be.
     pub stale: bool,
+    /// And they are being read.
+    pub reading: bool,
     /// Some chosen machine is still reading.
     pub partial: bool,
 }
@@ -341,6 +343,14 @@ impl App {
         let mut counted = Vec::new();
         let mut kept = Vec::new();
         let mut partial = false;
+        let mut retained = false;
+        // Whether some machine has figures of just this window. Else those of a window that has
+        // moved on since are better than none.
+        let exact = machines.iter().any(|one| {
+            let screen = one.main.filter(|_| one.chosen && one.follows(&round));
+            let shown = screen.and_then(|main| main.usage.shown());
+            shown.is_some_and(|shown| shown.window == wanted)
+        });
         for one in &machines {
             let follows = one.follows(&round);
             let screen = one.main.filter(|_| follows);
@@ -352,7 +362,7 @@ impl App {
                 Status::Unavailable
             } else if old {
                 Status::UpdateRequired
-            } else if !one.connected() && !one.shown {
+            } else if !one.connected() && (!one.shown || (loading && shown.is_some())) {
                 Status::Connecting
             } else if loading && shown.is_none() {
                 Status::Scanning
@@ -379,9 +389,22 @@ impl App {
                 Some(shown) => kept.push((one, shown)),
                 None => {}
             }
-            if problem.is_some() {
+            let counts = shown.is_some_and(|shown| {
+                shown.window == wanted || (!exact && shown.window.days == wanted.days)
+            });
+            retained |= counts;
+            if let Some(why) = problem {
+                missing.push(if counts {
+                    format!(
+                        "{}: These figures are older, the last read failed. {why}",
+                        one.label
+                    )
+                } else {
+                    format!("{}: This environment could not report usage.", one.label)
+                });
+            } else if counts && loading && !one.connected() {
                 missing.push(format!(
-                    "{}: This environment could not report usage.",
+                    "{}: Not connected; these figures are older.",
                     one.label
                 ));
             } else if shown.is_none_or(|shown| shown.window != wanted) {
@@ -393,13 +416,19 @@ impl App {
                 }
             }
         }
-        // Nothing for the new period yet: what was last answered stays, faded.
-        let stale = counted.is_empty() && partial && !kept.is_empty();
+        // Nothing for the new period yet, or it could not be read: what was last answered stays,
+        // faded.
+        let mut stale = counted.is_empty() && (partial || retained) && !kept.is_empty();
         if stale {
             let window = kept[0].1.window.clone();
             kept.retain(|(_, shown)| shown.window == window);
             counted = kept;
         }
+        let of = |wanted: fn(&Main) -> bool| {
+            (counted.iter()).any(|(one, _)| one.main.is_some_and(wanted))
+        };
+        let reading = of(|main| main.usage.loading());
+        stale |= reading || of(|main| main.usage.problem().is_some());
         let answers: Vec<Answer<'_>> = (counted.iter())
             .map(|(one, shown)| Answer {
                 id: &one.id,
@@ -442,6 +471,7 @@ impl App {
                 window: shown.window.clone(),
                 usage,
                 stale,
+                reading,
                 partial,
             }
         });

@@ -429,6 +429,13 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-dark", |app| {
         usage_scenes::page(app, true, Metric::Cost, Breakdown::Model)
     }),
+    ("usage-older", |app| usage_scenes::older(app, false, false)),
+    ("usage-older-dark", |app| {
+        usage_scenes::older(app, true, false)
+    }),
+    ("usage-older-failed", |app| {
+        usage_scenes::older(app, false, true)
+    }),
     ("usage-tokens", |app| {
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
