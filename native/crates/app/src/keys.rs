@@ -323,7 +323,23 @@ pub(crate) fn meant(
 /// What a question over the window does when it is agreed to. Beside what every [`Act`] has, the
 /// second of two quick presses at one place does not press it, as with [`meant`].
 pub(crate) fn act(key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> Act {
-    Act::when(key, words, is_meant, press)
+    act_once(key, words, |_| true, press)
+}
+
+/// [`act`], for one that also waits for `may`, as until its question has been read. A press before
+/// that is answered as any that comes too early, and counts for nothing.
+pub(crate) fn act_once(
+    key: &str,
+    words: &str,
+    may: impl Fn(&App) -> bool + 'static,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> Act {
+    Act::when(
+        key,
+        words,
+        move |app: &App, tx: &Tx| is_meant(app, tx) && may(app),
+        press,
+    )
 }
 
 /// A press of a button that asks first and does it on the second. From the pointer neither is

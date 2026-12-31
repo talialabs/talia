@@ -1738,7 +1738,7 @@ impl Keys {
             .map_err(|error| failed(&error))?;
         let stream = TokioIo::new(upgraded);
         let stream: Box<dyn transport::Stream> = if packed {
-            Box::new(Unpacked::new(stream))
+            Box::new(Unpacked::new(stream, Arc::clone(&cut.unpacked)))
         } else {
             Box::new(stream)
         };

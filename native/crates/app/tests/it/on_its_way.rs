@@ -977,7 +977,8 @@ fn a_new_threads_first_message_stays_while_the_thread_is_started() {
         .to_owned();
     let row = format!("turn-item:message:{}", component(&id));
     assert_eq!(said(main_of(&runtime)), [pair(&row, "Light the lamp")]);
-    assert!(runtime.find("sent-message").is_some());
+    assert!(runtime.find(&row).is_some());
+    assert!(runtime.find("draft-heading").is_none());
     let answer = Ok(json!({"sequence": 9}));
     hear(&mut runtime, Event::Answered { number, answer });
     // The thread is there and nothing of it was read yet: the message does not blink away, and is

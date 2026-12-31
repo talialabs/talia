@@ -61,10 +61,16 @@ fn list(app: &mut App, dark: bool) {
     }
 }
 
-/// Presses send and answers the launches from the first on: `None` for one that started.
-fn send(main: &mut Main, answers: &[Option<&str>]) {
-    let mut tx = rune::Tx::default();
-    main.send(&mut tx);
+/// Presses send. The project has no commands of its own to ask about first.
+fn send(main: &mut Main) {
+    main.send(&mut rune::Tx::default());
+    answer_call(main, "workspace.layoutCommands", json!({"commands": []}));
+    // What the next frame does.
+    main.send_approved(&mut rune::Tx::default());
+}
+
+/// Refuses the launches from the first on, each with its words.
+fn refuse(main: &mut Main, answers: &[&str]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -78,13 +84,11 @@ fn send(main: &mut Main, answers: &[Option<&str>]) {
         })
         .collect();
     for (number, why) in numbers.into_iter().zip(answers) {
-        let answer = match why {
-            None => Ok(json!({})),
-            Some(why) => Err(Refusal {
-                tag: "OrchestrationError".to_owned(),
-                text: (*why).to_owned(),
-            }),
-        };
+        // What the server gives for a launch that did not come about: its `message` is the text.
+        let answer = Err(Refusal {
+            tag: "OrchestrationV2ThreadLaunchError".to_owned(),
+            text: (*why).to_owned(),
+        });
         main.heard(Event::Answered { number, answer });
     }
 }
@@ -92,7 +96,8 @@ fn send(main: &mut Main, answers: &[Option<&str>]) {
 fn failed(app: &mut App, dark: bool) -> Option<&mut Main> {
     let main = writing(app, dark)?;
     let why = "The worktree could not be made: the branch is locked.";
-    send(main, &[Some(why), Some(why)]);
+    send(main);
+    refuse(main, &[why, why]);
     Some(main)
 }
 
@@ -101,10 +106,9 @@ fn held(app: &mut App, dark: bool) {
         return;
     };
     // The newer words are written before the answers come.
-    let mut tx = rune::Tx::default();
-    main.send(&mut tx);
+    send(main);
     main.draft.replace_text("And the lamp?");
-    send(main, &[Some("No room."), Some("No room.")]);
+    refuse(main, &["No room.", "No room."]);
 }
 
 fn retry(app: &mut App, dark: bool) {
