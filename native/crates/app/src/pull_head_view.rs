@@ -803,7 +803,7 @@ fn linked(look: &Look, main: &Main, linked: Threads) -> El {
         .on(linked.listing)
         .build(look.paint())
         .key("pull-threads")
-        .label(name.clone());
+        .label(name);
     // Nothing to list: the press asks again.
     if count == 0 {
         let page = linked.page;
