@@ -1,8 +1,9 @@
 //! Find in one thread (`ThreadFind.ts`): which entries hold the query, how
 //! often each, and which occurrence is the active one.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use regress::Regex;
 use serde::Serialize;
@@ -26,6 +27,12 @@ use crate::{SearchError, js};
 /// bounds it.
 const KEPT_DOCUMENTS: usize = 8192;
 const KEPT_BYTES: usize = 2 * 1024 * 1024;
+/// How many searches' counts are kept, as upstream does.
+const KEPT_SCANS: usize = 8;
+/// How many entries are worth another thread, and the most threads that
+/// render one search.
+const ENTRIES_A_THREAD: usize = 128;
+const THREADS: usize = 4;
 /// How many entries a result lists around the active one.
 const NAVIGATION: usize = 17;
 const SKILLS: usize = 1000;
@@ -82,10 +89,16 @@ enum Body {
     Card(Vec<String>),
 }
 
-/// The text of a row as the chat shows it.
-struct Document {
+/// Which row of the chat a document is.
+#[derive(Clone)]
+struct Entry {
     entry_id: String,
     run_id: Option<RunId>,
+}
+
+/// The text of a row as the chat shows it.
+struct Document {
+    entry: Entry,
     segments: Vec<Vec<u16>>,
 }
 
@@ -97,20 +110,87 @@ pub(crate) struct Rendered {
     documents: Vec<Arc<Document>>,
 }
 
-/// The last thread rendered.
-pub(crate) type Kept = Arc<Mutex<Option<Arc<Rendered>>>>;
+/// How often each entry of a thread holds a query, good until one of the
+/// thread's sources changes. Not the text, so any thread's can be kept.
+pub(crate) struct Scan {
+    key: String,
+    /// What the entries depend on: the key without the query.
+    thread: String,
+    sequence: u64,
+    sources: Vec<String>,
+    entries: Arc<Vec<Entry>>,
+    counts: Vec<u64>,
+}
+
+#[derive(Default)]
+struct Last {
+    /// The last thread rendered.
+    rendered: Option<Arc<Rendered>>,
+    /// The last searches, the newest at the end.
+    scans: VecDeque<Arc<Scan>>,
+}
+
+/// What the last searches leave for the next one.
+#[derive(Clone, Default)]
+pub(crate) struct Kept(Arc<Mutex<Last>>);
+
+impl Kept {
+    fn last(&self) -> MutexGuard<'_, Last> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn scan(&self, key: &str) -> Option<Arc<Scan>> {
+        self.last().scans.iter().find(|s| s.key == key).cloned()
+    }
+
+    /// Keeps `scan` as the newest one, and the text it was counted in.
+    fn put(&self, mut scan: Scan, rendered: Option<Arc<Rendered>>) {
+        let mut last = self.last();
+        last.rendered = rendered;
+        last.scans.retain(|kept| kept.key != scan.key);
+        // The searches of one thread share its entries.
+        let same = last
+            .scans
+            .iter()
+            .find(|kept| kept.thread == scan.thread && kept.sequence == scan.sequence);
+        if let Some(same) = same {
+            scan.entries = same.entries.clone();
+        }
+        last.scans.push_back(Arc::new(scan));
+        if last.scans.len() > KEPT_SCANS {
+            last.scans.pop_front();
+        }
+    }
+
+    /// Makes `scan` the newest one again.
+    fn used(&self, scan: &Arc<Scan>) {
+        let mut last = self.last();
+        if let Some(at) = last.scans.iter().position(|kept| Arc::ptr_eq(kept, scan)) {
+            last.scans.remove(at);
+            last.scans.push_back(scan.clone());
+        }
+    }
+}
 
 enum Rows {
     Read(Vec<Row>),
     Kept(Arc<Rendered>),
 }
 
+/// What one search has to go on with.
+pub(crate) enum Loaded {
+    Text(Text),
+    /// This very query was counted before.
+    Counted(Arc<Scan>),
+}
+
 /// What one search read of the database.
-pub(crate) struct Loaded {
+pub(crate) struct Text {
     sequence: u64,
     cwd: Option<String>,
     skills: Vec<Skill>,
     key: String,
+    scan_key: String,
     sources: Vec<String>,
     rows: Rows,
 }
@@ -386,18 +466,28 @@ pub(crate) fn load(
         .collect();
     let key =
         talia_json::to_string(&(thread_id.as_str(), &cwd, listed, &input.none_selected_label))?;
-    let previous = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let scan_key = talia_json::to_string(&(&key, input.query.as_str(), &input.theme))?;
+    // Counts do not say where a search snippet's hit is: that takes the text.
+    let near = input.start.as_ref().is_some_and(|s| s.near.is_some());
+    if let Some(scan) = kept.scan(&scan_key).filter(|_| !near)
+        && revision(conn, &scan.sources)? == scan.sequence
+    {
+        kept.used(&scan);
+        return Ok(Loaded::Counted(scan));
+    }
+    let previous = kept.last().rendered.clone();
     if let Some(previous) = previous.filter(|rendered| rendered.key == key)
         && revision(conn, &previous.sources)? == previous.sequence
     {
-        return Ok(Loaded {
+        return Ok(Loaded::Text(Text {
             sequence: previous.sequence,
             cwd,
             skills,
             key,
+            scan_key,
             sources: previous.sources.clone(),
             rows: Rows::Kept(previous),
-        });
+        }));
     }
     let mut visible = talia_timeline::read::history_projection(conn, thread_id)?.visible_turn_items;
     let mut sources = vec![thread_id.as_str().to_owned()];
@@ -409,14 +499,15 @@ pub(crate) fn load(
     }
     read_in_full(conn, &mut visible, &talia_json::to_string(&sources)?)?;
     let label = input.none_selected_label.as_deref();
-    Ok(Loaded {
+    Ok(Loaded::Text(Text {
         sequence: revision(conn, &sources)?,
         cwd,
         skills,
         key,
+        scan_key,
         sources,
         rows: Rows::Read(rows(&visible, label)),
-    })
+    }))
 }
 
 fn render(row: &Row, context: Context<'_>) -> Document {
@@ -433,8 +524,10 @@ fn render(row: &Row, context: Context<'_>) -> Document {
         },
     };
     Document {
-        entry_id: row.entry_id.clone(),
-        run_id: row.run_id.clone(),
+        entry: Entry {
+            entry_id: row.entry_id.clone(),
+            run_id: row.run_id.clone(),
+        },
         segments: segments.iter().map(|text| js::units(text)).collect(),
     }
 }
@@ -518,26 +611,23 @@ fn start_occurrence(
     best
 }
 
-struct Counted {
-    document: Arc<Document>,
-    count: u64,
-}
-
-/// `selectMatch` and `resultForSelection`.
+/// `selectMatch` and `resultForSelection`, of the entries and how often each
+/// holds the query.
 fn answer(
-    documents: &[Counted],
+    entries: &[Entry],
+    counts: &[u64],
     input: &Input,
     start: Option<(&str, u64)>,
     sequence: u64,
 ) -> Answer {
-    let total: u64 = documents.iter().map(|d| d.count).sum();
+    let total: u64 = counts.iter().sum();
     let mut requested = input.index.unwrap_or(0);
     if input.index.is_none()
         && let Some((entry, occurrence)) = start
-        && let Some(at) = documents.iter().position(|d| d.document.entry_id == entry)
+        && let Some(at) = entries.iter().position(|e| e.entry_id == entry)
     {
-        let before: u64 = documents[..at].iter().map(|d| d.count).sum();
-        requested = before + occurrence.min(documents[at].count);
+        let before: u64 = counts[..at].iter().sum();
+        requested = before + occurrence.min(counts[at]);
         if requested >= total {
             requested = 0;
         }
@@ -551,40 +641,37 @@ fn answer(
         _ => requested.min(total.saturating_sub(1)),
     };
     let mut occurrence = active;
-    let selected = documents.iter().find(|d| {
-        if occurrence < d.count {
+    let selected = entries.iter().zip(counts).find(|&(_, &count)| {
+        if occurrence < count {
             return true;
         }
-        occurrence -= d.count;
+        occurrence -= count;
         false
     });
+    let selected = selected.map(|(entry, _)| entry);
 
-    let mut entries: Vec<(&Document, u64, u64)> = Vec::new();
+    let mut found: Vec<(&Entry, u64, u64)> = Vec::new();
     let mut start_index = 0;
-    for counted in documents.iter().filter(|d| d.count > 0) {
-        entries.push((&counted.document, counted.count, start_index));
-        start_index += counted.count;
+    for (entry, &count) in entries.iter().zip(counts).filter(|&(_, &count)| count > 0) {
+        found.push((entry, count, start_index));
+        start_index += count;
     }
-    let shown: Vec<&(&Document, u64, u64)> = if entries.len() <= NAVIGATION {
-        entries.iter().collect()
+    let shown: Vec<&(&Entry, u64, u64)> = if found.len() <= NAVIGATION {
+        found.iter().collect()
     } else {
         let at = selected
-            .and_then(|selected| {
-                entries
-                    .iter()
-                    .position(|e| e.0.entry_id == selected.document.entry_id)
-            })
+            .and_then(|selected| found.iter().position(|e| e.0.entry_id == selected.entry_id))
             .map_or(-1, |at| at as isize);
-        let length = entries.len() as isize;
+        let length = found.len() as isize;
         (0..NAVIGATION as isize)
-            .map(|i| &entries[(at + i - NAVIGATION as isize / 2).rem_euclid(length) as usize])
+            .map(|i| &found[(at + i - NAVIGATION as isize / 2).rem_euclid(length) as usize])
             .collect()
     };
     let navigation = shown
         .into_iter()
-        .map(|(document, count, start_index)| Listed {
-            entry_id: document.entry_id.clone(),
-            run_id: document.run_id.clone(),
+        .map(|(entry, count, start_index)| Listed {
+            entry_id: entry.entry_id.clone(),
+            run_id: entry.run_id.clone(),
             count: *count,
             start_index: *start_index,
         })
@@ -596,11 +683,17 @@ fn answer(
         active_index: active,
         navigation: Some(navigation),
         r#match: selected.map(|selected| Match {
-            entry_id: selected.document.entry_id.clone(),
-            run_id: selected.document.run_id.clone(),
+            entry_id: selected.entry_id.clone(),
+            run_id: selected.run_id.clone(),
             occurrence,
         }),
     }
+}
+
+/// How many threads render and count so many entries.
+fn threads(entries: usize) -> usize {
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    (entries / ENTRIES_A_THREAD).clamp(1, cores.min(THREADS))
 }
 
 /// Searches what was read. The first match may be sent before the rest of the
@@ -610,9 +703,19 @@ pub(crate) fn scan(
     loaded: Loaded,
     input: &Input,
     kept: &Kept,
-    gone: impl Fn() -> bool,
+    gone: impl Fn() -> bool + Sync,
     mut send: impl FnMut(Answer),
 ) -> Result<(), SearchError> {
+    let start = input.start.as_ref();
+    let loaded = match loaded {
+        Loaded::Text(text) => text,
+        Loaded::Counted(scan) => {
+            let from = start.map(|start| (start.entry_id.as_str(), start.occurrence));
+            let (entries, counts) = (&scan.entries, &scan.counts);
+            send(answer(entries, counts, input, from, scan.sequence));
+            return Ok(());
+        }
+    };
     let query = input.query.as_str();
     let occurrences = Occurrences::new(query);
     let context = Context {
@@ -625,39 +728,47 @@ pub(crate) fn scan(
     };
     let entry_of = |at: usize| match &loaded.rows {
         Rows::Read(rows) => rows[at].entry_id.as_str(),
-        Rows::Kept(rendered) => rendered.documents[at].entry_id.as_str(),
+        Rows::Kept(rendered) => rendered.documents[at].entry.entry_id.as_str(),
     };
-    let mut counted: Vec<Option<(Arc<Document>, u64)>> = (0..length).map(|_| None).collect();
-    let mut count = |at: usize| {
-        counted[at]
-            .get_or_insert_with(|| {
-                let document = match &loaded.rows {
-                    Rows::Read(rows) => Arc::new(render(&rows[at], context)),
-                    Rows::Kept(rendered) => rendered.documents[at].clone(),
-                };
-                let count = occurrences.count(&document.segments) as u64;
-                (document, count)
-            })
-            .clone()
+    let counted: Vec<OnceLock<(Arc<Document>, u64)>> =
+        (0..length).map(|_| OnceLock::new()).collect();
+    let count = |at: usize| {
+        counted[at].get_or_init(|| {
+            let document = match &loaded.rows {
+                Rows::Read(rows) => Arc::new(render(&rows[at], context)),
+                Rows::Kept(rendered) => rendered.documents[at].clone(),
+            };
+            let count = occurrences.count(&document.segments) as u64;
+            (document, count)
+        })
+    };
+    let next = AtomicUsize::new(0);
+    let count_all = || {
+        while !gone() {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            if at >= length {
+                break;
+            }
+            count(at);
+        }
     };
 
-    let start = input.start.as_ref();
     let at_start = |at: usize| start.filter(|s| s.entry_id.as_str() == entry_of(at));
-    if input.index.is_none() && input.offset.unwrap_or(0) == 0 && length > 0 {
+    let mut send_first = || {
         let anchor = (0..length).find(|&at| at_start(at).is_some()).unwrap_or(0);
         for step in 0..=length {
             if gone() {
-                return Err(SearchError::Cancelled);
+                return;
             }
             let at = (anchor + step) % length;
             let (document, found) = count(at);
             let occurrence = match at_start(at) {
                 Some(start) if step == 0 => {
-                    start_occurrence(&document, &occurrences, query, start).min(found)
+                    start_occurrence(document, &occurrences, query, start).min(*found)
                 }
                 _ => 0,
             };
-            if occurrence >= found {
+            if occurrence >= *found {
                 continue;
             }
             send(Answer {
@@ -667,51 +778,70 @@ pub(crate) fn scan(
                 active_index: 0,
                 navigation: None,
                 r#match: Some(Match {
-                    entry_id: document.entry_id.clone(),
-                    run_id: document.run_id.clone(),
+                    entry_id: document.entry.entry_id.clone(),
+                    run_id: document.entry.run_id.clone(),
                     occurrence,
                 }),
             });
-            break;
+            return;
         }
-    }
+    };
+    // A long thread is rendered on several threads, while this one looks for
+    // the first match.
+    std::thread::scope(|scope| {
+        for _ in 1..threads(length) {
+            scope.spawn(count_all);
+        }
+        if input.index.is_none() && input.offset.unwrap_or(0) == 0 && length > 0 {
+            send_first();
+        }
+        count_all();
+    });
+    // An entry without a count: the search was given up.
+    let counted: Vec<(Arc<Document>, u64)> = counted
+        .into_iter()
+        .map(OnceLock::into_inner)
+        .collect::<Option<_>>()
+        .ok_or(SearchError::Cancelled)?;
+    let (documents, counts): (Vec<Arc<Document>>, Vec<u64>) = counted.into_iter().unzip();
 
-    let mut documents = Vec::with_capacity(length);
-    for at in 0..length {
-        if gone() {
-            return Err(SearchError::Cancelled);
-        }
-        let (document, count) = count(at);
-        documents.push(Counted { document, count });
-    }
+    // A start from a search snippet is found in the rendered text.
+    let from = start.map(|start| {
+        let entry_id = start.entry_id.as_str();
+        let found = start
+            .near
+            .as_ref()
+            .and_then(|_| documents.iter().find(|d| d.entry.entry_id == entry_id))
+            .map(|document| start_occurrence(document, &occurrences, query, start));
+        (entry_id, found.unwrap_or(start.occurrence))
+    });
+    let entries: Vec<Entry> = documents.iter().map(|d| d.entry.clone()).collect();
+    let answer = answer(&entries, &counts, input, from, loaded.sequence);
+
     let size: usize = documents
         .iter()
-        .flat_map(|d| &d.document.segments)
+        .flat_map(|document| &document.segments)
         .map(|segment| segment.len() * size_of::<u16>())
         .sum();
-    let keep = (documents.len() <= KEPT_DOCUMENTS && size <= KEPT_BYTES).then(|| {
+    let rendered = (documents.len() <= KEPT_DOCUMENTS && size <= KEPT_BYTES).then(|| {
         Arc::new(Rendered {
             key: loaded.key.clone(),
             sequence: loaded.sequence,
             sources: loaded.sources.clone(),
-            documents: documents.iter().map(|d| d.document.clone()).collect(),
+            documents,
         })
     });
-    *kept.lock().unwrap_or_else(PoisonError::into_inner) = keep;
-
-    // A start from a search snippet is found in the rendered text.
-    let from = start.map(|start| {
-        let found = start
-            .near
-            .as_ref()
-            .and_then(|_| {
-                documents
-                    .iter()
-                    .find(|d| d.document.entry_id == start.entry_id.as_str())
-            })
-            .map(|d| start_occurrence(&d.document, &occurrences, query, start));
-        (start.entry_id.as_str(), found.unwrap_or(start.occurrence))
-    });
-    send(answer(&documents, input, from, loaded.sequence));
+    kept.put(
+        Scan {
+            key: loaded.scan_key,
+            thread: loaded.key,
+            sequence: loaded.sequence,
+            sources: loaded.sources,
+            entries: Arc::new(entries),
+            counts,
+        },
+        rendered,
+    );
+    send(answer);
     Ok(())
 }
