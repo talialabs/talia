@@ -9,7 +9,8 @@ use talia_native_client::preferences::Return;
 use talia_native_client::question_words;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::link::{Link, Tone};
 
 use crate::app::pill::About;
 use crate::app::pill_asks::Shown as Asks;
@@ -68,28 +69,27 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
             .color(look.muted)
     });
     let close = dismissible.then(|| {
-        let button = reached(row().key("dismiss").role("button"));
-        let button = keys::comes(button, format!("{name}:dismiss"))
-            .label("Dismiss question without answering")
-            .help("Dismiss question without answering")
-            .aria_disabled(sent)
-            .size(24.0, 24.0)
-            .center()
-            .radius(6.0)
-            .child(icon(&icons::CLOSE, 13.0).color(look.muted));
+        let label = "Dismiss question without answering";
+        let button = IconButton::new(&icons::CLOSE, label)
+            .help(label)
+            .size(Square::Xs)
+            .variant(Variant::GhostMuted)
+            .icon_size(13.0)
+            .unavailable(sent)
+            .build(look.paint())
+            .key("dismiss");
+        let button = keys::comes(reached(button), format!("{name}:dismiss"));
         if sent {
             return button;
         }
-        button
-            .hover_fill(look.hover)
-            .on_press(pill_view::once_still(keys::answers_question(
-                None,
-                |app, _| {
-                    if let Some(main) = app.main_mut() {
-                        main.dismiss();
-                    }
-                },
-            )))
+        button.on_press(pill_view::once_still(keys::answers_question(
+            None,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.dismiss();
+                }
+            },
+        )))
     });
     // None of its words may go: a glob keeps its stars, and a tag is its letters.
     let asks = question_words::whole(&question.question);
@@ -171,19 +171,18 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
         return None;
     }
     let step = |key: &'static str, label: &'static str, sign, back: bool| {
-        reached(row().key(key).role("button"))
-            .label(label)
+        let button = IconButton::new(sign, label)
             .help(label)
-            .size(22.0, 22.0)
-            .center()
-            .radius(6.0)
-            .hover_fill(look.hover)
-            .child(icon(sign, 12.0).color(look.muted))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.turn_ask(back);
-                }
-            })
+            .size(Square::Micro)
+            .variant(Variant::GhostMuted)
+            .icon_size(12.0)
+            .build(look.paint())
+            .key(key);
+        reached(button).on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.turn_ask(back);
+            }
+        })
     };
     let steps = (shown.count > 1).then(|| {
         row()
@@ -208,39 +207,36 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
             About::Asked => "Open question",
             _ => "Open",
         };
-        reached(row().key("open-child").role("button"))
-            .label(format!("{words}: {}", child.title))
-            .h(22.0)
-            .px(8.0)
-            .items_center()
-            .radius(6.0)
-            .hover_fill(look.hover)
-            .child(text(words).font(TINY_MEDIUM).color(look.text))
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                let Some(main) = app.main_mut() else {
-                    return;
+        let button = Link::new(words)
+            .name(format!("{words}: {}", child.title))
+            .tone(Tone::Muted)
+            .font(TINY_MEDIUM)
+            .build(look.paint())
+            .key("open-child");
+        reached(button).on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            let beside = main.subagent_is_shown(&thread);
+            main.open_subagent(&thread);
+            // Open beside already, nothing more comes: the keyboard goes there.
+            if beside {
+                // Its field, or where it takes no messages the way back to the subagents.
+                let key = match main.writes_beside(&thread) {
+                    true => format!("{SIDE_FIELD}{thread}"),
+                    false => "agent-back".to_owned(),
                 };
-                let beside = main.subagent_is_shown(&thread);
-                main.open_subagent(&thread);
-                // Open beside already, nothing more comes: the keyboard goes there.
-                if beside {
-                    // Its field, or where it takes no messages the way back to the subagents.
-                    let key = match main.writes_beside(&thread) {
-                        true => format!("{SIDE_FIELD}{thread}"),
-                        false => "agent-back".to_owned(),
-                    };
-                    let surface = Surface::Side(thread.clone()).id();
-                    let pane =
-                        (main.thread_id()).and_then(|open| main.pane_showing(open, &surface));
-                    // Of that pane: another one may have the same.
-                    match pane {
-                        Some(pane) => {
-                            main.in_pane(pane, |main| pane_view::focus(main, tx, &key));
-                        }
-                        None => pane_view::focus(main, tx, &key),
+                let surface = Surface::Side(thread.clone()).id();
+                let pane = (main.thread_id()).and_then(|open| main.pane_showing(open, &surface));
+                // Of that pane: another one may have the same.
+                match pane {
+                    Some(pane) => {
+                        main.in_pane(pane, |main| pane_view::focus(main, tx, &key));
                     }
+                    None => pane_view::focus(main, tx, &key),
                 }
-            })
+            }
+        })
     });
     let words = match &child {
         Some(child) => child.title.clone(),
@@ -432,17 +428,20 @@ fn own_answer(
     let last = ask.index + 1 >= asked.questions.len();
     let previous = (ask.index > 0).then(|| {
         let still = ask.responding || main.dictating_answer();
-        let button = reached(row().key("previous").role("button"))
-            .label("Previous question")
-            .help("Previous question")
-            .aria_disabled(still)
-            .size(28.0, 32.0)
-            .center()
-            .radius(14.0)
-            .child(icon(&icons::CHEVRON_LEFT, 16.0).color(look.muted));
+        let label = "Previous question";
+        let button = IconButton::new(&icons::CHEVRON_LEFT, label)
+            .help(label)
+            .variant(Variant::GhostMuted)
+            .icon_size(16.0)
+            .unavailable(still)
+            .build(look.paint())
+            .key("previous")
+            // In the middle of a field of one line, which is 32 high.
+            .my(2.0);
+        let button = reached(button);
         match still {
             true => button,
-            false => button.hover_fill(look.hover).on_press(|app: &mut App| {
+            false => button.on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.previous();
                 }

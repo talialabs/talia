@@ -18,6 +18,7 @@ use talia_native_client::ways::{self, Files};
 use talia_native_client::requests::Reply;
 use talia_native_client::shortcuts::Context;
 use talia_native_client::turns::resume;
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::continuation::Resume;
 use crate::app::dictation::Phase;
@@ -605,15 +606,7 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn attach(look: &Look, main: &Main, on: bool) -> El {
-    let button = el()
-        .key("attach")
-        .role("button")
-        .focusable(true)
-        .label("Attach files")
-        .size(32.0, 32.0)
-        .radius(10.0)
-        .center()
-        .child(icon(&icons::ATTACH, 16.0).color(look.muted));
+    let button = attach_button(look, "attach", !on);
     if !on {
         return button;
     }
@@ -621,6 +614,17 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
         return pasted_view::attach(look, main, button);
     }
     button.on_press(pick_files)
+}
+
+/// The same button beside a message field and beside a side chat's.
+pub(crate) fn attach_button(look: &Look, key: &str, off: bool) -> El {
+    IconButton::new(&icons::ATTACH, "Attach files")
+        .size(Square::Lg)
+        .variant(Variant::GhostMuted)
+        .icon_size(16.0)
+        .unavailable(off)
+        .build(look.paint())
+        .key(key.to_owned())
 }
 
 /// Opens the system's dialog for files that go with the message.

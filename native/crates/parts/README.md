@@ -79,8 +79,8 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
-  406 by hand are left in all.
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, and of the composer are done,
+  385 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
@@ -105,7 +105,10 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
   the project filter, which shows the projects' own icons; the heads of code blocks and
   the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
-  lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
+  lines that fold work open; what stands on a picture; the grip and the marks beside a thread;
+  the round button that sends, which each style draws its own way, and "Resume thread" in its place;
+  "Compact first", which stays pressed; the line of the pill over the message field; the microphone, whose sign is a clock of
+  what goes on; "Cite" and "Ask in side chat", which float over the words that are selected.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
 ## Badges and keys
