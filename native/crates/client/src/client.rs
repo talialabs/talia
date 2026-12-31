@@ -1347,8 +1347,7 @@ impl Worker {
                 }
                 came = self.ways.came() => match came {
                     Came::Looked(looked, there) => {
-                        self.take_looked(looked);
-                        self.take_there(there);
+                        self.looked(looked, there);
                         Ok(())
                     }
                     Came::Paired(paired) => {

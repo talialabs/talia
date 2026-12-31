@@ -306,6 +306,44 @@ async fn what_was_held_against_a_way_goes_with_it() {
     assert_eq!(worker.places_before(), 2);
 }
 
+/// An address that goes and comes back while it is looked at: what the look says of it then is of
+/// before, and it is looked at anew at once.
+#[tokio::test(start_paused = true)]
+async fn a_look_that_is_under_way_says_nothing_of_a_way_that_came_back() {
+    let (mut worker, _said) = over_the_second();
+    worker.look(false);
+    assert!(worker.ways.looking.is_some());
+    let gone = Gate::by(route(FARTHER), Vec::new(), Trust::default());
+    worker.ways.forget_gone(&gone);
+    assert!(worker.ways.looking.is_none(), "it is given up");
+    worker.look(false);
+    let looking = worker.ways.looking.as_ref().expect("a look");
+    assert_eq!(looking.at, [OWN]);
+    // One that is there all the while goes on.
+    worker.ways.forget_gone(&worker.gate);
+    assert!(worker.ways.looking.is_some());
+}
+
+/// Else an address that the machine tells while others are looked at waits for the next minute.
+#[tokio::test(start_paused = true)]
+async fn what_comes_during_a_look_is_looked_at_after_it() {
+    const NEXT: &str = "http://192.168.1.11:3773";
+    let (mut worker, _said) = over_the_second();
+    worker.look(false);
+    let ways = vec![route(OWN), route(NEXT), route(FARTHER)];
+    worker.gate.change(ways);
+    worker.look(false);
+    let at = |worker: &Worker| worker.ways.looking.as_ref().map(|one| one.at.clone());
+    assert_eq!(at(&worker), Some(vec![OWN.to_owned()]));
+    worker.ways.looking = None;
+    worker.looked(vec![(OWN.to_owned(), None)], Vec::new());
+    assert_eq!(at(&worker), Some(vec![NEXT.to_owned()]));
+    // Nothing is new after that one.
+    worker.ways.looking = None;
+    worker.looked(vec![(NEXT.to_owned(), None)], Vec::new());
+    assert_eq!(at(&worker), None);
+}
+
 /// The app's own sign-in is replaced while an address comes: the token of before stays one way.
 #[tokio::test(start_paused = true)]
 async fn the_ways_the_app_gave_are_each_there_once() {
