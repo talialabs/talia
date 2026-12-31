@@ -69,8 +69,8 @@ fn send(main: &mut Main) {
     main.send_approved(&mut rune::Tx::default());
 }
 
-/// Answers the launches from the first on: `None` for one that started.
-fn answer(main: &mut Main, answers: &[Option<&str>]) {
+/// Refuses the launches from the first on, each with its words.
+fn refuse(main: &mut Main, answers: &[&str]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -84,14 +84,11 @@ fn answer(main: &mut Main, answers: &[Option<&str>]) {
         })
         .collect();
     for (number, why) in numbers.into_iter().zip(answers) {
-        let answer = match why {
-            None => Ok(json!({})),
-            // What the server gives for a launch that did not come about: its `message` is the text.
-            Some(why) => Err(Refusal {
-                tag: "OrchestrationV2ThreadLaunchError".to_owned(),
-                text: (*why).to_owned(),
-            }),
-        };
+        // What the server gives for a launch that did not come about: its `message` is the text.
+        let answer = Err(Refusal {
+            tag: "OrchestrationV2ThreadLaunchError".to_owned(),
+            text: (*why).to_owned(),
+        });
         main.heard(Event::Answered { number, answer });
     }
 }
@@ -100,7 +97,7 @@ fn failed(app: &mut App, dark: bool) -> Option<&mut Main> {
     let main = writing(app, dark)?;
     let why = "The worktree could not be made: the branch is locked.";
     send(main);
-    answer(main, &[Some(why), Some(why)]);
+    refuse(main, &[why, why]);
     Some(main)
 }
 
@@ -111,7 +108,7 @@ fn held(app: &mut App, dark: bool) {
     // The newer words are written before the answers come.
     send(main);
     main.draft.replace_text("And the lamp?");
-    answer(main, &[Some("No room."), Some("No room.")]);
+    refuse(main, &["No room.", "No room."]);
 }
 
 fn retry(app: &mut App, dark: bool) {
