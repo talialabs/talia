@@ -273,7 +273,7 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
         col()
             .gap(8.0)
             .child(heading(look, label))
-            .child(one_of(label, col().gap(8.0).children(tiles)))
+            .child(one_of(label, col().gap(8.0).children(tiles)).no_focus_follows())
     };
     let from = list("From", from.collect());
     let into = list("Into", new.into_iter().chain(into).collect());

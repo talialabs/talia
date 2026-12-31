@@ -5,8 +5,8 @@
 //! `rune-kit`'s `SegmentedControl` is not used: its segments are all as wide as its room divided,
 //! cut their words, and never go on to a next line. What the keys do is `rune-headless`'s, as the
 //! kit has it: Tab comes in once, at the one that is on, and the arrows, Home and End go from one to
-//! the next. In [`Segmented`] going there is choosing it, as radios do everywhere; the web app waits
-//! for Space. In [`Chips`] it is not.
+//! the next. Going there chooses nothing, as in the web app: Space and Enter do.
+//! [`Segmented::arrows_choose`] is for a choice that only shows something.
 //!
 //! The box is the web app's; the flat grounds are refurnish's, as a button's are. The words are 13
 //! as a button's beside it, and as the web app's own wider one (`segmented-wide`).
@@ -88,7 +88,7 @@ impl Choice {
         self.help(why)
     }
 
-    /// What a press does, and in [`Segmented`] an arrow that comes to it.
+    /// What a press does, and with [`Segmented::arrows_choose`] an arrow that comes to it.
     #[must_use]
     pub fn on_press<S: 'static>(mut self, press: impl Fn(&mut S) + 'static) -> Self {
         self.acts.press(press);
@@ -161,6 +161,7 @@ pub struct Segmented {
     name: String,
     all: Vec<Choice>,
     fill: bool,
+    follows: bool,
     disabled: bool,
 }
 
@@ -173,6 +174,7 @@ impl Segmented {
             name: name.into(),
             all: Vec::new(),
             fill: false,
+            follows: false,
             disabled: false,
         }
     }
@@ -196,7 +198,16 @@ impl Segmented {
         self
     }
 
-    /// All of them are switched off, as while what they decide is being done.
+    /// An arrow that comes to one chooses it, as with radios. Only where a choice does nothing but
+    /// show something: on the way to the last one all between are chosen.
+    #[must_use]
+    pub fn arrows_choose(mut self) -> Self {
+        self.follows = true;
+        self
+    }
+
+    /// All of them are switched off, as while what they decide is being done. The keyboard stays
+    /// where it is, and still reaches them.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -253,12 +264,16 @@ impl Segmented {
                 .with_acts(one.acts)
                 .visual(drawn)
         });
-        headless::RadioGroup::new(self.key)
+        let group = headless::RadioGroup::new(self.key)
             .label(self.name)
-            .disabled(disabled)
+            .aria_disabled(disabled)
             .container(track)
-            .items(all)
-            .build()
+            .items(all);
+        if self.follows {
+            group.build()
+        } else {
+            group.no_focus_follows().build()
+        }
     }
 }
 

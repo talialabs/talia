@@ -7,7 +7,7 @@ use talia_native::app::providers::{Scope, Text};
 use talia_native_client::Action;
 
 use crate::providers::{WHOLE, answer, press, sized, words_of};
-use crate::window::actions;
+use crate::window::{actions, main_of};
 
 const SEARCH: &str = "server.searchAcpRegistry";
 const PREPARE: &str = "server.prepareAcpRegistryAgent";
@@ -38,6 +38,13 @@ fn found() -> Value {
     ]})
 }
 
+/// Whether another provider cannot be chosen now.
+fn held(runtime: &Runtime<App>) -> Option<bool> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some("add-driver-codex"))
+        .map(|one| one.disabled)
+}
+
 /// "Add provider" with "Show more" open and the registry's first list in it.
 fn open() -> Runtime<App> {
     let mut runtime = sized("settings-providers", WHOLE);
@@ -63,11 +70,18 @@ fn a_picked_agent_is_prepared_and_added_under_its_name() {
     let before = actions(&runtime).len();
     runtime.click("registry-add-goose");
     assert_eq!(actions(&runtime).len(), before, "asked once");
+    // The wizard waits for this one: the others are seen dimmed, and a press does nothing.
+    let driver = main_of(&runtime).adding_provider().map(|one| one.driver);
+    press(&mut runtime, "add-driver-codex");
+    let now = main_of(&runtime).adding_provider().map(|one| one.driver);
+    assert_eq!(now, driver);
+    assert_eq!(held(&runtime), Some(true));
 
     let prepared = json!({"agentId": "goose", "version": "1.3.0", "distribution": "binary",
         "prepared": true});
     answer(&mut runtime, number, Ok(prepared));
     assert!(said(&runtime, "v1.3.0"));
+    assert_eq!(held(&runtime), Some(false));
     assert_eq!(words_of(&runtime, Scope::Add, Text::Name), "Goose");
     assert_eq!(
         words_of(&runtime, Scope::Add, Text::Id),

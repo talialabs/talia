@@ -352,10 +352,16 @@ impl Main {
 
     pub fn choose_task_mode(&mut self, mode: Mode) {
         if let Some(editor) = self.task_editor_mut() {
-            editor.form.mode = mode;
+            let was = std::mem::replace(&mut editor.form.mode, mode);
             editor.error = None;
             if mode == Mode::Webhook && editor.prompt.text.trim().is_empty() {
                 editor.prompt = TextEdit::new(webhook::DEFAULT_PROMPT);
+            } else if was == Mode::Webhook
+                && mode != Mode::Webhook
+                && editor.prompt.text == webhook::DEFAULT_PROMPT
+            {
+                // Nobody wrote it, and without a webhook it asks for nothing.
+                editor.prompt = TextEdit::default();
             }
         }
     }

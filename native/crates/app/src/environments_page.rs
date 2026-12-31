@@ -78,6 +78,7 @@ fn ways_to_see(look: &Look, as_map: bool) -> El {
             .on_press(move |app: &mut App| app.machines.map.as_list = as_list)
     };
     Segmented::new("environments-view", "Show environments as")
+        .arrows_choose()
         .choice(one("environments-as-map", "Map", as_map, false))
         .choice(one("environments-as-list", "List", !as_map, true))
         .build(look.paint())

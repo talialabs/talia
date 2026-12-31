@@ -13,7 +13,7 @@ use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 
 use crate::agent_sign;
-use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text, is_run};
+use crate::app::providers::{Adding, Editor, RowDraft, Scope, SourceAt, Text, is_run};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -21,8 +21,8 @@ use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::button;
 
-/// A provider's card: three to a line where the window has room for them.
-const DRIVER: f32 = 170.0;
+/// A provider's card: three to a line, with the room between them, in the 520 of the dialog.
+const DRIVER: f32 = 168.0;
 
 pub(crate) fn lens(app: &mut App, scope: Scope, which: Text) -> &mut rune::TextEdit {
     app.field(|main| main.provider_text_mut(scope, which))
@@ -1046,8 +1046,10 @@ pub(crate) fn add_button(look: &Look) -> El {
     )
 }
 
-fn driver_option(look: &Look, driver: &'static Driver, chosen: bool) -> El {
+/// `held`: another cannot be chosen now.
+fn driver_option(look: &Look, driver: &'static Driver, chosen: bool, held: bool) -> El {
     let card = ChoiceCard::new(driver.label, chosen)
+        .unavailable(held)
         .before(agent_sign::logo(look, driver.kind, 15.0))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -1063,14 +1065,16 @@ fn driver_option(look: &Look, driver: &'static Driver, chosen: bool) -> El {
         .w(DRIVER)
 }
 
-fn grid(look: &Look, name: &str, featured: bool, chosen: &str) -> El {
+fn grid(look: &Look, name: &str, featured: bool, adding: &Adding) -> El {
     let options = DRIVERS.iter().filter(|one| one.featured == featured);
+    // While the server prepares an agent the wizard waits for that one.
+    let held = adding.registry.preparing.is_some();
     one_of(
         name,
         row()
             .flex_wrap()
             .gap(8.0)
-            .children(options.map(|one| driver_option(look, one, one.kind == chosen))),
+            .children(options.map(|one| driver_option(look, one, one.kind == adding.driver, held))),
     )
 }
 
@@ -1230,7 +1234,7 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     let chosen = adding.driver;
     let mut rows = vec![
         text("Provider").font(SMALL).color(look.muted),
-        grid(look, "Provider", true, chosen).key("add-drivers"),
+        grid(look, "Provider", true, adding).key("add-drivers"),
     ];
     rows.extend(several_accounts(look, main, chosen));
     let more = adding.more;
@@ -1247,7 +1251,7 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     rows.push(row().key("add-more-row").child(toggle));
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
-        rows.push(grid(look, "More providers", false, chosen).key("add-more-drivers"));
+        rows.push(grid(look, "More providers", false, adding).key("add-more-drivers"));
         if adding.manual && adding.of_registry() && main.registry_allowed() {
             rows.push(crate::acp_registry_view::divider(look));
             rows.extend(manual_agent(look, main, layer));

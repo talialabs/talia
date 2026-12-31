@@ -1,0 +1,198 @@
+//! One of a few, by the arrows: where the web app's control only goes along, nothing is chosen or
+//! asked for on the way, and Space chooses. Where its control is a radio's, the arrows choose.
+
+use rune::{ElementInfo, Key, KeyEvent, Runtime, TextEdit};
+use talia_native::app::App;
+use talia_native::app::schedule_form::Field;
+use talia_native::app::workflows::Scope;
+use talia_native::scenes;
+use talia_native_client::Action;
+use talia_native_client::schedule_form::Mode;
+use talia_native_client::usage::SUMMARY;
+
+use crate::window::{actions, main_of};
+use crate::{scene, scene_in, settle};
+
+/// The keyboard is on what has this key, as after Tab.
+fn stand(runtime: &mut Runtime<App>, key: &'static str) {
+    runtime.update(|_, tx| tx.focus(key, true));
+    settle(runtime);
+    assert_eq!(at(runtime).as_deref(), Some(key));
+}
+
+fn at(runtime: &Runtime<App>) -> Option<String> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused).and_then(|one| one.key)
+}
+
+fn key(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+/// An arrow, and what it comes to.
+#[track_caller]
+fn go(runtime: &mut Runtime<App>, arrow: Key, to: &str) {
+    key(runtime, arrow);
+    assert_eq!(at(runtime).as_deref(), Some(to));
+}
+
+fn space(runtime: &mut Runtime<App>) {
+    key(runtime, Key::Text(" ".into()));
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn found(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key) && !one.exiting)
+        .unwrap_or_else(|| panic!("no {key}"))
+}
+
+fn task(runtime: &Runtime<App>) -> (Mode, String) {
+    let editor = main_of(runtime).task_editor().expect("the dialog");
+    let prompt = editor.field(Field::Prompt).expect("the prompt");
+    (editor.form.mode, prompt.text.clone())
+}
+
+#[test]
+fn passing_over_on_webhook_writes_no_prompt() {
+    let mut runtime = scene("scheduled-new");
+    assert_eq!(task(&runtime), (Mode::Time, String::new()));
+    stand(&mut runtime, "task-form-at-time");
+    go(&mut runtime, Key::Left, "task-form-webhook");
+    assert_eq!(task(&runtime), (Mode::Time, String::new()));
+
+    space(&mut runtime);
+    let (mode, prompt) = task(&runtime);
+    assert_eq!(mode, Mode::Webhook);
+    assert!(
+        !prompt.is_empty(),
+        "a webhook's task has a prompt to begin with"
+    );
+
+    // Nobody wrote it, so it goes with the webhook.
+    go(&mut runtime, Key::Right, "task-form-at-time");
+    assert_eq!(task(&runtime).0, Mode::Webhook);
+    space(&mut runtime);
+    assert_eq!(task(&runtime), (Mode::Time, String::new()));
+
+    // What somebody wrote stays, there and back.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let editor = main.task_editor_mut().expect("the dialog");
+    *editor.field_mut(Field::Prompt).expect("the prompt") = TextEdit::new("Run the tests.");
+    settle(&mut runtime);
+    for (one, mode) in [
+        ("task-form-webhook", Mode::Webhook),
+        ("task-form-interval", Mode::Interval),
+    ] {
+        click(&mut runtime, one);
+        assert_eq!(task(&runtime), (mode, "Run the tests.".to_owned()));
+    }
+}
+
+#[test]
+fn a_period_is_read_when_it_is_chosen_not_on_the_way() {
+    let mut runtime = scene("usage");
+    let asked = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|one| matches!(one, Action::Call { call, .. } if call.method == SUMMARY))
+            .count()
+    };
+    let (before, days) = (asked(&runtime), main_of(&runtime).usage.days());
+    assert_eq!(days, 30);
+    stand(&mut runtime, "usage-days-30");
+    go(&mut runtime, Key::Right, "usage-days-90");
+    go(&mut runtime, Key::Home, "usage-days-1");
+    go(&mut runtime, Key::Right, "usage-days-7");
+    assert_eq!(asked(&runtime), before);
+    assert_eq!(main_of(&runtime).usage.days(), days);
+    space(&mut runtime);
+    assert_eq!(asked(&runtime), before + 1);
+    assert_eq!(main_of(&runtime).usage.days(), 7);
+}
+
+#[test]
+fn the_scope_of_the_workflows_waits_for_space() {
+    let mut runtime = scene("workflows");
+    stand(&mut runtime, "workflows-all");
+    go(&mut runtime, Key::Left, "workflows-needs-you");
+    assert_eq!(main_of(&runtime).workflows_scope(), Scope::All);
+    space(&mut runtime);
+    assert_eq!(main_of(&runtime).workflows_scope(), Scope::NeedsYou);
+}
+
+#[test]
+fn a_narrow_page_of_workflows_leaves_the_tabs_their_place() {
+    for wide in [340.0, 400.0] {
+        let runtime = scene_in("workflows-servers", (wide, 700.0), || scenes::NOW);
+        let strip = ["page-back", "new-tab"].map(|key| found(&runtime, key).rect);
+        let bar = [
+            "workflows-server-trigger",
+            "workflows-needs-you",
+            "workflows-all",
+            "workflows-definitions",
+        ]
+        .map(|key| found(&runtime, key).rect);
+        for rect in strip.iter().chain(&bar) {
+            let [x, _, width, _] = *rect;
+            assert!(
+                width > 0.0 && x >= 0.0 && x + width <= wide,
+                "{wide}: {rect:?}"
+            );
+        }
+        // The choices are under the line of the tabs, not in it.
+        let foot = strip[1][1] + strip[1][3];
+        assert!(
+            bar.iter().all(|one| one[1] >= foot),
+            "{wide}: {strip:?} {bar:?}"
+        );
+    }
+    let runtime = scene("workflows-servers");
+    let [plus, scope] = ["new-tab", "workflows-all"].map(|key| found(&runtime, key).rect);
+    assert!(scope[1] < plus[1] + plus[3], "in the bar where it has room");
+}
+
+#[test]
+fn the_colours_of_a_theme_change_side_only_when_chosen() {
+    let mut runtime = scene("appearance");
+    runtime.update(|_, tx| tx.scroll_into_view("theme-new"));
+    settle(&mut runtime);
+    click(&mut runtime, "theme-new");
+    stand(&mut runtime, "theme-mode-light");
+    go(&mut runtime, Key::Right, "theme-mode-dark");
+    assert!(runtime.find("theme-color-light-canvas").is_some());
+    space(&mut runtime);
+    assert!(runtime.find("theme-color-dark-canvas").is_some());
+}
+
+/// They only show the same machines in another way.
+#[test]
+fn the_map_and_the_list_change_with_the_arrow() {
+    let mut runtime = scene("machines-map");
+    stand(&mut runtime, "environments-as-map");
+    go(&mut runtime, Key::Right, "environments-as-list");
+    assert!(runtime.find("machines-map").is_none());
+    go(&mut runtime, Key::Left, "environments-as-map");
+    assert!(runtime.find("machines-map").is_some());
+}
+
+#[test]
+fn providers_stand_three_to_a_line_and_the_arrow_chooses() {
+    let mut runtime = crate::providers::tall("settings-providers");
+    click(&mut runtime, "add-provider");
+    let cards = ["codex", "claudeAgent", "cursor"]
+        .map(|kind| found(&runtime, &format!("add-driver-{kind}")).rect);
+    assert!(cards.iter().all(|card| card[1] == cards[0][1]), "{cards:?}");
+    let chosen = |runtime: &Runtime<App>| {
+        let adding = main_of(runtime).adding_provider().expect("the wizard");
+        adding.driver
+    };
+    assert_eq!(chosen(&runtime), "codex");
+    stand(&mut runtime, "add-driver-codex");
+    go(&mut runtime, Key::Right, "add-driver-claudeAgent");
+    assert_eq!(chosen(&runtime), "claudeAgent");
+}

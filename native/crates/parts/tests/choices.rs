@@ -46,6 +46,8 @@ struct Page {
     unavailable: bool,
     /// All of the segments are.
     disabled: bool,
+    /// The arrows choose, or only go: the other way round than each does by itself.
+    turned: bool,
 }
 
 fn paint(page: &Page) -> Paint<'_> {
@@ -83,6 +85,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     if page.fill {
         segments = segments.fill();
     }
+    if page.turned {
+        segments = segments.arrows_choose();
+    }
     let chips = Chips::new("chips", "Days").choices([0, 1, 2].map(|at| {
         one("chip", at, page.chips[at]).on_press(move |page: &mut Page| {
             page.chips[at] = !page.chips[at];
@@ -96,13 +101,17 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             .build(paint)
             .key(format!("card-{at}"))
     });
+    let mut cards = one_of("Kind", col().key("cards").w_full().gap(8.0).children(cards));
+    if page.turned {
+        cards = cards.no_focus_follows();
+    }
     let narrow = col()
         .w(page.room)
         .gap(8.0)
         .items_start()
         .child(segments.build(paint))
         .child(chips.build(paint))
-        .child(one_of("Kind", col().key("cards").w_full().gap(8.0)).children(cards));
+        .child(cards);
     col().w_full().h_full().items_start().child(narrow)
 }
 
@@ -133,6 +142,7 @@ fn window(theme: &str) -> Runtime<Page> {
             chips: [true, false, false],
             unavailable: false,
             disabled: false,
+            turned: false,
         }
     });
     let mut runtime = host.headless_runtime((500.0, 900.0), Env::new(dark, 1.0));
@@ -322,7 +332,7 @@ fn a_segment_has_the_colours_of_the_web_apps() {
 }
 
 #[test]
-fn tab_comes_in_once_and_the_arrows_choose_where_one_is_chosen() {
+fn tab_comes_in_once_and_the_arrows_go_from_one_to_the_next() {
     let mut runtime = window("light");
     change(&mut runtime, |page| {
         (page.on, page.card) = (Some(1), Some(2))
@@ -345,10 +355,16 @@ fn tab_comes_in_once_and_the_arrows_choose_where_one_is_chosen() {
     ] {
         press(&mut runtime, key.clone());
         assert_eq!(at(&runtime), Some(format!("segment-{now}")), "{key:?}");
+        // They only go: Space and Enter choose.
+        assert_eq!(runtime.state.on, Some(0), "{key:?}");
+    }
+    for (key, now) in [(Key::Text(" ".into()), 1), (Key::Enter, 2)] {
+        press(&mut runtime, Key::Right);
+        press(&mut runtime, key.clone());
         assert_eq!(runtime.state.on, Some(now), "{key:?}");
     }
 
-    // Of several, the arrows only go, and Space and Enter turn one on and off.
+    // Of several too, and Space and Enter turn one on and off.
     press(&mut runtime, Key::Tab);
     press(&mut runtime, Key::Right);
     assert_eq!(at(&runtime).as_deref(), Some("chip-1"));
@@ -361,6 +377,25 @@ fn tab_comes_in_once_and_the_arrows_choose_where_one_is_chosen() {
     press(&mut runtime, Key::Tab);
     press(&mut runtime, Key::Down);
     assert_eq!(at(&runtime).as_deref(), Some("card-1"));
+    assert_eq!(runtime.state.card, Some(1), "cards are radios");
+}
+
+#[test]
+fn a_place_says_whether_the_arrows_choose() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.turned = true);
+    press(&mut runtime, Key::Tab);
+    for (key, now) in [(Key::Right, 1), (Key::End, 2), (Key::Home, 0)] {
+        press(&mut runtime, key.clone());
+        assert_eq!(at(&runtime), Some(format!("segment-{now}")), "{key:?}");
+        assert_eq!(runtime.state.on, Some(now), "{key:?}");
+    }
+    press(&mut runtime, Key::Tab);
+    press(&mut runtime, Key::Tab);
+    press(&mut runtime, Key::Down);
+    assert_eq!(at(&runtime).as_deref(), Some("card-1"));
+    assert_eq!(runtime.state.card, Some(0));
+    press(&mut runtime, Key::Text(" ".into()));
     assert_eq!(runtime.state.card, Some(1));
 }
 
@@ -412,16 +447,32 @@ fn one_with_a_reason_is_reached_and_says_it_but_is_not_chosen() {
     assert_eq!(runtime.state.on, Some(0));
     // And the next one is still reached.
     press(&mut runtime, Key::Right);
+    press(&mut runtime, Key::Enter);
     assert_eq!(runtime.state.on, Some(2));
+}
 
-    change(&mut runtime, |page| page.disabled = true);
-    for at in 0..3 {
-        let one = found(&runtime, &format!("segment-{at}"));
-        assert!(one.disabled && !one.focusable, "{at}");
+#[test]
+fn switched_off_they_keep_the_keyboard_and_nothing_is_chosen() {
+    for turned in [false, true] {
+        let mut runtime = window("light");
+        change(&mut runtime, |page| page.turned = turned);
+        press(&mut runtime, Key::Tab);
+        change(&mut runtime, |page| page.disabled = true);
+        assert_eq!(at(&runtime).as_deref(), Some("segment-0"));
+        for at in 0..3 {
+            let one = found(&runtime, &format!("segment-{at}"));
+            assert!(one.focusable, "{at}");
+            assert!((one.opacity - values::DIMMED).abs() < 0.01, "{at}");
+        }
+        press(&mut runtime, Key::Right);
+        assert_eq!(at(&runtime).as_deref(), Some("segment-1"));
+        for key in [Key::Text(" ".into()), Key::Enter] {
+            press(&mut runtime, key);
+        }
+        runtime.click("segment-2");
+        rest(&mut runtime);
+        assert_eq!(runtime.state.on, Some(0), "{turned}");
     }
-    runtime.click("segment-0");
-    rest(&mut runtime);
-    assert_eq!(runtime.state.on, Some(2));
 }
 
 #[test]

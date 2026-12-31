@@ -79,13 +79,15 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 `Segmented` (one is on), `Chips` (several can be) and `ChoiceCard` (one with a picture or a sentence).
 
 - What each is to who hears the screen, and what the keys do, is `rune-headless`'s: radios in their group
-  or checkboxes, one stop for Tab, then the arrows, Home and End. Among radios the arrows choose; in the
-  web app they only go, and Space chooses.
+  or checkboxes, one stop for Tab, then the arrows, Home and End. As in the web app the arrows choose
+  among cards (`no_focus_follows()` stops that), and among segments and chips they only go, and Space
+  and Enter choose. `arrows_choose()` is for segments whose choice only shows something: an arrow
+  passes over all that lie between.
 - Boxes and colours are measured: `tests/web/choices.json`, by `tools/parts-video/web-choices.mjs`. The
   box is the web app's; the grounds are refurnish's, which are flat. The words are 13, not its 14.
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
-- One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard. `disabled` is
-  for what is only off for the moment.
+- One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
+  segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
 - The kit's `SegmentedControl` is left in seven files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 

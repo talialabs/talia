@@ -24,7 +24,8 @@ const NAME: f32 = 20.0;
 const ABOUT: f32 = 16.0;
 
 /// The cards of one choice: what they are to who hears the screen, one stop for Tab, and the arrows,
-/// Home and End from card to card. Going to a card chooses it.
+/// Home and End from card to card. Going to a card chooses it, as in the web app; where it is not to,
+/// add `no_focus_follows()`, and Space and Enter choose.
 #[must_use]
 pub fn one_of(name: impl Into<String>, around: El) -> El {
     around.role("radiogroup").label(name).focus_group()

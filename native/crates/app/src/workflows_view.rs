@@ -50,14 +50,15 @@ pub(crate) static WORKFLOW: Icon = Icon {
 /// The page in its pane.
 pub fn page(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
-    // At the right of the tabs, in the window's bar where the pane is an upper one.
-    let header = row()
-        .key("workflows-bar")
-        .h(crate::pages_view::bar(main))
-        .px(4.0)
-        .gap(8.0)
-        .items_center()
-        .window_drag();
+    // At the right of the tabs, in the window's bar where the pane is an upper one. A narrow page has
+    // it on a line of its own, which wraps: beside them it would push the tabs and "+" away.
+    let narrow = main.workflows_narrow();
+    let header = row().key("workflows-bar").gap(8.0).items_center();
+    let header = if narrow {
+        header.flex_wrap().px(8.0).pt(8.0)
+    } else {
+        header.h(crate::pages_view::bar(main)).px(4.0).window_drag()
+    };
     // The lists of the pickers, which lie over the page.
     let mut layer = Vec::new();
     let header = if main.workflows_on() && main.definitions_shown() {
@@ -82,13 +83,24 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .corners(tabs_view::corners(main))
         .fill(look.panel)
         .clip_rounded(12.0)
-        .child(content(app, main, dark, &mut layer));
+        .on_layout(|app: &mut App, [_, _, width, _]| {
+            if let Some(main) = app.main_mut() {
+                main.set_workflows_width(width);
+            }
+        });
+    let content = content(app, main, dark, &mut layer);
+    let top = tabs_view::top(app, main, dark);
+    let (top, panel) = if narrow {
+        (top, panel.child(header))
+    } else {
+        (top.child(header), panel)
+    };
     col()
         .h_full()
         .grow(1.0)
         .min_w(0.0)
-        .child(tabs_view::top(app, main, dark).child(header))
-        .child(panel)
+        .child(top)
+        .child(panel.child(content))
         .children(layer)
 }
 
@@ -351,11 +363,6 @@ fn content(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> El {
             .key("workflows-columns")
             .grow(1.0)
             .min_h(0.0)
-            .on_layout(|app: &mut App, [_, _, width, _]| {
-                if let Some(main) = app.main_mut() {
-                    main.set_workflows_width(width);
-                }
-            })
             .children(list)
             .children(detail),
     )

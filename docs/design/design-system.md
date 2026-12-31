@@ -134,12 +134,12 @@ files you changed, so that two pull requests do not meet in lines neither is abo
 
 | What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
 | --- | --- | --- |
-| corners that are typed | 868 in 241 files | `by_hand.txt`, `corner` |
+| corners that are typed | 861 in 240 files | `by_hand.txt`, `corner` |
 | sizes of words that are typed | 15 in 10 | `words` |
 | colours that are typed, also black and white seen through | 149 in 68 | `colour` |
 | dialogs | 71 in 65 | `dialog` |
 | radios and their groups, and buttons by hand that stay pressed | 74 in 43 | `choice` |
-| buttons | 453 in 180 | `buttons_by_hand.txt` |
+| buttons | 450 in 179 | `buttons_by_hand.txt` |
 
 Menus and lists get theirs with their part. Not counted: a number that comes out of a `const` or an
 `if` or is reckoned with (`6.0 / 2.0`), scenes, the colours of `look.rs`, a role that is passed to a helper
