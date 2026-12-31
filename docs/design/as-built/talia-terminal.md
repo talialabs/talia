@@ -20,6 +20,7 @@
 - `portable-pty` adds `SHELL` from the password database if the environment has none.
 - Ctrl+C, Ctrl+Z or Ctrl+\ typed alone drops the output that still waits for the client who typed it, if that is over 256 KiB and at least twice the history. The client gets a new snapshot, as after an overflow, so it sees the prompt at once and not after up to 8 MiB. Upstream sends all of it first. This holds only while the terminal reads whole lines and turns these keys into signals (`ICANON` and `ISIG`), read before the write. A program that reads key by key (an agent's CLI, `vim`, `less`, a shell's prompt) may have set the alternate screen, bracketed paste or the mouse before the oldest line kept, and a snapshot would lose that. So nothing changes for programs inside `ssh` or `tmux`, which read key by key here.
 - Terminals are listed in byte order, upstream uses `localeCompare`.
+- What a shell runs in its own process group while it is in front (its startup files, its prompt) makes it busy only when two looks in a row see the same process. Upstream says so at the first look, and a second press of an action within that second gets a second shell. Settling and closing look for themselves and stay as careful as upstream.
 - The settlement reactor trusts the event's payload; upstream reads the thread again.
 
 ## Missing
