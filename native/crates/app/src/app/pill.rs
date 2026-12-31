@@ -163,6 +163,13 @@ impl Main {
         !finds && self.has_pill() && self.is_connected()
     }
 
+    /// A message was sent whose turn the pill is going to tell of. Its room is there with the
+    /// message: given only with the turn, it would push the message up a second time.
+    pub(crate) fn pill_comes(&self) -> bool {
+        self.has_pill() && self.is_connected() && { self.thread_id() }
+            .is_some_and(|thread| self.is_starting_turn(thread))
+    }
+
     /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
     /// running turn but for those that failed or need the user.
     pub(super) fn leave_to_pill(&mut self, rows: &mut Vec<Row>, asking: &HashSet<String>) {

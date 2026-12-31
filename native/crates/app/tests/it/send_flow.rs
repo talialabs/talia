@@ -148,6 +148,8 @@ fn has_keyboard(all: &[ElementInfo], field: &str) -> bool {
 #[derive(Clone, Copy, Debug)]
 struct Stands {
     row_high: f32,
+    /// Where the message lies; not in a side chat, whose "Working" is a line below it.
+    row_top: Option<f32>,
     field: [f32; 4],
     button: [f32; 4],
     fill: rune::Color,
@@ -240,6 +242,7 @@ impl Film {
         let card = { keyed(&all, "setup").into_iter() }.find(|one| one.path.starts_with(&row.path));
         let stands = Stands {
             row_high: row.rect[3] - card.map_or(0.0, |card| card.rect[3]),
+            row_top: (self.place.conversation == "/timeline/").then_some(row.rect[1]),
             field: one(&all, &self.place.field, frame).rect,
             button: self.button(&all).rect,
             fill: self.button(&all).fill,
@@ -247,6 +250,11 @@ impl Film {
         let first = *self.first.get_or_insert(stands);
         let same = |one: f32, other: f32| (one - other).abs() < STANDS;
         assert!(same(first.row_high, stands.row_high), "{frame}: {stands:?}");
+        let mut tops = first.row_top.iter().zip(&stands.row_top);
+        assert!(
+            tops.all(|(one, other)| same(*one, *other)),
+            "frame {frame}: the message moves: {stands:?} after {first:?}"
+        );
         let mut places =
             (first.field.iter().zip(stands.field)).chain(first.button.iter().zip(stands.button));
         assert!(
