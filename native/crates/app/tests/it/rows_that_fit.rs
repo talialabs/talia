@@ -40,15 +40,23 @@ fn words_in(runtime: &Runtime<App>, key: &str) -> Vec<(String, [f32; 4], bool)> 
     words
 }
 
-/// Each of the words ends before the next begins, and all of them inside the row.
+/// None of the words lies over another, on a line or under it, and all of them are inside the row.
 fn apart(runtime: &Runtime<App>, key: &str) -> Vec<(String, [f32; 4], bool)> {
     let (row, words) = (keyed(runtime, key), words_in(runtime, key));
-    for pair in words.windows(2) {
-        let end = pair[0].1[0] + pair[0].1[2];
-        assert!(end <= pair[1].1[0] + 0.5, "one over the other: {pair:?}");
+    for (index, (one, at, _)) in words.iter().enumerate() {
+        for (other, there, _) in &words[index + 1..] {
+            let over = |axis: usize| {
+                at[axis] + at[axis + 2] > there[axis] + 0.5
+                    && there[axis] + there[axis + 2] > at[axis] + 0.5
+            };
+            assert!(!(over(0) && over(1)), "{one:?} over {other:?}: {words:?}");
+        }
+        for axis in [0, 1] {
+            assert!(at[axis] >= row[axis] - 0.5, "{one:?} in {row:?}: {words:?}");
+            let (end, last) = (at[axis] + at[axis + 2], row[axis] + row[axis + 2]);
+            assert!(end <= last + 0.5, "{one:?} in {row:?}: {words:?}");
+        }
     }
-    let last = words.last().expect("words").1;
-    assert!(last[0] + last[2] <= row[0] + row[2] + 0.5, "{words:?}");
     words
 }
 
@@ -71,7 +79,8 @@ fn a_step_of_hours_leaves_its_state_readable() {
         run
     };
     let long = "look-over-all-that-changed-in-the-catalogue-of-lamps";
-    for size in [WIDE, NARROW] {
+    // The last with the list of threads open beside it, which leaves the row 144 points.
+    for (size, list) in [(WIDE, true), (NARROW, false), (NARROW, true)] {
         for name in ["review", long] {
             let mut runtime = sized("workflows", size);
             runtime.update(|app, _| {
@@ -79,9 +88,15 @@ fn a_step_of_hours_leaves_its_state_readable() {
                 talia_native::workflows_scenes::page(app, false, Some(("r-ship", run)));
             });
             settle(&mut runtime);
+            if !list {
+                runtime.click("hide-sidebar");
+                settle(&mut runtime);
+            }
             open_run(&mut runtime, size);
             let said = apart(&runtime, &format!("workflow-step:{name}"));
             let of = |words: &str| said.iter().find(|one| one.0.contains(words));
+            let called = of(name).expect("its name");
+            assert!(!called.2 || called.1[2] >= 80.0, "a name to read: {said:?}");
             let state = of("working").expect("its state");
             assert!(!state.2, "the state is whole: {said:?}");
             let time = of("246h 27m 50s").unwrap_or_else(|| panic!("its time: {said:?}"));
