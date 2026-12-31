@@ -2097,7 +2097,10 @@ impl Main {
             }
             changed |= main.release_pill(now);
             changed |= main.age_pill(now);
+            changed |= main.name_step(now);
+            let list = Arc::clone(&main.view.shell);
             wakes.at(VISIT, main.visit(now));
+            changed |= !Arc::ptr_eq(&list, &main.view.shell);
         });
         self.every_pane(|main| {
             main.forget_failed_visit();
@@ -3005,10 +3008,19 @@ impl Main {
         }
     }
 
+    /// Whether the list says that a turn of the thread runs, and the conversation on the screen
+    /// does not know better: it has the end of one before the list, and Stop goes with the rest.
+    pub(crate) fn is_listed_running(&self, row: &ThreadRow) -> bool {
+        let open = self.thread().filter(|thread| thread.id == row.id);
+        let held = open.or_else(|| self.side_chat(&row.id)?.view());
+        row.is_running()
+            && !held.is_some_and(|thread| talia_native_client::doing::is_over(thread, row))
+    }
+
     #[must_use]
     pub fn is_running(&self) -> bool {
         let whole = self.whole();
-        self.thread_row().is_some_and(|row| row.is_running())
+        { self.thread_row() }.is_some_and(|row| self.is_listed_running(row))
             || whole.working.is_some()
             || whole.compacting.is_some()
     }

@@ -459,8 +459,16 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   (`Held::idle`).
 - Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
   chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
-- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
-  flow gets a case there.
+- The end of a turn comes in two streams, the conversation's a frame or more before the list's. Stop
+  goes with the conversation's (`doing::is_over`, `Main::is_listed_running`); only the card in the
+  sidebar waits for the list.
+- An answer that ends while one looks at it is not "Done" for the time the visit takes to the server
+  and back, as it is in the web app: the list shows the visit at once (`Main::show_seen`), and what
+  the server says instead when it refuses it, or once it tells of another visit.
+- The pill keeps the name of a step for a second after it. Else it said "Working", and changed its
+  width, for the two frames between the last words and the end of the turn.
+- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs, and from the last
+  words to after the end. A change to this flow gets a case there.
 
 ## The terminal
 

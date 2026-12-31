@@ -211,6 +211,9 @@ impl Main {
         let Some(payload) = payload else {
             return;
         };
+        if action == RowAction::MarkUnread {
+            self.show_unseen(thread);
+        }
         self.send_row_action(&row, action, payload, |_, _| {});
     }
 

@@ -156,6 +156,10 @@ impl Facts {
         self.visited_at
     }
 
+    pub(crate) fn visit(&mut self, at: Millis) {
+        self.visited_at = Some(at);
+    }
+
     /// When the newest of an open question and of the waits for something only the user can do
     /// began (`pendingUserInputAt`).
     pub(crate) fn asked_at(&self) -> Option<Millis> {

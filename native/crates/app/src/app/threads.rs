@@ -348,12 +348,16 @@ impl Main {
                 let command = self.new_id("command");
                 let payload = actions::visit(&command, &row.id, &visited_at, opened);
                 let thread = row.id.clone();
+                self.show_seen(&thread, &visited_at);
                 // No press of a person: it may arrive twice.
                 self.call(
                     Call::command(payload).repeatable(),
                     move |main, answer| match answer {
                         Ok(_) => main.visits.arrived(&thread),
-                        Err(refusal) => main.visits.lost(&thread, &refusal),
+                        Err(refusal) => {
+                            main.visits.lost(&thread, &refusal);
+                            main.show_unseen(&thread);
+                        }
                     },
                 );
                 None

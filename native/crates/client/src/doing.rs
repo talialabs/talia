@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::background::command_text;
 use crate::changes;
+use crate::shell::{ThreadRow, ThreadState};
 use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind};
 use crate::time::Millis;
 use crate::work;
@@ -54,6 +55,23 @@ pub struct Changed {
 pub fn running(thread: &ThreadView) -> Option<&RunTimes> {
     let mut runs = thread.runs.iter().rev();
     runs.find(|run| run.status == RunStatus::Running)
+}
+
+/// Whether `thread` has the end of the turn that `row` still says is running. The conversation and
+/// the list are two streams, and the list's word of an end comes a little later.
+#[must_use]
+pub fn is_over(thread: &ThreadView, row: &ThreadRow) -> bool {
+    let (Some(latest), _) = row.facts.run() else {
+        return false;
+    };
+    let goes_on = |run: &RunTimes| matches!(run.status, RunStatus::Held | RunStatus::Running);
+    thread.id == row.id
+        && !thread.behind
+        && thread.queued.is_empty()
+        && matches!(row.state, ThreadState::Working | ThreadState::Starting)
+        && row.run.completed.is_none()
+        && thread.runs.iter().any(|run| run.id == latest)
+        && !thread.runs.iter().any(goes_on)
 }
 
 /// `root` is the directory of the project, from which paths are told.
