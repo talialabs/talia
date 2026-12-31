@@ -1142,36 +1142,24 @@ fn the_buttons_of_a_queued_message_have_one_height_and_the_first_shows_its_keys(
 fn a_queued_message_keeps_its_words_and_its_buttons_in_a_narrow_window() {
     for name in ["queue", "queue-edit"] {
         for wide in [400.0, 440.0, 488.0, 535.0, 600.0, 700.0, 860.0, SIZE.0] {
-            let mut runtime = scene(name);
-            runtime.resize(wide, SIZE.1);
-            settle(&mut runtime);
+            let runtime = scene_in(name, (wide, SIZE.1), || scenes::NOW);
             let what = format!("{name}, {wide}");
             let [left, _, room, _] = rects(&runtime, "queue-rows")[0];
-            let elements = runtime.elements();
-            let within = |key: &str| {
-                let inside = move |path: &str| path.contains("/queue-rows/") && path.ends_with(key);
-                { elements.iter() }.filter(move |one| inside(&one.path))
-            };
-            for key in ["/remove-queued", "/send-queued", "/cancel-edit", "/move-up"] {
-                for one in within(key) {
-                    let [x, _, w, _] = one.rect;
+            for key in ["remove-queued", "send-queued", "cancel-edit", "move-up"] {
+                for [x, _, w, _] in rects(&runtime, key) {
                     assert!(x >= left && x + w <= left + room + 0.5, "{what}: {key}");
                 }
             }
-            assert!(within("/remove-queued").count() > 0, "{what}");
+            assert!(!rects(&runtime, "remove-queued").is_empty(), "{what}");
             // The words are what is long in a row.
-            let mut said = elements.iter().filter(|one| {
-                let words = one.text.as_deref().is_some_and(|words| words.len() > 24);
-                words && one.path.contains("/queue-rows/")
+            let elements = runtime.elements();
+            let said = elements.iter().filter(|one| {
+                let long = one.text.as_deref().is_some_and(|words| words.len() > 24);
+                long && one.path.contains("/queue-rows/")
             });
-            let least = said
-                .by_ref()
-                .map(|one| one.rect[2])
-                .fold(f32::MAX, f32::min);
-            assert!(
-                (100.0..2_000.0).contains(&least),
-                "{what}: words {least} wide"
-            );
+            let least = said.map(|one| one.rect[2]).fold(f32::MAX, f32::min);
+            let kept = (100.0..2_000.0).contains(&least);
+            assert!(kept, "{what}: words {least} wide");
         }
     }
 }
