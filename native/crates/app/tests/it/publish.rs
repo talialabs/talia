@@ -150,15 +150,6 @@ fn type_in(runtime: &mut Runtime<App>, words: &str) {
     settle(runtime);
 }
 
-/// Presses a choice of a segmented control by its words.
-fn pick(runtime: &mut Runtime<App>, words: &str) {
-    let mut all = runtime.elements().into_iter();
-    let found = all.find(|one| one.accessible_name.as_deref() == Some(words));
-    let path = found.unwrap_or_else(|| panic!("no {words}")).path;
-    runtime.click(&path);
-    settle(runtime);
-}
-
 /// The folder's state as the server's stream says it.
 fn git(runtime: &mut Runtime<App>, branch: Option<&'static str>, remote: bool) {
     change(runtime, move |main| {
@@ -241,15 +232,15 @@ fn a_replaced_connection_says_it_may_have_been_made() {
 #[test]
 fn who_can_see_it_is_sent_and_a_new_dialog_is_private_again() {
     let mut runtime = scene("publish");
-    pick(&mut runtime, "Public");
+    press(&mut runtime, "publish-public");
     assert!(says(&runtime, "Creates a public repository"));
     with_both_hosts(&mut runtime);
     press(&mut runtime, "publish-name");
     type_in(&mut runtime, "lamp");
     assert!(says(&runtime, "Creates a private repository"));
-    pick(&mut runtime, "Public");
-    pick(&mut runtime, "Private");
-    pick(&mut runtime, "Public");
+    press(&mut runtime, "publish-public");
+    press(&mut runtime, "publish-private");
+    press(&mut runtime, "publish-public");
     press(&mut runtime, "publish-submit");
     assert_eq!(sent(&runtime, PUBLISH)[0].1["visibility"], "public");
 }
@@ -389,6 +380,18 @@ fn a_host_that_is_not_ready_opens_where_it_is_set_up() {
     let page = main_of(&runtime).settings_page();
     assert_eq!(page, Some(Page::SourceControl));
     assert!(sent(&runtime, PUBLISH).is_empty());
+}
+
+#[test]
+fn a_card_says_whether_its_host_is_being_looked_at_or_needs_setup() {
+    let mut runtime = scene("publish");
+    assert!(says(&runtime, "GitLab, Setup required"));
+    assert!(!says(&runtime, "GitHub, "));
+    change(&mut runtime, Main::close_publish_dialog);
+    change(&mut runtime, Main::open_publish_dialog);
+    assert!(says(&runtime, "GitLab, Checking"));
+    press(&mut runtime, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_some());
 }
 
 #[test]

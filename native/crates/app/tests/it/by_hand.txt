@@ -201,8 +201,6 @@ guest_share_view.rs
 handoff_card.rs
   corner 2
 handoff_view.rs
-  corner 1
-  choice 2
 html_view.rs
   corner 2
   colour 2
@@ -246,7 +244,6 @@ machines_map_view.rs
   words 1
   choice 3
 mcp_apps_view.rs
-  choice 3
 mcp_frame_view.rs
   corner 5
   dialog 1
@@ -333,8 +330,6 @@ providers_view.rs
   dialog 2
   choice 1
 publish_view.rs
-  corner 1
-  choice 2
 pull_artifacts_view.rs
   corner 2
 pull_checks_view.rs
@@ -435,10 +430,9 @@ sidebar.rs
 sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
-  corner 5
+  corner 2
   colour 1
   dialog 1
-  choice 2
 snapshot_linux_view.rs
   corner 1
   dialog 1

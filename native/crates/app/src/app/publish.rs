@@ -309,7 +309,17 @@ impl Main {
         answered && self.publishing().is_none()
     }
 
-    /// The tile of a host that needs setup.
+    /// On the card of a host that cannot be chosen. None when the server did not say what it has.
+    #[must_use]
+    pub fn publish_host_state(&self) -> Option<&'static str> {
+        match self.publish.dialog.as_ref()?.hosts.as_ref() {
+            None => Some("Checking\u{2026}"),
+            Some(Ok(_)) => Some("Setup required"),
+            Some(Err(_)) => None,
+        }
+    }
+
+    /// The card of a host that needs setup.
     pub fn publish_set_up(&mut self) {
         if self.publish_sets_up() {
             self.close_publish_dialog();

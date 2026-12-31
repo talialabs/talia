@@ -3,6 +3,7 @@
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime, TextEdit};
 use talia_native::app::App;
+use talia_native::app::access::Choice;
 use talia_native::app::schedule_form::Field;
 use talia_native::app::workflows::Scope;
 use talia_native::{SIZE, scenes};
@@ -202,6 +203,81 @@ fn providers_stand_three_to_a_line_and_the_arrow_chooses() {
     stand(&mut runtime, "add-driver-codex");
     go(&mut runtime, Key::Right, "add-driver-claudeAgent");
     assert_eq!(chosen(&runtime), "claudeAgent");
+}
+
+/// Two cards beside each other of the same width, the odd one too, also in a low and narrow window.
+#[test]
+fn the_apps_stand_two_to_a_line_and_the_arrow_chooses() {
+    for size in [SIZE, (400.0, 700.0)] {
+        let runtime = scene_in("access-mcp", size, || scenes::NOW);
+        let cards = ["poke", "claude", "chatgpt", "grok-bot"]
+            .map(|id| found(&runtime, &format!("app-{id}")).rect);
+        assert_eq!(cards[0][1], cards[1][1], "{cards:?}");
+        assert_eq!(cards[2][1], cards[3][1], "{cards:?}");
+        assert!(cards[2][1] > cards[0][1], "{cards:?}");
+        let same = |one: f32, other: f32| (one - other).abs() < 0.5;
+        assert!(
+            cards.iter().all(|card| same(card[2], cards[0][2])),
+            "{cards:?}"
+        );
+        let all = found(&runtime, "apps").rect;
+        assert!(
+            same(cards[1][0] + cards[1][2], all[0] + all[2]),
+            "{cards:?} {all:?}"
+        );
+    }
+    let mut runtime = scene("access-mcp");
+    stand(&mut runtime, "app-poke");
+    go(&mut runtime, Key::Right, "app-claude");
+    let choice = |runtime: &Runtime<App>| main_of(runtime).mcp_wizard().expect("it").choice;
+    assert_eq!(choice(&runtime), Some(Choice::App(1)));
+    go(&mut runtime, Key::End, "app-other");
+    assert_eq!(choice(&runtime), Some(Choice::Other));
+}
+
+/// A machine and an account are only marked by the arrow; a button below goes on with them.
+#[test]
+fn an_account_is_chosen_by_the_arrow_and_a_machine_that_does_not_answer_is_not() {
+    let mut runtime = scene("accounts");
+    stand(&mut runtime, "pick-chatgpt-profile:one");
+    go(&mut runtime, Key::Down, "pick-chatgpt-profile:two");
+    assert!(
+        runtime
+            .find("account-connect-chatgpt-profile:two")
+            .is_some()
+    );
+
+    let mut runtime = scene("handoff");
+    let chosen = |runtime: &Runtime<App>| {
+        let dialog = main_of(runtime).handoff.dialog.as_ref().expect("it");
+        dialog.chosen().map(|one| one.environment_id.clone())
+    };
+    let before = chosen(&runtime);
+    let away = found(&runtime, "handoff-machine:env-buoy");
+    assert_eq!(
+        away.accessible_name.as_deref(),
+        Some("Buoy. Not answering right now.")
+    );
+    stand(&mut runtime, "handoff-machine:env-tower");
+    go(&mut runtime, Key::Down, "handoff-machine:env-buoy");
+    assert_eq!(chosen(&runtime), before);
+}
+
+/// A press on a host that is not ready leaves for the settings, so an arrow presses nothing.
+#[test]
+fn an_arrow_over_the_hosts_does_not_leave_the_dialog() {
+    let mut runtime = scene("publish");
+    stand(&mut runtime, "publish-host:github");
+    go(&mut runtime, Key::Right, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_some());
+    stand(&mut runtime, "publish-private");
+    go(&mut runtime, Key::Right, "publish-public");
+    assert!(is_on(&runtime, "publish-public"));
+    stand(&mut runtime, "publish-ssh");
+    go(&mut runtime, Key::Right, "publish-https");
+    assert!(is_on(&runtime, "publish-ssh"));
+    space(&mut runtime);
+    assert!(is_on(&runtime, "publish-https"));
 }
 
 /// The scene with files of its own: some of the choices are kept.
