@@ -6168,9 +6168,9 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - A machine that is taken out of the account, here by Deregister or on another device, goes from the saved servers
   (`dropUnlisted` of upstream's `registry.ts`, newer than the pin, where it stays). Two lists in a row have to be without it, and one
   that failed is none. Its drafts stay, and it comes by itself when it is linked again; a person who removed it has to add
-  it. It is told, unless this app took it out. What is on its screen alone keeps it there, as at the end of a sign-in. The other
-  half of upstream's repair, that such a machine does not link itself again at its next start (`renewOnly`), needs the
-  service and is not here.
+  it. It is told, unless this app took it out. What is on its screen alone keeps it there, as at the end of a sign-in. That such
+  a machine does not link itself again at its next start, which upstream repaired with this, was never so here: the
+  keeper holds the link as taken out until somebody asks for another one.
 - The first screen (no server yet) offers the sign-in beside pairing.
 
 ### Several ways to one machine (`routes.rs`, `client/ways.rs`, `store/ways.rs`, the app's `server_ways.rs`)
