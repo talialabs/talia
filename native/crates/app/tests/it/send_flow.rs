@@ -1457,8 +1457,9 @@ fn end(case: &End) -> Runtime<App> {
         line.frame(&mut runtime);
         let wanted = if frame < whole { &start } else { &over };
         let mut now = ends(&runtime, frame);
-        // The row leaves "Working" for the list, and comes up there with its new word.
-        if (whole..whole + 2).contains(&frame) && over.listed.is_some() && now.listed.is_none() {
+        // The row leaves "Working" for the list, where what comes is not seen for its first 64 ms
+        // (`UNSEEN` of the parts, the web app's own).
+        if (whole..whole + 4).contains(&frame) && over.listed.is_some() && now.listed.is_none() {
             now.listed.clone_from(&over.listed);
         }
         assert_eq!(&now, wanted, "frame {frame}");
@@ -1751,8 +1752,10 @@ fn next_in_queue(case: &Next) -> Vec<bool> {
         line.frame(&mut runtime);
         let now = ends(&runtime, frame);
         let whole = now.button == "stop" && now.works && now.pill.is_some();
+        // What waits can still be stopped: the server says "queued" of the thread.
+        let rests = if case.held { "send" } else { "stop" };
         assert!(
-            whole || now.button == "send" && !now.works && now.pill.is_none(),
+            whole || now.button == rests && !now.works && now.pill.is_none(),
             "frame {frame}: {now:?} after {start:?}"
         );
         // In the list too, but for a turn that begins once the one before has gone.
