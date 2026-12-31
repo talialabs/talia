@@ -6,9 +6,8 @@ corner agent_sign.rs 3
 corner annotation_card.rs 1
 corner approval.rs 2
 corner archive_view.rs 2
-corner ask.rs 16
-corner attached_view.rs 2
-corner attachments.rs 7
+corner ask.rs 12
+corner attachments.rs 5
 corner background_view.rs 1
 corner banners_view.rs 3
 corner beside_view.rs 1
@@ -28,7 +27,7 @@ corner browser_view.rs 12
 corner choose.rs 5
 corner code_blocks_view.rs 1
 corner comment_help_view.rs 3
-corner composer.rs 4
+corner composer.rs 3
 corner connect_requests_view.rs 1
 corner connect_setup_view.rs 1
 corner connect_view.rs 4
@@ -38,7 +37,7 @@ corner device_settings_view.rs 2
 corner devices_fold_view.rs 2
 corner devices_tools_view.rs 1
 corner devices_view.rs 14
-corner dictation_view.rs 10
+corner dictation_view.rs 9
 corner diff_base.rs 2
 corner diff_comments.rs 3
 corner diff_panel.rs 11
@@ -60,7 +59,7 @@ corner file_tools_view/sheets.rs 1
 corner find_view.rs 7
 corner folders_view.rs 3
 corner forks_view/lineage.rs 6
-corner forks_view/side.rs 3
+corner forks_view/side.rs 2
 corner forks_view/side/ask.rs 1
 corner forks_view/subagents.rs 4
 corner git_actions.rs 6
@@ -111,7 +110,7 @@ corner pasted_view.rs 2
 corner pdf_view.rs 2
 corner pill_view.rs 3
 corner pin_view.rs 1
-corner plan.rs 4
+corner plan.rs 2
 corner player_view.rs 13
 corner preferences_view.rs 1
 corner pressure_view.rs 4
@@ -141,7 +140,6 @@ corner pull_timeline_view.rs 1
 corner pulls_stack_view.rs 7
 corner pulls_view.rs 5
 corner pullwork_view.rs 1
-corner queue_view.rs 1
 corner quotes_view.rs 4
 corner read_aloud_view.rs 3
 corner readable_error_view.rs 1

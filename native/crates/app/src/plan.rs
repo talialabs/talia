@@ -1,11 +1,11 @@
 //! A proposed plan: its card among the rows, the list of what can be done with it, and the question
 //! where in the workspace to save it (the web app's `ProposedPlanCard.tsx`).
 
-use rune::{Align, El, Side, Tx, col, el, icon, row, text};
+use rune::{Align, El, Side, Tx, col, row, text};
 use rune_kit::{Dialog, TextInput};
 use talia_native_client::thread::Item;
 use talia_native_client::turns::plan;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
@@ -37,15 +37,12 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
         && (shown.links.navigate.find.as_ref()).is_some_and(|find| find.typed());
     let cut = long && !shown.open && !finding;
     let id = item.id.clone();
-    let actions = el()
+    let actions = IconButton::new(&icons::DOTS, "Plan actions")
+        .size(Square::Xs)
+        .variant(Variant::Secondary)
+        .icon_size(16.0)
+        .build(look.paint())
         .key(menu_key(&item.id))
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Plan actions")
-        .fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_plan_menu(&id);
@@ -53,8 +50,7 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
                     menu_opened(tx, ACTIONS, false);
                 }
             }
-        })
-        .child(icon(&icons::DOTS, 16.0).color(look.text));
+        });
     let head = row()
         .gap(8.0)
         .items_center()
@@ -105,19 +101,13 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
         };
         let id = item.id.clone();
         row().key("plan-foot").pt(16.0).justify_center().child(
-            row()
+            Button::new(words)
+                .size(Size::Sm)
+                .variant(Variant::Secondary)
+                .build(look.paint())
                 .key("plan-more")
-                .h(28.0)
-                .px(10.0)
-                .radius(8.0)
-                .items_center()
-                .role("button")
-                .focusable(true)
-                .label(words)
                 .expanded(shown.open)
-                .fill(look.hover)
-                .on_press(move |app: &mut App, tx: &mut Tx| rows::toggle(app, tx, &id))
-                .child(text(words).font(SMALL_MEDIUM).color(look.text)),
+                .on_press(move |app: &mut App, tx: &mut Tx| rows::toggle(app, tx, &id)),
         )
     });
     col().py(6.0).child(

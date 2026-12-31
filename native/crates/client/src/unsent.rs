@@ -68,6 +68,8 @@ pub struct Answering {
     pub index: usize,
     /// By the id of each question, in their order.
     pub answers: Vec<(String, Answer)>,
+    /// The tasks that waited for it, where it is something the user has to do.
+    pub waited: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -496,6 +498,7 @@ impl Shelf {
                     "request": one.request,
                     "index": one.index,
                     "answers": answers.collect::<Vec<_>>(),
+                    "waited": one.waited,
                 })
             });
             value.insert("answering".into(), answering.collect());
@@ -688,10 +691,14 @@ fn read_answering(value: &Value) -> Option<Answering> {
         };
         Some((one["question"].as_str()?.to_owned(), answer))
     });
+    // An older version did not write it.
+    let waited = value["waited"].as_array().into_iter().flatten();
+    let waited = waited.filter_map(Value::as_str).map(str::to_owned);
     Some(Answering {
         request: value["request"].as_str()?.to_owned(),
         index: usize::try_from(value["index"].as_u64()?).ok()?,
         answers: answers.collect(),
+        waited: waited.collect(),
     })
 }
 
@@ -830,6 +837,7 @@ mod tests {
                 ("station".into(), chosen),
                 ("time".into(), Answer::default()),
             ],
+            waited: vec!["phone".into(), "tablet".into()],
         });
         one.comments.push(Record {
             context_id: "review-comment_c1".into(),
@@ -910,13 +918,14 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(
             folder.join(file_name("old")),
-            r#"{"version":1,"thread":"old","text":"about the lamp","new":{"project":"talia","worktree":true,"held":"/work/lamp","brought":[{"instanceId":"claudeAgent","model":"lamp"},"full-access"]}}"#,
+            r#"{"version":1,"thread":"old","text":"about the lamp","answering":[{"request":"which","index":0,"answers":[]}],"new":{"project":"talia","worktree":true,"held":"/work/lamp","brought":[{"instanceId":"claudeAgent","model":"lamp"},"full-access"]}}"#,
         )
         .unwrap();
 
         let found = Shelf::open(&store, "a server").1;
         let new = found[0].new.as_ref().unwrap();
         assert_eq!(found[0].written.text, "about the lamp");
+        assert_eq!(found[0].answering[0].waited, Vec::<String>::new());
         assert_eq!(new.held.as_deref(), Some("/work/lamp"));
         assert_eq!(new.checkout, None);
         // An access that nobody had picked came along with the model; it is not taken.
