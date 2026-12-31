@@ -41,8 +41,8 @@ struct Wait {
     until: Instant,
     /// How often in a row it did not work.
     failures: u32,
-    /// The machine itself gave nothing, or may have given what nobody has. That stays so when the
-    /// address goes and comes back: else a machine that says no is asked at each time.
+    /// The machine was reached there, and nothing came of it. That stays so when the address goes and
+    /// comes back: else a machine that says no is asked at each time.
     stays: bool,
 }
 
@@ -91,7 +91,7 @@ impl Learning {
         let is_of_before = under_way.is_of_before;
         self.under_way = None;
         let tended = match tended.unwrap_or(Tended::Failed) {
-            Tended::Unlearned(Unlearned::Later) | Tended::Failed if is_of_before => {
+            Tended::Unlearned(Unlearned::Away) | Tended::Failed if is_of_before => {
                 Tended::FailedBefore
             }
             tended => tended,
@@ -460,16 +460,22 @@ impl Worker {
                     self.look(false);
                 }
             }
-            Tended::Unlearned(Unlearned::Later) | Tended::Failed => {
+            Tended::Unlearned(Unlearned::Away) | Tended::Failed => {
                 self.ways.learning.wait(&saved);
             }
             Tended::FailedBefore => {}
-            Tended::Unlearned(Unlearned::Lost) => self.ways.learning.waits(&saved, true),
+            Tended::Unlearned(Unlearned::Later | Unlearned::Lost) => {
+                self.ways.learning.waits(&saved, true);
+            }
             // It would say the same for each.
             Tended::Unlearned(Unlearned::NotLet) => {
                 let learning = &mut self.ways.learning;
                 for one in learning.told.clone() {
                     learning.waits(&one.origin, true);
+                }
+                // It may be gone for the moment.
+                if !learning.told.iter().any(|one| one.origin == saved) {
+                    learning.waits(&saved, true);
                 }
             }
             Tended::Renewed => {

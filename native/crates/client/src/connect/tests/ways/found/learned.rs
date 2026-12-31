@@ -436,37 +436,65 @@ async fn one_that_goes_and_comes_back_is_not_held_to_what_it_was() {
     }
 }
 
-/// It says so of every address, so it is not asked at each time that one goes and comes back.
+/// It is asked who it is, goes, and is back before the line of that question breaks.
 #[tokio::test]
-async fn a_machine_that_gives_nothing_is_not_asked_again_because_an_address_came_back() {
-    let mut learns = Learns::new().await;
-    let near = learns.near.clone();
-    learns
-        .stage
-        .there
-        .gives_no_codes
-        .store(true, Ordering::SeqCst);
+async fn a_question_from_before_an_address_went_says_nothing_of_it_later() {
+    let stage = Stage::new().await;
+    let (listener, port) = a_port().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = format!("http://0.0.0.0:{port}");
+    let mut learns = Learns::telling(stage, door, near.clone()).await;
     learns.says(true);
     learns.hears(1).await;
-    learns
-        .comes("a question", |one| one.stage.times(FOR_A_CODE) == 1)
-        .await;
-    for number in [2, 4, 6] {
+    let call = || async {
+        let called = tokio::time::timeout(PATIENCE, listener.accept()).await;
+        called.expect("a call").expect("a line")
+    };
+    let line = call().await;
+    tells(&learns.stage.there, &[]);
+    learns.hears(2).await;
+    tells(&learns.stage.there, &[&near]);
+    learns.hears(3).await;
+    drop(line);
+    drop(call().await);
+    // That one was of now.
+    learns.hears(4).await;
+    assert!(listener.accept().now_or_never().is_none());
+}
+
+/// Whatever it answered, it is not asked at each time that an address goes and comes back.
+#[tokio::test]
+async fn a_machine_that_gives_nothing_is_not_asked_again_because_an_address_came_back() {
+    for status in [403, 429, 500] {
+        let mut learns = Learns::new().await;
+        let near = learns.near.clone();
+        *learns.stage.there.gives_no_codes.lock().expect("it") = Some(status);
+        learns.stage.there.holds(FOR_A_CODE);
+        learns.says(true);
+        learns.hears(1).await;
+        learns
+            .comes("a question", |one| one.stage.times(FOR_A_CODE) == 1)
+            .await;
+        // The answer comes while the address is gone.
         tells(&learns.stage.there, &[]);
-        learns.hears(number).await;
+        learns.hears(2).await;
+        learns.stage.there.lets_go(FOR_A_CODE);
+        // Time for the answer, and below for another question, if there were one.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        for number in [3, 5, 7] {
+            tells(&learns.stage.there, &[&near]);
+            learns.hears(number).await;
+            tells(&learns.stage.there, &[]);
+            learns.hears(number + 1).await;
+        }
         tells(&learns.stage.there, &[&near]);
-        learns.hears(number + 1).await;
+        learns.hears(9).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(learns.stage.times(FOR_A_CODE), 1, "{status}");
+        // The network may be another one.
+        *learns.stage.there.gives_no_codes.lock().expect("it") = None;
+        learns.tries_again().await;
     }
-    // Time for another question, if there were one.
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(learns.stage.times(FOR_A_CODE), 1);
-    // The network may be another one.
-    learns
-        .stage
-        .there
-        .gives_no_codes
-        .store(false, Ordering::SeqCst);
-    learns.tries_again().await;
 }
 
 /// Whoever answers at the first of two addresses says that it cannot pair directly.

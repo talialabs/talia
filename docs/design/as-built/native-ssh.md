@@ -125,12 +125,13 @@ there), a refusal before everything:
   - There is no record, or its log has `stopping` or `asked to stop twice` after its last `listening on`: it ended in order, as when somebody
     stops it (or when it lost its data to another one). That is said, and only a press starts it. `stopping` counts only after `ready on`:
     a start that fails before says it too, and the record is still the one of the server that crashed. Such a start logs its error after
-    `stopped`, and one that somebody stopped before it was ready logs none: that one stays stopped. Not to be told where the stop came before `listening on`. With a log level that leaves these lines out, a server that was killed while it stopped counts as crashed.
+    `stopped`, and one that somebody stopped before it was ready logs none: that one stays stopped. Not to be told where the stop came before `listening on`.
+    Only lines of `talia_server::run` count: a server that is well says of an agent that "it is stopped". With a log level that leaves these lines out, a server that was killed while it stopped counts as crashed.
     So does one that a person ended with `kill -9`.
   - Another app started it, or nothing sure can be told: the same.
   - All of these are said, and count, only with the second such answer in a row, 10 seconds later: a service or the other app may be starting it.
     A press is kept until then, and also while a start runs, which it says. Without a network it says that nothing can be asked now. It counts for
-    five minutes; after that, and when a question over SSH has no answer in time, a notice says that nothing came of it, and the next press begins anew. A service
+    five minutes, from the press or from the last question that was begun for it, and does not run out during one; after that, and when a question over SSH has no answer in time, a notice says that nothing came of it, and the next press begins anew. A service
     that needs longer than that may still lose the data to the server that a press starts.
   - A start is named in `starting.pid` until it is ready, also when that takes longer than the 60 seconds that it is waited for. Whoever asks
     meanwhile waits for the same one. The number counts only while its command line is that of this server. A server that is there again is followed to its port.

@@ -512,6 +512,25 @@ fn a_press_during_a_long_start_waits_for_that_start() {
     assert_eq!(machines.serving().map(|it| it.to_string()), Some(pid));
 }
 
+/// The computer sleeps while the server starts, which then is there.
+#[test]
+fn a_press_does_not_run_out_while_its_question_is_under_way() {
+    let (machines, mut runtime, id) = unasked();
+    machines.holds_starts();
+    machines.crash_server();
+    until_noticed(&mut runtime, &id);
+    passes(5_000);
+    until_begun(&machines, &mut runtime);
+    runtime.state.retry_connection();
+    some_frames(&mut runtime);
+    passes(6 * 60_000);
+    some_frames(&mut runtime);
+    assert_eq!(notices(&runtime, "was not started"), [""; 0]);
+    std::fs::write(machines.there().join("goes"), "").expect("a file");
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(notices(&runtime, "was not started"), [""; 0]);
+}
+
 /// The notices with this in their title: the words of each.
 fn notices(runtime: &Runtime<App>, part: &str) -> Vec<String> {
     let main = runtime.state.main().expect("a server is shown");

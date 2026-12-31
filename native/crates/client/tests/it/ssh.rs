@@ -567,6 +567,13 @@ fn only_a_server_that_surely_crashed_is_started_again() {
     std::fs::write(&log, format!("{was}{failed}")).expect("the log");
     assert!(matches!(link.revive("ab"), Ok(Revived::Started { .. })));
 
+    // Nor was it stopped where it said so of an agent while it was well.
+    ends(recorded(&scripted).expect("a server"), "-9");
+    let agents = "WARN talia_acp::session::turns: an ACP agent did not close its session on Stop; it is stopped\n\
+                  WARN talia_acp::session::turns: an ACP agent is stopping\n";
+    std::fs::write(&log, format!("{was}{agents}")).expect("the log");
+    assert!(matches!(link.revive("ab"), Ok(Revived::Started { .. })));
+
     // It was ready only after this app had stopped waiting for it, and is this app's all the same.
     let own = scripted.there().join(".talia/ssh-launch/ab");
     std::fs::rename(own.join("server.pid"), own.join("starting.pid")).expect("its number");

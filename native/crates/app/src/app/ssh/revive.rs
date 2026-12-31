@@ -30,8 +30,8 @@ const WELL: Millis = 30_000;
 /// After an answer by which nothing is started: a service that starts its server again, or another
 /// app, has this long until the machine is asked once more.
 const PASSES: Millis = 10_000;
-/// A press that has to wait counts for so long. A question has an end of its own before that
-/// (`Options::patience`), and the one after it, too.
+/// A press that has to wait counts for so long: from the press, or from the last question that was
+/// begun for it, during which it does not run out.
 const KEPT: Millis = 300_000;
 
 type Answer = Result<Revived, SshError>;
@@ -54,6 +54,20 @@ struct Press {
     at: Millis,
     /// There was no network then, and the person was told so.
     is_offline: bool,
+}
+
+/// How the machine answered.
+#[derive(Clone, Copy)]
+enum Heard {
+    Words,
+    Silence,
+}
+
+/// What a press that was kept comes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Comes {
+    ToAStart,
+    ToNothing(InVain),
 }
 
 /// Why nothing came of a press that was kept.
@@ -128,16 +142,30 @@ impl Revival {
         }
     }
 
-    /// When the press that waits counts no longer.
+    /// When the press that waits counts no longer. None while the machine is asked.
     fn press_ends(&self) -> Option<Millis> {
-        self.pressed.map(|press| press.at + KEPT)
+        let press = self.pressed.filter(|_| self.asks.is_none())?;
+        Some(press.at + KEPT)
     }
 
-    /// Lets go of a press that has waited for too long. Whether there was one.
-    fn press_is_over(&mut self, now: Millis) -> bool {
+    /// What comes of the press that waits, if that is known by now. `answer`: the machine has just
+    /// answered, over SSH or not at all. Nothing while it is asked: that question has an end of its own.
+    fn press_comes_to(&mut self, now: Millis, answer: Option<Heard>) -> Option<Comes> {
         // One from the future is of a clock that was set back.
-        let is_old = |press: &mut Press| !(0..KEPT).contains(&(now - press.at));
-        self.pressed.take_if(is_old).is_some()
+        let is_late = !(0..KEPT).contains(&(now - self.pressed?.at));
+        let late = is_late.then_some(Comes::ToNothing(InVain::TooLate));
+        if self.asks.is_some() {
+            return None;
+        }
+        // Kept while the machine is to be asked once more.
+        let comes = match answer {
+            Some(_) if self.rests => late.or(Some(Comes::ToAStart)),
+            Some(Heard::Silence) => Some(Comes::ToNothing(InVain::NoAnswer)),
+            Some(Heard::Words) if !self.doubted => None,
+            Some(Heard::Words) | None => Some(late?),
+        };
+        self.pressed = None;
+        comes
     }
 
     /// For the server's screen. None where there is no more to say than its client does.
@@ -283,24 +311,22 @@ impl App {
                 continue;
             }
             let mut one = known.unwrap_or_else(|| Revival::new(now));
-            // Before the answer: that may come long after the press.
-            if one.press_is_over(now) && !is_connected {
-                changed = true;
-                in_vain.push((id.clone(), InVain::TooLate));
-            }
+            let mut heard = None;
             if let Some(answer) = one.heard() {
                 changed = true;
-                let is_silent = matches!(answer, Err(SshError::Away(_)));
+                heard = Some(match answer {
+                    Err(SshError::Away(_)) => Heard::Silence,
+                    _ => Heard::Words,
+                });
                 self.ssh_hears_of_server(&id, &mut one, answer);
-                // Kept while the machine is to be asked once more.
-                if one.rests || !one.doubted {
-                    let is_pressed = one.pressed.take().is_some();
-                    if is_pressed && one.rests && !is_connected {
-                        pressed.push(id.clone());
-                    } else if is_pressed && is_silent && !is_connected {
-                        in_vain.push((id.clone(), InVain::NoAnswer));
-                    }
+            }
+            match one.press_comes_to(now, heard).filter(|_| !is_connected) {
+                Some(Comes::ToAStart) => pressed.push(id.clone()),
+                Some(Comes::ToNothing(why)) => {
+                    changed = true;
+                    in_vain.push((id.clone(), why));
                 }
+                None => {}
             }
             if is_connected {
                 if one.waits.up().is_none() {
@@ -331,6 +357,8 @@ impl App {
                     one.asks = self.ssh_asks_of_server(&id, &one.fate);
                     if one.asks.is_none() {
                         one.waits.again_at(now + COMES);
+                    } else if let Some(press) = &mut one.pressed {
+                        press.at = now;
                     }
                     changed = true;
                 }
@@ -566,10 +594,43 @@ mod tests {
         assert_eq!(one.is_pressed(2_000, true), Asked::Waits { news: false });
         // It counts from the last one.
         assert_eq!(one.press_ends(), Some(2_000 + KEPT));
-        assert!(!one.press_is_over(2_000 + KEPT - 1));
-        assert!(one.press_is_over(2_000 + KEPT));
-        assert!(!one.press_is_over(2_000 + KEPT), "it is said once");
+        let too_late = Some(Comes::ToNothing(InVain::TooLate));
+        assert_eq!(one.press_comes_to(2_000 + KEPT - 1, None), None);
+        assert_eq!(one.press_comes_to(2_000 + KEPT, None), too_late);
+        assert_eq!(
+            one.press_comes_to(2_000 + KEPT, None),
+            None,
+            "it is said once"
+        );
         assert_eq!(one.press_ends(), None);
+    }
+
+    /// The computer slept while the machine was asked.
+    #[test]
+    fn an_answer_that_comes_after_a_sleep_is_read_before_the_press_is_over() {
+        let late = AWAY + 10 * KEPT;
+        for (answers, comes) in [
+            (vec![started()], None),
+            (vec![Ok(Revived::Runs(1))], None),
+            // Nothing is started for a press of hours ago.
+            (
+                vec![Ok(Revived::Stopped), Ok(Revived::Stopped)],
+                Some(Comes::ToNothing(InVain::TooLate)),
+            ),
+        ] {
+            let mut one = Revival::new(0);
+            let (_tell, asks) = channel();
+            one.asks = Some(asks);
+            assert_eq!(one.is_pressed(AWAY, false), Asked::Waits { news: true });
+            assert_eq!(one.press_comes_to(late, None), None);
+            assert_eq!(one.press_ends(), None);
+            one.asks = None;
+            for answer in answers {
+                one.takes(answer, late, 1.0);
+            }
+            assert_eq!(one.press_comes_to(late, Some(Heard::Words)), comes);
+            assert!(one.pressed.is_none());
+        }
     }
 
     #[test]

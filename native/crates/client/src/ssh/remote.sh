@@ -56,10 +56,12 @@ fi
 
 # Whether the last server in the log ended in order: somebody stopped it. Who asks it twice to stop, or
 # kills it while it stops, wants it stopped, too. One that ended before it was ready says "stopping" and
-# "stopped" in any case, and after that the error, when it was no stop but a start that failed.
+# "stopped" in any case, and after that the error, when it was no stop but a start that failed. Only the
+# server's own lines count: one that is well says of an agent that "it is stopped".
 ended_in_order() {
-  awk 'BEGIN{r=1} /listening on /{r=0;s=0} /ready on /{r=1} /stopping$/{s=r} /stopped$/{s=1}
-    / ERROR /{if(!r)s=0} /asked to stop twice/{s=1} END{exit !s}' "$log" 2>/dev/null
+  awk 'BEGIN{r=1} / talia_server::run: listening on /{r=0;s=0} / talia_server::run: ready on /{r=1}
+    / talia_server::run: stopping$/{s=r} / talia_server::run: stopped$/{s=1} / ERROR /{if(!r)s=0}
+    /asked to stop twice/{s=1} END{exit !s}' "$log" 2>/dev/null
 }
 
 # How the program with the number $1 was called. Nothing where that cannot be told.

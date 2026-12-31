@@ -77,7 +77,9 @@ pub(crate) struct Teaching {
 /// Why there is no session for an address that the server told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unlearned {
-    /// The server is not there, or something broke. It may work later.
+    /// Nobody can be reached there.
+    Away,
+    /// It was reached, and something broke, or it cannot now. It may work later.
     Later,
     /// The same, and the server may have made a session that nobody has.
     Lost,
@@ -297,7 +299,10 @@ impl ByKey {
         at.may_be_sent().map_err(|_| Unlearned::Later)?;
         let there = Keys::alone(Route::learned(found, at.clone()), trust.clone());
         let who = there.who_is_there().await;
-        let who = who.map_err(|_| Unlearned::Later)?;
+        let who = who.map_err(|error| match error {
+            Unopened::Failed(why) if why.stop == Stop::UNREACHABLE => Unlearned::Away,
+            _ => Unlearned::Later,
+        })?;
         if !who.capabilities.pairs_directly() {
             // That is said of this address alone.
             return Err(Unlearned::Later);

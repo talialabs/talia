@@ -428,6 +428,25 @@ async fn the_app_is_woken_when_a_session_without_the_service_runs_out() {
     assert_eq!(out.stage.woken.load(Ordering::SeqCst), woken);
 }
 
+/// The next session of another way comes just then, and changes nothing of what is said.
+#[tokio::test]
+async fn an_end_that_passes_while_another_session_comes_wakes_the_app_too() {
+    let out = Out::new().await;
+    let (inner, without) = (out.account.inner(), noted(&out).await);
+    let now = out.stage.there.now.load(Ordering::SeqCst);
+    let comes = |origin, ends| {
+        let ends = (now + DAY, now + ends);
+        inner.goes_on(inner.turn(), (MACHINE, origin), ends, without);
+    };
+    comes("one", 5_000);
+    comes("two", 600_000);
+    assert!(finish(&out.account, PATIENCE).await);
+    out.stage.there.now.store(now + 5_000, Ordering::SeqCst);
+    let woken = out.stage.woken.load(Ordering::SeqCst);
+    comes("two", 600_000);
+    assert!(out.stage.woken.load(Ordering::SeqCst) > woken);
+}
+
 /// The no comes after the machine gave the session, and before that is noted.
 #[tokio::test]
 async fn a_no_that_comes_just_before_it_is_shown_leaves_nothing_on_the_screen() {

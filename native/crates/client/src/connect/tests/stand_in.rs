@@ -114,8 +114,8 @@ pub struct StandIn {
     pub scope: Mutex<Option<&'static str>>,
     /// The machine gives nothing for a code that comes without a proof.
     pub gives_nothing_plain: AtomicBool,
-    /// The machine lets nobody else in for whoever asks.
-    pub gives_no_codes: AtomicBool,
+    /// With what the machine answers instead of giving a code to pair with.
+    pub gives_no_codes: Mutex<Option<u16>>,
     /// What the machine says to a renewal instead of granting it.
     pub on_renewal: Mutex<Option<(u16, Value)>>,
     /// What the machine says of a session that it does not take: "session_expired", say.
@@ -1213,13 +1213,10 @@ impl StandIn {
                     .insert(ticket.clone(), key);
                 (200, json!({ "ticket": ticket }))
             }
-            Ok(_)
-                if asked.path == "/api/auth/pairing-token"
-                    && self.gives_no_codes.load(Ordering::SeqCst) =>
-            {
-                (403, json!({"error": "It lets nobody else in."}))
-            }
             Ok(key) if asked.path == "/api/auth/pairing-token" => {
+                if let Some(status) = *self.gives_no_codes.lock().expect("the answer") {
+                    return (status, json!({"error": "It gives none."}));
+                }
                 let body: Value = serde_json::from_slice(&asked.body).expect("a body");
                 let is_bound = body["bindToSessionKey"] == true;
                 let key = if is_bound { key } else { String::new() };

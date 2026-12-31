@@ -376,8 +376,11 @@ impl Inner {
             }
         });
         let before = std::mem::replace(&mut *ending, next);
+        drop(ending);
         if let Some(before) = before {
             before.abort();
+            // An end may have passed just now, which the new one does not know of.
+            (self.wake)();
         }
     }
 
