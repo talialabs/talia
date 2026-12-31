@@ -7,6 +7,7 @@ use rune::{Color, El, Icon, LineCap, Shape, Tx, col, el, hex, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::{self, Pace};
 use talia_native_client::usage::{Provider, pools};
+use talia_native_parts::values;
 
 use crate::app::usage_credit::Told;
 use crate::app::usage_segment::part_of;
@@ -56,7 +57,7 @@ fn card(look: &Look) -> El {
     col()
         .padding(PADDING)
         .gap(12.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .fill(look.card)
 }
@@ -500,7 +501,7 @@ fn window_row(
                 .px(EDGE)
                 .gap(APART)
                 .items_center()
-                .radius(6.0)
+                .radius(values::CHIP)
                 .border(1.0, look.line)
                 .children({ name.as_deref() }.filter(|_| named).map(|name| {
                     text(name)

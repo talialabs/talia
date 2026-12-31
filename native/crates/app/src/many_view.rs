@@ -18,7 +18,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             main.keep_guard();
         }
     };
-    let no = ("retry-cancel", "Cancel", keys::meant_for(Main::keep_guard));
+    let no = ("retry-cancel", "Cancel");
     let retry = |app: &mut App, _: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.allow_retry();
@@ -26,6 +26,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     };
     layer.push(
         Question::new("retry-over", "retry-question", ASKED, close, no)
+            .declines(keys::meant_for(Main::keep_guard))
             .act(keys::act("retry-confirm", "Confirm", retry))
             .build(app.look(dark).paint()),
     );

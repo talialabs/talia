@@ -32,6 +32,12 @@ struct Page {
     under: Option<[f32; 4]>,
     /// What the app says of a press of the pointer.
     may: bool,
+    /// The question comes by itself.
+    alone: bool,
+    title: &'static str,
+    /// The act is at work, and what went wrong.
+    busy: bool,
+    error: Option<&'static str>,
     done: Vec<&'static str>,
 }
 
@@ -71,7 +77,7 @@ fn close(page: &mut Page) {
 }
 
 fn asked(page: &Page) -> El {
-    let words = if page.story == "question" {
+    let words = if page.story != "question-long" {
         "It goes for good.".repeat(page.times)
     } else {
         LONG.repeat(60)
@@ -80,19 +86,43 @@ fn asked(page: &Page) -> El {
         page.done.push("no");
         page.open = false;
     };
+    let more = (page.story == "question-more").then(|| col().key("more").h(30.0));
     let act = Act::when(
         "yes",
         "Delete",
         |page: &Page, _: &Tx| page.may,
         |page: &mut Page, _: &mut Tx| page.done.push("yes"),
     );
-    Question::new("over", "card", "Delete it?", close, ("no", "Cancel", no))
+    Question::new("over", "card", page.title, close, ("no", "Cancel"))
+        .declines(no)
+        .by_itself(page.alone)
         .words(words)
-        .act(act.variant(Variant::Destructive))
+        .body(more)
+        .error(page.error.map(str::to_owned))
+        .act(act.variant(Variant::Destructive).busy(page.busy))
         .build(paint(&page.kit))
 }
 
 fn shown(page: &Page) -> El {
+    let dialog = Dialog::new("over", "card", "Rename it", close);
+    if page.story == "dialog-own" {
+        let act = Act::new("yes", "Delete", |page: &mut Page, _: &mut Tx| {
+            page.done.push("yes");
+        });
+        return dialog
+            .untitled()
+            .plain(col().key("own").h(90.0), "own")
+            .left(button(page, "left", "More", Variant::Ghost))
+            .foot([button(page, "no", "Cancel", Variant::Secondary)])
+            .act(act.variant(Variant::Destructive))
+            .build(paint(&page.kit));
+    }
+    if page.story == "dialog-words" {
+        return dialog
+            .words(LONG.repeat(12))
+            .foot([button(page, "save", "Save", Variant::Default)])
+            .build(paint(&page.kit));
+    }
     let high = if page.story == "dialog-long" {
         1500.0
     } else {
@@ -105,7 +135,7 @@ fn shown(page: &Page) -> El {
             button(page, "save", "Save", Variant::Default),
         ]
     });
-    Dialog::new("over", "card", "Rename it", close)
+    dialog
         .words("It is called this everywhere.")
         .body([inside.child(el().key("last").h(10.0))])
         .foot(foot.into_iter().flatten())
@@ -157,6 +187,10 @@ fn window(story: &'static str, size: [f32; 2]) -> Runtime<Page> {
         outside: false,
         under: None,
         may: true,
+        alone: false,
+        title: "Delete it?",
+        busy: false,
+        error: None,
         done: Vec::new(),
     });
     let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
@@ -235,17 +269,16 @@ fn the_card_and_what_is_in_it_stand_where_the_webs_do() {
                 let [x, y, wide, high] = rect(&runtime, key);
                 [x - card[0], y - card[1], wide, high]
             };
-            // Of words that do not scroll the width is their own.
             let words = numbers(&said["words"]["box"]);
+            near(&what("the words"), &inside("card-words")[..2], &words[..2]);
+            // The words scroll with what is under them, and the web's do not: where it ends is held.
+            let [_, y, _, high] = inside("card-body");
             if story.starts_with("question") {
-                near(&what("the words"), &inside("card-words"), &words);
+                let end = words[1] + words[3] + values::DIALOG_PAD;
+                near(&what("what scrolls"), &[y + high], &[end]);
             } else {
-                near(&what("the words"), &inside("card-words")[..2], &words[..2]);
-                near(
-                    &what("the body"),
-                    &inside("card-body"),
-                    &numbers(&said["body"]),
-                );
+                let body = numbers(&said["body"]);
+                near(&what("what scrolls"), &[y + high], &[body[1] + body[3]]);
                 near(
                     &what("what is in it"),
                     &inside("inside"),
@@ -340,22 +373,186 @@ fn a_narrow_and_a_very_low_window_hide_nothing() {
 }
 
 #[test]
-fn the_heading_of_a_question_stays_whole_in_the_lowest_window() {
-    let mut runtime = window("question-long", [400.0, 130.0]);
+fn a_long_heading_can_be_read_to_its_end_in_the_lowest_window() {
+    let title = "The previous request may already be running. Check its thread first. Allow another \
+                 send that could create a duplicate thread, with everything that belongs to it?";
+    for story in ["question", "question-long"] {
+        let mut runtime = window(story, [400.0, 130.0]);
+        runtime.update(|page, _| page.title = title);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let heading = |runtime: &Runtime<Page>| {
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| one.text.as_deref() == Some(title));
+            found.expect("the heading").rect
+        };
+        let [_, top, _, high] = rect(&runtime, "card-body");
+        let no = rect(&runtime, "no");
+        assert!(top + high <= no[1], "{story}: it runs under the buttons");
+        assert!(no[1] + no[3] <= 130.0, "{story}: {no:?}");
+        let [_, y, _, lines] = heading(&runtime);
+        assert!(lines >= 60.0, "{story}: it has {lines}");
+        assert!(
+            y >= top && y + 20.0 <= top + high,
+            "{story}: its first line"
+        );
+        let mut last = false;
+        for _ in 0..200 {
+            press(&mut runtime, Key::PageDown);
+            let [_, y, _, lines] = heading(&runtime);
+            last |= y + lines <= top + high && y + lines > top;
+        }
+        assert!(last, "{story}: its last line is never seen");
+    }
+}
+
+#[test]
+fn a_dialog_with_long_words_scrolls_them_and_keeps_its_heading() {
+    let mut runtime = window("dialog-words", [480.0, 240.0]);
     open(&mut runtime);
     pass(&mut runtime, 1.0);
-    let title = { runtime.elements().into_iter() }
-        .find(|one| one.text.as_deref() == Some("Delete it?"))
-        .expect("the heading");
-    let [_, y, _, high] = title.rect;
-    let no = rect(&runtime, "no");
-    let line = no[1] - values::DIALOG_FOOT;
-    assert!(
-        y >= 0.0 && y + high <= line,
-        "{:?}, the line at {line}",
-        title.rect
+    let [_, top, _, high] = rect(&runtime, "card-body");
+    assert!(top + high <= rect(&runtime, "save")[1]);
+    let before = rect(&runtime, "card-words");
+    assert!(before[3] > high, "they fit");
+    for _ in 0..80 {
+        press(&mut runtime, Key::PageDown);
+    }
+    let [_, y, _, long] = rect(&runtime, "card-words");
+    assert!(y < before[1] && y + long <= top + high, "{y} and {long}");
+}
+
+#[test]
+fn a_dialog_can_have_a_body_of_its_own_and_no_heading() {
+    let mut runtime = window("dialog-own", [800.0, 600.0]);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let card = rect(&runtime, "card");
+    let own = rect(&runtime, "own");
+    // From edge to edge, inside the line around the card.
+    assert_eq!(
+        [own[0], own[1], own[2]],
+        [card[0] + 1.0, card[1] + 1.0, card[2] - 2.0]
     );
-    assert!(no[1] + no[3] <= 130.0, "{no:?}");
+    let named = element(&runtime, "card").and_then(|one| one.accessible_name);
+    assert_eq!(named.as_deref(), Some("Rename it"));
+    let drawn = |one: &ElementInfo| one.text.as_deref() == Some("Rename it");
+    assert!(!runtime.elements().iter().any(drawn));
+    let left = rect(&runtime, "left");
+    assert_eq!(left[0], card[0] + 1.0 + values::DIALOG_PAD);
+    // What deletes there has the guard of a question.
+    let yes = middle(rect(&runtime, "yes"));
+    assert!(yes[0] > rect(&runtime, "no")[0]);
+    press(&mut runtime, Key::Escape);
+    pass(&mut runtime, 0.5);
+    open(&mut runtime);
+    tap(&mut runtime, yes);
+    assert_eq!(runtime.state.done, ["close"]);
+    pass(&mut runtime, 0.6);
+    tap(&mut runtime, yes);
+    assert_eq!(runtime.state.done, ["close", "yes"]);
+}
+
+#[test]
+fn a_question_at_work_is_not_pressed_and_says_what_went_wrong() {
+    let mut runtime = window("question-more", [800.0, 600.0]);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let yes = middle(rect(&runtime, "yes"));
+    assert!(rect(&runtime, "more")[1] > rect(&runtime, "card-words")[1]);
+    runtime.update(|page, _| page.busy = true);
+    pass(&mut runtime, 1.0);
+    go_to(&mut runtime, yes);
+    tap(&mut runtime, yes);
+    press(&mut runtime, Key::Tab);
+    press(&mut runtime, Key::Enter);
+    assert!(!runtime.state.done.contains(&"yes"));
+    let mut runtime = window("question-more", [800.0, 600.0]);
+    runtime.update(|page, _| page.busy = true);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    // It failed, and can be pressed again: not by the hand that waited there.
+    runtime.pointer_move(yes[0], yes[1]);
+    runtime.frame(FRAME);
+    runtime.update(|page, _| page.busy = false);
+    pass(&mut runtime, 0.1);
+    tap(&mut runtime, yes);
+    assert!(runtime.state.done.is_empty(), "it has only just become one");
+    pass(&mut runtime, 0.6);
+    tap(&mut runtime, yes);
+    assert_eq!(runtime.state.done, ["yes"]);
+    runtime.update(|page, _| page.error = Some("It is in use."));
+    runtime.frame(FRAME);
+    let error = rect(&runtime, "card-error");
+    let more = rect(&runtime, "more");
+    assert!(error[1] >= more[1] + more[3]);
+    assert!(error[1] + error[3] <= rect(&runtime, "yes")[1]);
+}
+
+/// The hand is on its way to something else, and somebody writes, when the question comes.
+#[test]
+fn a_question_that_comes_by_itself_is_not_answered_by_what_goes_on() {
+    let alone = || {
+        let mut runtime = window("question", [800.0, 600.0]);
+        runtime.update(|page, _| (page.alone, page.open) = (true, true));
+        runtime.frame(FRAME);
+        runtime
+    };
+    let spots = {
+        let mut runtime = alone();
+        pass(&mut runtime, 1.0);
+        ["yes", "no"].map(|key| middle(rect(&runtime, key)))
+    };
+    for (key, at) in ["yes", "no"].into_iter().zip(spots) {
+        let mut runtime = alone();
+        pass(&mut runtime, 0.1);
+        go_to(&mut runtime, at);
+        for _ in 0..2 {
+            pass(&mut runtime, 0.2);
+            tap(&mut runtime, at);
+            assert!(
+                runtime.state.done.is_empty(),
+                "{key}: the hand that went by"
+            );
+        }
+        pass(&mut runtime, 0.5);
+        tap(&mut runtime, at);
+        assert_eq!(runtime.state.done, [key]);
+    }
+    for key in [Key::Enter, Key::Text(" ".into()), Key::Escape] {
+        let mut runtime = alone();
+        pass(&mut runtime, 0.4);
+        press(&mut runtime, key.clone());
+        assert!(runtime.state.done.is_empty(), "{key:?} at once");
+        pass(&mut runtime, 0.4);
+        press(&mut runtime, key.clone());
+        assert_eq!(runtime.state.done.len(), 1, "{key:?} later");
+    }
+    // A word that goes on for longer than the wait, and the space behind it.
+    let mut runtime = alone();
+    for letter in "lighthouse".chars() {
+        press(&mut runtime, Key::Text(letter.to_string()));
+        pass(&mut runtime, 0.15);
+    }
+    press(&mut runtime, Key::Text(" ".into()));
+    assert!(runtime.state.done.is_empty(), "a word answers");
+}
+
+#[test]
+fn a_double_click_on_an_act_that_stays_is_one_press() {
+    let mut runtime = window("question", [800.0, 600.0]);
+    open(&mut runtime);
+    let at = middle(rect(&runtime, "yes"));
+    pass(&mut runtime, 0.3);
+    go_to(&mut runtime, at);
+    tap(&mut runtime, at);
+    assert_eq!(runtime.state.done, ["yes"]);
+    pass(&mut runtime, 0.2);
+    tap(&mut runtime, at);
+    assert_eq!(runtime.state.done, ["yes"], "it acts twice");
+    pass(&mut runtime, 0.6);
+    tap(&mut runtime, at);
+    assert_eq!(runtime.state.done, ["yes", "yes"]);
 }
 
 #[test]

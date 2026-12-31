@@ -13,6 +13,7 @@ use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::time::{self, Millis};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::values;
 
 use crate::app::access::{After, Confirm, Dialog, paired, trusted_since};
 use crate::app::{App, Main, Screen};
@@ -43,7 +44,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             col()
                 .key("access-away")
                 .pb(10.0)
-                .radius(12.0)
+                .radius(values::CARD)
                 .border(1.0, look.line)
                 .fill(look.raised)
                 .child(banner)
@@ -205,7 +206,7 @@ fn permissions(look: &Look, main: &Main) -> El {
     });
     col()
         .key("permissions-card")
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         .child(head)
@@ -216,7 +217,7 @@ fn quiet(look: &Look, said: &str) -> El {
     col()
         .px(16.0)
         .py(12.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         .child(words(look, said))
@@ -455,7 +456,7 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
         .gap(8.0)
         .px(10.0)
         .py(6.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .items_center()
         .child(
@@ -501,7 +502,7 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
             .key("no-qr")
             .w(QR)
             .padding(12.0)
-            .radius(12.0)
+            .radius(values::CARD)
             .border(1.0, look.line)
             .child(
                 text(
@@ -626,7 +627,7 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
     let this = device.current.then(|| {
         row()
             .px(5.0)
-            .radius(5.0)
+            .radius(values::BADGE)
             .border(1.0, look.line)
             .child(text("This device").font(TINY_MEDIUM).color(look.muted))
     });
@@ -1110,7 +1111,7 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
             .scroll(rune::ScrollSpec {
                 stick_bottom: false,
             })
-            .radius(8.0)
+            .radius(values::CONTROL)
             .fill(look.code)
             .children(rows.collect::<Vec<_>>())
     });

@@ -9,20 +9,23 @@ not: a workflow's answer, the name field of "Publish repository", the commit cho
 **The rule for a new question:** "Cancel" takes the keyboard (in a dialog `.autofocus()`, in a line
 of a page `opened` or `opened_in_pane`) and answers Return (`press_on_return`). A button that
 confirms does not stand where the button that asked was; if it can, it takes no press until a
-double click would be over.
+double click would be over. The shared `Question` (`crates/parts/README.md`, "Dialogs") does all of it:
+take that. One that comes by itself says so there.
 
 | Question | Keyboard goes to | Double click |
 | --- | --- | --- |
 | Use a reset credit | "Cancel" (tried) | misses (tried) |
 | Switch branch with changes | "Cancel" (tried) | waits 0.5 s (tried; it switched before) |
 | Remove a machine, a theme, a side chat | "Cancel" / "Keep" (tried) | asks again or misses |
-| Delete a thread; its worktree | "Cancel"; "Keep worktree" | not heard at one place for 0.7 s; elsewhere and by key at once when it is open |
+| Delete, archive or unpin a thread | "Cancel" | the second is not heard |
+| Delete its worktree; quit and lose changes: they come by themselves | "Keep worktree"; "Stay" | nothing is heard for 0.7 s, no key either |
 | Delete a project | "Cancel" | confirm is on the other side; a quick second press at one place is not heard |
 | Clean up now, reclaim the database, delete old tool calls, end a process | "Cancel" | waits |
 | Clear or remove a browser profile | "Cancel" | waits |
 | Remove a provider, usage source, text generator, linked machine | "Cancel" | waits |
-| Delete an action, retry many, restore defaults | "Cancel" | waits |
-| Remove an MCP server or secrets provider, revoke access, rewind | "Cancel" | no wait |
+| Delete an action | "Cancel" | waits |
+| Retry many, restore defaults, rewind | "Cancel" | the second is not heard |
+| Remove an MCP server or secrets provider, revoke access | "Cancel" | no wait |
 | Delete a scheduled task or workflow definition, cancel a run, rotate a webhook URL, forget a tracker account, sign out, close a terminal | "Cancel", the dialog's first stop (read in the code) | no wait |
 | Merge, auto-merge, rebase, close with a comment (same button twice) | stays on the button, so a second Space answers, as meant | waits 0.7 s |
 

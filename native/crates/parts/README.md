@@ -4,6 +4,9 @@ A button, a menu, a switch or a list is made here once and looks and moves the s
 stands. The crate knows no thread and no server. `rune-kit` is under it: where the kit has a part,
 that is used, and only its look is set here.
 
+Which part and which value to take when, what is missing, and where talia differs from the web app:
+`docs/design/design-system.md`.
+
 ## Values
 
 `src/values.rs` is written by `native/scripts/part-values`, never by hand. The script reads each
@@ -85,23 +88,39 @@ these forms:
 | a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
-- `crates/app/tests/it/dialogs_by_hand.txt` has the most each file may have, as with the buttons;
-  `scripts/dialogs-by-hand` lowers the numbers. The first six are moved, the rest follows by area.
+- `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
+  lowers the numbers. The first six files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
-- What says no has the keyboard first. What agrees is an `Act`. From the press that opened the
-  question (or moved the button) it hears a hand that goes to it after 200 ms, when the card is open;
-  the pointer that was there already and did not move, as in a double click, after 500 ms (the
-  system's double click, at most 1 s); a key and what reads the screen aloud at once. The web hears
-  all at once. A press that is not heard dims the button for a moment and is never done later.
-  `tests/dialog.rs` measures it.
-- In the app an act is made with `keys::act`: it does not hear the second of two quick presses at one
-  place (700 ms) either. A place needs no clock of its own for that.
+- What says no has the keyboard first. What deletes or approves is an `Act`, in a `Dialog` too. What
+  it hears, from the press that opened the card, moved the button, made it another one, or was heard:
+
+  | | heard after |
+  |---|---|
+  | a mouse that moves on the button | 200 ms, when the card is open |
+  | a mouse at rest there, a finger | 500 ms (the system's double click, at most 1 s) |
+  | a key, what reads the screen aloud | at once |
+
+  The web hears all at once. A press that is not heard dims the button for a moment and is never done
+  later. `tests/dialog.rs` measures it.
+- In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
+  place (700 ms). So who pressed too early with a mouse on the move is heard on the next press, and a
+  mouse at rest or a finger 700 ms after the early one. A place needs no clock of its own for that.
+- **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
+  700 ms neither button, no key and no Escape is heard, whatever the hand does, and as long as
+  somebody writes on. Today: "Delete the worktree too?" and "Quit and lose changes?".
+- The key of an act is the only one of that name in the window: its guard is kept by it.
+- `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
+  (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
+  act and holds the others. `Dialog::plain` is a body with its own room and scrolling,
+  `Dialog::untitled` says the title and does not draw it.
+- What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
+  words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
   would be lost. A question never.
 - The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
   `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
-  the window), and the ground is dark without a blur.
+  the window), and the ground is dark (`SCRIM`, `SCRIM_DARK`) without a blur.
 
 ## A new part
 

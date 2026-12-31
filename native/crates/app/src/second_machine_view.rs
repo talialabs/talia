@@ -5,6 +5,7 @@ use rune_kit::TextInput;
 use talia_native_client::second_machine::{FILE_MAX_BYTES, FILES_MAX_COUNT, Ignored, Protocol};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::values;
 
 use crate::app::second_machine::Form;
 use crate::app::{App, Main};
@@ -171,7 +172,7 @@ fn files(look: &Look, form: &Form) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .children(listing.files.iter().map(|one| file(look, form, one)));
     let mut about = "Files are copied after the clone finishes. Folders git ignores whole, like \

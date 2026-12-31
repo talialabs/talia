@@ -2,22 +2,27 @@
 //! (`components/ui/alert-dialog.tsx`): a card in the middle of what it lies over, with a heading,
 //! what is said or asked, and the buttons in its foot. The ground behind fades with it.
 //!
-//! The heading and the foot always stay; what is between them scrolls when the window is too low,
-//! also by Page Up and Page Down from any button. Tab stays inside, Escape leaves, and what had the
-//! keyboard before has it again afterwards: that is Rune's `modal`. rune-kit's `Dialog` is not used:
-//! its room, its heading and the way it opens cannot be set from outside.
+//! The foot always stays, and so does the heading of a dialog; what is between them scrolls when the
+//! window is too low, also by Page Up and Page Down from any button, and fades where it goes on. The
+//! heading of a question scrolls with its words: it can be the name of a thread, or several lines.
+//! Tab stays inside, Escape leaves, and what had the keyboard before has it again afterwards: that is
+//! Rune's `modal`. rune-kit's `Dialog` is not used: its room, its heading and the way it opens cannot
+//! be set from outside.
 //!
-//! What a question does when it is agreed to is an [`Act`]. It never takes a press of the pointer
-//! that was meant for what was there before: one while the card opens, and, where the button came to
-//! a pointer that rests, one within the time of a double click. A hand that goes to the button is
-//! heard as soon as the card is open, and the keyboard and what reads the screen aloud at once: they
-//! have to go to it on purpose. The web has no such guard. A press that is not heard is answered: the
-//! button dims for a moment.
+//! What a card does when it is agreed to is an [`Act`]. It never takes a press of the pointer that
+//! was meant for what was there before: one while the card opens, and, where the button came to a
+//! pointer that rests, one within the time of a double click. A hand that goes to the button is heard
+//! as soon as the card is open, and the keyboard and what reads the screen aloud at once: they have
+//! to go to it on purpose. A press that is not heard is answered: the button dims for a moment.
+//!
+//! That is for a card that a press opened. One that comes by itself, as after the answer of a server,
+//! finds a hand and a keyboard that are busy with something else: [`Question::by_itself`]. The web has
+//! neither guard.
 //!
 //! Other than on the web, a narrow window keeps the card in the middle and the buttons in a row: the
 //! web makes it a sheet at the bottom there, with what deletes as wide as the window and over
-//! "Cancel". And the ground is the app's plain dark one: the web's blurs the whole window, which
-//! is drawn anew with each frame that changes behind it.
+//! "Cancel". And the ground is dark without a blur: the web blurs the whole window, which would be
+//! drawn anew with each frame that changes behind it.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -27,7 +32,7 @@ use std::time::Duration;
 use rune::tok::TextStyle;
 use rune::{
     Color, El, Icon, IntoPressHandler, Key, KeyEvent, Live, PointerEvent, ScrollFade, ScrollSpec,
-    Transition, Tx, TxHandler, col, row, runtime_slot, text,
+    Transition, Tx, TxHandler, col, el, row, runtime_slot, text,
 };
 
 use crate::Paint;
@@ -36,14 +41,15 @@ use crate::values::{
     DIALOG, DIALOG_APART, DIALOG_CROSS, DIALOG_FADE, DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP,
     DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND, DIALOG_SMALLER, DIALOG_TITLE,
     DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS, DIALOG_WORDS_LINE, DIMMED, HOVER,
-    QUESTION_HIGH, QUESTION_WIDE, USUAL, even,
+    QUESTION_HIGH, QUESTION_WIDE, SCRIM, SCRIM_DARK, USUAL, even,
 };
 
-/// How dark the ground behind is: the app's own.
-const GROUND: f32 = 0.35;
 /// An act that came to a pointer at rest waits for as long as the system's double click takes,
 /// within these.
 const WAIT: [f64; 2] = [0.5, 1.0];
+/// What came by itself hears nothing for this long, in seconds: a hand or a word was on its way to
+/// something else.
+const ALONE: f64 = 0.7;
 /// A hand that rests moves the pointer less than this, in points.
 const STILL: f32 = 3.0;
 /// How long an act stays dim that did not hear a press.
@@ -54,11 +60,20 @@ struct Card {
     over: String,
     key: String,
     title: String,
+    /// Whether the heading is drawn. It is said in any case.
+    titled: bool,
     role: &'static str,
     wide: f32,
     words: Option<String>,
     body: Vec<El>,
+    /// What stands there instead of the body, with its own room, and what scrolls in it.
+    plain: Option<(El, String)>,
+    error: Option<String>,
+    left: Option<El>,
     foot: Vec<El>,
+    acts: Vec<Act>,
+    /// The buttons that wait where the card came by itself.
+    waits: Vec<Rc<RefCell<Stood>>>,
     cross: Option<(String, &'static Icon)>,
     outside: bool,
     close: TxHandler,
@@ -81,94 +96,117 @@ impl Card {
         format!("{}-body", self.key)
     }
 
-    /// What Page Up and Page Down move.
-    fn scrolls(&self) -> Option<String> {
-        if !self.body.is_empty() {
-            Some(self.inside())
-        } else if self.asks() && self.words.is_some() {
-            Some(self.said())
-        } else {
-            None
-        }
-    }
-
-    /// The heading, and the words under it.
-    fn head(&self, paint: Paint) -> El {
+    fn heading(&self, paint: Paint) -> Option<El> {
         let kit = paint.kit;
-        let font = |size: f32, line: f32, face: TextStyle| TextStyle {
-            size: kit.text_size(size),
-            line_height: kit.text_size(line),
-            ..face
+        let font = TextStyle {
+            size: kit.text_size(DIALOG_TITLE),
+            line_height: kit.text_size(DIALOG_TITLE_LINE),
+            ..kit.ty.ui_medium
         };
-        let title = text(self.title.as_str())
-            .font(font(DIALOG_TITLE, DIALOG_TITLE_LINE, kit.ty.ui_medium))
-            .color(paint.words)
-            .wrap_anywhere();
+        let title = text(self.title.as_str()).font(font).color(paint.words);
         // The web lets a long heading run under the cross.
-        let title = if self.cross.is_some() {
-            title.pr(DIALOG_CROSS + Square::Lg.bounds().high - DIALOG_PAD)
+        let beside = if self.cross.is_some() {
+            DIALOG_CROSS + Square::Lg.bounds().high - DIALOG_PAD
         } else {
-            title
+            0.0
         };
-        let words = self.words.as_deref().map(|words| {
-            let words = text(words)
-                .font(font(DIALOG_WORDS, DIALOG_WORDS_LINE, kit.ty.ui))
-                .color(paint.muted)
-                .wrap_anywhere();
-            if !self.asks() {
-                return words.key(self.said());
-            }
-            // What is asked about can be a path to copy, or a long list.
-            col()
-                .key(self.said())
-                .scroll(PLAIN)
-                .shrink()
-                .min_h(0.0)
-                .max_h(QUESTION_HIGH)
-                .child(words.selectable(true))
-        });
-        let head = col()
-            .padding(DIALOG_PAD)
-            .gap(DIALOG_GAP)
-            .child(title)
-            .children(words);
-        let head = if self.body.is_empty() {
-            head
-        } else {
-            head.pb(DIALOG_UNDER)
-        };
-        if self.asks() {
-            // The words give way in a low window, and the heading does not.
-            let least = DIALOG_PAD + kit.text_size(DIALOG_TITLE_LINE);
-            head.shrink().min_h(least)
-        } else {
-            head
-        }
+        self.titled.then(|| title.wrap_anywhere().pr(beside))
     }
 
-    fn body(&mut self) -> Option<El> {
-        if self.body.is_empty() {
-            return None;
+    /// Words of the size that is under the heading.
+    fn line(paint: Paint, words: &str, color: Color) -> El {
+        let kit = paint.kit;
+        let font = TextStyle {
+            size: kit.text_size(DIALOG_WORDS),
+            line_height: kit.text_size(DIALOG_WORDS_LINE),
+            ..kit.ty.ui
+        };
+        text(words).font(font).color(color).wrap_anywhere()
+    }
+
+    /// Everything over the foot: what stays, and what scrolls.
+    fn inner(&mut self, paint: Paint) -> [Option<El>; 3] {
+        let asks = self.asks();
+        let title = self.heading(paint);
+        let words = { self.words.as_deref() }.map(|words| {
+            // What is asked about can be a path to copy.
+            let words = Self::line(paint, words, paint.muted).key(self.said());
+            if asks { words.selectable(true) } else { words }
+        });
+        let error = { self.error.as_deref() }.map(|error| {
+            let error = Self::line(paint, error, paint.red).role("alert");
+            error.key(format!("{}-error", self.key))
+        });
+        let least = DIALOG_PAD + paint.kit.text_size(DIALOG_TITLE_LINE);
+        let pad = |piece: El| piece.px(DIALOG_PAD).pt(DIALOG_PAD);
+        let gives_way = |piece: El| col().scroll(PLAIN).shrink().min_h(least).child(piece);
+        if let Some((plain, _)) = self.plain.take() {
+            let stays = title.is_some() || words.is_some();
+            let stays = stays.then(|| {
+                let head = col().gap(DIALOG_GAP).children(title).children(words);
+                gives_way(pad(head).pb(DIALOG_UNDER + DIALOG_OVER))
+            });
+            let error = error.map(|error| pad(col().child(error)).pb(DIALOG_PAD));
+            return [stays, Some(plain.shrink().min_h(0.0)), error];
         }
-        let pieces = col()
-            .padding(DIALOG_PAD)
-            .pt(DIALOG_OVER)
-            .gap(DIALOG_APART)
-            .children(std::mem::take(&mut self.body));
-        let body = col()
+        let rest: Vec<El> = { std::mem::take(&mut self.body).into_iter() }
+            .chain(error)
+            .collect();
+        let rest = (!rest.is_empty()).then(|| col().gap(DIALOG_APART).children(rest));
+        if asks {
+            // As much of the words as on the web, where they are all there is.
+            let most = least + DIALOG_GAP + QUESTION_HIGH + DIALOG_PAD;
+            let most = rest.is_none().then_some(most);
+            let head = col().gap(DIALOG_GAP).children(title).children(words);
+            let all = col().gap(DIALOG_UNDER + DIALOG_OVER).child(head);
+            let all = pad(all.children(rest)).pb(DIALOG_PAD);
+            let all = self.scroller(all);
+            let all = match most {
+                Some(most) => all.max_h(most),
+                None => all,
+            };
+            return [None, Some(all), None];
+        }
+        if words.is_none() && rest.is_none() {
+            return [
+                title.map(|title| pad(col().child(title)).pb(DIALOG_PAD)),
+                None,
+                None,
+            ];
+        }
+        let over = match (&title, &words) {
+            (None, _) => DIALOG_PAD,
+            (_, Some(_)) => DIALOG_GAP,
+            _ => DIALOG_UNDER + DIALOG_OVER,
+        };
+        let all = col().gap(DIALOG_UNDER + DIALOG_OVER);
+        let all = all.children(words).children(rest);
+        let all = all.px(DIALOG_PAD).pt(over).pb(DIALOG_PAD);
+        // One line of it always stays, and what is longer gives way too.
+        let title = title.map(|title| gives_way(pad(col().child(title))));
+        [title, Some(self.scroller(all)), None]
+    }
+
+    fn scroller(&self, all: El) -> El {
+        col()
             .key(self.inside())
             .scroll(PLAIN)
             .scroll_fade(ScrollFade::feather(DIALOG_FADE))
             .shrink()
             .min_h(0.0)
-            .child(pieces);
-        Some(body)
+            .child(all)
     }
 
     fn foot(&mut self, paint: Paint) -> Option<El> {
-        if self.foot.is_empty() {
+        // While one is at work, the others are not pressed.
+        let works = self.acts.iter().any(|act| act.busy);
+        let acts = std::mem::take(&mut self.acts).into_iter();
+        let acts: Vec<El> = acts.map(|act| act.build(paint, works)).collect();
+        let left = self.left.take();
+        if left.is_none() && self.foot.is_empty() && acts.is_empty() {
             return None;
         }
+        let left = left.map(|left| [left, el().grow(1.0)]);
         let foot = row()
             .flex_wrap()
             .justify_end()
@@ -177,7 +215,9 @@ impl Card {
             .py(DIALOG_FOOT)
             .border_sides([1.0, 0.0, 0.0, 0.0], paint.line)
             .border_layout()
-            .children(std::mem::take(&mut self.foot));
+            .children(left.into_iter().flatten())
+            .children(std::mem::take(&mut self.foot))
+            .children(acts);
         Some(foot)
     }
 
@@ -195,11 +235,15 @@ impl Card {
     }
 
     fn build(mut self, paint: Paint) -> El {
-        let scrolls = self.scrolls();
+        let scrolls = match &self.plain {
+            Some((_, inside)) => inside.clone(),
+            None => self.inside(),
+        };
         let described = (self.asks() && self.words.is_some()).then(|| self.said());
-        let head = self.head(paint);
-        let (body, foot) = (self.body(), self.foot(paint));
+        let inner = self.inner(paint).into_iter().flatten();
+        let foot = self.foot(paint);
         let cross = self.cross(paint);
+        let waits = std::mem::take(&mut self.waits);
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
         let mut card = col()
             .key(self.key)
@@ -216,26 +260,30 @@ impl Card {
             .transition(grows)
             .transition_motion(even(DIALOG), even(DIALOG))
             .modal_handler(self.outside, self.close)
-            // Rune gives these keys to whatever scrolls behind the dialog where nothing in it does.
             .on_key_any(move |event: &KeyEvent, tx: &mut Tx| {
-                let pages = match event.key {
+                let pages = match &event.key {
                     Key::PageUp => -1,
                     Key::PageDown => 1,
+                    Key::Text(letter) if !letter.trim().is_empty() => {
+                        for one in &waits {
+                            one.borrow_mut().typed(tx.clock());
+                        }
+                        return false;
+                    }
                     _ => return false,
                 };
-                if let Some(scrolls) = &scrolls {
-                    tx.scroll_page(scrolls.clone(), pages);
-                }
+                // Rune gives these keys to whatever scrolls behind the dialog where nothing in it does.
+                tx.scroll_page(scrolls.clone(), pages);
                 tx.live_only();
                 true
             })
-            .child(head)
-            .children(body)
+            .children(inner)
             .children(foot)
             .children(cross);
         if let Some(said) = described {
             card = card.described_by(said);
         }
+        let ground = if paint.kit.dark { SCRIM_DARK } else { SCRIM };
         col()
             .key(self.over)
             .absolute(0.0, 0.0)
@@ -244,7 +292,7 @@ impl Card {
             .padding(DIALOG_MARGIN)
             .items_center()
             .justify_center()
-            .fill(Color::BLACK.alpha(GROUND))
+            .fill(Color::BLACK.alpha(ground))
             .transition(Transition::opacity())
             .transition_motion(even(DIALOG), even(DIALOG))
             .hit()
@@ -269,11 +317,17 @@ impl Dialog {
             over: over.into(),
             key: key.into(),
             title: title.into(),
+            titled: true,
             role: "dialog",
             wide: DIALOG_WIDE,
             words: None,
             body: Vec::new(),
+            plain: None,
+            error: None,
+            left: None,
             foot: Vec::new(),
+            acts: Vec::new(),
+            waits: Vec::new(),
             cross: None,
             outside: false,
             close: close.into_tx_handler(),
@@ -287,7 +341,14 @@ impl Dialog {
         self
     }
 
-    /// Under the heading: what it is for.
+    /// The title is only said, not drawn: where the body begins with one of its own.
+    #[must_use]
+    pub fn untitled(mut self) -> Self {
+        self.0.titled = false;
+        self
+    }
+
+    /// Under the heading: what it is for. It scrolls with the body.
     #[must_use]
     pub fn words(mut self, words: impl Into<String>) -> Self {
         self.0.words = Some(words.into());
@@ -298,6 +359,36 @@ impl Dialog {
     #[must_use]
     pub fn body(mut self, pieces: impl IntoIterator<Item = El>) -> Self {
         self.0.body = pieces.into_iter().collect();
+        self
+    }
+
+    /// A body with its own room and its own scrolling, from edge to edge, instead of
+    /// [`Self::body`]. `scrolls` is the key of what Page Up and Page Down move in it.
+    #[must_use]
+    pub fn plain(mut self, body: El, scrolls: impl Into<String>) -> Self {
+        self.0.plain = Some((body, scrolls.into()));
+        self
+    }
+
+    /// What went wrong, in red under the body.
+    #[must_use]
+    pub fn error(mut self, error: Option<String>) -> Self {
+        self.0.error = error;
+        self
+    }
+
+    /// What stands at the other end of the foot.
+    #[must_use]
+    pub fn left(mut self, left: El) -> Self {
+        self.0.left = Some(left);
+        self
+    }
+
+    /// A button that deletes or approves, with the guards of a question. It stands after those of
+    /// [`Self::foot`].
+    #[must_use]
+    pub fn act(mut self, act: Act) -> Self {
+        self.0.acts.push(act);
         self
     }
 
@@ -332,6 +423,10 @@ impl Dialog {
 struct Stood {
     place: Option<[f32; 4]>,
     since: f64,
+    /// Its card came by itself, and nobody was waiting for it.
+    alone: bool,
+    /// Since when it is there to be read.
+    came: f64,
     /// Where the pointer was first seen on it.
     at: Option<[f32; 2]>,
     /// The pointer went to it: it did not come to the pointer.
@@ -347,6 +442,8 @@ impl Default for Stood {
         Self {
             place: None,
             since: 0.0,
+            alone: false,
+            came: 0.0,
             at: None,
             meant: false,
             tried: false,
@@ -358,10 +455,11 @@ impl Default for Stood {
 impl Stood {
     /// It came: whatever was before is over.
     fn came(&mut self, now: f64) {
-        self.place = None;
+        (self.place, self.came) = (None, now);
         self.begins(now);
     }
 
+    /// A press from now on is a new one: of what was heard, a second one is not.
     fn begins(&mut self, now: f64) {
         (self.since, self.at) = (now, None);
         (self.meant, self.tried) = (false, false);
@@ -373,6 +471,7 @@ impl Stood {
             { before.iter().zip(place) }.any(|(before, now)| (before - now).abs() > 0.5)
         };
         if self.place.is_some_and(moved) {
+            self.came = now;
             self.begins(now);
         }
         self.place = Some(place);
@@ -382,6 +481,18 @@ impl Stood {
     fn points(&mut self, place: [f32; 2]) {
         let first = *self.at.get_or_insert(place);
         self.meant |= { first.iter().zip(place) }.any(|(first, now)| (first - now).abs() > STILL);
+    }
+
+    /// Whether what came by itself has been there for long enough.
+    fn is_seen(&self, now: f64) -> bool {
+        !self.alone || now - self.came >= ALONE
+    }
+
+    /// Somebody is still writing, and a word ends with a space, which presses what has the keyboard.
+    fn typed(&mut self, now: f64) {
+        if !self.is_seen(now) {
+            self.came = now;
+        }
     }
 
     /// Whether it hears a press of the pointer.
@@ -401,18 +512,62 @@ impl Stood {
     }
 }
 
-/// What a question does when it is agreed to.
+/// The guard of the button with that key.
+fn stood_of(key: &str) -> Rc<RefCell<Stood>> {
+    let all = runtime_slot(HashMap::<String, Rc<RefCell<Stood>>>::default, None);
+    let mut all = all.borrow_mut();
+    Rc::clone(all.entry(key.to_owned()).or_default())
+}
+
+/// `press`, but not while its card is too new to have been read.
+fn once_seen(stood: &Rc<RefCell<Stood>>, press: TxHandler) -> TxHandler {
+    let stood = Rc::clone(stood);
+    TxHandler::from_erased(move |state, tx: &mut Tx| {
+        if stood.borrow().is_seen(tx.clock()) {
+            press.call(state, tx);
+        } else {
+            stood.borrow_mut().missed(false);
+            tx.live_only();
+        }
+    })
+}
+
+/// Tells `stood` when the button comes, where it stands, and when it becomes another: `what` is what
+/// it says. One that could not be pressed is another too: it is not watched until it can.
+fn watched(button: El, stood: &Rc<RefCell<Stood>>, what: &str) -> El {
+    let [came, stands, turned] = [(); 3].map(|()| Rc::clone(stood));
+    let mark = el().key(format!("act:{what}")).absolute(0.0, 0.0);
+    let dim = stood.borrow().dim.smooth_with(even(HOVER));
+    button
+        .child(mark.on_mount_any(move |tx: &mut Tx| {
+            turned.borrow_mut().begins(tx.clock());
+            tx.live_only();
+        }))
+        .on_mount_any(move |tx: &mut Tx| {
+            came.borrow_mut().came(tx.clock());
+            tx.live_only();
+        })
+        .on_layout_any(move |place, tx: &mut Tx| {
+            stands.borrow_mut().stands(place, tx.clock());
+            tx.live_only();
+        })
+        .live_opacity(dim.rest_with(even(USUAL)))
+}
+
+/// What a question does when it is agreed to, or a dialog that deletes or approves.
 pub struct Act {
     key: String,
     words: String,
     variant: Variant,
     disabled: bool,
+    busy: bool,
     press: TxHandler,
     stood: Rc<RefCell<Stood>>,
 }
 
 impl Act {
-    /// Made while the window is drawn. `press` is told only of a press that was meant for it.
+    /// Made while the window is drawn. `press` is told only of a press that was meant for it. No two
+    /// acts of a window that are seen at once have the same key.
     #[must_use]
     pub fn new<A: 'static>(
         key: impl Into<String>,
@@ -422,31 +577,36 @@ impl Act {
         Self::when(key, words, |_, _| true, press)
     }
 
-    /// `may` is what the app knows besides: false for a press of the pointer that belongs to an
-    /// earlier one at the same place. It is not asked again once a hand has gone to the button and
+    /// `may_of` is what the app knows besides: false for a press of the pointer that belongs to an
+    /// earlier one at the same place. It is not asked again once a hand has moved on the button and
     /// pressed it too early: the earlier press was that one.
     #[must_use]
     pub fn when<A: 'static>(
         key: impl Into<String>,
         words: impl Into<String>,
-        may: impl Fn(&A, &Tx) -> bool + 'static,
+        may_of: impl Fn(&A, &Tx) -> bool + 'static,
         press: impl Fn(&mut A, &mut Tx) + 'static,
     ) -> Self {
         let key = key.into();
-        let all = runtime_slot(HashMap::<String, Rc<RefCell<Stood>>>::default, None);
-        let stood = Rc::clone(all.borrow_mut().entry(key.clone()).or_default());
+        let stood = stood_of(&key);
         let guard = Rc::clone(&stood);
         let press = move |app: &mut A, tx: &mut Tx| {
+            let now = tx.clock();
+            let mut heard = guard.borrow().is_seen(now);
+            let mut may = heard;
             if let Some(at) = tx.press_point() {
                 let mut guard = guard.borrow_mut();
                 guard.points([at.window_x, at.window_y]);
-                let may = guard.tried || may(app, tx);
-                if !may || !guard.hears(tx.clock(), tx.double_click_interval()) {
-                    guard.missed(may);
-                    tx.live_only();
-                    return;
-                }
+                may = heard && (guard.tried || may_of(app, tx));
+                heard = may && guard.hears(now, tx.double_click_interval());
             }
+            if !heard {
+                guard.borrow_mut().missed(may);
+                tx.live_only();
+                return;
+            }
+            // Where the card stays open, a second press of this one is none either.
+            guard.borrow_mut().begins(now);
             press(app, tx);
         };
         Self {
@@ -454,6 +614,7 @@ impl Act {
             words: words.into(),
             variant: Variant::Default,
             disabled: false,
+            busy: false,
             press: TxHandler::new(press),
             stood,
         }
@@ -472,30 +633,30 @@ impl Act {
         self
     }
 
-    fn build(self, paint: Paint) -> El {
-        let built = Button::new(self.words)
+    /// What it does goes on: something turns in it, it keeps the keyboard, and neither it nor another
+    /// act of the card is pressed.
+    #[must_use]
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+
+    /// `works`: one of the card's is at work.
+    fn build(self, paint: Paint, works: bool) -> El {
+        let on = !self.disabled && !works;
+        let built = Button::new(self.words.as_str())
             .variant(self.variant)
-            .disabled(self.disabled)
+            .disabled(!on && !self.busy)
+            .loading(self.busy)
             .build(paint)
             // As a button of a web page: Return presses the one that has the keyboard.
-            .press_on_return();
-        let [came, stands, points] = [(); 3].map(|()| Rc::clone(&self.stood));
-        let built = built
-            .key(self.key)
-            .on_mount_any(move |tx: &mut Tx| {
-                came.borrow_mut().came(tx.clock());
-                tx.live_only();
-            })
-            .on_layout_any(move |place, tx: &mut Tx| {
-                stands.borrow_mut().stands(place, tx.clock());
-                tx.live_only();
-            });
-        if self.disabled {
+            .press_on_return()
+            .key(self.key);
+        if !on {
             return built;
         }
-        let dim = self.stood.borrow().dim.smooth_with(even(HOVER));
-        built
-            .live_opacity(dim.rest_with(even(USUAL)))
+        let points = Rc::clone(&self.stood);
+        watched(built, &self.stood, &self.words)
             .on_pointer_move_any(move |at: PointerEvent, tx: &mut Tx| {
                 points.borrow_mut().points([at.window_x, at.window_y]);
                 tx.live_only();
@@ -508,28 +669,68 @@ impl Act {
 /// Return does nothing; a press beside the card does nothing either.
 pub struct Question {
     card: Card,
-    no: (String, String, TxHandler),
-    acts: Vec<Act>,
+    no: (String, String),
+    /// What the button does, where that is not what Escape does.
+    declines: Option<TxHandler>,
+    alone: bool,
 }
 
 impl Question {
     /// `over` is the key of the ground behind it, `key` that of the card. `close` is what Escape
-    /// does, and `no` the button that says no: its key, its words and what it does.
+    /// does and the button that says no: `no` is its key and its words.
     #[must_use]
-    pub fn new<C, N>(
+    pub fn new<M>(
         over: impl Into<String>,
         key: impl Into<String>,
         title: impl Into<String>,
-        close: impl IntoPressHandler<C>,
-        no: (&str, &str, impl IntoPressHandler<N>),
+        close: impl IntoPressHandler<M>,
+        no: (&str, &str),
     ) -> Self {
         let mut card = Dialog::new(over, key, title, close).0;
         (card.role, card.wide) = ("alertdialog", QUESTION_WIDE);
         Self {
             card,
-            no: (no.0.to_owned(), no.1.to_owned(), no.2.into_tx_handler()),
-            acts: Vec::new(),
+            no: (no.0.to_owned(), no.1.to_owned()),
+            declines: None,
+            alone: false,
         }
+    }
+
+    /// It was not opened by a press just now: it came when a server had answered or a time was over.
+    /// For 0.7 seconds, and as long as somebody writes on, no button hears a press and Escape does
+    /// nothing, whatever the hand does.
+    #[must_use]
+    pub fn by_itself(mut self, alone: bool) -> Self {
+        self.alone = alone;
+        self
+    }
+
+    /// What the button that says no does, where that is not what Escape does.
+    #[must_use]
+    pub fn declines<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
+        self.declines = Some(press.into_tx_handler());
+        self
+    }
+
+    /// What it is about besides the words, piece under piece.
+    #[must_use]
+    pub fn body(mut self, pieces: impl IntoIterator<Item = El>) -> Self {
+        self.card.body = pieces.into_iter().collect();
+        self
+    }
+
+    /// What went wrong, in red under the words.
+    #[must_use]
+    pub fn error(mut self, error: Option<String>) -> Self {
+        self.card.error = error;
+        self
+    }
+
+    /// What stands at the other end of the foot.
+    #[must_use]
+    pub fn left(mut self, left: El) -> Self {
+        self.card.left = Some(left);
+        self
     }
 
     /// Under the heading: what will happen. Nothing where there is nothing to say.
@@ -549,22 +750,39 @@ impl Question {
     /// What agreeing does. Several stand in the order they are given.
     #[must_use]
     pub fn act(mut self, act: Act) -> Self {
-        self.acts.push(act);
+        self.card.acts.push(act);
         self
     }
 
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
-        let (mut card, (key, words, press)) = (self.card, self.no);
+        let (mut card, (key, words)) = (self.card, self.no);
+        let mut declines = self.declines.unwrap_or_else(|| card.close.clone());
+        let stood = stood_of(&key);
+        for act in &card.acts {
+            act.stood.borrow_mut().alone = self.alone;
+        }
+        if self.alone {
+            stood.borrow_mut().alone = true;
+            declines = once_seen(&stood, declines);
+            card.close = once_seen(&stood, card.close);
+            card.waits = { card.acts.iter() }
+                .map(|act| Rc::clone(&act.stood))
+                .chain([Rc::clone(&stood)])
+                .collect();
+        }
         let no = Button::new(words)
             .variant(Variant::Secondary)
             .build(paint)
             .key(key)
-            .on_press(press)
+            .on_press(declines)
             .press_on_return()
             .autofocus();
-        let acts = self.acts.into_iter().map(|act| act.build(paint));
-        card.foot = std::iter::once(no).chain(acts).collect();
+        card.foot = vec![if self.alone {
+            watched(no, &stood, "no")
+        } else {
+            no
+        }];
         card.build(paint)
     }
 }

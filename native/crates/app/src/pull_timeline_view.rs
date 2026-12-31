@@ -8,6 +8,7 @@ use talia_native_client::pull_talk::Item;
 use talia_native_client::pull_talk_order;
 use talia_native_client::pull_timeline::{self as timeline, Entry, Kind, Outcome, Thread};
 use talia_native_client::time::{Millis, age, millis};
+use talia_native_parts::values;
 
 use crate::app::pull_code::{Code, Tab};
 use crate::app::{App, Main};
@@ -316,7 +317,7 @@ fn body(look: &Look, row_key: &str, body: &str, open: bool, what: &str) -> El {
         .min_h(22.0)
         .gap(4.0)
         .items_center()
-        .radius(6.0)
+        .radius(values::CHIP)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             act(app, |main| main.set_pull_timeline_open(&row_key, !open));
@@ -605,7 +606,7 @@ fn comments(look: &Look, key: &str, count: usize, authors: &[String], at: &When,
         .focusable(true)
         .expanded(open)
         .label(label)
-        .radius(6.0)
+        .radius(values::CHIP)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             act(app, |main| main.set_pull_timeline_open(&row_key, !open));
@@ -664,7 +665,7 @@ fn commit(
         line.role("button")
             .focusable(true)
             .label(format!("View commit {oid}"))
-            .radius(6.0)
+            .radius(values::CHIP)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 let oid = oid.clone();
@@ -696,7 +697,7 @@ fn lines(look: &Look, detail: &Detail, id: &str, first: &Thread, threads: &[Thre
         .min_h(24.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
+        .radius(values::CHIP)
         .child(
             text(place.clone())
                 .key("place")
@@ -737,7 +738,7 @@ fn on_host(look: &Look, detail: &Detail, id: &str, url: String) -> El {
         .h(22.0)
         .gap(4.0)
         .items_center()
-        .radius(6.0)
+        .radius(values::CHIP)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if tx.open_url(&url).is_err() {

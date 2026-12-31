@@ -261,10 +261,12 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
         Parting::Close => ("Close and lose changes?", "Close and lose the changes"),
     };
     let stay = |app: &mut App, tx: &mut Tx| app.stay(tx);
-    let no = ("quit-stay", "Stay", stay);
+    let no = ("quit-stay", "Stay");
     Some(
         Question::new("quit-question", "quit-files", title, stay, no)
             .words(said)
+            // It comes when the writes were not done in time.
+            .by_itself(true)
             .act(
                 keys::act("quit-lose", lose, App::quit_anyway).variant(Variant::DestructiveOutline),
             )

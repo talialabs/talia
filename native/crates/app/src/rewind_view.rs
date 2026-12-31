@@ -36,7 +36,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         .variant(Variant::DestructiveOutline)
         .disabled(restore.is_none());
     let keep = keys::act("rewind-keep", rewind::KEEP, |app, _| confirm(app, false));
-    let no = ("rewind-cancel", "Cancel", cancel);
+    let no = ("rewind-cancel", "Cancel");
     let question = Question::new(
         "rewind-backdrop",
         "rewind-confirm",

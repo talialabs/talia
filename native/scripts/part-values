@@ -42,6 +42,23 @@ same = float
 part = lambda one: float(one) / 100
 less2 = lambda one: rem(one) - 2
 more8 = lambda one: rem(one) + 8
+hex2 = lambda one: int(one, 16) / 255
+
+
+def value(name):
+    """What the value of that name in the list is."""
+    _, _, layer, file, pattern, means = next(one for one in VALUES if one[0] == name)
+    return means(wanted(name, layer, file, pattern)[0][0][1])
+
+
+def less(name):
+    """Of a corner that is written as another one less so many points (`calc`)."""
+    return lambda one: value(name) - float(one)
+
+
+def more(name):
+    return lambda one: value(name) + float(one)
+
 
 # The name, what it is, the layer and file it is in, what to look for there, and what it means.
 VALUES = [
@@ -75,16 +92,50 @@ VALUES = [
     ("WARNING_HOVER", "The same amber, under the pointer and held down.", "calm", UI + "button.tsx", r"data-pressed\]\]:bg-warning/(\d+) dark:", part),
     ("WARNING_HOVER_DARK", "The same, in a dark window.", "calm", UI + "button.tsx", r"dark:\[:hover,\[data-pressed\]\]:bg-warning/(\d+)\"", part),
     ("# Corners, by what has them."),
-    ("KBD", "A key, and a checkbox.", "web", CSS, r"--radius-kbd: (\d+)px", same),
-    ("BADGE", "A badge.", "web", CSS, r"--radius-badge: (\d+)px", same),
+    ("KBD", "A key in a control or in what floats, and a checkbox.", "web", CSS, r"--radius-kbd: (\d+)px", same),
+    ("BADGE", "A badge, and a key that stands by itself.", "web", CSS, r"--radius-badge: (\d+)px", same),
     ("CHIP", "A row in a panel, and a chip.", "web", CSS, r"--radius-row: (\d+)px", same),
     ("ITEM", "One of several beside each other, and a tooltip.", "web", CSS, r"--radius-item: (\d+)px", same),
-    ("CONTROL", "A button, a field, and a row of a menu.", "web", CSS, r"--control-radius: ([\d.]+)rem", rem),
+    ("CONTROL", "A button, a field, a well with an address or a text in it, and a row of a menu.", "web", CSS, r"--control-radius: ([\d.]+)rem", rem),
     ("CARD", "A card, a menu, and what else floats.", "web", CSS, r"--radius-card: (\d+)px", same),
     ("PANE", "A dialog, and a pane.", "web", CSS, r"--radius-pane: (\d+)px", same),
+    ("MODEL_TAG", "The word \"new\" at a model.", "web", CSS, r"--radius-model-tag: (\d+)px", same),
+    ("JOINED", "The corner of a message that touches the next one.", "web", CSS, r"--radius-joined: (\d+)px", same),
+    ("ROW_CARD", "A small card: a row that is a card itself, a card in a card, a notice.", "web", CSS, r"--radius-row-card: (\d+)px", same),
+    ("CARD_INNER", "What fills a card inside its line.", "web", CSS, r"--radius-card-inner: calc\(var\(--radius-card\) - (\d+)px", less("CARD")),
+    ("CARD_ROW", "A row in a list inside a card.", "web", CSS, r"--radius-card-list-row: calc\(var\(--radius-card\) - (\d+)px", less("CARD")),
+    ("CARD_PICTURE", "A small picture inside a card.", "web", CSS, r"--radius-card-thumbnail: calc\(var\(--radius-card\) - (\d+)px", less("CARD")),
+    ("PROJECT_ICON", "The icon of a project, where it is large.", "web", CSS, r"--radius-project-icon: (\d+)px", same),
+    ("DETAILS", "The card with a thread's details.", "web", CSS, r"--radius-thread-details: (\d+)px", same),
+    ("BASE", "What Tailwind's sizes go by. By itself it is `rounded-lg`.", "web", CSS, r"--radius: ([\d.]+)rem;", rem),
+    ("TRAY", "The tray around the message field, `rounded-2xl`.", "web", CSS, r"--radius-2xl: calc\(var\(--radius\) \+ (\d+)px", more("BASE")),
+    ("COMPOSER", "The message field in its tray.", "web", CSS, r"--radius-composer: calc\(var\(--radius-2xl\) - (\d+)px", less("TRAY")),
+    ("COMPOSER_PILL", "What sends, in the message field.", "web", CSS, r"--radius-composer-pill: calc\(var\(--radius-composer\) - (\d+)px", less("COMPOSER")),
+    ("# The size of words by what they are for, at a desktop's width. `look.rs` makes its styles of them."),
+    ("TEXT_TITLE", "The title of a page that stands alone.", "web", CSS, r"@variant sm \{[^}]*--type-title: ([\d.]+)rem", rem),
+    ("TEXT_HEADING", "The title of a card that stands alone, as the one to sign in.", "web", UI + "standalone-page.tsx", r"\[font-size:([\d.]+)rem\]", rem),
+    ("TEXT_DIALOG", "The title of a dialog.", "web", UI + "dialog.tsx", r"\[font-size:([\d.]+)rem\]", rem),
+    ("TEXT_LABEL", "The name of a thing: a setting, a card, a row.", "web", CSS, r"@variant sm \{[^}]*--type-label: ([\d.]+)rem", rem),
+    ("TEXT_BODY", "What is read.", "web", CSS, r"@variant sm \{[^}]*--type-body: ([\d.]+)rem", rem),
+    ("TEXT_CONTROL", "What is pressed or chosen, and what explains a setting.", "web", CSS, r"--text-control: ([\d.]+)rem", rem),
+    ("TEXT_META", "What stands beside: a time, a branch, a count.", "web", CSS, r"@variant sm \{[^}]*--type-meta: ([\d.]+)rem", rem),
+    ("TEXT_CAPTION", "A badge, and the smallest words that are read.", "web", CSS, r"@variant sm \{[^}]*--type-caption: ([\d.]+)rem", rem),
+    ("TEXT_MICRO", "A small badge.", "web", CSS, r"@variant sm \{[^}]*--type-micro: ([\d.]+)rem", rem),
+    ("TEXT_LETTER", "A letter or a number on an icon.", "web", CSS, r"--text-4xs: ([\d.]+)rem", rem),
+    ("NORMAL", "The weight of words that are read.", "tailwind", "theme.css", r"--font-weight-normal: (\d+)", same),
+    ("MEDIUM", "Of a name and of what is pressed.", "tailwind", "theme.css", r"--font-weight-medium: (\d+)", same),
+    ("STRONG", "Of a title.", "tailwind", "theme.css", r"--font-weight-semibold: (\d+)", same),
+    ("BOLD", "Of a letter on an icon.", "tailwind", "theme.css", r"--font-weight-bold: (\d+)", same),
     ("# Heights and sizes, in points."),
     ("CONTROL_HIGH", "A button, a field, and a row of a menu.", "calm", CSS, r"--control-height: ([\d.]+)rem", rem),
     ("ROW_HIGH", "A row of a list.", "calm", CSS, r"--row-height: ([\d.]+)rem", rem),
+    ("BADGE_HIGH", "A badge.", "web", UI + "badge.tsx", r"default: \"[^\"]*sm:h-([\d.]+)", step),
+    ("BADGE_LOW", "A badge in a row of small words.", "web", UI + "badge.tsx", r"sm: \"[^\"]*sm:h-([\d.]+)", step),
+    ("BADGE_TALL", "A badge beside a title.", "web", UI + "badge.tsx", r"lg: \"[^\"]*sm:h-([\d.]+)", step),
+    ("STEP", "One step of room between and around things. The usual ones are 1, 1.5, 2, 3 and 4 of it.", "tailwind", "theme.css", r"--spacing: ([\d.]+)rem", rem),
+    ("SIGN_SMALL", "An icon in a badge and beside small words.", "web", UI + "badge.tsx", r"sm:\[&_svg:not\(\[class\*='size-'\]\)\]:size-(\d+)", step),
+    ("SIGN", "The usual icon, as the arrow of a select.", "web", UI + "select.tsx", r'<ChevronDownIcon className="size-([\d.]+) ', step),
+    ("SIGN_LARGE", "An icon by itself, as the one of a menu's search field.", "web", UI + "menu.tsx", r"left-0 size-([\d.]+) shrink-0", step),
     ("THUMB", "A switch is this and 2 high; its knob is 2 smaller.", "calm", UI + "switch.tsx", r'sm:\[--thumb-size:--spacing\((\d+)\)\]",\n', step),
     ("THUMB_SMALL", "The same of a small switch.", "calm", UI + "switch.tsx", r'size === "sm"[^:]*\? "[^"]*sm:\[--thumb-size:--spacing\(([\d.]+)\)\]"', step),
     ("GAP", "How far a popover stands from what opened it.", "web", UI + "popover.tsx", r"sideOffset = (\d+),", same),
@@ -97,6 +148,8 @@ VALUES = [
     ("CHECK_DARK", "How much of the input colour an unticked box is filled with in a dark window.", "calm", UI + "checkbox.tsx", r"dark:not-data-checked:bg-input/(\d+)", part),
     ("INPUT_DARK", "How much white the track of a switch that is off has in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--input: --alpha\(var\(--color-white\) / (\d+)%\)", part),
     ("# How much of a thing is seen."),
+    ("SCRIM", "The black over the window behind a dialog.", "web", CSS, r"--scrim: #000000([0-9a-f]{2})", hex2),
+    ("SCRIM_DARK", "The same, in a dark window.", "web", CSS, r"(?s)--scrim: #000000[0-9a-f]{2}.*?--scrim: #000000([0-9a-f]{2})", hex2),
     ("DIMMED", "A control that is switched off.", "calm", UI + "switch.tsx", r"data-disabled:opacity-(\d+)", part),
     ("MIXED", "The knob of a switch that is on for some.", "calm", UI + "switch.tsx", r"translate-x-\[calc\(\(var\(--thumb-size\)-4px\)/2\)\] opacity-(\d+)", part),
     ("# A surface that changes its size: the pill above the composer."),

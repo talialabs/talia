@@ -12,6 +12,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
@@ -152,7 +153,7 @@ fn frame(look: &Look, key: &str) -> El {
         .px(10.0)
         .py(8.0)
         .gap(6.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .fill(look.raised)
 }
@@ -591,7 +592,7 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
                     .role("log")
                     .label(output.clone())
                     .padding(8.0)
-                    .radius(8.0)
+                    .radius(values::CONTROL)
                     .fill(look.code)
                     .child(text(output).font(TINY.mono()).color(look.muted).wrap()),
             );

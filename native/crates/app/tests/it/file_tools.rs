@@ -545,6 +545,10 @@ fn leaving_asks_about_a_draft_and_then_about_a_file_that_is_not_written() {
         press(&mut runtime, "parting-yes");
         assert!(says(&runtime, second), "closing: {closing}");
         assert_eq!(runtime.take_shell_request(), None);
+        // It comes by itself, and is not answered at once.
+        press(&mut runtime, "quit-stay");
+        assert!(says(&runtime, second));
+        runtime.frame(1.0);
         press(&mut runtime, "quit-stay");
         assert!(!says(&runtime, second));
         assert_eq!(runtime.take_shell_request(), None);

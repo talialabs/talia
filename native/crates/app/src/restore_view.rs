@@ -61,16 +61,13 @@ pub(crate) fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
         }
     };
     let title = "Restore default settings?";
-    let no = (
-        "restore-cancel",
-        "Cancel",
-        keys::meant(move |app, _| keep(app)),
-    );
+    let no = ("restore-cancel", "Cancel");
     let yes = keys::act("restore-confirm", "Confirm", |app, _| {
         app.restore_defaults();
     });
     layer.push(
         Question::new("restore-over", "restore-question", title, keep, no)
+            .declines(keys::meant(move |app, _| keep(app)))
             .words(said)
             .act(yes.variant(Variant::DestructiveOutline))
             .build(app.look(dark).paint()),

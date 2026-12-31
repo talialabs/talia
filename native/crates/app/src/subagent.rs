@@ -11,6 +11,7 @@ use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::time::{Millis, clock};
 use talia_native_client::workflows::tool::Member;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
@@ -391,7 +392,7 @@ pub fn asks(look: &Look, main: &Main, asking: &Asking) -> El {
             .px(12.0)
             .gap(8.0)
             .items_center()
-            .radius(12.0)
+            .radius(values::CARD)
             .border(1.0, look.line)
             .child(text(words).font(SMALL_MEDIUM).color(look.waiting))
             .child(
@@ -472,7 +473,7 @@ pub(crate) fn bar(
             .px(12.0)
             .gap(8.0)
             .items_center()
-            .radius(12.0)
+            .radius(values::CARD)
             .border(1.0, look.line)
             .child(sign)
             .children(said)

@@ -9,6 +9,7 @@ use rune_kit::TextArea;
 use rune_kit::diff::{Annotation, DiffSelectPhase, DiffState, DiffView, LineRange};
 use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
@@ -496,7 +497,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         .my(8.0)
         .padding(10.0)
         .gap(8.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         .child(text(place).key("place").font(TINY).color(look.muted))

@@ -4,6 +4,7 @@
 use rune::{El, Key, KeyEvent, Mods, PointerEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::model_list::{Entry, Line, Listed};
+use talia_native_parts::values;
 
 use crate::app::model_picker::{Mark, Open, Whose};
 use crate::app::settings::Page;
@@ -358,7 +359,7 @@ fn tag(look: &Look, words: &str, color: rune::Color) -> El {
     row()
         .px(5.0)
         .h(14.0)
-        .radius(5.0)
+        .radius(values::BADGE)
         .items_center()
         .border(1.0, look.line)
         .child(text(words.to_owned()).font(BADGE).color(color))

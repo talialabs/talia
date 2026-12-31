@@ -1,7 +1,8 @@
 //! What is asked before a thread and its worktree are removed. Leaving a question, by Escape or
 //! its first button, is a no; a press beside the card does nothing (`ConfirmDialogHost.tsx`).
 //! The second press of a double click that opened a question, or answered the one before, does not
-//! answer this one ([`keys::act`]).
+//! answer this one ([`keys::act`]). The question about the worktree comes when the server has said
+//! who else uses it: whatever is pressed just then was meant for something else.
 
 use std::sync::Arc;
 
@@ -27,6 +28,8 @@ struct Question {
     no: fn(&mut Main),
     confirm: fn(&mut Main),
     variant: Variant,
+    /// Whether it comes when servers have answered, and not at once by the press that asked.
+    alone: bool,
     /// Where it is about several threads, whose servers' screens are reached from the app.
     several: Option<fn(&mut App, &str)>,
 }
@@ -65,6 +68,7 @@ fn question(main: &Main, asking: &Asking) -> Question {
                 no: Main::keep_thread,
                 confirm: Main::delete_confirmed,
                 variant: Variant::DestructiveOutline,
+                alone: false,
                 several: None,
             }
         }
@@ -86,6 +90,7 @@ fn question(main: &Main, asking: &Asking) -> Question {
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
                 variant: Variant::DestructiveOutline,
+                alone: true,
                 several: None,
             }
         }
@@ -104,6 +109,7 @@ fn question(main: &Main, asking: &Asking) -> Question {
                 no: Main::keep_thread,
                 confirm: |_| {},
                 variant: Variant::DestructiveOutline,
+                alone: false,
                 several: Some(tidy_state::delete_confirmed),
             }
         }
@@ -118,6 +124,7 @@ fn question(main: &Main, asking: &Asking) -> Question {
                 no: Main::keep_thread,
                 confirm: Main::unpin_confirmed,
                 variant: Variant::Default,
+                alone: false,
                 several: count.map(|_| tidy_state::unpin_confirmed as fn(&mut App, &str)),
             }
         }
@@ -130,6 +137,7 @@ fn question(main: &Main, asking: &Asking) -> Question {
             no: Main::keep_thread,
             confirm: Main::archive_confirmed,
             variant: Variant::Default,
+            alone: false,
             several: None,
         },
     }
@@ -178,10 +186,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         question.key,
         question.title,
         close,
-        ("delete-cancel", question.keep, keep),
+        ("delete-cancel", question.keep),
     );
     layer.push(
         card.words(question.said)
+            .declines(keep)
+            .by_itself(question.alone)
             .act(keys::act("delete-confirm", question.yes, yes).variant(question.variant))
             .build(app.look(dark).paint()),
     );

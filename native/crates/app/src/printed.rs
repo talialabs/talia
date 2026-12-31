@@ -13,6 +13,7 @@ use talia_native_client::thread::cut_short;
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -124,7 +125,7 @@ fn searched(look: &Look, tool: &Tool) -> El {
 pub(crate) const CODE: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
 
 fn boxed(look: &Look) -> El {
-    col().radius(8.0).fill(look.code)
+    col().radius(values::CONTROL).fill(look.code)
 }
 
 fn mono(look: &Look, words: &str) -> El {

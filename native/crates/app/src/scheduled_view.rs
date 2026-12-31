@@ -7,6 +7,7 @@ use talia_native_client::schedule_form;
 use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::scheduled::Listed;
 use crate::app::{App, Main};
@@ -55,7 +56,7 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
             });
             col()
                 .key("task-list")
-                .radius(12.0)
+                .radius(values::CARD)
                 .border(1.0, look.line)
                 .fill(look.raised)
                 .children(rows.collect::<Vec<_>>())
@@ -197,7 +198,7 @@ fn every_list(
                 groups.push(
                     col()
                         .key(format!("task-list-{}", elsewhere.unwrap_or("here")))
-                        .radius(12.0)
+                        .radius(values::CARD)
                         .border(1.0, look.line)
                         .fill(look.raised)
                         .child(head)
@@ -363,7 +364,7 @@ fn tiles(look: &Look, title: &str, rows: Vec<El>) -> El {
         }
     });
     let frame = col()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         .children(rows.collect::<Vec<_>>());
@@ -375,7 +376,7 @@ fn notice(look: &Look, title: &str, about: &str) -> El {
     col()
         .padding(16.0)
         .gap(4.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         .child(strong(look, title))
@@ -479,7 +480,7 @@ fn badge(look: &Look, run: Run, label: &str) -> El {
     row()
         .h(18.0)
         .px(6.0)
-        .radius(5.0)
+        .radius(values::BADGE)
         .border(1.0, look.line)
         .items_center()
         .child(text(label.to_owned()).font(TINY_MEDIUM).color(color))

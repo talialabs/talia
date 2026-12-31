@@ -1372,6 +1372,7 @@ fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
         runtime.find("delete-worktree").is_some(),
         "a press beside it"
     );
+    wait_out_a_double_click(&mut runtime);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert_eq!(commands(&runtime).len(), 1);
@@ -1504,6 +1505,34 @@ fn two_clicks_at_one_point_delete_no_worktree() {
     press_at(&mut runtime, second.0, second.1);
     assert!(runtime.find("delete-worktree").is_some());
     assert!(commands(&runtime).is_empty());
+}
+
+/// It comes when the server has answered twice, and by then the hand and the keyboard are busy with
+/// something else.
+#[test]
+fn what_goes_on_when_the_worktree_question_comes_does_not_answer_it() {
+    for button in ["delete-confirm", "delete-cancel"] {
+        let mut runtime = deleting_in_a_worktree(&["t3"]);
+        let (x, y) = middle(&runtime, button);
+        for aside in [12.0, 8.0, 4.0, 0.0] {
+            runtime.pointer_move(x - aside, y);
+            runtime.frame(crate::FRAME);
+        }
+        crate::double_press::wait(&mut runtime, 0.1);
+        press_at(&mut runtime, x, y);
+        assert!(runtime.find("delete-worktree").is_some(), "{button}");
+        assert!(commands(&runtime).is_empty(), "{button}");
+        wait_out_a_double_click(&mut runtime);
+        press_at(&mut runtime, x, y);
+        assert_eq!(commands(&runtime).len(), 1, "{button}");
+    }
+    for key in [Key::Text(" ".into()), Key::Enter, Key::Escape] {
+        let mut runtime = deleting_in_a_worktree(&["t3"]);
+        runtime.key(KeyEvent::from(key.clone()));
+        settle(&mut runtime);
+        assert!(runtime.find("delete-worktree").is_some(), "{key:?}");
+        assert!(commands(&runtime).is_empty(), "{key:?}");
+    }
 }
 
 #[test]

@@ -10,6 +10,7 @@ use rune_kit::{TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
 use crate::app::theme_previews::CLASSIC;
@@ -255,7 +256,7 @@ fn entry(
     col()
         .key(format!("theme-entry-{key}"))
         .w(width)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(
             1.0,
             if in_use.is_some() {
@@ -345,7 +346,7 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
         .py(12.0)
         .gap(12.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .on_drop_files(|app: &mut App, paths, _: &mut Tx| app.import_theme_files(paths))
         .child(
@@ -401,7 +402,7 @@ fn staged(look: &Look, main: &Main, theme: &Theme, file: Option<&str>) -> El {
         .py(10.0)
         .gap(10.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .child(theme_previews::swatch(look, theme))
         .child(words)
@@ -483,7 +484,7 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .label(format!("Already installed: {labels}"))
                 .padding(12.0)
                 .gap(4.0)
-                .radius(12.0)
+                .radius(values::CARD)
                 .border(1.0, look.line)
                 .child(
                     text("Already installed")

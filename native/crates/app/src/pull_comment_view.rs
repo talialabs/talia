@@ -9,6 +9,7 @@ use talia_native_client::pull_comment::{self, Outcome};
 use talia_native_client::pull_talk::{self, Remark, Thread};
 use talia_native_client::time::{Millis, age, millis};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
@@ -469,7 +470,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         .key(format!("pull-thread:{id}"))
         .label(format!("Thread on {place}"))
         .gap(8.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .px(10.0)
         .py(8.0)

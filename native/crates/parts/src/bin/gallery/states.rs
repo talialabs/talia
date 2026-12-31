@@ -68,6 +68,8 @@ pub enum Piece {
         long: bool,
     },
     /// Something to fill in, with a cross and a body that scrolls when it is long.
+    /// With a body, what went wrong, another button at the left, and at work.
+    More,
     Dialog {
         long: bool,
     },
@@ -164,13 +166,28 @@ pub fn view(page: &Gallery) -> El {
             let words = "It goes for good, and what was said in it. You cannot undo this. ";
             let act = dialog::Act::new("yes", "Delete it", |_: &mut Gallery, _: &mut Tx| {});
             let question = open.then(|| {
-                let no = ("no", "Cancel", |_: &mut Gallery| {});
+                let no = ("no", "Cancel");
                 dialog::Question::new("over", "card", "Delete it?", |_: &mut Gallery| {}, no)
                     .words(words.repeat(if long { 24 } else { 1 }))
                     .act(act.variant(Variant::DestructiveOutline))
                     .build(paint)
             });
             return col().w_full().h_full().children(question);
+        }
+        Piece::More => {
+            let act = dialog::Act::new("yes", "Delete it", |_: &mut Gallery, _: &mut Tx| {});
+            let of = "What it is about";
+            let more = Button::new("More").variant(Variant::Ghost).build(paint);
+            let no = ("no", "Cancel");
+            let question =
+                dialog::Question::new("over", "card", "Delete it?", |_: &mut Gallery| {}, no)
+                    .words("It goes for good.")
+                    .body([text(of).font(SMALL).color(paint.words)])
+                    .error(Some("It is still in use.".to_owned()))
+                    .left(more)
+                    .act(act.variant(Variant::DestructiveOutline).busy(true))
+                    .build(paint);
+            return col().w_full().h_full().child(question);
         }
         Piece::Dialog { long } => {
             let line = |at: usize| {
@@ -582,6 +599,12 @@ fn dialogs(stories: &mut Vec<Story>) {
             }
         }
     }
+    stories.push(story(
+        "question-more",
+        WIDE,
+        piece(Piece::More),
+        Then::Still(Look::Rest),
+    ));
     let of = |open| Piece::Question { open, long: false };
     for (name, from, to) in [
         ("question-comes", of(false), of(true)),
